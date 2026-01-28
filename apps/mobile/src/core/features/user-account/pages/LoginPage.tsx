@@ -30,6 +30,7 @@ import { buildApiUrl } from '@/config/api';
 import { fetchWithAuth } from '@/services/api/fetchWithAuth';
 import { StorageUtils } from '@/core/utils/StorageUtils';
 // import AppleSignInButton from '@/core/features/user-account/components/AppleSignInButton';
+import { LegalText } from '@/core/components/LegalText';
 import './LoginPage.scss';
 
 const LoginPage: React.FC = () => {
@@ -487,7 +488,7 @@ const LoginPage: React.FC = () => {
                       disabled={geolocationLoading}
                     />
                     <IonLabel className="ion-text-wrap">
-                      <IonText>
+                      <LegalText>
                         I confirm that I am <strong>18 years or older</strong>,
                         a <strong>United States resident</strong>, understand
                         that <strong>all currency values are in USD</strong>,
@@ -516,7 +517,7 @@ const LoginPage: React.FC = () => {
                           Billing Policy
                         </a>
                         .
-                      </IonText>
+                      </LegalText>
                     </IonLabel>
                   </IonItem>
                 </div>

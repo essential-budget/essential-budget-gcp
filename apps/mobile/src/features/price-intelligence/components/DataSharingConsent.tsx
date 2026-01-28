@@ -29,6 +29,7 @@ import {
 import { Icon } from '@/core/components/Icon';
 import { EBToggle } from '@/core/components/EBToggle';
 import { EBToolbar, type EBToolbarItem } from '@/core/components/EBToolbar';
+import { LegalText } from '@/core/components/LegalText';
 import {
   shieldCheckmarkOutline,
   lockClosedOutline,
@@ -379,16 +380,18 @@ export const DataSharingConsent: React.FC<DataSharingConsentProps> = ({
         <IonCard>
           <IonCardContent>
             <IonText color="medium">
-              <p>
-                <strong>How we protect your privacy:</strong>
-              </p>
-              <ul>
-                <li>All data is anonymized before sharing</li>
-                <li>No connection to your account or identity</li>
-                <li>Location data is generalized</li>
-                <li>Prices are rounded for additional privacy</li>
-                <li>You can stop sharing at any time</li>
-              </ul>
+              <LegalText>
+                <p>
+                  <strong>How we protect your privacy:</strong>
+                </p>
+                <ul>
+                  <li>All data is anonymized before sharing</li>
+                  <li>No connection to your account or identity</li>
+                  <li>Location data is generalized</li>
+                  <li>Prices are rounded for additional privacy</li>
+                  <li>You can stop sharing at any time</li>
+                </ul>
+              </LegalText>
             </IonText>
           </IonCardContent>
         </IonCard>

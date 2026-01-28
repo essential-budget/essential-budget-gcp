@@ -245,6 +245,7 @@ export function SubscribeToPremiumModal({
         title="Welcome to Premium!"
         onClose={handleClose}
         hideSave
+        useReadableFonts
       >
         <div className="subscribe-success">
           <div className="subscribe-success__celebration">
@@ -313,6 +314,7 @@ export function SubscribeToPremiumModal({
       title="Upgrade to Premium"
       onClose={handleClose}
       hideSave
+      useReadableFonts
     >
       <div className="subscribe-modal">
         {/* Pricing header */}

@@ -1079,6 +1079,7 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
       breakpoints={[0, 1]}
       initialBreakpoint={1}
       footer={footerContent}
+      useReadableFonts
     >
       <div style={{ padding: '16px', paddingBottom: remainingMatches.length > 0 ? '80px' : '16px' }}>
         {/* Summary */}

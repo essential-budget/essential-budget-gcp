@@ -106,6 +106,89 @@
   }
 }
 
+// =====================================
+// Readable Fonts Mode
+// =====================================
+// For legal compliance: consent, payment, warning dialogs
+// Uses system fonts instead of custom theme fonts for legibility
+.standard-modal-layout.readable-fonts {
+  // Override font-family and color for all text elements
+  &,
+  ion-content,
+  ion-item,
+  ion-label,
+  ion-input,
+  ion-textarea,
+  ion-select,
+  ion-button,
+  ion-checkbox,
+  ion-toggle,
+  .eb-toolbar,
+  .eb-toolbar .eb-toolbar-title,
+  .eb-toolbar ion-title,
+  p,
+  span,
+  div,
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6,
+  a,
+  strong,
+  em,
+  li,
+  ul,
+  ol {
+    font-family: var(--eb-readable-font) !important;
+  }
+
+  // Apply accessible text color to content elements (not buttons/controls)
+  ion-content,
+  ion-label,
+  .eb-toolbar .eb-toolbar-title,
+  .eb-toolbar ion-title,
+  p,
+  span:not(.button-inner),
+  div,
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6,
+  a,
+  strong,
+  em,
+  li {
+    color: var(--eb-legal-text-color) !important;
+  }
+
+  // Reset font size/weight multipliers from theme (use base values)
+  ion-content,
+  ion-item,
+  ion-label,
+  ion-input,
+  ion-textarea,
+  ion-select {
+    font-size: 1rem !important;
+    font-weight: 400 !important;
+  }
+
+  // Modal title should still be slightly emphasized
+  .eb-toolbar .eb-toolbar-title,
+  .eb-toolbar ion-title {
+    font-size: 1.1rem !important;
+    font-weight: 600 !important;
+  }
+
+  // Preserve primary color for links
+  a {
+    color: var(--ion-color-primary) !important;
+  }
+}
+
 @keyframes highlight-pulse {
   0% {
     box-shadow: 0 0 0 0 rgba(var(--ion-color-primary-rgb), 0.7);

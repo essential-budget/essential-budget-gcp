@@ -145,7 +145,7 @@ const ItemDeleteConfirmDialog: React.FC<ItemDeleteConfirmDialogProps> = ({
 
   if (!analysis) {
     return (
-      <StandardModalLayout isOpen={isOpen} onClose={onClose} title="Delete Item">
+      <StandardModalLayout isOpen={isOpen} onClose={onClose} title="Delete Item" useReadableFonts>
         <IonContent>
           <div className="ion-padding">
             <IonText>
@@ -158,7 +158,7 @@ const ItemDeleteConfirmDialog: React.FC<ItemDeleteConfirmDialogProps> = ({
   }
 
   return (
-    <StandardModalLayout isOpen={isOpen} onClose={onClose} title="Delete Item">
+    <StandardModalLayout isOpen={isOpen} onClose={onClose} title="Delete Item" useReadableFonts>
       <IonContent>
         <div className="ion-padding">
           {/* Warning */}

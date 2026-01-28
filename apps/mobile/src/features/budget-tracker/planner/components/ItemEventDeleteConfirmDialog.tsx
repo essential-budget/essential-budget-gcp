@@ -34,7 +34,7 @@ const ItemEventDeleteConfirmDialog: React.FC<
   };
 
   return (
-    <StandardModalLayout isOpen={isOpen} onClose={onClose} title="Delete Event">
+    <StandardModalLayout isOpen={isOpen} onClose={onClose} title="Delete Event" useReadableFonts>
       <IonContent>
         <div className="ion-padding">
           {/* Warning */}

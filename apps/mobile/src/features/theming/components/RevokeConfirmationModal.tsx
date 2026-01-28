@@ -55,6 +55,7 @@ export const RevokeConfirmationModal: React.FC<
       title={`Revoke ${capitalizedType}`}
       hideSave
       isLoading={isRevoking}
+      useReadableFonts
     >
       <IonContent>
         <div style={{ padding: '16px' }}>

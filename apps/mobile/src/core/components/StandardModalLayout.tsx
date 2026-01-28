@@ -45,6 +45,11 @@ interface StandardModalLayoutProps {
   loadingMessage?: string;
   /** Subtext to display below the loading message in smaller font */
   loadingSubtext?: string;
+  /**
+   * Use readable system fonts instead of theme fonts.
+   * Required for legal compliance on consent, payment, and warning dialogs.
+   */
+  useReadableFonts?: boolean;
 }
 
 export default function StandardModalLayout({
@@ -73,6 +78,7 @@ export default function StandardModalLayout({
   loadingIndicator = 'spinner',
   loadingMessage,
   loadingSubtext,
+  useReadableFonts = false,
 }: StandardModalLayoutProps) {
   const { present: presentToast } = useAppToast();
   const [internalIsLoading, setInternalIsLoading] = useState(false);
@@ -240,7 +246,7 @@ export default function StandardModalLayout({
       canDismiss={shouldBlockDismiss ? false : canDismiss}
       breakpoints={breakpoints}
       initialBreakpoint={initialBreakpoint}
-      className={`standard-modal-layout ${className || ''}`}
+      className={`standard-modal-layout ${useReadableFonts ? 'readable-fonts' : ''} ${className || ''}`}
     >
       <EBToolbar
         title={typeof title === 'string' ? title : undefined}

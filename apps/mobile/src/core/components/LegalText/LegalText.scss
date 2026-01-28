@@ -1,0 +1,17 @@
+// LegalText - Only overrides font-family and color, no layout changes
+// Used for inline legal text (disclaimers, consent, terms links)
+.legal-text {
+  font-family: var(--eb-readable-font) !important;
+  color: var(--eb-legal-text-color) !important;
+
+  // Ensure nested elements inherit
+  * {
+    font-family: inherit !important;
+    color: inherit !important;
+  }
+
+  // Preserve link colors
+  a {
+    color: var(--ion-color-primary) !important;
+  }
+}

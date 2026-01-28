@@ -33,6 +33,7 @@ export const HistoryLimitWarningModal: React.FC<HistoryLimitWarningModalProps> =
       onClose={onDismiss}
       title="History Storage Limit"
       className={styles.modal}
+      useReadableFonts
     >
       <div className={styles.container}>
           <div className={styles.iconContainer}>

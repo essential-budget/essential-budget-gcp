@@ -250,6 +250,7 @@ const WelcomeModal: React.FC<WelcomeModalProps> = ({
       className="welcome-modal"
       hideSave
       canDismiss={!isCreating}
+      useReadableFonts
     >
       {renderStep()}
     </StandardModalLayout>

@@ -10,6 +10,7 @@ import React, { useState, useCallback } from 'react';
 import { IonButton, IonSpinner } from '@ionic/react';
 import { peopleOutline, shieldCheckmarkOutline } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
+import { LegalText } from '@/core/components/LegalText';
 import { ugcConsentApi } from '@/services/api/entities/UGCConsentApiService';
 import './UGCConsentContent.scss';
 
@@ -65,20 +66,24 @@ export const UGCConsentContent: React.FC<UGCConsentContentProps> = ({
         </div>
 
         <p className={`${classPrefix}__disclaimer`}>
-          Some community content may reflect personal opinions or financial
-          strategies and does not constitute financial advice.
+          <LegalText>
+            Some community content may reflect personal opinions or financial
+            strategies and does not constitute financial advice.
+          </LegalText>
         </p>
 
         <p className={`${classPrefix}__terms`}>
-          By continuing, you agree to our{' '}
-          <a
-            href="https://eb.app/terms-of-service.html"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Terms of Service
-          </a>
-          .
+          <LegalText>
+            By continuing, you agree to our{' '}
+            <a
+              href="https://eb.app/terms-of-service.html"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Terms of Service
+            </a>
+            .
+          </LegalText>
         </p>
       </div>
 

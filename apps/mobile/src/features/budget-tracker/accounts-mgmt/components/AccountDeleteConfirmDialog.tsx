@@ -83,6 +83,7 @@ const AccountDeleteConfirmDialog: React.FC<AccountDeleteConfirmDialogProps> = ({
         isOpen={isOpen}
         onClose={onClose}
         title="Delete Account"
+        useReadableFonts
       >
         <IonContent>
           <div className="ion-padding" style={{ textAlign: 'center', paddingTop: '2rem' }}>
@@ -101,6 +102,7 @@ const AccountDeleteConfirmDialog: React.FC<AccountDeleteConfirmDialogProps> = ({
       isOpen={isOpen}
       onClose={isDeleting ? () => {} : onClose}
       title="Delete Account"
+      useReadableFonts
     >
       <IonContent>
         <div className="ion-padding">

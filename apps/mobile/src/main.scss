@@ -12,6 +12,18 @@
   // Default primary contrast color (white) for elements on primary background
   // Custom themes override this via ThemeContext CSS injection
   --ion-color-primary-contrast: #ffffff;
+
+  // =====================================
+  // Readable Fonts for Legal Text
+  // =====================================
+  // System font stack for legal text (consent, warnings, payment dialogs)
+  // Ensures readability across all platforms and respects OS accessibility settings
+  --eb-readable-font: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI',
+    Roboto, 'Helvetica Neue', Arial, sans-serif;
+
+  // Accessible text color for legal text (set by ThemeContext based on theme contrast)
+  // Falls back to inherit for non-themed contexts
+  --eb-legal-text-color: inherit;
 }
 
 // Default light theme colors (only when NOT using a custom theme)
@@ -627,5 +639,35 @@ ion-list-header {
     ) !important;
     font-size: calc(var(--eb-theme-font-heading-size, 1) * 1em) !important;
     font-weight: var(--eb-theme-font-heading-weight, 500) !important;
+  }
+}
+
+/* ====================================
+       IonAlert Readable Fonts
+==================================== */
+// All IonAlerts use readable system fonts for legal compliance
+// These are used for confirmations, warnings, and error messages
+ion-alert {
+  .alert-wrapper {
+    font-family: var(--eb-readable-font) !important;
+  }
+
+  .alert-head,
+  .alert-title,
+  .alert-sub-title,
+  .alert-message,
+  .alert-button,
+  .alert-input {
+    font-family: var(--eb-readable-font) !important;
+    color: var(--eb-legal-text-color) !important;
+  }
+
+  // Preserve button colors (don't override with legal text color)
+  .alert-button {
+    color: var(--ion-color-primary) !important;
+  }
+
+  .alert-button.alert-button-role-destructive {
+    color: var(--ion-color-danger) !important;
   }
 }

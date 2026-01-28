@@ -38,6 +38,7 @@ const ScheduleDeleteConfirmDialog: React.FC<ScheduleDeleteConfirmDialogProps> = 
       isOpen={isOpen}
       onClose={onClose}
       title="Delete Schedule"
+      useReadableFonts
     >
       <IonContent>
         <div className="ion-padding">

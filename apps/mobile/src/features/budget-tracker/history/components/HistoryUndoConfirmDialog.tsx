@@ -56,6 +56,7 @@ const HistoryUndoConfirmDialog: React.FC<HistoryUndoConfirmDialogProps> = ({
       onClose={onClose}
       title={`${isDeleted ? 'Undo Deletion' : 'Undo Resolution'} of ${historyItem.nm}`}
       isLoading={isProcessing}
+      useReadableFonts
     >
       <div className="ion-padding">
         {/* What will happen */}

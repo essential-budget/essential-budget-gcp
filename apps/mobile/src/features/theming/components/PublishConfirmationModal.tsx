@@ -109,6 +109,7 @@ export const PublishConfirmationModal: React.FC<
         onClose={onDismiss}
         title={`Publish ${capitalizedType}`}
         hideSave
+        useReadableFonts
       >
         <IonContent>
           <div style={{ padding: '16px' }}>
@@ -189,6 +190,7 @@ export const PublishConfirmationModal: React.FC<
         onClose={onDismiss}
         title={`Publish ${capitalizedType}`}
         hideSave
+        useReadableFonts
       >
         <IonContent>
           <div style={{ padding: '16px' }}>
@@ -250,6 +252,7 @@ export const PublishConfirmationModal: React.FC<
       title={`Publish ${capitalizedType}`}
       hideSave
       isLoading={isPublishing}
+      useReadableFonts
     >
       <IonContent>
         <div style={{ padding: '16px' }}>

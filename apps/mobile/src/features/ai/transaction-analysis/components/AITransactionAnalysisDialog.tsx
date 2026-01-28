@@ -708,6 +708,7 @@ const AITransactionAnalysisDialog: React.FC<
         title={getTitle()}
         breakpoints={[0, 1]}
         initialBreakpoint={1}
+        useReadableFonts
       >
         <IonContent>
           <div
@@ -827,6 +828,7 @@ const AITransactionAnalysisDialog: React.FC<
       loadingMessage={aiLoading ? aiLoadingMessage : undefined}
       loadingSubtext={aiLoading ? 'Usually takes 1-2 minutes' : undefined}
       asyncTimeout={aiLoading ? 150000 : 5000}
+      useReadableFonts
     >
       <IonContent className="ai-dialog-content">
         <div className="ai-budget-creation-view">

@@ -6,6 +6,7 @@
  */
 
 const MIN_ICON_CONTRAST = 3.0; // WCAG AA for graphics
+const MIN_TEXT_CONTRAST = 4.5; // WCAG AA for normal text
 
 /**
  * Parse hex color to RGB values
@@ -155,4 +156,26 @@ export function hasUniversalContrast(
   );
 }
 
-export { MIN_ICON_CONTRAST };
+/**
+ * Get an accessible text color for legal/important text.
+ * Returns the original text color if contrast is sufficient,
+ * otherwise returns black or white based on background luminance.
+ *
+ * @param textColor - The original text color (hex)
+ * @param backgroundColor - The background color to contrast against (hex)
+ * @param minContrast - Minimum contrast ratio (default: 4.5 WCAG AA)
+ * @returns Text color that meets contrast requirements
+ */
+export function getAccessibleTextColor(
+  textColor: string,
+  backgroundColor: string,
+  minContrast: number = MIN_TEXT_CONTRAST,
+): string {
+  const contrast = getContrastRatio(textColor, backgroundColor);
+  if (contrast >= minContrast) {
+    return textColor;
+  }
+  return isLightBackground(backgroundColor) ? '#000000' : '#FFFFFF';
+}
+
+export { MIN_ICON_CONTRAST, MIN_TEXT_CONTRAST };
