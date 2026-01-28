@@ -15,11 +15,6 @@ RUN apt-get update && \
     rm -rf /var/lib/apt/lists/*
 USER bun
 
-# Update system packages to patch security vulnerabilities (OpenSSL CVEs)
-USER root
-RUN apt-get update && apt-get upgrade -y && rm -rf /var/lib/apt/lists/*
-USER bun
-
 # Set environment to production BEFORE installing dependencies
 ENV NODE_ENV=production
 
