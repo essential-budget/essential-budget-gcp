@@ -68,7 +68,8 @@ jobs:
           echo "$CHANGED_FILES"
 
           # Check for backend-relevant changes
-          if echo "$CHANGED_FILES" | grep -qE '^(apps/backend/|packages/shared/|Dockerfile|backend\.env\.yaml|package\.json|bun\.lockb)'; then
+          # Includes: backend code, shared package, Dockerfile, env config, workflow config, lockfile
+          if echo "$CHANGED_FILES" | grep -qE '^(apps/backend/|packages/shared/|Dockerfile|backend\.env\.yaml|package\.json|bun\.lock|\.github/workflows/deploy-backend\.yml)'; then
             echo "Backend-related files changed - deploying"
             echo "should_deploy=true" >> $GITHUB_OUTPUT
           else
@@ -126,7 +127,7 @@ jobs:
           vuln-type: 'os,library'  # Exclude gobinary (build-time dependencies)
           ignore-unfixed: 'true'  # Only report vulnerabilities with available fixes
           skip-dirs: 'app/node_modules'  # Exclude node_modules (build-time only, removed from production image)
-          trivyignores: 'apps/backend/.trivyignore'  # Temporary ignores for CVEs with fixes not yet in Debian mirrors
+          trivy-config: 'apps/backend/trivy.yaml'  # Config file with ignorefile for CVE exclusions
 
       - name: Display Trivy scan results
         if: always()

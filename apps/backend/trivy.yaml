@@ -1,0 +1,5 @@
+# Trivy configuration for backend image scanning
+# See: https://trivy.dev/latest/docs/references/configuration/config-file/
+
+# Reference the trivyignore file for CVE exclusions
+ignorefile: apps/backend/.trivyignore
