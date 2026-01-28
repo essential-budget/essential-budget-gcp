@@ -39,6 +39,7 @@ import type { SubscriptionTier } from '../types';
 import { SubscribeToPremiumModal } from './SubscribeToPremiumModal';
 import { CreditsDisplay } from './CreditsDisplay';
 import { PurchaseCreditsModal } from '@/features/credits';
+import './SubscriptionManagement.scss';
 
 interface SubscriptionStatus {
   tier: SubscriptionTier;
@@ -306,9 +307,7 @@ export const WebSubscriptionManagement: React.FC = () => {
               const iconComponent = getIconForFeature(feature.icon);
               const isCustomIcon =
                 feature.icon === 'eb-pig' || feature.icon === 'landmark';
-              const iconColor = feature.available
-                ? 'var(--ion-color-success)'
-                : 'var(--ion-color-medium)';
+              const iconColor = 'var(--ion-color-medium)';
 
               // Render custom icon based on type
               let customIcon = null;
@@ -355,7 +354,7 @@ export const WebSubscriptionManagement: React.FC = () => {
                     ) : iconComponent ? (
                       <Icon
                         ionIcon={iconComponent}
-                        color={feature.available ? 'var(--ion-color-success)' : 'var(--ion-color-medium)'}
+                        color={iconColor}
                         size="2rem"
                       />
                     ) : null}
@@ -402,7 +401,7 @@ export const WebSubscriptionManagement: React.FC = () => {
   };
 
   return (
-    <>
+    <div className="subscription-management">
       {renderMainContent()}
 
       {/* Modals rendered outside loading check to preserve state during refreshes */}
@@ -432,6 +431,6 @@ export const WebSubscriptionManagement: React.FC = () => {
         color="danger"
         position="top"
       />
-    </>
+    </div>
   );
 };
