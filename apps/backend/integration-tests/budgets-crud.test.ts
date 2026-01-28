@@ -15,7 +15,7 @@
  * - Response formatting
  */
 
-import { describe, it, expect, beforeAll, afterAll } from 'bun:test';
+import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'bun:test';
 import { createTestUser, cleanupTestUsers, type TestUser } from './utils/test-auth';
 import { setUsernameForTestUser, acceptBudgetInvite, db } from './utils/test-helpers';
 
@@ -116,6 +116,12 @@ describe('Real API Integration Tests', () => {
     if (testUser1 && testUser2) {
       await cleanupTestUsers([testUser1, testUser2]);
     }
+  });
+
+  // Clear budget creation log before each test to avoid hitting monthly limits
+  beforeEach(async () => {
+    if (testUser1) await db.clearBudgetCreationLog(testUser1.uid);
+    if (testUser2) await db.clearBudgetCreationLog(testUser2.uid);
   });
 
   describe('Authentication Tests', () => {

@@ -5,6 +5,7 @@ import { EBToolbar, type EBToolbarItem } from '@/core/components/EBToolbar';
 import { useAppToast } from '@/core/hooks/useAppToast';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { Account } from '@my-eb-app/shared/types/budget-tracker';
+import { RESOURCE_LIMITS } from '@my-eb-app/shared';
 import AccountForm from '@/features/budget-tracker/accounts-mgmt/components/AccountEditModal';
 import AccountDeleteConfirmDialog from '@/features/budget-tracker/accounts-mgmt/components/AccountDeleteConfirmDialog';
 import { useBudgetPermission } from '@/features/budget-tracker/hooks';
@@ -23,7 +24,7 @@ export interface AccountsToolbarRef {
 }
 
 const AccountsToolbar = forwardRef<AccountsToolbarRef, AccountsToolbarProps>(
-  ({ selectedAccount = undefined, onOpenGridSettings, rowCount = 0 }, ref) => {
+  ({ accounts = [], selectedAccount = undefined, onOpenGridSettings, rowCount = 0 }, ref) => {
     const { budgetTrackerService } = useApp();
     const { canEditContent } = useBudgetPermission();
     const [presentAlert] = useIonAlert();
@@ -33,6 +34,14 @@ const AccountsToolbar = forwardRef<AccountsToolbarRef, AccountsToolbarProps>(
     const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
 
     const handleAdd = () => {
+      if (accounts.length >= RESOURCE_LIMITS.ACCOUNTS_PER_BUDGET) {
+        presentToast({
+          message: `Account limit reached (${accounts.length}/${RESOURCE_LIMITS.ACCOUNTS_PER_BUDGET} per budget).`,
+          color: 'warning',
+          duration: 4000,
+        });
+        return;
+      }
       setIsEditing(false);
       setIsModalOpen(true);
     };

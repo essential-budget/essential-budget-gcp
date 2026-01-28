@@ -236,8 +236,8 @@ export class ItemRepository extends BaseRepository<Item> {
       // Extract schedules from data
       const { sch, ...itemData } = data;
 
-      // Atomic INSERT with RLS check - only inserts if user has edit/owner permission
-      // toctou-ignore: INSERT...SELECT is atomic; EXISTS check embedded in same statement
+      // Atomic INSERT with RLS check AND resource limit check in WHERE clause
+      // This prevents TOCTOU race conditions - both checks happen atomically
       const [item] = await this.sqlClient`
         INSERT INTO items (
           budget_id, account_id, category_id, transfer_to_account_id, name, description,
@@ -256,11 +256,13 @@ export class ItemRepository extends BaseRepository<Item> {
             AND ba.accepted_at IS NOT NULL
             AND ba.permission IN ('edit', 'owner')
         )
+        AND (SELECT COUNT(*) FROM items WHERE budget_id = ${budgetId}::uuid) < 250
         RETURNING *
       `;
 
       if (!item) {
-        throw new Error('Access denied: insufficient permission to create item');
+        // Permission was verified by requireBudgetAccess middleware, so this must be limit
+        throw new Error('Item limit reached (250 per budget).');
       }
 
       // Create schedules if provided and collect them

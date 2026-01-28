@@ -63,6 +63,9 @@ describe('Premium Expiration Tests', () => {
 
   // Helper to create a fresh budget
   async function createTestBudget(owner: TestUser): Promise<string> {
+    // Clear budget creation log to avoid hitting monthly limit during tests
+    await db.clearBudgetCreationLog(owner.uid);
+
     const response = await apiRequest<{ id: string }>({
       method: 'POST',
       path: '/api/budgets',

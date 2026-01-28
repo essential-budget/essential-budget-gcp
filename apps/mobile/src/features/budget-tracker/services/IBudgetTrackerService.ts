@@ -28,6 +28,7 @@ import type {
 export interface IBudgetTrackerService {
   // Observable streams (including missing ones from data.service)
   readonly user$: Observable<User | null>;
+  readonly budgetCreationUsage$: Observable<{ used: number; limit: number } | null>;
   readonly budgets$: Observable<Budget[] | null>;
   readonly selectedBudget$: Observable<Budget | null>;
   readonly accounts$: Observable<Account[] | null>;

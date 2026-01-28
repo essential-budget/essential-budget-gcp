@@ -151,7 +151,8 @@ export class AccountRepository extends BaseRepository<Account> {
       return await this.executeInTransaction(async () => {
         const typeInt = ACCOUNT_TYPE_TO_INT[account.typ || 'checking'] || 1;
 
-        // Atomic INSERT with RLS check - only inserts if user has edit/owner permission
+        // Atomic INSERT with RLS check AND resource limit check in WHERE clause
+        // This prevents TOCTOU race conditions - both checks happen atomically
         const [created] = await this.sqlClient<Array<{
           id: string;
           budget_id: string;
@@ -187,11 +188,13 @@ export class AccountRepository extends BaseRepository<Account> {
               AND ba.accepted_at IS NOT NULL
               AND ba.permission IN ('edit', 'owner')
           )
+          AND (SELECT COUNT(*) FROM accounts WHERE budget_id = ${account.bgt}::uuid) < 250
           RETURNING *
         `;
 
         if (!created) {
-          throw new Error('Access denied: insufficient permission to create account');
+          // Permission was verified by requireBudgetAccess middleware, so this must be limit
+          throw new Error('Account limit reached (250 per budget).');
         }
 
         const result = this.transformToFrontend(created);

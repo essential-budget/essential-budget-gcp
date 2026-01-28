@@ -38,7 +38,10 @@ export class BudgetApiService {
 
   async loadBudgets(): Promise<void> {
     try {
-      const response = await this.apiClient.request<{ budgets: Budget[] }>(
+      const response = await this.apiClient.request<{
+        budgets: Budget[];
+        budgetCreationUsage?: { used: number; limit: number };
+      }>(
         'GET',
         '/api/budgets',
       );
@@ -46,6 +49,9 @@ export class BudgetApiService {
         (a, b) => (a.sort ?? 0) - (b.sort ?? 0),
       );
       this.stateManager.setBudgets(sortedBudgets);
+      if (response.budgetCreationUsage) {
+        this.stateManager.setBudgetCreationUsage(response.budgetCreationUsage);
+      }
     } catch (error) {
       console.error('Failed to load budgets:', error);
       this.stateManager.setBudgets(null);
@@ -78,6 +84,15 @@ export class BudgetApiService {
     // Check if budget already exists (e.g. from SSE event)
     if (!current.find((b) => b.id === created.id)) {
       this.stateManager.setBudgets([...current, created]);
+    }
+
+    // Optimistically increment budget creation usage count
+    const currentUsage = this.stateManager.currentBudgetCreationUsage;
+    if (currentUsage) {
+      this.stateManager.setBudgetCreationUsage({
+        ...currentUsage,
+        used: currentUsage.used + 1,
+      });
     }
 
     return created;
@@ -162,6 +177,15 @@ export class BudgetApiService {
     const budgets = this.stateManager.currentBudgets;
     if (budgets) {
       this.stateManager.setBudgets(budgets.filter((b) => b.id !== id));
+    }
+
+    // Optimistically decrement budget creation usage count
+    const currentUsage = this.stateManager.currentBudgetCreationUsage;
+    if (currentUsage && currentUsage.used > 0) {
+      this.stateManager.setBudgetCreationUsage({
+        ...currentUsage,
+        used: currentUsage.used - 1,
+      });
     }
   }
 

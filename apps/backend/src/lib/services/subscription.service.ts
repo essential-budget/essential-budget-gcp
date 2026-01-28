@@ -14,6 +14,7 @@ export interface UserSubscription {
   userId: string;
   tier: SubscriptionTier;
   status: 'active' | 'canceled' | 'expired' | 'trial';
+  currentPeriodEnd?: Date;
   manualPremiumOverride?: boolean;
   manualPremiumReason?: string;
   manualPremiumSetAt?: Date;
@@ -63,6 +64,7 @@ class SubscriptionService {
         userId,
         tier,
         status: this.mapStatus(subscription.status),
+        currentPeriodEnd: subscription.currentPeriodEnd,
         manualPremiumOverride: subscription.manualPremiumOverride,
         manualPremiumReason: subscription.manualPremiumReason,
         manualPremiumSetAt: subscription.manualPremiumSetAt,
@@ -113,11 +115,23 @@ class SubscriptionService {
   }> {
     const subscription = await this.getUserSubscription(userId);
 
-    // Canceled subscription = not premium, period
+    // Canceled subscription: still premium if within paid period
+    // Date comparison is timezone-safe: Paddle sends UTC ISO 8601, DB stores timestamptz (UTC),
+    // and JS Date objects compare their internal UTC timestamps
     if (subscription.status === 'canceled') {
+      const stillInPaidPeriod =
+        subscription.currentPeriodEnd && subscription.currentPeriodEnd > new Date();
+
+      if (!stillInPaidPeriod) {
+        return {
+          isPremium: false,
+          tier: 'free',
+        };
+      }
+      // Still in paid period - user retains premium
       return {
-        isPremium: false,
-        tier: 'free',
+        isPremium: subscription.tier !== 'free',
+        tier: subscription.tier,
       };
     }
 

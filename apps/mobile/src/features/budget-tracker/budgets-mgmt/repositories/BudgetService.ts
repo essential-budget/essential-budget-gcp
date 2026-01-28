@@ -33,6 +33,8 @@ export interface BudgetService extends Repository<Budget> {
   /**
    * Stream of all budgets for the current user
    */
+  budgetCreationUsage$: Observable<{ used: number; limit: number } | null>;
+
   budgets$: Observable<Budget[] | null>;
 
   /**

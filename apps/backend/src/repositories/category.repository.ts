@@ -177,7 +177,8 @@ export class CategoryRepository extends BaseRepository<Category> {
 
     try {
       return await this.executeInTransaction(async () => {
-        // Atomic INSERT with RLS check - only inserts if user has edit/owner permission
+        // Atomic INSERT with RLS check AND resource limit check in WHERE clause
+        // This prevents TOCTOU race conditions - both checks happen atomically
         const result = await this.sqlClient`
           INSERT INTO categories (
             budget_id,
@@ -203,11 +204,13 @@ export class CategoryRepository extends BaseRepository<Category> {
               AND ba.accepted_at IS NOT NULL
               AND ba.permission IN ('edit', 'owner')
           )
+          AND (SELECT COUNT(*) FROM categories WHERE budget_id = ${category.bgt}::uuid) < 250
           RETURNING *
         `;
 
         if (result.length === 0) {
-          throw new Error('Access denied: insufficient permission to create category');
+          // Permission was verified by requireBudgetAccess middleware, so this must be limit
+          throw new Error('Category limit reached (250 per budget).');
         }
 
         const created = result[0] as CategoryRow;

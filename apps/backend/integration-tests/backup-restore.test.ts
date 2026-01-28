@@ -10,7 +10,7 @@
 
 import { describe, it, expect, beforeAll, afterAll } from 'bun:test';
 import { createTestUser, cleanupTestUsers } from './utils/test-auth';
-import { apiRequest } from './utils/test-helpers';
+import { apiRequest, db } from './utils/test-helpers';
 import type { TestUser } from './utils/test-auth';
 
 interface BudgetBackupData {
@@ -63,6 +63,8 @@ describe('Backup & Restore', () => {
 
   // Helper to create a full test budget with all entities
   async function createTestBudget(): Promise<void> {
+    // Clear budget creation log to avoid hitting monthly limit during tests
+    await db.clearBudgetCreationLog(testUser.uid);
 
     // Create budget
     const budgetRes = await apiRequest<{ id: string }>({
