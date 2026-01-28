@@ -470,8 +470,8 @@ budgetSharingRoutes.patch(
         sharedPgUser as unknown as { firebase_uid: string }
       ).firebase_uid;
 
-      // Get target user's current share - explicit permission check BEFORE repository call
-      const targetShare = await budgetRepository.getAcceptedShare(
+      // Get target user's current share (accepted or pending)
+      const targetShare = await budgetRepository.getShare(
         budgetId,
         sharedPgUser.id,
       );

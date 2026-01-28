@@ -708,6 +708,21 @@ export class BudgetRepository extends BaseRepository<Budget> {
     return share ?? null;
   }
 
+  async getShare(
+    budgetId: string,
+    userId: string,
+  ): Promise<{ permission: BudgetPermission; accepted: boolean } | null> {
+    const [share] = await this.sqlClient<
+      Array<{ permission: BudgetPermission; accepted: boolean }>
+    >`
+      SELECT permission, (accepted_at IS NOT NULL) AS accepted
+      FROM budget_access
+      WHERE budget_id = ${budgetId}::uuid
+        AND shared_with_user_id = ${userId}::uuid
+    `;
+    return share ?? null;
+  }
+
   /**
    * Get list of budgets where user is the sole/last owner
    * Used for account deletion warnings

@@ -152,6 +152,8 @@ export class UserRepository extends BaseRepository<User> {
     console.log('[USER REPO DEBUG] No existing user, creating new user');
 
     try {
+      // fn_create_user handles email-based deduplication: if a user with the same email
+      // exists but different firebase_uid, it updates the existing record's firebase_uid
       const newUser = await this.create(firebaseUid, email, timezone);
       console.log('[USER REPO DEBUG] Created new user:', JSON.stringify(newUser));
       return newUser;
@@ -161,10 +163,20 @@ export class UserRepository extends BaseRepository<User> {
       // PostgreSQL error code 23505 = unique constraint violation
       if (error && typeof error === 'object' && 'code' in error && error.code === '23505') {
         console.log('[USER REPO DEBUG] Race condition detected (duplicate key), retrying find');
+        // Check both firebase_uid and email in case the conflict was on the email unique index
         const retryUser = await this.findByFirebaseUid(firebaseUid);
         if (retryUser) {
-          console.log('[USER REPO DEBUG] Retry found user:', JSON.stringify(retryUser));
+          console.log('[USER REPO DEBUG] Retry found user by firebase_uid:', JSON.stringify(retryUser));
           return retryUser;
+        }
+        if (email) {
+          const emailUser = await this.findByEmail(email);
+          if (emailUser) {
+            console.log('[USER REPO DEBUG] Retry found user by email:', JSON.stringify(emailUser));
+            // Return as User type via findById
+            const fullUser = await this.findById(emailUser.id);
+            if (fullUser) return fullUser;
+          }
         }
       }
       throw error;
