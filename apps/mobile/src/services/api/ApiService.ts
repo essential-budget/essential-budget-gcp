@@ -204,8 +204,9 @@ export class ApiService {
   async resolveItemEventAtomic(
     itemEvent: ItemEvent,
     status: 'R' | 'D' = 'R',
+    actualAmount?: number,
   ): Promise<{ success: boolean; historyId: string }> {
-    return this.itemService.resolveItemEventAtomic(itemEvent, status);
+    return this.itemService.resolveItemEventAtomic(itemEvent, status, actualAmount);
   }
 
   async markItemDeleted(itemId: string, scheduleId: string, position: number): Promise<void> {

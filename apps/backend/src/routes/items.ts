@@ -58,6 +58,7 @@ const ResolveEventSchema = z.object({
       act: nullToUndefined(z.uuid()),
       cat: nullToUndefined(z.uuid()),
       xfr: nullToUndefined(z.uuid()),
+      trk: z.boolean().nullish(),
     }),
     change: nullToUndefined(z.object({
       id: nullToUndefined(z.uuid()),

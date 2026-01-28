@@ -1846,6 +1846,16 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       }
 
       try {
+        // For tracked items, always use actual transaction amount (not budgeted amount)
+        // If no transactions, actualAmount is 0
+        let actualAmount: number | undefined;
+        if (itemEvent.item.trk) {
+          const txs = itemEvent.change?.txs;
+          actualAmount = txs && txs.length > 0
+            ? txs.reduce((sum: number, tx: { amount: number }) => sum + Math.abs(tx.amount), 0)
+            : 0;
+        }
+
         // Use atomic endpoint to handle everything in a single ACID transaction:
         // 1. Marks position as resolved
         // 2. Updates account balance
@@ -1853,7 +1863,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
         // 4. Deletes change record
         // 5. Publishes SSE event with [item, history, account]
         // SSE historyItemsAdded$ will clear the optimistic state
-        await ApiService.getInstance().resolveItemEventAtomic(itemEvent, 'R');
+        await ApiService.getInstance().resolveItemEventAtomic(itemEvent, 'R', actualAmount);
       } catch (apiError) {
         // Rollback optimistic update on failure
         const rollbackMap = new Map(this.optimisticallyResolvedSubject.value);
