@@ -1,0 +1,10 @@
+# Temporary ignores - OpenSSL CVEs with fixes not yet available in Debian mirrors
+# The fix version 3.5.4-1~deb13u2 exists but hasn't propagated to apt repositories yet
+# TODO: Remove this file once Debian mirrors have the patched OpenSSL packages
+# Added: 2026-01-28
+
+# CRITICAL - OpenSSL
+CVE-2025-15467
+
+# HIGH - OpenSSL
+CVE-2025-69419
