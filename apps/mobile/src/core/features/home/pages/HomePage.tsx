@@ -8,7 +8,11 @@ import {
   colorPaletteOutline,
   brushOutline,
   notificationsOutline,
+  lockClosedOutline,
+  peopleOutline,
+  globeOutline,
 } from 'ionicons/icons';
+import { ACCESS_TYPE } from '@my-eb-app/shared/schemas';
 import { useHistory } from 'react-router-dom';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import type { ThemeListItem, IconSetListItem } from '@my-eb-app/shared/schemas/budget-tracker';
@@ -80,7 +84,18 @@ const HomePage: React.FC = () => {
   // Map data to HomeCardItem format
   const budgetItems: HomeCardItem[] | null = useMemo(() => {
     if (!budgets) return null;
-    return budgets.map((b) => ({ id: b.id, label: b.nm }));
+    return budgets.map((b) => {
+      // Determine icon based on access type
+      let icon: string;
+      if (b.acc === ACCESS_TYPE.PUBLIC) {
+        icon = globeOutline;
+      } else if (b.acc === ACCESS_TYPE.SHARED) {
+        icon = peopleOutline;
+      } else {
+        icon = lockClosedOutline;
+      }
+      return { id: b.id, label: b.nm, icon };
+    });
   }, [budgets]);
 
   const themeItems: HomeCardItem[] | null = useMemo(() => {
@@ -177,12 +192,14 @@ const HomePage: React.FC = () => {
               icon={calculatorOutline}
               count={budgets.length}
               items={budgetItems}
-              emptyTitle="No budgets"
-              emptyMessage="Click the arrow above to create a new budget."
+              emptyTitle="No budgets yet"
+              emptyMessage="Create a budget to start tracking your finances."
               onItemClick={handleBudgetClick}
               onHeaderClick={handleBudgetsHeaderClick}
               ariaLabel="Go to Budgets"
               onSettingsClick={handleBudgetSettingsClick}
+              emptyActionLabel="Create Budget"
+              onEmptyAction={handleBudgetsHeaderClick}
             />
 
             <HomeCard
@@ -190,11 +207,13 @@ const HomePage: React.FC = () => {
               icon={colorPaletteOutline}
               count={themes?.length ?? 0}
               items={themeItems}
-              emptyTitle="No themes"
-              emptyMessage="Click the arrow above to create a new theme."
+              emptyTitle="No themes yet"
+              emptyMessage="Customize your budget's look and feel."
               onItemClick={handleThemeClick}
               onHeaderClick={handleThemesHeaderClick}
               ariaLabel="Go to Themes"
+              emptyActionLabel="Create Theme"
+              onEmptyAction={handleThemesHeaderClick}
             />
 
             <HomeCard
@@ -202,11 +221,13 @@ const HomePage: React.FC = () => {
               icon={brushOutline}
               count={iconSets?.length ?? 0}
               items={iconSetItems}
-              emptyTitle="No icon sets"
-              emptyMessage="Click the arrow above to create a new icon set."
+              emptyTitle="No icon sets yet"
+              emptyMessage="Create custom icons for your categories."
               onItemClick={handleIconSetClick}
               onHeaderClick={handleIconSetsHeaderClick}
               ariaLabel="Go to Icon Sets"
+              emptyActionLabel="Create Icon Set"
+              onEmptyAction={handleIconSetsHeaderClick}
             />
 
             <HomeCard
@@ -214,8 +235,8 @@ const HomePage: React.FC = () => {
               icon={notificationsOutline}
               count={notifications.length}
               items={notificationItems}
-              emptyTitle="No notifications"
-              emptyMessage="You're all caught up! New notifications will appear here."
+              emptyTitle="All caught up!"
+              emptyMessage="New notifications will appear here."
               onItemClick={handleNotificationClick}
               onHeaderClick={handleNotificationsHeaderClick}
               ariaLabel="Go to Notifications"

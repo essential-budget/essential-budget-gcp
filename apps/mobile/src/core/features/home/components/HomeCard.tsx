@@ -19,6 +19,8 @@ import './HomeCard.scss';
 export interface HomeCardItem {
   id: string;
   label: string;
+  /** Optional icon to display before the label */
+  icon?: string;
 }
 
 interface HomeCardProps {
@@ -33,6 +35,10 @@ interface HomeCardProps {
   ariaLabel: string;
   /** Optional settings button handler - when provided, shows a gear icon button */
   onSettingsClick?: () => void;
+  /** Optional CTA button label for empty state */
+  emptyActionLabel?: string;
+  /** Optional CTA button click handler for empty state */
+  onEmptyAction?: () => void;
 }
 
 const HomeCard: React.FC<HomeCardProps> = ({
@@ -46,6 +52,8 @@ const HomeCard: React.FC<HomeCardProps> = ({
   onHeaderClick,
   ariaLabel,
   onSettingsClick,
+  emptyActionLabel,
+  onEmptyAction,
 }) => {
   const isLoading = items === null;
   const isEmpty = items !== null && items.length === 0;
@@ -82,11 +90,24 @@ const HomeCard: React.FC<HomeCardProps> = ({
           {isLoading ? (
             <DelayedSpinner delay={200} />
           ) : isEmpty ? (
-            <EmptyCardPlaceholder title={emptyTitle} message={emptyMessage} />
+            <EmptyCardPlaceholder
+              title={emptyTitle}
+              message={emptyMessage}
+              actionLabel={emptyActionLabel}
+              onAction={onEmptyAction}
+            />
           ) : (
             <IonList>
               {items.map((item) => (
                 <IonItem key={item.id} button onClick={() => onItemClick(item)}>
+                  {item.icon && (
+                    <Icon
+                      ionIcon={item.icon}
+                      slot="start"
+                      size="1.25rem"
+                      className="home-card-item-icon"
+                    />
+                  )}
                   <IonLabel>{item.label}</IonLabel>
                 </IonItem>
               ))}

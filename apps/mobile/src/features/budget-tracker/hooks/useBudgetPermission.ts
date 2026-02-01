@@ -30,6 +30,8 @@ export interface UseBudgetPermissionReturn {
   canEditContent: boolean;
   canShare: boolean;
   canDelete: boolean;
+  /** True if user can leave/remove the budget (non-owner on shared/public budget) */
+  canLeave: boolean;
   isReadOnly: boolean;
 }
 
@@ -55,6 +57,7 @@ export function useBudgetPermission(): UseBudgetPermissionReturn {
     canEditContent: permission === 'edit' || permission === 'owner',
     canShare: permission === 'owner',
     canDelete: permission === 'owner',
+    canLeave: permission !== 'owner',
     isReadOnly: permission === 'view',
   };
 }
