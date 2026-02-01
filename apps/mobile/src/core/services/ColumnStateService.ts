@@ -43,6 +43,8 @@ export class ColumnStateService {
   private fixedWidthColumns = new Map<string, Set<string>>();
   private sizingModes = new Map<string, GridSizingMode>();
   private autoSizedOnceFlags = new Map<string, boolean>();
+  // Map of gridId -> ordered list of column IDs from column definitions
+  private columnDefinitionOrder = new Map<string, string[]>();
 
   private constructor() {}
 
@@ -56,10 +58,13 @@ export class ColumnStateService {
   registerColumnDefs(gridId: string, columnDefs: { flex?: number | null; width?: number; colId?: string; key?: string }[]): void {
     const flexCols = new Map<string, number>();
     const fixedWidthCols = new Set<string>();
+    const definitionOrder: string[] = [];
     columnDefs.forEach(col => {
       // DataGridColumn uses 'key', AG Grid uses 'colId' - support both
       const colId = col.colId || col.key;
       if (!colId) return;
+      // Track column definition order for inserting new columns in correct position
+      definitionOrder.push(colId);
       // Track columns with explicit flex value
       if (col.flex) {
         flexCols.set(colId, col.flex);
@@ -71,6 +76,7 @@ export class ColumnStateService {
     });
     this.flexColumnValues.set(gridId, flexCols);
     this.fixedWidthColumns.set(gridId, fixedWidthCols);
+    this.columnDefinitionOrder.set(gridId, definitionOrder);
   }
 
   getSizingMode(gridId: string): GridSizingMode {
@@ -260,6 +266,55 @@ export class ColumnStateService {
   }
 
   /**
+   * Merges new columns (from column definitions but not in saved state) into the state as hidden.
+   * Inserts them in their correct position based on the column definition order.
+   */
+  private mergeNewColumnsAsHidden(savedColumns: ColumnState[], gridId: string): ColumnState[] {
+    const definitionOrder = this.columnDefinitionOrder.get(gridId);
+    if (!definitionOrder || definitionOrder.length === 0) {
+      return savedColumns;
+    }
+
+    const savedColIds = new Set(savedColumns.map(col => col.colId));
+    const newColIds = definitionOrder.filter(colId => !savedColIds.has(colId) && !EXCLUDED_FROM_STATE.has(colId));
+
+    if (newColIds.length === 0) {
+      return savedColumns;
+    }
+
+    // Start with the saved columns
+    const result: ColumnState[] = [...savedColumns];
+
+    // For each new column, find where to insert it based on definition order
+    for (const newColId of newColIds) {
+      const defIndex = definitionOrder.indexOf(newColId);
+
+      // Find the last column that comes before this one in the definition AND exists in result
+      let insertAfterIndex = -1;
+      for (let i = defIndex - 1; i >= 0; i--) {
+        const beforeColId = definitionOrder[i];
+        const resultIndex = result.findIndex(col => col.colId === beforeColId);
+        if (resultIndex !== -1) {
+          insertAfterIndex = resultIndex;
+          break;
+        }
+      }
+
+      // Insert the new column as hidden
+      const newCol: ColumnState = { colId: newColId, hide: true };
+      if (insertAfterIndex === -1) {
+        // No preceding column found, insert at the beginning
+        result.unshift(newCol);
+      } else {
+        // Insert after the found column
+        result.splice(insertAfterIndex + 1, 0, newCol);
+      }
+    }
+
+    return result;
+  }
+
+  /**
    * Prepares column state for applying to the grid based on sizing mode.
    * Extracted to allow synchronous application when using cached state.
    */
@@ -369,7 +424,9 @@ export class ColumnStateService {
     const cachedAutoSizedOnce = this.autoSizedOnceFlags.get(gridId);
 
     if (cachedColumns && cachedSizingMode !== undefined) {
-      const stateToApply = this.prepareStateToApply(cachedColumns, cachedSizingMode, gridId);
+      // Merge any new columns (from definitions but not in saved state) as hidden
+      const mergedColumns = this.mergeNewColumnsAsHidden(cachedColumns, gridId);
+      const stateToApply = this.prepareStateToApply(mergedColumns, cachedSizingMode, gridId);
       gridApi.applyColumnState({
         state: stateToApply,
         applyOrder: true,
@@ -387,7 +444,9 @@ export class ColumnStateService {
     const cachedAutoSizedOnce = this.autoSizedOnceFlags.get(gridId);
 
     if (cachedColumns && cachedSizingMode !== undefined) {
-      const stateToApply = this.prepareStateToApply(cachedColumns, cachedSizingMode, gridId);
+      // Merge any new columns (from definitions but not in saved state) as hidden
+      const mergedColumns = this.mergeNewColumnsAsHidden(cachedColumns, gridId);
+      const stateToApply = this.prepareStateToApply(mergedColumns, cachedSizingMode, gridId);
       gridApi.applyColumnState({
         state: stateToApply,
         applyOrder: true,
@@ -414,7 +473,10 @@ export class ColumnStateService {
       const { sizingMode, autoSizedOnce, columns } = parsed as GridStateV2;
 
       // Filter out excluded columns (icon, checkbox, etc.) - they should never be in saved state
-      const filteredColumns = columns.filter((c: ColumnState) => !EXCLUDED_FROM_STATE.has(c.colId!));
+      let filteredColumns = columns.filter((c: ColumnState) => !EXCLUDED_FROM_STATE.has(c.colId!));
+
+      // Merge any new columns (from definitions but not in saved state) as hidden
+      filteredColumns = this.mergeNewColumnsAsHidden(filteredColumns, gridId);
 
       // Cache in memory for subsequent restores
       this.completeColumnState.set(gridId, filteredColumns);

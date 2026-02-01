@@ -44,6 +44,18 @@ export const getHistoryColumns = (
     cellRenderer: 'HistoryNameWithBadgeCellRenderer',
   },
   {
+    key: 'catNm',
+    field: 'catNm',
+    headerName: 'Category',
+    flex: 2,
+  },
+  {
+    key: 'actNm',
+    field: 'actNm',
+    headerName: 'Account',
+    flex: 2,
+  },
+  {
     key: 'amt',
     field: 'amt',
     headerName: 'Amount',

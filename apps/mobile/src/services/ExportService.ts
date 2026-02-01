@@ -388,7 +388,7 @@ export class ExportService {
     }
 
     const workbook = new ExcelModule.Workbook();
-    const worksheet = workbook.addWorksheet('History');
+    const worksheet = workbook.addWorksheet('History Log');
 
     // Build columns based on active columns
     const columns = this.buildHistoryExcelColumns(activeColumns);

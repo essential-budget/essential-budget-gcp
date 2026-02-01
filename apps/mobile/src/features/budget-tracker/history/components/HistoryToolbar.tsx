@@ -1,5 +1,16 @@
-import React, { forwardRef, useImperativeHandle, useMemo, useState, useEffect } from 'react';
-import { eyeOutline, settingsOutline, arrowUndoOutline, filterOutline } from 'ionicons/icons';
+import React, {
+  forwardRef,
+  useImperativeHandle,
+  useMemo,
+  useState,
+  useEffect,
+} from 'react';
+import {
+  eyeOutline,
+  settingsOutline,
+  arrowUndoOutline,
+  filterOutline,
+} from 'ionicons/icons';
 import { EBToolbar, type EBToolbarItem } from '@/core/components/EBToolbar';
 import { HistoryItem } from '@my-eb-app/shared/types/budget-tracker';
 import { DataGridColumn } from '@/core/components/DataGrid';
@@ -30,7 +41,20 @@ export interface HistoryToolbarRef {
 }
 
 const HistoryToolbar = forwardRef<HistoryToolbarRef, HistoryToolbarProps>(
-  ({ selectedHistoryItem, onViewItem, onUndoItem, canUndo = false, onOpenGridSettings, onOpenFilterModal, rowCount = 0, historyItems = [], allColumns = [] }, ref) => {
+  (
+    {
+      selectedHistoryItem,
+      onViewItem,
+      onUndoItem,
+      canUndo = false,
+      onOpenGridSettings,
+      onOpenFilterModal,
+      rowCount = 0,
+      historyItems = [],
+      allColumns = [],
+    },
+    ref,
+  ) => {
     const { currency, budgetTrackerService } = useApp();
     const { dateFormat } = useDateFormatContext();
     const { present } = useAppToast();
@@ -50,9 +74,11 @@ const HistoryToolbar = forwardRef<HistoryToolbarRef, HistoryToolbarProps>(
 
     // Subscribe to budget name for export filename
     useEffect(() => {
-      const subscription = budgetTrackerService.selectedBudget$.subscribe((budget) => {
-        setBudgetName(budget?.nm || 'Budget');
-      });
+      const subscription = budgetTrackerService.selectedBudget$.subscribe(
+        (budget) => {
+          setBudgetName(budget?.nm || 'Budget');
+        },
+      );
       return () => subscription.unsubscribe();
     }, [budgetTrackerService]);
 
@@ -73,25 +99,20 @@ const HistoryToolbar = forwardRef<HistoryToolbarRef, HistoryToolbarProps>(
     const getVisibleColumnsForExport = async (): Promise<DataGridColumn[]> => {
       if (!allColumns || allColumns.length === 0) return [];
 
-      const visibleIds = await columnStateService.getVisibleColumnIds('history');
+      const visibleIds =
+        await columnStateService.getVisibleColumnIds('history');
       if (visibleIds.length === 0) {
+        // No saved state - return all columns (default for new users)
         return allColumns;
       }
 
-      const visibleIdSet = new Set(visibleIds);
+      // Build columns in saved order, only including visible ones
       const columnMap = new Map(allColumns.map((col) => [col.key, col]));
-
       const orderedVisibleColumns: DataGridColumn[] = [];
       for (const colId of visibleIds) {
         const column = columnMap.get(colId);
         if (column) {
           orderedVisibleColumns.push(column);
-        }
-      }
-
-      for (const col of allColumns) {
-        if (!visibleIdSet.has(col.key) && !orderedVisibleColumns.some((c) => c.key === col.key)) {
-          orderedVisibleColumns.push(col);
         }
       }
 
@@ -150,45 +171,54 @@ const HistoryToolbar = forwardRef<HistoryToolbarRef, HistoryToolbarProps>(
       }
     };
 
-    const leftItems = useMemo((): EBToolbarItem[] => [
-      {
-        id: 'filter',
-        icon: filterOutline,
-        label: 'Filter by Status',
-        onClick: () => onOpenFilterModal?.(),
-      },
-      {
-        id: 'download',
-        icon: '/assets/icons/file-down.svg',
-        label: 'Export to Excel or CSV',
-        onClick: () => setDownloadMenuOpen(true),
-        disabled: rowCount === 0,
-      },
-      {
-        id: 'view',
-        icon: eyeOutline,
-        label: 'View History Item',
-        onClick: handleView,
-        disabled: !selectedHistoryItem,
-      },
-      {
-        id: 'grid-settings',
-        icon: settingsOutline,
-        label: 'Grid Settings',
-        onClick: () => onOpenGridSettings?.(),
-        disabled: rowCount === 0,
-      },
-    ], [selectedHistoryItem, onOpenGridSettings, onOpenFilterModal, rowCount]);
+    const leftItems = useMemo(
+      (): EBToolbarItem[] => [
+        {
+          id: 'filter',
+          icon: filterOutline,
+          label: 'Filter by Status',
+          onClick: () => onOpenFilterModal?.(),
+        },
+        {
+          id: 'view',
+          icon: eyeOutline,
+          label: 'View History Item',
+          onClick: handleView,
+          disabled: !selectedHistoryItem,
+        },
+        {
+          id: 'download',
+          icon: '/assets/icons/file-down.svg',
+          label: 'Export to Excel or CSV',
+          onClick: () => setDownloadMenuOpen(true),
+          disabled: rowCount === 0,
+        },
+        {
+          id: 'grid-settings',
+          icon: settingsOutline,
+          label: 'Grid Settings',
+          onClick: () => onOpenGridSettings?.(),
+          disabled: rowCount === 0,
+        },
+      ],
+      [selectedHistoryItem, onOpenGridSettings, onOpenFilterModal, rowCount],
+    );
 
-    const rightItems = useMemo((): EBToolbarItem[] => [
-      {
-        id: 'undo',
-        icon: arrowUndoOutline,
-        label: 'Undo Action',
-        onClick: () => onUndoItem && selectedHistoryItem && onUndoItem(selectedHistoryItem),
-        disabled: !selectedHistoryItem || !canUndo,
-      },
-    ], [selectedHistoryItem, canUndo, onUndoItem]);
+    const rightItems = useMemo(
+      (): EBToolbarItem[] => [
+        {
+          id: 'undo',
+          icon: arrowUndoOutline,
+          label: 'Undo Action',
+          onClick: () =>
+            onUndoItem &&
+            selectedHistoryItem &&
+            onUndoItem(selectedHistoryItem),
+          disabled: !selectedHistoryItem || !canUndo,
+        },
+      ],
+      [selectedHistoryItem, canUndo, onUndoItem],
+    );
 
     return (
       <>

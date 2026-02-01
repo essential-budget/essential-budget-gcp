@@ -144,30 +144,17 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
       const visibleIds =
         await columnStateService.getVisibleColumnIds('planner');
       if (visibleIds.length === 0) {
-        // No saved state - return all columns
+        // No saved state - return all columns (default for new users)
         return allColumns;
       }
 
-      // Create a map for ordering and filtering
-      const visibleIdSet = new Set(visibleIds);
-      const columnMap = new Map(allColumns.map((col) => [col.key, col]));
-
       // Build columns in saved order, only including visible ones
+      const columnMap = new Map(allColumns.map((col) => [col.key, col]));
       const orderedVisibleColumns: DataGridColumn[] = [];
       for (const colId of visibleIds) {
         const column = columnMap.get(colId);
         if (column) {
           orderedVisibleColumns.push(column);
-        }
-      }
-
-      // Add any new columns not in saved state (they should be visible by default)
-      for (const col of allColumns) {
-        if (
-          !visibleIdSet.has(col.key) &&
-          !orderedVisibleColumns.some((c) => c.key === col.key)
-        ) {
-          orderedVisibleColumns.push(col);
         }
       }
 
