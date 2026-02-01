@@ -5,7 +5,6 @@ import { Icon } from '@/core/components/Icon';
 import InfoPopover from '@/core/components/InfoPopover';
 import { useAuth } from '@/core/features/user-account/contexts/AuthContext';
 import { useCreditBalance } from '@/features/credits';
-import { useSubscription } from '@/core/features/user-account/hooks/useSubscription';
 import './CreditsDisplay.scss';
 
 interface CreditsDisplayProps {
@@ -33,8 +32,7 @@ export const CreditsDisplay: React.FC<CreditsDisplayProps> = ({
   variant = 'compact',
   showIcons = true,
 }) => {
-  const { aiQuota } = useAuth();
-  const { hasActiveSubscription, subscriptionInfo } = useSubscription();
+  const { aiQuota, hasActiveSubscription, subscriptionInfo } = useAuth();
   const {
     balance: creditBalance,
     isLoading: creditsLoading,
