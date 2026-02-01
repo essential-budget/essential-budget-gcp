@@ -12,9 +12,11 @@ import {
 import { EBToolbar, type EBToolbarItem } from '@/core/components/EBToolbar';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { Budget } from '@my-eb-app/shared/types/budget-tracker';
+import { ACCESS_TYPE } from '@my-eb-app/shared/schemas';
 import { BudgetEditModal } from '@/features/budget-tracker/budgets-mgmt/components/BudgetEditModal';
 import LastOwnerWarningDialog from '@/features/budget-tracker/budgets-mgmt/components/LastOwnerWarningDialog';
 import MultiOwnerDeleteErrorDialog from '@/features/budget-tracker/budgets-mgmt/components/MultiOwnerDeleteErrorDialog';
+import LeaveBudgetDialog from '@/features/budget-tracker/budgets-mgmt/components/LeaveBudgetDialog';
 import {
   BackupModal,
   RestoreModal,
@@ -39,7 +41,7 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
   rowCount = 0,
 }) => {
   const { budgetTrackerService } = useApp();
-  const { canEdit, canDelete } = useBudgetPermission();
+  const { canEdit, canDelete, canLeave } = useBudgetPermission();
   const [presentAlert] = useIonAlert();
   const { present: presentToast } = useAppToast();
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
@@ -52,6 +54,8 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
   const [isDeleting, setIsDeleting] = useState(false);
   const [showLastOwnerWarning, setShowLastOwnerWarning] = useState(false);
   const [showMultiOwnerError, setShowMultiOwnerError] = useState(false);
+  const [showLeaveDialog, setShowLeaveDialog] = useState(false);
+  const [isLeaving, setIsLeaving] = useState(false);
   const [ownerCount, setOwnerCount] = useState(0);
   const [showBackupModal, setShowBackupModal] = useState(false);
   const [showRestoreModal, setShowRestoreModal] = useState(false);
@@ -95,6 +99,12 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
 
     // Capture budget reference immediately to prevent race conditions
     setBudgetToDelete(selectedBudget);
+
+    // For non-owners (shared/public budgets), show leave dialog instead
+    if (canLeave && !canDelete) {
+      setShowLeaveDialog(true);
+      return;
+    }
 
     try {
       // Check owner count - single API call
@@ -148,6 +158,46 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
 
   const handleDeleteCancel = () => {
     setShowLastOwnerWarning(false);
+    setBudgetToDelete(undefined);
+  };
+
+  const handleLeaveConfirm = async () => {
+    if (!budgetToDelete) return;
+
+    setIsLeaving(true);
+    try {
+      const budgetName = budgetToDelete.nm;
+      const isPublic = budgetToDelete.acc === ACCESS_TYPE.PUBLIC;
+
+      if (isPublic) {
+        await budgetTrackerService.removePublicBudget(budgetToDelete.id);
+      } else {
+        await budgetTrackerService.leaveBudget(budgetToDelete.id);
+      }
+
+      setShowLeaveDialog(false);
+      setBudgetToDelete(undefined);
+      await presentToast({
+        message: isPublic
+          ? `Removed "${budgetName}" from your list`
+          : `Left "${budgetName}"`,
+        color: 'success',
+        duration: 2000,
+      });
+    } catch (error) {
+      console.error('Error leaving budget:', error);
+      await presentToast({
+        message: `Error: ${error instanceof Error ? error.message : 'Unknown error'}`,
+        color: 'danger',
+        duration: 5000,
+      });
+    } finally {
+      setIsLeaving(false);
+    }
+  };
+
+  const handleLeaveCancel = () => {
+    setShowLeaveDialog(false);
     setBudgetToDelete(undefined);
   };
 
@@ -236,9 +286,9 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
     {
       id: 'delete',
       icon: 'Trash',
-      label: 'Delete Budget',
+      label: canLeave && !canDelete ? 'Leave Budget' : 'Delete Budget',
       onClick: handleDelete,
-      disabled: !selectedBudget || !canDelete,
+      disabled: !selectedBudget || (!canDelete && !canLeave),
       testId: 'delete-budget',
       isLucideIcon: true,
     },
@@ -276,6 +326,14 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
               setBudgetToDelete(undefined);
             }}
             ownerCount={ownerCount}
+          />
+
+          <LeaveBudgetDialog
+            isOpen={showLeaveDialog}
+            onClose={handleLeaveCancel}
+            onConfirm={handleLeaveConfirm}
+            budget={budgetToDelete}
+            isLeaving={isLeaving}
           />
         </>
       )}

@@ -1597,7 +1597,8 @@ export class BudgetRepository extends BaseRepository<Budget> {
         );
       }
 
-      await this.publishBudgetUpdateToAllUsers('updated', requestingUserId || '', budgetId);
+      // Use sharedWithUserId as fallback for self-demotion case
+      await this.publishBudgetUpdateToAllUsers('updated', requestingUserId || sharedWithUserId, budgetId);
     }
 
     return updated;
@@ -1646,7 +1647,8 @@ export class BudgetRepository extends BaseRepository<Budget> {
       }
 
       // Send 'updated' to remaining users (share count changed, budget still exists for them)
-      await this.publishBudgetUpdateToAllUsers('updated', requestingUserId || '', budgetId);
+      // Use sharedWithUserId as fallback for self-removal (user leaving the budget)
+      await this.publishBudgetUpdateToAllUsers('updated', requestingUserId || sharedWithUserId, budgetId);
 
       // Send 'deleted' only to the removed user (budget disappears from their list)
       if (removedUser) {

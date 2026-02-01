@@ -4,6 +4,7 @@ import { auth } from '@/core/config/firebase-config';
 import { dataSyncSSE } from '@/services/DataSyncSSEService';
 import { ApiClient } from '@/services/api/ApiClient';
 import { ApiStateManager } from '@/services/api/ApiStateManager';
+import { SubscriptionInfo, SubscriptionStatus } from '@/core/features/user-account/services/SubscriptionService/types';
 
 // Timeout before triggering IndexedDB recovery (Safari auth iframe caching issue)
 // 5 seconds is enough for slow connections; stuck state hangs indefinitely
@@ -21,8 +22,11 @@ interface AuthContextType {
   // Cached user data (fetched once on login, refreshed on demand)
   username: string | null;
   aiQuota: AiQuota | null;
+  subscriptionInfo: SubscriptionInfo | null;
+  hasActiveSubscription: boolean;
   refreshUsername: () => Promise<void>;
   refreshAiQuota: () => Promise<void>;
+  refreshSubscriptionStatus: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType>({
@@ -30,8 +34,11 @@ const AuthContext = createContext<AuthContextType>({
   loading: true,
   username: null,
   aiQuota: null,
+  subscriptionInfo: null,
+  hasActiveSubscription: false,
   refreshUsername: async () => {},
   refreshAiQuota: async () => {},
+  refreshSubscriptionStatus: async () => {},
 });
 
 /**
@@ -74,8 +81,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
   const [loading, setLoading] = useState(true);
   const [username, setUsername] = useState<string | null>(null);
   const [aiQuota, setAiQuota] = useState<AiQuota | null>(null);
+  const [subscriptionInfo, setSubscriptionInfo] = useState<SubscriptionInfo | null>(null);
   const authInitializedRef = useRef(false);
   const recoveryTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const hasActiveSubscription = subscriptionInfo?.status === SubscriptionStatus.Active;
 
   // Fetch username from API (called once on login, refreshed after profile edits)
   const refreshUsername = useCallback(async () => {
@@ -105,6 +115,36 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     }
   }, []);
 
+  // Fetch subscription status from API (called once on login, updated via SSE)
+  const refreshSubscriptionStatus = useCallback(async () => {
+    try {
+      const apiClient = ApiClient.getInstance();
+      const response = await apiClient.request<{
+        isPremium: boolean;
+        subscriptionId?: string;
+        subscriptionPeriodEnd?: string;
+      }>('GET', '/api/subscription/status');
+
+      const info: SubscriptionInfo = {
+        status: response.isPremium ? SubscriptionStatus.Active : SubscriptionStatus.None,
+        platform: 'web' as any, // Default, will be overridden by actual platform
+        productId: response.subscriptionId,
+        lastVerified: new Date(),
+      };
+
+      if (response.subscriptionPeriodEnd) {
+        info.expiryDate = new Date(response.subscriptionPeriodEnd);
+        if (info.expiryDate < new Date()) {
+          info.status = SubscriptionStatus.Expired;
+        }
+      }
+
+      setSubscriptionInfo(info);
+    } catch (error) {
+      console.debug('[AuthContext] Failed to fetch subscription status:', error);
+    }
+  }, []);
+
   // Subscribe to AI quota refresh events (triggered after icon generation via SSE)
   useEffect(() => {
     const subscription = ApiStateManager.getInstance().aiQuotaRefresh$.subscribe(() => {
@@ -115,6 +155,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       subscription.unsubscribe();
     };
   }, [refreshAiQuota]);
+
+  // Subscribe to SSE events for real-time subscription updates
+  useEffect(() => {
+    if (!user?.uid) return;
+
+    const unsubscribe = dataSyncSSE.subscribe('subscription', () => {
+      console.info('[AuthContext] SSE subscription update received, refreshing status');
+      refreshSubscriptionStatus();
+    });
+
+    return () => {
+      unsubscribe();
+    };
+  }, [user?.uid, refreshSubscriptionStatus]);
 
   useEffect(() => {
     // Start recovery timeout - if auth doesn't initialize within the timeout,
@@ -154,10 +208,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
         // Fetch in parallel - these are non-blocking (UI shows cached values when available)
         refreshUsername();
         refreshAiQuota();
+        refreshSubscriptionStatus();
       } else {
         // Clear cached data when user logs out
         setUsername(null);
         setAiQuota(null);
+        setSubscriptionInfo(null);
       }
 
       // Mark auth as initialized and clear recovery timeout
@@ -195,8 +251,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       loading,
       username,
       aiQuota,
+      subscriptionInfo,
+      hasActiveSubscription,
       refreshUsername,
       refreshAiQuota,
+      refreshSubscriptionStatus,
     }}>
       {children}
     </AuthContext.Provider>

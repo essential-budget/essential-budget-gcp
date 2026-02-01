@@ -7,6 +7,7 @@ import {
   ItemEvent,
   ItemEventHeader,
   Account,
+  HistoryItem,
 } from '@my-eb-app/shared/types/budget-tracker';
 import { DataGridColumn } from '@/core/components/DataGrid';
 import { NumberUtils } from '@/core/utils/NumberUtils';
@@ -368,6 +369,245 @@ export class ExportService {
 
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     await saveFile(blob, fileName, 'text/csv');
+  }
+
+  async exportHistoryToExcel(
+    historyItems: HistoryItem[],
+    budgetName: string,
+    activeColumns: DataGridColumn[],
+    currency: string = 'USD',
+    dateFormat: DateFormatType = 'short',
+  ): Promise<void> {
+    const ExcelJS = await import('exceljs');
+    const ExcelModule = (ExcelJS as any).default || ExcelJS;
+
+    if (!ExcelModule || !ExcelModule.Workbook) {
+      throw new Error(
+        'Failed to load ExcelJS library - Workbook not found. Please try refreshing the page.',
+      );
+    }
+
+    const workbook = new ExcelModule.Workbook();
+    const worksheet = workbook.addWorksheet('History Log');
+
+    // Build columns based on active columns
+    const columns = this.buildHistoryExcelColumns(activeColumns);
+    worksheet.columns = columns;
+
+    // Add header row with column names and styling
+    const headerRow = worksheet.getRow(1);
+    headerRow.values = columns.map((col) => {
+      const header = col.header;
+      return Array.isArray(header) ? header[0] || '' : header || '';
+    });
+    headerRow.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+    headerRow.alignment = { horizontal: 'center', vertical: 'middle' };
+    headerRow.height = 25;
+
+    // Apply steel blue background to header row
+    headerRow.eachCell((cell: Cell) => {
+      cell.fill = {
+        type: 'pattern',
+        pattern: 'solid',
+        fgColor: { argb: 'FF4682B4' }, // Steel blue
+      };
+      cell.border = {
+        top: { style: 'thin' },
+        left: { style: 'thin' },
+        bottom: { style: 'thin' },
+        right: { style: 'thin' },
+      };
+    });
+
+    // Add data rows
+    historyItems.forEach((item) => {
+      const rowData = this.buildHistoryRowData(
+        item,
+        activeColumns,
+        currency,
+        dateFormat,
+      );
+      const excelRow = worksheet.addRow(rowData);
+
+      // Apply red color to negative amounts
+      activeColumns.forEach((col, colIndex) => {
+        if (col.key === 'amt') {
+          const cell = excelRow.getCell(colIndex + 1);
+          const value = rowData[col.key];
+          if (typeof value === 'number' && value < 0) {
+            cell.font = { color: { argb: 'FFFF0000' } };
+          }
+        }
+      });
+    });
+
+    // Auto-fit columns based on content
+    worksheet.columns.forEach((column: Partial<Column>, colIndex: number) => {
+      let maxLength = 0;
+
+      if (column.header) {
+        const headerStr = Array.isArray(column.header)
+          ? column.header[0]
+          : column.header;
+        maxLength = headerStr ? headerStr.toString().length : 0;
+      }
+
+      worksheet.eachRow((row: Row, rowNumber: number) => {
+        if (rowNumber > 1) {
+          const cell = row.getCell(colIndex + 1);
+          if (cell.value !== null && cell.value !== undefined) {
+            const cellValue = cell.value.toString();
+            if (cellValue.length > maxLength) {
+              maxLength = cellValue.length;
+            }
+          }
+        }
+      });
+
+      if (column.key === 'nm') {
+        column.width = Math.min(Math.max(15, maxLength + 2), 40);
+      } else if (column.key === 'amt') {
+        column.width = Math.min(Math.max(12, maxLength + 1), 18);
+      } else if (column.key === 'due' || column.key === 'dt' || column.key === 'pd') {
+        column.width = Math.min(Math.max(12, maxLength + 2), 20);
+      } else if (column.key === 'sts') {
+        column.width = Math.min(Math.max(10, maxLength + 1), 15);
+      } else {
+        column.width = Math.min(Math.max(10, maxLength + 1), 25);
+      }
+    });
+
+    const buffer = await workbook.xlsx.writeBuffer();
+    const fileName = `${budgetName}_history_${format(DateUtils.toDateAtNoon(new Date()), 'yyyy-MM-dd')}.xlsx`;
+
+    await saveFile(
+      buffer,
+      fileName,
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    );
+  }
+
+  async exportHistoryToCSV(
+    historyItems: HistoryItem[],
+    budgetName: string,
+    activeColumns: DataGridColumn[],
+    currency: string = 'USD',
+    dateFormat: DateFormatType = 'short',
+  ): Promise<void> {
+    const csv = this.generateHistoryCSV(
+      historyItems,
+      activeColumns,
+      currency,
+      dateFormat,
+    );
+    const fileName = `${budgetName}_history_${format(DateUtils.toDateAtNoon(new Date()), 'yyyy-MM-dd')}.csv`;
+
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    await saveFile(blob, fileName, 'text/csv');
+  }
+
+  private buildHistoryExcelColumns(
+    activeColumns: DataGridColumn[],
+  ): Partial<Column>[] {
+    return activeColumns.map((col) => {
+      const columnDef: Partial<Column> = {
+        header: col.headerName || col.key,
+        key: col.key,
+      };
+
+      // Force text format for date columns
+      if (col.key === 'due' || col.key === 'dt' || col.key === 'pd') {
+        columnDef.style = { numFmt: '@' };
+      }
+
+      return columnDef;
+    });
+  }
+
+  private buildHistoryRowData(
+    item: HistoryItem,
+    activeColumns: DataGridColumn[],
+    currency: string,
+    dateFormat: DateFormatType,
+  ): Record<string, string | number> {
+    const data: Record<string, string | number> = {};
+
+    activeColumns.forEach((col) => {
+      switch (col.key) {
+        case 'sts':
+          data[col.key] = item.sts === 'R' ? 'Resolved' : item.sts === 'D' ? 'Deleted' : 'Unknown';
+          break;
+        case 'nm':
+          data[col.key] = item.nm;
+          break;
+        case 'amt':
+          data[col.key] = NumberUtils.currencyToMajorUnits(item.amt, currency);
+          break;
+        case 'due':
+          data[col.key] = item.due ? DateUtils.formatDate(item.due, dateFormat) : '';
+          break;
+        case 'pd':
+          data[col.key] = item.pd ? DateUtils.formatDate(item.pd, dateFormat) : '';
+          break;
+        case 'dt':
+          data[col.key] = item.dt ? DateUtils.formatDate(item.dt, dateFormat) : '';
+          break;
+        case 'actNm':
+          data[col.key] = item.actNm || '';
+          break;
+        case 'catNm':
+          data[col.key] = item.catNm || '';
+          break;
+        case 'des':
+          data[col.key] = item.des || '';
+          break;
+        default:
+          // For any other columns, try to get the value from the item
+          if (col.key in item) {
+            const value = (item as Record<string, unknown>)[col.key];
+            data[col.key] = value !== null && value !== undefined ? String(value) : '';
+          }
+          break;
+      }
+    });
+
+    return data;
+  }
+
+  private generateHistoryCSV(
+    historyItems: HistoryItem[],
+    activeColumns: DataGridColumn[],
+    currency: string,
+    dateFormat: DateFormatType,
+  ): string {
+    const rows: string[] = [];
+
+    // Build headers
+    const headers = activeColumns.map((col) => {
+      return this.escapeCSV(col.headerName || col.key);
+    });
+    rows.push(headers.join(','));
+
+    // Add data rows
+    historyItems.forEach((item) => {
+      const rowData = this.buildHistoryRowData(
+        item,
+        activeColumns,
+        currency,
+        dateFormat,
+      );
+
+      const values = activeColumns.map((col) => {
+        const value = rowData[col.key] ?? '';
+        return typeof value === 'string'
+          ? this.escapeCSV(value)
+          : String(value);
+      });
+
+      rows.push(values.join(','));
+    });
+
+    return rows.join('\n');
   }
 
   private buildExcelColumnsFromEvents(

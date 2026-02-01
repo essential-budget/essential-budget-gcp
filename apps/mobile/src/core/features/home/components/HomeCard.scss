@@ -19,4 +19,22 @@
       margin-right: 1em;
     }
   }
+
+  .home-card-item-icon {
+    opacity: 0.7;
+    margin-inline-end: 0.75rem;
+  }
+
+  ion-card-content {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 180px;
+  }
+
+  .card-content-wrapper {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+  }
 }
