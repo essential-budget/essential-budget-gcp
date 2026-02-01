@@ -439,6 +439,8 @@ const HistoryPage: React.FC = () => {
             onOpenGridSettings={openGridSettings ?? undefined}
             onOpenFilterModal={() => setShowFilterModal(true)}
             rowCount={filteredItems.length}
+            historyItems={filteredItems}
+            allColumns={allColumns}
           />
 
           {/* Grid container - mounted only when data exists to ensure correct transition */}

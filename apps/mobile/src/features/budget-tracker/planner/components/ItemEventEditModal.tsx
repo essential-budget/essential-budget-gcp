@@ -156,7 +156,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
   const [transactionFormData, setTransactionFormData] =
     useState<TransactionFormData>({
       amount: '',
-      date: new Date().toISOString(),
+      date: DateUtils.toDateAtNoon(new Date()).toISOString(),
       description: '',
     });
   const [transactions, setTransactions] = useState<Transaction[]>([]);
@@ -668,7 +668,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
     setEditingTransactionId(null);
     setTransactionFormData({
       amount: '',
-      date: new Date().toISOString(),
+      date: DateUtils.toDateAtNoon(new Date()).toISOString(),
       description: '',
     });
     setTransactionTouched({ amount: false, date: false });
@@ -679,7 +679,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
     setIsAddingTransaction(false);
     setTransactionFormData({
       amount: NumberUtils.formatCurrency(transaction.amount, currency),
-      date: transaction.date.toISOString(),
+      date: DateUtils.toDateAtNoon(transaction.date).toISOString(),
       description: transaction.description || '',
     });
     setTransactionTouched({ amount: false, date: false });
@@ -690,7 +690,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
     setEditingTransactionId(null);
     setTransactionFormData({
       amount: '',
-      date: new Date().toISOString(),
+      date: DateUtils.toDateAtNoon(new Date()).toISOString(),
       description: '',
     });
     setTransactionTouched({ amount: false, date: false });
@@ -731,7 +731,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
             const updated: Transaction = {
               ...t,
               amount,
-              date: new Date(transactionFormData.date),
+              date: DateUtils.toDateAtNoon(new Date(transactionFormData.date)),
               description: transactionFormData.description.trim() || undefined,
             };
             // Remove undefined fields before saving
@@ -746,7 +746,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
       const newTransaction: Transaction = {
         id: `tx_${Date.now()}_${Math.random().toString(36).substring(2, 11)}`,
         amount,
-        date: new Date(transactionFormData.date),
+        date: DateUtils.toDateAtNoon(new Date(transactionFormData.date)),
         description: transactionFormData.description.trim() || undefined,
       };
       // Remove undefined fields before saving
