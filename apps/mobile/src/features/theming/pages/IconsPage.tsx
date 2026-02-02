@@ -26,10 +26,16 @@ import {
   IonItem,
   IonLabel,
   IonText,
+  IonIcon,
   useIonAlert,
 } from '@ionic/react';
 import { useAppToast } from '@/core/hooks/useAppToast';
-import { refreshOutline } from 'ionicons/icons';
+import {
+  refreshOutline,
+  add,
+  trashOutline,
+  infiniteOutline,
+} from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
 import { useAppHeaderConfig } from '@/core/components/AppHeader/AppHeaderContext';
 import EmptyListMessage from '@/core/components/EmptyListMessage';
@@ -113,6 +119,8 @@ const IconsPage: React.FC = () => {
 
   // Onboarding modal state (shown on first visit to a new icon set)
   const [showOnboarding, setShowOnboarding] = useState(false);
+  // Track if we should open icon dialog after onboarding closes
+  const openIconDialogAfterOnboardingRef = useRef(false);
 
   // Load saved quality preference on mount
   useEffect(() => {
@@ -147,7 +155,9 @@ const IconsPage: React.FC = () => {
         const defaultRows = generateDefaultIconRows();
 
         // Create a map of saved icons by key for quick lookup
-        const savedByKey = new Map(savedIconRows.map((icon) => [icon.key, icon]));
+        const savedByKey = new Map(
+          savedIconRows.map((icon) => [icon.key, icon]),
+        );
 
         // Get set of default keys
         const defaultKeys = new Set(defaultRows.map((row) => row.key));
@@ -207,12 +217,33 @@ const IconsPage: React.FC = () => {
     setHasUGCConsent(true);
   }, []);
 
+  // Handle closing onboarding modal - opens icon dialog if triggered from icon set creation
+  const handleOnboardingClose = useCallback(() => {
+    setShowOnboarding(false);
+    if (openIconDialogAfterOnboardingRef.current) {
+      openIconDialogAfterOnboardingRef.current = false;
+      setEditingIcon(null);
+      setShowEditDialog(true);
+    }
+  }, []);
+
   // Show onboarding for first-time visits to user's own icon sets
+  // Also tracks if we should open icon dialog after onboarding (when ?openAdd=1)
+  const onboardingCheckedRef = useRef(false);
   useEffect(() => {
-    if (!iconSetId || !iconSet || !isMine || loading) return;
+    if (
+      onboardingCheckedRef.current ||
+      !iconSetId ||
+      !iconSet ||
+      !isMine ||
+      loading
+    )
+      return;
 
     const storageKey = `iconset-onboarding-${iconSetId}`;
     const hasSeenOnboarding = localStorage.getItem(storageKey);
+    const params = new URLSearchParams(location.search);
+    const hasOpenAddParam = params.get('openAdd') === '1';
 
     if (!hasSeenOnboarding) {
       // Check if all icons are defaults (no custom icons generated yet)
@@ -221,23 +252,24 @@ const IconsPage: React.FC = () => {
       );
 
       if (!hasCustomIcons) {
+        onboardingCheckedRef.current = true;
+        // If navigated from icon set creation, open icon dialog after onboarding
+        if (hasOpenAddParam) {
+          openIconDialogAfterOnboardingRef.current = true;
+        }
         setShowOnboarding(true);
         localStorage.setItem(storageKey, 'true');
+        return; // Don't open icon dialog yet - wait for onboarding to close
       }
     }
-  }, [iconSetId, iconSet, isMine, loading, iconRows]);
 
-  // Auto-open add icon dialog when navigated from icon set creation
-  const openAddCheckedRef = useRef(false);
-  useEffect(() => {
-    if (openAddCheckedRef.current || loading || !iconSet || !isMine) return;
-    const params = new URLSearchParams(location.search);
-    if (params.get('openAdd') === '1') {
-      openAddCheckedRef.current = true;
+    // If onboarding already seen and ?openAdd=1, open icon dialog directly
+    if (hasOpenAddParam) {
+      onboardingCheckedRef.current = true;
       setEditingIcon(null);
       setShowEditDialog(true);
     }
-  }, [loading, iconSet, isMine, location.search]);
+  }, [iconSetId, iconSet, isMine, loading, iconRows, location.search]);
 
   // Search functionality
   const { searchQuery, handleSearch, itemsToDisplay, filteredCount } =
@@ -918,64 +950,97 @@ const IconsPage: React.FC = () => {
       {/* Onboarding Modal */}
       <StandardModalLayout
         isOpen={showOnboarding}
-        onClose={() => setShowOnboarding(false)}
+        onClose={handleOnboardingClose}
         title="Welcome to Your Icon Set"
         hideSave
       >
-        <IonList>
-          <IonItem lines="none">
-            <IonLabel className="ion-text-wrap" style={{ fontSize: '1rem' }}>
-              {iconSet?.useDef ? (
-                <>
-                  <p style={{ marginBottom: '16px' }}>
-                    This grid shows all the icons available for your set. Each
-                    row has a default icon and a slot for a custom AI-generated
-                    icon.
-                  </p>
-                  <p style={{ marginBottom: '16px' }}>
-                    <strong>You choose how many to customize.</strong> Generate
-                    as few or as many custom icons as you like. You can always
-                    come back later to add more.
-                  </p>
-                  <p style={{ marginBottom: '16px' }}>
-                    <strong>Replace defaults:</strong> Select icons with the
-                    checkbox and tap the wand button to generate custom versions
-                    that match your style.
-                  </p>
-                  <p style={{ marginBottom: '16px' }}>
-                    <strong>Add new icons:</strong> Use the + button to create
-                    icons for categories or items not in the default set.
-                  </p>
-                  <p>
-                    <strong>Delete icons:</strong> Remove any default icons you
-                    don&apos;t need.
-                  </p>
-                </>
-              ) : (
-                <>
-                  <p style={{ marginBottom: '16px' }}>
-                    This is where you&apos;ll manage all the custom icons for
-                    your set.
-                  </p>
-                  <p style={{ marginBottom: '16px' }}>
-                    <strong>Create as many as you need.</strong> Add icons for
-                    your spending categories and accounts.
-                  </p>
-                  <p style={{ marginBottom: '16px' }}>
-                    <strong>Add icons:</strong> Use the + button to create new
-                    icons. Give each one a name and description, then generate a
-                    custom AI icon that matches your style.
-                  </p>
-                  <p>
-                    <strong>Generate icons:</strong> Select multiple icons with
-                    the checkbox and tap the wand button to generate them in
-                    batch.
-                  </p>
-                </>
-              )}
-            </IonLabel>
-          </IonItem>
-        </IonList>
+        <div className="onboarding-content">
+          {iconSet?.useDef ? (
+            <>
+              <p className="onboarding-intro">
+                Your icon set includes defaults you can customize with AI.
+                Generate as few or as many as you like.
+              </p>
+              <div className="onboarding-tips">
+                <div className="onboarding-tip">
+                  <IonIcon src="/ai-wand.svg" />
+                  <div>
+                    <strong>Replace defaults</strong>
+                    <span>
+                      Select icons and tap the wand to generate custom versions
+                    </span>
+                  </div>
+                </div>
+                <div className="onboarding-tip">
+                  <IonIcon icon={add} />
+                  <div>
+                    <strong>Add new icons</strong>
+                    <span>
+                      Create icons for categories not in the default set
+                    </span>
+                  </div>
+                </div>
+                <div className="onboarding-tip">
+                  <IonIcon icon={trashOutline} />
+                  <div>
+                    <strong>Remove what you don&apos;t need</strong>
+                    <span>
+                      Delete any default icons that aren&apos;t relevant
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </>
+          ) : (
+            <>
+              <p className="onboarding-intro">
+                This is your blank canvas. Create custom AI icons for your
+                categories and accounts, or for your own custom icon set to use
+                anywhere.
+              </p>
+              <div className="onboarding-tips">
+                <div className="onboarding-tip">
+                  <IonIcon icon={add} />
+                  <div>
+                    <strong>Add icons</strong>
+                    <span>
+                      Name it, describe it, and generate a custom AI icon. All
+                      icons will use the same consistent style from the icon
+                      set.
+                    </span>
+                  </div>
+                </div>
+                <div className="onboarding-tip">
+                  <IonIcon src="/ai-wand.svg" />
+                  <div>
+                    <strong>Batch generate</strong>
+                    <span>
+                      Select multiple icons and generate them all at once. This
+                      is a quick way to generate custom icons if you include
+                      default icons in the icon set, or to replace your custom
+                      icons.
+                    </span>
+                  </div>
+                </div>
+                <div className="onboarding-tip">
+                  <IonIcon icon={infiniteOutline} />
+                  <div>
+                    <strong>No limits</strong>
+                    <span>
+                      Create as many icons as you need for your budget or other
+                      project.
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </>
+          )}
+          <div className="onboarding-cta">
+            <IonButton onClick={handleOnboardingClose}>
+              Create Your First Icon
+            </IonButton>
+          </div>
+        </div>
       </StandardModalLayout>
     </>
   );

@@ -88,22 +88,50 @@ export function IconEditDialog({
   } = useIconGeneration(iconSetId, quality);
 
   // Icon generation credits
-  const { balance: creditBalance, refresh: refreshCredits, decrementCredits, isLowBalance } = useCreditBalance();
+  const {
+    balance: creditBalance,
+    refresh: refreshCredits,
+    decrementCredits,
+    isLowBalance,
+  } = useCreditBalance();
   const [showPurchaseModal, setShowPurchaseModal] = useState(false);
   // Warning message shown in banner (null = show default low balance message)
-  const [creditsWarningMessage, setCreditsWarningMessage] = useState<string | null>(null);
+  const [creditsWarningMessage, setCreditsWarningMessage] = useState<
+    string | null
+  >(null);
 
   // Update warning reactively as balance changes (e.g. after generation or purchase via SSE)
   useEffect(() => {
     if (!creditBalance) return;
     if (creditBalance.total <= 0) {
-      setCreditsWarningMessage("You've used all your icon credits. Purchase more to continue.");
+      setCreditsWarningMessage("You've used all your icon credits.");
     } else if (isLowBalance) {
       setCreditsWarningMessage(null); // null = use default low-balance message in banner
     } else {
       setCreditsWarningMessage(null);
     }
   }, [creditBalance, isLowBalance]);
+
+  // Track if we've checked initial balance when dialog opens
+  const hasCheckedInitialBalanceRef = useRef(false);
+
+  // Auto-open purchase modal when dialog opens with no credits
+  useEffect(() => {
+    if (
+      isOpen &&
+      creditBalance !== null &&
+      !hasCheckedInitialBalanceRef.current
+    ) {
+      hasCheckedInitialBalanceRef.current = true;
+      if (creditBalance.total <= 0) {
+        setShowPurchaseModal(true);
+      }
+    }
+    // Reset the flag when dialog closes
+    if (!isOpen) {
+      hasCheckedInitialBalanceRef.current = false;
+    }
+  }, [isOpen, creditBalance]);
 
   // Initialize/reset form state when dialog opens
   useEffect(() => {
@@ -203,7 +231,9 @@ export function IconEditDialog({
     // Check icon generation credits (UI check - backend enforces this too)
     const qualityCost = quality === 'high' ? 3 : quality === 'standard' ? 2 : 1;
     if (!creditBalance || creditBalance.total < qualityCost) {
-      setCreditsWarningMessage(`You need ${qualityCost} credit${qualityCost !== 1 ? 's' : ''} for ${quality} quality. You have ${creditBalance?.total ?? 0}.`);
+      setCreditsWarningMessage(
+        `You need ${qualityCost} credit${qualityCost !== 1 ? 's' : ''} for ${quality} quality. You have ${creditBalance?.total ?? 0}.`,
+      );
       return;
     }
 
@@ -244,7 +274,9 @@ export function IconEditDialog({
       decrementCredits(qualityCost);
     } else if (lastError?.isInsufficientCredits) {
       // Generation failed due to insufficient credits
-      setCreditsWarningMessage("You don't have enough credits to generate icons. Purchase more to continue.");
+      setCreditsWarningMessage(
+        "You don't have enough credits to generate icons. Purchase more to continue.",
+      );
     }
   }, [
     description,
@@ -309,10 +341,11 @@ export function IconEditDialog({
   /**
    * Handle closing the purchase modal
    * User should be able to close it and continue working
+   * Note: Don't clear creditsWarningMessage here - let the effect handle it
+   * based on the new balance to avoid flicker from multiple state updates
    */
   const handlePurchaseModalClose = useCallback(() => {
     setShowPurchaseModal(false);
-    setCreditsWarningMessage(null);
     refreshCredits();
   }, [refreshCredits]);
 
@@ -335,7 +368,7 @@ export function IconEditDialog({
             </span>
             <IonButton
               size="small"
-              fill="outline"
+              fill="clear"
               onClick={() => setShowPurchaseModal(true)}
             >
               Buy More
