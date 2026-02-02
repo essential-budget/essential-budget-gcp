@@ -14,16 +14,6 @@ export const LocalSettingsSchema = z.object({
   offline: z.boolean(),
 });
 
-// Email preferences schema
-export const EmailPreferencesSchema = z.object({
-  /** opt out of all emails */
-  optOut: z.boolean().optional(),
-  /** opt out of service updates */
-  svcUpdates: z.boolean().optional(),
-  /** opt out of feature announcements */
-  features: z.boolean().optional(),
-});
-
 // Onboarding checklist schema - tracks completion of key onboarding steps
 export const OnboardingChecklistSchema = z.object({
   /** User has created their first budget */
@@ -63,8 +53,6 @@ export const SettingsSchema = z.object({
   dismissHistoryLimitWarning: z.boolean().optional(),
   /** Whether user has consented to AI-enhanced offer detection (don't ask again) */
   dontAskAiOffers: z.boolean().optional(),
-  /** email preferences */
-  emlPref: EmailPreferencesSchema.optional(),
   /** Whether user has completed the welcome modal */
   welcomeComplete: z.boolean().optional(),
   /** Onboarding checklist progress */

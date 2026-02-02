@@ -96,11 +96,6 @@ export class UserRepository extends BaseRepository<User> {
       p_provider: 'google',
       p_locale: 'en-US',
       p_timezone: timezone || null,
-      p_email_preferences: JSON.stringify({
-        optOut: false,
-        svcUpdates: false,
-        features: false
-      }),
       p_ai_preferences: null,
       p_signup_country: signupCountry || 'US',
       p_signup_ip_address: signupIpAddress || null,
@@ -191,7 +186,6 @@ export class UserRepository extends BaseRepository<User> {
       p_user_id: userId,
       p_locale: updates.loc || null,
       p_timezone: null, // Timezone is now in settings
-      p_email_preferences: null, // Email preferences moved to settings
       p_ai_preferences: null, // AI preferences moved to settings
       p_settings: null
     };
@@ -240,7 +234,6 @@ export class UserRepository extends BaseRepository<User> {
       p_user_id: userId,
       p_locale: null,
       p_timezone: null,
-      p_email_preferences: null,
       p_ai_preferences: null,
       p_settings: settingsJson
     };

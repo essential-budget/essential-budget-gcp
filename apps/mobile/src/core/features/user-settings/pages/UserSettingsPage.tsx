@@ -21,7 +21,6 @@ import {
 import { Icon } from '@/core/components/Icon';
 import { EBToggle } from '@/core/components/EBToggle';
 import {
-  mailOutline,
   timeOutline,
   accessibilityOutline,
   banOutline,
@@ -70,13 +69,7 @@ export const UserSettingsPage: React.FC = () => {
     isLoading: savingDateFormat,
   } = useDateFormatContext();
   const [localFontSize, setLocalFontSize] = React.useState(fontSize);
-  const [emailPreferences, setEmailPreferences] = React.useState({
-    optOut: false,
-    svcUpdates: false,
-    features: false,
-  });
   const [timezone, setTimezone] = React.useState<string>('UTC');
-  const [savingPreferences, setSavingPreferences] = React.useState(false);
   const [savingTimezone, setSavingTimezone] = React.useState(false);
   const [showErrorToast, setShowErrorToast] = React.useState(false);
   const [blockedUsers, setBlockedUsers] = React.useState<BlockedUser[]>([]);
@@ -144,15 +137,6 @@ export const UserSettingsPage: React.FC = () => {
             }
           }
 
-          // Load email preferences
-          if (settings?.emlPref) {
-            setEmailPreferences({
-              optOut: settings.emlPref.optOut || false,
-              svcUpdates: settings.emlPref.svcUpdates || false,
-              features: settings.emlPref.features || false,
-            });
-          }
-
           // Load hide offers preference
           if (settings?.hideOffers !== undefined) {
             setHideOffers(settings.hideOffers);
@@ -182,42 +166,6 @@ export const UserSettingsPage: React.FC = () => {
     };
     loadBlockedUsers();
   }, [user]);
-
-  const handleEmailPreferenceChange = async (
-    preference: 'optOut' | 'svcUpdates' | 'features',
-    value: boolean,
-  ) => {
-    try {
-      setSavingPreferences(true);
-
-      const newPreferences = {
-        ...emailPreferences,
-        [preference]: value,
-      };
-
-      // If opting out of all, also opt out of individual categories
-      if (preference === 'optOut' && value === true) {
-        newPreferences.svcUpdates = true;
-        newPreferences.features = true;
-      }
-
-      setEmailPreferences(newPreferences);
-
-      if (user) {
-        await userRepository.setUser(user);
-        await userRepository.updateSettings({
-          emlPref: newPreferences,
-        });
-        // Refresh global settings
-        await refreshSettings();
-      }
-    } catch (error) {
-      console.error('Failed to save email preferences:', error);
-      setShowErrorToast(true);
-    } finally {
-      setSavingPreferences(false);
-    }
-  };
 
   const handleTimezoneChange = async (newTimezone: string) => {
     try {
@@ -351,7 +299,6 @@ export const UserSettingsPage: React.FC = () => {
     { id: 'theme', label: 'Theme Variant', icon: isDark ? moon : sunny },
     { id: 'timezone', label: 'Timezone', icon: timeOutline },
     { id: 'date-format', label: 'Date Format', icon: calendarOutline },
-    { id: 'email', label: 'Email Preferences', icon: mailOutline },
     { id: 'privacy', label: 'Privacy & Blocking', icon: banOutline },
     // Premium settings section - only shown for premium users
     ...(canAccessPremiumFeatures
@@ -584,90 +531,6 @@ export const UserSettingsPage: React.FC = () => {
                         Long (January 15, 2025)
                       </IonSelectOption>
                     </IonSelect>
-                  </IonItem>
-                </IonList>
-              </IonCardContent>
-            </IonCard>
-
-            <IonCard id="email">
-              <IonCardHeader>
-                <IonCardTitle>
-                  <div className="section-header">
-                    <Icon ionIcon={mailOutline} />
-                    <span>Email Preferences</span>
-                  </div>
-                </IonCardTitle>
-              </IonCardHeader>
-              <IonCardContent>
-                <p
-                  style={{
-                    color: 'var(--ion-color-medium)',
-                    marginBottom: '16px',
-                  }}
-                >
-                  Toggle these options to stop receiving emails
-                </p>
-                <IonList lines="none">
-                  <IonItem lines="none">
-                    <IonLabel>
-                      <h3>Stop all emails</h3>
-                      <IonNote color="medium">
-                        Opt out of all email communications
-                      </IonNote>
-                    </IonLabel>
-                    <EBToggle
-                      slot="end"
-                      checked={emailPreferences.optOut}
-                      onIonChange={(e) =>
-                        handleEmailPreferenceChange('optOut', e.detail.checked)
-                      }
-                      disabled={savingPreferences}
-                      aria-label="Stop all emails"
-                    />
-                  </IonItem>
-                  <IonItem lines="none">
-                    <IonLabel>
-                      <h3>Stop service updates</h3>
-                      <IonNote color="medium">
-                        No emails about service changes or issues
-                      </IonNote>
-                    </IonLabel>
-                    <EBToggle
-                      slot="end"
-                      checked={
-                        emailPreferences.svcUpdates || emailPreferences.optOut
-                      }
-                      onIonChange={(e) =>
-                        handleEmailPreferenceChange(
-                          'svcUpdates',
-                          e.detail.checked,
-                        )
-                      }
-                      disabled={savingPreferences || emailPreferences.optOut}
-                      aria-label="Stop service updates"
-                    />
-                  </IonItem>
-                  <IonItem lines="none">
-                    <IonLabel>
-                      <h3>Stop feature announcements</h3>
-                      <IonNote color="medium">
-                        No emails about new features and improvements
-                      </IonNote>
-                    </IonLabel>
-                    <EBToggle
-                      slot="end"
-                      checked={
-                        emailPreferences.features || emailPreferences.optOut
-                      }
-                      onIonChange={(e) =>
-                        handleEmailPreferenceChange(
-                          'features',
-                          e.detail.checked,
-                        )
-                      }
-                      disabled={savingPreferences || emailPreferences.optOut}
-                      aria-label="Stop feature announcements"
-                    />
                   </IonItem>
                 </IonList>
               </IonCardContent>

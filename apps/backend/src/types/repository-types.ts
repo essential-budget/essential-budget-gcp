@@ -18,11 +18,6 @@ export interface UserViewResult {
   up: Date;
   x: boolean;
   ddt: Date | null;
-  emlPref: {
-    optOut: boolean;
-    svcUpdates: boolean;
-    features: boolean;
-  } | null;
   aiPreferences: {
     aiEnabled: boolean;
     provider: string;
@@ -138,7 +133,6 @@ export interface CreateUserParams {
   p_provider: string | null;
   p_locale: string;
   p_timezone: string | null;
-  p_email_preferences: string | null; // JSON string
   p_ai_preferences: string | null; // JSON string
 }
 
@@ -146,7 +140,6 @@ export interface UpdateUserParams {
   p_user_id: string;
   p_locale?: string | null;
   p_timezone?: string | null;
-  p_email_preferences?: string | null; // JSON string
   p_ai_preferences?: string | null; // JSON string
   p_settings?: string | null; // JSON string
 }
