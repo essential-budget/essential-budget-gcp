@@ -30,7 +30,7 @@ describe('Icon Sets (/api/icon-sets)', () => {
     await setUsernameForTestUser(owner);
     await setUsernameForTestUser(otherUser);
 
-    // Grant premium to owner (required to create icon sets)
+    // Grant premium to owner (required to publish icon sets)
     await db.grantPremiumByFirebaseUid(owner.uid);
   });
 

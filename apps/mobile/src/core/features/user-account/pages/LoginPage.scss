@@ -98,7 +98,12 @@
       align-items: center;
       border-bottom: none;
       border-right: 1px solid rgba(255, 255, 255, 0.1);
-      background: linear-gradient(135deg, var(--navy-dark) 0%, var(--navy-medium) 50%, var(--navy-light) 100%);
+      background: linear-gradient(
+        135deg,
+        var(--navy-dark) 0%,
+        var(--navy-medium) 50%,
+        var(--navy-light) 100%
+      );
     }
   }
 
@@ -248,7 +253,7 @@
     }
 
     // Fix beta warning accessibility - dark text on yellow background (both themes)
-    ion-card[color="warning"] {
+    ion-card[color='warning'] {
       ion-card-content,
       ion-text,
       p,
@@ -380,6 +385,13 @@
     }
   }
 
+  &__updates-notice {
+    display: block;
+    margin-top: 0.5rem;
+    // Align with checkbox label text (checkbox 22px + gap 12px)
+    margin-left: 15px;
+  }
+
   &__features {
     padding: 2rem;
     // Default background
@@ -469,7 +481,7 @@
     // Force all text elements to inherit dark color
     p,
     span,
-    div:not(ion-card[color="warning"] *) {
+    div:not(ion-card[color='warning'] *) {
       color: inherit !important;
     }
   }
@@ -555,7 +567,11 @@
   .login-page {
     &__content {
       // Dark theme: dark navy background
-      --background: linear-gradient(135deg, var(--navy-dark) 0%, var(--navy) 100%) !important;
+      --background: linear-gradient(
+        135deg,
+        var(--navy-dark) 0%,
+        var(--navy) 100%
+      ) !important;
     }
 
     &__card {
@@ -565,12 +581,21 @@
 
     &__header {
       // Dark theme: navy background with white text
-      background: linear-gradient(180deg, var(--navy-dark) 0%, var(--navy) 100%) !important;
+      background: linear-gradient(
+        180deg,
+        var(--navy-dark) 0%,
+        var(--navy) 100%
+      ) !important;
       border-bottom-color: rgba(255, 255, 255, 0.1) !important;
       color: white !important;
 
       @media (min-width: 1024px) {
-        background: linear-gradient(135deg, var(--navy-dark) 0%, var(--navy-medium) 50%, var(--navy-light) 100%) !important;
+        background: linear-gradient(
+          135deg,
+          var(--navy-dark) 0%,
+          var(--navy-medium) 50%,
+          var(--navy-light) 100%
+        ) !important;
         border-right-color: rgba(255, 255, 255, 0.1) !important;
       }
     }
@@ -597,7 +622,7 @@
       // Force all text elements to inherit light color
       p,
       span,
-      div:not(ion-card[color="warning"] *) {
+      div:not(ion-card[color='warning'] *) {
         color: #f7fafc !important;
       }
     }
@@ -653,7 +678,11 @@
 
     &__features {
       // Dark theme: navy background
-      background: linear-gradient(180deg, var(--navy) 0%, var(--navy-dark) 100%) !important;
+      background: linear-gradient(
+        180deg,
+        var(--navy) 0%,
+        var(--navy-dark) 100%
+      ) !important;
       border-top-color: rgba(255, 255, 255, 0.1) !important;
     }
 
