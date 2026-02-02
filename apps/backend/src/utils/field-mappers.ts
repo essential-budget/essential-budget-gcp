@@ -23,7 +23,6 @@ export const userFieldMap = {
     up: 'created_at',
     x: 'is_deleted',
     ddt: 'deleted_at',
-    emlPref: 'email_preferences',
     aiPreferences: 'ai_preferences',
   },
   // Backend -> Frontend
@@ -37,7 +36,6 @@ export const userFieldMap = {
     created_at: 'up',
     is_deleted: 'x',
     deleted_at: 'ddt',
-    email_preferences: 'emlPref',
     ai_preferences: 'aiPreferences',
     firebase_uid: undefined, // Don't send internal firebase_uid to frontend
     updated_at: undefined, // Don't send updated_at to frontend
