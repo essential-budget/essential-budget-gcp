@@ -176,22 +176,24 @@
     font-size: 0.95rem;
     // Always lighter on navy header
     color: rgba(255, 255, 255, 0.85) !important;
-    margin-top: 1rem;
-    padding: 0 1rem;
+
     line-height: 1.6;
     animation: fadeInUp 0.9s ease-out;
     font-style: italic;
 
     @media (min-width: 768px) {
       font-size: 1.05rem;
-      padding: 0 2rem;
+      padding: 0;
     }
 
     @media (min-width: 1024px) {
       font-size: 1.1rem;
-      max-width: 400px;
-      padding: 0 2rem;
-      margin-top: 1.5rem;
+      padding: 0 1rem;
+    }
+
+    @media (min-width: 1440px) {
+      font-size: 1.1rem;
+      padding: 0 5rem;
     }
   }
 

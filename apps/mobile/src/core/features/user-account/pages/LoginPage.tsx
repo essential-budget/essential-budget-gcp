@@ -10,13 +10,7 @@ import {
 import { EBCheckbox } from '@/core/components/EBCheckbox';
 import { useAppToast } from '@/core/hooks/useAppToast';
 import { Icon } from '@/core/components/Icon';
-import {
-  checkmarkCircleOutline,
-  shieldCheckmarkOutline,
-  sparklesOutline,
-  timeOutline,
-  warningOutline,
-} from 'ionicons/icons';
+import { warningOutline } from 'ionicons/icons';
 import { useState, useEffect, useCallback } from 'react';
 import { useHistory, useLocation } from 'react-router-dom';
 import { signInWithPopup, AuthError } from 'firebase/auth';
@@ -31,6 +25,7 @@ import { fetchWithAuth } from '@/services/api/fetchWithAuth';
 import { StorageUtils } from '@/core/utils/StorageUtils';
 // import AppleSignInButton from '@/core/features/user-account/components/AppleSignInButton';
 import { LegalText } from '@/core/components/LegalText';
+import FeaturesList from '@/core/components/FeaturesList';
 import './LoginPage.scss';
 
 const LoginPage: React.FC = () => {
@@ -49,16 +44,23 @@ const LoginPage: React.FC = () => {
 
   // Reset font scale to default on login page to prevent layout issues
   useEffect(() => {
-    const savedScale = document.documentElement.style.getPropertyValue('--user-font-scale');
+    const savedScale =
+      document.documentElement.style.getPropertyValue('--user-font-scale');
     document.documentElement.style.setProperty('--user-font-scale', '16px');
     document.documentElement.style.setProperty('--user-font-scale-factor', '1');
 
     return () => {
       // Restore previous scale on unmount
       if (savedScale) {
-        document.documentElement.style.setProperty('--user-font-scale', savedScale);
+        document.documentElement.style.setProperty(
+          '--user-font-scale',
+          savedScale,
+        );
         const factor = parseFloat(savedScale) / 16;
-        document.documentElement.style.setProperty('--user-font-scale-factor', String(factor));
+        document.documentElement.style.setProperty(
+          '--user-font-scale-factor',
+          String(factor),
+        );
       }
     };
   }, []);
@@ -91,7 +93,10 @@ const LoginPage: React.FC = () => {
     for (let i = 0; i < root.style.length; i++) {
       const prop = root.style[i];
       if (themePrefixes.some((prefix) => prop.startsWith(prefix))) {
-        savedInlineStyles.push({ prop, value: root.style.getPropertyValue(prop) });
+        savedInlineStyles.push({
+          prop,
+          value: root.style.getPropertyValue(prop),
+        });
       }
     }
 
@@ -333,17 +338,15 @@ const LoginPage: React.FC = () => {
               </div>
               <IonText>
                 <h1 className="login-page__title">Essential Budget</h1>
-                <p className="login-page__subtitle">
-                  Your AI-Powered Budget Assistant
-                </p>
+                <FeaturesList variant="inline" color="#8AB4F8" />
                 <p className="login-page__tagline">
-                  Experience revolutionary budgeting where AI handles the
-                  complexity, while you maintain full control
+                  Experience revolutionary budgeting where you maintain full
+                  control, or let AI handle the complexity.
                 </p>
               </IonText>
 
               {/* Desktop-only features section */}
-              <div className="login-page__desktop-features">
+              {/* <div className="login-page__desktop-features">
                 <div className="feature-list">
                   <div className="feature-item">
                     <Icon ionIcon={sparklesOutline} />
@@ -374,7 +377,7 @@ const LoginPage: React.FC = () => {
                     </span>
                   </div>
                 </div>
-              </div>
+              </div> */}
             </div>
 
             <IonCardContent className="login-page__body">
@@ -559,7 +562,7 @@ const LoginPage: React.FC = () => {
               )}
             </IonCardContent>
 
-            <div className="login-page__features">
+            {/* <div className="login-page__features">
               <div className="login-page__feature-list">
                 <div className="login-page__feature-item">
                   <Icon ionIcon={sparklesOutline} />
@@ -587,7 +590,7 @@ const LoginPage: React.FC = () => {
                   </span>
                 </div>
               </div>
-            </div>
+            </div> */}
           </IonCard>
         </div>
       </IonContent>

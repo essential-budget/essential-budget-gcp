@@ -10,6 +10,7 @@ import React, { useState, useCallback } from 'react';
 import { IonButton, IonIcon, IonText, IonSpinner } from '@ionic/react';
 import { rocketOutline, sparklesOutline } from 'ionicons/icons';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
+import FeaturesList from '@/core/components/FeaturesList';
 import { createSampleBudget, completeWelcome } from '@/api/onboarding.api';
 import { OnboardingAnalytics } from '@/services/onboarding-analytics.service';
 import './WelcomeModal.scss';
@@ -122,26 +123,7 @@ const WelcomeModal: React.FC<WelcomeModalProps> = ({
     <div className="welcome-modal__content">
       <h2 className="welcome-modal__section-title">How it works</h2>
 
-      <ul className="welcome-modal__features">
-        <li className="welcome-modal__feature">
-          <strong>Plan</strong>
-          <p>Schedule your income and expenses to see your future cash flow</p>
-        </li>
-
-        <li className="welcome-modal__feature">
-          <strong>Adapt</strong>
-          <p>Adjust your budget as life changes and stay on track</p>
-        </li>
-
-        <li className="welcome-modal__feature">
-          <strong>
-            Re
-            <span className="welcome-modal__umbrella" />
-            ax
-          </strong>
-          <p>Know exactly what you can afford before you spend</p>
-        </li>
-      </ul>
+      <FeaturesList />
 
       <div className="welcome-modal__actions">
         <IonButton
