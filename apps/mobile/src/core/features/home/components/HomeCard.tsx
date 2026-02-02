@@ -88,7 +88,7 @@ const HomeCard: React.FC<HomeCardProps> = ({
       <IonCardContent>
         <div className="card-content-wrapper">
           {isLoading ? (
-            <DelayedSpinner delay={200} />
+            <DelayedSpinner delay={200} inline />
           ) : isEmpty ? (
             <EmptyCardPlaceholder
               title={emptyTitle}

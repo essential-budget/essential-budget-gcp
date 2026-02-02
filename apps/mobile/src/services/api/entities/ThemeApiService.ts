@@ -9,8 +9,10 @@
  * - AI color generation
  */
 
-import { Subject } from 'rxjs';
+import { BehaviorSubject, Subject } from 'rxjs';
 import { ApiClient } from '../ApiClient';
+import { ApiStateManager } from '../ApiStateManager';
+import { dataSyncSSE, type ThemeChangeEvent } from '../../DataSyncSSEService';
 import {
   CreateThemeSchema,
   UpdateThemeSchema,
@@ -63,7 +65,75 @@ export class ThemeApiService {
   private themeUpdatedSubject = new Subject<string>();
   public readonly themeUpdated$ = this.themeUpdatedSubject.asObservable();
 
-  private constructor() {}
+  // Cached themes list (null = not loaded, array = loaded)
+  private themesSubject = new BehaviorSubject<ThemeListItem[] | null>(null);
+  public readonly themes$ = this.themesSubject.asObservable();
+
+  private constructor() {
+    // Clear cache on SSE reconnection to ensure fresh data
+    ApiStateManager.getInstance().sseReconnected$.subscribe(() => {
+      this.clearCache();
+    });
+
+    // Subscribe to SSE theme events for real-time updates
+    this.setupSSESubscriptions();
+  }
+
+  /**
+   * Set up SSE subscriptions for real-time theme updates
+   */
+  private setupSSESubscriptions(): void {
+    // Handle theme created events (includes new community themes from other users)
+    dataSyncSSE.subscribe('theme.created', (event: ThemeChangeEvent) => {
+      if (!event.data) return;
+      const current = this.themesSubject.value;
+      if (current === null) return; // Cache not loaded yet
+
+      // Check if theme already exists (avoid duplicates)
+      if (current.some((t) => t.id === event.data!.id)) return;
+
+      // Add to cache
+      const listItem: ThemeListItem = {
+        id: event.data.id,
+        nm: event.data.nm,
+        pub: event.data.pub,
+        ai: event.data.ai,
+        likeCnt: 0,
+        ver: event.data.ver ?? 1,
+        crt: event.data.crt,
+        upd: event.data.upd,
+      };
+      this.themesSubject.next([...current, listItem]);
+    });
+
+    // Handle theme updated events (owner's own themes only - community themes are immutable)
+    dataSyncSSE.subscribe('theme.updated', (event: ThemeChangeEvent) => {
+      if (!event.data) return;
+      const current = this.themesSubject.value;
+      if (current === null) return;
+
+      // Update in cache
+      this.themesSubject.next(
+        current.map((t) =>
+          t.id === event.data!.id
+            ? { ...t, nm: event.data!.nm, pub: event.data!.pub }
+            : t,
+        ),
+      );
+
+      // Notify theme update subscribers
+      this.themeUpdatedSubject.next(event.data.id);
+    });
+
+    // Handle theme deleted events
+    dataSyncSSE.subscribe('theme.deleted', (event: ThemeChangeEvent) => {
+      const current = this.themesSubject.value;
+      if (current === null) return;
+
+      // Remove from cache
+      this.themesSubject.next(current.filter((t) => t.id !== event.entityId));
+    });
+  }
 
   static getInstance(): ThemeApiService {
     if (!ThemeApiService.instance) {
@@ -73,10 +143,31 @@ export class ThemeApiService {
   }
 
   /**
-   * List user's themes
+   * Get cached themes (returns null if not loaded)
    */
-  async list(): Promise<ThemeListResponse> {
-    return this.apiClient.request<ThemeListResponse>('GET', '/api/themes');
+  get cachedThemes(): ThemeListItem[] | null {
+    return this.themesSubject.value;
+  }
+
+  /**
+   * List user's themes (uses cache if available)
+   */
+  async list(forceRefresh = false): Promise<ThemeListResponse> {
+    // Return cached data if available and not forcing refresh
+    if (!forceRefresh && this.themesSubject.value !== null) {
+      return { themes: this.themesSubject.value };
+    }
+
+    const response = await this.apiClient.request<ThemeListResponse>('GET', '/api/themes');
+    this.themesSubject.next(response.themes);
+    return response;
+  }
+
+  /**
+   * Clear the themes cache (call on logout)
+   */
+  clearCache(): void {
+    this.themesSubject.next(null);
   }
 
   /**
@@ -141,7 +232,26 @@ export class ThemeApiService {
       throw new Error('Invalid theme data. Please check all fields and try again.');
     }
 
-    return this.apiClient.request<ThemeResponse>('POST', '/api/themes', data);
+    const response = await this.apiClient.request<ThemeResponse>('POST', '/api/themes', data);
+
+    // Update cache with new theme
+    const current = this.themesSubject.value;
+    if (current !== null) {
+      const theme = response.theme;
+      const listItem: ThemeListItem = {
+        id: theme.id,
+        nm: theme.nm,
+        pub: theme.pub,
+        ai: theme.ai,
+        likeCnt: 0,
+        ver: 1,
+        crt: theme.crt,
+        upd: theme.upd,
+      };
+      this.themesSubject.next([...current, listItem]);
+    }
+
+    return response;
   }
 
   /**
@@ -160,6 +270,18 @@ export class ThemeApiService {
       updates,
     );
 
+    // Update cache with new values
+    const current = this.themesSubject.value;
+    if (current !== null) {
+      this.themesSubject.next(
+        current.map((t) =>
+          t.id === themeId
+            ? { ...t, nm: response.theme.nm, pub: response.theme.pub }
+            : t,
+        ),
+      );
+    }
+
     // Notify subscribers that this theme was updated
     this.themeUpdatedSubject.next(themeId);
 
@@ -171,6 +293,7 @@ export class ThemeApiService {
    */
   async delete(themeId: string): Promise<void> {
     await this.apiClient.request('DELETE', `/api/themes/${themeId}`);
+    this.removeFromCache(themeId);
   }
 
   /**
@@ -178,6 +301,17 @@ export class ThemeApiService {
    */
   async deleteForce(themeId: string): Promise<void> {
     await this.apiClient.request('DELETE', `/api/themes/${themeId}?force=true`);
+    this.removeFromCache(themeId);
+  }
+
+  /**
+   * Remove a theme from the cache
+   */
+  private removeFromCache(themeId: string): void {
+    const current = this.themesSubject.value;
+    if (current !== null) {
+      this.themesSubject.next(current.filter((t) => t.id !== themeId));
+    }
   }
 
   /**

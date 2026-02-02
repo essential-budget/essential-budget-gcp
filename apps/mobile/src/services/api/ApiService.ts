@@ -21,6 +21,8 @@ import {
   ItemApiService,
   ChangeApiService,
   HistoryApiService,
+  ThemeApiService,
+  IconSetApiService,
 } from './entities';
 import type {
   Budget,
@@ -108,6 +110,9 @@ export class ApiService {
 
   clearAllData(): void {
     this.stateManager.clearAllData();
+    // Clear caches in other singleton services
+    ThemeApiService.getInstance().clearCache();
+    IconSetApiService.getInstance().clearCache();
   }
 
   // ============= BUDGET OPERATIONS =============
