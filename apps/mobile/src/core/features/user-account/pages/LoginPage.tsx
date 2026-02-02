@@ -520,6 +520,12 @@ const LoginPage: React.FC = () => {
                       </LegalText>
                     </IonLabel>
                   </IonItem>
+
+                  <LegalText className="login-page__updates-notice">
+                    We'll occasionally send product updates and important
+                    announcements related to EB App. You can unsubscribe at any
+                    time.
+                  </LegalText>
                 </div>
               )}
 

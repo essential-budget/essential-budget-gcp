@@ -30,6 +30,7 @@ export function useBulkInviteActions(): UseBulkInviteActionsResult {
 
   // Get pending invite notifications (not actioned)
   const pendingInvites = useMemo(() => {
+    if (!notifications) return [];
     return notifications.filter(
       (n) => n.type === 'budget_invite' && !n.actionedAt
     );

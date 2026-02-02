@@ -43,9 +43,9 @@ import type { Notification, InviteAction, NotificationResponseAction } from '@my
 
 interface NotificationContextType {
   /**
-   * All notifications for the current user
+   * All notifications for the current user (null = not yet loaded)
    */
-  notifications: Notification[];
+  notifications: Notification[] | null;
 
   /**
    * Number of unread notifications
@@ -145,11 +145,13 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
 }) => {
   const { user } = useAuth();
   const { isUserSynced } = useApp();
-  const [notifications, setNotifications] = useState<Notification[]>([]);
+  // Use null to distinguish "not yet loaded" from "loaded but empty"
+  const [notifications, setNotifications] = useState<Notification[] | null>(null);
   const [unreadCount, setUnreadCount] = useState(0);
   const [isPanelOpen, setIsPanelOpen] = useState(false);
   const [shouldAnimateBadge, setShouldAnimateBadge] = useState(false);
-  const [isLoading, setIsLoading] = useState(false);
+  // isLoading only true for initial load, not background refreshes
+  const [isLoading, setIsLoading] = useState(true);
 
   // Track if we've done initial load
   const initialLoadDone = useRef(false);
@@ -162,13 +164,18 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
    */
   const refreshNotifications = useCallback(async (triggerAnimationOnAppUpdate = false) => {
     if (!user) {
-      setNotifications([]);
+      setNotifications(null);
       setUnreadCount(0);
+      setIsLoading(false);
       return;
     }
 
     try {
-      setIsLoading(true);
+      // Only show loading spinner on initial load
+      // Background refreshes (SSE reconnect) shouldn't show loading
+      if (!initialLoadDone.current) {
+        setIsLoading(true);
+      }
       const currentVersion = getCurrentVersion();
       const response = await notificationApi.getNotifications(currentVersion);
 
@@ -220,7 +227,8 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
     }
 
     setNotifications((prev) => {
-      let updated = [notification, ...prev];
+      // If not yet loaded, start with empty array
+      let updated = [notification, ...(prev ?? [])];
 
       // When access is revoked, also mark any pending budget_invite for the same budget as actioned
       // This prevents stale invite notifications with Accept/Decline buttons that no longer work
@@ -256,8 +264,9 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
   useEffect(() => {
     if (!user) {
       // Reset state on logout
-      setNotifications([]);
+      setNotifications(null);
       setUnreadCount(0);
+      setIsLoading(true); // Reset to initial loading state
       initialLoadDone.current = false;
       return;
     }
@@ -359,11 +368,11 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
 
       // Update local state
       setNotifications((prev) =>
-        prev.map((n) =>
+        prev?.map((n) =>
           notificationIds.includes(n.id)
             ? { ...n, readAt: new Date().toISOString() }
             : n
-        )
+        ) ?? null
       );
 
       // Update unread count
@@ -378,6 +387,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
    * Mark all notifications as read
    */
   const markAllAsRead = useCallback(async () => {
+    if (!notifications) return;
     const unreadIds = notifications
       .filter((n) => !n.readAt)
       .map((n) => n.id);
@@ -410,7 +420,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
 
         // Update notification as actioned locally (optimistic update)
         setNotifications((prev) =>
-          prev.map((n) =>
+          prev?.map((n) =>
             n.id === notificationId
               ? {
                   ...n,
@@ -419,11 +429,11 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
                   responseAction,
                 }
               : n
-          )
+          ) ?? null
         );
 
         // Update unread count if notification was unread
-        const notification = notifications.find((n) => n.id === notificationId);
+        const notification = notifications?.find((n) => n.id === notificationId);
         if (notification && !notification.readAt) {
           setUnreadCount((prev) => Math.max(0, prev - 1));
         }
@@ -455,7 +465,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
         // Update notifications as actioned locally for succeeded ones
         const notificationIds = invites.map((i) => i.notificationId);
         setNotifications((prev) =>
-          prev.map((n) =>
+          prev?.map((n) =>
             notificationIds.includes(n.id)
               ? {
                   ...n,
@@ -464,12 +474,12 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
                   responseAction,
                 }
               : n
-          )
+          ) ?? null
         );
 
         // Update unread count
         const unreadCount = invites.filter((i) => {
-          const notification = notifications.find((n) => n.id === i.notificationId);
+          const notification = notifications?.find((n) => n.id === i.notificationId);
           return notification && !notification.readAt;
         }).length;
         if (unreadCount > 0) {

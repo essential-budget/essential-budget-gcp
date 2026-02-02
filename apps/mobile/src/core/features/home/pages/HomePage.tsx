@@ -34,7 +34,7 @@ const HomePage: React.FC = () => {
   const history = useHistory();
   const { budgets } = useApp();
   const isOnline = useOnlineStatus();
-  const { notifications, isLoading: notificationsLoading } = useNotifications();
+  const { notifications } = useNotifications();
   const [themes, setThemes] = useState<ThemeListItem[] | null>(null);
   const [iconSets, setIconSets] = useState<IconSetListItem[] | null>(null);
   const [isBudgetSettingsOpen, setIsBudgetSettingsOpen] = useState(false);
@@ -119,9 +119,10 @@ const HomePage: React.FC = () => {
   }, [iconSets]);
 
   const notificationItems: HomeCardItem[] | null = useMemo(() => {
-    if (notificationsLoading && notifications.length === 0) return null;
+    // Show loading state while initially loading (notifications is null)
+    if (notifications === null) return null;
     return notifications.map((n) => ({ id: n.id, label: getNotificationTitle(n) }));
-  }, [notifications, notificationsLoading]);
+  }, [notifications]);
 
   // Click handlers
   const handleBudgetClick = (item: HomeCardItem) => {
@@ -243,7 +244,7 @@ const HomePage: React.FC = () => {
             <HomeCard
               title="Notifications"
               icon={notificationsOutline}
-              count={notifications.length}
+              count={notifications?.length ?? 0}
               items={notificationItems}
               emptyTitle="All caught up!"
               emptyMessage="New notifications will appear here."

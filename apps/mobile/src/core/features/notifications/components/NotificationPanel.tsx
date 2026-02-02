@@ -36,7 +36,6 @@ const NotificationPanel: React.FC = () => {
     notifications,
     unreadCount,
     isPanelOpen,
-    isLoading,
     closePanel,
     markAsRead,
     markAllAsRead,
@@ -87,8 +86,8 @@ const NotificationPanel: React.FC = () => {
       className="notification-panel-modal"
     >
       <div className="notification-panel-content">
-        {/* Loading state */}
-        {isLoading && notifications.length === 0 && (
+        {/* Loading state - shown only when notifications haven't loaded yet */}
+        {notifications === null && (
           <div className="notification-loading">
             <IonSpinner name="dots" />
             <p>Loading notifications...</p>
@@ -96,7 +95,7 @@ const NotificationPanel: React.FC = () => {
         )}
 
         {/* Empty state */}
-        {!isLoading && notifications.length === 0 && (
+        {notifications !== null && notifications.length === 0 && (
           <div className="notification-empty">
             <Icon ionIcon={mailOpenOutline} />
             <p>No notifications yet</p>
@@ -149,7 +148,7 @@ const NotificationPanel: React.FC = () => {
         )}
 
         {/* Notification list */}
-        {notifications.length > 0 && (
+        {notifications && notifications.length > 0 && (
           <IonList className="notification-list" inset={true}>
             {/* Unread notifications */}
             {notifications.filter((n) => !n.readAt).length > 0 && (
