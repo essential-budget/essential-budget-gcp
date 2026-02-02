@@ -9,7 +9,10 @@
  * - Community browsing
  */
 
+import { BehaviorSubject } from 'rxjs';
 import { ApiClient } from '../ApiClient';
+import { ApiStateManager } from '../ApiStateManager';
+import { dataSyncSSE, type IconSetChangeEvent } from '../../DataSyncSSEService';
 import {
   CreateIconSetSchema,
   UpdateIconSetSchema,
@@ -94,7 +97,75 @@ export class IconSetApiService {
   private static instance: IconSetApiService;
   private apiClient = ApiClient.getInstance();
 
-  private constructor() {}
+  // Cached icon sets list (null = not loaded, array = loaded)
+  private iconSetsSubject = new BehaviorSubject<IconSetListItem[] | null>(null);
+  public readonly iconSets$ = this.iconSetsSubject.asObservable();
+
+  private constructor() {
+    // Clear cache on SSE reconnection to ensure fresh data
+    ApiStateManager.getInstance().sseReconnected$.subscribe(() => {
+      this.clearCache();
+    });
+
+    // Subscribe to SSE icon set events for real-time updates
+    this.setupSSESubscriptions();
+  }
+
+  /**
+   * Set up SSE subscriptions for real-time icon set updates
+   */
+  private setupSSESubscriptions(): void {
+    // Handle icon set created events (includes new community icon sets from other users)
+    dataSyncSSE.subscribe('icon-set.created', (event: IconSetChangeEvent) => {
+      if (!event.data) return;
+      const current = this.iconSetsSubject.value;
+      if (current === null) return; // Cache not loaded yet
+
+      // Check if icon set already exists (avoid duplicates)
+      if (current.some((i) => i.id === event.data!.id)) return;
+
+      // Add to cache
+      const listItem: IconSetListItem = {
+        id: event.data.id,
+        nm: event.data.nm,
+        pub: event.data.pub,
+        lineThk: event.data.lineThk as 'thin' | 'medium' | 'thick',
+        cornerSmoothing: event.data.cornerSmoothing,
+        useDef: event.data.useDef,
+        icnCnt: 0,
+        likeCnt: 0,
+        ver: event.data.ver ?? 1,
+        crt: event.data.crt,
+        upd: event.data.upd,
+      };
+      this.iconSetsSubject.next([...current, listItem]);
+    });
+
+    // Handle icon set updated events (owner's own icon sets only - community icon sets are immutable)
+    dataSyncSSE.subscribe('icon-set.updated', (event: IconSetChangeEvent) => {
+      if (!event.data) return;
+      const current = this.iconSetsSubject.value;
+      if (current === null) return;
+
+      // Update in cache
+      this.iconSetsSubject.next(
+        current.map((i) =>
+          i.id === event.data!.id
+            ? { ...i, nm: event.data!.nm, pub: event.data!.pub }
+            : i,
+        ),
+      );
+    });
+
+    // Handle icon set deleted events
+    dataSyncSSE.subscribe('icon-set.deleted', (event: IconSetChangeEvent) => {
+      const current = this.iconSetsSubject.value;
+      if (current === null) return;
+
+      // Remove from cache
+      this.iconSetsSubject.next(current.filter((i) => i.id !== event.entityId));
+    });
+  }
 
   static getInstance(): IconSetApiService {
     if (!IconSetApiService.instance) {
@@ -104,10 +175,31 @@ export class IconSetApiService {
   }
 
   /**
-   * List user's icon sets
+   * Get cached icon sets (returns null if not loaded)
    */
-  async list(): Promise<IconSetListResponse> {
-    return this.apiClient.request<IconSetListResponse>('GET', '/api/icon-sets');
+  get cachedIconSets(): IconSetListItem[] | null {
+    return this.iconSetsSubject.value;
+  }
+
+  /**
+   * List user's icon sets (uses cache if available)
+   */
+  async list(forceRefresh = false): Promise<IconSetListResponse> {
+    // Return cached data if available and not forcing refresh
+    if (!forceRefresh && this.iconSetsSubject.value !== null) {
+      return { iconSets: this.iconSetsSubject.value };
+    }
+
+    const response = await this.apiClient.request<IconSetListResponse>('GET', '/api/icon-sets');
+    this.iconSetsSubject.next(response.iconSets);
+    return response;
+  }
+
+  /**
+   * Clear the icon sets cache (call on logout)
+   */
+  clearCache(): void {
+    this.iconSetsSubject.next(null);
   }
 
   /**
@@ -170,7 +262,29 @@ export class IconSetApiService {
       throw new Error('Invalid icon set data. Please check all fields and try again.');
     }
 
-    return this.apiClient.request<{ iconSet: IconSet }>('POST', '/api/icon-sets', data);
+    const response = await this.apiClient.request<{ iconSet: IconSet }>('POST', '/api/icon-sets', data);
+
+    // Update cache with new icon set
+    const current = this.iconSetsSubject.value;
+    if (current !== null) {
+      const iconSet = response.iconSet;
+      const listItem: IconSetListItem = {
+        id: iconSet.id,
+        nm: iconSet.nm,
+        pub: iconSet.pub,
+        lineThk: iconSet.lineThk,
+        cornerSmoothing: iconSet.cornerSmoothing,
+        useDef: iconSet.useDef,
+        icnCnt: 0,
+        likeCnt: 0,
+        ver: 1,
+        crt: iconSet.crt,
+        upd: iconSet.upd,
+      };
+      this.iconSetsSubject.next([...current, listItem]);
+    }
+
+    return response;
   }
 
   /**
@@ -183,11 +297,25 @@ export class IconSetApiService {
       throw new Error('Invalid icon set data. Please check all fields and try again.');
     }
 
-    return this.apiClient.request<{ iconSet: IconSet }>(
+    const response = await this.apiClient.request<{ iconSet: IconSet }>(
       'PUT',
       `/api/icon-sets/${iconSetId}`,
       updates,
     );
+
+    // Update cache with new values
+    const current = this.iconSetsSubject.value;
+    if (current !== null) {
+      this.iconSetsSubject.next(
+        current.map((i) =>
+          i.id === iconSetId
+            ? { ...i, nm: response.iconSet.nm, pub: response.iconSet.pub }
+            : i,
+        ),
+      );
+    }
+
+    return response;
   }
 
   /**
@@ -195,6 +323,7 @@ export class IconSetApiService {
    */
   async delete(iconSetId: string): Promise<void> {
     await this.apiClient.request('DELETE', `/api/icon-sets/${iconSetId}`);
+    this.removeFromCache(iconSetId);
   }
 
   /**
@@ -202,6 +331,17 @@ export class IconSetApiService {
    */
   async deleteForce(iconSetId: string): Promise<void> {
     await this.apiClient.request('DELETE', `/api/icon-sets/${iconSetId}?force=true`);
+    this.removeFromCache(iconSetId);
+  }
+
+  /**
+   * Remove an icon set from the cache
+   */
+  private removeFromCache(iconSetId: string): void {
+    const current = this.iconSetsSubject.value;
+    if (current !== null) {
+      this.iconSetsSubject.next(current.filter((i) => i.id !== iconSetId));
+    }
   }
 
   /**

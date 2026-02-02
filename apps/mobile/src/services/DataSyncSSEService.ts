@@ -42,6 +42,8 @@ export type EventType =
   | 'bulk'
   | 'composite'
   | 'ai-quota'
+  | 'theme'
+  | 'icon-set'
   | 'icon-generation-progress'
   | 'notification'
   | 'app-update'
@@ -235,6 +237,44 @@ export interface CreditBalanceChangeEvent extends DataChangeEvent {
     nextExp: string | null;
     packs: unknown[];
   };
+}
+
+/**
+ * Theme change event - sent when a theme is created, updated, or deleted
+ * For community themes (pub: true), broadcast to all users on 'created'
+ */
+export interface ThemeChangeEvent extends DataChangeEvent {
+  eventType: 'theme';
+  entityId: string;
+  data: {
+    id: string;
+    nm: string;
+    pub: boolean;
+    ai: boolean;
+    ver?: number;
+    crt: string;
+    upd: string;
+  } | null;
+}
+
+/**
+ * Icon set change event - sent when an icon set is created, updated, or deleted
+ * For community icon sets (pub: true), broadcast to all users on 'created'
+ */
+export interface IconSetChangeEvent extends DataChangeEvent {
+  eventType: 'icon-set';
+  entityId: string;
+  data: {
+    id: string;
+    nm: string;
+    pub: boolean;
+    lineThk: string;
+    cornerSmoothing: number;
+    useDef: boolean;
+    ver?: number;
+    crt: string;
+    upd: string;
+  } | null;
 }
 
 /**

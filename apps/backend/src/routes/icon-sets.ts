@@ -371,7 +371,7 @@ iconSetRoutes.put('/:id', jsonValidator(UpdateIconSetSchema), async (c) => {
       return c.json({ error: 'Icon set not found' }, 404);
     }
 
-    // Publish SSE event for real-time sync
+    // Publish SSE event for real-time sync (owner only)
     const event = createIconSetChangeEvent('updated', iconSet.id, iconSet, user.uid, correlationId);
     redisService.publish('data-changes', event).catch((err) => {
       console.error('Failed to publish icon set updated event:', err);
@@ -427,7 +427,7 @@ iconSetRoutes.patch('/:id', jsonValidator(UpdateIconSetSchema), async (c) => {
       return c.json({ error: 'Icon set not found' }, 404);
     }
 
-    // Publish SSE event for real-time sync
+    // Publish SSE event for real-time sync (owner only)
     const event = createIconSetChangeEvent('updated', iconSet.id, iconSet, user.uid, correlationId);
     redisService.publish('data-changes', event).catch((err) => {
       console.error('Failed to publish icon set updated event:', err);

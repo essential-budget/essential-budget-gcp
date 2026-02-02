@@ -40,36 +40,46 @@ const HomePage: React.FC = () => {
   const [isBudgetSettingsOpen, setIsBudgetSettingsOpen] = useState(false);
   const [budgetClickDestination, setBudgetClickDestination] = useState('planner');
 
-  // Fetch user's themes
+  // Subscribe to themes observable and fetch when cache is empty
   useEffect(() => {
-    const fetchThemes = async () => {
-      try {
-        const themeApi = ThemeApiService.getInstance();
-        const response = await themeApi.list();
-        // Filter out published themes (they appear in Community tab)
-        setThemes(response.themes.filter((theme) => !theme.pub));
-      } catch (err) {
-        console.error('Error fetching themes:', err);
-        setThemes([]);
+    const themeApi = ThemeApiService.getInstance();
+    const subscription = themeApi.themes$.subscribe((cachedThemes) => {
+      if (cachedThemes === null) {
+        // Cache is empty, fetch data
+        themeApi.list().then((response) => {
+          // Filter out published themes (they appear in Community tab)
+          setThemes(response.themes.filter((theme) => !theme.pub));
+        }).catch((err) => {
+          console.error('Error fetching themes:', err);
+          setThemes([]);
+        });
+      } else {
+        // Use cached data (filtered for non-published)
+        setThemes(cachedThemes.filter((theme) => !theme.pub));
       }
-    };
-    fetchThemes();
+    });
+    return () => subscription.unsubscribe();
   }, []);
 
-  // Fetch user's icon sets
+  // Subscribe to icon sets observable and fetch when cache is empty
   useEffect(() => {
-    const fetchIconSets = async () => {
-      try {
-        const iconSetApi = IconSetApiService.getInstance();
-        const response = await iconSetApi.list();
-        // Filter out published icon sets (they appear in Community tab)
-        setIconSets(response.iconSets.filter((iconSet) => !iconSet.pub));
-      } catch (err) {
-        console.error('Error fetching icon sets:', err);
-        setIconSets([]);
+    const iconSetApi = IconSetApiService.getInstance();
+    const subscription = iconSetApi.iconSets$.subscribe((cachedIconSets) => {
+      if (cachedIconSets === null) {
+        // Cache is empty, fetch data
+        iconSetApi.list().then((response) => {
+          // Filter out published icon sets (they appear in Community tab)
+          setIconSets(response.iconSets.filter((iconSet) => !iconSet.pub));
+        }).catch((err) => {
+          console.error('Error fetching icon sets:', err);
+          setIconSets([]);
+        });
+      } else {
+        // Use cached data (filtered for non-published)
+        setIconSets(cachedIconSets.filter((iconSet) => !iconSet.pub));
       }
-    };
-    fetchIconSets();
+    });
+    return () => subscription.unsubscribe();
   }, []);
 
   // Load budget click destination preference

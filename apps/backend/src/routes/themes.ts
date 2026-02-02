@@ -459,7 +459,7 @@ themeRoutes.put('/:id', jsonValidator(UpdateThemeSchema), async (c) => {
       return c.json({ error: 'Theme not found' }, 404);
     }
 
-    // Publish SSE event for real-time sync
+    // Publish SSE event for real-time sync (owner only)
     const event = createThemeChangeEvent('updated', theme.id, theme, user.uid, correlationId);
     redisService.publish('data-changes', event).catch((err) => {
       console.error('Failed to publish theme updated event:', err);
@@ -603,7 +603,7 @@ themeRoutes.patch('/:id', jsonValidator(UpdateThemeSchema), async (c) => {
       return c.json({ error: 'Theme not found' }, 404);
     }
 
-    // Publish SSE event for real-time sync
+    // Publish SSE event for real-time sync (owner only)
     const event = createThemeChangeEvent('updated', theme.id, theme, user.uid, correlationId);
     redisService.publish('data-changes', event).catch((err) => {
       console.error('Failed to publish theme updated event:', err);

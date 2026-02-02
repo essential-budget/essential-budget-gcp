@@ -862,6 +862,7 @@ export function createAiQuotaChangeEvent(
 /**
  * Create a theme change event
  * Used to notify clients when a theme is created, updated, or deleted
+ * Events are sent only to the owner (not broadcast to community)
  */
 export function createThemeChangeEvent(
   operation: BaseChangeEvent['operation'],
@@ -878,6 +879,11 @@ export function createThemeChangeEvent(
   };
 }
 
+/**
+ * Create an icon set change event
+ * Used to notify clients when an icon set is created, updated, or deleted
+ * Events are sent only to the owner (not broadcast to community)
+ */
 export function createIconSetChangeEvent(
   operation: BaseChangeEvent['operation'],
   entityId: string,
