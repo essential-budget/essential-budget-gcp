@@ -1011,7 +1011,7 @@ const D3UpcomingBillsChart = forwardRef<
             .style('opacity', 0)
             .transition()
             .duration(400)
-            .delay((_d: any, i: number) => {
+            .delay((_d: any) => {
               // Find index in original data for correct delay
               const originalIndex = chartDataWithTruncated.findIndex(
                 (item) => item.id === (_d as any).id,
