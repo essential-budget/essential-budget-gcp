@@ -94,52 +94,56 @@ export function getDateRangeForPeriod(
       );
       return { startDate: adjustedStart, endDate: adjustedEnd };
     }
-    case 'payperiod': {
-      // Use pre-calculated income dates if provided, otherwise extract from itemEvents
-      let allIncomeDates: Date[];
+    case 'payperiod':
+      {
+        // Use pre-calculated income dates if provided, otherwise extract from itemEvents
+        let allIncomeDates: Date[];
 
-      if (incomeDates && incomeDates.length > 0) {
-        // Use provided income dates directly (already sorted)
-        allIncomeDates = incomeDates;
-      } else if (itemEvents && categories) {
-        // Extract income dates from itemEvents (legacy path)
-        const incomeEventsMap = new Map<string, Date>();
+        if (incomeDates && incomeDates.length > 0) {
+          // Use provided income dates directly (already sorted)
+          allIncomeDates = incomeDates;
+        } else if (itemEvents && categories) {
+          // Extract income dates from itemEvents (legacy path)
+          const incomeEventsMap = new Map<string, Date>();
 
-        itemEvents
-          .filter((event): event is ItemEvent => !('header' in event) || !event.header)
-          .filter((event) => {
-            const category =
-              event.item?.category ||
-              categories.find((c) => c.id === event.item?.cat);
-            // Only include income events that aren't deleted
-            if (category?.typ !== 'I') return false;
+          itemEvents
+            .filter(
+              (event): event is ItemEvent =>
+                !('header' in event) || !event.header,
+            )
+            .filter((event) => {
+              const category =
+                event.item?.category ||
+                categories.find((c) => c.id === event.item?.cat);
+              // Only include income events that aren't deleted
+              if (category?.typ !== 'I') return false;
 
-            // Check schedule.del (source of truth) - convert display pos to raw pos
-            const startPos = event.schedule?.startPos || 1;
-            const rawPos = event.pos - startPos + 1;
-            if (event.schedule?.del?.includes(rawPos)) return false;
+              // Check schedule.del (source of truth) - convert display pos to raw pos
+              const startPos = event.schedule?.startPos || 1;
+              const rawPos = event.pos - startPos + 1;
+              if (event.schedule?.del?.includes(rawPos)) return false;
 
-            // Check event status (for history-merged events)
-            if (event.sts === ItemEventStatus.Deleted) return false;
+              // Check event status (for history-merged events)
+              if (event.sts === ItemEventStatus.Deleted) return false;
 
-            return true;
-          })
-          .forEach((event) => {
-            const date = event.payOn;
-            const dateKey = date.toISOString().split('T')[0];
-            if (!incomeEventsMap.has(dateKey)) {
-              incomeEventsMap.set(dateKey, date);
-            }
-          });
+              return true;
+            })
+            .forEach((event) => {
+              const date = event.payOn;
+              const dateKey = date.toISOString().split('T')[0];
+              if (!incomeEventsMap.has(dateKey)) {
+                incomeEventsMap.set(dateKey, date);
+              }
+            });
 
-        allIncomeDates = Array.from(incomeEventsMap.values()).sort(
-          (a, b) => a.getTime() - b.getTime(),
-        );
-      } else {
-        allIncomeDates = [];
-      }
+          allIncomeDates = Array.from(incomeEventsMap.values()).sort(
+            (a, b) => a.getTime() - b.getTime(),
+          );
+        } else {
+          allIncomeDates = [];
+        }
 
-      if (allIncomeDates.length === 0) {
+        if (allIncomeDates.length === 0) {
           // No income events, default to monthly periods
           startDate.setDate(startDate.getDate() + offset * 30);
           endDate.setDate(endDate.getDate() + offset * 30 + 30);
@@ -149,10 +153,10 @@ export function getDateRangeForPeriod(
           let currentPeriodIndex = -1;
           for (let i = allIncomeDates.length - 1; i >= 0; i--) {
             const periodStart = allIncomeDates[i];
-            const periodEnd = i + 1 < allIncomeDates.length
-              ? allIncomeDates[i + 1]
-              : new Date(8640000000000000); // Max date if this is the last period
-
+            const periodEnd =
+              i + 1 < allIncomeDates.length
+                ? allIncomeDates[i + 1]
+                : new Date(8640000000000000); // Max date if this is the last period
 
             // Check if today falls within this period [start, end)
             if (today >= periodStart && today < periodEnd) {
@@ -164,9 +168,11 @@ export function getDateRangeForPeriod(
           // If today is before all income dates, we're in a "period -1" (before the first income)
           if (currentPeriodIndex === -1 && today < allIncomeDates[0]) {
             // Calculate the period length from first two income dates (for navigation)
-            const avgDays = allIncomeDates.length > 1
-              ? (allIncomeDates[1].getTime() - allIncomeDates[0].getTime()) / (24 * 60 * 60 * 1000)
-              : 14; // Default to 14 days (bi-weekly)
+            const avgDays =
+              allIncomeDates.length > 1
+                ? (allIncomeDates[1].getTime() - allIncomeDates[0].getTime()) /
+                  (24 * 60 * 60 * 1000)
+                : 14; // Default to 14 days (bi-weekly)
 
             // Find the earliest event date before the first income
             // This ensures events that occurred before today are included
@@ -180,10 +186,14 @@ export function getDateRangeForPeriod(
             // 2. Earliest event before first income (from itemEvents, which includes history)
             // Note: itemEvents already contains history events via ItemEventCalculator,
             // so no need for arbitrary lookback - just use actual events
-            const earliestEventDate = eventsBeforeFirstIncome.length > 0
-              ? eventsBeforeFirstIncome.reduce((min, d) => d < min ? d : min)
-              : today; // No events before first income, start from today
-            const syntheticStart = earliestEventDate < today ? earliestEventDate : today;
+            const earliestEventDate =
+              eventsBeforeFirstIncome.length > 0
+                ? eventsBeforeFirstIncome.reduce((min, d) =>
+                    d < min ? d : min,
+                  )
+                : today; // No events before first income, start from today
+            const syntheticStart =
+              earliestEventDate < today ? earliestEventDate : today;
 
             // Treat this as "period -1" - before the first income period
             currentPeriodIndex = -1;
@@ -197,7 +207,10 @@ export function getDateRangeForPeriod(
               startDate.setTime(syntheticStart.getTime());
               endDate.setTime(allIncomeDates[0].getTime());
               return { startDate, endDate };
-            } else if (targetIndex >= 0 && targetIndex < allIncomeDates.length) {
+            } else if (
+              targetIndex >= 0 &&
+              targetIndex < allIncomeDates.length
+            ) {
               // Navigated forward into a real period
               startDate.setTime(allIncomeDates[targetIndex].getTime());
 
@@ -206,20 +219,33 @@ export function getDateRangeForPeriod(
               } else {
                 // Last period - estimate end date
                 const adjustedEnd = DateUtils.toDateAtNoon(
-                  DateUtils.addTime(startDate, Math.round(avgDays), TimeUnit.Day)
+                  DateUtils.addTime(
+                    startDate,
+                    Math.round(avgDays),
+                    TimeUnit.Day,
+                  ),
                 );
                 endDate.setTime(adjustedEnd.getTime());
               }
               return { startDate, endDate };
             } else {
               // targetIndex >= allIncomeDates.length - navigated way into the future
-              const periodsAfterLast = targetIndex - (allIncomeDates.length - 1);
+              const periodsAfterLast =
+                targetIndex - (allIncomeDates.length - 1);
               const lastIncomeDate = allIncomeDates[allIncomeDates.length - 1];
               const adjustedStart = DateUtils.toDateAtNoon(
-                DateUtils.addTime(lastIncomeDate, (periodsAfterLast - 1) * Math.round(avgDays), TimeUnit.Day)
+                DateUtils.addTime(
+                  lastIncomeDate,
+                  (periodsAfterLast - 1) * Math.round(avgDays),
+                  TimeUnit.Day,
+                ),
               );
               const adjustedEnd = DateUtils.toDateAtNoon(
-                DateUtils.addTime(adjustedStart, Math.round(avgDays), TimeUnit.Day)
+                DateUtils.addTime(
+                  adjustedStart,
+                  Math.round(avgDays),
+                  TimeUnit.Day,
+                ),
               );
               startDate.setTime(adjustedStart.getTime());
               endDate.setTime(adjustedEnd.getTime());
@@ -278,9 +304,12 @@ export function getDateRangeForPeriod(
             // Period starts from earliest event before first income (from itemEvents,
             // which already includes history via ItemEventCalculator).
             // If no events exist, use today as the start.
-            const syntheticStart = eventsBeforeFirstIncome.length > 0
-              ? eventsBeforeFirstIncome.reduce((min, d) => d < min ? d : min)
-              : DateUtils.toDateAtNoon(new Date()); // No events, use today
+            const syntheticStart =
+              eventsBeforeFirstIncome.length > 0
+                ? eventsBeforeFirstIncome.reduce((min, d) =>
+                    d < min ? d : min,
+                  )
+                : DateUtils.toDateAtNoon(new Date()); // No events, use today
 
             startDate.setTime(syntheticStart.getTime());
             endDate.setTime(firstIncomeDate.getTime());
@@ -507,7 +536,7 @@ export function hasDataInPeriod(
 }
 
 export interface NavigationCheckOptions {
-  dataType?: 'all' | 'expenses' | 'unpaid-expenses';
+  dataType?: 'all' | 'expenses' | 'unresolved-expenses';
   checkFutureData?: boolean;
 }
 
@@ -524,15 +553,14 @@ export function canNavigateToPreviousPeriod(
   const now = new Date();
 
   // Get the date range for the CURRENT period
-  const { startDate: currentPeriodStart } =
-    getDateRangeForPeriod(
-      period,
-      DateUtils.toDateAtNoon(now),
-      events,
-      categories,
-      offset,
-      incomeDates,
-    );
+  const { startDate: currentPeriodStart } = getDateRangeForPeriod(
+    period,
+    DateUtils.toDateAtNoon(now),
+    events,
+    categories,
+    offset,
+    incomeDates,
+  );
 
   // Get the date range for the PREVIOUS period (offset - 1)
   const { startDate: prevPeriodStart, endDate: prevPeriodEnd } =
@@ -591,7 +619,8 @@ export function canNavigateToPreviousPeriod(
   }
 
   // Legacy path: use dataEvents if provided (for charts that haven't migrated yet)
-  const eventsToCheck = dataEvents && dataEvents.length > 0 ? dataEvents : events;
+  const eventsToCheck =
+    dataEvents && dataEvents.length > 0 ? dataEvents : events;
 
   // Find the earliest date that has any data
   const eventDates = eventsToCheck
@@ -637,14 +666,14 @@ export function canNavigateToNextPeriod(
       if (event.sts === ItemEventStatus.Deleted) return false;
 
       // Apply data type filter
-      if (dataType === 'expenses' || dataType === 'unpaid-expenses') {
+      if (dataType === 'expenses' || dataType === 'unresolved-expenses') {
         const category =
           event.item?.category ||
           categories?.find((c) => c.id === event.item?.cat);
         if (category?.typ !== 'E') return false;
 
         if (
-          dataType === 'unpaid-expenses' &&
+          dataType === 'unresolved-expenses' &&
           event.sts === ItemEventStatus.Paid
         ) {
           return false;
@@ -671,14 +700,14 @@ export function canNavigateToNextPeriod(
     if (event.sts === ItemEventStatus.Deleted) return false;
 
     // Apply data type filter
-    if (dataType === 'expenses' || dataType === 'unpaid-expenses') {
+    if (dataType === 'expenses' || dataType === 'unresolved-expenses') {
       const category =
         event.item?.category ||
         categories?.find((c) => c.id === event.item?.cat);
       if (category?.typ !== 'E') return false;
 
       if (
-        dataType === 'unpaid-expenses' &&
+        dataType === 'unresolved-expenses' &&
         event.sts === ItemEventStatus.Paid
       ) {
         return false;

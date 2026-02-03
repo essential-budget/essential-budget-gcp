@@ -51,13 +51,15 @@ export function getEventsForPeriod(
   periodEnd: Date;
 } {
   // Use provided date range or calculate from events
-  const { startDate: periodStart, endDate: periodEnd } = dateRange ?? getDateRangeForPeriod(
-    period,
-    DateUtils.toDateAtNoon(new Date()),
-    itemEvents,
-    categories,
-    offset,
-  );
+  const { startDate: periodStart, endDate: periodEnd } =
+    dateRange ??
+    getDateRangeForPeriod(
+      period,
+      DateUtils.toDateAtNoon(new Date()),
+      itemEvents,
+      categories,
+      offset,
+    );
 
   const dataMap = new Map<string, PeriodEventData>();
 
@@ -606,7 +608,7 @@ export function getUpcomingBills(
   const bills = itemEvents
     .filter((event) => {
       if (event.sts === ItemEventStatus.Deleted) return false;
-      // Filter out resolved events - they're already paid and should not appear in unpaid expenses
+      // Filter out resolved events - they're already paid and should not appear in unresolved expenses
       if (event.sts === ItemEventStatus.Resolved) return false;
       const category =
         event.item?.category ||

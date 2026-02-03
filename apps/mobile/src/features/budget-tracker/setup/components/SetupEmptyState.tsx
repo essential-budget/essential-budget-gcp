@@ -31,7 +31,7 @@ const ENTITY_CONFIG: Record<
   accounts: {
     title: 'Add Your Accounts',
     description:
-      'Accounts represent where your money lives. Add your bank accounts and credit cards to track your balances.',
+      'Accounts represent where your money lives. Add your bank accounts to track your balances.',
     whyItMatters:
       'Your account balances are the foundation of your budget. They show you exactly how much money you have available after scheduled income and expenses. You must keep the balance updated if you spend money that is not budgeted.',
     examples: ['Checking Account', 'Savings Account', 'Cash'],

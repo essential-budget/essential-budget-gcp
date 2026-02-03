@@ -611,9 +611,10 @@ const CategoryBreakdown3LevelChart = forwardRef<
                             const freshItem = fullItems.find((i) => i.id === event.item?.id);
                             const updatedEvent = freshItem ? { ...event, item: freshItem } : event;
                             // When items are hidden, include item name: "ItemName: Date"
+                            const isPaid = event.sts === ItemEventStatus.Paid || event.sts === ItemEventStatus.Resolved;
                             const eventName = displayLevels.items
-                              ? formatEventDate(event.payOn)
-                              : `${itemData.itemName}: ${formatEventDate(event.payOn)}`;
+                              ? `${formatEventDate(event.payOn)}${isPaid ? ' ✓' : ''}`
+                              : `${itemData.itemName}: ${formatEventDate(event.payOn)}${isPaid ? ' ✓' : ''}`;
                             return {
                               id: `${itemIdPrefix}__event__${event.id}`,
                               name: eventName,
@@ -665,9 +666,10 @@ const CategoryBreakdown3LevelChart = forwardRef<
                         const freshItem = fullItems.find((i) => i.id === event.item?.id);
                         const updatedEvent = freshItem ? { ...event, item: freshItem } : event;
                         // When items are hidden, include item name: "ItemName: Date"
+                        const isPaid = event.sts === ItemEventStatus.Paid || event.sts === ItemEventStatus.Resolved;
                         const eventName = displayLevels.items
-                          ? formatEventDate(event.payOn)
-                          : `${itemData.itemName}: ${formatEventDate(event.payOn)}`;
+                          ? `${formatEventDate(event.payOn)}${isPaid ? ' ✓' : ''}`
+                          : `${itemData.itemName}: ${formatEventDate(event.payOn)}${isPaid ? ' ✓' : ''}`;
                         return {
                           id: `${itemIdPrefix}__event__${event.id}`,
                           name: eventName,

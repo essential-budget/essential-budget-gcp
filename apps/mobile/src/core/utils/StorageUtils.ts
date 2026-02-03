@@ -13,7 +13,7 @@ const SUNBURST_SETTINGS_KEY = 'sunburst-chart-settings';
 const IMAGEN_QUALITY_KEY = 'imagen-quality';
 const ACCOUNT_BALANCE_SETTINGS_KEY = 'account-balance-chart-settings';
 const CASH_FLOW_BAR_SETTINGS_KEY = 'cash-flow-bar-chart-settings';
-const UNPAID_EXPENSES_SETTINGS_KEY = 'unpaid-expenses-chart-settings';
+const UNPAID_EXPENSES_SETTINGS_KEY = 'unresolved-expenses-chart-settings';
 const CACHED_THEME_KEY = 'cached-theme-data';
 const BUDGET_CLICK_DESTINATION_KEY = 'budget-click-destination';
 
@@ -26,7 +26,10 @@ export const StorageUtils = {
     if (typeof localStorage === 'undefined') return null;
     try {
       // Try Capacitor's prefixed key first, then plain key
-      return localStorage.getItem(`CapacitorStorage.${key}`) ?? localStorage.getItem(key);
+      return (
+        localStorage.getItem(`CapacitorStorage.${key}`) ??
+        localStorage.getItem(key)
+      );
     } catch {
       return null;
     }
@@ -166,7 +169,9 @@ export const StorageUtils = {
    */
   getForecastYears: async (): Promise<number> => {
     try {
-      const { value } = await Preferences.get({ key: PLANNER_FORECAST_MONTHS_KEY });
+      const { value } = await Preferences.get({
+        key: PLANNER_FORECAST_MONTHS_KEY,
+      });
       if (!value) return 1;
       const parsed = parseInt(value, 10);
       if (isNaN(parsed)) return 1;
@@ -449,7 +454,9 @@ export const StorageUtils = {
     hiddenAccountIds: string[];
   } | null> => {
     try {
-      const { value } = await Preferences.get({ key: ACCOUNT_BALANCE_SETTINGS_KEY });
+      const { value } = await Preferences.get({
+        key: ACCOUNT_BALANCE_SETTINGS_KEY,
+      });
       return value ? JSON.parse(value) : null;
     } catch (error) {
       console.error('Error retrieving Account Balance settings:', error);
@@ -484,7 +491,9 @@ export const StorageUtils = {
     normalizeBarHeights?: boolean;
   } | null> => {
     try {
-      const { value } = await Preferences.get({ key: CASH_FLOW_BAR_SETTINGS_KEY });
+      const { value } = await Preferences.get({
+        key: CASH_FLOW_BAR_SETTINGS_KEY,
+      });
       return value ? JSON.parse(value) : null;
     } catch (error) {
       console.error('Error retrieving Cash Flow Bar settings:', error);
@@ -493,7 +502,7 @@ export const StorageUtils = {
   },
 
   /**
-   * Saves Unpaid Expenses chart settings
+   * Saves Unresolved expenses chart settings
    */
   saveUnpaidExpensesSettings: async (settings: {
     hiddenAccountIds?: string[];
@@ -506,12 +515,12 @@ export const StorageUtils = {
         value: JSON.stringify(settings),
       });
     } catch (error) {
-      console.error('Error saving Unpaid Expenses settings:', error);
+      console.error('Error saving Unresolved expenses settings:', error);
     }
   },
 
   /**
-   * Retrieves Unpaid Expenses chart settings
+   * Retrieves Unresolved expenses chart settings
    */
   getUnpaidExpensesSettings: async (): Promise<{
     hiddenAccountIds?: string[];
@@ -519,10 +528,12 @@ export const StorageUtils = {
     normalizeBarHeights?: boolean;
   } | null> => {
     try {
-      const { value } = await Preferences.get({ key: UNPAID_EXPENSES_SETTINGS_KEY });
+      const { value } = await Preferences.get({
+        key: UNPAID_EXPENSES_SETTINGS_KEY,
+      });
       return value ? JSON.parse(value) : null;
     } catch (error) {
-      console.error('Error retrieving Unpaid Expenses settings:', error);
+      console.error('Error retrieving Unresolved expenses settings:', error);
       return null;
     }
   },
@@ -531,7 +542,10 @@ export const StorageUtils = {
    * Saves cached theme data for instant loading on app start
    * This caches the theme ID and full ThemeData so it can be applied before async loads complete
    */
-  saveCachedTheme: async (themeId: string | null, themeData: unknown): Promise<void> => {
+  saveCachedTheme: async (
+    themeId: string | null,
+    themeData: unknown,
+  ): Promise<void> => {
     try {
       if (!themeId || !themeData) {
         await Preferences.remove({ key: CACHED_THEME_KEY });
@@ -550,7 +564,10 @@ export const StorageUtils = {
    * Retrieves cached theme data for instant loading
    * Returns null if no cached theme exists
    */
-  getCachedTheme: async (): Promise<{ themeId: string; themeData: unknown } | null> => {
+  getCachedTheme: async (): Promise<{
+    themeId: string;
+    themeData: unknown;
+  } | null> => {
     try {
       const { value } = await Preferences.get({ key: CACHED_THEME_KEY });
       return value ? JSON.parse(value) : null;
@@ -592,7 +609,9 @@ export const StorageUtils = {
    */
   getBudgetClickDestination: async (): Promise<string> => {
     try {
-      const { value } = await Preferences.get({ key: BUDGET_CLICK_DESTINATION_KEY });
+      const { value } = await Preferences.get({
+        key: BUDGET_CLICK_DESTINATION_KEY,
+      });
       return value || 'planner';
     } catch (error) {
       console.error('Error retrieving budget click destination:', error);

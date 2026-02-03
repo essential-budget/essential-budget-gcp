@@ -75,7 +75,8 @@ const ChartsPage: React.FC = () => {
   const { setConfig } = useAppHeaderConfig();
   const { navigate, replace } = useNavigation();
   const { presentSuccess } = useAppToast();
-  const [resolveConfirmEvent, setResolveConfirmEvent] = useState<ItemEvent | null>(null);
+  const [resolveConfirmEvent, setResolveConfirmEvent] =
+    useState<ItemEvent | null>(null);
 
   // URL is the source of truth for selected chart
   const selectedChart = chartName || DEFAULT_CHART;
@@ -126,7 +127,9 @@ const ChartsPage: React.FC = () => {
   );
   const [isSavingAccount, setIsSavingAccount] = useState(false);
   const [isSavingCategory, setIsSavingCategory] = useState(false);
-  const [deletingCategory, setDeletingCategory] = useState<Category | null>(null);
+  const [deletingCategory, setDeletingCategory] = useState<Category | null>(
+    null,
+  );
   const [deletingAccount, setDeletingAccount] = useState<Account | null>(null);
 
   const { canEditContent } = useBudgetPermission();
@@ -227,7 +230,10 @@ const ChartsPage: React.FC = () => {
   // - Account balance & upcoming expenses: use nonResolvedEvents (no resolved, has totals)
   // - Cash flow & sunburst: use itemEvents (includes resolved for pay period boundaries)
   const filteredEvents = useMemo(() => {
-    if (selectedChart === 'account-balance' || selectedChart === 'upcoming-expenses') {
+    if (
+      selectedChart === 'account-balance' ||
+      selectedChart === 'upcoming-expenses'
+    ) {
       return nonResolvedEvents;
     }
     return itemEvents;
@@ -328,7 +334,7 @@ const ChartsPage: React.FC = () => {
             </p>
           </>
         );
-      case 'unpaid-expenses':
+      case 'unresolved-expenses':
         return (
           <>
             <p style={{ margin: '0 0 12px 0' }}>
@@ -448,7 +454,7 @@ const ChartsPage: React.FC = () => {
         cashFlowChartRef.current?.deselect();
       } else if (selectedChart === 'category') {
         sunburstChartRef.current?.deselect();
-      } else if (selectedChart === 'unpaid-expenses') {
+      } else if (selectedChart === 'unresolved-expenses') {
         upcomingExpensesChartRef.current?.deselect();
       }
     },
@@ -462,7 +468,8 @@ const ChartsPage: React.FC = () => {
   }, [budgetTrackerService]);
 
   const handlePayEvent = useCallback(() => {
-    const selection = sankeySelection || sunburstSelection || upcomingExpenseSelection;
+    const selection =
+      sankeySelection || sunburstSelection || upcomingExpenseSelection;
     if (!selection?.entity) return;
     // History items (sunburst only) cannot be paid
     if ('fromHistory' in selection && selection.fromHistory) return;
@@ -470,10 +477,16 @@ const ChartsPage: React.FC = () => {
       budgetTrackerService.selectItemEvent(selection.entity as ItemEvent);
       budgetTrackerService.payItemEvent();
     }
-  }, [sankeySelection, sunburstSelection, upcomingExpenseSelection, budgetTrackerService]);
+  }, [
+    sankeySelection,
+    sunburstSelection,
+    upcomingExpenseSelection,
+    budgetTrackerService,
+  ]);
 
   const handleResolveEvent = useCallback(async () => {
-    const selection = sankeySelection || sunburstSelection || upcomingExpenseSelection;
+    const selection =
+      sankeySelection || sunburstSelection || upcomingExpenseSelection;
     if (!selection?.entity) {
       return;
     }
@@ -502,10 +515,16 @@ const ChartsPage: React.FC = () => {
         await budgetTrackerService.resolveItemEvent();
       }
     }
-  }, [sankeySelection, sunburstSelection, upcomingExpenseSelection, budgetTrackerService]);
+  }, [
+    sankeySelection,
+    sunburstSelection,
+    upcomingExpenseSelection,
+    budgetTrackerService,
+  ]);
 
   const handleEditSelection = useCallback(() => {
-    const selection = sankeySelection || sunburstSelection || upcomingExpenseSelection;
+    const selection =
+      sankeySelection || sunburstSelection || upcomingExpenseSelection;
     if (!selection || !selection.entity) return;
 
     // History items (sunburst only) are handled by HistoryViewModal in the chart component
@@ -530,10 +549,16 @@ const ChartsPage: React.FC = () => {
         setEditingItemEvent(selection.entity as ItemEvent);
         break;
     }
-  }, [sankeySelection, sunburstSelection, upcomingExpenseSelection, budgetTrackerService]);
+  }, [
+    sankeySelection,
+    sunburstSelection,
+    upcomingExpenseSelection,
+    budgetTrackerService,
+  ]);
 
   const handleDeleteSelection = useCallback(() => {
-    const selection = sankeySelection || sunburstSelection || upcomingExpenseSelection;
+    const selection =
+      sankeySelection || sunburstSelection || upcomingExpenseSelection;
     if (!selection) return;
 
     // Cannot delete items from history (sunburst only) or with missing entity data
@@ -569,7 +594,13 @@ const ChartsPage: React.FC = () => {
     setSankeySelection(null);
     setSunburstSelection(null);
     setUpcomingExpenseSelection(null);
-  }, [sankeySelection, sunburstSelection, upcomingExpenseSelection, budgetTrackerService, presentSuccess]);
+  }, [
+    sankeySelection,
+    sunburstSelection,
+    upcomingExpenseSelection,
+    budgetTrackerService,
+    presentSuccess,
+  ]);
 
   // Modal save handlers
   const handleSaveAccount = useCallback(
@@ -636,11 +667,21 @@ const ChartsPage: React.FC = () => {
 
       // Redirect to setup tab if last account was deleted
       if (isLastAccount && budgetId) {
-        const setupRoute = ROUTES.BUDGET_TRACKER_SETUP.replace(':budgetId', budgetId);
+        const setupRoute = ROUTES.BUDGET_TRACKER_SETUP.replace(
+          ':budgetId',
+          budgetId,
+        );
         navigate(setupRoute);
       }
     },
-    [deletingAccount, accounts.length, budgetTrackerService, budgetId, navigate, presentSuccess],
+    [
+      deletingAccount,
+      accounts.length,
+      budgetTrackerService,
+      budgetId,
+      navigate,
+      presentSuccess,
+    ],
   );
 
   // Build right toolbar items for charts with selection support (Cash Flow, Sunburst, Upcoming Expenses)
@@ -652,7 +693,7 @@ const ChartsPage: React.FC = () => {
         ? sankeySelection
         : selectedChart === 'category'
           ? sunburstSelection
-          : selectedChart === 'unpaid-expenses'
+          : selectedChart === 'unresolved-expenses'
             ? upcomingExpenseSelection
             : null;
 
@@ -661,7 +702,7 @@ const ChartsPage: React.FC = () => {
       selectedChart !== 'cashflow-sankey' &&
       selectedChart !== 'cashflow-bars' &&
       selectedChart !== 'category' &&
-      selectedChart !== 'unpaid-expenses'
+      selectedChart !== 'unresolved-expenses'
     ) {
       return undefined;
     }
@@ -674,10 +715,7 @@ const ChartsPage: React.FC = () => {
       : null;
     // Check if selected event is from history (resolved) - these cannot be modified
     const isFromHistory = selectedEvent?.fromHistory === true;
-    const canResolve =
-      isEventSelected &&
-      selectedEvent &&
-      !isFromHistory;
+    const canResolve = isEventSelected && selectedEvent && !isFromHistory;
 
     return [
       {
@@ -699,9 +737,7 @@ const ChartsPage: React.FC = () => {
       {
         id: 'resolve',
         icon: '/assets/icons/circle-check-big.svg',
-        label: isFromHistory
-          ? 'Cannot modify resolved event'
-          : 'Resolve Event',
+        label: isFromHistory ? 'Cannot modify resolved event' : 'Resolve Event',
         onClick: handleResolveEvent,
         disabled: !canEditContent || !canResolve,
       },
@@ -880,11 +916,11 @@ const ChartsPage: React.FC = () => {
             legendHeader={legendHeader}
           />
         );
-      case 'unpaid-expenses':
+      case 'unresolved-expenses':
         return (
           <D3UpcomingBillsChart
             ref={upcomingExpensesChartRef}
-            key="unpaid-expenses"
+            key="unresolved-expenses"
             itemEvents={filteredEvents}
             categories={categories}
             accounts={accounts}
@@ -1028,9 +1064,8 @@ const ChartsPage: React.FC = () => {
       >
         <div style={{ padding: '16px' }}>
           <p style={{ marginBottom: '24px' }}>
-            This item has transaction tracking enabled but no transactions
-            have been recorded. Would you like to add a transaction before
-            resolving?
+            This item has transaction tracking enabled but no transactions have
+            been recorded. Would you like to add a transaction before resolving?
           </p>
           <div
             style={{

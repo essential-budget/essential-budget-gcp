@@ -1,5 +1,12 @@
 import React from 'react';
-import { Activity, PieChart, DollarSign, Calendar, BarChart3, GitBranch } from 'lucide-react';
+import {
+  Activity,
+  PieChart,
+  DollarSign,
+  Calendar,
+  BarChart3,
+  GitBranch,
+} from 'lucide-react';
 
 export interface ChartType {
   id: string;
@@ -20,13 +27,13 @@ export const chartTypes: ChartType[] = [
     id: 'category',
     name: 'All Expenses by Category',
     icon: <PieChart size={20} />,
-    description: 'All expenses (paid & unpaid) by category',
+    description: 'All expenses (resolved & unresolved) by category',
   },
   {
-    id: 'unpaid-expenses',
-    name: 'Unpaid Expenses',
+    id: 'unresolved-expenses',
+    name: 'Unresolved Expenses',
     icon: <Calendar size={20} />,
-    description: 'Expenses not yet paid',
+    description: 'Expenses not yet resolved',
   },
   {
     id: 'cashflow',

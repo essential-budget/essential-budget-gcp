@@ -105,7 +105,10 @@ export function formatTooltipCurrency(value: number, currency: string): string {
 /**
  * Format currency for tooltips when value is already in major units (dollars)
  */
-export function formatTooltipCurrencyFromMajor(value: number, currency: string): string {
+export function formatTooltipCurrencyFromMajor(
+  value: number,
+  currency: string,
+): string {
   return new Intl.NumberFormat('en-US', {
     style: 'currency',
     currency,
@@ -168,7 +171,11 @@ export function getResponsiveFontSizes(width: number) {
  * Wrap text to fit within a given width for SVG text elements
  * Returns an array of lines
  */
-export function wrapText(text: string, maxWidth: number, fontSize: number): string[] {
+export function wrapText(
+  text: string,
+  maxWidth: number,
+  fontSize: number,
+): string[] {
   const words = text.split(/\s+/);
   const lines: string[] = [];
   let currentLine = '';
@@ -212,7 +219,7 @@ export function wrapText(text: string, maxWidth: number, fontSize: number): stri
 //    - Bars exceeding cap are truncated and show a gradient fade at top
 //    - This ensures most bars are distinguishable even with outliers
 //
-// FOR INDIVIDUAL BARS (e.g., Unpaid Expenses):
+// FOR INDIVIDUAL BARS (e.g., Unresolved expenses):
 //   - Height = min(sqrt(amount), cap)
 //   - Capped bars show gradient fade to indicate truncation
 //
@@ -294,9 +301,10 @@ export function calculateOutlierCap(amounts: number[]): number {
   }
 
   const medianIdx = Math.floor(scaledAmounts.length / 2);
-  const median = scaledAmounts.length % 2 === 0
-    ? (scaledAmounts[medianIdx - 1] + scaledAmounts[medianIdx]) / 2
-    : scaledAmounts[medianIdx];
+  const median =
+    scaledAmounts.length % 2 === 0
+      ? (scaledAmounts[medianIdx - 1] + scaledAmounts[medianIdx]) / 2
+      : scaledAmounts[medianIdx];
 
   return median * 4;
 }
@@ -317,13 +325,16 @@ export function calculateCappedSqrtWeights(amounts: number[]): number[] {
   const sqrtAmounts = amounts.map((amt) => sqrtScale(amt));
 
   // Calculate per-segment cap (median × 4 of sqrt values)
-  const sortedSqrts = [...sqrtAmounts].filter((v) => v > 0).sort((a, b) => a - b);
+  const sortedSqrts = [...sqrtAmounts]
+    .filter((v) => v > 0)
+    .sort((a, b) => a - b);
   let segmentCap = Infinity;
   if (sortedSqrts.length >= 3) {
     const medianIdx = Math.floor(sortedSqrts.length / 2);
-    const median = sortedSqrts.length % 2 === 0
-      ? (sortedSqrts[medianIdx - 1] + sortedSqrts[medianIdx]) / 2
-      : sortedSqrts[medianIdx];
+    const median =
+      sortedSqrts.length % 2 === 0
+        ? (sortedSqrts[medianIdx - 1] + sortedSqrts[medianIdx]) / 2
+        : sortedSqrts[medianIdx];
     segmentCap = median * 4;
   }
 
