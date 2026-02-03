@@ -1501,19 +1501,22 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
             const eventChildren = showIndividualEvents
               ? data.events
                   .sort((a, b) => a.payOn.getTime() - b.payOn.getTime())
-                  .map((event) => ({
-                    id: `${itemId}__event__${event.id}`,
-                    name: itemsVisible
-                      ? formatEventDate(event.payOn)
-                      : `${itemName}: ${formatEventDate(event.payOn)}`,
-                    value: event.amt || 0,
-                    color: categoryColor,
-                    metadata: {
-                      isEvent: true,
-                      isIncome: data.isIncome,
-                      fromHistory: event.fromHistory,
-                    },
-                  }))
+                  .map((event) => {
+                    const isPaid = event.sts === ItemEventStatus.Paid || event.sts === ItemEventStatus.Resolved;
+                    return {
+                      id: `${itemId}__event__${event.id}`,
+                      name: itemsVisible
+                        ? `${formatEventDate(event.payOn)}${isPaid ? ' ✓' : ''}`
+                        : `${itemName}: ${formatEventDate(event.payOn)}${isPaid ? ' ✓' : ''}`,
+                      value: event.amt || 0,
+                      color: categoryColor,
+                      metadata: {
+                        isEvent: true,
+                        isIncome: data.isIncome,
+                        fromHistory: event.fromHistory,
+                      },
+                    };
+                  })
               : undefined;
 
             return {

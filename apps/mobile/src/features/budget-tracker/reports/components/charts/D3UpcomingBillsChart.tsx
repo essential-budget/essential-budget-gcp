@@ -291,7 +291,7 @@ const D3UpcomingBillsChart = forwardRef<
 
     // Navigation state
     const canNavigatePrevious = useMemo(() => {
-      // For Unpaid Expenses, prevent going into the past (offset < 0)
+      // For Unresolved expenses, prevent going into the past (offset < 0)
       // Can only navigate back to the current period (offset 0)
       return periodOffset > 0;
     }, [periodOffset]);
@@ -302,7 +302,7 @@ const D3UpcomingBillsChart = forwardRef<
         selectedPeriod,
         periodOffset,
         categories,
-        { dataType: 'unpaid-expenses', checkFutureData: true },
+        { dataType: 'unresolved-expenses', checkFutureData: true },
       );
     }, [filteredEvents, selectedPeriod, periodOffset, categories]);
 
@@ -514,7 +514,7 @@ const D3UpcomingBillsChart = forwardRef<
             month: 'short',
             day: 'numeric',
           });
-          const eventName = `${item.event.item?.nm || item.displayName}: ${shortDate}`;
+          const eventName = `${item.event.item?.nm || item.displayName}: ${shortDate}${item.isPaid ? ' ✓' : ''}`;
 
           return {
             id: `${accountId}__${item.id}`,
@@ -791,7 +791,15 @@ const D3UpcomingBillsChart = forwardRef<
             .append('clipPath')
             .attr('id', clipId)
             .append('path')
-            .attr('d', createJaggedClipPath(barWidth, barHeight, jaggedTeethHeight, jaggedTeethCount))
+            .attr(
+              'd',
+              createJaggedClipPath(
+                barWidth,
+                barHeight,
+                jaggedTeethHeight,
+                jaggedTeethCount,
+              ),
+            )
             .attr('transform', `translate(${barX}, ${barTop})`);
         }
       });
@@ -974,6 +982,55 @@ const D3UpcomingBillsChart = forwardRef<
           .style('opacity', 1);
       } else {
         barLabels.attr('y', (d: any) => yScale(d.scaledAmount) - 8);
+      }
+
+      // Add checkmark in center of bars for paid items
+      const paidItems = chartDataWithTruncated.filter((d: any) => d.isPaid);
+      if (paidItems.length > 0) {
+        const checkmarks = g
+          .selectAll('.paid-checkmark')
+          .data(paidItems as any[])
+          .join('text')
+          .attr('class', 'paid-checkmark')
+          .attr(
+            'x',
+            (d: any) => xScale(d.displayName)! + xScale.bandwidth() / 2,
+          )
+          .attr('text-anchor', 'middle')
+          .attr('dominant-baseline', 'middle')
+          .attr('fill', 'white')
+          .style('font-size', `${Math.max(scaledFontSizes.xAxisTick * 1.2, 16)}px`)
+          .style('font-weight', '600')
+          .style('pointer-events', 'none')
+          .text('✓');
+
+        // Position checkmarks - animate if bars are animating
+        if (shouldAnimate) {
+          checkmarks
+            .attr('y', dims.innerHeight)
+            .style('opacity', 0)
+            .transition()
+            .duration(400)
+            .delay((_d: any) => {
+              // Find index in original data for correct delay
+              const originalIndex = chartDataWithTruncated.findIndex(
+                (item) => item.id === (_d as any).id,
+              );
+              return originalIndex * 30;
+            })
+            .attr('y', (d: any) => {
+              const barTop = yScale(d.scaledAmount);
+              const barHeight = dims.innerHeight - barTop;
+              return barTop + barHeight / 2;
+            })
+            .style('opacity', 1);
+        } else {
+          checkmarks.attr('y', (d: any) => {
+            const barTop = yScale(d.scaledAmount);
+            const barHeight = dims.innerHeight - barTop;
+            return barTop + barHeight / 2;
+          });
+        }
       }
 
       // Add X axis with truncated labels
@@ -1532,7 +1589,7 @@ const D3UpcomingBillsChart = forwardRef<
         <StandardModalLayout
           isOpen={isSettingsOpen}
           onClose={() => setIsSettingsOpen(false)}
-          title="Chart Settings - Unpaid Expenses"
+          title="Chart Settings - Unresolved expenses"
           hideSave
         >
           <IonList>
@@ -1547,7 +1604,9 @@ const D3UpcomingBillsChart = forwardRef<
               onResetZoom={resetZoom}
               style={{ paddingLeft: '24px' }}
             />
-            <IonListHeader style={{ marginTop: '8px' }}>Display Options</IonListHeader>
+            <IonListHeader style={{ marginTop: '8px' }}>
+              Display Options
+            </IonListHeader>
             <IonItem
               button
               detail={false}

@@ -1222,18 +1222,21 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
                 // Always show individual events in bar chart legend
                 item.children = data.events
                   .sort((a, b) => a.payOn.getTime() - b.payOn.getTime())
-                  .map((event) => ({
-                    id: `${itemId}__event__${event.id}`,
-                    name: formatEventDate(event.payOn),
-                    value: event.amt || 0,
-                    // Use normal color - TreeLegend adds stripes for fromHistory items
-                    color: categoryColor,
-                    metadata: {
-                      isEvent: true,
-                      isIncome: data.isIncome,
-                      fromHistory: event.fromHistory,
-                    },
-                  }));
+                  .map((event) => {
+                    const isPaid = event.sts === ItemEventStatus.Paid || event.sts === ItemEventStatus.Resolved;
+                    return {
+                      id: `${itemId}__event__${event.id}`,
+                      name: `${formatEventDate(event.payOn)}${isPaid ? ' ✓' : ''}`,
+                      value: event.amt || 0,
+                      // Use normal color - TreeLegend adds stripes for fromHistory items
+                      color: categoryColor,
+                      metadata: {
+                        isEvent: true,
+                        isIncome: data.isIncome,
+                        fromHistory: event.fromHistory,
+                      },
+                    };
+                  });
 
                 return item;
               },

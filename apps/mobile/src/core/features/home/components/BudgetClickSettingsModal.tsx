@@ -14,7 +14,7 @@ import { StorageUtils } from '@/core/utils/StorageUtils';
 const CHART_OPTIONS = [
   { id: 'account-balance', label: 'Account Balances' },
   { id: 'category', label: 'All Expenses by Category' },
-  { id: 'unpaid-expenses', label: 'Unpaid Expenses' },
+  { id: 'unresolved-expenses', label: 'Unresolved expenses' },
   { id: 'cashflow-bars', label: 'Cash Flow - Bar Chart' },
   { id: 'cashflow-sankey', label: 'Cash Flow - Flow Diagram' },
 ];
@@ -32,7 +32,8 @@ const BudgetClickSettingsModal: React.FC<BudgetClickSettingsModalProps> = ({
   onDestinationChange,
   currentDestination,
 }) => {
-  const [selectedDestination, setSelectedDestination] = useState(currentDestination);
+  const [selectedDestination, setSelectedDestination] =
+    useState(currentDestination);
 
   // Sync with prop changes
   useEffect(() => {
@@ -46,7 +47,9 @@ const BudgetClickSettingsModal: React.FC<BudgetClickSettingsModalProps> = ({
   };
 
   // Determine which main option is selected
-  const mainSelection = selectedDestination.startsWith('chart:') ? 'chart' : selectedDestination;
+  const mainSelection = selectedDestination.startsWith('chart:')
+    ? 'chart'
+    : selectedDestination;
   const selectedChart = selectedDestination.startsWith('chart:')
     ? selectedDestination.replace('chart:', '')
     : 'account-balance';
@@ -82,7 +85,10 @@ const BudgetClickSettingsModal: React.FC<BudgetClickSettingsModalProps> = ({
             <IonRadio slot="start" value="calendar" />
             <IonLabel>Planner Calendar</IonLabel>
           </IonItem>
-          <IonItem button onClick={() => handleDestinationChange(`chart:${selectedChart}`)}>
+          <IonItem
+            button
+            onClick={() => handleDestinationChange(`chart:${selectedChart}`)}
+          >
             <IonRadio slot="start" value="chart" />
             <IonLabel>Charts</IonLabel>
           </IonItem>
@@ -95,7 +101,9 @@ const BudgetClickSettingsModal: React.FC<BudgetClickSettingsModalProps> = ({
             </IonListHeader>
             <IonRadioGroup
               value={selectedChart}
-              onIonChange={(e) => handleDestinationChange(`chart:${e.detail.value}`)}
+              onIonChange={(e) =>
+                handleDestinationChange(`chart:${e.detail.value}`)
+              }
             >
               {CHART_OPTIONS.map((chart) => (
                 <IonItem

@@ -58,6 +58,7 @@ const MyChart: React.FC<MyChartProps> = ({ data, currency }) => {
 ```
 
 **Key Features:**
+
 - **Automatic resizing** - ResizeObserver tracks container size changes
 - **Responsive layout** - Mobile: vertical stack, Desktop: chart + sidebar
 - **Loading/empty states** - Built-in spinner UI for loading, custom message for empty
@@ -118,6 +119,7 @@ const legendItems = useMemo<TreeLegendItem[]>(() => {
 ```
 
 **Features:**
+
 - **Hierarchical structure** - Top-level items can have children
 - **Auto-expand on desktop** - Level 0 expands by default on desktop, collapses on mobile
 - **Hover highlighting** - Calls `onItemHover` when user hovers over items
@@ -200,6 +202,7 @@ bar
 ```
 
 **Smart Positioning:**
+
 - **Tries right side first** - Positions to right of cursor
 - **Falls back to left** - If right side overflows container
 - **Vertical priority** - Checks space above/below, chooses best fit
@@ -214,12 +217,13 @@ The `useChartZoom` hook provides zoom functionality for charts. Currently used b
 
 ### Zoom Gestures
 
-| Platform | Gesture | Action |
-|----------|---------|--------|
-| Desktop | **Ctrl + scroll** (or Cmd + scroll on Mac) | Zoom in/out |
-| Mobile/Tablet | **Pinch with 2 fingers** | Zoom in/out |
+| Platform      | Gesture                                    | Action      |
+| ------------- | ------------------------------------------ | ----------- |
+| Desktop       | **Ctrl + scroll** (or Cmd + scroll on Mac) | Zoom in/out |
+| Mobile/Tablet | **Pinch with 2 fingers**                   | Zoom in/out |
 
 **Preserved interactions** (not affected by zoom):
+
 - Normal scrolling (without Ctrl)
 - Single click (select node)
 - Double-click (open edit modal)
@@ -292,9 +296,9 @@ const MyChart = () => {
 
 The hook handles gesture detection (Ctrl+wheel, pinch). Each chart implements its own zoom application:
 
-| Chart Type | Zoom Application |
-|------------|------------------|
-| Sankey | CSS transform on SVG |
+| Chart Type    | Zoom Application                            |
+| ------------- | ------------------------------------------- |
+| Sankey        | CSS transform on SVG                        |
 | Future charts | May use domain scaling, layout params, etc. |
 
 ---
@@ -415,17 +419,17 @@ Import shared utilities instead of rewriting them.
 
 ```typescript
 import {
-  calculateDimensions,           // Calculate chart dimensions with margins
-  createLinearScale,              // Create Y-axis scale
-  createBandScale,                // Create X-axis scale for bars
-  getResponsiveFontSizes,         // Get font sizes based on screen width
-  truncateText,                   // Truncate text to fit width
-  wrapText,                       // Wrap text into multiple lines
+  calculateDimensions, // Calculate chart dimensions with margins
+  createLinearScale, // Create Y-axis scale
+  createBandScale, // Create X-axis scale for bars
+  getResponsiveFontSizes, // Get font sizes based on screen width
+  truncateText, // Truncate text to fit width
+  wrapText, // Wrap text into multiple lines
   // Bar height normalization utilities
-  sqrtScale,                      // Apply sqrt to positive values
-  sqrtScaleSigned,                // Apply sqrt preserving sign (for net values)
-  calculateOutlierCap,            // Calculate 4× median cap for outliers
-  calculateCappedSqrtWeights,     // Calculate segment weights within a bar
+  sqrtScale, // Apply sqrt to positive values
+  sqrtScaleSigned, // Apply sqrt preserving sign (for net values)
+  calculateOutlierCap, // Calculate 4× median cap for outliers
+  calculateCappedSqrtWeights, // Calculate segment weights within a bar
 } from './d3/d3ChartUtils';
 
 import { NumberUtils } from '@my-eb-app/shared';
@@ -443,54 +447,49 @@ const xScale = scaleTime()
   .domain([startDate, endDate])
   .range([0, dims.innerWidth]);
 
-const yScale = createLinearScale(
-  [0, maxValue],
-  [dims.innerHeight, 0]
-);
+const yScale = createLinearScale([0, maxValue], [dims.innerHeight, 0]);
 
 // Format currency on Y-axis
 // For data in minor units from database:
-const yAxis = axisLeft(yScale)
-  .tickFormat((d) => {
-    const minorUnits = d as number;
-    const decimals = NumberUtils.getDecimalPlaces(currency);
-    const majorUnits = minorUnits / Math.pow(10, decimals);
+const yAxis = axisLeft(yScale).tickFormat((d) => {
+  const minorUnits = d as number;
+  const decimals = NumberUtils.getDecimalPlaces(currency);
+  const majorUnits = minorUnits / Math.pow(10, decimals);
 
-    if (Math.abs(majorUnits) >= 1000) {
-      return new Intl.NumberFormat('en-US', {
-        style: 'currency',
-        currency,
-        notation: 'compact',
-        maximumFractionDigits: 1,
-      }).format(majorUnits);
-    }
+  if (Math.abs(majorUnits) >= 1000) {
     return new Intl.NumberFormat('en-US', {
       style: 'currency',
       currency,
-      minimumFractionDigits: 0,
-      maximumFractionDigits: 0,
+      notation: 'compact',
+      maximumFractionDigits: 1,
     }).format(majorUnits);
-  });
+  }
+  return new Intl.NumberFormat('en-US', {
+    style: 'currency',
+    currency,
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 0,
+  }).format(majorUnits);
+});
 
 // For data already in major units (from periodUtils):
-const yAxis = axisLeft(yScale)
-  .tickFormat((d) => {
-    const value = d as number;
-    if (Math.abs(value) >= 1000) {
-      return new Intl.NumberFormat('en-US', {
-        style: 'currency',
-        currency,
-        notation: 'compact',
-        maximumFractionDigits: 1,
-      }).format(value);
-    }
+const yAxis = axisLeft(yScale).tickFormat((d) => {
+  const value = d as number;
+  if (Math.abs(value) >= 1000) {
     return new Intl.NumberFormat('en-US', {
       style: 'currency',
       currency,
-      minimumFractionDigits: 0,
-      maximumFractionDigits: 0,
+      notation: 'compact',
+      maximumFractionDigits: 1,
     }).format(value);
-  });
+  }
+  return new Intl.NumberFormat('en-US', {
+    style: 'currency',
+    currency,
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 0,
+  }).format(value);
+});
 ```
 
 **Never duplicate these functions.** If you need a new utility, add it to `d3ChartUtils.ts`.
@@ -499,11 +498,12 @@ const yAxis = axisLeft(yScale)
 
 ## 📊 Bar Height Normalization
 
-Charts with financial bar data (Cash Flow, Unpaid Expenses) support bar height normalization to prevent large outliers from dominating the visualization.
+Charts with financial bar data (Cash Flow, Unresolved expenses) support bar height normalization to prevent large outliers from dominating the visualization.
 
 ### When to Use
 
 Enable normalization when:
+
 - Charts display financial amounts with potential outliers (e.g., $3000 rent among $50 expenses)
 - Small values need to remain visible and tappable on mobile
 - The relative magnitude matters more than exact visual proportions
@@ -518,7 +518,10 @@ import {
 } from './d3/d3ChartUtils';
 
 // 1. Calculate the cap from all amounts in the chart
-const allAmounts = chartData.flatMap(d => [...d.incomeAmounts, ...d.expenseAmounts]);
+const allAmounts = chartData.flatMap((d) => [
+  ...d.incomeAmounts,
+  ...d.expenseAmounts,
+]);
 const scaledCap = normalizeBarHeights
   ? calculateOutlierCap(allAmounts)
   : Infinity;
@@ -530,13 +533,14 @@ const scaledHeight = Math.min(sqrtScale(amount), scaledCap);
 // This is critical for yearly periods where individual transactions are small
 // but period totals are much larger
 const netCap = normalizeBarHeights
-  ? calculateOutlierCap(periodData.map(p => Math.abs(p.net)))
+  ? calculateOutlierCap(periodData.map((p) => Math.abs(p.net)))
   : Infinity;
 
 const scaledNet = sqrtScaleSigned(netValue);
-const cappedNet = scaledNet >= 0
-  ? Math.min(scaledNet, netCap)  // Note: uses netCap, not scaledCap
-  : Math.max(scaledNet, -netCap);
+const cappedNet =
+  scaledNet >= 0
+    ? Math.min(scaledNet, netCap) // Note: uses netCap, not scaledCap
+    : Math.max(scaledNet, -netCap);
 
 // 4. Mark bars that were capped (for visual indicator)
 const isCapped = sqrtScale(amount) > scaledCap;
@@ -555,26 +559,27 @@ const createJaggedClipPath = (
   teethCount: number,
 ): string => {
   const teethWidth = width / teethCount;
-  let path = `M 0 ${height}`;           // Start at bottom-left
-  path += ` L 0 ${teethHeight}`;         // Up to teeth base
+  let path = `M 0 ${height}`; // Start at bottom-left
+  path += ` L 0 ${teethHeight}`; // Up to teeth base
   for (let i = 0; i < teethCount; i++) {
     const x1 = i * teethWidth + teethWidth / 2;
     const x2 = (i + 1) * teethWidth;
-    path += ` L ${x1} 0 L ${x2} ${teethHeight}`;  // Peak, then valley
+    path += ` L ${x1} 0 L ${x2} ${teethHeight}`; // Peak, then valley
   }
-  path += ` L ${width} ${height}`;       // Down to bottom-right
+  path += ` L ${width} ${height}`; // Down to bottom-right
   path += ' Z';
   return path;
 };
 
 // Apply to bars
 bars
-  .attr('rx', (d) => (d.isCapped ? 0 : 4))  // Remove rounded corners for capped bars
+  .attr('rx', (d) => (d.isCapped ? 0 : 4)) // Remove rounded corners for capped bars
   .attr('ry', (d) => (d.isCapped ? 0 : 4))
-  .attr('clip-path', (d) => d.isCapped ? `url(#${clipId})` : null);
+  .attr('clip-path', (d) => (d.isCapped ? `url(#${clipId})` : null));
 ```
 
 **Implementation notes:**
+
 - Clip-paths must be created inside the chart group (`gDefs = g.append('defs')`) so coordinates are relative to the group
 - Rounded corners (`rx`, `ry`) must be removed for capped bars to avoid gaps with jagged edge
 - For stacked bars (Cash Flow), segments are sorted ascending by amount so the largest segment ends up at the top (in the jagged area)
@@ -585,9 +590,9 @@ When normalization is enabled, the Y-axis is hidden because dollar labels become
 
 ```typescript
 if (normalizeBarHeights) {
-  setYAxisWidth(16);  // Minimal width, no labels
+  setYAxisWidth(16); // Minimal width, no labels
 } else {
-  renderYAxis();      // Show dollar labels
+  renderYAxis(); // Show dollar labels
 }
 ```
 
@@ -596,7 +601,7 @@ if (normalizeBarHeights) {
 ```typescript
 // Load setting from storage
 const saved = await StorageUtils.getCashFlowBarSettings();
-setNormalizeBarHeights(saved?.normalizeBarHeights ?? true);  // Default ON
+setNormalizeBarHeights(saved?.normalizeBarHeights ?? true); // Default ON
 
 // Save setting when changed
 await StorageUtils.saveCashFlowBarSettings({ normalizeBarHeights });
@@ -787,11 +792,13 @@ const remainingCount = sortedNames.length - MAX_ITEMS;
 **Never show all items.** Always limit to a reasonable number (3-5 items).
 
 **Bad:**
+
 ```typescript
 {transactions.map(t => <div>{t.name}</div>)} // Could be 50+ items!
 ```
 
 **Good:**
+
 ```typescript
 const MAX_ITEMS = 3;
 const displayItems = transactions.slice(0, MAX_ITEMS);
@@ -813,8 +820,8 @@ Use `calculateDimensions()` for consistent margin handling.
 const margins = {
   top: 20,
   right: 20,
-  bottom: 60,   // Larger for X-axis labels
-  left: 80,     // Larger for Y-axis currency labels
+  bottom: 60, // Larger for X-axis labels
+  left: 80, // Larger for Y-axis currency labels
 };
 
 const dims = calculateDimensions(dimensions.width, dimensions.height, margins);
@@ -888,7 +895,7 @@ useEffect(() => {
 
   if (hoveredLegendItem) {
     bars.style('opacity', (d: any) =>
-      d.id === hoveredLegendItem.id ? 1 : 0.3
+      d.id === hoveredLegendItem.id ? 1 : 0.3,
     );
   } else {
     bars.style('opacity', 1);
@@ -931,17 +938,19 @@ Charts display both scheduled events and resolved history items. The `useChartDa
 ```typescript
 import { useChartDataWithHistory } from '../hooks/useChartDataWithHistory';
 
-const { events, historyItems, isLoadingHistory, error } = useChartDataWithHistory(
-  itemEvents,           // Calculated events from ItemEventCalculator
-  period,               // Selected period (daily, weekly, etc.)
-  offset,               // Period offset
-  categories,           // Current categories for validation
-  budgetTrackerService,
-  accounts,             // Current accounts for validation
-);
+const { events, historyItems, isLoadingHistory, error } =
+  useChartDataWithHistory(
+    itemEvents, // Calculated events from ItemEventCalculator
+    period, // Selected period (daily, weekly, etc.)
+    offset, // Period offset
+    categories, // Current categories for validation
+    budgetTrackerService,
+    accounts, // Current accounts for validation
+  );
 ```
 
 **Key Behaviors:**
+
 - History loads in background (no spinner shown)
 - Returns merged `events` array with `fromHistory: true` flag on history-derived events
 - Creates placeholder categories/accounts for deleted entities using denormalized history data
@@ -962,22 +971,23 @@ if (normalizedDate.getTime() >= period.startDate.getTime()) { ... }
 ```
 
 **Example of the bug this causes:**
+
 - History item date: `2026-01-12T12:00:00.000Z` (noon UTC)
-- Period boundary:   `2026-01-12T19:00:00.000Z` (noon local in PST = 7 PM UTC)
+- Period boundary: `2026-01-12T19:00:00.000Z` (noon local in PST = 7 PM UTC)
 - Without normalization: `12:00 < 19:00` → event incorrectly excluded from period
 
 **Denormalized Fields on History Items:**
 
 History records store denormalized data so charts work even after categories/accounts are deleted:
 
-| Field | Purpose |
-|-------|---------|
-| `catId` | Original category ID |
-| `catNm` | Category name at resolution time |
+| Field    | Purpose                                                                    |
+| -------- | -------------------------------------------------------------------------- |
+| `catId`  | Original category ID                                                       |
+| `catNm`  | Category name at resolution time                                           |
 | `catTyp` | Category type ('I', 'E', 'T') - **determines income vs expense in charts** |
-| `actId` | Original account ID |
-| `actNm` | Account name at resolution time |
-| `icn` | Category icon name |
+| `actId`  | Original account ID                                                        |
+| `actNm`  | Account name at resolution time                                            |
+| `icn`    | Category icon name                                                         |
 
 **Identifying History-Derived Events:**
 
@@ -1001,7 +1011,7 @@ const { startDate, endDate } = getDateRangeForPeriod(
   DateUtils.toDateAtNoon(new Date()),
   itemEvents,
   categories,
-  periodOffset
+  periodOffset,
 );
 
 const dateRangeText = formatDateRange(startDate, endDate, selectedPeriod);
@@ -1012,7 +1022,7 @@ useEffect(() => {
   const canNext = !canNavigateToNextPeriod(
     selectedPeriod,
     periodOffset,
-    DateUtils.toDateAtNoon(new Date())
+    DateUtils.toDateAtNoon(new Date()),
   );
   onNavigationStateChange?.(canPrev, canNext);
 }, [selectedPeriod, periodOffset, onNavigationStateChange]);
@@ -1025,7 +1035,7 @@ GridItemEvent[] may contain header rows. Filter them out:
 ```typescript
 const itemEvents = useMemo(
   () => gridItemEvents.filter((e): e is ItemEvent => !e.header),
-  [gridItemEvents]
+  [gridItemEvents],
 );
 ```
 
@@ -1058,8 +1068,12 @@ const payPeriodIncomeDates = useMemo(() => {
 }, [selectedPeriod, itemEvents, categories]);
 
 const { startDate, endDate } = getDateRangeForPeriod(
-  selectedPeriod, today, itemEvents, categories, periodOffset,
-  selectedPeriod === 'payperiod' ? payPeriodIncomeDates : undefined
+  selectedPeriod,
+  today,
+  itemEvents,
+  categories,
+  periodOffset,
+  selectedPeriod === 'payperiod' ? payPeriodIncomeDates : undefined,
 );
 ```
 
@@ -1090,9 +1104,10 @@ const payOn = historyItem.payOn
 ```typescript
 // In useChartDataWithHistory.ts:
 // Create lookup from ALL cached history (not period-filtered)
-const allHistoryLookup = allCachedHistory.length > 0
-  ? new Map(allCachedHistory.map((h) => [`${h.itmId}_${h.pos}`, h]))
-  : undefined;
+const allHistoryLookup =
+  allCachedHistory.length > 0
+    ? new Map(allCachedHistory.map((h) => [`${h.itmId}_${h.pos}`, h]))
+    : undefined;
 
 // Pass to merge function
 processedEvents = mergeResolvedItemsIntoEvents(
@@ -1100,7 +1115,7 @@ processedEvents = mergeResolvedItemsIntoEvents(
   filteredHistoryItems,
   accounts,
   categories,
-  allHistoryLookup,  // ← Enables cross-period payOn correction
+  allHistoryLookup, // ← Enables cross-period payOn correction
 );
 ```
 
@@ -1125,11 +1140,15 @@ For charts that need user-configurable settings, use the toolbar settings integr
 ### How It Works
 
 1. **ChartsPage** holds a state for the settings click handler:
+
    ```typescript
-   const [toolbarSettingsClick, setToolbarSettingsClick] = useState<(() => void) | null>(null);
+   const [toolbarSettingsClick, setToolbarSettingsClick] = useState<
+     (() => void) | null
+   >(null);
    ```
 
 2. **ChartToolbar** receives this handler and shows a gear icon when defined:
+
    ```typescript
    <ChartToolbar
      onSettingsClick={toolbarSettingsClick ?? undefined}
@@ -1138,6 +1157,7 @@ For charts that need user-configurable settings, use the toolbar settings integr
    ```
 
 3. **Individual charts** register their settings handler via a prop:
+
    ```typescript
    interface MyChartProps {
      // ... other props
@@ -1146,6 +1166,7 @@ For charts that need user-configurable settings, use the toolbar settings integr
    ```
 
 4. **Chart registers its handler** on mount, clears on unmount:
+
    ```typescript
    const [isSettingsOpen, setIsSettingsOpen] = useState(false);
 
@@ -1155,7 +1176,7 @@ For charts that need user-configurable settings, use the toolbar settings integr
      onToolbarSettingsClick?.(() => () => setIsSettingsOpen(true));
 
      return () => {
-       onToolbarSettingsClick?.(() => null);  // Cleanup hides gear icon
+       onToolbarSettingsClick?.(() => null); // Cleanup hides gear icon
      };
    }, [onToolbarSettingsClick]);
    ```
@@ -1178,7 +1199,7 @@ For charts that need user-configurable settings, use the toolbar settings integr
    </StandardModalLayout>
    ```
 
-### Example: D3UpcomingBillsChart (Unpaid Expenses)
+### Example: D3UpcomingBillsChart (Unresolved expenses)
 
 ```typescript
 // Props
@@ -1201,7 +1222,7 @@ useEffect(() => {
 <StandardModalLayout
   isOpen={isSettingsOpen}
   onClose={() => setIsSettingsOpen(false)}
-  title="Chart Settings - Unpaid Expenses"
+  title="Chart Settings - Unresolved expenses"
   hideSave
 >
   <IonList>
@@ -1215,6 +1236,7 @@ useEffect(() => {
 ```
 
 **Key Points:**
+
 - Settings gear only appears when chart has registered a handler
 - Each chart manages its own settings state
 - Use `hideSave` for settings modals (changes apply immediately)
@@ -1272,6 +1294,7 @@ const filteredEvents = events.filter((event) => {
 ```
 
 **Charts using this pattern:**
+
 - Account Balance Chart (`D3AccountBalanceChart.tsx`)
 - Cash Flow Sankey Chart (`D3CashFlowSankeyChart.tsx`)
 - Category Breakdown Chart (`CategoryBreakdown3LevelChart.tsx`)
@@ -1337,6 +1360,7 @@ if (!displayLevels.accounts) {
 ```
 
 **Charts using this pattern:**
+
 - Cash Flow Sankey Chart (`D3CashFlowSankeyChart.tsx`) - income/expense levels
 - Category Breakdown Chart (`CategoryBreakdown3LevelChart.tsx`) - accounts, categories, subcategories, items
 
@@ -1373,19 +1397,21 @@ Before submitting a new chart:
 
 When creating a new chart, decide if it should support history:
 
-| Use `useChartDataWithHistory` | Don't use history |
-|------------------------------|-------------------|
-| Chart shows past transactions | Chart is forward-looking only |
-| Users should see actual vs projected | Data isn't stored historically |
-| Example: Cash Flow, Category Breakdown | Example: Account Balance, Unpaid Expenses |
+| Use `useChartDataWithHistory`          | Don't use history                             |
+| -------------------------------------- | --------------------------------------------- |
+| Chart shows past transactions          | Chart is forward-looking only                 |
+| Users should see actual vs projected   | Data isn't stored historically                |
+| Example: Cash Flow, Category Breakdown | Example: Account Balance, Unresolved expenses |
 
 **If NO history support:**
+
 1. Do NOT add chart ID to `CHARTS_WITH_HISTORY_SUPPORT` in ChartsPage
 2. Use `itemEvents` directly (no merging)
 3. Set `canNavigatePrevious = periodOffset > 0` (disables at current period)
 4. Period will auto-reset when switching from a history chart while viewing past
 
 **If YES history support:**
+
 1. Add chart ID to `CHARTS_WITH_HISTORY_SUPPORT` in ChartsPage
 2. Use `useChartDataWithHistory` hook to get `mergedEvents` and `historyItems`
 3. Use `useHistoryDateRange(budgetTrackerService, historyItems)` to get navigation bounds
@@ -1411,6 +1437,7 @@ const canNavigatePrevious = useMemo(() => {
 ```
 
 **Navigation constraints:**
+
 - 5-year hard limit from January 1st of current year
 - Can only navigate as far back as there is actual data (scheduled or history)
 
