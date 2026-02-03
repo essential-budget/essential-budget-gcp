@@ -348,12 +348,17 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
   }, [isDirty, presentAlert]);
 
   const handleClose = () => {
+    // Only restore original theme if user CANCELS (not after successful save)
+    // isClosingRef is set to true by markAsClosing() in handleSave before save completes
+    const wasSaved = isClosingRef.current;
+
     markAsClosing();
     resetTouched();
     setIsSaving(false);
     clearForm();
-    // Restore original theme if user cancels
-    if (originalThemeRef.current) {
+
+    // Restore original theme only if user cancelled (not saved)
+    if (!wasSaved && originalThemeRef.current) {
       applyCustomTheme(
         originalThemeRef.current.id,
         originalThemeRef.current.data,

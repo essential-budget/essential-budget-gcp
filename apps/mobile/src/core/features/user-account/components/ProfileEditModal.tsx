@@ -320,6 +320,7 @@ export function ProfileEditModal({
       onSave={handleSave}
       saveDisabled={!canSubmit}
       canDismiss={!isSaving}
+      useReadableFonts
     >
       <div className="profile-edit-modal">
         {/* Form fields */}

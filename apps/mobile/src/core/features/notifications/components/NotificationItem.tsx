@@ -37,6 +37,7 @@ import type {
   AppUpdateData,
 } from '@my-eb-app/shared/schemas';
 import { useNotifications } from '../contexts/NotificationContext';
+import LegalText from '@/core/components/LegalText';
 
 /**
  * Get icon for notification type
@@ -267,7 +268,7 @@ const NotificationItem: React.FC<NotificationItemProps> = ({
           </h3>
           <IonNote className="notification-time">
             <Icon ionIcon={timeOutline} />
-            {timeAgo}
+            <LegalText>{timeAgo}</LegalText>
           </IonNote>
         </div>
         <p className="notification-description">
@@ -316,15 +317,28 @@ const NotificationItem: React.FC<NotificationItemProps> = ({
 
         {/* Show actioned status for budget invites */}
         {isBudgetInvite && isActioned && (
-          <div className={`notification-actioned ${
-            notification.responseAction === 'accepted' ? 'accepted' :
-            notification.responseAction === 'declined' || notification.responseAction === 'declined_blocked' ? 'declined' : ''
-          }`}>
-            <Icon ionIcon={notification.responseAction === 'declined_blocked' ? banOutline : checkmarkDoneOutline} />
+          <div
+            className={`notification-actioned ${
+              notification.responseAction === 'accepted'
+                ? 'accepted'
+                : notification.responseAction === 'declined' ||
+                    notification.responseAction === 'declined_blocked'
+                  ? 'declined'
+                  : ''
+            }`}
+          >
+            <Icon
+              ionIcon={
+                notification.responseAction === 'declined_blocked'
+                  ? banOutline
+                  : checkmarkDoneOutline
+              }
+            />
             <span>
               {notification.responseAction === 'accepted' && 'Accepted'}
               {notification.responseAction === 'declined' && 'Declined'}
-              {notification.responseAction === 'declined_blocked' && 'Declined & blocked user'}
+              {notification.responseAction === 'declined_blocked' &&
+                'Declined & blocked user'}
               {!notification.responseAction && 'Responded'}
             </span>
           </div>

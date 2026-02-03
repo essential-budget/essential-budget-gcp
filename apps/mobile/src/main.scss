@@ -22,8 +22,8 @@
     Roboto, 'Helvetica Neue', Arial, sans-serif;
 
   // Accessible text color for legal text (set by ThemeContext based on theme contrast)
-  // Falls back to inherit for non-themed contexts
-  --eb-legal-text-color: inherit;
+  // Overridden below for light/dark themes, and by ThemeContext for custom themes
+  --eb-legal-text-color: #000000;
 }
 
 // Default light theme colors (only when NOT using a custom theme)
@@ -31,6 +31,8 @@
   --ion-background-color: #ffffff;
   --ion-text-color: #000000;
   --ion-border-color: rgba(0, 0, 0, 0.13);
+  // Legal text color for readable-fonts mode (black for light theme)
+  --eb-legal-text-color: #000000;
 }
 
 // Dark theme overrides using Ionic's dark palette
@@ -44,6 +46,8 @@ body.ion-palette-dark:not(.eb-custom-theme),
   --ion-item-background: #2a2a2a !important;
   --ion-border-color: rgba(255, 255, 255, 0.13) !important;
   --ion-color-primary-contrast: #ffffff;
+  // Legal text color for readable-fonts mode (light for dark theme)
+  --eb-legal-text-color: #f4f5f8 !important;
 }
 
 // Override body background for dark theme (only when not using custom theme)

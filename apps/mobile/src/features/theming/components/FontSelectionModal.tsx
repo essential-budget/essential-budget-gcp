@@ -160,7 +160,6 @@ export function FontSelectionModal({
       onClose={handleClose}
       title={title}
       className="font-selection-modal"
-      useReadableFonts
     >
       <div className="font-selection-modal__content">
         {/* Search bar */}

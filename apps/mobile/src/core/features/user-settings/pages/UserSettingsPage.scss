@@ -86,6 +86,11 @@
   ion-card-title,
   ion-card-subtitle,
   ion-label,
+  ion-note,
+  ion-select,
+  ion-button,
+  ion-range,
+  h2,
   h3,
   p,
   span {
@@ -236,6 +241,7 @@
 
 // Count badge (e.g., blocked users count)
 .count-badge {
+  font-family: var(--eb-readable-font) !important;
   font-size: 0.75rem;
   font-weight: 500;
   background: var(--ion-text-color);
@@ -268,6 +274,7 @@
 
   .blocked-user-info {
     h2 {
+      font-family: var(--eb-readable-font) !important;
       font-size: 1rem;
       font-weight: 500;
       margin: 0 0 2px 0;
@@ -275,6 +282,7 @@
     }
 
     p {
+      font-family: var(--eb-readable-font) !important;
       font-size: 0.875rem;
       color: var(--ion-color-medium);
       margin: 0;
@@ -282,6 +290,7 @@
   }
 
   .unblock-button {
+    font-family: var(--eb-readable-font) !important;
     --padding-start: 12px;
     --padding-end: 12px;
     font-size: 0.875rem;
@@ -290,6 +299,7 @@
 
 // Empty state styling
 .empty-state {
+  font-family: var(--eb-readable-font) !important;
   color: var(--ion-color-medium);
   font-style: italic;
   padding: 8px 0;
@@ -297,6 +307,7 @@
 
 // Description text
 .section-description {
+  font-family: var(--eb-readable-font) !important;
   color: var(--ion-color-medium);
   margin-bottom: 16px;
   font-size: 0.9375rem;

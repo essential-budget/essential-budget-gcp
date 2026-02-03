@@ -9,7 +9,6 @@ import {
   IonCardContent,
   IonCardHeader,
   IonCardTitle,
-  IonButton,
   IonItem,
   IonLabel,
   IonSpinner,
@@ -26,7 +25,6 @@ import {
   barChartOutline,
   peopleOutline,
   globeOutline,
-  cartOutline,
   openOutline,
   trendingUpOutline,
   colorPaletteOutline,
@@ -86,7 +84,8 @@ export const WebSubscriptionManagement: React.FC = () => {
   const [showErrorToast, setShowErrorToast] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [showSubscribeModal, setShowSubscribeModal] = useState(false);
-  const [showPurchaseCreditsModal, setShowPurchaseCreditsModal] = useState(false);
+  const [showPurchaseCreditsModal, setShowPurchaseCreditsModal] =
+    useState(false);
 
   useEffect(() => {
     // Subscribe to subscription status changes
@@ -174,89 +173,107 @@ export const WebSubscriptionManagement: React.FC = () => {
       <>
         {/* Status Card */}
         <IonCard>
-        <IonCardHeader>
-          <IonCardTitle>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <Icon ionIcon={cardOutline} size="1.25rem" />
-              <span>Subscription Status</span>
-            </div>
-          </IonCardTitle>
-        </IonCardHeader>
-        <IonCardContent>
-          <IonList>
-            <IonItem lines={isPremium && status?.manualPremiumOverride !== true ? 'inset' : 'none'}>
-              <IonLabel>
-                <h3>
-                  {isPremium
-                    ? status?.manualPremiumOverride === true
-                      ? 'Complimentary Premium'
-                      : 'Premium Plan'
-                    : 'Free Plan'}
-                </h3>
-                {isPremium && status?.manualPremiumOverride !== true && <p>$11.99 per month</p>}
-                {isPremium && status?.manualPremiumOverride === true && status?.manualPremiumReason && (
-                  <p>{status.manualPremiumReason}</p>
+          <IonCardHeader>
+            <IonCardTitle>
+              <div
+                style={{ display: 'flex', alignItems: 'center', gap: '8px' }}
+              >
+                <Icon ionIcon={cardOutline} size="1.25rem" />
+                <span>Subscription Status</span>
+              </div>
+            </IonCardTitle>
+          </IonCardHeader>
+          <IonCardContent>
+            <IonList>
+              <IonItem
+                lines={
+                  isPremium && status?.manualPremiumOverride !== true
+                    ? 'inset'
+                    : 'none'
+                }
+              >
+                <IonLabel>
+                  <h3>
+                    {isPremium
+                      ? status?.manualPremiumOverride === true
+                        ? 'Complimentary Premium'
+                        : 'Premium Plan'
+                      : 'Free Plan'}
+                  </h3>
+                  {isPremium && status?.manualPremiumOverride !== true && (
+                    <p>$11.99 per month</p>
+                  )}
+                  {isPremium &&
+                    status?.manualPremiumOverride === true &&
+                    status?.manualPremiumReason && (
+                      <p>{status.manualPremiumReason}</p>
+                    )}
+                </IonLabel>
+              </IonItem>
+
+              {isPremium && status?.manualPremiumOverride !== true && (
+                <IonItem lines="none">
+                  <IonLabel>
+                    <h3>Next Billing Date</h3>
+                    <p>
+                      {status?.billing?.nextBillingDate
+                        ? new Date(
+                            status.billing.nextBillingDate,
+                          ).toLocaleDateString()
+                        : 'Not available'}
+                    </p>
+                  </IonLabel>
+                </IonItem>
+              )}
+
+              {isPremium &&
+                status?.manualPremiumOverride !== true &&
+                status?.cancelAtPeriodEnd && (
+                  <IonItem>
+                    <IonLabel>
+                      <h3>Cancellation</h3>
+                      <p>Will cancel at period end</p>
+                    </IonLabel>
+                    <Icon
+                      ionIcon={closeCircleOutline}
+                      color="var(--ion-color-warning)"
+                      slot="end"
+                    />
+                  </IonItem>
                 )}
-              </IonLabel>
-            </IonItem>
-
-            {isPremium && status?.manualPremiumOverride !== true && (
-              <IonItem lines="none">
-                <IonLabel>
-                  <h3>Next Billing Date</h3>
-                  <p>
-                    {status?.billing?.nextBillingDate
-                      ? new Date(status.billing.nextBillingDate).toLocaleDateString()
-                      : 'Not available'}
-                  </p>
-                </IonLabel>
-              </IonItem>
+            </IonList>
+            {error && (
+              <div
+                style={{
+                  marginTop: '16px',
+                  padding: '12px',
+                  backgroundColor: 'var(--ion-color-danger-tint)',
+                  borderRadius: '8px',
+                  border: '1px solid var(--ion-color-danger)',
+                  color: 'var(--ion-color-danger-shade)',
+                }}
+              >
+                <strong>Error:</strong> {error}
+              </div>
             )}
+            {/* Credits Display */}
 
-            {isPremium && status?.manualPremiumOverride !== true && status?.cancelAtPeriodEnd && (
-              <IonItem>
-                <IonLabel>
-                  <h3>Cancellation</h3>
-                  <p>Will cancel at period end</p>
-                </IonLabel>
-                <Icon ionIcon={closeCircleOutline} color="var(--ion-color-warning)" slot="end" />
-              </IonItem>
-            )}
-          </IonList>
-          {error && (
-            <div
-              style={{
-                marginTop: '16px',
-                padding: '12px',
-                backgroundColor: 'var(--ion-color-danger-tint)',
-                borderRadius: '8px',
-                border: '1px solid var(--ion-color-danger)',
-                color: 'var(--ion-color-danger-shade)',
-              }}
-            >
-              <strong>Error:</strong> {error}
-            </div>
-          )}
-          {/* Credits Display */}
-          <div style={{ marginTop: '20px' }}>
             <CreditsDisplay
               onSubscribeClick={() => setShowSubscribeModal(true)}
               onPurchaseCreditsClick={() => setShowPurchaseCreditsModal(true)}
               variant="card"
               showIcons={true}
             />
-          </div>
 
-          {/* Subscription Management Actions */}
-          <div
-            style={{
-              marginTop: '20px',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '12px',
-            }}
-          >
-            {!isPremium && (
+            {/* Subscription Management Actions */}
+            <div
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '12px',
+              }}
+            >
+              {/* {!isPremium && (
               <IonButton
                 expand="block"
                 color="primary"
@@ -265,105 +282,101 @@ export const WebSubscriptionManagement: React.FC = () => {
                 <Icon ionIcon={cartOutline} slot="start" />
                 Subscribe to Premium
               </IonButton>
-            )}
-            {isPremium && status?.manualPremiumOverride !== true && (
-              <a
-                onClick={handleManageSubscription}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '6px',
-                  color: 'var(--ion-color-primary)',
-                  cursor: 'pointer',
-                  fontSize: '0.95rem',
-                  padding: '8px 0',
-                }}
-              >
-                Manage Subscription
-                <Icon ionIcon={openOutline} size="1rem" />
-              </a>
-            )}
-          </div>
-        </IonCardContent>
-      </IonCard>
-
-      {/* Features Card */}
-      <IonCard>
-        <IonCardHeader>
-          <IonCardTitle>
-            {isPremium ? 'Your Premium Features' : 'Premium Features'}
-          </IonCardTitle>
-        </IonCardHeader>
-        <IonCardContent>
-          {!isPremium && (
-            <IonText color="medium">
-              <p>Upgrade to Premium to unlock these powerful features:</p>
-            </IonText>
-          )}
-
-          <div style={{ padding: 0 }}>
-            {getPremiumFeatures().map((feature) => {
-              const iconComponent = getIconForFeature(feature.icon);
-              const isCustomIcon =
-                feature.icon === 'eb-pig' || feature.icon === 'landmark';
-              const iconColor = 'var(--ion-color-medium)';
-
-              // Render custom icon based on type
-              let customIcon = null;
-              if (feature.icon === 'eb-pig') {
-                customIcon = (
-                  <Icon
-                    src="/eb-pig.svg?v=1"
-                    size="2rem"
-                    color={iconColor}
-                  />
-                );
-              } else if (feature.icon === 'landmark') {
-                customIcon = (
-                  <Landmark
-                    style={{ width: '2rem', height: '2rem' }}
-                    color={iconColor}
-                    strokeWidth={1.5}
-                  />
-                );
-              }
-
-              return (
-                <div
-                  key={feature.id}
+            )} */}
+              {isPremium && status?.manualPremiumOverride !== true && (
+                <a
+                  onClick={handleManageSubscription}
                   style={{
                     display: 'flex',
-                    gap: '1rem',
-                    marginTop: '1rem',
-                    alignItems: 'flex-start',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '6px',
+                    color: 'var(--ion-color-primary)',
+                    cursor: 'pointer',
+                    fontSize: '0.95rem',
+                    padding: '8px 0',
                   }}
                 >
+                  Manage Subscription
+                  <Icon ionIcon={openOutline} size="1rem" />
+                </a>
+              )}
+            </div>
+          </IonCardContent>
+        </IonCard>
+
+        {/* Features Card */}
+        <IonCard>
+          <IonCardHeader>
+            <IonCardTitle>
+              {isPremium ? 'Your Premium Features' : 'Premium Features'}
+            </IonCardTitle>
+          </IonCardHeader>
+          <IonCardContent>
+            {!isPremium && (
+              <IonText color="medium">
+                <p>Upgrade to Premium to unlock these powerful features:</p>
+              </IonText>
+            )}
+
+            <div style={{ padding: 0 }}>
+              {getPremiumFeatures().map((feature) => {
+                const iconComponent = getIconForFeature(feature.icon);
+                const isCustomIcon =
+                  feature.icon === 'eb-pig' || feature.icon === 'landmark';
+                const iconColor = 'var(--ion-color-medium)';
+
+                // Render custom icon based on type
+                let customIcon = null;
+                if (feature.icon === 'eb-pig') {
+                  customIcon = (
+                    <Icon src="/eb-pig.svg?v=1" size="2rem" color={iconColor} />
+                  );
+                } else if (feature.icon === 'landmark') {
+                  customIcon = (
+                    <Landmark
+                      style={{ width: '2rem', height: '2rem' }}
+                      color={iconColor}
+                      strokeWidth={1.5}
+                    />
+                  );
+                }
+
+                return (
                   <div
+                    key={feature.id}
                     style={{
                       display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      width: '2rem',
-                      height: '2rem',
-                      flexShrink: 0,
+                      gap: '1rem',
+                      marginTop: '1rem',
+                      alignItems: 'flex-start',
                     }}
                   >
-                    {isCustomIcon ? (
-                      customIcon
-                    ) : iconComponent ? (
-                      <Icon
-                        ionIcon={iconComponent}
-                        color={iconColor}
-                        size="2rem"
-                      />
-                    ) : null}
-                  </div>
-                  <div style={{ flex: 1 }}>
-                    <IonText color={feature.available ? undefined : 'medium'}>
-                      <h3 style={{ margin: '0 0 4px 0', fontWeight: 600 }}>
-                        {feature.name}
-                        {/* {feature.available && (
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        width: '2rem',
+                        height: '2rem',
+                        flexShrink: 0,
+                      }}
+                    >
+                      {isCustomIcon ? (
+                        customIcon
+                      ) : iconComponent ? (
+                        <Icon
+                          ionIcon={iconComponent}
+                          color={iconColor}
+                          size="2rem"
+                        />
+                      ) : null}
+                    </div>
+                    <div style={{ flex: 1 }}>
+                      <IonText color={feature.available ? undefined : 'medium'}>
+                        <h3 style={{ margin: '0 0 4px 0', fontWeight: 600 }}>
+                          {feature.name}
+                          {/* {feature.available && (
                           <IonIcon
                             icon={checkmarkCircle}
                             color="success"
@@ -376,26 +389,26 @@ export const WebSubscriptionManagement: React.FC = () => {
                             }}
                           />
                         )} */}
-                      </h3>
-                      <p style={{ margin: 0 }}>{feature.description}</p>
-                    </IonText>
+                        </h3>
+                        <p style={{ margin: 0 }}>{feature.description}</p>
+                      </IonText>
+                    </div>
                   </div>
-                </div>
-              );
-            })}
-          </div>
+                );
+              })}
+            </div>
 
-          <IonText color="medium">
-            <p
-              style={{
-                fontStyle: 'italic',
-                textAlign: 'center',
-                marginTop: '20px',
-              }}
-            ></p>
-          </IonText>
-        </IonCardContent>
-      </IonCard>
+            <IonText color="medium">
+              <p
+                style={{
+                  fontStyle: 'italic',
+                  textAlign: 'center',
+                  marginTop: '20px',
+                }}
+              ></p>
+            </IonText>
+          </IonCardContent>
+        </IonCard>
       </>
     );
   };

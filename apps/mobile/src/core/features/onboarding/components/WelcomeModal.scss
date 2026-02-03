@@ -98,12 +98,15 @@
       font-size: 17px;
       font-weight: 600;
       margin: 8px 0 6px;
-      color: var(--ion-text-color);
+      // Use light-contrast which is designed to contrast with ion-color-light backgrounds
+      color: var(--ion-color-light-contrast, var(--ion-text-color));
     }
 
     p {
       font-size: 15px;
-      color: var(--ion-color-medium);
+      // Use light-contrast with reduced opacity for secondary text appearance
+      color: var(--ion-color-light-contrast, var(--ion-text-color));
+      opacity: 0.7;
       margin: 0;
       line-height: 1.4;
     }
@@ -212,4 +215,9 @@
       color: var(--ion-color-primary);
     }
   }
+}
+
+// Override readable-fonts rule for badge (needs higher specificity than .standard-modal-layout.readable-fonts div)
+.standard-modal-layout.readable-fonts .welcome-modal__choice-badge {
+  color: var(--ion-color-primary-contrast) !important;
 }

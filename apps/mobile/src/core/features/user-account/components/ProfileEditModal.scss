@@ -1,6 +1,21 @@
 .profile-edit-modal {
   padding: 16px;
 
+  // Use readable fonts for profile setup (legal text)
+  font-family: var(--eb-readable-font) !important;
+  color: var(--eb-legal-text-color);
+
+  // Override theme fonts on all text elements
+  ion-label,
+  ion-note,
+  ion-text,
+  ion-input,
+  h3,
+  p,
+  span {
+    font-family: var(--eb-readable-font) !important;
+  }
+
   &__avatar-section {
     display: flex;
     flex-direction: column;

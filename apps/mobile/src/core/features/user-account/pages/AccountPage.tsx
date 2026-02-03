@@ -1,5 +1,11 @@
 import React from 'react';
-import { IonContent, IonPage, IonButton, IonToast, IonText } from '@ionic/react';
+import {
+  IonContent,
+  IonPage,
+  IonButton,
+  IonToast,
+  IonText,
+} from '@ionic/react';
 import { Icon } from '@/core/components/Icon';
 import { useAuth } from '@/core/features/user-account/contexts/AuthContext';
 import { SubscriptionManagement } from '@/core/features/subscription/components/SubscriptionManagement';
@@ -9,6 +15,7 @@ import AppHeader from '@/core/components/AppHeader/AppHeader';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import DeleteAccountConfirmDialog from '@/core/features/user-account/components/DeleteAccountConfirmDialog';
 import './AccountPage.scss';
+import LegalText from '@/core/components/LegalText';
 
 export const AccountPage: React.FC = () => {
   const { user } = useAuth();
@@ -64,16 +71,22 @@ export const AccountPage: React.FC = () => {
           <SubscriptionManagement />
 
           <div className="delete-account-section">
-            <IonButton
-              expand="block"
-              fill="clear"
-              color="danger"
-              onClick={handleDeleteAccount}
-              disabled={isDeleting}
-            >
-              <Icon icon="Trash" slot="start" color="var(--ion-color-danger)" />
-              {isDeleting ? 'Deleting Account...' : 'Delete Account'}
-            </IonButton>
+            <LegalText>
+              <IonButton
+                expand="block"
+                fill="clear"
+                color="danger"
+                onClick={handleDeleteAccount}
+                disabled={isDeleting}
+              >
+                <Icon
+                  icon="Trash"
+                  slot="start"
+                  color="var(--ion-color-danger)"
+                />
+                {isDeleting ? 'Deleting Account...' : 'Delete Account'}
+              </IonButton>
+            </LegalText>
           </div>
         </div>
       </IonContent>
