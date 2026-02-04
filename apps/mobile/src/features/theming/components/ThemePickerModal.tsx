@@ -37,6 +37,8 @@ interface ThemePickerModalProps {
   selectedId: string | null;
   onSelect: (themeId: string | null, themeName: string | null) => void;
   onClose: () => void;
+  /** Initial segment to show when modal opens. Defaults to 'my'. */
+  initialSegment?: Segment;
 }
 
 type Segment = 'my' | 'community';
@@ -46,6 +48,7 @@ export function ThemePickerModal({
   selectedId,
   onSelect,
   onClose,
+  initialSegment = 'my',
 }: ThemePickerModalProps) {
   const themeApi = useRef(ThemeApiService.getInstance());
 
@@ -105,11 +108,11 @@ export function ThemePickerModal({
   // Reset state when modal opens
   useEffect(() => {
     if (isOpen) {
-      setSegment('my');
+      setSegment(initialSegment);
       setSearchQuery('');
       setFilters([]);
     }
-  }, [isOpen]);
+  }, [isOpen, initialSegment]);
 
   const handleSelect = useCallback(
     (themeId: string | null, themeName: string | null) => {

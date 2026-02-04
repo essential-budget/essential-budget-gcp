@@ -266,8 +266,11 @@ export class ColumnStateService {
   }
 
   /**
-   * Merges new columns (from column definitions but not in saved state) into the state as hidden.
-   * Inserts them in their correct position based on the column definition order.
+   * Merges new columns (from column definitions but not in saved state) into the state.
+   * Static columns are hidden by default (preserves user's visibility preferences when app adds new columns).
+   * Dynamic columns (like account balance columns with 'tot_' prefix) are visible by default since they're
+   * budget-specific and users expect to see their accounts.
+   * Inserts new columns in their correct position based on the column definition order.
    */
   private mergeNewColumnsAsHidden(savedColumns: ColumnState[], gridId: string): ColumnState[] {
     const definitionOrder = this.columnDefinitionOrder.get(gridId);
@@ -300,8 +303,10 @@ export class ColumnStateService {
         }
       }
 
-      // Insert the new column as hidden
-      const newCol: ColumnState = { colId: newColId, hide: true };
+      // Account balance columns (tot_*) are visible by default since they're dynamic per-budget.
+      // Static columns are hidden by default to preserve user's visibility preferences.
+      const isAccountColumn = newColId.startsWith('tot_');
+      const newCol: ColumnState = { colId: newColId, hide: !isAccountColumn };
       if (insertAfterIndex === -1) {
         // No preceding column found, insert at the beginning
         result.unshift(newCol);

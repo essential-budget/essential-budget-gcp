@@ -1641,6 +1641,92 @@ export class IconSetRepository extends BaseRepository<IconSet> {
   async unbookmark(iconSetId: string, userId: string): Promise<void> {
     return this.unbookmarkIconSet(userId, iconSetId);
   }
+
+  // ============================================================================
+  // ONBOARDING METHODS
+  // ============================================================================
+
+  /**
+   * Find a public icon set by name and creator username
+   * Used for finding default icon sets during onboarding
+   * Note: creator can be NULL if user deleted their account (published icon sets are retained)
+   */
+  async findPublicByNameAndCreator(
+    name: string,
+    creatorUsername: string,
+  ): Promise<{ id: string } | null> {
+    // row-security-ignore: Public icon sets are intentionally world-readable
+    const [result] = await this.sqlClient<[{ id: string } | undefined]>`
+      SELECT s.id FROM icon_sets s
+      LEFT JOIN users u ON u.id = s.creator_id
+      WHERE s.name = ${name}
+        AND (LOWER(u.username) = LOWER(${creatorUsername}) OR s.creator_id IS NULL)
+        AND s.is_public = TRUE
+      LIMIT 1
+    `;
+    return result ?? null;
+  }
+
+  /**
+   * Get popular public icon sets for onboarding
+   * Returns top icon sets sorted by popularity with optional default prioritized first
+   */
+  async getPopularPublic(
+    limit: number,
+    defaultIconSetId?: string | null,
+  ): Promise<Array<{
+    id: string;
+    nm: string;
+    desc?: string;
+    likeCnt: number;
+    dlCnt: number;
+    creatorUn?: string;
+  }>> {
+    // Normalize undefined to null for SQL template
+    const iconSetIdToUse = defaultIconSetId ?? null;
+
+    // row-security-ignore: Public icon sets are intentionally world-readable
+    const rows = await this.sqlClient<Array<{
+      id: string;
+      name: string;
+      description: string | null;
+      like_count: number;
+      download_count: number;
+      creator_username: string | null;
+    }>>`
+      SELECT
+        s.id,
+        s.name,
+        s.description,
+        s.like_count,
+        s.download_count,
+        u.username as creator_username
+      FROM icon_sets s
+      LEFT JOIN users u ON u.id = s.creator_id
+      WHERE s.is_public = TRUE
+      ORDER BY
+        CASE WHEN ${iconSetIdToUse}::uuid IS NOT NULL AND s.id = ${iconSetIdToUse}::uuid THEN 0 ELSE 1 END,
+        (s.download_count + s.like_count) DESC,
+        s.created_at DESC
+      LIMIT ${limit}
+    `;
+
+    return rows.map((row: {
+      id: string;
+      name: string;
+      description: string | null;
+      like_count: number;
+      download_count: number;
+      creator_username: string | null;
+    }) => ({
+      id: row.id,
+      nm: row.name,
+      ...(row.description && { desc: row.description }),
+      likeCnt: row.like_count,
+      dlCnt: row.download_count,
+      ...(row.creator_username && { creatorUn: row.creator_username }),
+    }));
+  }
 }
 
 // Factory function to create repository with options

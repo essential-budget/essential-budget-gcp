@@ -754,6 +754,92 @@ export class ThemeRepository extends BaseRepository<Theme> {
     `;
     return result?.download_count ?? 0;
   }
+
+  // ============================================================================
+  // ONBOARDING METHODS
+  // ============================================================================
+
+  /**
+   * Find a public theme by name and creator username
+   * Used for finding default themes during onboarding
+   * Note: creator can be NULL if user deleted their account (published themes are retained)
+   */
+  async findPublicByNameAndCreator(
+    name: string,
+    creatorUsername: string,
+  ): Promise<{ id: string } | null> {
+    // row-security-ignore: Public themes are intentionally world-readable
+    const [result] = await this.sqlClient<[{ id: string } | undefined]>`
+      SELECT t.id FROM user_themes t
+      LEFT JOIN users u ON u.id = t.user_id
+      WHERE t.name = ${name}
+        AND (LOWER(u.username) = LOWER(${creatorUsername}) OR t.user_id IS NULL)
+        AND t.is_public = TRUE
+      LIMIT 1
+    `;
+    return result ?? null;
+  }
+
+  /**
+   * Get popular public themes for onboarding
+   * Returns top themes sorted by popularity with optional default theme prioritized first
+   */
+  async getPopularPublic(
+    limit: number,
+    defaultThemeId?: string | null,
+  ): Promise<Array<{
+    id: string;
+    nm: string;
+    desc?: string;
+    likeCnt: number;
+    dlCnt: number;
+    creatorUn?: string;
+  }>> {
+    // Normalize undefined to null for SQL template
+    const themeIdToUse = defaultThemeId ?? null;
+
+    // row-security-ignore: Public themes are intentionally world-readable
+    const rows = await this.sqlClient<Array<{
+      id: string;
+      name: string;
+      description: string | null;
+      like_count: number;
+      download_count: number;
+      creator_username: string | null;
+    }>>`
+      SELECT
+        t.id,
+        t.name,
+        t.description,
+        t.like_count,
+        t.download_count,
+        u.username as creator_username
+      FROM user_themes t
+      LEFT JOIN users u ON u.id = t.user_id
+      WHERE t.is_public = TRUE
+      ORDER BY
+        CASE WHEN ${themeIdToUse}::uuid IS NOT NULL AND t.id = ${themeIdToUse}::uuid THEN 0 ELSE 1 END,
+        (t.download_count + t.like_count) DESC,
+        t.created_at DESC
+      LIMIT ${limit}
+    `;
+
+    return rows.map((row: {
+      id: string;
+      name: string;
+      description: string | null;
+      like_count: number;
+      download_count: number;
+      creator_username: string | null;
+    }) => ({
+      id: row.id,
+      nm: row.name,
+      ...(row.description && { desc: row.description }),
+      likeCnt: row.like_count,
+      dlCnt: row.download_count,
+      ...(row.creator_username && { creatorUn: row.creator_username }),
+    }));
+  }
 }
 
 // Factory function to create repository with options

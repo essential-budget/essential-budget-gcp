@@ -559,6 +559,9 @@ const CategoryBreakdown3LevelChart = forwardRef<
         .reduce((sum, acc) => sum + acc.value, 0);
 
       // Build hierarchical tree structure: Account → Category → Subcategory → Item → Event
+      // Use a global category color index so each category gets a unique color from the palette
+      // (like the sankey chart does), rather than deriving from account colors
+      let globalCategoryColorIndex = 0;
       let accountColorIndex = 0;
       const accountEntries = Array.from(accountsMap.entries())
         .sort((a, b) => a[1].accountName.localeCompare(b[1].accountName))
@@ -568,13 +571,13 @@ const CategoryBreakdown3LevelChart = forwardRef<
           accountColorIndex++;
 
           // Build category children for this account
-          let categoryColorIndex = 0;
           const categoryChildren = Array.from(accountData.categories.entries())
             .sort((a, b) => b[1].value - a[1].value)
             .map(([catId, categoryData]) => {
               const cat = categories.find((c) => c.id === catId);
-              const categoryColor = adjustColor(accountColor, colorDir * 8 + categoryColorIndex * 3);
-              categoryColorIndex++;
+              // Each category gets its own color from the full palette
+              const categoryColor = colors[globalCategoryColorIndex % colors.length];
+              globalCategoryColorIndex++;
 
               const categoryChildren: any[] = [];
 

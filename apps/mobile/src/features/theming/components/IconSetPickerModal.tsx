@@ -40,6 +40,8 @@ interface IconSetPickerModalProps {
   selectedId: string | null;
   onSelect: (iconSetId: string | null, iconSetName: string | null) => void;
   onClose: () => void;
+  /** Initial segment to show when modal opens. Defaults to 'my'. */
+  initialSegment?: 'my' | 'community';
 }
 
 type Segment = 'my' | 'community';
@@ -49,6 +51,7 @@ export function IconSetPickerModal({
   selectedId,
   onSelect,
   onClose,
+  initialSegment = 'my',
 }: IconSetPickerModalProps) {
   const iconSetApi = useRef(IconSetApiService.getInstance());
 
@@ -128,12 +131,12 @@ export function IconSetPickerModal({
   // Reset state when modal opens
   useEffect(() => {
     if (isOpen) {
-      setSegment('my');
+      setSegment(initialSegment);
       setSearchQuery('');
       setFilters([]);
       setUnavailableSelectedSet(null);
     }
-  }, [isOpen]);
+  }, [isOpen, initialSegment]);
 
   const handleSelect = useCallback(
     (iconSetId: string | null, iconSetName: string | null) => {

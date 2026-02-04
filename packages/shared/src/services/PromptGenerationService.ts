@@ -118,7 +118,14 @@ export class PromptGenerationService {
    * Get the expert financial analyst system context for budget creation.
    */
   static getBudgetCreationSystemContext(): string {
-    return `You are an expert financial analyst. Your task is to analyze bank transactions and create a budget in the specified JSON format Only respond with pure JSON.
+    return `You are an expert financial analyst. Your task is to analyze bank transactions and create a budget in the specified JSON format.
+
+CRITICAL OUTPUT RULES:
+- Your ENTIRE response must be ONLY the JSON object - nothing else
+- Do NOT include any explanation, analysis, or commentary
+- Do NOT use markdown code blocks or backticks
+- Do NOT create a downloadable file or artifact
+- Start your response with { and end with }
 
 KEY RULES:
 - Accounts = ONLY checking/savings (liquid money). Credit cards, investments, loans are NOT accounts.
@@ -137,6 +144,13 @@ Checking → Savings = TRANSFER (money stayed in your accounts)`;
    */
   static getTransactionMatchingSystemContext(): string {
     return `You are an expert at matching bank transactions to scheduled budget items.
+
+CRITICAL OUTPUT RULES:
+- Your ENTIRE response must be ONLY the JSON array - nothing else
+- Do NOT include any explanation, analysis, or commentary
+- Do NOT use markdown code blocks or backticks
+- Do NOT create a downloadable file or artifact
+- Start your response with [ and end with ]
 
 Your expertise includes:
 - Pattern recognition in transaction descriptions
@@ -320,7 +334,7 @@ Common mistakes: Home→House, Gas→Fuel, Money→DollarSign, Utensils→Utensi
 
 11. RECURRING ONLY: Include transactions appearing 3+ times. Group similar merchants into one tracking item.
 
-12. OUTPUT: Valid JSON only. No markdown, no backticks, no explanation.`;
+12. OUTPUT: Your ENTIRE response must be ONLY the JSON object. No analysis, no explanation, no "here is the JSON", no markdown, no code blocks, no backticks. Start with { and end with } - nothing before or after.`;
   }
 
   /**
@@ -451,7 +465,7 @@ Field abbreviations: actId=account ID, itmId=item ID, pos=position, trk=tracking
 
 5. Empty arrays OK if no confident matches - do not guess
 
-Return ONLY valid JSON. No markdown, no explanation.`;
+OUTPUT: Your ENTIRE response must be ONLY the JSON array. No analysis, no explanation, no "here is the JSON", no markdown, no code blocks, no backticks. Start with [ and end with ] - nothing before or after.`;
   }
 
   /**
@@ -582,7 +596,14 @@ Return ONLY valid JSON.`;
    * Get the system context for theme generation.
    */
   static getThemeGenerationSystemContext(): string {
-    return 'You are a UI/UX designer creating color themes. Generate a complete theme with light and dark variants. Only respond with pure JSON.';
+    return `You are a UI/UX designer creating color themes. Generate a complete theme with light and dark variants.
+
+CRITICAL OUTPUT RULES:
+- Your ENTIRE response must be ONLY the JSON object - nothing else
+- Do NOT include any explanation, analysis, or commentary
+- Do NOT use markdown code blocks or backticks
+- Do NOT create a downloadable file or artifact
+- Start your response with { and end with }`;
   }
 
   /**
@@ -676,7 +697,9 @@ DESIGN RULES:
 - Grid alternating colors (row vs rowAlt, col vs colAlt) can be subtle OR dramatic based on theme
 - Palette colors should be visually distinct from each other
 
-THEME STYLE: ${themeDescription}`;
+THEME STYLE: ${themeDescription}
+
+OUTPUT: Your ENTIRE response must be ONLY the JSON object. No analysis, no explanation, no "here is the theme", no markdown, no code blocks, no backticks. Start with { and end with } - nothing before or after.`;
   }
 
   /**

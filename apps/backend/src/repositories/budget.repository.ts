@@ -1330,6 +1330,35 @@ export class BudgetRepository extends BaseRepository<Budget> {
   }
 
   /**
+   * Check if user has any budgets (accepted access)
+   * Used for onboarding to determine if sample budget should be offered
+   */
+  async hasAnyBudgets(userId: string): Promise<boolean> {
+    // toctou-ignore: Read-only check for onboarding UI - no mutation follows
+    const [result] = await this.sqlClient<Array<{ exists: boolean }>>`
+      SELECT EXISTS (
+        SELECT 1 FROM budget_access ba
+        WHERE ba.shared_with_user_id = ${userId}::uuid
+          AND ba.accepted_at IS NOT NULL
+      ) as exists
+    `;
+    return result?.exists ?? false;
+  }
+
+  /**
+   * Set the user's last selected budget
+   * Used during sample budget creation to auto-select the new budget
+   */
+  async setLastSelectedBudget(userId: string, budgetId: string): Promise<void> {
+    // toctou-ignore: User updating own settings; no authorization race possible
+    await this.sqlClient`
+      UPDATE user_settings
+      SET last_selected_budget_id = ${budgetId}::uuid, updated_at = NOW()
+      WHERE user_id = ${userId}::uuid
+    `;
+  }
+
+  /**
    * Share a budget with another user (deprecated - use shareBudgetWithUser)
    */
   async shareBudget(

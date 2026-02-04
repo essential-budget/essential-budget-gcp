@@ -9,7 +9,7 @@ import { authMiddleware } from '../middleware/auth';
 import { jsonValidator } from '../utils/validation-helpers';
 import { createOnboardingAnalyticsRepository } from '../repositories';
 import { getRepositoryOptions } from '../utils/repository-helpers';
-import { createSampleBudget, userHasBudgets } from '../services/sample-budget.service';
+import { createSampleBudget, userHasBudgets, getOnboardingThemes, getOnboardingIconSets } from '../services/sample-budget.service';
 import { ensurePostgresUser } from '../utils/user-helpers';
 import { sql } from '../db/config';
 import type { DecodedIdToken } from 'firebase-admin/auth';
@@ -110,12 +110,47 @@ onboardingRoutes.get('/progress', async (c) => {
   }
 });
 
+// GET /api/onboarding/themes - Get popular themes for onboarding wizard
+onboardingRoutes.get('/themes', async (c) => {
+  const fbUser = c.get('user');
+  if (!fbUser) return c.json({ error: 'Unauthorized' }, 401);
+
+  try {
+    const result = await getOnboardingThemes();
+    return c.json(result);
+  } catch (error) {
+    console.error('Error fetching onboarding themes:', error);
+    return c.json({ error: 'Failed to fetch themes' }, 500);
+  }
+});
+
+// GET /api/onboarding/icon-sets - Get popular icon sets for onboarding wizard
+onboardingRoutes.get('/icon-sets', async (c) => {
+  const fbUser = c.get('user');
+  if (!fbUser) return c.json({ error: 'Unauthorized' }, 401);
+
+  try {
+    const result = await getOnboardingIconSets();
+    return c.json(result);
+  } catch (error) {
+    console.error('Error fetching onboarding icon sets:', error);
+    return c.json({ error: 'Failed to fetch icon sets' }, 500);
+  }
+});
+
+// Schema for sample budget creation
+const CreateSampleBudgetSchema = z.object({
+  themeId: z.string().uuid().optional(),
+  iconSetId: z.string().uuid().optional(),
+});
+
 // POST /api/onboarding/sample-budget - Create a sample budget for the user
-onboardingRoutes.post('/sample-budget', async (c) => {
+onboardingRoutes.post('/sample-budget', jsonValidator(CreateSampleBudgetSchema), async (c) => {
   const fbUser = c.get('user');
   if (!fbUser) return c.json({ error: 'Unauthorized' }, 401);
 
   const options = getRepositoryOptions(c);
+  const body = await c.req.json();
 
   try {
     const pgUser = await ensurePostgresUser(fbUser.uid, fbUser.email, options);
@@ -130,11 +165,13 @@ onboardingRoutes.post('/sample-budget', async (c) => {
       }, 400);
     }
 
-    // Create sample budget first
+    // Create sample budget with optional custom theme and icon set
     const result = await createSampleBudget({
       pgUserId: pgUser.id,
       firebaseUid: fbUser.uid,
       correlationId: options.correlationId,
+      themeId: body.themeId,
+      iconSetId: body.iconSetId,
     });
 
     // Track the event

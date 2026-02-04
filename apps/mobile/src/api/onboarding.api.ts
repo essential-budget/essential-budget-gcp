@@ -41,6 +41,34 @@ export interface SampleBudgetResult {
   code?: string;
 }
 
+export interface OnboardingTheme {
+  id: string;
+  nm: string;
+  desc?: string;
+  likeCnt: number;
+  dlCnt: number;
+  creatorUn?: string;
+}
+
+export interface OnboardingThemesResult {
+  themes: OnboardingTheme[];
+  defaultThemeId: string | null;
+}
+
+export interface OnboardingIconSet {
+  id: string;
+  nm: string;
+  desc?: string;
+  likeCnt: number;
+  dlCnt: number;
+  creatorUn?: string;
+}
+
+export interface OnboardingIconSetsResult {
+  iconSets: OnboardingIconSet[];
+  defaultIconSetId: string | null;
+}
+
 // ====================================================================
 // API METHODS
 // ====================================================================
@@ -130,14 +158,53 @@ function getDefaultProgress(): OnboardingProgress {
 }
 
 /**
+ * Get popular themes for the onboarding wizard
+ */
+export async function getOnboardingThemes(): Promise<OnboardingThemesResult | null> {
+  try {
+    const response = await fetchWithAuth(buildApiUrl('/api/onboarding/themes'));
+
+    if (!response.ok) {
+      console.warn('[Onboarding] Failed to get themes:', response.statusText);
+      return null;
+    }
+
+    return await response.json();
+  } catch (error) {
+    console.warn('[Onboarding] Failed to get themes:', error);
+    return null;
+  }
+}
+
+/**
+ * Get popular icon sets for the onboarding wizard
+ */
+export async function getOnboardingIconSets(): Promise<OnboardingIconSetsResult | null> {
+  try {
+    const response = await fetchWithAuth(buildApiUrl('/api/onboarding/icon-sets'));
+
+    if (!response.ok) {
+      console.warn('[Onboarding] Failed to get icon sets:', response.statusText);
+      return null;
+    }
+
+    return await response.json();
+  } catch (error) {
+    console.warn('[Onboarding] Failed to get icon sets:', error);
+    return null;
+  }
+}
+
+/**
  * Create a sample budget with demo data
  */
-export async function createSampleBudget(): Promise<SampleBudgetResult> {
+export async function createSampleBudget(themeId?: string, iconSetId?: string): Promise<SampleBudgetResult> {
   try {
     const response = await fetchWithAuth(
       buildApiUrl('/api/onboarding/sample-budget'),
       {
         method: 'POST',
+        body: JSON.stringify({ themeId, iconSetId }),
       }
     );
 
