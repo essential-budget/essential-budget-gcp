@@ -96,7 +96,8 @@ jobs:
       - name: Build Docker image
         run: |
           # Build BEFORE gcloud auth to prevent credentials from being copied into image
-          docker build -t ${{ env.REGION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/cloud-run-source-deploy/${{ env.SERVICE }}:${{ github.sha }} .
+          # Use --no-cache to ensure apt-get pulls latest security patches
+          docker build --no-cache -t ${{ env.REGION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/cloud-run-source-deploy/${{ env.SERVICE }}:${{ github.sha }} .
           docker tag ${{ env.REGION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/cloud-run-source-deploy/${{ env.SERVICE }}:${{ github.sha }} \
                      ${{ env.REGION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/cloud-run-source-deploy/${{ env.SERVICE }}:latest
 
@@ -137,8 +138,8 @@ jobs:
         run: |
           echo "Trivy found vulnerabilities. Checking if they are on the ignore list..."
 
-          # CVEs we're temporarily ignoring (OpenSSL - no fix available in Debian mirrors yet)
-          IGNORED_CVES="CVE-2025-15467 CVE-2025-69419"
+          # Load ignored CVEs from .trivyignore (strip comments and empty lines)
+          IGNORED_CVES=$(grep -v '^#' .trivyignore | grep -v '^$' | tr '\n' ' ' || echo "")
 
           # Extract unique CVE IDs from SARIF (CRITICAL and HIGH only)
           FOUND_CVES=$(jq -r '.runs[].results[] | select(.level == "error") | .ruleId' trivy-results.sarif 2>/dev/null | sort -u || echo "")
