@@ -410,19 +410,20 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
           leftItems={leftItems}
           rightItems={rightItems}
           centerContent={
-            viewMode === 'calendar' && calendarTitle ? (
+            viewMode === 'calendar' ? (
               <CalendarDateRangeNavigator
-                title={calendarTitle}
+                title={calendarTitle || ''}
                 currentView={currentCalendarView}
                 viewOptions={calendarViewOptions}
                 onPrevious={onCalendarPrev}
                 onNext={onCalendarNext}
                 onToday={onCalendarToday}
                 onViewChange={onCalendarViewChange}
-                variant="inline"
               />
             ) : undefined
           }
+          absoluteCenter={true}
+          overflowPosition="right"
         />
 
         {/* Hidden trigger buttons for popovers */}
@@ -562,19 +563,6 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
           </IonPopover>
         )}
 
-        {/* Calendar Navigation - Mobile (below toolbar on small screens) */}
-        {viewMode === 'calendar' && calendarTitle && (
-          <CalendarDateRangeNavigator
-            title={calendarTitle}
-            currentView={currentCalendarView}
-            viewOptions={calendarViewOptions}
-            onPrevious={onCalendarPrev}
-            onNext={onCalendarNext}
-            onToday={onCalendarToday}
-            onViewChange={onCalendarViewChange}
-            variant="mobile"
-          />
-        )}
       </>
     );
   },

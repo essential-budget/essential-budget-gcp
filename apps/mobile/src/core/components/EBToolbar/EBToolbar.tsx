@@ -110,6 +110,7 @@ const EBToolbar: React.FC<EBToolbarProps> = ({
     centerContentRef,
     rightContentRef,
     reverseOverflow: overflowPosition === 'left',
+    absoluteCenter,
   });
 
   // When overflow is disabled, show all items
@@ -263,10 +264,12 @@ const EBToolbar: React.FC<EBToolbarProps> = ({
 
   const hasCenter = (title && titleAlign === 'center') || centerContent;
   const hasLeftTitle = title && titleAlign === 'left';
+  // Only use absolute center when there's no overflow - prevents overlap when items collapse
+  const useAbsoluteCenter = absoluteCenter && !hasOverflow;
   const toolbarClasses = [
     'eb-toolbar',
     hasCenter && 'eb-toolbar--with-center',
-    absoluteCenter && 'eb-toolbar--absolute-center',
+    useAbsoluteCenter && 'eb-toolbar--absolute-center',
     className,
   ]
     .filter(Boolean)

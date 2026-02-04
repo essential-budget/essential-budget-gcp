@@ -629,6 +629,10 @@ export class DataSyncSSEService {
     }
 
     if (eventType === 'heartbeat' || data.type === 'heartbeat') {
+      // CRITICAL: Update heartbeat monitor to prevent false staleness detection
+      // Without this, heartbeats coming through this path don't reset the monitor,
+      // causing it to think the connection is stale after 60s and trigger reconnection
+      this.heartbeatMonitor.onHeartbeatReceived();
       this.notifyListeners('system.heartbeat', {});
       return;
     }
@@ -700,7 +704,12 @@ export class DataSyncSSEService {
       case 'shutdown':
         this.disconnect();
         break;
-      // heartbeat is silent
+      case 'heartbeat':
+        // CRITICAL: Update heartbeat monitor to prevent false staleness detection
+        // Without this, heartbeats coming through this path don't reset the monitor,
+        // causing it to think the connection is stale after 60s and trigger reconnection
+        this.heartbeatMonitor.onHeartbeatReceived();
+        break;
     }
 
     this.notifyListeners(`system.${event.type}`, event);

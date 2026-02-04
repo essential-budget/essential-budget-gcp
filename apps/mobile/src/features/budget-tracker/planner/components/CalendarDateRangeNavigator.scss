@@ -1,35 +1,17 @@
-// Calendar date range navigator - FIXED sizes, don't scale with font preference
-// "Content scales, chrome doesn't" - navigation chrome stays fixed for usability
+// Calendar date range navigator - matches DateRangeNavigator pattern
 .calendar-date-range-navigator {
-  // Themeable icon color - defaults to primary, can be overridden by custom themes
-  --eb-nav-icon-color: var(--ion-color-primary, #3880ff);
-
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 2px;
-  font-size: 1em;
-
-  // IonButtons inside calendar navigation use the nav icon color
-  ion-button {
-    --color: var(--eb-nav-icon-color);
-  }
-
-  // All icons in the navigation use the nav icon color
-  .eb-icon ion-icon {
-    color: var(--eb-nav-icon-color) !important;
-    --ionicon-stroke-color: var(--eb-nav-icon-color);
-  }
 
   // Calendar title button - clickable to change view (Month/Week/Day)
   // Font-size and width set via inline style (width varies by view: 8.5em for month/day, 15em for week)
-  // Matches DateRangeNavigator __title-btn styling: full height, underline
   &__title-btn {
     display: flex;
     align-items: center;
     justify-content: center;
-    align-self: stretch; // Fill container height
-    padding: 0;
+    padding: 0 4px;
     margin: 0;
     border: none;
     border-radius: 4px;
@@ -43,7 +25,8 @@
     text-underline-offset: 2px;
     transition:
       background-color 0.2s ease,
-      text-decoration-color 0.2s ease;
+      text-decoration-color 0.2s ease,
+      border-color 0.2s ease;
 
     &:hover {
       background: rgba(var(--ion-color-primary-rgb), 0.1);
@@ -53,42 +36,34 @@
     &:active {
       background: rgba(var(--ion-color-primary-rgb), 0.2);
     }
+
+    &:focus-visible {
+      outline: 2px solid var(--ion-color-primary);
+      outline-offset: 2px;
+    }
+
+    // Compact: bordered button style (more tappable appearance)
+    // Applied via JS when viewport is narrower than breakpoint (scales with font size)
+    &--compact {
+      height: 1.625rem;
+      padding: 0 10px;
+      border: 2px solid var(--eb-toolbar-icon-color, var(--ion-color-primary));
+      text-decoration: none;
+
+      &:hover {
+        border-color: var(--ion-color-primary);
+      }
+    }
   }
 
-  // Inline version - shown in EBToolbar center on wide screens
-  &--inline {
+  // Navigation row inside popover (compact mode only)
+  &__popover-nav {
     display: flex;
-
-    // Left margin to visually center (compensates for more icons on right side)
-    // Only on wide screens where there's room for the offset
-    @media (min-width: 1024px) {
-      // 2 icon widths + 2 extra button gaps (right has 6 buttons, left has 4 = 2 more gaps)
-      margin-left: calc(
-        var(--eb-icon-button-size) * 3 + var(--eb-toolbar-button-gap) * 3
-      );
-    }
-
-    ion-button {
-      --padding-start: 0.25rem;
-      --padding-end: 0.25rem;
-    }
-
-    // Hide on narrow screens
-    @media (max-width: 768px) {
-      display: none;
-    }
-  }
-
-  // Mobile version - shown below toolbar when inline version is hidden
-  &--mobile {
-    display: none;
-    // Use --eb-theme-surface to match EBToolbar background
-    background: var(--eb-theme-surface, var(--ion-toolbar-background, var(--ion-background-color)));
-    border-bottom: 1px solid var(--ion-border-color);
-    padding: 0.25rem 0;
-
-    @media (max-width: 768px) {
-      display: flex;
-    }
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    padding: 8px 12px;
+    border-bottom: 1px solid
+      var(--ion-border-color, rgba(var(--ion-text-color-rgb), 0.1));
   }
 }

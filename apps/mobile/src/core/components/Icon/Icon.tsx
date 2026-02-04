@@ -1,4 +1,4 @@
-import { FC, useState, useEffect } from 'react';
+import { FC, useMemo } from 'react';
 import { IonIcon } from '@ionic/react';
 import { LucideIcon } from 'lucide-react';
 import { HelpCircle } from 'lucide-react';
@@ -95,27 +95,21 @@ export const Icon: FC<IconProps> = ({
   badgeImportance = 'normal',
   showBadgeWhenZero = false,
 }) => {
-  const [IconComponent, setIconComponent] = useState<LucideIcon | null>(null);
-
   // Use size, fallback to width (deprecated), then default
   const resolvedSize = size || width || DEFAULT_ICON_SIZE;
 
-  useEffect(() => {
-    // Skip loading Lucide icon if we have ionIcon, src, or custom SVG
-    if (ionIcon || src || svg) {
-      setIconComponent(null);
-      return;
+  // Compute Lucide icon synchronously to avoid flash of fallback icon
+  const IconComponent = useMemo<LucideIcon | null>(() => {
+    // Skip if we have ionIcon, src, or custom SVG
+    if (ionIcon || src || svg || !icon) {
+      return null;
     }
-
-    setIconComponent(null);
-    if (!icon) return;
 
     // Try budgeting icons first, then fall back to full Lucide icon set
     if (isBudgetingIcon(icon)) {
-      setIconComponent(getBudgetingIcon(icon));
-    } else {
-      setIconComponent(getLucideIcon(icon));
+      return getBudgetingIcon(icon);
     }
+    return getLucideIcon(icon);
   }, [icon, ionIcon, src, svg]);
 
   const containerStyle: React.CSSProperties = {
