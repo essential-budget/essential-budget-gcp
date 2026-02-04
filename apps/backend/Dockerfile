@@ -1,6 +1,8 @@
 # =============================================================================
-# Single stage build - run TypeScript directly for reliability
-# Bun handles TS natively, avoiding native module bundling issues
+# Backend Dockerfile - used by CI/CD (deploy-backend.yml) and local development
+#
+# USAGE: Must run from repo root with context set to root:
+#   docker build -f apps/backend/Dockerfile -t backend .
 # =============================================================================
 # Pin to specific version for reproducible builds and security auditing
 FROM oven/bun:1.3.7-debian
@@ -12,7 +14,6 @@ USER root
 RUN apt-get update && \
     apt-get upgrade -y && \
     rm -rf /var/lib/apt/lists/*
-USER bun
 
 # Set environment to production BEFORE installing dependencies
 ENV NODE_ENV=production
@@ -24,12 +25,17 @@ COPY package.json bun.lock ./
 COPY apps/backend/package.json ./apps/backend/
 COPY packages/shared/package.json ./packages/shared/
 
-# Install production dependencies only
-RUN bun install --production
+# Install dependencies
+# Using --no-save to allow platform-specific deps while keeping lockfile unchanged
+RUN bun install --no-save
 
 # Copy source code
 COPY apps/backend ./apps/backend
 COPY packages/shared ./packages/shared
+
+# Remove any .env files that might have been copied despite .dockerignore
+# This ensures .env.local never accidentally loads in production
+RUN find /app -name ".env*" -type f -delete
 
 # Build shared package (required for @my-eb-app/shared imports)
 WORKDIR /app/packages/shared
