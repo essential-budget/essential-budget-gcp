@@ -38,4 +38,11 @@
     flex: 1;
     position: relative;
   }
+
+  // Make ion-item padding symmetrical (left and right)
+  ion-item {
+    --padding-start: 16px;
+    --padding-end: 16px;
+    --inner-padding-end: 0;
+  }
 }

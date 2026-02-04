@@ -97,7 +97,7 @@ const HomeCard: React.FC<HomeCardProps> = ({
               onAction={onEmptyAction}
             />
           ) : (
-            <IonList>
+            <IonList lines="full">
               {items.map((item) => (
                 <IonItem key={item.id} button onClick={() => onItemClick(item)}>
                   {item.icon && (

@@ -20,7 +20,11 @@
         padding-bottom: 0.5rem;
         // Match toolbar background - toolbars use --ion-item-background (surface color)
         background: var(--ion-item-background, var(--ion-background-color));
-        border-bottom: 1px solid var(--ion-border-color, var(--ion-color-step-150, rgba(0, 0, 0, 0.13)));
+        border-bottom: 1px solid
+          var(
+            --ion-border-color,
+            var(--ion-color-step-150, rgba(0, 0, 0, 0.13))
+          );
 
         ion-card-title {
           font-weight: 600;
@@ -55,15 +59,12 @@
         flex: 1;
         display: flex;
         flex-direction: column;
-        padding-top: 0.75rem;
-        padding-bottom: 0.75rem;
-        padding-left: 0.5em !important;
-        padding-right: 0.5em !important;
+        padding: 0 !important;
         overflow: hidden;
       }
 
       .card-content-wrapper {
-        padding-right: 0.75rem;
+        padding: 0.75rem 0.5rem !important;
         overflow-y: auto;
       }
 
