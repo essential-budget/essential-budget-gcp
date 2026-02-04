@@ -37,6 +37,8 @@ jobs:
 
       - name: Check for backend changes
         id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           # For manual trigger, always deploy
           if [ "${{ github.event_name }}" == "workflow_dispatch" ]; then
@@ -45,32 +47,33 @@ jobs:
             exit 0
           fi
 
-          # Get the commit SHA from the workflow run that triggered this
+          # Get the commit SHA from the workflow run
           HEAD_SHA="${{ github.event.workflow_run.head_sha }}"
+          echo "Checking commit: $HEAD_SHA"
 
-          # Get the previous commit on main before this one
-          git fetch origin main
-          PREV_SHA=$(git rev-parse "${HEAD_SHA}^" 2>/dev/null || echo "")
+          # Use GitHub API to get changed files (more reliable than git diff)
+          # This handles merge commits and shallow clones correctly
+          CHANGED_FILES=$(gh api \
+            "repos/${{ github.repository }}/commits/${HEAD_SHA}" \
+            --jq '.files[].filename' 2>/dev/null || echo "")
 
-          if [ -z "$PREV_SHA" ]; then
-            echo "Could not determine previous commit - deploying to be safe"
-            echo "should_deploy=true" >> $GITHUB_OUTPUT
+          if [ -z "$CHANGED_FILES" ]; then
+            echo "::warning::Could not determine changed files - skipping deploy"
+            echo "should_deploy=false" >> $GITHUB_OUTPUT
             exit 0
           fi
-
-          echo "Comparing $PREV_SHA to $HEAD_SHA"
-
-          # Check if any backend-related files changed
-          # Backend depends on: apps/backend/*, packages/shared/*, Dockerfile, backend.env.yaml, package.json
-          CHANGED_FILES=$(git diff --name-only "$PREV_SHA" "$HEAD_SHA" || echo "")
 
           echo "Changed files:"
           echo "$CHANGED_FILES"
 
           # Check for backend-relevant changes
           # Includes: backend code, shared package, Dockerfile, env config, workflow config, lockfile
-          if echo "$CHANGED_FILES" | grep -qE '^(apps/backend/|packages/shared/|Dockerfile|backend\.env\.yaml|package\.json|bun\.lock|\.github/workflows/deploy-backend\.yml)'; then
+          BACKEND_PATTERNS="^apps/backend/|^packages/shared/|^Dockerfile$|^backend\.env\.yaml$|^package\.json$|^bun\.lock$|^\.github/workflows/deploy-backend\.yml$"
+
+          if echo "$CHANGED_FILES" | grep -qE "$BACKEND_PATTERNS"; then
             echo "Backend-related files changed - deploying"
+            echo "Matching files:"
+            echo "$CHANGED_FILES" | grep -E "$BACKEND_PATTERNS" || true
             echo "should_deploy=true" >> $GITHUB_OUTPUT
           else
             echo "No backend-related files changed - skipping deploy"
