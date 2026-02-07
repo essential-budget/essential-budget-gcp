@@ -71,7 +71,7 @@ jobs:
           echo "$CHANGED_FILES"
 
           # Check for mobile-relevant changes
-          if echo "$CHANGED_FILES" | grep -qE '^(apps/mobile/|packages/shared/|package\.json|bun\.lockb)'; then
+          if echo "$CHANGED_FILES" | grep -qE '^(apps/mobile/|packages/shared/|packages/sse-client/|package\.json|bun\.lockb)'; then
             echo "Mobile-related files changed - deploying"
             echo "should_deploy=true" >> $GITHUB_OUTPUT
           else
@@ -113,10 +113,10 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      - name: Build shared package
+      - name: Build workspace packages
         run: |
-          cd packages/shared
-          bun run build
+          cd packages/shared && bun run build && cd ..
+          cd sse-client && bun run build && cd ..
 
       - name: Build mobile app (production)
         run: |
