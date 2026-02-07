@@ -38,9 +38,7 @@ vi.mock('../EntityStateStore', () => ({
 }));
 
 vi.mock('@eb-app/sse-client', () => ({
-  MutationPipeline: vi.fn().mockImplementation(() => ({
-    executeMutation: vi.fn(),
-  })),
+  MutationPipeline: class { executeMutation = vi.fn(); },
 }));
 
 // Import after mocks are set up

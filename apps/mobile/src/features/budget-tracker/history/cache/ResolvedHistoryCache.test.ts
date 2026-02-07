@@ -1,5 +1,5 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { ResolvedHistoryCache } from './ResolvedHistoryCache';
+import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest';
+import { ResolvedHistoryCache, type HistoryYearFetcher } from './ResolvedHistoryCache';
 import type { HistoryItem } from '@my-eb-app/shared/types/budget-tracker';
 
 // Suppress console output during tests (the cache logs errors which is expected behavior)
@@ -29,13 +29,13 @@ function createHistoryItem(overrides: Partial<HistoryItem> = {}): HistoryItem {
 
 describe('ResolvedHistoryCache', () => {
   let cache: ResolvedHistoryCache;
-  let mockFetcher: ReturnType<typeof vi.fn>;
+  let mockFetcher: Mock<HistoryYearFetcher>;
 
   beforeEach(() => {
     // Suppress console output - the cache logs errors which is expected behavior we're testing
     console.error = vi.fn();
     console.warn = vi.fn();
-    mockFetcher = vi.fn();
+    mockFetcher = vi.fn<HistoryYearFetcher>();
     cache = new ResolvedHistoryCache(mockFetcher);
   });
 

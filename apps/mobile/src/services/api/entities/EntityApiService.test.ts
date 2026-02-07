@@ -67,7 +67,7 @@ vi.mock('../EntityStateStore', () => ({
 }));
 
 vi.mock('@eb-app/sse-client', () => ({
-  MutationPipeline: vi.fn().mockImplementation(() => mockEnhancedMutation),
+  MutationPipeline: class { executeMutation = mockEnhancedMutation.executeMutation; },
 }));
 
 // Mock Zod schemas to always pass validation

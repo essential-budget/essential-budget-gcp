@@ -1,7 +1,10 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import type { ComponentProps } from 'react';
 import ScheduleForm from './ScheduleForm';
 import type { ScheduleForItemUpdate } from '@my-eb-app/shared/schemas';
+
+type ScheduleFormProps = ComponentProps<typeof ScheduleForm>;
 
 // Mock the AppContext
 vi.mock('@/core/features/app/contexts/AppContext', () => ({
@@ -84,12 +87,12 @@ vi.mock('@ionic/react', () => ({
 }));
 
 describe('ScheduleForm - res/del preservation', () => {
-  let onChange: ReturnType<typeof vi.fn>;
-  let onValidationChange: ReturnType<typeof vi.fn>;
+  let onChange: Mock<ScheduleFormProps['onChange']>;
+  let onValidationChange: Mock<ScheduleFormProps['onValidationChange']>;
 
   beforeEach(() => {
-    onChange = vi.fn();
-    onValidationChange = vi.fn();
+    onChange = vi.fn<ScheduleFormProps['onChange']>();
+    onValidationChange = vi.fn<ScheduleFormProps['onValidationChange']>();
   });
 
   /**

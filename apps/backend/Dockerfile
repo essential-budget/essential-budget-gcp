@@ -39,10 +39,11 @@ COPY packages/sse-server ./packages/sse-server
 # This ensures .env.local never accidentally loads in production
 RUN find /app -name ".env*" -type f -delete
 
-# Build workspace packages (required for imports)
+# Build shared package (required for @my-eb-app/shared imports)
 WORKDIR /app/packages/shared
 RUN bun run build
 
+# Build sse-server package (required for @eb-app/sse-server imports)
 WORKDIR /app/packages/sse-server
 RUN bun run build
 

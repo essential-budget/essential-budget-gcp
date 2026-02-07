@@ -3,15 +3,15 @@ import { HeartbeatMonitor } from '@eb-app/sse-client';
 
 describe('HeartbeatMonitor', () => {
   let monitor: HeartbeatMonitor;
-  let onStale: ReturnType<typeof vi.fn>;
-  let isConnected: ReturnType<typeof vi.fn>;
+  let onStale: ReturnType<typeof vi.fn<() => void>>;
+  let isConnected: ReturnType<typeof vi.fn<() => boolean>>;
   let mockNow: number;
   let intervalCallback: (() => void) | null;
 
   beforeEach(() => {
     monitor = new HeartbeatMonitor();
-    onStale = vi.fn();
-    isConnected = vi.fn().mockReturnValue(true);
+    onStale = vi.fn<() => void>();
+    isConnected = vi.fn<() => boolean>().mockReturnValue(true);
     mockNow = 1000000;
     intervalCallback = null;
 
