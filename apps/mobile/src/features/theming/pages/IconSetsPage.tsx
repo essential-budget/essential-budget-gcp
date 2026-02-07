@@ -19,6 +19,7 @@ import {
   useIonAlert,
 } from '@ionic/react';
 import { useAppToast } from '@/core/hooks/useAppToast';
+import { useApiRequest } from '@/core/hooks/useApiRequest';
 import { Icon } from '@/core/components/Icon';
 import { refreshOutline, personOutline, peopleOutline } from 'ionicons/icons';
 import { useNavigation } from '@/core/hooks/useNavigation';
@@ -61,7 +62,8 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
   const { navigate, replace, location } = useNavigation();
   const iconSetApi = IconSetApiService.getInstance();
   const [presentAlert] = useIonAlert();
-  const { present: presentToast } = useAppToast();
+  const { presentSuccess, presentApiError } = useAppToast();
+  const { request } = useApiRequest();
   const { user } = useAuth();
   const userRepository = React.useMemo(() => new ApiUserRepository(), []);
 
@@ -88,6 +90,7 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
   const [showUsageWarning, setShowUsageWarning] = useState(false);
   const [usageData, setUsageData] = useState<UsageData | null>(null);
   const [checkingUsage, setCheckingUsage] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   // Revoke modal state
   const [showRevokeModal, setShowRevokeModal] = useState(false);
@@ -494,7 +497,7 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
 
   // Delete handler - check usage first
   const handleDelete = useCallback(async () => {
-    if (!selectedIconSet) return;
+    if (!selectedIconSet || isDeleting) return;
 
     // Check usage before showing delete confirmation
     setCheckingUsage(true);
@@ -514,24 +517,22 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
             {
               text: 'Delete',
               role: 'destructive',
-              handler: async () => {
-                try {
-                  await iconSetApi.delete(selectedIconSet.id);
-                  setSelectedIconSet(null);
-                  await fetchIconSets();
-                  await presentToast({
-                    message: 'Icon set deleted successfully',
-                    color: 'success',
-                    duration: 2000,
-                  });
-                } catch (error) {
-                  console.error('Error deleting icon set:', error);
-                  await presentToast({
-                    message: `Failed to delete icon set: ${error instanceof Error ? error.message : 'Unknown error'}`,
-                    color: 'danger',
-                    duration: 3000,
-                  });
-                }
+              handler: () => {
+                setIsDeleting(true);
+                request(
+                  (opts) => iconSetApi.delete(selectedIconSet.id, opts),
+                  {
+                    context: 'delete icon set',
+                    successMessage: 'Icon set deleted successfully',
+                    awaitSSEConfirmation: true,
+                    sseRequiresBudget: false,
+                    onSuccess: () => {
+                      setSelectedIconSet(null);
+                      fetchIconSets();
+                    },
+                    onSettled: () => setIsDeleting(false),
+                  }
+                );
               },
             },
           ],
@@ -548,14 +549,21 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
           {
             text: 'Delete',
             role: 'destructive',
-            handler: async () => {
-              try {
-                await iconSetApi.delete(selectedIconSet.id);
-                setSelectedIconSet(null);
-                await fetchIconSets();
-              } catch (error) {
-                console.error('Error deleting icon set:', error);
-              }
+            handler: () => {
+              setIsDeleting(true);
+              request(
+                (opts) => iconSetApi.delete(selectedIconSet.id, opts),
+                {
+                  context: 'delete icon set',
+                  awaitSSEConfirmation: true,
+                  sseRequiresBudget: false,
+                  onSuccess: () => {
+                    setSelectedIconSet(null);
+                    fetchIconSets();
+                  },
+                  onSettled: () => setIsDeleting(false),
+                }
+              );
             },
           },
         ],
@@ -563,32 +571,28 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
     } finally {
       setCheckingUsage(false);
     }
-  }, [selectedIconSet, iconSetApi, fetchIconSets, presentAlert, presentToast]);
+  }, [selectedIconSet, iconSetApi, fetchIconSets, presentAlert, request, isDeleting]);
 
   // Force delete (from usage warning modal)
   const handleForceDelete = useCallback(async () => {
     if (!selectedIconSet) return;
 
-    try {
-      await iconSetApi.deleteForce(selectedIconSet.id);
-      setShowUsageWarning(false);
-      setUsageData(null);
-      setSelectedIconSet(null);
-      presentToast({
-        message: 'Icon set deleted successfully',
-        duration: 2000,
-        color: 'success',
-      });
-      fetchIconSets();
-    } catch (err) {
-      console.error('Error force deleting icon set:', err);
-      presentToast({
-        message: 'Failed to delete icon set',
-        duration: 3000,
-        color: 'danger',
-      });
-    }
-  }, [selectedIconSet, iconSetApi, presentToast, fetchIconSets]);
+    await request(
+      (opts) => iconSetApi.deleteForce(selectedIconSet.id, opts),
+      {
+        context: 'delete icon set',
+        successMessage: 'Icon set deleted successfully',
+        awaitSSEConfirmation: true,
+        sseRequiresBudget: false,
+        onSuccess: () => {
+          setShowUsageWarning(false);
+          setUsageData(null);
+          setSelectedIconSet(null);
+          fetchIconSets();
+        },
+      }
+    );
+  }, [selectedIconSet, iconSetApi, request, fetchIconSets]);
 
   // Usage warning modal dismiss
   const handleUsageWarningDismiss = useCallback(() => {
@@ -606,20 +610,12 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
         selectedIconSet.id,
         segment === 'community' ? { source: 'community' } : undefined
       );
-      presentToast({
-        message: `Icon set "${selectedIconSet.nm}" downloaded`,
-        duration: 2000,
-        color: 'success',
-      });
+      presentSuccess(`Icon set "${selectedIconSet.nm}" downloaded`);
     } catch (err) {
       console.error('Error downloading icon set:', err);
-      presentToast({
-        message: 'Failed to download icon set',
-        duration: 3000,
-        color: 'danger',
-      });
+      presentApiError(err, 'download icon set');
     }
-  }, [selectedIconSet, segment, presentToast]);
+  }, [selectedIconSet, segment, presentSuccess, presentApiError]);
 
   // Edit handler
   const handleEdit = useCallback(() => {
@@ -636,25 +632,20 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
   // Handle publish confirmation from modal - publishes (which also revokes permissions)
   const handlePublishConfirm = useCallback(async () => {
     if (!selectedIconSet) return;
-    try {
-      // Publish the icon set (this also sets is_revoked = true automatically)
-      await iconSetApi.setPublished(selectedIconSet.id, true);
-      await fetchIconSets();
-      setSelectedIconSet(null);
-      presentToast({
-        message: 'Icon set published to community',
-        color: 'success',
-        duration: 2000,
-      });
-    } catch (err) {
-      console.error('Error publishing icon set:', err);
-      presentToast({
-        message: 'Failed to publish icon set',
-        duration: 3000,
-        color: 'danger',
-      });
-    }
-  }, [selectedIconSet, iconSetApi, fetchIconSets, presentToast]);
+    await request(
+      (opts) => iconSetApi.setPublished(selectedIconSet.id, true, opts),
+      {
+        context: 'publish icon set',
+        successMessage: 'Icon set published to community',
+        awaitSSEConfirmation: true,
+        sseRequiresBudget: false,
+        onSuccess: async () => {
+          await fetchIconSets();
+          setSelectedIconSet(null);
+        },
+      }
+    );
+  }, [selectedIconSet, iconSetApi, request, fetchIconSets]);
 
   // Revoke handlers
   const handleRevoke = useCallback(() => {
@@ -665,23 +656,17 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
 
   const handleRevokeConfirm = useCallback(async () => {
     if (!selectedIconSet) return;
-    try {
-      await iconSetApi.revoke(selectedIconSet.id);
-      presentToast({
-        message: 'Icon set permissions revoked',
-        duration: 2000,
-        color: 'success',
-      });
-      fetchIconSets();
-    } catch (err) {
-      console.error('Error revoking icon set:', err);
-      presentToast({
-        message: 'Failed to revoke icon set',
-        duration: 3000,
-        color: 'danger',
-      });
-    }
-  }, [selectedIconSet, iconSetApi, presentToast, fetchIconSets]);
+    await request(
+      (opts) => iconSetApi.revoke(selectedIconSet.id, opts),
+      {
+        context: 'revoke icon set',
+        successMessage: 'Icon set permissions revoked',
+        awaitSSEConfirmation: true,
+        sseRequiresBudget: false,
+        onSuccess: () => fetchIconSets(),
+      }
+    );
+  }, [selectedIconSet, iconSetApi, request, fetchIconSets]);
 
   // Download handler
   const handleDownload = useCallback(async () => {
@@ -707,20 +692,12 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
             : prev,
         );
       }
-      presentToast({
-        message: `Icon set "${selectedIconSet.nm}" downloaded`,
-        duration: 2000,
-        color: 'success',
-      });
+      presentSuccess(`Icon set "${selectedIconSet.nm}" downloaded`);
     } catch (err) {
       console.error('Error downloading icon set:', err);
-      presentToast({
-        message: 'Failed to download icon set',
-        duration: 3000,
-        color: 'danger',
-      });
+      presentApiError(err, 'download icon set');
     }
-  }, [selectedIconSet, segment, presentToast]);
+  }, [selectedIconSet, segment, presentSuccess, presentApiError]);
 
   // Like/unlike toggle handler - called from grid with the specific icon set
   const handleToggleLike = useCallback(
@@ -771,16 +748,10 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
         }
       } catch (err) {
         console.error('Error toggling like on icon set:', err);
-        presentToast({
-          message: isCurrentlyLiked
-            ? 'Failed to unlike icon set'
-            : 'Failed to like icon set',
-          duration: 2000,
-          color: 'danger',
-        });
+        presentApiError(err, isCurrentlyLiked ? 'unlike icon set' : 'like icon set');
       }
     },
-    [iconSetApi, presentToast],
+    [iconSetApi, presentApiError],
   );
 
   // UGC consent handler
@@ -813,16 +784,10 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
         );
       } catch (err) {
         console.error('Error toggling bookmark on icon set:', err);
-        presentToast({
-          message: isCurrentlyBookmarked
-            ? 'Failed to remove bookmark'
-            : 'Failed to add bookmark',
-          duration: 2000,
-          color: 'danger',
-        });
+        presentApiError(err, isCurrentlyBookmarked ? 'remove bookmark' : 'add bookmark');
       }
     },
-    [iconSetApi, presentToast],
+    [iconSetApi, presentApiError],
   );
 
   // Loading state - but not for community segment when waiting for consent

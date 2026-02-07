@@ -33,7 +33,7 @@ import HistoryPage from '@/features/budget-tracker/history/pages/HistoryPage';
 import DelayedSpinner from '@/core/components/DelayedSpinner';
 import OfflineMessage from '@/core/components/OfflineMessage';
 import { useOnlineStatus } from '@/core/hooks/useOnlineStatus';
-import { ApiErrorHandler } from '@/services/api/ApiErrorHandler';
+import { ApiErrorHandler } from '@eb-app/sse-client';
 import './TabsContainer.scss';
 
 // Lazy load ChartsPage to defer loading chart libraries (d3)

@@ -21,6 +21,7 @@ import type {
   PublicBudgetDetails,
 } from '@my-eb-app/shared/schemas';
 import type { BudgetPermission } from '@my-eb-app/shared';
+import type { ApiCallOptions } from '@/core/hooks/useApiRequest';
 import {
   ACCESS_TYPE,
   ShareBudgetRequestSchema,
@@ -90,10 +91,10 @@ export class ApiBudgetService implements BudgetService {
     return updates;
   }
 
-  async saveBudget(budget: Budget, batch?: any, select?: boolean): Promise<void> {
+  async saveBudget(budget: Budget, batch?: any, select?: boolean, opts?: ApiCallOptions): Promise<void> {
     if (!budget.id) {
       // Create new budget (sort order automatically created by database trigger)
-      const created = await this.apiService.createBudget(budget);
+      const created = await this.apiService.createBudget(budget, opts);
       if (select) {
         this.apiService.selectBudget(created);
       }
@@ -101,7 +102,7 @@ export class ApiBudgetService implements BudgetService {
       // Update existing budget - extract only updateable fields
       const updates = this.extractUpdateableFields(budget);
 
-      await this.apiService.updateBudget(budget.id, updates);
+      await this.apiService.updateBudget(budget.id, updates, opts);
       if (select) {
         const budgets = await firstValueFrom(this.budgets$);
         const updated = budgets?.find((b) => b.id === budget.id) || budget;
@@ -204,13 +205,13 @@ export class ApiBudgetService implements BudgetService {
     this.apiService.selectBudget(budget);
   }
 
-  async hardDelete(budgetId: string): Promise<void> {
-    await this.apiService.deleteBudget(budgetId);
+  async hardDelete(budgetId: string, opts?: ApiCallOptions): Promise<void> {
+    await this.apiService.deleteBudget(budgetId, opts);
   }
 
   // Legacy method name for backward compatibility
-  async softDelete(budgetId: string, _retentionDays?: number): Promise<void> {
-    await this.hardDelete(budgetId);
+  async softDelete(budgetId: string, _retentionDays?: number, opts?: ApiCallOptions): Promise<void> {
+    await this.hardDelete(budgetId, opts);
   }
 
   getSelectedBudget(): Budget | null {
@@ -424,11 +425,14 @@ export class ApiBudgetService implements BudgetService {
   /**
    * Remove a public budget from user's list
    * @param budgetId Budget ID
+   * @param opts API call options (for correlation ID tracking)
    */
-  async removePublicBudget(budgetId: string): Promise<void> {
+  async removePublicBudget(budgetId: string, opts?: ApiCallOptions): Promise<void> {
     await this.apiService.request<{ success: boolean; message: string }>(
       'DELETE',
-      `/api/budgets/${budgetId}/remove-public`
+      `/api/budgets/${budgetId}/remove-public`,
+      undefined,
+      opts
     );
   }
 
@@ -465,11 +469,14 @@ export class ApiBudgetService implements BudgetService {
    * Leave a shared budget (for editors/viewers only)
    * Removes the current user's access to the budget and notifies owners
    * @param budgetId Budget ID to leave
+   * @param opts API call options (for correlation ID tracking)
    */
-  async leaveBudget(budgetId: string): Promise<void> {
+  async leaveBudget(budgetId: string, opts?: ApiCallOptions): Promise<void> {
     await this.apiService.request<{ success: boolean; message: string }>(
       'POST',
-      `/api/budgets/${budgetId}/leave`
+      `/api/budgets/${budgetId}/leave`,
+      undefined,
+      opts
     );
   }
 

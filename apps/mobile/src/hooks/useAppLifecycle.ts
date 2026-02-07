@@ -59,7 +59,7 @@ export const useAppLifecycle = () => {
 
       // If we were disconnected due to inactivity, reconnect
       // NOTE: Don't call refreshCurrentBudget() here - handleReconnection in
-      // ApiStateManager will automatically refresh data when SSE connects.
+      // SSE handlers will automatically refresh data when SSE connects.
       // Calling both causes double data loading and UI issues (spinner stuck).
       if (wasInactive && !dataSyncSSE.isConnected() && !document.hidden) {
         // Check circuit breaker first - prevents hammering when SSE is down
@@ -139,11 +139,8 @@ export const useAppLifecycle = () => {
       // Reset activity timestamp
       lastActivityTime.current = Date.now();
 
-      // Track if we initiated a new connection
-      let initiatedConnection = false;
-
-      // Reconnect SSE if it was disconnected
-      if (!dataSyncSSE.isConnected()) {
+      // Reconnect SSE if it was disconnected (or a reconnect was deferred while hidden)
+      if (!dataSyncSSE.isConnected() || dataSyncSSE.hasPendingReconnect()) {
         // Check circuit breaker first
         if (!sseCircuitBreaker.canAttemptConnection()) {
           console.warn('[Lifecycle] SSE circuit breaker open, skipping connection attempt');
@@ -151,7 +148,6 @@ export const useAppLifecycle = () => {
             await budgetTrackerService.refreshCurrentBudget();
             refetchRateLimiter.markRefetched();
           }
-          initiatedConnection = false;
         } else {
           dataSyncSSE.connect();
 
@@ -162,7 +158,6 @@ export const useAppLifecycle = () => {
 
           if (connected) {
             sseCircuitBreaker.onSuccess();
-            initiatedConnection = true;
           } else {
             sseCircuitBreaker.onFailure();
 
@@ -171,17 +166,15 @@ export const useAppLifecycle = () => {
               await budgetTrackerService.refreshCurrentBudget();
               refetchRateLimiter.markRefetched();
             }
-            initiatedConnection = false;
           }
         }
       }
 
-      // Refresh data when returning from hidden state ONLY if SSE was already connected.
-      // If we just initiated a connection, handleReconnection in ApiStateManager will
-      // automatically refresh data when SSE connects. Calling both causes double data
-      // loading which triggers multiple ItemEventState recalculations and can leave
-      // chart spinners stuck (the history fetch gets cancelled/restarted repeatedly).
-      if (lastHiddenTime.current > 0 && !initiatedConnection) {
+      // Always refresh when returning from background to ensure data freshness.
+      // If handleReconnection already triggered refreshCurrentBudget (via
+      // emitBudgetRefreshRequired), the isLoadingBudget guard inside
+      // refreshCurrentBudget prevents a redundant second load.
+      if (lastHiddenTime.current > 0) {
         await budgetTrackerService.refreshCurrentBudget();
       }
 

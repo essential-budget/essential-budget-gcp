@@ -3,6 +3,7 @@ import {
   ItemEventStatus,
 } from '@my-eb-app/shared/types/budget-tracker';
 import { Observable } from 'rxjs';
+import type { ApiCallOptions } from '@/core/hooks/useApiRequest';
 
 /**
  * Generic cursor type for pagination
@@ -86,8 +87,9 @@ export interface HistoryService {
 
   /**
    * Creates a new history item
+   * @param opts API call options (correlation ID for SSE tracking)
    */
-  createHistoryItem(item: HistoryItem): Promise<void>;
+  createHistoryItem(item: HistoryItem, opts?: ApiCallOptions): Promise<void>;
 
   /**
    * Searches history items
@@ -114,8 +116,9 @@ export interface HistoryService {
 
   /**
    * Deletes a history item
+   * @param opts API call options (correlation ID for SSE tracking)
    */
-  deleteHistoryItem(historyItemId: string): Promise<void>;
+  deleteHistoryItem(historyItemId: string, opts?: ApiCallOptions): Promise<void>;
 
   /**
    * Gets the last document for pagination

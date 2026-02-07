@@ -12,6 +12,7 @@ import type { DecodedIdToken } from 'firebase-admin/auth';
 import { getRepositoryOptions } from '../utils/repository-helpers';
 import { sql } from '../db/config';
 import { checkResourceLimit } from '../utils/resource-limits';
+import { isVersionConflictError } from '../errors/version-conflict.error';
 
 const categoriesApp = new Hono<{ Variables: { user: DecodedIdToken; pgUserId: string; budgetId: string } }>();
 
@@ -124,6 +125,10 @@ categoriesApp.put(
 
       return c.json(category);
     } catch (error) {
+      // Re-throw version conflict errors for global handler to return 409
+      if (isVersionConflictError(error)) {
+        throw error;
+      }
       console.error('Error updating category:', error);
       return c.json({ error: 'Failed to update category' }, 500);
     }

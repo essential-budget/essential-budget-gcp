@@ -436,9 +436,9 @@ export class BackupRepository extends BaseRepository<unknown> {
       }
 
       // Import items (override AI sort values to start at 100)
-      const startDate = scheduleStartDate
-        ? new Date(scheduleStartDate)
-        : new Date();
+      const startDate = DateUtils.toDateAtNoon(
+        scheduleStartDate ? new Date(scheduleStartDate) : new Date(),
+      );
       let itemCount = 0;
 
       for (
@@ -521,7 +521,7 @@ export class BackupRepository extends BaseRepository<unknown> {
             // One-time schedules (rep: false) - skip if before selected start date
             if (sch.rep === false) {
               if (scheduleStartDate && sch.on) {
-                const oneTimeDate = new Date(sch.on);
+                const oneTimeDate = DateUtils.toDateAtNoon(sch.on);
                 if (oneTimeDate < startDate) {
                   // Skip one-time schedules that are before the selected start date
                   continue;
@@ -530,14 +530,14 @@ export class BackupRepository extends BaseRepository<unknown> {
               schedules.push({
                 amt: sch.amt,
                 rep: false,
-                on: sch.on ? new Date(sch.on) : undefined,
+                on: sch.on ? DateUtils.toDateAtNoon(sch.on) : undefined,
               });
               continue;
             }
 
             // Recurring schedules (rep: true) - need date correction
-            const originalBeg = sch.beg ? new Date(sch.beg) : new Date();
-            const originalEnd = sch.end ? new Date(sch.end) : undefined;
+            const originalBeg = DateUtils.toDateAtNoon(sch.beg ? new Date(sch.beg) : new Date());
+            const originalEnd = sch.end ? DateUtils.toDateAtNoon(sch.end) : undefined;
 
             // Skip recurring schedules that have already ended (end date before start date)
             if (scheduleStartDate && sch.hasEnd && originalEnd && originalEnd < startDate) {

@@ -15,6 +15,7 @@ import {
   useIonAlert,
 } from '@ionic/react';
 import { useAppToast } from '@/core/hooks/useAppToast';
+import { useApiRequest } from '@/core/hooks/useApiRequest';
 import { chevronExpandOutline } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
 import { Category } from '@my-eb-app/shared/types/budget-tracker';
@@ -65,7 +66,8 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
   isSaving,
   className,
 }) => {
-  const { present: presentToast } = useAppToast();
+  const { presentWarning } = useAppToast();
+  const { request } = useApiRequest();
   const [presentAlert] = useIonAlert();
   const { budgetTrackerService, selectedBudget } = useApp();
   const { isReadOnly } = useBudgetPermission();
@@ -222,11 +224,7 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
 
     // Prevent category from being its own parent when editing
     if (isEditing && category && formData.par === category.id) {
-      await presentToast({
-        message: 'A category cannot be its own parent',
-        color: 'warning',
-        duration: 2000,
-      });
+      presentWarning('A category cannot be its own parent');
       return false;
     }
 
@@ -296,29 +294,21 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
   };
 
   const handleDeleteConfirm = async (replacementCategoryId?: string) => {
-    try {
-      const categoryName = category!.nm;
-      await budgetTrackerService.deleteCategory(
-        category!.id,
-        replacementCategoryId,
-      );
-      setShowDeleteConfirmDialog(false);
-      markAsClosing();
-      await presentToast({
-        message: `Category "${categoryName}" deleted`,
-        color: 'success',
-        duration: 2000,
-      });
-      onClose();
-    } catch (error) {
-      console.error('Error deleting category:', error);
-      await presentToast({
-        message: 'Failed to delete category. Please try again.',
-        color: 'danger',
-        duration: 3000,
-      });
-      // Keep dialog open on error
-    }
+    const categoryName = category!.nm;
+    await request(
+      (opts) => budgetTrackerService.deleteCategory(category!.id, replacementCategoryId, opts),
+      {
+        context: 'delete category',
+        optimistic: true,
+        awaitSSEConfirmation: true,
+        successMessage: `Category "${categoryName}" deleted`,
+        onSuccess: () => {
+          setShowDeleteConfirmDialog(false);
+          markAsClosing();
+          onClose();
+        },
+      }
+    );
   };
 
   const handleModalClose = () => {

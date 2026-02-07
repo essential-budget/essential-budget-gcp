@@ -10,7 +10,7 @@ import {
 } from '@ionic/react';
 import { Icon } from '@/core/components/Icon';
 import { alertCircleOutline, refreshOutline, arrowBackOutline } from 'ionicons/icons';
-import { ApiErrorHandler } from '@/services/api/ApiErrorHandler';
+import { ApiErrorHandler } from '@eb-app/sse-client';
 
 /**
  * Detects if an error is caused by a stale chunk reference after deployment.

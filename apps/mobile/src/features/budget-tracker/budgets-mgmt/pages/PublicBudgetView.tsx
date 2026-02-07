@@ -14,6 +14,7 @@ import {
 } from '@ionic/react';
 import { Icon } from '@/core/components/Icon';
 import { useAppToast } from '@/core/hooks/useAppToast';
+import { useApiRequest } from '@/core/hooks/useApiRequest';
 import {
   addOutline,
   calendarOutline,
@@ -63,7 +64,8 @@ const PublicBudgetView: React.FC = () => {
   const { user } = useAuth();
   const history = useHistory();
   const [presentAlert] = useIonAlert();
-  const { present: presentToast } = useAppToast();
+  const { presentError } = useAppToast();
+  const { request } = useApiRequest();
 
   const [loading, setLoading] = useState(true);
   const [budget, setBudget] = useState<PublicBudgetDetails | null>(null);
@@ -159,46 +161,27 @@ const PublicBudgetView: React.FC = () => {
         { text: 'Cancel', role: 'cancel' },
         {
           text: 'Add Budget',
-          handler: async () => {
-            try {
-              setAdding(true);
-
-              // Validate budget ID before sending to backend
-              const validation = BudgetIdParamSchema.safeParse({ budgetId });
-              if (!validation.success) {
-                presentToast({
-                  message: 'Invalid budget ID. Please try again.',
-                  duration: 3000,
-                  color: 'danger',
-                });
-                setAdding(false);
-                return;
-              }
-
-              await budgetTrackerService.addPublicBudget(validation.data.budgetId);
-
-              // Reload budgets to include the newly added one
-              await budgetTrackerService.loadBudgets();
-
-              presentToast({
-                message: 'Budget added to your list!',
-                duration: 3000,
-                color: 'success',
-                icon: checkmarkCircle,
-              });
-
-              // Redirect to budgets page
-              history.push(ROUTES.BUDGET_TRACKER_BUDGETS);
-            } catch (err) {
-              console.error('Error adding public budget:', err);
-              presentToast({
-                message: 'Failed to add budget. Please try again.',
-                duration: 3000,
-                color: 'danger',
-              });
-            } finally {
-              setAdding(false);
+          handler: () => {
+            // Validate budget ID before sending to backend
+            const validation = BudgetIdParamSchema.safeParse({ budgetId });
+            if (!validation.success) {
+              presentError('Invalid budget ID', 'add budget');
+              return;
             }
+
+            setAdding(true);
+            request(
+              async () => {
+                await budgetTrackerService.addPublicBudget(validation.data.budgetId);
+                await budgetTrackerService.loadBudgets();
+              },
+              {
+                context: 'add budget',
+                successMessage: 'Budget added to your list!',
+                onSuccess: () => history.push(ROUTES.BUDGET_TRACKER_BUDGETS),
+                onSettled: () => setAdding(false),
+              },
+            );
           }
         }
       ]
@@ -212,24 +195,15 @@ const PublicBudgetView: React.FC = () => {
   const handleSubmitReport = async () => {
     if (!selectedReason || !budget) return;
     setSubmittingReport(true);
-    try {
-      await notificationApi.flagBudget(budget.id, selectedReason);
-      presentToast({
-        message: 'Budget reported. The owner has been blocked.',
-        duration: 4000,
-        color: 'success',
-      });
-      history.push(ROUTES.BUDGET_TRACKER_BUDGETS);
-    } catch (err) {
-      console.error('[PublicBudgetView] Failed to flag budget:', err);
-      presentToast({
-        message: err instanceof Error ? err.message : 'Failed to report budget',
-        duration: 4000,
-        color: 'danger',
-      });
-    } finally {
-      setSubmittingReport(false);
-    }
+    await request(
+      (opts) => notificationApi.flagBudget(budget.id, selectedReason, undefined, opts),
+      {
+        context: 'report budget',
+        successMessage: 'Budget reported. The owner has been blocked.',
+        onSuccess: () => history.push(ROUTES.BUDGET_TRACKER_BUDGETS),
+        onSettled: () => setSubmittingReport(false),
+      }
+    );
   };
 
   if (loading) {

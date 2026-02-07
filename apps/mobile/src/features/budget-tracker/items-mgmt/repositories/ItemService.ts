@@ -27,6 +27,7 @@
 import { Repository } from '@/core/repositories/Repository';
 import { Item } from '@my-eb-app/shared/types/budget-tracker';
 import { Observable } from 'rxjs';
+import type { ApiCallOptions } from '@/core/hooks/useApiRequest';
 
 export interface ItemService extends Repository<Item> {
   /**
@@ -72,9 +73,18 @@ export interface ItemService extends Repository<Item> {
   /**
    * Saves an item
    * @param item Item to save
+   * @param batch Deprecated - unused, pass undefined
    * @param select Whether to select the item after saving
+   * @param opts API call options (correlation ID for SSE tracking)
    */
-  saveItem(item: Item, select?: boolean): Promise<void>;
+  saveItem(item: Item, batch?: unknown, select?: boolean, opts?: ApiCallOptions): Promise<void>;
+
+  /**
+   * Deletes an item
+   * @param id Item ID to delete
+   * @param opts API call options (correlation ID for SSE tracking)
+   */
+  delete(id: string, opts?: ApiCallOptions): Promise<void>;
 
   /**
    * Selects an item

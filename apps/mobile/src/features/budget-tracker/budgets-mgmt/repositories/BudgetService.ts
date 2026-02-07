@@ -28,6 +28,7 @@ import type {
   PublicBudgetDetails,
 } from '@my-eb-app/shared/schemas';
 import type { BudgetPermission } from '@my-eb-app/shared';
+import type { ApiCallOptions } from '@/core/hooks/useApiRequest';
 
 export interface BudgetService extends Repository<Budget> {
   /**
@@ -61,9 +62,11 @@ export interface BudgetService extends Repository<Budget> {
   /**
    * Saves a budget and optionally selects it
    * @param budget Budget to save
+   * @param batch Deprecated - unused, pass undefined
    * @param select Whether to select the budget after saving
+   * @param opts API call options (correlation ID for SSE tracking)
    */
-  saveBudget(budget: Budget, select?: boolean): Promise<void>;
+  saveBudget(budget: Budget, batch?: unknown, select?: boolean, opts?: ApiCallOptions): Promise<void>;
 
   /**
    * Changes the sort order of an budget
@@ -81,16 +84,18 @@ export interface BudgetService extends Repository<Budget> {
   /**
    * Hard deletes a budget immediately with cascading deletes
    * @param budgetId Budget ID to delete
+   * @param opts API call options (correlation ID for SSE tracking)
    */
-  hardDelete(budgetId: string): Promise<void>;
+  hardDelete(budgetId: string, opts?: ApiCallOptions): Promise<void>;
 
   /**
    * Deletes a budget (legacy method name, now performs hard delete)
    * @param budgetId Budget ID to delete
    * @param retentionDays Ignored (retained for backward compatibility)
+   * @param opts API call options (correlation ID for SSE tracking)
    * @deprecated Use hardDelete instead
    */
-  softDelete(budgetId: string, retentionDays?: number): Promise<void>;
+  softDelete(budgetId: string, retentionDays?: number, opts?: ApiCallOptions): Promise<void>;
 
   /**
    * Gets the currently selected budget
@@ -190,8 +195,9 @@ export interface BudgetService extends Repository<Budget> {
   /**
    * Remove a public budget from user's list
    * @param budgetId Budget ID
+   * @param opts API call options (for correlation ID tracking)
    */
-  removePublicBudget(budgetId: string): Promise<void>;
+  removePublicBudget(budgetId: string, opts?: ApiCallOptions): Promise<void>;
 
   /**
    * Check if user has added a public budget to their list
@@ -212,6 +218,7 @@ export interface BudgetService extends Repository<Budget> {
    * Leave a shared budget (for editors/viewers only)
    * Removes the current user's access to the budget and notifies owners
    * @param budgetId Budget ID to leave
+   * @param opts API call options (for correlation ID tracking)
    */
-  leaveBudget(budgetId: string): Promise<void>;
+  leaveBudget(budgetId: string, opts?: ApiCallOptions): Promise<void>;
 }

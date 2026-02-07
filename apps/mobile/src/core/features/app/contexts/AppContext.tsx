@@ -19,7 +19,7 @@ import { ApiHistoryService } from '@/features/budget-tracker/history/repositorie
 import { ApiUserRepository } from '@/core/features/user-account/repositories/ApiUserRepository';
 import { ApiErrorRepository } from '@/core/features/error-logging/repositories/ApiErrorRepository';
 import { ApiService, SanitizedApiError } from '@/services/api/ApiService';
-import { ApiErrorHandler } from '@/services/api/ApiErrorHandler';
+import { ApiErrorHandler } from '@eb-app/sse-client';
 import { useAppToast } from '@/core/hooks/useAppToast';
 import { Budget, Settings } from '@my-eb-app/shared/types/budget-tracker';
 import {
@@ -29,6 +29,7 @@ import {
 } from '@/core/features/user-account/services/SubscriptionService/types';
 import { SubscriptionService } from '@/core/features/user-account/services/SubscriptionService/SubscriptionService';
 import { dataSyncSSE } from '@/services/DataSyncSSEService';
+import { initializeSSESync } from '@/services/api/sse-handlers';
 
 const PREFERENCES_KEYS = {
   THEME: 'budgetAppTheme',
@@ -257,8 +258,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
 
             // Connect to SSE after user login completes
             // This ensures the PostgreSQL user record exists before SSE connects
+            // Note: connect() is fire-and-forget — it wraps fetchEventSource which
+            // only resolves when the connection closes. Awaiting it would block forever.
             if (!dataSyncSSE.isConnected()) {
-              await dataSyncSSE.connect();
+              initializeSSESync(); // Subscribe handlers BEFORE connecting
+              dataSyncSSE.connect();
             }
 
             // Signal that PostgreSQL user is ready - other contexts can now make API calls

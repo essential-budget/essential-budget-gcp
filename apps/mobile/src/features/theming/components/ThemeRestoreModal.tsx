@@ -15,6 +15,7 @@ import {
   IonContent,
 } from '@ionic/react';
 import { useAppToast } from '@/core/hooks/useAppToast';
+import { useApiRequest } from '@/core/hooks/useApiRequest';
 import { documentOutline, cloudUploadOutline } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
 import { ThemeBackupRestoreService, ThemeValidationResult } from '@/services/ThemeBackupRestoreService';
@@ -41,7 +42,8 @@ export const ThemeRestoreModal: React.FC<ThemeRestoreModalProps> = ({
   existingThemes,
   onThemeRestored,
 }) => {
-  const { present } = useAppToast();
+  const { present, presentWarning } = useAppToast();
+  const { request } = useApiRequest();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [step, setStep] = useState<'file' | 'details' | 'confirm'>('file');
@@ -112,11 +114,7 @@ export const ThemeRestoreModal: React.FC<ThemeRestoreModalProps> = ({
     ) {
       await processFile(file);
     } else {
-      present({
-        message: 'Please drop a JSON theme backup file',
-        duration: 3000,
-        color: 'warning',
-      });
+      presentWarning('Please drop a JSON theme backup file');
     }
   };
 
@@ -126,11 +124,7 @@ export const ThemeRestoreModal: React.FC<ThemeRestoreModalProps> = ({
       const validation = await backupService.validateBackupFile(file);
 
       if (!validation.valid) {
-        present({
-          message: `Invalid backup file: ${validation.errors?.join(', ') || 'Unknown error'}`,
-          duration: 3000,
-          color: 'danger',
-          });
+        presentWarning(validation.errors?.join(', ') || 'Unknown error');
         return;
       }
 
@@ -142,13 +136,8 @@ export const ThemeRestoreModal: React.FC<ThemeRestoreModalProps> = ({
       setNewThemeName(uniqueName);
 
       setStep('details');
-    } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : 'Unknown error';
-      present({
-        message: `Failed to read backup file: ${message}`,
-        duration: 3000,
-        color: 'danger',
-      });
+    } catch (err) {
+      presentWarning(err instanceof Error ? err.message : 'Failed to read backup file');
     } finally {
       setIsLoading(false);
     }
@@ -158,40 +147,33 @@ export const ThemeRestoreModal: React.FC<ThemeRestoreModalProps> = ({
     if (!fileInfo?.validation.theme) return;
 
     setIsLoading(true);
-    try {
-      const themeData: ThemeBase = {
-        ...fileInfo.validation.theme,
-        nm: newThemeName,
-        pub: false, // Always set to false on import
-        likeCnt: 0,
-      };
+    const themeData: ThemeBase = {
+      ...fileInfo.validation.theme,
+      nm: newThemeName,
+      pub: false, // Always set to false on import
+      likeCnt: 0,
+    };
 
-      await themeApi.create({
+    await request(
+      (opts) => themeApi.create({
         nm: themeData.nm,
         desc: themeData.desc,
         stylePreset: themeData.stylePreset,
         data: themeData.data,
         ai: themeData.ai,
-      });
-
-      present({
-        message: `Theme "${newThemeName}" restored successfully`,
-        duration: 3000,
-        color: 'success',
-      });
-
-      onThemeRestored?.();
-      handleClose();
-    } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : 'Unknown error';
-      present({
-        message: `Failed to restore theme: ${message}`,
-        duration: 3000,
-        color: 'danger',
-      });
-    } finally {
-      setIsLoading(false);
-    }
+      }, opts),
+      {
+        context: 'restore theme',
+        successMessage: `Theme "${newThemeName}" restored successfully`,
+        awaitSSEConfirmation: true,
+        sseRequiresBudget: false,
+        onSuccess: () => {
+          onThemeRestored?.();
+          handleClose();
+        },
+        onSettled: () => setIsLoading(false),
+      }
+    );
   };
 
   const handleClose = () => {
@@ -313,11 +295,7 @@ export const ThemeRestoreModal: React.FC<ThemeRestoreModalProps> = ({
             if (file) {
               const MAX_FILE_SIZE = 20 * 1024; // 20KB
               if (file.size > MAX_FILE_SIZE) {
-                present({
-                  message: 'File is too large. Maximum size is 20KB.',
-                  duration: 3000,
-                  color: 'warning',
-                });
+                presentWarning('File is too large. Maximum size is 20KB.');
                 if (fileInputRef.current) {
                   fileInputRef.current.value = '';
                 }
@@ -332,11 +310,7 @@ export const ThemeRestoreModal: React.FC<ThemeRestoreModalProps> = ({
               if (isValidFile) {
                 await processFile(file);
               } else {
-                present({
-                  message: 'Please select a JSON or ZIP theme backup file',
-                  duration: 3000,
-                  color: 'warning',
-                });
+                presentWarning('Please select a JSON or ZIP theme backup file');
                 if (fileInputRef.current) {
                   fileInputRef.current.value = '';
                 }

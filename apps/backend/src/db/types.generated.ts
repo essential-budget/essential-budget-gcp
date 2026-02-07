@@ -27,6 +27,7 @@ export interface Accounts {
   updated_at: Date;
   /** Account type: 1=checking, 2=savings. Used by API layer to generate masked names for public budgets. */
   type: number;
+  version: number;
 }
 export interface AccountsInput {
   id?: string;
@@ -40,10 +41,11 @@ export interface AccountsInput {
   updated_at?: Date;
   /** Account type: 1=checking, 2=savings. Used by API layer to generate masked names for public budgets. */
   type?: number;
+  version?: number;
 }
 const accounts = {
   tableName: 'accounts',
-  columns: ['id', 'budget_id', 'name', 'description', 'balance', 'icon_name', 'sort_order', 'created_at', 'updated_at', 'type'],
+  columns: ['id', 'budget_id', 'name', 'description', 'balance', 'icon_name', 'sort_order', 'created_at', 'updated_at', 'type', 'version'],
   requiredForInsert: ['budget_id', 'name'],
   primaryKey: 'id',
   foreignKeys: { budget_id: { table: 'budgets', column: 'id', $type: null as unknown as Budgets }, },
@@ -585,6 +587,7 @@ export interface Budgets {
   plaid_data_present: boolean;
   /** Budget access level: 1 = Private (owner only), 2 = Shared (specific users), 3 = Public (anyone with link) */
   access_type: number;
+  version: number;
 }
 /** Budget table. NOTE: Ownership is stored in budget_access table, not here. Multiple users can be owners of a single budget. */
 export interface BudgetsInput {
@@ -611,10 +614,11 @@ export interface BudgetsInput {
   plaid_data_present?: boolean;
   /** Budget access level: 1 = Private (owner only), 2 = Shared (specific users), 3 = Public (anyone with link) */
   access_type?: number;
+  version?: number;
 }
 const budgets = {
   tableName: 'budgets',
-  columns: ['id', 'name', 'currency', 'is_ai_generated', 'is_integrated_ai', 'share_details_visible_to_all', 'created_at', 'updated_at', 'theme_id', 'icon_set_id', 'made_public_by_user_id', 'made_public_at', 'like_count', 'plaid_data_present', 'access_type'],
+  columns: ['id', 'name', 'currency', 'is_ai_generated', 'is_integrated_ai', 'share_details_visible_to_all', 'created_at', 'updated_at', 'theme_id', 'icon_set_id', 'made_public_by_user_id', 'made_public_at', 'like_count', 'plaid_data_present', 'access_type', 'version'],
   requiredForInsert: ['name'],
   primaryKey: 'id',
   foreignKeys: {
@@ -638,6 +642,7 @@ export interface Categories {
   sort_order: number;
   created_at: Date;
   updated_at: Date;
+  version: number;
 }
 export interface CategoriesInput {
   id?: string;
@@ -650,10 +655,11 @@ export interface CategoriesInput {
   sort_order?: number;
   created_at?: Date;
   updated_at?: Date;
+  version?: number;
 }
 const categories = {
   tableName: 'categories',
-  columns: ['id', 'budget_id', 'parent_id', 'type', 'name', 'description', 'icon_name', 'sort_order', 'created_at', 'updated_at'],
+  columns: ['id', 'budget_id', 'parent_id', 'type', 'name', 'description', 'icon_name', 'sort_order', 'created_at', 'updated_at', 'version'],
   requiredForInsert: ['budget_id', 'type', 'name'],
   primaryKey: 'id',
   foreignKeys: {
@@ -685,6 +691,7 @@ export interface ChangesActive {
   created_at: Date;
   updated_at: Date;
   schedule_id: string | null;
+  version: number;
 }
 /** Active item event changes (in_history = false). ~2% of data. No sub-partitioning for fast planner queries. */
 export interface ChangesActiveInput {
@@ -706,10 +713,11 @@ export interface ChangesActiveInput {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 const changes_active = {
   tableName: 'changes_active',
-  columns: ['id', 'budget_id', 'item_id', 'position', 'name', 'description', 'category_id', 'account_id', 'transfer_to_account_id', 'sort_order', 'amount', 'status', 'pay_on_date', 'paid_date', 'in_history', 'created_at', 'updated_at', 'schedule_id'],
+  columns: ['id', 'budget_id', 'item_id', 'position', 'name', 'description', 'category_id', 'account_id', 'transfer_to_account_id', 'sort_order', 'amount', 'status', 'pay_on_date', 'paid_date', 'in_history', 'created_at', 'updated_at', 'schedule_id', 'version'],
   requiredForInsert: ['budget_id', 'item_id', 'position'],
   primaryKey: 'id',
   foreignKeys: {
@@ -743,6 +751,7 @@ export interface ChangesArchived {
   created_at: Date;
   updated_at: Date;
   schedule_id: string | null;
+  version: number;
 }
 export interface ChangesArchivedInput {
   id?: string;
@@ -763,10 +772,11 @@ export interface ChangesArchivedInput {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 const changes_archived = {
   tableName: 'changes_archived',
-  columns: ['id', 'budget_id', 'item_id', 'position', 'name', 'description', 'category_id', 'account_id', 'transfer_to_account_id', 'sort_order', 'amount', 'status', 'pay_on_date', 'paid_date', 'in_history', 'created_at', 'updated_at', 'schedule_id'],
+  columns: ['id', 'budget_id', 'item_id', 'position', 'name', 'description', 'category_id', 'account_id', 'transfer_to_account_id', 'sort_order', 'amount', 'status', 'pay_on_date', 'paid_date', 'in_history', 'created_at', 'updated_at', 'schedule_id', 'version'],
   requiredForInsert: ['budget_id', 'item_id', 'position'],
   primaryKey: 'id',
   foreignKeys: {},
@@ -793,6 +803,7 @@ export interface ChangesArchivedP000Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP001Input {
@@ -814,6 +825,7 @@ export interface ChangesArchivedP001Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP002Input {
@@ -835,6 +847,7 @@ export interface ChangesArchivedP002Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP003Input {
@@ -856,6 +869,7 @@ export interface ChangesArchivedP003Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP004Input {
@@ -877,6 +891,7 @@ export interface ChangesArchivedP004Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP005Input {
@@ -898,6 +913,7 @@ export interface ChangesArchivedP005Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP006Input {
@@ -919,6 +935,7 @@ export interface ChangesArchivedP006Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP007Input {
@@ -940,6 +957,7 @@ export interface ChangesArchivedP007Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP008Input {
@@ -961,6 +979,7 @@ export interface ChangesArchivedP008Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP009Input {
@@ -982,6 +1001,7 @@ export interface ChangesArchivedP009Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP010Input {
@@ -1003,6 +1023,7 @@ export interface ChangesArchivedP010Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP011Input {
@@ -1024,6 +1045,7 @@ export interface ChangesArchivedP011Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP012Input {
@@ -1045,6 +1067,7 @@ export interface ChangesArchivedP012Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP013Input {
@@ -1066,6 +1089,7 @@ export interface ChangesArchivedP013Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP014Input {
@@ -1087,6 +1111,7 @@ export interface ChangesArchivedP014Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP015Input {
@@ -1108,6 +1133,7 @@ export interface ChangesArchivedP015Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP016Input {
@@ -1129,6 +1155,7 @@ export interface ChangesArchivedP016Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP017Input {
@@ -1150,6 +1177,7 @@ export interface ChangesArchivedP017Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP018Input {
@@ -1171,6 +1199,7 @@ export interface ChangesArchivedP018Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP019Input {
@@ -1192,6 +1221,7 @@ export interface ChangesArchivedP019Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP020Input {
@@ -1213,6 +1243,7 @@ export interface ChangesArchivedP020Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP021Input {
@@ -1234,6 +1265,7 @@ export interface ChangesArchivedP021Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP022Input {
@@ -1255,6 +1287,7 @@ export interface ChangesArchivedP022Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP023Input {
@@ -1276,6 +1309,7 @@ export interface ChangesArchivedP023Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP024Input {
@@ -1297,6 +1331,7 @@ export interface ChangesArchivedP024Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP025Input {
@@ -1318,6 +1353,7 @@ export interface ChangesArchivedP025Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP026Input {
@@ -1339,6 +1375,7 @@ export interface ChangesArchivedP026Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP027Input {
@@ -1360,6 +1397,7 @@ export interface ChangesArchivedP027Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP028Input {
@@ -1381,6 +1419,7 @@ export interface ChangesArchivedP028Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP029Input {
@@ -1402,6 +1441,7 @@ export interface ChangesArchivedP029Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP030Input {
@@ -1423,6 +1463,7 @@ export interface ChangesArchivedP030Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP031Input {
@@ -1444,6 +1485,7 @@ export interface ChangesArchivedP031Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP032Input {
@@ -1465,6 +1507,7 @@ export interface ChangesArchivedP032Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP033Input {
@@ -1486,6 +1529,7 @@ export interface ChangesArchivedP033Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP034Input {
@@ -1507,6 +1551,7 @@ export interface ChangesArchivedP034Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP035Input {
@@ -1528,6 +1573,7 @@ export interface ChangesArchivedP035Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP036Input {
@@ -1549,6 +1595,7 @@ export interface ChangesArchivedP036Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP037Input {
@@ -1570,6 +1617,7 @@ export interface ChangesArchivedP037Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP038Input {
@@ -1591,6 +1639,7 @@ export interface ChangesArchivedP038Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP039Input {
@@ -1612,6 +1661,7 @@ export interface ChangesArchivedP039Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP040Input {
@@ -1633,6 +1683,7 @@ export interface ChangesArchivedP040Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP041Input {
@@ -1654,6 +1705,7 @@ export interface ChangesArchivedP041Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP042Input {
@@ -1675,6 +1727,7 @@ export interface ChangesArchivedP042Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP043Input {
@@ -1696,6 +1749,7 @@ export interface ChangesArchivedP043Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP044Input {
@@ -1717,6 +1771,7 @@ export interface ChangesArchivedP044Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP045Input {
@@ -1738,6 +1793,7 @@ export interface ChangesArchivedP045Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP046Input {
@@ -1759,6 +1815,7 @@ export interface ChangesArchivedP046Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP047Input {
@@ -1780,6 +1837,7 @@ export interface ChangesArchivedP047Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP048Input {
@@ -1801,6 +1859,7 @@ export interface ChangesArchivedP048Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP049Input {
@@ -1822,6 +1881,7 @@ export interface ChangesArchivedP049Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP050Input {
@@ -1843,6 +1903,7 @@ export interface ChangesArchivedP050Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP051Input {
@@ -1864,6 +1925,7 @@ export interface ChangesArchivedP051Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP052Input {
@@ -1885,6 +1947,7 @@ export interface ChangesArchivedP052Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP053Input {
@@ -1906,6 +1969,7 @@ export interface ChangesArchivedP053Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP054Input {
@@ -1927,6 +1991,7 @@ export interface ChangesArchivedP054Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP055Input {
@@ -1948,6 +2013,7 @@ export interface ChangesArchivedP055Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP056Input {
@@ -1969,6 +2035,7 @@ export interface ChangesArchivedP056Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP057Input {
@@ -1990,6 +2057,7 @@ export interface ChangesArchivedP057Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP058Input {
@@ -2011,6 +2079,7 @@ export interface ChangesArchivedP058Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP059Input {
@@ -2032,6 +2101,7 @@ export interface ChangesArchivedP059Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP060Input {
@@ -2053,6 +2123,7 @@ export interface ChangesArchivedP060Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP061Input {
@@ -2074,6 +2145,7 @@ export interface ChangesArchivedP061Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP062Input {
@@ -2095,6 +2167,7 @@ export interface ChangesArchivedP062Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP063Input {
@@ -2116,6 +2189,7 @@ export interface ChangesArchivedP063Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP064Input {
@@ -2137,6 +2211,7 @@ export interface ChangesArchivedP064Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP065Input {
@@ -2158,6 +2233,7 @@ export interface ChangesArchivedP065Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP066Input {
@@ -2179,6 +2255,7 @@ export interface ChangesArchivedP066Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP067Input {
@@ -2200,6 +2277,7 @@ export interface ChangesArchivedP067Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP068Input {
@@ -2221,6 +2299,7 @@ export interface ChangesArchivedP068Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP069Input {
@@ -2242,6 +2321,7 @@ export interface ChangesArchivedP069Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP070Input {
@@ -2263,6 +2343,7 @@ export interface ChangesArchivedP070Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP071Input {
@@ -2284,6 +2365,7 @@ export interface ChangesArchivedP071Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP072Input {
@@ -2305,6 +2387,7 @@ export interface ChangesArchivedP072Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP073Input {
@@ -2326,6 +2409,7 @@ export interface ChangesArchivedP073Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP074Input {
@@ -2347,6 +2431,7 @@ export interface ChangesArchivedP074Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP075Input {
@@ -2368,6 +2453,7 @@ export interface ChangesArchivedP075Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP076Input {
@@ -2389,6 +2475,7 @@ export interface ChangesArchivedP076Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP077Input {
@@ -2410,6 +2497,7 @@ export interface ChangesArchivedP077Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP078Input {
@@ -2431,6 +2519,7 @@ export interface ChangesArchivedP078Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP079Input {
@@ -2452,6 +2541,7 @@ export interface ChangesArchivedP079Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP080Input {
@@ -2473,6 +2563,7 @@ export interface ChangesArchivedP080Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP081Input {
@@ -2494,6 +2585,7 @@ export interface ChangesArchivedP081Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP082Input {
@@ -2515,6 +2607,7 @@ export interface ChangesArchivedP082Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP083Input {
@@ -2536,6 +2629,7 @@ export interface ChangesArchivedP083Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP084Input {
@@ -2557,6 +2651,7 @@ export interface ChangesArchivedP084Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP085Input {
@@ -2578,6 +2673,7 @@ export interface ChangesArchivedP085Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP086Input {
@@ -2599,6 +2695,7 @@ export interface ChangesArchivedP086Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP087Input {
@@ -2620,6 +2717,7 @@ export interface ChangesArchivedP087Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP088Input {
@@ -2641,6 +2739,7 @@ export interface ChangesArchivedP088Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP089Input {
@@ -2662,6 +2761,7 @@ export interface ChangesArchivedP089Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP090Input {
@@ -2683,6 +2783,7 @@ export interface ChangesArchivedP090Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP091Input {
@@ -2704,6 +2805,7 @@ export interface ChangesArchivedP091Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP092Input {
@@ -2725,6 +2827,7 @@ export interface ChangesArchivedP092Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP093Input {
@@ -2746,6 +2849,7 @@ export interface ChangesArchivedP093Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP094Input {
@@ -2767,6 +2871,7 @@ export interface ChangesArchivedP094Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP095Input {
@@ -2788,6 +2893,7 @@ export interface ChangesArchivedP095Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP096Input {
@@ -2809,6 +2915,7 @@ export interface ChangesArchivedP096Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP097Input {
@@ -2830,6 +2937,7 @@ export interface ChangesArchivedP097Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP098Input {
@@ -2851,6 +2959,7 @@ export interface ChangesArchivedP098Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP099Input {
@@ -2872,6 +2981,7 @@ export interface ChangesArchivedP099Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP100Input {
@@ -2893,6 +3003,7 @@ export interface ChangesArchivedP100Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP101Input {
@@ -2914,6 +3025,7 @@ export interface ChangesArchivedP101Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP102Input {
@@ -2935,6 +3047,7 @@ export interface ChangesArchivedP102Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP103Input {
@@ -2956,6 +3069,7 @@ export interface ChangesArchivedP103Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP104Input {
@@ -2977,6 +3091,7 @@ export interface ChangesArchivedP104Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP105Input {
@@ -2998,6 +3113,7 @@ export interface ChangesArchivedP105Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP106Input {
@@ -3019,6 +3135,7 @@ export interface ChangesArchivedP106Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP107Input {
@@ -3040,6 +3157,7 @@ export interface ChangesArchivedP107Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP108Input {
@@ -3061,6 +3179,7 @@ export interface ChangesArchivedP108Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP109Input {
@@ -3082,6 +3201,7 @@ export interface ChangesArchivedP109Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP110Input {
@@ -3103,6 +3223,7 @@ export interface ChangesArchivedP110Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP111Input {
@@ -3124,6 +3245,7 @@ export interface ChangesArchivedP111Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP112Input {
@@ -3145,6 +3267,7 @@ export interface ChangesArchivedP112Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP113Input {
@@ -3166,6 +3289,7 @@ export interface ChangesArchivedP113Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP114Input {
@@ -3187,6 +3311,7 @@ export interface ChangesArchivedP114Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP115Input {
@@ -3208,6 +3333,7 @@ export interface ChangesArchivedP115Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP116Input {
@@ -3229,6 +3355,7 @@ export interface ChangesArchivedP116Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP117Input {
@@ -3250,6 +3377,7 @@ export interface ChangesArchivedP117Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP118Input {
@@ -3271,6 +3399,7 @@ export interface ChangesArchivedP118Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP119Input {
@@ -3292,6 +3421,7 @@ export interface ChangesArchivedP119Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP120Input {
@@ -3313,6 +3443,7 @@ export interface ChangesArchivedP120Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP121Input {
@@ -3334,6 +3465,7 @@ export interface ChangesArchivedP121Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP122Input {
@@ -3355,6 +3487,7 @@ export interface ChangesArchivedP122Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP123Input {
@@ -3376,6 +3509,7 @@ export interface ChangesArchivedP123Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP124Input {
@@ -3397,6 +3531,7 @@ export interface ChangesArchivedP124Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP125Input {
@@ -3418,6 +3553,7 @@ export interface ChangesArchivedP125Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP126Input {
@@ -3439,6 +3575,7 @@ export interface ChangesArchivedP126Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 export interface ChangesArchivedP127Input {
@@ -3460,6 +3597,7 @@ export interface ChangesArchivedP127Input {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 
 // Table credit_packs
@@ -8492,6 +8630,7 @@ export interface ItemEventChanges {
   created_at: Date;
   updated_at: Date;
   schedule_id: string | null;
+  version: number;
 }
 export interface ItemEventChangesInput {
   id?: string;
@@ -8512,10 +8651,11 @@ export interface ItemEventChangesInput {
   created_at?: Date;
   updated_at?: Date;
   schedule_id?: string | null;
+  version?: number;
 }
 const item_event_changes = {
   tableName: 'item_event_changes',
-  columns: ['id', 'budget_id', 'item_id', 'position', 'name', 'description', 'category_id', 'account_id', 'transfer_to_account_id', 'sort_order', 'amount', 'status', 'pay_on_date', 'paid_date', 'in_history', 'created_at', 'updated_at', 'schedule_id'],
+  columns: ['id', 'budget_id', 'item_id', 'position', 'name', 'description', 'category_id', 'account_id', 'transfer_to_account_id', 'sort_order', 'amount', 'status', 'pay_on_date', 'paid_date', 'in_history', 'created_at', 'updated_at', 'schedule_id', 'version'],
   requiredForInsert: ['budget_id', 'item_id', 'position'],
   primaryKey: 'id',
   foreignKeys: {},
@@ -8539,6 +8679,7 @@ export interface Items {
   sort_order: number;
   created_at: Date;
   updated_at: Date;
+  version: number;
 }
 export interface ItemsInput {
   id?: string;
@@ -8555,10 +8696,11 @@ export interface ItemsInput {
   sort_order?: number;
   created_at?: Date;
   updated_at?: Date;
+  version?: number;
 }
 const items = {
   tableName: 'items',
-  columns: ['id', 'budget_id', 'account_id', 'category_id', 'transfer_to_account_id', 'name', 'description', 'bank_description', 'track_actuals', 'auto_pay', 'sort_order', 'created_at', 'updated_at'],
+  columns: ['id', 'budget_id', 'account_id', 'category_id', 'transfer_to_account_id', 'name', 'description', 'bank_description', 'track_actuals', 'auto_pay', 'sort_order', 'created_at', 'updated_at', 'version'],
   requiredForInsert: ['budget_id', 'account_id', 'category_id', 'name'],
   primaryKey: 'id',
   foreignKeys: {

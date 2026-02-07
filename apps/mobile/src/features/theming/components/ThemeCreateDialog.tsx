@@ -28,6 +28,7 @@ import {
   useIonAlert,
 } from '@ionic/react';
 import { useAppToast } from '@/core/hooks/useAppToast';
+import { useApiRequest } from '@/core/hooks/useApiRequest';
 import { copyOutline, checkmarkCircleOutline } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
 import { PromptCopySection } from '@/features/ai/transaction-analysis/components/PromptCopySection';
@@ -194,7 +195,8 @@ export function ThemeCreateDialog({
   const themeApi = ThemeApiService.getInstance();
   const userIsPremium = subscriptionService.isPremium();
   const [presentAlert] = useIonAlert();
-  const { present: presentToast } = useAppToast();
+  const { presentApiError } = useAppToast();
+  const { request } = useApiRequest();
 
   // Track when intentionally saving to skip discard confirmation
   const isSavingRef = useRef(false);
@@ -306,27 +308,24 @@ export function ThemeCreateDialog({
     async (aiThemeData: ThemeData): Promise<string | null> => {
       setLoadingMessage('Saving your theme...');
 
-      try {
-        const response = await themeApi.create({
+      const result = await request(
+        (opts) => themeApi.create({
           nm: name.trim(),
           desc: description.trim() || undefined,
           stylePreset: selectedPreset || null,
           data: aiThemeData,
           ai: true,
-        });
+        }, opts),
+        {
+          context: 'save theme',
+          awaitSSEConfirmation: true,
+          sseRequiresBudget: false,
+        }
+      );
 
-        return response.theme.id;
-      } catch (err) {
-        console.error('Error saving theme:', err);
-        presentToast({
-          message: 'Failed to save your theme. Please try again.',
-          duration: 4000,
-          color: 'danger',
-        });
-        return null;
-      }
+      return result.ok ? result.data.theme.id : null;
     },
-    [name, description, selectedPreset, themeApi, presentToast],
+    [name, description, selectedPreset, themeApi, request],
   );
 
   // Handle manual save - await parent API call, then close
@@ -413,17 +412,9 @@ export function ThemeCreateDialog({
 
       // Only show toast if we haven't already (timeout shows its own message)
       if (!timedOut) {
-        presentToast({
-          message: 'Failed to generate theme colors. Please try again.',
-          duration: 4000,
-          color: 'danger',
-        });
+        presentApiError(err, 'generate theme colors');
       } else {
-        presentToast({
-          message: 'Theme generation timed out. Please try again.',
-          duration: 4000,
-          color: 'danger',
-        });
+        presentApiError(new Error('Theme generation timed out'), 'generate theme');
       }
     } finally {
       // ALWAYS reset loading state - guarantees spinner never gets stuck
@@ -434,7 +425,7 @@ export function ThemeCreateDialog({
     themeApi,
     description,
     selectedPreset,
-    presentToast,
+    presentApiError,
     saveAITheme,
     onSuccess,
     name,

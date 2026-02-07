@@ -13,10 +13,10 @@
 
 import { auth } from '@/core/config/firebase-config';
 import { buildApiUrl } from '@/config/api';
-import { ApiErrorHandler } from './ApiErrorHandler';
-import { ApiStateManager } from './ApiStateManager';
+import { ApiErrorHandler } from '@eb-app/sse-client';
 import { AuthService } from '@/core/features/user-account/services/AuthService';
 import { withFetchTimeoutAndRetry, TimeoutError } from '@/utils/asyncUtils';
+import { VersionConflictError } from '@eb-app/sse-client';
 
 /**
  * Request history entry for rate limit detection
@@ -58,7 +58,6 @@ export class ApiClient {
   private static instance: ApiClient;
 
   private errorHandler = new ApiErrorHandler();
-  private stateManager = ApiStateManager.getInstance();
 
   // Request history for rate limit detection (keep last 20 requests)
   private requestHistory: RequestHistoryEntry[] = [];
@@ -96,21 +95,32 @@ export class ApiClient {
   }
 
   /**
+   * Options for API requests
+   */
+  public static readonly DEFAULT_TIMEOUT_MS = 30000;
+  public static readonly DEFAULT_MAX_RETRIES = 3;
+
+  /**
    * Make an authenticated API request with timeout and retry
    */
   public async request<T>(
     method: string,
     path: string,
     body?: unknown,
-    options?: { timeoutMs?: number; maxRetries?: number },
+    options?: { timeoutMs?: number; maxRetries?: number; correlationId?: string },
   ): Promise<T> {
+    const correlationId = options?.correlationId;
     return withFetchTimeoutAndRetry(
-      (signal) => this.executeRequest<T>(method, path, body, signal),
+      (signal) => this.executeRequest<T>(method, path, body, signal, correlationId),
       {
-        timeoutMs: options?.timeoutMs ?? 30000,
-        maxRetries: options?.maxRetries ?? 3,
+        timeoutMs: options?.timeoutMs ?? ApiClient.DEFAULT_TIMEOUT_MS,
+        maxRetries: options?.maxRetries ?? ApiClient.DEFAULT_MAX_RETRIES,
         retryDelayMs: 1000,
         shouldRetry: (error) => {
+          // Don't retry version conflicts - they require user intervention
+          if (error instanceof VersionConflictError) {
+            return false;
+          }
           // Don't retry on certain errors
           if (error instanceof SanitizedApiError) {
             // Don't retry client errors (4xx) except 408 (timeout) and 429 (rate limit)
@@ -143,20 +153,21 @@ export class ApiClient {
     path: string,
     body: unknown,
     signal: AbortSignal,
+    correlationId?: string,
   ): Promise<T> {
     try {
       const token = await this.getAuthToken();
       const url = buildApiUrl(path);
 
-      // Generate correlationId for backend tracing
-      const correlationId = `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+      // Use provided correlationId or generate one for backend tracing
+      const requestCorrelationId = correlationId ?? `${Date.now()}-${Math.random().toString(36).substring(2, 11)}`;
 
       const response = await fetch(url, {
         method,
         headers: {
           Authorization: `Bearer ${token}`,
           'Content-Type': 'application/json',
-          'X-Correlation-ID': correlationId,
+          'X-Correlation-ID': requestCorrelationId,
           'X-Timezone': this.getUserTimezone(),
         },
         body: body ? JSON.stringify(body) : undefined,
@@ -181,6 +192,20 @@ export class ApiClient {
           // Don't throw a SanitizedApiError - just rethrow a simple error
           // The auth flow will handle the redirect to login
           throw new Error('Session expired');
+        }
+
+        // Handle version conflict errors (optimistic locking failure)
+        // Backend returns 409 with code: 'VERSION_CONFLICT', currentVersion, and currentData
+        if (response.status === 409 && typeof errorData === 'object' && errorData !== null) {
+          const data = errorData as Record<string, unknown>;
+          if (data.code === 'VERSION_CONFLICT' && typeof data.currentVersion === 'number') {
+            this.recordRequestFailure('Version conflict');
+            throw new VersionConflictError(
+              (data.error as string) || 'This record was modified by another user',
+              data.currentVersion,
+              data.currentData,
+            );
+          }
         }
 
         // Record failure before throwing
@@ -210,6 +235,11 @@ export class ApiClient {
     } catch (error) {
       // If it's already a SanitizedApiError, re-throw it
       if (error instanceof SanitizedApiError) {
+        throw error;
+      }
+
+      // Re-throw VersionConflictError as-is (callers need to detect it)
+      if (error instanceof VersionConflictError) {
         throw error;
       }
 

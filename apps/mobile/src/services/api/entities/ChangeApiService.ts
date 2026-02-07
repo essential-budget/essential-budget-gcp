@@ -8,9 +8,10 @@
  */
 
 import { ApiClient } from '../ApiClient';
-import { ApiStateManager } from '../ApiStateManager';
-import { EnhancedApiMutationService } from '../EnhancedApiMutationService';
+import { EntityStateStore } from '../EntityStateStore';
+import { MutationPipeline } from '@eb-app/sse-client';
 import type { ItemEventChange } from '@my-eb-app/shared/types/budget-tracker';
+import type { ApiCallOptions } from '@/core/hooks/useApiRequest';
 
 /**
  * Sanitizes an ItemEventChange for API submission.
@@ -53,8 +54,8 @@ export class ChangeApiService {
   private static instance: ChangeApiService;
 
   private apiClient = ApiClient.getInstance();
-  private stateManager = ApiStateManager.getInstance();
-  private enhancedMutationService = new EnhancedApiMutationService();
+  private stateManager = EntityStateStore.getInstance();
+  private mutationPipeline = new MutationPipeline();
 
   private constructor() {}
 
@@ -119,7 +120,7 @@ export class ChangeApiService {
     }
   }
 
-  async upsertChange(change: ItemEventChange): Promise<ItemEventChange> {
+  async upsertChange(change: ItemEventChange, opts?: ApiCallOptions): Promise<ItemEventChange> {
     if (!this.stateManager.budgetId) throw new Error('No budget selected');
 
     const currentChanges = this.stateManager.currentChanges || [];
@@ -129,47 +130,70 @@ export class ChangeApiService {
     );
     const isUpdate = existingIndex >= 0;
 
-    return await this.enhancedMutationService.executeMutation(
-      'change',
-      `budget:${this.stateManager.budgetId}:sch:${change.schId}:change:${change.pos}`,
-      {
-        operation: isUpdate
-          ? `update-change:${change.id}`
-          : `create-change:${change.schId}:${change.pos}`,
+    // Register for SSE confirmation if optimistic update requested
+    // Rollback is a no-op: executeMutation handles state rollback on error
+    if (opts?.optimistic && opts?.correlationId) {
+      this.stateManager.trackOptimistic(opts.correlationId, {
+        entityType: 'item-event',
+        operation: isUpdate ? 'update' : 'create',
+        // Use composite key for item-events: schId|pos
+        tempId: isUpdate ? undefined : `${change.schId}|${change.pos}`,
+        entityId: isUpdate ? `${change.schId}|${change.pos}` : undefined,
+        previousState: isUpdate ? currentChanges[existingIndex] : undefined,
+        rollback: () => {},
+      });
+    }
 
-        optimisticUpdate: () => {
-          const updated = [...currentChanges];
-          if (isUpdate) {
-            updated[existingIndex] = change;
-          } else {
-            updated.push(change);
-          }
-          this.stateManager.setChanges(updated);
-          return change;
-        },
+    try {
+      return await this.mutationPipeline.executeMutation(
+        'change',
+        `budget:${this.stateManager.budgetId}:sch:${change.schId}:change:${change.pos}`,
+        {
+          operation: isUpdate
+            ? `update-change:${change.id}`
+            : `create-change:${change.schId}:${change.pos}`,
 
-        apiCall: async () => {
-          const created = await this.apiClient.request<ItemEventChange>(
-            'POST',
-            `/api/budgets/${this.stateManager.budgetId}/changes`,
-            sanitizeChangePayload(change),
-          );
-          return created;
-        },
+          optimisticUpdate: () => {
+            const updated = [...currentChanges];
+            if (isUpdate) {
+              updated[existingIndex] = change;
+            } else {
+              updated.push(change);
+            }
+            this.stateManager.setChanges(updated);
+            return change;
+          },
 
-        rollback: () => {
-          this.stateManager.setChanges(currentChanges);
+          apiCall: async () => {
+            const created = await this.apiClient.request<ItemEventChange>(
+              'POST',
+              `/api/budgets/${this.stateManager.budgetId}/changes`,
+              sanitizeChangePayload(change),
+              { correlationId: opts?.correlationId },
+            );
+            return created;
+          },
+
+          rollback: () => {
+            this.stateManager.setChanges(currentChanges);
+          },
         },
-      },
-    );
+      );
+    } catch (error) {
+      // Clean up the pendingOptimistic entry (rollback is no-op, just removes the entry)
+      if (opts?.correlationId) {
+        this.stateManager.rollbackOptimistic(opts.correlationId);
+      }
+      throw error;
+    }
   }
 
-  async deleteChange(changeId: string): Promise<void> {
+  async deleteChange(changeId: string, opts?: ApiCallOptions): Promise<void> {
     if (!this.stateManager.budgetId) throw new Error('No budget selected');
 
     const currentChanges = this.stateManager.currentChanges || [];
 
-    await this.enhancedMutationService.executeMutation(
+    await this.mutationPipeline.executeMutation(
       'change',
       `budget:${this.stateManager.budgetId}:change:${changeId}`,
       {
@@ -185,6 +209,8 @@ export class ChangeApiService {
           await this.apiClient.request(
             'DELETE',
             `/api/budgets/${this.stateManager.budgetId}/changes/${changeId}`,
+            undefined,
+            { correlationId: opts?.correlationId },
           );
         },
 
@@ -195,12 +221,12 @@ export class ChangeApiService {
     );
   }
 
-  async deleteChangeByPosition(itemId: string, position: number): Promise<void> {
+  async deleteChangeByPosition(itemId: string, position: number, opts?: ApiCallOptions): Promise<void> {
     if (!this.stateManager.budgetId) throw new Error('No budget selected');
 
     const currentChanges = this.stateManager.currentChanges || [];
 
-    await this.enhancedMutationService.executeMutation(
+    await this.mutationPipeline.executeMutation(
       'change',
       `budget:${this.stateManager.budgetId}:item:${itemId}:change:${position}`,
       {
@@ -218,6 +244,8 @@ export class ChangeApiService {
           await this.apiClient.request(
             'DELETE',
             `/api/budgets/${this.stateManager.budgetId}/items/${itemId}/changes/${position}`,
+            undefined,
+            { correlationId: opts?.correlationId },
           );
         },
 
@@ -228,7 +256,7 @@ export class ChangeApiService {
     );
   }
 
-  async bulkUpsertChanges(changes: ItemEventChange[]): Promise<void> {
+  async bulkUpsertChanges(changes: ItemEventChange[], opts?: ApiCallOptions): Promise<void> {
     if (!this.stateManager.budgetId) throw new Error('No budget selected');
     if (changes.length === 0) return;
 
@@ -245,17 +273,34 @@ export class ChangeApiService {
     const updatedChanges = Array.from(changeMap.values());
     this.stateManager.setChanges(updatedChanges);
 
+    // Register for SSE confirmation if optimistic update requested
+    // This prevents SSE events from applying on top of optimistic updates
+    // Rollback is a no-op because the catch block below handles error rollback
+    if (opts?.optimistic && opts?.correlationId) {
+      this.stateManager.trackOptimistic(opts.correlationId, {
+        entityType: 'item-event',
+        operation: 'update',
+        entityId: `bulk-${opts.correlationId}`,
+        previousState: previousChanges,
+        rollback: () => {},
+      });
+    }
+
     try {
       // Send to API with sanitized payloads
       await this.apiClient.request(
         'POST',
         `/api/budgets/${this.stateManager.budgetId}/items/events/changes/bulk`,
         { changes: changes.map(sanitizeChangePayload) },
+        { correlationId: opts?.correlationId },
       );
     } catch (error) {
       // Rollback optimistic update on failure
       console.error('[bulkUpsertChanges] API call failed, rolling back:', error);
       this.stateManager.setChanges(previousChanges);
+      if (opts?.correlationId) {
+        this.stateManager.rollbackOptimistic(opts.correlationId);
+      }
       throw error;
     }
   }

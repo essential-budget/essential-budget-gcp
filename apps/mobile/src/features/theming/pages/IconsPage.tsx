@@ -30,6 +30,7 @@ import {
   useIonAlert,
 } from '@ionic/react';
 import { useAppToast } from '@/core/hooks/useAppToast';
+import { useApiRequest } from '@/core/hooks/useApiRequest';
 import {
   refreshOutline,
   add,
@@ -75,7 +76,8 @@ const IconsPage: React.FC = () => {
   const location = useLocation();
   const { setConfig } = useAppHeaderConfig();
   const iconSetApi = IconSetApiService.getInstance();
-  const { present: presentToast } = useAppToast();
+  const { presentSuccess, presentWarning, presentApiError } = useAppToast();
+  const { request } = useApiRequest();
   const [presentAlert] = useIonAlert();
 
   // State
@@ -98,6 +100,7 @@ const IconsPage: React.FC = () => {
   // Generation state - use Set to allow parallel generation
   const [generatingKeys, setGeneratingKeys] = useState<Set<string>>(new Set());
   const [generatingBatch, setGeneratingBatch] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
   const [batchProgress, setBatchProgress] = useState({ current: 0, total: 0 });
   const [imagenQuality, setImagenQuality] = useState<ImagenQuality>('standard');
 
@@ -346,11 +349,7 @@ const IconsPage: React.FC = () => {
 
       // Check if user has enough credits
       if (!hasCredits) {
-        await presentToast({
-          message: "You've used all your AI credits.",
-          color: 'warning',
-          duration: 3000,
-        });
+        presentWarning("You've used all your AI credits.");
         return;
       }
 
@@ -453,14 +452,11 @@ const IconsPage: React.FC = () => {
 
         // Show appropriate toast
         if (wasCancelled) {
-          await presentToast({
-            message:
-              completedCount > 0
-                ? `Generation cancelled. ${completedCount} icon${completedCount !== 1 ? 's' : ''} completed.`
-                : 'Generation cancelled.',
-            color: 'warning',
-            duration: 3000,
-          });
+          presentWarning(
+            completedCount > 0
+              ? `Generation cancelled. ${completedCount} icon${completedCount !== 1 ? 's' : ''} completed.`
+              : 'Generation cancelled.',
+          );
         } else if (failedIcons.length > 0) {
           // Show failure details in modal
           setGenerationFailures({
@@ -481,7 +477,7 @@ const IconsPage: React.FC = () => {
       iconSetApi,
       isDefaultIcon,
       hasCredits,
-      presentToast,
+      presentWarning,
     ],
   );
 
@@ -561,28 +557,19 @@ const IconsPage: React.FC = () => {
             likeCnt: icon.likeCnt,
           });
         }
-        await presentToast({
-          message: 'Failed to update like',
-          color: 'danger',
-          duration: 3000,
-        });
+        presentApiError(error, 'update like');
       }
     },
-    [iconSetId, iconSetApi, selectedIcon, presentToast],
+    [iconSetId, iconSetApi, selectedIcon, presentApiError],
   );
 
   // Delete handler
   const handleDelete = useCallback(async () => {
-    if (!selectedIcon || !iconSetId) return;
+    if (!selectedIcon || !iconSetId || isDeleting) return;
 
     // Check if it's a default icon (not saved to database)
     if (isDefaultIcon(selectedIcon)) {
-      await presentToast({
-        message:
-          'Default icons cannot be deleted. Generate a custom icon first.',
-        color: 'warning',
-        duration: 3000,
-      });
+      presentWarning('Default icons cannot be deleted. Generate a custom icon first.');
       return;
     }
 
@@ -594,24 +581,22 @@ const IconsPage: React.FC = () => {
         {
           text: 'Delete',
           role: 'destructive',
-          handler: async () => {
-            try {
-              await iconSetApi.deleteIcon(iconSetId, selectedIcon.key);
-              setSelectedIcon(null);
-              await fetchIconSet();
-              await presentToast({
-                message: 'Icon deleted successfully',
-                color: 'success',
-                duration: 2000,
-              });
-            } catch (error) {
-              console.error('Error deleting icon:', error);
-              await presentToast({
-                message: `Failed to delete icon: ${error instanceof Error ? error.message : 'Unknown error'}`,
-                color: 'danger',
-                duration: 3000,
-              });
-            }
+          handler: () => {
+            setIsDeleting(true);
+            request(
+              (opts) => iconSetApi.deleteIcon(iconSetId, selectedIcon.key, opts),
+              {
+                context: 'delete icon',
+                successMessage: 'Icon deleted successfully',
+                awaitSSEConfirmation: true,
+                sseRequiresBudget: false,
+                onSuccess: () => {
+                  setSelectedIcon(null);
+                  fetchIconSet();
+                },
+                onSettled: () => setIsDeleting(false),
+              }
+            );
           },
         },
       ],
@@ -621,9 +606,11 @@ const IconsPage: React.FC = () => {
     iconSetId,
     iconSetApi,
     isDefaultIcon,
+    isDeleting,
     fetchIconSet,
     presentAlert,
-    presentToast,
+    presentWarning,
+    request,
   ]);
 
   // Handle save icon (add or edit)
@@ -669,11 +656,7 @@ const IconsPage: React.FC = () => {
               ...(icon.tags && { tags: icon.tags }),
             });
           }
-          await presentToast({
-            message: 'Icon updated successfully',
-            color: 'success',
-            duration: 2000,
-          });
+          presentSuccess('Icon updated successfully');
         } else {
           // Adding new icon or editing a default icon (not yet in DB)
           if (icon.svg && icon.moderation) {
@@ -704,22 +687,14 @@ const IconsPage: React.FC = () => {
             }
           }
 
-          await presentToast({
-            message: 'Icon added successfully',
-            color: 'success',
-            duration: 2000,
-          });
+          presentSuccess('Icon added successfully');
         }
 
         // Reload icons
         await fetchIconSet();
       } catch (error) {
         console.error('Error saving icon:', error);
-        await presentToast({
-          message: `Failed to save icon: ${error instanceof Error ? error.message : 'Unknown error'}`,
-          color: 'danger',
-          duration: 3000,
-        });
+        presentApiError(error, 'save icon');
         throw error;
       }
     },
@@ -730,7 +705,8 @@ const IconsPage: React.FC = () => {
       editingIcon,
       isDefaultIcon,
       fetchIconSet,
-      presentToast,
+      presentSuccess,
+      presentApiError,
     ],
   );
 
@@ -756,20 +732,12 @@ const IconsPage: React.FC = () => {
         iconSetId,
         !isMine ? { source: 'community' } : undefined,
       );
-      presentToast({
-        message: `Icon set "${iconSet.nm}" downloaded`,
-        duration: 2000,
-        color: 'success',
-      });
+      presentSuccess(`Icon set "${iconSet.nm}" downloaded`);
     } catch (err) {
       console.error('Error downloading icon set:', err);
-      presentToast({
-        message: 'Failed to download icon set',
-        duration: 3000,
-        color: 'danger',
-      });
+      presentApiError(err, 'download icon set');
     }
-  }, [iconSetId, iconSet, isMine, presentToast]);
+  }, [iconSetId, iconSet, isMine, presentSuccess, presentApiError]);
 
   // Loading state
   if (loading && !iconSet) {

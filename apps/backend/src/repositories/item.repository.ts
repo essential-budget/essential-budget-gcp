@@ -2,6 +2,7 @@ import { Item } from '@my-eb-app/shared/types/budget-tracker';
 import type { UpdateItem } from '@my-eb-app/shared';
 import { hasSignificantScheduleChange, ACCESS_TYPE } from '@my-eb-app/shared';
 import { BaseRepository, RepositoryOptions } from './base.repository';
+import { VersionConflictError } from '../errors/version-conflict.error';
 import {
   createItemEvent,
   createBulkEvent,
@@ -80,6 +81,7 @@ interface DbItem {
   track_actuals: boolean;
   auto_pay: boolean;
   sort_order: number;
+  version: number;
   created_at: Date;
   updated_at: Date;
 }
@@ -357,6 +359,7 @@ export class ItemRepository extends BaseRepository<Item> {
         track_actuals: item.track_actuals,
         auto_pay: item.auto_pay,
         sort_order: item.sort_order,
+        version: item.version ?? 1, // New items start at version 1
         created_at: item.created_at,
         updated_at: item.updated_at,
         schedules: createdSchedules, // New schedules have empty res and del arrays
@@ -425,6 +428,9 @@ export class ItemRepository extends BaseRepository<Item> {
   async update(pgUserId: string, itemId: string, data: UpdateItem) {
     const updateData: Record<string, unknown> = {};
 
+    // Extract version for optimistic locking (if provided)
+    const expectedVersion = data.ver;
+
     // Map frontend fields to database fields
     if (data.nm !== undefined) updateData.name = data.nm;
     if (data.des !== undefined) updateData.description = data.des;
@@ -446,8 +452,9 @@ export class ItemRepository extends BaseRepository<Item> {
     try {
       return await this.executeInTransaction(async () => {
       // Defense-in-depth: Lock item with RLS check embedded in WHERE clause
-      const [existingItem] = await this.sqlClient<Array<{ budget_id: string }>>`
-        SELECT i.budget_id FROM items i
+      // Also fetch version for optimistic locking check
+      const [existingItem] = await this.sqlClient<Array<{ budget_id: string; version: number }>>`
+        SELECT i.budget_id, i.version FROM items i
         WHERE i.id = ${itemId}
           AND EXISTS (
             SELECT 1 FROM budget_access ba
@@ -456,11 +463,23 @@ export class ItemRepository extends BaseRepository<Item> {
               AND ba.accepted_at IS NOT NULL
               AND ba.permission IN ('edit', 'owner')
           )
-        FOR UPDATE
+        FOR UPDATE OF i
       `;
       if (!existingItem) {
         throw new Error('Item not found or access denied');
       }
+
+      // Optimistic locking: verify version matches if provided
+      if (expectedVersion !== undefined && existingItem.version !== expectedVersion) {
+        // Fetch current item data for conflict response
+        const currentItem = await this.findById(pgUserId, itemId);
+        throw new VersionConflictError(
+          'Item was modified by another user. Please refresh and try again.',
+          existingItem.version,
+          currentItem,
+        );
+      }
+
       const budgetId = existingItem.budget_id;
 
       // SMART CASCADE: Only delete related data for schedules with TIMING changes
@@ -1304,7 +1323,7 @@ export class ItemRepository extends BaseRepository<Item> {
               AND ba.accepted_at IS NOT NULL
               AND ba.permission IN ('edit', 'owner')
           )
-        FOR UPDATE
+        FOR UPDATE OF i
       `;
       if (!item) return;
 
@@ -1759,6 +1778,7 @@ export class ItemRepository extends BaseRepository<Item> {
       track_actuals: item.track_actuals,
       auto_pay: item.auto_pay,
       sort_order: item.sort_order,
+      version: item.version,
       created_at: item.created_at,
       updated_at: item.updated_at,
       schedules: schedulesByItem.get(item.id) || [], // Schedules include res and del arrays
@@ -1818,6 +1838,7 @@ export class ItemRepository extends BaseRepository<Item> {
       track_actuals: item.track_actuals,
       auto_pay: item.auto_pay,
       sort_order: item.sort_order,
+      version: item.version,
       created_at: item.created_at,
       updated_at: item.updated_at,
       schedules: schedules as unknown as DbSchedule[], // Schedules include res and del arrays
@@ -1922,6 +1943,8 @@ export class ItemRepository extends BaseRepository<Item> {
       txHsh: txHsh.length > 0 ? txHsh : undefined,
       sch: schedules,
       upd: item.updated_at.toISOString(),
+      // Version for optimistic locking
+      ver: item.version,
     } as Item;
 
     return result;

@@ -76,6 +76,7 @@ import { CategoryService } from '@/features/budget-tracker/categories-mgmt/repos
 import { ItemService } from '@/features/budget-tracker/items-mgmt/repositories/ItemService';
 import { ItemChangeService } from '@/features/budget-tracker/items-mgmt/repositories/ItemChangeService';
 import { ApiService } from '@/services/api/ApiService';
+import type { ApiCallOptions } from '@/core/hooks/useApiRequest';
 import {
   HistoryOptions,
   HistoryService,
@@ -233,7 +234,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     this.plannerEvents$ = this.itemEventState.plannerEvents$;
     this.selectedItemEvent$ = this.itemEventState.selectedItemEvent$;
 
-    // Subscribe to budget refresh signals from ApiStateManager
+    // Subscribe to budget refresh signals from EntityStateStore
     // This handles SSE reconnection and heartbeat staleness detection.
     // By delegating to refreshCurrentBudget(), we ensure isLoadingBudget flag is set
     // which prevents multiple ItemEventState recalculations during data loading.
@@ -772,7 +773,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     }
   }
 
-  async saveBudget(budget: Budget, select: boolean = false): Promise<void> {
+  async saveBudget(budget: Budget, select: boolean = false, opts?: ApiCallOptions): Promise<void> {
     try {
       // Check for duplicate name (create and update)
       const existingBudgets = await this.getBudgets();
@@ -785,7 +786,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
         throw new Error(`A budget named "${budget.nm}" already exists in your list`);
       }
 
-      await this.budgetRepository.saveBudget(budget, select);
+      await this.budgetRepository.saveBudget(budget, undefined, select, opts);
     } catch (error) {
       await this.handleError(error as Error, {
         operation: 'saveBudget',
@@ -843,9 +844,9 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     }
   }
 
-  async deleteBudget(budgetId: string): Promise<void> {
+  async deleteBudget(budgetId: string, opts?: ApiCallOptions): Promise<void> {
     try {
-      await this.budgetRepository.softDelete(budgetId);
+      await this.budgetRepository.softDelete(budgetId, undefined, opts);
     } catch (error) {
       await this.handleError(error as Error, {
         operation: 'deleteBudget',
@@ -855,9 +856,9 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     }
   }
 
-  async leaveBudget(budgetId: string): Promise<void> {
+  async leaveBudget(budgetId: string, opts?: ApiCallOptions): Promise<void> {
     try {
-      await this.budgetRepository.leaveBudget(budgetId);
+      await this.budgetRepository.leaveBudget(budgetId, opts);
     } catch (error) {
       await this.handleError(error as Error, {
         operation: 'leaveBudget',
@@ -1001,9 +1002,9 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     }
   }
 
-  async removePublicBudget(budgetId: string): Promise<void> {
+  async removePublicBudget(budgetId: string, opts?: ApiCallOptions): Promise<void> {
     try {
-      await this.budgetRepository.removePublicBudget(budgetId);
+      await this.budgetRepository.removePublicBudget(budgetId, opts);
     } catch (error) {
       await this.handleError(error as Error, {
         operation: 'removePublicBudget',
@@ -1060,7 +1061,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     this.accountRepository.selectAccount(accountId);
   }
 
-  async saveAccount(account: Account, select: boolean = false): Promise<void> {
+  async saveAccount(account: Account, select: boolean = false, opts?: ApiCallOptions): Promise<void> {
     try {
       if (!this.budgetId) {
         throw new Error('No budget selected.');
@@ -1085,7 +1086,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
         );
       }
 
-      await this.accountRepository.saveAccount(account, select);
+      await this.accountRepository.saveAccount(account, select, opts);
 
       // On public budgets, type changes affect masked names of OTHER accounts
       // (e.g., "Savings" becomes "Savings 1" when a second savings account appears)
@@ -1109,13 +1110,14 @@ export class BudgetTrackerService implements IBudgetTrackerService {
   async deleteAccount(
     accountId: string,
     replacementAccountId?: string,
+    opts?: ApiCallOptions,
   ): Promise<void> {
     try {
       if (!this.budgetId) {
         throw new Error('Budget ID not set. Select a budget first.');
       }
       // Backend now handles account replacement in a single transaction with bulk SSE event
-      await this.apiService.deleteAccount(accountId, replacementAccountId);
+      await this.apiService.deleteAccount(accountId, replacementAccountId, opts);
     } catch (error) {
       await this.handleError(error as Error, {
         operation: 'deleteAccount',
@@ -1151,6 +1153,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
   async saveCategory(
     category: Category,
     select: boolean = false,
+    opts?: ApiCallOptions,
   ): Promise<void> {
     try {
       if (!this.budgetId) {
@@ -1171,7 +1174,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
         );
       }
 
-      await this.categoryRepository.saveCategory(category, select);
+      await this.categoryRepository.saveCategory(category, undefined, select, opts);
     } catch (error) {
       await this.handleError(error as Error, {
         operation: 'saveCategory',
@@ -1184,13 +1187,14 @@ export class BudgetTrackerService implements IBudgetTrackerService {
   async deleteCategory(
     categoryId: string,
     replacementCategoryId?: string,
+    opts?: ApiCallOptions,
   ): Promise<void> {
     try {
       if (!this.budgetId) {
         throw new Error('Budget ID not set. Select a budget first.');
       }
       // Backend handles item reassignment/deletion atomically
-      await this.categoryRepository.delete(categoryId, replacementCategoryId);
+      await this.categoryRepository.delete(categoryId, replacementCategoryId, opts);
     } catch (error) {
       await this.handleError(error as Error, {
         operation: 'deleteCategory',
@@ -1326,7 +1330,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     await this.itemRepository.selectItem(itemId);
   }
 
-  async saveItem(item: Item, select: boolean = false): Promise<void> {
+  async saveItem(item: Item, select: boolean = false, opts?: ApiCallOptions): Promise<void> {
     try {
       if (!this.budgetId) {
         throw new Error('Budget ID not set. Select a budget first.');
@@ -1341,7 +1345,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
         throw new Error(`An item named "${item.nm}" already exists`);
       }
 
-      await this.itemRepository.saveItem(item, select);
+      await this.itemRepository.saveItem(item, undefined, select, opts);
     } catch (error) {
       await this.handleError(error as Error, {
         operation: 'saveItem',
@@ -1351,13 +1355,13 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     }
   }
 
-  async deleteItem(itemId: string): Promise<void> {
+  async deleteItem(itemId: string, opts?: ApiCallOptions): Promise<void> {
     try {
       if (!this.budgetId) {
         throw new Error('Budget ID not set. Select a budget first.');
       }
       // Database CASCADE handles item_event_changes deletion automatically
-      await this.itemRepository.delete(itemId);
+      await this.itemRepository.delete(itemId, opts);
     } catch (error) {
       await this.handleError(error as Error, {
         operation: 'deleteItem',
@@ -1385,6 +1389,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
   async saveItemWithScheduleReset(
     item: Item,
     select: boolean = false,
+    opts?: ApiCallOptions,
   ): Promise<void> {
     try {
       if (!this.budgetId) {
@@ -1404,7 +1409,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       await this.itemChangeRepository.deleteChangesForItem(item.id);
 
       // Then save the item (this will trigger event recalculation)
-      await this.itemRepository.saveItem(item, select);
+      await this.itemRepository.saveItem(item, undefined, select, opts);
     } catch (error) {
       await this.handleError(error as Error, {
         operation: 'saveItemWithScheduleReset',
@@ -1529,6 +1534,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     eventId: string,
     targetDate: Date,
     insertAfterEventId: string | null,
+    opts?: ApiCallOptions,
   ): Promise<void> {
     try {
       // Use planner events (which reflect the visual order after optimistic update)
@@ -1650,7 +1656,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       };
 
       // Use bulkUpsertChanges directly for immediate optimistic update (same as grid's reorderItemEvent)
-      await this.itemChangeRepository.bulkUpsertChanges([change]);
+      await this.itemChangeRepository.bulkUpsertChanges([change], opts);
     } catch (error) {
       console.error('Error reordering item event to date:', error);
       throw error;
@@ -1690,7 +1696,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     this.itemEventState.moveItemEventOptimistic(eventId, targetDate, insertAfterEventId);
   }
 
-  async payItemEvent(): Promise<void> {
+  async payItemEvent(opts?: ApiCallOptions): Promise<void> {
     // Prevent duplicate operations
     if (this.isOperationInProgress) {
       return;
@@ -1715,7 +1721,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
           ? ItemEventStatus.Scheduled
           : ItemEventStatus.Paid;
 
-      await this.saveItemEventChange(itemEvent, { sts: newStatus });
+      await this.saveItemEventChange(itemEvent, { sts: newStatus }, opts);
     } catch (error) {
       await this.handleError(error as Error, {
         operation: 'payItemEvent',
@@ -1785,6 +1791,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     itemId: string,
     position: number,
     schId: string,
+    opts?: ApiCallOptions,
   ): Promise<void> {
     try {
       if (!this.budgetId) {
@@ -1865,7 +1872,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
         // 4. Deletes change record
         // 5. Publishes SSE event with [item, history, account]
         // SSE historyItemsAdded$ will clear the optimistic state
-        await ApiService.getInstance().resolveItemEventAtomic(itemEvent, 'R', actualAmount);
+        await ApiService.getInstance().resolveItemEventAtomic(itemEvent, 'R', actualAmount, opts);
       } catch (apiError) {
         // Rollback optimistic update on failure
         const rollbackMap = new Map(this.optimisticallyResolvedSubject.value);
@@ -1900,8 +1907,8 @@ export class BudgetTrackerService implements IBudgetTrackerService {
   }
 
   // Deprecated - kept for backward compatibility
-  async resolveItemEventManually(): Promise<void> {
-    return this.resolveItemEvent();
+  async resolveItemEventManually(opts?: ApiCallOptions): Promise<void> {
+    return this.resolveItemEvent(opts);
   }
 
   /**
@@ -1910,7 +1917,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
    * For non-tracked items: Always updates balance
    * Note: UI prevents resolution of tracked items with insufficient transactions
    */
-  async resolveItemEvent(): Promise<void> {
+  async resolveItemEvent(opts?: ApiCallOptions): Promise<void> {
     // Prevent duplicate operations
     if (this.isOperationInProgress) {
       return;
@@ -1941,6 +1948,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
         itemEvent.item.id,
         itemEvent.pos,
         itemEvent.schId,
+        opts,
       );
 
       // Clear the selected item event to prevent duplicate operations
@@ -1960,6 +1968,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
   async saveItemEventChange(
     event: ItemEvent,
     eventChange: Partial<ItemEventChange>,
+    opts?: ApiCallOptions,
   ): Promise<void> {
     try {
       if (!this.budgetId) {
@@ -2015,7 +2024,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
         },
       );
 
-      await this.itemChangeRepository.saveChange(updatedChange);
+      await this.itemChangeRepository.saveChange(updatedChange, opts);
     } catch (error) {
       await this.handleError(error as Error, {
         operation: 'saveItemEventChange',
@@ -2084,7 +2093,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     }
   }
 
-  async deleteItemEvent(event: ItemEvent): Promise<void> {
+  async deleteItemEvent(event: ItemEvent, opts?: ApiCallOptions): Promise<void> {
     // Prevent duplicate operations
     if (this.isOperationInProgress) {
       return;
@@ -2115,7 +2124,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       // 4. Publishes SSE event with [item, history]
       // Note: Delete operations never affect account balance
       // SSE event will update UI - no optimistic update needed
-      await ApiService.getInstance().deleteItemEventAtomic(event);
+      await ApiService.getInstance().deleteItemEventAtomic(event, opts);
 
       // Clear the selected item event to prevent duplicate operations
       this.itemEventState.clearSelectedItemEvent();
@@ -2138,12 +2147,13 @@ export class BudgetTrackerService implements IBudgetTrackerService {
   async deleteChangeForItemEvent(
     itemId: string,
     position: number,
+    opts?: ApiCallOptions,
   ): Promise<void> {
     try {
       if (!this.budgetId) {
         throw new Error('Budget ID not set. Select a budget first.');
       }
-      await this.itemChangeRepository.deleteChangeForPosition(itemId, position);
+      await this.itemChangeRepository.deleteChangeForPosition(itemId, position, opts);
     } catch (error) {
       await this.handleError(error as Error, {
         operation: 'deleteChangeForItemEvent',

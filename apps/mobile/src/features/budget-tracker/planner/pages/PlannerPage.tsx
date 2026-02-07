@@ -48,6 +48,7 @@ import { ApiUserRepository } from '@/core/features/user-account/repositories/Api
 import { useBudgetPermission } from '@/features/budget-tracker/hooks/useBudgetPermission';
 import { OnboardingAnalytics } from '@/services/onboarding-analytics.service';
 import { useHistory, useParams } from 'react-router-dom';
+import { useApiRequest } from '@/core/hooks/useApiRequest';
 import { ROUTES } from '@/core/features/app/Routes';
 
 // Type guard to check if an item is a header
@@ -114,6 +115,7 @@ const PlannerPage: React.FC = () => {
     (StorageUtils.getPlannerViewModeSync() || DEFAULT_VIEW_MODE);
 
   const { budgetTrackerService } = useApp();
+  const { request } = useApiRequest();
   const toolbarRef = useRef<PlannerToolbarRef>(null);
   const calendarRef = useRef<PlannerCalendarRef>(null);
   const [selectedItemEvent, setSelectedItemEvent] = useState<ItemEvent | null>(
@@ -242,27 +244,19 @@ const PlannerPage: React.FC = () => {
   // Handle saving account from the edit modal
   const handleAccountSave = useCallback(
     async (account: Account) => {
-      try {
-        setIsAccountSaving(true);
-        setIsAccountEditModalOpen(false);
+      setIsAccountSaving(true);
+      setIsAccountEditModalOpen(false);
 
-        // Defer save to allow modal to close
-        setTimeout(() => {
-          budgetTrackerService
-            .saveAccount(account, true)
-            .catch((error) => {
-              console.error('Background save account failed:', error);
-            })
-            .finally(() => {
-              setIsAccountSaving(false);
-            });
-        }, 50);
-      } catch (error) {
-        console.error('Error preparing save account:', error);
-        setIsAccountSaving(false);
-      }
+      await request(
+        (opts) => budgetTrackerService.saveAccount(account, true, opts),
+        {
+          context: 'save account',
+          awaitSSEConfirmation: true,
+          onSettled: () => setIsAccountSaving(false),
+        }
+      );
     },
-    [budgetTrackerService],
+    [budgetTrackerService, request],
   );
 
   const allColumns: DataGridColumn[] = useMemo(
@@ -533,13 +527,12 @@ const PlannerPage: React.FC = () => {
     // Don't allow reordering headers
     if ((draggedData as GridItemEvent).header) return;
 
-    try {
-      // Call the service method to handle the complex reordering logic
-      budgetTrackerService.reorderItemEvent(draggedData.id, toIndex);
-      // The UI will update automatically through the plannerEvents$ subscription
-    } catch (error) {
-      console.error('Error reordering item event:', error);
-    }
+    // Call the service method to handle the complex reordering logic
+    // Wrapped in request() for offline check — service handles optimistic updates internally
+    request(
+      () => budgetTrackerService.reorderItemEvent(draggedData.id, toIndex),
+      { context: 'reorder planner event' },
+    );
   };
 
   const handleSelected = (itemEvent: ItemEvent | null) => {
@@ -770,16 +763,21 @@ const PlannerPage: React.FC = () => {
                               );
                             });
 
-                            // 2. Persist to backend (async, UI already updated)
-                            setTimeout(() => {
-                              budgetTrackerService.reorderItemEventToDate(
+                            // 2. Persist to backend with SSE confirmation tracking
+                            // UI already updated via optimistic update above
+                            // On timeout/error, SSE reconnect + refetch will restore correct state
+                            request(
+                              (opts) => budgetTrackerService.reorderItemEventToDate(
                                 eventId,
                                 targetDate,
                                 insertAfterEventId,
-                              ).catch((error) => {
-                                console.error('Error persisting calendar reorder:', error);
-                              });
-                            }, 0);
+                                opts,
+                              ),
+                              {
+                                context: 'reorder item event',
+                                awaitSSEConfirmation: true,
+                              }
+                            );
                           }
                         : undefined
                     }

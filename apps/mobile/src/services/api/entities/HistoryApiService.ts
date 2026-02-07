@@ -9,14 +9,15 @@
  */
 
 import { ApiClient } from '../ApiClient';
-import { ApiStateManager } from '../ApiStateManager';
-import { EnhancedApiMutationService } from '../EnhancedApiMutationService';
+import { EntityStateStore } from '../EntityStateStore';
+import { MutationPipeline } from '@eb-app/sse-client';
 import type {
   HistoryItem,
   ItemEventStatus,
 } from '@my-eb-app/shared/types/budget-tracker';
 import type { CreateHistoryEntry } from '@my-eb-app/shared/schemas';
 import { DateUtils } from '@my-eb-app/shared';
+import type { ApiCallOptions } from '@/core/hooks/useApiRequest';
 
 /**
  * Transforms API response to properly typed HistoryItem with Date objects
@@ -38,8 +39,8 @@ export class HistoryApiService {
   private static instance: HistoryApiService;
 
   private apiClient = ApiClient.getInstance();
-  private stateManager = ApiStateManager.getInstance();
-  private enhancedMutationService = new EnhancedApiMutationService();
+  private stateManager = EntityStateStore.getInstance();
+  private mutationPipeline = new MutationPipeline();
 
   private constructor() {}
 
@@ -177,12 +178,12 @@ export class HistoryApiService {
     }
   }
 
-  async createHistoryEntry(entry: CreateHistoryEntry): Promise<string> {
+  async createHistoryEntry(entry: CreateHistoryEntry, opts?: ApiCallOptions): Promise<string> {
     if (!this.stateManager.budgetId) throw new Error('No budget selected');
 
     const currentRefreshCount = this.stateManager.historyRefreshCount;
 
-    return await this.enhancedMutationService.executeMutation(
+    return await this.mutationPipeline.executeMutation(
       'history',
       `budget:${this.stateManager.budgetId}:history:create`,
       {
@@ -198,6 +199,7 @@ export class HistoryApiService {
             'POST',
             `/api/budgets/${this.stateManager.budgetId}/history`,
             entry,
+            { correlationId: opts?.correlationId },
           );
           return response.id;
         },
@@ -209,12 +211,12 @@ export class HistoryApiService {
     );
   }
 
-  async deleteHistoryEntry(historyId: string): Promise<void> {
+  async deleteHistoryEntry(historyId: string, opts?: ApiCallOptions): Promise<void> {
     if (!this.stateManager.budgetId) throw new Error('No budget selected');
 
     const currentRefreshCount = this.stateManager.historyRefreshCount;
 
-    await this.enhancedMutationService.executeMutation(
+    await this.mutationPipeline.executeMutation(
       'history',
       `budget:${this.stateManager.budgetId}:history:${historyId}`,
       {
@@ -229,6 +231,8 @@ export class HistoryApiService {
           await this.apiClient.request(
             'DELETE',
             `/api/budgets/${this.stateManager.budgetId}/history/${historyId}`,
+            undefined,
+            { correlationId: opts?.correlationId },
           );
         },
 
@@ -255,7 +259,7 @@ export class HistoryApiService {
   }> {
     if (!this.stateManager.budgetId) throw new Error('No budget selected');
 
-    return await this.enhancedMutationService.executeMutation(
+    return await this.mutationPipeline.executeMutation(
       'history',
       `budget:${this.stateManager.budgetId}:history:${historyId}:undo`,
       {

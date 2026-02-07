@@ -33,7 +33,7 @@ export const AIConsentModal: React.FC<AIConsentModalProps> = ({
 }) => {
   const [dontAskAgain, setDontAskAgain] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
-  const { present: presentToast } = useAppToast();
+  const { presentApiError } = useAppToast();
 
   const handleAccept = async () => {
     setIsLoading(true);
@@ -42,11 +42,7 @@ export const AIConsentModal: React.FC<AIConsentModalProps> = ({
       onClose();
     } catch (error) {
       console.error('AI consent operation failed:', error);
-      await presentToast({
-        message: error instanceof Error ? error.message : 'Failed to enable AI enhancement',
-        color: 'danger',
-        duration: 4000,
-      });
+      presentApiError(error, 'enable AI enhancement');
     } finally {
       setIsLoading(false);
     }

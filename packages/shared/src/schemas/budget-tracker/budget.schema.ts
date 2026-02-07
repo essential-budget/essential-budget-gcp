@@ -55,6 +55,8 @@ export const BudgetSchema = BudgetBaseSchema.extend({
   id: z.string(),
   // Updated at timestamp (ISO 8601 string from database)
   upd: z.string(),
+  // Version number for optimistic locking (increments on each update)
+  ver: z.number().int().positive().optional(),
 });
 
 // Budget creation schema (for API)
@@ -81,6 +83,8 @@ export const UpdateBudgetSchema = BudgetBaseSchema.pick({
 }).extend({
   nm: z.string().min(1).optional(),
   cur: z.literal('USD').optional(),
+  // Version for optimistic locking - if provided, update fails if version doesn't match
+  ver: z.number().int().positive().optional(),
 });
 
 // Access type constants for use in code

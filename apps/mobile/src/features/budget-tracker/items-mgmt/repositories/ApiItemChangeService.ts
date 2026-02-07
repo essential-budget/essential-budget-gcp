@@ -13,6 +13,7 @@ import {
 } from '@my-eb-app/shared';
 import { Observable } from 'rxjs';
 import { ApiService } from '@/services/api/ApiService';
+import type { ApiCallOptions } from '@/core/hooks/useApiRequest';
 
 export class ApiItemChangeService implements ItemChangeService {
   private apiService: ApiService;
@@ -63,22 +64,23 @@ export class ApiItemChangeService implements ItemChangeService {
     await this.apiService.loadChanges();
   }
 
-  async saveChange(change: ItemEventChange): Promise<void> {
-    await this.apiService.upsertChange(change);
+  async saveChange(change: ItemEventChange, opts?: ApiCallOptions): Promise<void> {
+    await this.apiService.upsertChange(change, opts);
   }
 
-  async deleteChangesForItem(itemId: string): Promise<void> {
+  async deleteChangesForItem(itemId: string, opts?: ApiCallOptions): Promise<void> {
     const changes = await this.getByItemId(itemId);
     for (const change of changes) {
-      await this.apiService.deleteChange(change.id);
+      await this.apiService.deleteChange(change.id, opts);
     }
   }
 
   async deleteChangeForPosition(
     itemId: string,
     position: number,
+    opts?: ApiCallOptions,
   ): Promise<void> {
-    await this.apiService.deleteChangeByPosition(itemId, position);
+    await this.apiService.deleteChangeByPosition(itemId, position, opts);
   }
 
   getChangeCount(itemId: string): number {
@@ -92,10 +94,10 @@ export class ApiItemChangeService implements ItemChangeService {
     return this.apiService.currentChanges.filter((c) => c.schId === scheduleId);
   }
 
-  async deleteChangesForSchedule(scheduleId: string): Promise<void> {
+  async deleteChangesForSchedule(scheduleId: string, opts?: ApiCallOptions): Promise<void> {
     const changes = this.getChangesForSchedule(scheduleId);
     for (const change of changes) {
-      await this.apiService.deleteChange(change.id);
+      await this.apiService.deleteChange(change.id, opts);
     }
   }
 
@@ -634,8 +636,8 @@ export class ApiItemChangeService implements ItemChangeService {
     await this.apiService.deleteChange(id);
   }
 
-  async bulkUpsertChanges(changes: ItemEventChange[]): Promise<void> {
-    await this.apiService.bulkUpsertChanges(changes);
+  async bulkUpsertChanges(changes: ItemEventChange[], opts?: ApiCallOptions): Promise<void> {
+    await this.apiService.bulkUpsertChanges(changes, opts);
   }
 
   dispose(): void {

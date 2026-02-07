@@ -6,6 +6,7 @@ import { createAccountEvent } from '../types/events';
 import type { AccountRow } from '../db/types.generated';
 import { ItemRepository } from './item.repository';
 import { maskAccountNames } from '../utils/data-transformers';
+import { VersionConflictError } from '../errors/version-conflict.error';
 
 // Account type mapping: Database uses integers (1=checking, 2=savings)
 // Frontend uses strings ('checking', 'savings')
@@ -41,6 +42,7 @@ export class AccountRepository extends BaseRepository<Account> {
     icon_name: string | null;
     sort_order: number;
     type: number;
+    version?: number;
     updated_at: Date;
   }): Account {
     return {
@@ -53,6 +55,7 @@ export class AccountRepository extends BaseRepository<Account> {
       sort: Number(row.sort_order),
       typ: ACCOUNT_TYPE_FROM_INT[row.type] || 'checking',
       upd: row.updated_at.toISOString(),
+      ver: row.version,
     };
   }
 
@@ -61,7 +64,7 @@ export class AccountRepository extends BaseRepository<Account> {
    * @param pgUserId - PostgreSQL user ID for RLS verification
    */
   async findByBudgetId(pgUserId: string, budgetId: string): Promise<Account[]> {
-    const result = await this.sqlClient<AccountRow[]>`
+    const result = await this.sqlClient<(AccountRow & { version: number })[]>`
       SELECT
         a.id,
         a.budget_id,
@@ -71,6 +74,7 @@ export class AccountRepository extends BaseRepository<Account> {
         a.icon_name,
         a.sort_order,
         a.type,
+        a.version,
         a.updated_at
       FROM accounts a
       INNER JOIN budget_access ba ON ba.budget_id = a.budget_id
@@ -91,7 +95,7 @@ export class AccountRepository extends BaseRepository<Account> {
    */
   async findByPublicBudget(pgUserId: string, budgetId: string): Promise<Account[]> {
     // Verify user has added this public budget to their list
-    const result = await this.sqlClient<AccountRow[]>`
+    const result = await this.sqlClient<(AccountRow & { version: number })[]>`
       SELECT
         a.id,
         a.budget_id,
@@ -101,6 +105,7 @@ export class AccountRepository extends BaseRepository<Account> {
         a.icon_name,
         a.sort_order,
         a.type,
+        a.version,
         a.updated_at
       FROM accounts a
       INNER JOIN budgets b ON b.id = a.budget_id
@@ -119,7 +124,7 @@ export class AccountRepository extends BaseRepository<Account> {
    * @param pgUserId - PostgreSQL user ID for RLS verification
    */
   async findById(pgUserId: string, accountId: string): Promise<Account | null> {
-    const [account] = await this.sqlClient<AccountRow[]>`
+    const [account] = await this.sqlClient<(AccountRow & { version: number })[]>`
       SELECT
         a.id,
         a.budget_id,
@@ -129,6 +134,7 @@ export class AccountRepository extends BaseRepository<Account> {
         a.icon_name,
         a.sort_order,
         a.type,
+        a.version,
         a.updated_at
       FROM accounts a
       INNER JOIN budget_access ba ON ba.budget_id = a.budget_id
@@ -162,6 +168,7 @@ export class AccountRepository extends BaseRepository<Account> {
           icon_name: string | null;
           sort_order: number;
           type: number;
+          version: number;
           updated_at: Date;
         }>>`
           INSERT INTO accounts (
@@ -236,6 +243,9 @@ export class AccountRepository extends BaseRepository<Account> {
   ): Promise<Account | null> {
     const updateFields: Record<string, unknown> = {};
 
+    // Extract version for optimistic locking (if provided)
+    const expectedVersion = updates.ver;
+
     if (updates.nm !== undefined) updateFields.name = updates.nm;
     if (updates.des !== undefined) updateFields.description = updates.des;
     if (updates.bal !== undefined) updateFields.balance = updates.bal;
@@ -250,6 +260,30 @@ export class AccountRepository extends BaseRepository<Account> {
 
     try {
       return await this.executeInTransaction(async () => {
+        // First, check current version if optimistic locking is requested
+        if (expectedVersion !== undefined) {
+          const [current] = await this.sqlClient<Array<{ version: number }>>`
+            SELECT a.version FROM accounts a
+            INNER JOIN budget_access ba ON ba.budget_id = a.budget_id
+            WHERE a.id = ${accountId}
+              AND ba.shared_with_user_id = ${pgUserId}::uuid
+              AND ba.accepted_at IS NOT NULL
+              AND ba.permission IN ('edit', 'owner')
+            FOR UPDATE OF a
+          `;
+          if (!current) {
+            throw new Error('Account not found or access denied');
+          }
+          if (current.version !== expectedVersion) {
+            const currentAccount = await this.findById(pgUserId, accountId);
+            throw new VersionConflictError(
+              'Account was modified by another user. Please refresh and try again.',
+              current.version,
+              currentAccount,
+            );
+          }
+        }
+
         // Defense-in-depth: Atomic update with RLS check embedded in WHERE clause
         // Verifies user has edit/owner permission before updating
         const [updated] = await this.sqlClient<Array<{
@@ -261,6 +295,7 @@ export class AccountRepository extends BaseRepository<Account> {
           icon_name: string | null;
           sort_order: number;
           type: number;
+          version: number;
           updated_at: Date;
         }>>`
           UPDATE accounts a

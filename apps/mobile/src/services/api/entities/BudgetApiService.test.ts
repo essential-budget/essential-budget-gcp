@@ -22,8 +22,8 @@ vi.mock('../ApiClient', () => ({
   },
 }));
 
-vi.mock('../ApiStateManager', () => ({
-  ApiStateManager: {
+vi.mock('../EntityStateStore', () => ({
+  EntityStateStore: {
     getInstance: () => ({
       get currentBudgets() {
         return mockCurrentBudgets;
@@ -37,8 +37,8 @@ vi.mock('../ApiStateManager', () => ({
   },
 }));
 
-vi.mock('../EnhancedApiMutationService', () => ({
-  EnhancedApiMutationService: vi.fn().mockImplementation(() => ({
+vi.mock('@eb-app/sse-client', () => ({
+  MutationPipeline: vi.fn().mockImplementation(() => ({
     executeMutation: vi.fn(),
   })),
 }));

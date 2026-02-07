@@ -61,13 +61,21 @@ export const ItemEventChangeSchema = ItemEventChangeBaseSchema.extend({
   budgetId: z.string(),
   // Updated at timestamp (ISO 8601 string from database)
   upd: z.string(),
+  // Version number for optimistic locking (increments on each update)
+  ver: z.number().int().positive().optional(),
 });
 
 // Change creation/update schema (for API)
-export const UpsertChangeSchema = ItemEventChangeBaseSchema.partial().required({ itemId: true, schId: true, pos: true });
+export const UpsertChangeSchema = ItemEventChangeBaseSchema.partial().required({ itemId: true, schId: true, pos: true }).extend({
+  // Version for optimistic locking - if provided, update fails if version doesn't match
+  ver: z.number().int().positive().optional(),
+});
 
 // Change update schema (for API)
-export const UpdateChangeSchema = ItemEventChangeBaseSchema.partial().omit({ itemId: true, schId: true, pos: true });
+export const UpdateChangeSchema = ItemEventChangeBaseSchema.partial().omit({ itemId: true, schId: true, pos: true }).extend({
+  // Version for optimistic locking - if provided, update fails if version doesn't match
+  ver: z.number().int().positive().optional(),
+});
 
 // Add transaction schema (for API)
 export const AddTransactionSchema = z.object({

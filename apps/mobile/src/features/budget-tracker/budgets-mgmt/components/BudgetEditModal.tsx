@@ -11,6 +11,7 @@ import {
   useIonAlert,
 } from '@ionic/react';
 import { useAppToast } from '@/core/hooks/useAppToast';
+import { useApiRequest } from '@/core/hooks/useApiRequest';
 import {
   chevronForwardOutline,
   colorPaletteOutline,
@@ -54,7 +55,8 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
   onSave,
 }) => {
   const [isSaving, setIsSaving] = useState(false);
-  const { present: presentToast } = useAppToast();
+  const { guardOffline, presentApiError } = useAppToast();
+  const { request } = useApiRequest();
   const [presentAlert] = useIonAlert();
   const { budgetTrackerService, settings, canAccessPremiumFeatures } = useApp();
   const { navigate } = useNavigation();
@@ -274,6 +276,7 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
 
   const handleDeleteBudget = async () => {
     if (!budget) return;
+    if (guardOffline()) return;
 
     try {
       const count = await budgetTrackerService.getOwnerCount(budget.id);
@@ -287,11 +290,7 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
       setShowLastOwnerWarning(true);
     } catch (error) {
       console.error('Error checking budget ownership:', error);
-      await presentToast({
-        message: 'Failed to check budget ownership',
-        color: 'danger',
-        duration: 3000,
-      });
+      presentApiError(error, 'check budget ownership');
     }
   };
 
@@ -299,27 +298,22 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
     if (!budget) return;
 
     setIsDeleting(true);
-    try {
-      const budgetName = budget.nm;
-      await budgetTrackerService.deleteBudget(budget.id);
-      setShowLastOwnerWarning(false);
-      await presentToast({
-        message: `Budget "${budgetName}" deleted`,
-        color: 'success',
-        duration: 2000,
-      });
-      markAsClosing();
-      onClose();
-    } catch (error) {
-      console.error('Error deleting budget:', error);
-      await presentToast({
-        message: 'Failed to delete budget. Please try again.',
-        color: 'danger',
-        duration: 3000,
-      });
-    } finally {
-      setIsDeleting(false);
-    }
+    const budgetName = budget.nm;
+    await request(
+      (opts) => budgetTrackerService.deleteBudget(budget.id, opts),
+      {
+        context: 'delete budget',
+        optimistic: true,
+        awaitSSEConfirmation: true,
+        successMessage: `Budget "${budgetName}" deleted`,
+        onSuccess: () => {
+          setShowLastOwnerWarning(false);
+          markAsClosing();
+          onClose();
+        },
+        onSettled: () => setIsDeleting(false),
+      }
+    );
   };
 
   const handleDeleteCancel = () => {
@@ -383,22 +377,16 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
           text: 'Leave',
           role: 'destructive',
           handler: async () => {
-            try {
-              await budgetTrackerService.removePublicBudget(budget.id);
-              presentToast({
-                message: 'Budget removed from your list',
-                duration: 2000,
-                color: 'success',
-              });
-              handleClose();
-            } catch (err: any) {
-              console.error('Failed to leave public budget:', err);
-              presentToast({
-                message: err?.message || 'Failed to leave budget',
-                duration: 3000,
-                color: 'danger',
-              });
-            }
+            await request(
+              (opts) => budgetTrackerService.removePublicBudget(budget.id, opts),
+              {
+                context: 'leave budget',
+                optimistic: true,
+                awaitSSEConfirmation: true,
+                successMessage: 'Budget removed from your list',
+                onSuccess: () => handleClose(),
+              }
+            );
           },
         },
       ],

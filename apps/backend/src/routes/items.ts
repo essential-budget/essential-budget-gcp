@@ -10,6 +10,7 @@ import { getRepositoryOptions } from '../utils/repository-helpers';
 import type { Item } from '@my-eb-app/shared/types/budget-tracker';
 import { sql } from '../db/config';
 import { checkResourceLimit } from '../utils/resource-limits';
+import { isVersionConflictError } from '../errors/version-conflict.error';
 
 // Inline schemas for bulk operations
 const ReorderItemsSchema = z.object({
@@ -76,6 +77,11 @@ const ResolveEventSchema = z.object({
     })),
   }),
   status: z.enum(['R', 'D']).optional(), // Defaults to 'R' (Resolved)
+});
+
+// Schema for delete-event endpoint - reuses same itemEvent structure as resolve
+const DeleteEventSchema = z.object({
+  itemEvent: ResolveEventSchema.shape.itemEvent,
 });
 
 const itemsApp = new Hono<{ Variables: { user: DecodedIdToken; pgUserId: string; budgetId: string } }>();
@@ -449,6 +455,10 @@ itemsApp.put(
 
       return c.json(item);
     } catch (error) {
+      // Re-throw version conflict errors for global handler to return 409
+      if (isVersionConflictError(error)) {
+        throw error;
+      }
       console.error('Error updating item:', error);
       return c.json({ error: 'Failed to update item' }, 500);
     }
@@ -509,6 +519,10 @@ itemsApp.patch(
 
       return c.json(item);
     } catch (error) {
+      // Re-throw version conflict errors for global handler to return 409
+      if (isVersionConflictError(error)) {
+        throw error;
+      }
       console.error('Error updating item:', error);
       return c.json({ error: 'Failed to update item' }, 500);
     }
@@ -618,56 +632,54 @@ itemsApp.post(
 // 3. Marks change record as in_history (if exists)
 // 4. Publishes SSE event with [item, history]
 // Note: Delete operations never affect account balance
-itemsApp.post('/budgets/:budgetId/items/:id/delete-event', requireBudgetAccess('edit'), async (c) => {
-  const budgetId = c.req.param('budgetId');
-  const pgUserId = c.get('pgUserId');
+itemsApp.post(
+  '/budgets/:budgetId/items/:id/delete-event',
+  requireBudgetAccess('edit'),
+  jsonValidator(DeleteEventSchema),
+  async (c) => {
+    const budgetId = c.req.param('budgetId');
+    const pgUserId = c.get('pgUserId');
 
-  try {
-    const body = await c.req.json();
-    // Body contains the full ItemEvent data needed for history creation
-    const { itemEvent } = body;
+    try {
+      const { itemEvent } = c.req.valid('json');
 
-    console.log('[DELETE-EVENT] Starting delete operation:', {
-      itemId: itemEvent?.item?.id,
-      position: itemEvent?.pos,
-      budgetId,
-      pgUserId,
-      hasChange: !!itemEvent?.change,
-    });
+      console.log('[DELETE-EVENT] Starting delete operation:', {
+        itemId: itemEvent?.item?.id,
+        position: itemEvent?.pos,
+        budgetId,
+        pgUserId,
+        hasChange: !!itemEvent?.change,
+      });
 
-    if (!itemEvent) {
-      console.error('[DELETE-EVENT] Missing itemEvent in request body');
-      return c.json({ error: 'Missing itemEvent in request body' }, 400);
+      const options = getRepositoryOptions(c);
+      const historyRepository = createHistoryRepository(options);
+
+      // This single call does everything in one transaction:
+      // - Inserts into item_deleted_positions
+      // - Creates history record with status 'D'
+      // - Marks change as in_history if exists
+      // - Publishes SSE event with [item, history] (no account since balance not affected)
+      // NOTE: Pass pgUserId for database operations (repository uses firebaseUid from options for SSE routing)
+      const historyId = await historyRepository.createHistoryEntry(
+        pgUserId,
+        budgetId,
+        itemEvent,
+        ItemEventStatus.Deleted, // Status 'D' for deleted
+      );
+
+      console.log('[DELETE-EVENT] Delete operation completed successfully, historyId:', historyId);
+      return c.json({ success: true, historyId });
+    } catch (error) {
+      console.error('[DELETE-EVENT] Error deleting item event:', error);
+      console.error('[DELETE-EVENT] Error stack:', error instanceof Error ? error.stack : 'No stack trace');
+      console.error('[DELETE-EVENT] Error details:', {
+        name: error instanceof Error ? error.name : 'Unknown',
+        message: error instanceof Error ? error.message : String(error),
+      });
+      return c.json({ error: 'Failed to delete item event' }, 500);
     }
-
-    const options = getRepositoryOptions(c);
-    const historyRepository = createHistoryRepository(options);
-
-    // This single call does everything in one transaction:
-    // - Inserts into item_deleted_positions
-    // - Creates history record with status 'D'
-    // - Marks change as in_history if exists
-    // - Publishes SSE event with [item, history] (no account since balance not affected)
-    // NOTE: Pass pgUserId for database operations (repository uses firebaseUid from options for SSE routing)
-    const historyId = await historyRepository.createHistoryEntry(
-      pgUserId,
-      budgetId,
-      itemEvent,
-      ItemEventStatus.Deleted, // Status 'D' for deleted
-    );
-
-    console.log('[DELETE-EVENT] Delete operation completed successfully, historyId:', historyId);
-    return c.json({ success: true, historyId });
-  } catch (error) {
-    console.error('[DELETE-EVENT] Error deleting item event:', error);
-    console.error('[DELETE-EVENT] Error stack:', error instanceof Error ? error.stack : 'No stack trace');
-    console.error('[DELETE-EVENT] Error details:', {
-      name: error instanceof Error ? error.name : 'Unknown',
-      message: error instanceof Error ? error.message : String(error),
-    });
-    return c.json({ error: 'Failed to delete item event' }, 500);
   }
-});
+);
 
 // DELETE /api/budgets/:budgetId/items/:id - Delete an item
 itemsApp.delete('/budgets/:budgetId/items/:id', requireBudgetAccess('edit'), async (c) => {

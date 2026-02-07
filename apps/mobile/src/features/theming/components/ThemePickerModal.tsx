@@ -28,6 +28,7 @@ import { bookmark, bookmarkOutline, filterOutline } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
 import { IconButton } from '@/core/components/IconButton';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
+import { useAppToast } from '@/core/hooks/useAppToast';
 import { ThemeApiService } from '@/services/api/entities/ThemeApiService';
 import type { ThemeListItem } from '@my-eb-app/shared/schemas/budget-tracker';
 import { LikeButton } from './LikeButton';
@@ -51,6 +52,7 @@ export function ThemePickerModal({
   initialSegment = 'my',
 }: ThemePickerModalProps) {
   const themeApi = useRef(ThemeApiService.getInstance());
+  const { presentApiError } = useAppToast();
 
   const [segment, setSegment] = useState<Segment>('my');
   const [searchQuery, setSearchQuery] = useState('');
@@ -71,6 +73,7 @@ export function ThemePickerModal({
         setMyThemes(response.themes);
       } catch (error) {
         console.error('Error loading themes:', error);
+        presentApiError(error, 'load themes');
       } finally {
         setLoading(false);
       }
@@ -95,6 +98,7 @@ export function ThemePickerModal({
         setCommunityThemes(response.themes);
       } catch (error) {
         console.error('Error loading community themes:', error);
+        presentApiError(error, 'load community themes');
       } finally {
         setSearchLoading(false);
       }
@@ -138,9 +142,10 @@ export function ThemePickerModal({
         );
       } catch (error) {
         console.error('Error toggling like:', error);
+        presentApiError(error, 'like theme');
       }
     },
-    [],
+    [presentApiError],
   );
 
   // Handle bookmark toggle
@@ -157,9 +162,10 @@ export function ThemePickerModal({
         );
       } catch (error) {
         console.error('Error toggling bookmark:', error);
+        presentApiError(error, 'bookmark theme');
       }
     },
-    [],
+    [presentApiError],
   );
 
   const currentThemes = segment === 'my' ? myThemes : communityThemes;

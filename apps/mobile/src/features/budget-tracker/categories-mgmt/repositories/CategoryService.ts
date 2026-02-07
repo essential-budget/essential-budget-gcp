@@ -21,6 +21,7 @@
 import { Repository } from '@/core/repositories/Repository';
 import { Category } from '@my-eb-app/shared/types/budget-tracker';
 import { Observable } from 'rxjs';
+import type { ApiCallOptions } from '@/core/hooks/useApiRequest';
 
 export interface CategoryService extends Repository<Category> {
   /**
@@ -39,8 +40,9 @@ export interface CategoryService extends Repository<Category> {
    * Deletes a category
    * @param id Category ID to delete
    * @param replacementCategoryId Optional replacement category for items
+   * @param opts API call options (correlation ID for SSE tracking)
    */
-  delete(id: string, replacementCategoryId?: string): Promise<void>;
+  delete(id: string, replacementCategoryId?: string, opts?: ApiCallOptions): Promise<void>;
 
   /**
    * Loads categories for a specific budget into the observable stream
@@ -50,9 +52,11 @@ export interface CategoryService extends Repository<Category> {
   /**
    * Saves a category
    * @param category Category to save
+   * @param batch Deprecated - unused, pass undefined
    * @param select Whether to select the category after saving
+   * @param opts API call options (correlation ID for SSE tracking)
    */
-  saveCategory(category: Category, select?: boolean): Promise<void>;
+  saveCategory(category: Category, batch?: unknown, select?: boolean, opts?: ApiCallOptions): Promise<void>;
 
   /**
    * Selects a category

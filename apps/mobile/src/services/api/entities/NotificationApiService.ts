@@ -23,6 +23,7 @@ import type {
   FlagReason,
   FlagBudgetRecord,
 } from '@my-eb-app/shared/schemas';
+import type { ApiCallOptions } from '@/core/hooks/useApiRequest';
 
 /**
  * Response from block user endpoint
@@ -192,16 +193,22 @@ export class NotificationApiService {
 
   /**
    * Flag a budget for policy violation
+   * @param budgetId Budget ID to flag
+   * @param reason Reason for flagging
+   * @param comment Optional additional details
+   * @param opts API call options (for correlation ID tracking)
    */
   async flagBudget(
     budgetId: string,
     reason: FlagReason,
-    comment?: string
+    comment?: string,
+    opts?: ApiCallOptions
   ): Promise<FlagBudgetRecord> {
     const response = await this.client.request<{ flag: FlagBudgetRecord }>(
       'POST',
       `/api/budgets/${budgetId}/flag`,
-      { reason, comment }
+      { reason, comment },
+      { correlationId: opts?.correlationId }
     );
     return response.flag;
   }

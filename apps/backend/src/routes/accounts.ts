@@ -13,6 +13,7 @@ import type { DecodedIdToken } from 'firebase-admin/auth';
 import { getRepositoryOptions } from '../utils/repository-helpers';
 import { sql } from '../db/config';
 import { checkResourceLimit } from '../utils/resource-limits';
+import { isVersionConflictError } from '../errors/version-conflict.error';
 
 const accountsApp = new Hono<{ Variables: { user: DecodedIdToken; budgetId?: string; pgUserId?: string } }>();
 
@@ -133,6 +134,10 @@ accountsApp.put(
       // Frontend will reload accounts to get consistent masked view for public budgets
       return c.json(account);
     } catch (error) {
+      // Re-throw version conflict errors for global handler to return 409
+      if (isVersionConflictError(error)) {
+        throw error;
+      }
       console.error('Error updating account:', error);
       return c.json({ error: 'Failed to update account' }, 500);
     }

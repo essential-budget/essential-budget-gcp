@@ -7,7 +7,7 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { ApiClient } from '@/services/api/ApiClient';
-import { ApiStateManager } from '@/services/api/ApiStateManager';
+import { EntityStateStore } from '@/services/api/EntityStateStore';
 
 // Minimum cost for AI operations (icon generation costs 2 cents)
 const MIN_ICON_COST_CENTS = 2;
@@ -50,7 +50,7 @@ export function useAIQuota(): UseAIQuotaResult {
 
   // Subscribe to AI quota refresh events (triggered after icon generation via SSE)
   useEffect(() => {
-    const subscription = ApiStateManager.getInstance().aiQuotaRefresh$.subscribe(() => {
+    const subscription = EntityStateStore.getInstance().aiQuotaRefresh$.subscribe(() => {
       fetchQuota();
     });
 

@@ -111,10 +111,8 @@ function buildIconPrompt(
   // Line weight descriptor (default to medium if not specified)
   const lineWeight = LINE_THICKNESS_PROMPT[lineThickness ?? 'medium'];
 
-  // User's description FIRST with "outlined icon" for non-filled output
-  // Research: "outlined icon" + "transparent interior" produces line art, not solid fills
-  // "simple" and "minimal details" to reduce complexity
-  let prompt = `Simple outlined icon of ${description}, ${lineWeight} black lines, transparent interior, minimal details.`;
+  // Keep prompt simple — overly prescriptive instructions drown out the style modifier
+  let prompt = `Simple ${lineWeight} line icon of ${description}.`;
 
   // Style modifier if provided
   if (style) {
@@ -122,11 +120,10 @@ function buildIconPrompt(
   }
 
   // Technical requirements for potrace processing
-  prompt += ` Clean outline strokes on plain white background.`;
+  prompt += ` Black outline strokes on plain white background.`;
 
-  // Explicit constraints to prevent common AI issues
   // NOTE: negativePrompt is NOT supported by Imagen 4.0, so constraints must be in the prompt
-  prompt += ` CRITICAL: This is a text-free icon - absolutely no letters, numbers, words, labels, or writing of any kind.`;
+  prompt += ` IMPORTANT: Do not include any text, letters, numbers, words, or labels in the image.`;
   prompt += ` No frame, box, or border around the icon.`;
   prompt += ` Just the icon itself, clean minimal line art style like Lucide icons.`;
 

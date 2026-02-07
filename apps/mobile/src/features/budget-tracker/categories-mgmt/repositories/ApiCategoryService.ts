@@ -8,6 +8,7 @@ import { CategoryService } from './CategoryService';
 import { Category } from '@my-eb-app/shared/types/budget-tracker';
 import { ApiService } from '@/services/api/ApiService';
 import { Observable, firstValueFrom } from 'rxjs';
+import type { ApiCallOptions } from '@/core/hooks/useApiRequest';
 
 export class ApiCategoryService implements CategoryService {
   private apiService: ApiService;
@@ -41,17 +42,17 @@ export class ApiCategoryService implements CategoryService {
 
   // ============= CRUD OPERATIONS =============
 
-  async saveCategory(category: Category, batch?: any, select?: boolean): Promise<void> {
+  async saveCategory(category: Category, batch?: any, select?: boolean, opts?: ApiCallOptions): Promise<void> {
     if (!category.id) {
       // Create new category
       category.sort = category.sort ?? 0;
-      const created = await this.apiService.createCategory(category);
+      const created = await this.apiService.createCategory(category, opts);
       if (select) {
         this.apiService.selectCategory(created);
       }
     } else {
       // Update existing category
-      await this.apiService.updateCategory(category.id, category);
+      await this.apiService.updateCategory(category.id, category, opts);
       if (select) {
         const categories = await firstValueFrom(this.categories$);
         const updated = categories?.find((c) => c.id === category.id) || category;
@@ -170,8 +171,8 @@ export class ApiCategoryService implements CategoryService {
     await this.apiService.updateCategory(item.id, item);
   }
 
-  async delete(id: string, replacementCategoryId?: string): Promise<void> {
-    await this.apiService.deleteCategory(id, replacementCategoryId);
+  async delete(id: string, replacementCategoryId?: string, opts?: ApiCallOptions): Promise<void> {
+    await this.apiService.deleteCategory(id, replacementCategoryId, opts);
   }
 
   // ============= CLEANUP =============

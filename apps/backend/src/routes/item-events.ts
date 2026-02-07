@@ -45,39 +45,40 @@ itemEventsApp.put(
       const options = getRepositoryOptions(c);
       const itemEventChangeRepository = createItemEventChangeRepository(options);
 
-      // Process each update
-      const results = await Promise.all(
-        validated.updates.map(async (update) => {
-          const updateData: Record<string, unknown> = {};
+      // Process updates sequentially — executeInTransaction mutates repository
+      // instance state (sqlClient), so concurrent calls on the same instance deadlock
+      const results = [];
+      for (const update of validated.updates) {
+        const updateData: Record<string, unknown> = {};
 
-          if (update.sort !== undefined) {
-            updateData.sort = update.sort;
-          }
-          if (update.actualAmount !== undefined) {
-            updateData.actAmt = update.actualAmount;
-          }
-          if (update.actualDate !== undefined) {
-            updateData.actDt = update.actualDate;
-          }
+        if (update.sort !== undefined) {
+          updateData.sort = update.sort;
+        }
+        if (update.actualAmount !== undefined) {
+          updateData.actAmt = update.actualAmount;
+        }
+        if (update.actualDate !== undefined) {
+          updateData.actDt = update.actualDate;
+        }
 
-          // Find the change by ID and update it (RLS via pgUserId)
-          const existingChange = await itemEventChangeRepository.findById(pgUserId, update.id, budgetId);
-          if (!existingChange) {
-            return { id: update.id, error: 'Not found' };
-          }
+        // Find the change by ID and update it (RLS via pgUserId)
+        const existingChange = await itemEventChangeRepository.findById(pgUserId, update.id, budgetId);
+        if (!existingChange) {
+          results.push({ id: update.id, error: 'Not found' });
+          continue;
+        }
 
-          const updatedChange = await itemEventChangeRepository.upsert(pgUserId, {
-            id: update.id,
-            budgetId,
-            itemId: existingChange.itemId,
-            schId: existingChange.schId,  // Required for schedule-independent positions
-            pos: existingChange.pos,
-            ...updateData,
-          } as Parameters<typeof itemEventChangeRepository.upsert>[1]);
+        const updatedChange = await itemEventChangeRepository.upsert(pgUserId, {
+          id: update.id,
+          budgetId,
+          itemId: existingChange.itemId,
+          schId: existingChange.schId,  // Required for schedule-independent positions
+          pos: existingChange.pos,
+          ...updateData,
+        } as Parameters<typeof itemEventChangeRepository.upsert>[1]);
 
-          return { id: update.id, success: true, data: updatedChange };
-        })
-      );
+        results.push({ id: update.id, success: true, data: updatedChange });
+      }
 
       // Emit bulk change event for SSE
       itemEventChangeRepository.emit('bulk:updated', {

@@ -7,6 +7,7 @@
 
 import { buildApiUrl } from '@/config/api';
 import { fetchWithAuth } from '@/services/api/fetchWithAuth';
+import type { ApiCallOptions } from '@/core/hooks/useApiRequest';
 
 // ====================================================================
 // TYPES
@@ -197,14 +198,22 @@ export async function getOnboardingIconSets(): Promise<OnboardingIconSetsResult 
 
 /**
  * Create a sample budget with demo data
+ * @param themeId Optional theme ID to apply
+ * @param iconSetId Optional icon set ID to apply
+ * @param opts API call options (for correlation ID tracking)
  */
-export async function createSampleBudget(themeId?: string, iconSetId?: string): Promise<SampleBudgetResult> {
+export async function createSampleBudget(
+  themeId?: string,
+  iconSetId?: string,
+  opts?: ApiCallOptions
+): Promise<SampleBudgetResult> {
   try {
     const response = await fetchWithAuth(
       buildApiUrl('/api/onboarding/sample-budget'),
       {
         method: 'POST',
         body: JSON.stringify({ themeId, iconSetId }),
+        correlationId: opts?.correlationId,
       }
     );
 

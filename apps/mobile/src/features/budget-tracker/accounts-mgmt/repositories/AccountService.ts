@@ -1,6 +1,7 @@
 import { Repository } from '@/core/repositories/Repository';
 import { Account } from '@my-eb-app/shared/types/budget-tracker';
 import { Observable } from 'rxjs';
+import type { ApiCallOptions } from '@/core/hooks/useApiRequest';
 
 /**
  * AccountService interface defines operations for managing accounts within a budget.
@@ -50,8 +51,9 @@ export interface AccountService extends Repository<Account> {
    * Saves an account
    * @param account Account to save
    * @param select Whether to select the account after saving
+   * @param opts API call options (correlation ID for SSE tracking)
    */
-  saveAccount(account: Account, select?: boolean): Promise<void>;
+  saveAccount(account: Account, select?: boolean, opts?: ApiCallOptions): Promise<void>;
 
   /**
    * Changes the sort order of an account

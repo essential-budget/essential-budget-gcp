@@ -6,6 +6,7 @@ import {
 } from '../types/events';
 import type { BudgetRow } from '../db/types.generated';
 import { createUserRepository } from './user.repository';
+import { VersionConflictError } from '../errors/version-conflict.error';
 
 /**
  * BudgetRepository - Stateless backend repository for budget operations
@@ -45,6 +46,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
           theme_name: string | null;
           icon_set_id: string | null;
           icon_set_name: string | null;
+          version: number;
           updated_at: Date;
           has_premium_owner: boolean;
           plaid_data_present: boolean;
@@ -65,6 +67,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
           b.plaid_data_present,
           b.theme_id,
           b.icon_set_id,
+          b.version,
           b.updated_at,
           ba.permission::text as user_permission,
           ba.shared_by_user_id
@@ -87,6 +90,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
           b.plaid_data_present,
           b.theme_id,
           b.icon_set_id,
+          b.version,
           b.updated_at,
           'view'::text as user_permission,
           b.made_public_by_user_id as shared_by_user_id
@@ -154,6 +158,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
       // Shared by name (for disambiguation) - only if not owner and name exists
       ...(b.user_permission !== 'owner' && b.shared_by_name && { sharedBy: b.shared_by_name }),
       upd: b.updated_at.toISOString(),
+      ver: b.version,
     }));
 
     // Don't publish events for read operations
@@ -219,6 +224,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
         theme_name: string | null;
         icon_set_id: string | null;
         icon_set_name: string | null;
+        version: number;
         updated_at: Date;
         share_count?: number;
         user_permission?: string;
@@ -239,6 +245,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
         t.name as theme_name,
         b.icon_set_id,
         ics.name as icon_set_name,
+        b.version,
         b.updated_at
         ${
           forUserId
@@ -342,6 +349,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
         budget.user_permission !== 'owner' &&
         budget.shared_by_name && { sharedBy: budget.shared_by_name }),
       upd: budget.updated_at.toISOString(),
+      ver: budget.version,
     };
 
     // Don't publish events for read operations
@@ -435,6 +443,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
           is_integrated_ai: boolean;
           theme_id: string | null;
           icon_set_id: string | null;
+          version: number;
           updated_at: Date;
         }>
       >`
@@ -505,6 +514,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
         ...(created.theme_id && { thmId: created.theme_id }),
         ...(created.icon_set_id && { icnSetId: created.icon_set_id }),
         upd: created.updated_at.toISOString(),
+        ver: created.version,
       };
 
       // Publish event to Pub/Sub for SSE distribution (will be queued in transaction)
@@ -551,22 +561,60 @@ export class BudgetRepository extends BaseRepository<Budget> {
       shrVis?: boolean;
       thmId?: string | null;
       icnSetId?: string | null;
+      ver?: number;
     }>,
   ): Promise<Budget | null> {
     return this.executeInTransaction(async () => {
+      // Extract version for optimistic locking (if provided)
+      const expectedVersion = updates.ver;
+
+      // Check for version conflict if version is provided
+      if (expectedVersion !== undefined) {
+        const [current] = await this.sqlClient<Array<{ version: number }>>`
+          SELECT b.version FROM budgets b
+          INNER JOIN budget_access ba ON ba.budget_id = b.id
+          WHERE b.id = ${budgetId}::uuid
+            AND ba.shared_with_user_id = ${userId}::uuid
+            AND ba.accepted_at IS NOT NULL
+            AND ba.permission IN ('edit', 'owner')
+          FOR UPDATE OF b
+        `;
+        if (!current) {
+          throw new Error('Budget not found or access denied');
+        }
+        if (current.version !== expectedVersion) {
+          const currentBudget = await this.findById(budgetId, userId);
+          throw new VersionConflictError(
+            'Budget was modified by another user. Please refresh and try again.',
+            current.version,
+            currentBudget,
+          );
+        }
+      }
+
       // Use database function for safe updates (single UPDATE statement)
       // Note: shrVis is owner-only, so we don't pass it to fn_update_budget
-      await this.sqlClient`
-        SELECT fn_update_budget(
-          ${userId}::uuid,
-          ${budgetId}::uuid,
-          ${updates.nm || null}::text,
-          ${updates.cur || null}::text,
-          ${updates.ai ?? null}::boolean,
-          ${updates.int ?? null}::boolean,
-          ${null}::boolean
-        )
-      `;
+      // Only call fn_update_budget if at least one of its fields is being updated,
+      // to avoid a no-op UPDATE that still sets updated_at = NOW() and triggers a version bump
+      const hasFnFields =
+        updates.nm !== undefined ||
+        updates.cur !== undefined ||
+        updates.ai !== undefined ||
+        updates.int !== undefined;
+
+      if (hasFnFields) {
+        await this.sqlClient`
+          SELECT fn_update_budget(
+            ${userId}::uuid,
+            ${budgetId}::uuid,
+            ${updates.nm || null}::text,
+            ${updates.cur || null}::text,
+            ${updates.ai ?? null}::boolean,
+            ${updates.int ?? null}::boolean,
+            ${null}::boolean
+          )
+        `;
+      }
 
       // Handle share_details_visible_to_all update (owner-only setting)
       // Only check ownership and update if the value is actually changing
@@ -583,9 +631,11 @@ export class BudgetRepository extends BaseRepository<Budget> {
         if (isShrVisChanging) {
           // Atomically update only if user is owner (embed check in WHERE)
           // toctou-ignore: UPDATE with atomic EXISTS check embedded
+          // Note: Don't set updated_at here — the version trigger handles the bump,
+          // and fn_update_budget (if it ran) already set updated_at. This avoids double version bumps.
           const result = await this.sqlClient`
             UPDATE budgets b
-            SET share_details_visible_to_all = ${updates.shrVis}::boolean, updated_at = NOW()
+            SET share_details_visible_to_all = ${updates.shrVis}::boolean
             WHERE b.id = ${budgetId}::uuid
               AND EXISTS (
                 SELECT 1 FROM budget_access ba
@@ -631,9 +681,11 @@ export class BudgetRepository extends BaseRepository<Budget> {
           }
           if (isThemeChanging) {
             // toctou-ignore: UPDATE with atomic EXISTS check embedded
+            // Note: Don't set updated_at here — the version trigger handles the bump,
+            // and fn_update_budget (if it ran) already set updated_at. This avoids double version bumps.
             await this.sqlClient`
               UPDATE budgets b
-              SET theme_id = ${updates.thmId}::uuid, updated_at = NOW()
+              SET theme_id = ${updates.thmId}::uuid
               WHERE b.id = ${budgetId}::uuid
                 AND EXISTS (
                   SELECT 1 FROM budget_access ba
@@ -658,9 +710,11 @@ export class BudgetRepository extends BaseRepository<Budget> {
           }
           if (isIconSetChanging) {
             // toctou-ignore: UPDATE with atomic EXISTS check embedded
+            // Note: Don't set updated_at here — the version trigger handles the bump,
+            // and fn_update_budget (if it ran) already set updated_at. This avoids double version bumps.
             await this.sqlClient`
               UPDATE budgets b
-              SET icon_set_id = ${updates.icnSetId}::uuid, updated_at = NOW()
+              SET icon_set_id = ${updates.icnSetId}::uuid
               WHERE b.id = ${budgetId}::uuid
                 AND EXISTS (
                   SELECT 1 FROM budget_access ba

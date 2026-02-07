@@ -1,4 +1,4 @@
-import React, {
+import {
   useState,
   useEffect,
   useImperativeHandle,
@@ -25,6 +25,7 @@ import { IconButton } from '@/core/components/IconButton';
 import { ForecastPeriodButton } from '@/core/components/ForecastPeriodButton';
 import { EBToolbar, type EBToolbarItem } from '@/core/components/EBToolbar';
 import { useAppToast } from '@/core/hooks/useAppToast';
+import { useApiRequest } from '@/core/hooks/useApiRequest';
 import ExportMenu from './ExportMenu';
 import CalendarDateRangeNavigator from './CalendarDateRangeNavigator';
 import { useApp } from '@/core/features/app/contexts/AppContext';
@@ -100,7 +101,8 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
     const [accounts, setAccounts] = useState<Account[]>([]);
     const [categories, setCategories] = useState<Category[]>([]);
     const [budget, setBudget] = useState<any>(null);
-    const { present } = useAppToast();
+    const { present, presentApiError } = useAppToast();
+    const { request } = useApiRequest();
     const [isResolveConfirmOpen, setIsResolveConfirmOpen] = useState(false);
 
     // Set up toast handler
@@ -180,12 +182,9 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
           currency,
           dateFormat,
         );
-      } catch (error: any) {
-        present({
-          message: `Export failed: ${error.message}`,
-          duration: 3000,
-          color: 'danger',
-        });
+      } catch (error) {
+        console.error('[PlannerToolbar] Excel export failed:', error);
+        presentApiError(error, 'export to Excel');
       }
     };
 
@@ -208,12 +207,9 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
           currency,
           dateFormat,
         );
-      } catch (error: any) {
-        present({
-          message: `Export failed: ${error.message}`,
-          duration: 3000,
-          color: 'danger',
-        });
+      } catch (error) {
+        console.error('[PlannerToolbar] CSV export failed:', error);
+        presentApiError(error, 'export to CSV');
       }
     };
 
@@ -319,10 +315,13 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
         id: 'pay',
         icon: checkmarkOutline,
         label: 'Mark Event as Paid',
-        onClick: () => {
+        onClick: async () => {
           if (selectedItemEvent) {
             budgetTrackerService.selectItemEvent(selectedItemEvent);
-            budgetTrackerService.payItemEvent();
+            await request(
+              (opts) => budgetTrackerService.payItemEvent(opts),
+              { context: 'mark as paid', awaitSSEConfirmation: true }
+            );
           }
         },
         disabled: !selectedItemEvent || !canEditContent,
@@ -344,7 +343,14 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
             } else {
               budgetTrackerService.selectItemEvent(selectedItemEvent);
               await new Promise((resolve) => setTimeout(resolve, 50));
-              await budgetTrackerService.resolveItemEvent();
+              await request(
+                (opts) => budgetTrackerService.resolveItemEvent(opts),
+                {
+                  context: 'resolve',
+                  optimistic: true,
+                  awaitSSEConfirmation: true,
+                }
+              );
             }
           }
         },
@@ -366,7 +372,17 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
         icon: 'Trash',
         isLucideIcon: true,
         label: 'Delete Event',
-        onClick: () => budgetTrackerService.deleteItemEvent(selectedItemEvent!),
+        onClick: async () => {
+          if (!selectedItemEvent) return;
+          await request(
+            (opts) => budgetTrackerService.deleteItemEvent(selectedItemEvent, opts),
+            {
+              context: 'delete event',
+              optimistic: true,
+              awaitSSEConfirmation: true,
+            }
+          );
+        },
         disabled: !selectedItemEvent || !canEditContent,
       });
 
@@ -486,7 +502,14 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
                   if (selectedItemEvent) {
                     budgetTrackerService.selectItemEvent(selectedItemEvent);
                     await new Promise((resolve) => setTimeout(resolve, 50));
-                    await budgetTrackerService.resolveItemEvent();
+                    await request(
+                      (opts) => budgetTrackerService.resolveItemEvent(opts),
+                      {
+                        context: 'resolve',
+                        optimistic: true,
+                        awaitSSEConfirmation: true,
+                      }
+                    );
                   }
                 }}
               >

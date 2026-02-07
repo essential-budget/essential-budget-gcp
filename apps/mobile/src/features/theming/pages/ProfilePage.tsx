@@ -94,7 +94,7 @@ const ProfilePage: React.FC = () => {
   const { username } = useParams<{ username: string }>();
   const { navigate, replace, location } = useNavigation();
   const { setConfig } = useAppHeaderConfig();
-  const { present: presentToast } = useAppToast();
+  const { presentSuccess, presentApiError } = useAppToast();
   const { applyCustomTheme, clearCustomTheme } = useTheme();
 
   const profileApi = ProfileApiService.getInstance();
@@ -290,15 +290,11 @@ const ProfilePage: React.FC = () => {
             ? { ...prev, isLiked: newIsLiked, likeCnt: newLikeCnt }
             : prev,
         );
-      } catch {
-        presentToast({
-          message: 'Failed to update like',
-          duration: 2000,
-          color: 'danger',
-        });
+      } catch (err) {
+        presentApiError(err, 'update like');
       }
     },
-    [username, profileApi, presentToast],
+    [username, profileApi, presentApiError],
   );
 
   // Handle theme like toggle
@@ -329,15 +325,11 @@ const ProfilePage: React.FC = () => {
             ? { ...prev, isLiked: newIsLiked, likeCnt: newLikeCnt }
             : prev,
         );
-      } catch {
-        presentToast({
-          message: 'Failed to update like',
-          duration: 2000,
-          color: 'danger',
-        });
+      } catch (err) {
+        presentApiError(err, 'update like');
       }
     },
-    [username, profileApi, presentToast],
+    [username, profileApi, presentApiError],
   );
 
   // Handle icon set bookmark toggle
@@ -359,15 +351,11 @@ const ProfilePage: React.FC = () => {
             ? { ...prev, isBookmarked: result.isBookmarked }
             : prev,
         );
-      } catch {
-        presentToast({
-          message: 'Failed to update bookmark',
-          duration: 2000,
-          color: 'danger',
-        });
+      } catch (err) {
+        presentApiError(err, 'update bookmark');
       }
     },
-    [iconSetApi, presentToast],
+    [iconSetApi, presentApiError],
   );
 
   // Handle theme bookmark toggle
@@ -389,15 +377,11 @@ const ProfilePage: React.FC = () => {
             ? { ...prev, isBookmarked: result.isBookmarked }
             : prev,
         );
-      } catch {
-        presentToast({
-          message: 'Failed to update bookmark',
-          duration: 2000,
-          color: 'danger',
-        });
+      } catch (err) {
+        presentApiError(err, 'update bookmark');
       }
     },
-    [themeApi, presentToast],
+    [themeApi, presentApiError],
   );
 
   // Handle budget bookmark toggle
@@ -424,15 +408,11 @@ const ProfilePage: React.FC = () => {
             ? { ...prev, isBookmarked: !prev.isBookmarked }
             : prev,
         );
-      } catch {
-        presentToast({
-          message: 'Failed to update bookmark',
-          duration: 2000,
-          color: 'danger',
-        });
+      } catch (err) {
+        presentApiError(err, 'update bookmark');
       }
     },
-    [profileApi, presentToast],
+    [profileApi, presentApiError],
   );
 
   // Handle budget like toggle
@@ -463,15 +443,11 @@ const ProfilePage: React.FC = () => {
             ? { ...prev, isLiked: newIsLiked, likeCnt: newLikeCnt }
             : prev,
         );
-      } catch {
-        presentToast({
-          message: 'Failed to update like',
-          duration: 2000,
-          color: 'danger',
-        });
+      } catch (err) {
+        presentApiError(err, 'update like');
       }
     },
-    [username, profileApi, presentToast],
+    [username, profileApi, presentApiError],
   );
 
   // Navigate to icon set detail
@@ -506,20 +482,12 @@ const ProfilePage: React.FC = () => {
       themeApi.trackDownload(themeId).catch(() => {
         // Silently ignore tracking errors - download itself succeeded
       });
-      presentToast({
-        message: `Theme "${selectedTheme.nm}" downloaded`,
-        duration: 2000,
-        color: 'success',
-      });
+      presentSuccess(`Theme "${selectedTheme.nm}" downloaded`);
     } catch (err) {
       console.error('Error downloading theme:', err);
-      presentToast({
-        message: 'Failed to download theme',
-        duration: 3000,
-        color: 'danger',
-      });
+      presentApiError(err, 'download theme');
     }
-  }, [selectedTheme, themeApi, presentToast]);
+  }, [selectedTheme, themeApi, presentSuccess, presentApiError]);
 
   const handleDownloadIconSet = useCallback(async () => {
     if (!selectedIconSet) return;
@@ -539,20 +507,12 @@ const ProfilePage: React.FC = () => {
           ? { ...prev, dlCnt: (prev.dlCnt ?? 0) + 1 }
           : prev,
       );
-      presentToast({
-        message: `Icon set "${selectedIconSet.nm}" downloaded`,
-        duration: 2000,
-        color: 'success',
-      });
+      presentSuccess(`Icon set "${selectedIconSet.nm}" downloaded`);
     } catch (err) {
       console.error('Error downloading icon set:', err);
-      presentToast({
-        message: 'Failed to download icon set',
-        duration: 3000,
-        color: 'danger',
-      });
+      presentApiError(err, 'download icon set');
     }
-  }, [selectedIconSet, presentToast]);
+  }, [selectedIconSet, presentSuccess, presentApiError]);
 
   // Handle theme row click with preview
   const handleThemeRowClick = useCallback(

@@ -37,7 +37,7 @@ export const useSubscription = (): UseSubscriptionResult => {
   const [isPurchasing, setIsPurchasing] = useState(false);
   const [isRestoring, setIsRestoring] = useState(false);
   const [error, setError] = useState<SubscriptionError | null>(null);
-  const { present: presentToast } = useAppToast();
+  const { present: presentToast, presentSuccess, presentWarning, presentError, presentApiError } = useAppToast();
   const { user } = useAuth();
   const { isMobile } = useApp();
 
@@ -49,54 +49,34 @@ export const useSubscription = (): UseSubscriptionResult => {
     () => ({
       onSubscriptionStatusChanged: (info: SubscriptionInfo) => {
         setSubscriptionInfo(info);
-        presentToast({
-          message: 'Subscription status updated',
-          duration: 2000,
-          color: 'success',
-        });
+        presentSuccess('Subscription status updated');
       },
       onPurchaseCompleted: (_purchaseInfo: PurchaseInfo) => {
         setIsPurchasing(false);
-        presentToast({
-          message: 'Purchase completed successfully!',
-          duration: 3000,
-          color: 'success',
-        });
+        presentSuccess('Purchase completed successfully!');
       },
       onPurchaseFailed: (error: SubscriptionError) => {
         setIsPurchasing(false);
         setError(error);
         if (error.code !== 'user_canceled') {
-          presentToast({
-            message: error.userMessage,
-            duration: 4000,
-            color: 'danger',
-          });
+          presentError(error.userMessage, 'complete purchase');
         }
       },
       onRestoreCompleted: (subscriptions: PurchaseInfo[]) => {
         setIsRestoring(false);
-        const message =
-          subscriptions.length > 0
-            ? `Restored ${subscriptions.length} subscription(s)`
-            : 'No subscriptions found to restore';
-        presentToast({
-          message,
-          duration: 3000,
-          color: subscriptions.length > 0 ? 'success' : 'warning',
-        });
+        if (subscriptions.length > 0) {
+          presentSuccess(`Restored ${subscriptions.length} subscription(s)`);
+        } else {
+          presentWarning('No subscriptions found to restore');
+        }
       },
       onRestoreFailed: (error: SubscriptionError) => {
         setIsRestoring(false);
         setError(error);
-        presentToast({
-          message: error.userMessage,
-          duration: 4000,
-          color: 'danger',
-        });
+        presentError(error.userMessage, 'restore purchases');
       },
     }),
-    [presentToast],
+    [presentSuccess, presentWarning, presentError],
   );
 
   const initializeSubscriptionService = useCallback(async () => {
@@ -143,11 +123,7 @@ export const useSubscription = (): UseSubscriptionResult => {
         if (!result.success && result.error) {
           setIsPurchasing(false);
           setError(result.error);
-          presentToast({
-            message: result.error.userMessage,
-            duration: 4000,
-            color: 'danger',
-          });
+          presentError(result.error.userMessage, 'process purchase');
         } else if (result.success) {
           // Don't stop loading immediately - let the mock purchase completion handle it
           presentToast({
@@ -160,14 +136,9 @@ export const useSubscription = (): UseSubscriptionResult => {
         setIsPurchasing(false);
         console.error('Purchase failed with exception:', error);
 
-        const errorMessage =
-          error?.message || error?.toString() || 'Unknown error';
-        presentToast({
-          message: `Purchase failed: ${errorMessage}`,
-          duration: 4000,
-          color: 'danger',
-        });
+        presentApiError(error, 'complete purchase');
 
+        const errorMessage = error?.message || error?.toString() || 'Unknown error';
         const subscriptionError = {
           code: 'purchase_error',
           message: errorMessage,
@@ -178,7 +149,7 @@ export const useSubscription = (): UseSubscriptionResult => {
         setError(subscriptionError);
       }
     },
-    [isPurchasing, user?.uid, presentToast],
+    [isPurchasing, user?.uid, presentToast, presentError, presentApiError],
   );
 
   const restorePurchases = useCallback(async () => {
@@ -206,13 +177,9 @@ export const useSubscription = (): UseSubscriptionResult => {
       };
 
       setError(subscriptionError);
-      presentToast({
-        message: subscriptionError.userMessage,
-        duration: 4000,
-        color: 'danger',
-      });
+      presentApiError(error, 'restore purchases');
     }
-  }, [isRestoring, user?.uid, presentToast]);
+  }, [isRestoring, user?.uid, presentApiError]);
 
   const refreshSubscriptionStatus = useCallback(async () => {
     if (!user?.uid) return;
@@ -222,11 +189,7 @@ export const useSubscription = (): UseSubscriptionResult => {
       const status = await SubscriptionService.getSubscriptionStatus();
       setSubscriptionInfo(status);
 
-      presentToast({
-        message: 'Subscription status refreshed',
-        duration: 2000,
-        color: 'success',
-      });
+      presentSuccess('Subscription status refreshed');
     } catch (error: any) {
       console.error('Failed to refresh subscription status:', error);
       setError({
@@ -236,7 +199,7 @@ export const useSubscription = (): UseSubscriptionResult => {
         recoverable: true,
       });
     }
-  }, [user?.uid, presentToast]);
+  }, [user?.uid, presentSuccess]);
 
   const openSubscriptionManagement = useCallback(async () => {
     if (!SubscriptionService.shouldShowSubscriptionManagement()) {
@@ -251,26 +214,18 @@ export const useSubscription = (): UseSubscriptionResult => {
       }
     } catch (error: any) {
       console.error('Failed to open subscription management:', error);
-      presentToast({
-        message: 'Unable to open subscription management',
-        duration: 3000,
-        color: 'danger',
-      });
+      presentApiError(error, 'open subscription management');
     }
-  }, [isMobile, presentToast]);
+  }, [isMobile, presentApiError]);
 
   const contactSupport = useCallback(async () => {
     try {
       await SubscriptionService.contactSupport(user?.email || undefined);
     } catch (error: any) {
       console.error('Failed to contact support:', error);
-      presentToast({
-        message: 'Unable to open email client or contact page',
-        duration: 3000,
-        color: 'warning',
-      });
+      presentWarning('Unable to open email client or contact page');
     }
-  }, [user?.email, presentToast]);
+  }, [user?.email, presentWarning]);
 
   useEffect(() => {
     if (user?.uid) {

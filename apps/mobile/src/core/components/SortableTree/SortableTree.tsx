@@ -86,7 +86,7 @@ export function SortableTree({
   onDrop,
   onChange,
 }: Props) {
-  const { present: presentToast } = useAppToast();
+  const { presentWarning, presentApiError } = useAppToast();
   const [localSelectedId, setLocalSelectedId] = useState<UniqueIdentifier | null>(null);
   // Use controlled selectedId if provided, otherwise fall back to local state
   const selectedId = controlledSelectedId !== undefined ? controlledSelectedId : localSelectedId;
@@ -419,19 +419,7 @@ export function SortableTree({
       !projected ||
       (projected.depth === maxLevel - 1 && activeItem?.children?.length)
     ) {
-      presentToast({
-        message:
-          maxLevelMessage?.trim() || `Cannot move beyond ${maxLevel} levels`,
-        duration: 3000,
-        color: 'warning',
-        buttons: [
-          {
-            text: 'Ok',
-            // text: 'Dismiss',
-            role: 'cancel',
-          },
-        ],
-      });
+      presentWarning(maxLevelMessage?.trim() || `Cannot move beyond ${maxLevel} levels`);
       return;
     }
 
@@ -440,18 +428,7 @@ export function SortableTree({
       activeItem?.children?.length &&
       projected.parentId !== activeItem.parentId
     ) {
-      presentToast({
-        message:
-          'Cannot move a category with subcategories to a different parent. Please move or delete subcategories first.',
-        duration: 3000,
-        color: 'warning',
-        buttons: [
-          {
-            text: 'Ok',
-            role: 'cancel',
-          },
-        ],
-      });
+      presentWarning('Cannot move a category with subcategories to a different parent. Please move or delete subcategories first.');
       return;
     }
 
@@ -495,11 +472,7 @@ export function SortableTree({
               error,
             );
             setOptimisticItems(null);
-            presentToast({
-              message: error.message || 'Failed to update category',
-              duration: 3000,
-                    color: 'danger',
-            });
+            presentApiError(error, 'update category');
           });
         }
       }

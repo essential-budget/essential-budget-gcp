@@ -46,6 +46,8 @@ export const AccountSchema = AccountBaseSchema.extend({
   bgt: z.string(),
   // Updated at timestamp (ISO 8601 string from database)
   upd: z.string(),
+  // Version number for optimistic locking (increments on each update)
+  ver: z.number().int().positive().optional(),
 });
 
 // Account creation schema (for API)
@@ -59,7 +61,10 @@ export const CreateAccountSchema = AccountBaseSchema.partial().required({
 });
 
 // Account update schema (for API)
-export const UpdateAccountSchema = AccountBaseSchema.partial();
+export const UpdateAccountSchema = AccountBaseSchema.partial().extend({
+  // Version for optimistic locking - if provided, update fails if version doesn't match
+  ver: z.number().int().positive().optional(),
+});
 
 // Balance update schema (for API)
 export const UpdateBalanceSchema = z.object({

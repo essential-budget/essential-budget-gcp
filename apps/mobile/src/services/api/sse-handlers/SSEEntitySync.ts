@@ -1,0 +1,441 @@
+/**
+ * SSEEntitySync - Individual entity CRUD event handlers.
+ *
+ * Pure functions. Each receives EntityStateStore as parameter.
+ * Pattern: shouldProcessEvent → optimistic dedup → switch(operation) → acknowledgeEvent.
+ */
+
+import type {
+  Budget,
+  Account,
+  Category,
+  Item,
+  ItemEventChange,
+} from '@my-eb-app/shared/types/budget-tracker';
+import type {
+  BudgetChangeEvent,
+  AccountChangeEvent,
+  CategoryChangeEvent,
+  ItemChangeEvent,
+  ItemEventChangeEvent,
+} from '../../DataSyncSSEService';
+import { normalizeItemDates, normalizeChangeDates } from '../dateNormalizers';
+import type { EntityStateStore } from '../EntityStateStore';
+import { acknowledgeEvent } from './SSESystemSync';
+
+/**
+ * Budget ID guard + out-of-order timestamp detection.
+ * Returns false if event should be skipped.
+ */
+export function shouldProcessEvent(
+  store: EntityStateStore,
+  eventBudgetId: string | undefined,
+  eventTimestamp: string | undefined,
+  _eventType: string,
+): boolean {
+  if (eventBudgetId !== store.budgetId) {
+    return false;
+  }
+
+  if (eventTimestamp) {
+    const eventTime = new Date(eventTimestamp).getTime();
+
+    if (eventTime < store.lastEventTimestamp) {
+      console.warn(
+        '[SSE] OUT OF ORDER EVENT DETECTED - Force refreshing budget',
+        {
+          eventTime: new Date(eventTime).toISOString(),
+          lastEventTime: new Date(store.lastEventTimestamp).toISOString(),
+          timeDiff: store.lastEventTimestamp - eventTime,
+        },
+      );
+
+      store.refetchCurrentBudget();
+      return false;
+    }
+
+    store.lastEventTimestamp = Math.max(store.lastEventTimestamp, eventTime);
+  }
+
+  return true;
+}
+
+export function handleBudgetUpdate(store: EntityStateStore, event: BudgetChangeEvent): void {
+  const budgets = store.currentBudgets;
+  if (!budgets) return;
+
+  const data = event.data as Budget | null;
+
+  const correlationId = (event as { correlationId?: string }).correlationId;
+  if (correlationId && store.hasPendingOptimistic(correlationId)) {
+    store.confirmOptimistic(correlationId, data);
+    if (event.operation === 'updated' && data) {
+      const existingBudget = budgets.find((b) => b.id === data.id);
+      if (existingBudget) {
+        const updatedBudgets = budgets.map((b) =>
+          b.id === data.id ? { ...b, ...data } : b,
+        );
+        store.setBudgets(updatedBudgets);
+        if (store.currentSelectedBudget?.id === data.id) {
+          store.setSelectedBudget({
+            ...store.currentSelectedBudget,
+            ...data,
+          });
+        }
+      }
+    }
+    acknowledgeEvent(event);
+    return;
+  }
+
+  switch (event.operation) {
+    case 'created':
+      if (data && !budgets.find((b) => b.id === data.id)) {
+        store.setBudgets([...budgets, data]);
+      }
+      break;
+
+    case 'updated':
+      if (data) {
+        const existingBudget = budgets.find((b) => b.id === data.id);
+
+        if (existingBudget) {
+          if (store.isStaleVersion(data.ver, existingBudget.ver)) {
+            console.debug(`[SSE] Skipping stale budget update: event v${data.ver} <= local v${existingBudget.ver}`);
+            acknowledgeEvent(event);
+            return;
+          }
+
+          const updatedBudgets = budgets.map((b) =>
+            b.id === data.id ? { ...b, ...data } : b,
+          );
+          store.setBudgets(updatedBudgets);
+
+          if (store.currentSelectedBudget?.id === data.id) {
+            store.setSelectedBudget({
+              ...store.currentSelectedBudget,
+              ...data,
+            });
+          }
+        } else {
+          store.setBudgets([...budgets, data]);
+        }
+      }
+      break;
+
+    case 'deleted':
+      store.setBudgets(budgets.filter((b) => b.id !== event.entityId));
+      if (store.currentSelectedBudget?.id === event.entityId) {
+        store.setSelectedBudget(null);
+        store.emitBudgetAccessRevoked(event.entityId);
+      }
+      break;
+  }
+
+  acknowledgeEvent(event);
+}
+
+export function handleAccountUpdate(store: EntityStateStore, event: AccountChangeEvent): void {
+  if (!shouldProcessEvent(store, event.budgetId, event.timestamp, 'account')) {
+    return;
+  }
+
+  const accounts = store.currentAccounts;
+  if (!accounts) return;
+
+  const data = event.data as Account | null;
+
+  const correlationId = (event as { correlationId?: string }).correlationId;
+  if (correlationId && store.hasPendingOptimistic(correlationId)) {
+    store.confirmOptimistic(correlationId, data);
+    if (event.operation === 'updated' && data) {
+      store.setAccounts(accounts.map((a) => (a.id === data.id ? data : a)));
+      if (store.currentSelectedAccount?.id === data.id) {
+        store.setSelectedAccount(data);
+      }
+    }
+    acknowledgeEvent(event);
+    return;
+  }
+
+  switch (event.operation) {
+    case 'created':
+      if (data && !accounts.find((a) => a.id === data.id)) {
+        store.setAccounts([...accounts, data]);
+      }
+      break;
+
+    case 'updated':
+      if (data) {
+        const localAccount = accounts.find((a) => a.id === data.id);
+        if (localAccount && store.isStaleVersion(data.ver, localAccount.ver)) {
+          console.debug(`[SSE] Skipping stale account update: event v${data.ver} <= local v${localAccount.ver}`);
+          acknowledgeEvent(event);
+          return;
+        }
+
+        store.setAccounts(accounts.map((a) => (a.id === data.id ? data : a)));
+        if (store.currentSelectedAccount?.id === data.id) {
+          store.setSelectedAccount(data);
+        }
+      }
+      break;
+
+    case 'deleted':
+      store.setAccounts(accounts.filter((a) => a.id !== event.entityId));
+      if (store.currentSelectedAccount?.id === event.entityId) {
+        store.setSelectedAccount(null);
+      }
+      break;
+  }
+
+  acknowledgeEvent(event);
+}
+
+export function handleCategoryUpdate(store: EntityStateStore, event: CategoryChangeEvent): void {
+  if (!shouldProcessEvent(store, event.budgetId, event.timestamp, 'category')) {
+    return;
+  }
+
+  const categories = store.currentCategories;
+  if (!categories) return;
+
+  const data = event.data as Category | null;
+
+  const correlationId = (event as { correlationId?: string }).correlationId;
+  if (correlationId && store.hasPendingOptimistic(correlationId)) {
+    store.confirmOptimistic(correlationId, data);
+    if (event.operation === 'updated' && data) {
+      const updated = categories.map((c) =>
+        c.id === data.id
+          ? { ...data, children: [] as Category[] }
+          : { ...c, children: [] as Category[] },
+      );
+      store.rebuildCategoryHierarchy(updated);
+      store.setCategories(updated);
+      if (store.currentSelectedCategory?.id === data.id) {
+        store.setSelectedCategory(data);
+      }
+    }
+    acknowledgeEvent(event);
+    return;
+  }
+
+  switch (event.operation) {
+    case 'created':
+      if (data) {
+        const hasTempId = categories.some((c) => c.id.startsWith('temp-'));
+        const alreadyExists = categories.find((c) => c.id === data.id);
+
+        if (hasTempId && !alreadyExists) {
+          const tempCategory = categories.find((c) =>
+            c.id.startsWith('temp-'),
+          );
+          const updated = categories.map((c) =>
+            c.id === tempCategory?.id
+              ? { ...data, children: [] as Category[] }
+              : { ...c, children: [] as Category[] },
+          );
+
+          store.rebuildCategoryHierarchy(updated);
+          store.setCategories(updated);
+        } else if (!alreadyExists) {
+          const updated = [
+            ...categories,
+            { ...data, children: [] as Category[] },
+          ].map((c) => ({ ...c, children: [] as Category[] }));
+
+          store.rebuildCategoryHierarchy(updated);
+          store.setCategories(updated);
+        }
+      }
+      break;
+
+    case 'updated':
+      if (data) {
+        const localCategory = categories.find((c) => c.id === data.id);
+        if (localCategory && store.isStaleVersion(data.ver, localCategory.ver)) {
+          console.debug(`[SSE] Skipping stale category update: event v${data.ver} <= local v${localCategory.ver}`);
+          acknowledgeEvent(event);
+          return;
+        }
+
+        const updated = categories.map((c) =>
+          c.id === data.id
+            ? { ...data, children: [] as Category[] }
+            : { ...c, children: [] as Category[] },
+        );
+
+        store.rebuildCategoryHierarchy(updated);
+        store.setCategories(updated);
+
+        if (store.currentSelectedCategory?.id === data.id) {
+          store.setSelectedCategory(data);
+        }
+      }
+      break;
+
+    case 'deleted': {
+      const updated = categories
+        .filter((c) => c.id !== event.entityId)
+        .map((c) => ({ ...c, children: [] as Category[] }));
+
+      store.rebuildCategoryHierarchy(updated);
+      store.setCategories(updated);
+
+      if (store.currentSelectedCategory?.id === event.entityId) {
+        store.setSelectedCategory(null);
+      }
+      break;
+    }
+  }
+
+  acknowledgeEvent(event);
+}
+
+export function handleItemUpdate(store: EntityStateStore, event: ItemChangeEvent): void {
+  if (!shouldProcessEvent(store, event.budgetId, event.timestamp, 'item')) {
+    return;
+  }
+
+  const items = store.currentItems;
+  if (!items) return;
+
+  const rawData = event.data as Item | null;
+  const data = rawData ? normalizeItemDates(rawData) : null;
+
+  const correlationId = (event as { correlationId?: string }).correlationId;
+  if (correlationId && store.hasPendingOptimistic(correlationId)) {
+    store.confirmOptimistic(correlationId, data);
+    if (event.operation === 'updated' && data) {
+      store.setItems(items.map((i) => (i.id === data.id ? data : i)));
+      if (store.currentSelectedItem?.id === data.id) {
+        store.setSelectedItem(data);
+      }
+    }
+    acknowledgeEvent(event);
+    return;
+  }
+
+  switch (event.operation) {
+    case 'created':
+      if (data && !items.find((i) => i.id === data.id)) {
+        store.setItems([...items, data]);
+      }
+      break;
+
+    case 'updated':
+      if (data) {
+        const localItem = items.find((i) => i.id === data.id);
+        if (localItem && store.isStaleVersion(data.ver, localItem.ver)) {
+          console.debug(`[SSE] Skipping stale item update: event v${data.ver} <= local v${localItem.ver}`);
+          acknowledgeEvent(event);
+          return;
+        }
+
+        store.setItems(items.map((i) => (i.id === data.id ? data : i)));
+        if (store.currentSelectedItem?.id === data.id) {
+          store.setSelectedItem(data);
+        }
+      }
+      break;
+
+    case 'deleted':
+      store.setItems(items.filter((i) => i.id !== event.entityId));
+      if (store.currentSelectedItem?.id === event.entityId) {
+        store.setSelectedItem(null);
+      }
+      store.emitItemDeleted(event.entityId);
+      break;
+  }
+
+  acknowledgeEvent(event);
+}
+
+export function handleItemEventUpdate(store: EntityStateStore, event: ItemEventChangeEvent): void {
+  if (!shouldProcessEvent(store, event.budgetId, event.timestamp, 'item-event')) {
+    return;
+  }
+
+  const changes = store.rawChanges;
+  if (!changes) {
+    return;
+  }
+
+  const data = normalizeChangeDates(event.data as ItemEventChange);
+
+  const correlationId = (event as { correlationId?: string }).correlationId;
+  if (correlationId && store.hasPendingOptimistic(correlationId)) {
+    store.confirmOptimistic(correlationId, data);
+    if (event.operation === 'updated') {
+      store.setChanges(
+        changes.map((c) =>
+          c.schId === data.schId && c.pos === data.pos ? data : c,
+        ),
+      );
+    }
+    acknowledgeEvent(event);
+    return;
+  }
+
+  switch (event.operation) {
+    case 'created':
+      if (!changes.find((c) => c.schId === data.schId && c.pos === data.pos)) {
+        store.setChanges([...changes, data]);
+      }
+      break;
+
+    case 'updated': {
+      const existingIndex = changes.findIndex(
+        (c) => c.schId === data.schId && c.pos === data.pos,
+      );
+
+      if (existingIndex >= 0) {
+        const existing = changes[existingIndex];
+
+        if (store.isStaleVersion(data.ver, existing.ver)) {
+          console.debug(`[SSE] Skipping stale item-event update: event v${data.ver} <= local v${existing.ver}`);
+          acknowledgeEvent(event);
+          return;
+        }
+
+        store.setChanges(
+          changes.map((c) =>
+            c.schId === data.schId && c.pos === data.pos ? data : c,
+          ),
+        );
+      } else {
+        store.setChanges([...changes, data]);
+      }
+      break;
+    }
+
+    case 'deleted':
+      store.setChanges(
+        changes.filter(
+          (c) => !(c.schId === data.schId && c.pos === data.pos),
+        ),
+      );
+      break;
+  }
+
+  acknowledgeEvent(event);
+}
+
+export function handleHistoryUpdate(
+  store: EntityStateStore,
+  event: {
+    budgetId?: string;
+    timestamp?: string;
+    operation: string;
+    entityId: string;
+    metadata?: { eventId?: string };
+  },
+): void {
+  if (!shouldProcessEvent(store, event.budgetId, event.timestamp, 'history')) {
+    return;
+  }
+
+  store.triggerHistoryRefresh();
+  acknowledgeEvent(event);
+}

@@ -1,0 +1,407 @@
+/**
+ * SSEBatchSync - Multi-entity batch event handlers.
+ *
+ * Handles bulk updates and composite operations (resolve, delete-cascade, undo).
+ * Pure functions. Each receives EntityStateStore as parameter.
+ */
+
+import type {
+  Budget,
+  Account,
+  Category,
+  Item,
+  ItemEventChange,
+  HistoryItem,
+} from '@my-eb-app/shared/types/budget-tracker';
+import {
+  normalizeItemDates,
+  normalizeChangeDates,
+  normalizeHistoryDates,
+} from '../dateNormalizers';
+import type { EntityStateStore } from '../EntityStateStore';
+import { acknowledgeEvent } from './SSESystemSync';
+
+export function handleBulkUpdate(
+  store: EntityStateStore,
+  event: {
+    budgetId?: string;
+    timestamp?: string;
+    operation: string;
+    changes?: Array<{
+      entityType: string;
+      entityId: string;
+      data?: unknown;
+      itemId?: string;
+    }>;
+    metadata?: { eventId?: string };
+  },
+): void {
+  if (event.budgetId && event.budgetId !== store.budgetId) {
+    return;
+  }
+
+  if (event.timestamp) {
+    const eventTime = new Date(event.timestamp).getTime();
+
+    if (eventTime < store.lastEventTimestamp) {
+      console.warn('[SSE] OUT OF ORDER EVENT DETECTED - Force refreshing budget', {
+        eventTime: new Date(eventTime).toISOString(),
+        lastEventTime: new Date(store.lastEventTimestamp).toISOString(),
+        timeDiff: store.lastEventTimestamp - eventTime,
+      });
+
+      store.refetchCurrentBudget();
+      return;
+    }
+
+    store.lastEventTimestamp = Math.max(store.lastEventTimestamp, eventTime);
+  }
+
+  if (!event.changes || !Array.isArray(event.changes)) {
+    console.warn('[SSE] Bulk event missing changes array');
+    return;
+  }
+
+  const budgetChanges = event.changes.filter((c) => c.entityType === 'budget');
+  const accountChanges = event.changes.filter((c) => c.entityType === 'account');
+  const categoryChanges = event.changes.filter((c) => c.entityType === 'category');
+  const itemChanges = event.changes.filter((c) => c.entityType === 'item');
+  const itemEventChanges = event.changes.filter((c) => c.entityType === 'item-event');
+
+  if (budgetChanges.length > 0) {
+    const current = store.currentBudgets;
+    if (current) {
+      const updated = current.map((budget) => {
+        const change = budgetChanges.find((c) => c.entityId === budget.id);
+        return change && change.data ? (change.data as Budget) : budget;
+      });
+      store.setBudgets(updated);
+    }
+  }
+
+  if (accountChanges.length > 0) {
+    const current = store.currentAccounts;
+    if (current) {
+      const updated = current.map((account) => {
+        const change = accountChanges.find((c) => c.entityId === account.id);
+        return change && change.data ? (change.data as Account) : account;
+      });
+      store.setAccounts(updated);
+    }
+  }
+
+  if (categoryChanges.length > 0) {
+    const current = store.currentCategories;
+    if (current) {
+      const updated = current.map((category) => {
+        const change = categoryChanges.find((c) => c.entityId === category.id);
+        return change && change.data ? (change.data as Category) : category;
+      });
+      store.setCategories(updated);
+    }
+  }
+
+  if (itemChanges.length > 0) {
+    const current = store.currentItems;
+    if (current) {
+      const updated = current.map((item) => {
+        const change = itemChanges.find((c) => c.entityId === item.id);
+        return change && change.data
+          ? normalizeItemDates(change.data as Item)
+          : item;
+      });
+      store.setItems(updated);
+    }
+  }
+
+  if (itemEventChanges.length > 0) {
+    const current = store.rawChanges;
+    if (current) {
+      let updated = [...current];
+
+      for (const change of itemEventChanges) {
+        if (change.data) {
+          const changeData = normalizeChangeDates(change.data as ItemEventChange);
+
+          const index = updated.findIndex(
+            (c) => c.schId === changeData.schId && c.pos === changeData.pos,
+          );
+
+          if (index >= 0) {
+            updated[index] = changeData;
+          } else {
+            updated.push(changeData);
+          }
+        } else {
+          updated = updated.filter(
+            (c) =>
+              !(
+                c.itemId === change.itemId &&
+                c.pos === Number(change.entityId)
+              ),
+          );
+        }
+      }
+
+      store.setChanges(updated);
+    }
+  }
+
+  acknowledgeEvent(event);
+}
+
+export function handleCompositeUpdate(
+  store: EntityStateStore,
+  event: {
+    budgetId?: string;
+    timestamp?: string;
+    operation: string;
+    correlationId?: string;
+    affectedEntities?: {
+      budgets?: string[];
+      accounts?: string[];
+      categories?: string[];
+      items?: string[];
+      history?: string[];
+      itemEvents?: string[];
+      changeRecords?: string[];
+    };
+    data?: {
+      items?: Item[];
+      accounts?: Account[];
+      history?: HistoryItem[];
+      updatedChangeRecords?: ItemEventChange[];
+    };
+    metadata?: { eventId?: string };
+  },
+): void {
+  if (event.budgetId && event.budgetId !== store.budgetId) {
+    return;
+  }
+
+  if (event.timestamp) {
+    const eventTime = new Date(event.timestamp).getTime();
+
+    if (eventTime < store.lastEventTimestamp) {
+      console.warn('[SSE] OUT OF ORDER EVENT DETECTED - Force refreshing budget', {
+        eventTime: new Date(eventTime).toISOString(),
+        lastEventTime: new Date(store.lastEventTimestamp).toISOString(),
+        timeDiff: store.lastEventTimestamp - eventTime,
+      });
+
+      store.refetchCurrentBudget();
+      return;
+    }
+
+    store.lastEventTimestamp = Math.max(store.lastEventTimestamp, eventTime);
+  }
+
+  if (event.correlationId && store.hasPendingOptimistic(event.correlationId)) {
+    store.confirmOptimistic(event.correlationId, null);
+  }
+
+  if (!event.affectedEntities) return;
+
+  const {
+    budgets: budgetIds,
+    accounts: accountIds,
+    categories: categoryIds,
+    items: itemIds,
+    history: historyIds,
+    itemEvents: itemEventIds,
+    changeRecords: changeRecordKeys,
+  } = event.affectedEntities;
+
+  // Handle deletions
+  if (budgetIds && budgetIds.length > 0 && event.operation === 'deleted') {
+    const budgets = store.currentBudgets;
+    if (budgets) {
+      const updatedBudgets = budgets.filter((b) => !budgetIds.includes(b.id));
+      store.setBudgets(updatedBudgets);
+
+      if (
+        store.currentSelectedBudget &&
+        budgetIds.includes(store.currentSelectedBudget.id)
+      ) {
+        store.setSelectedBudget(null);
+      }
+    }
+  }
+
+  if (accountIds && accountIds.length > 0 && event.operation === 'deleted') {
+    const accounts = store.currentAccounts;
+    if (accounts) {
+      const updatedAccounts = accounts.filter((a) => !accountIds.includes(a.id));
+      store.setAccounts(updatedAccounts);
+
+      if (
+        store.currentSelectedAccount &&
+        accountIds.includes(store.currentSelectedAccount.id)
+      ) {
+        store.setSelectedAccount(null);
+      }
+    }
+  }
+
+  if (categoryIds && categoryIds.length > 0 && event.operation === 'deleted') {
+    const categories = store.currentCategories;
+    if (categories) {
+      const updatedCategories = categories.filter((c) => !categoryIds.includes(c.id));
+      store.setCategories(updatedCategories);
+
+      if (
+        store.currentSelectedCategory &&
+        categoryIds.includes(store.currentSelectedCategory.id)
+      ) {
+        store.setSelectedCategory(null);
+      }
+    }
+  }
+
+  const isItemRemoval = event.operation === 'deleted';
+
+  if (itemIds && itemIds.length > 0 && isItemRemoval) {
+    const items = store.currentItems;
+    if (items) {
+      const updatedItems = items.filter((i) => !itemIds.includes(i.id));
+      store.setItems(updatedItems);
+
+      if (
+        store.currentSelectedItem &&
+        itemIds.includes(store.currentSelectedItem.id)
+      ) {
+        store.setSelectedItem(null);
+      }
+    }
+  }
+
+  if (itemEventIds && itemEventIds.length > 0 && event.operation === 'deleted') {
+    const changes = store.rawChanges;
+    if (changes) {
+      const idsToRemove = new Set(itemEventIds);
+      const updated = changes.filter((c) => !idsToRemove.has(c.id));
+      store.setChanges(updated);
+    }
+  }
+
+  // Handle data updates
+  const hasDataUpdates = event.data && (
+    (event.data.items && event.data.items.length > 0) ||
+    (event.data.accounts && event.data.accounts.length > 0) ||
+    (event.data.history && event.data.history.length > 0)
+  );
+  if (
+    event.operation === 'updated' ||
+    event.operation === 'created' ||
+    event.operation === 'historyUndone' ||
+    event.operation === 'itemResolved' ||
+    event.operation === 'itemDeleted' ||
+    (event.operation === 'deleted' && hasDataUpdates)
+  ) {
+    if (event.data) {
+      if (event.data.items && event.data.items.length > 0) {
+        const items = store.currentItems || [];
+        const incomingItems = (event.data.items as Item[]).map(normalizeItemDates);
+
+        const itemMap = new Map(items.map((i) => [i.id, i]));
+        incomingItems.forEach((item) => {
+          itemMap.set(item.id, item);
+        });
+
+        const updated = Array.from(itemMap.values()).sort(
+          (a, b) => (a.sort || 0) - (b.sort || 0),
+        );
+
+        store.setItems(updated);
+      }
+
+      if (event.data.accounts && event.data.accounts.length > 0) {
+        const accounts = store.currentAccounts;
+        if (accounts) {
+          const incomingAccounts = event.data.accounts as Account[];
+          const updated = accounts.map((a) => {
+            const eventAccount = incomingAccounts.find((ea) => ea.id === a.id);
+            return eventAccount ? eventAccount : a;
+          });
+          store.setAccounts(updated);
+        }
+      }
+
+      if (historyIds && historyIds.length > 0) {
+        const historyDataIds = new Set(
+          (event.data.history || []).map((h) => h.id),
+        );
+        const removedIds = historyIds.filter((id) => !historyDataIds.has(id));
+        if (removedIds.length > 0) {
+          store.emitHistoryItemsRemoved(removedIds);
+        }
+
+        if (event.data.history && event.data.history.length > 0) {
+          const incomingHistory = (event.data.history as HistoryItem[]).map(normalizeHistoryDates);
+          store.emitHistoryItemsAdded(incomingHistory);
+        }
+      }
+
+      if (changeRecordKeys && changeRecordKeys.length > 0) {
+        const changes = store.rawChanges;
+        if (changes) {
+          const keysToRemove = new Set(changeRecordKeys);
+          const updated = changes.filter(
+            (c) => !keysToRemove.has(`${c.itemId}|${c.pos}`),
+          );
+          store.setChanges(updated);
+        }
+      }
+
+      if (
+        event.data.updatedChangeRecords &&
+        event.data.updatedChangeRecords.length > 0
+      ) {
+        const changes = store.rawChanges || [];
+        const incomingChanges = (
+          event.data.updatedChangeRecords as ItemEventChange[]
+        ).map(normalizeChangeDates);
+
+        const changeMap = new Map(
+          changes.map((c) => [`${c.schId}|${c.pos}`, c]),
+        );
+
+        incomingChanges.forEach((change) => {
+          changeMap.set(`${change.schId}|${change.pos}`, change);
+        });
+
+        const updated = Array.from(changeMap.values());
+        store.setChanges(updated);
+      }
+    } else {
+      const entityLoader = store.getEntityLoader();
+      if (!entityLoader) {
+        console.warn('[SSE] No entity loader set, cannot fetch');
+        return;
+      }
+
+      const reloadPromises: Promise<void>[] = [];
+
+      if (itemIds && itemIds.length > 0) {
+        reloadPromises.push(entityLoader.loadItems());
+      }
+
+      if (accountIds && accountIds.length > 0) {
+        reloadPromises.push(entityLoader.loadAccounts());
+      }
+
+      reloadPromises.push(entityLoader.loadChanges());
+
+      if (reloadPromises.length > 0) {
+        Promise.all(reloadPromises)
+          .then(() => acknowledgeEvent(event))
+          .catch((error) => {
+            console.error('Error reloading entities after composite update:', error);
+          });
+        return;
+      }
+    }
+  }
+
+  acknowledgeEvent(event);
+}

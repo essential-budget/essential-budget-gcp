@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { ConnectionReadyTracker } from './ConnectionReadyTracker';
+import { ConnectionReadyTracker } from '@eb-app/sse-client';
 
 describe('ConnectionReadyTracker', () => {
   let tracker: ConnectionReadyTracker;

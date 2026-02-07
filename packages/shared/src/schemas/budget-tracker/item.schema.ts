@@ -56,6 +56,8 @@ export const ItemSchema = ItemBaseSchema.extend({
   bgt: z.string(),
   // Updated at timestamp (ISO 8601 string from database)
   upd: z.string(),
+  // Version number for optimistic locking (increments on each update)
+  ver: z.number().int().positive().optional(),
   sch: z.array(ScheduleSchema), // schedules with IDs
 });
 
@@ -82,6 +84,8 @@ export const UpdateItemSchema = ItemBaseSchema.omit({ txHsh: true, sch: true })
   .partial()
   .extend({
     sch: z.array(ScheduleForItemUpdateSchema).optional(),
+    // Version for optimistic locking - if provided, update fails if version doesn't match
+    ver: z.number().int().positive().optional(),
   });
 
 // Position update schemas

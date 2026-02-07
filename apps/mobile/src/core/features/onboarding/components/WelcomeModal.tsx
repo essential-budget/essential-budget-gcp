@@ -22,6 +22,7 @@ import {
   OnboardingIconSet,
 } from '@/api/onboarding.api';
 import { OnboardingAnalytics } from '@/services/onboarding-analytics.service';
+import { useApiRequest } from '@/core/hooks/useApiRequest';
 import './WelcomeModal.scss';
 
 interface WelcomeModalProps {
@@ -61,6 +62,8 @@ const WelcomeModal: React.FC<WelcomeModalProps> = ({
 
   const [loading, setLoading] = useState(false);
 
+  const { request } = useApiRequest();
+
   const handleClose = useCallback(async () => {
     // Mark welcome as completed even if they skip
     await completeWelcome();
@@ -83,35 +86,50 @@ const WelcomeModal: React.FC<WelcomeModalProps> = ({
     const themeToUse = themeIdOverride !== undefined ? themeIdOverride : selectedThemeId;
     const iconSetToUse = iconSetIdOverride !== undefined ? iconSetIdOverride : selectedIconSetId;
 
-    try {
-      const result = await createSampleBudget(themeToUse || undefined, iconSetToUse || undefined);
-
-      if (result.success && result.budgetId) {
-        setCreatedBudgetId(result.budgetId);
-        OnboardingAnalytics.trackOnboardingStep('budget_created', {
-          method: 'sample',
-          accountCount: result.accountCount,
-          categoryCount: result.categoryCount,
-          itemCount: result.itemCount,
-          themeId: themeToUse,
-          iconSetId: iconSetToUse,
-        });
-        // Complete welcome and navigate immediately
-        await completeWelcome();
-        onBudgetCreated?.(result.budgetId);
-        onClose();
-      } else {
-        setError(result.error || 'Failed to create sample budget');
-        // Go back to theme selection if available, otherwise choice
-        setCurrentStep(themes.length > 0 || iconSets.length > 0 ? 'themeSelection' : 'choice');
+    await request(
+      (opts) => createSampleBudget(
+        themeToUse || undefined,
+        iconSetToUse || undefined,
+        opts
+      ),
+      {
+        context: 'create sample budget',
+        awaitSSEConfirmation: true,
+        // Don't show default success toast - we handle navigation instead
+        successMessage: undefined,
+        onSuccess: async (result) => {
+          if (result.success && result.budgetId) {
+            setCreatedBudgetId(result.budgetId);
+            OnboardingAnalytics.trackOnboardingStep('budget_created', {
+              method: 'sample',
+              accountCount: result.accountCount,
+              categoryCount: result.categoryCount,
+              itemCount: result.itemCount,
+              themeId: themeToUse,
+              iconSetId: iconSetToUse,
+            });
+            // Complete welcome and navigate immediately
+            // CRITICAL: Must await onBudgetCreated to ensure budget is fully selected
+            // (budgets list loaded, EntityStateStore._budgetId set) before closing modal.
+            // Without await, a race condition causes SSE events to be filtered out
+            // because _budgetId doesn't match, breaking resolve and other operations.
+            await completeWelcome();
+            await onBudgetCreated?.(result.budgetId);
+            onClose();
+          } else {
+            // API returned failure in result
+            throw new Error(result.error || 'Failed to create sample budget');
+          }
+        },
+        onError: (err) => {
+          setError(err instanceof Error ? err.message : 'Something went wrong');
+          // Go back to theme selection if available, otherwise choice
+          setCurrentStep(themes.length > 0 || iconSets.length > 0 ? 'themeSelection' : 'choice');
+        },
+        onSettled: () => setIsCreating(false),
       }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Something went wrong');
-      setCurrentStep(themes.length > 0 || iconSets.length > 0 ? 'themeSelection' : 'choice');
-    } finally {
-      setIsCreating(false);
-    }
-  }, [onBudgetCreated, onClose, selectedThemeId, selectedIconSetId, themes.length, iconSets.length]);
+    );
+  }, [request, onBudgetCreated, onClose, selectedThemeId, selectedIconSetId, themes.length, iconSets.length]);
 
   // Load themes and icon sets when user chooses "Sample Budget"
   const handleChooseSampleBudget = useCallback(async () => {

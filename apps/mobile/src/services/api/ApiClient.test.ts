@@ -1,0 +1,248 @@
+import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
+import { VersionConflictError } from '@eb-app/sse-client';
+
+// Mock dependencies with vi.hoisted
+const { mockGetIdToken, mockBuildApiUrl, mockAuthLogout } = vi.hoisted(() => ({
+  mockGetIdToken: vi.fn().mockResolvedValue('test-token'),
+  mockBuildApiUrl: vi.fn((path: string) => `https://api.test.com${path}`),
+  mockAuthLogout: vi.fn().mockResolvedValue(undefined),
+}));
+
+vi.mock('@/core/config/firebase-config', () => ({
+  auth: {
+    currentUser: { getIdToken: mockGetIdToken },
+  },
+}));
+
+vi.mock('@/config/api', () => ({
+  buildApiUrl: mockBuildApiUrl,
+}));
+
+vi.mock('@/core/features/user-account/services/AuthService', () => ({
+  AuthService: { logout: mockAuthLogout },
+}));
+
+// Mock withFetchTimeoutAndRetry to call the fetch function directly
+vi.mock('@/utils/asyncUtils', () => ({
+  withFetchTimeoutAndRetry: vi.fn(async (fetchFn: (signal: AbortSignal) => Promise<any>, options: any) => {
+    const controller = new AbortController();
+    try {
+      return await fetchFn(controller.signal);
+    } catch (error) {
+      if (options?.shouldRetry && !options.shouldRetry(error)) {
+        throw error;
+      }
+      throw error;
+    }
+  }),
+  TimeoutError: class TimeoutError extends Error {
+    constructor(message: string) {
+      super(message);
+      this.name = 'TimeoutError';
+    }
+  },
+}));
+
+vi.mock('firebase/app', () => ({
+  initializeApp: vi.fn(() => ({})),
+}));
+
+vi.mock('firebase/auth', () => ({
+  getAuth: vi.fn(() => ({})),
+  GoogleAuthProvider: vi.fn().mockImplementation(() => ({
+    setCustomParameters: vi.fn(),
+  })),
+  connectAuthEmulator: vi.fn(),
+}));
+
+vi.mock('firebase/storage', () => ({
+  getStorage: vi.fn(() => ({})),
+}));
+
+import { ApiClient } from './ApiClient';
+
+describe('ApiClient', () => {
+  let client: ApiClient;
+
+  beforeEach(() => {
+    // Reset singleton
+    (ApiClient as any).instance = undefined;
+    client = ApiClient.getInstance();
+    vi.clearAllMocks();
+    mockGetIdToken.mockResolvedValue('test-token');
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  describe('version conflict detection (409)', () => {
+    it('parses 409 VERSION_CONFLICT response into VersionConflictError', async () => {
+      const conflictBody = {
+        code: 'VERSION_CONFLICT',
+        error: 'Record was modified',
+        currentVersion: 5,
+        currentData: { id: 'a1', nm: 'Server Name', ver: 5 },
+      };
+
+      vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+        ok: false,
+        status: 409,
+        text: async () => JSON.stringify(conflictBody),
+      } as Response);
+
+      await expect(client.request('PUT', '/api/accounts/a1', { nm: 'My Name' }))
+        .rejects.toThrow(VersionConflictError);
+
+      try {
+        await client.request('PUT', '/api/accounts/a1', { nm: 'My Name' });
+      } catch (error) {
+        expect(error).toBeInstanceOf(VersionConflictError);
+        const vce = error as VersionConflictError;
+        expect(vce.currentVersion).toBe(5);
+        expect(vce.currentData).toEqual({ id: 'a1', nm: 'Server Name', ver: 5 });
+        expect(vce.message).toBe('Record was modified');
+      }
+    });
+
+    it('treats 409 without VERSION_CONFLICT code as normal error', async () => {
+      const body = {
+        code: 'DUPLICATE',
+        error: 'Entity already exists',
+      };
+
+      vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+        ok: false,
+        status: 409,
+        text: async () => JSON.stringify(body),
+      } as Response);
+
+      await expect(client.request('PUT', '/api/test'))
+        .rejects.not.toThrow(VersionConflictError);
+    });
+
+    it('uses default error message when none provided in conflict', async () => {
+      vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+        ok: false,
+        status: 409,
+        text: async () => JSON.stringify({
+          code: 'VERSION_CONFLICT',
+          currentVersion: 3,
+          currentData: { id: 'x' },
+        }),
+      } as Response);
+
+      try {
+        await client.request('PUT', '/api/test');
+      } catch (error) {
+        expect(error).toBeInstanceOf(VersionConflictError);
+        expect((error as VersionConflictError).message).toBe('This record was modified by another user');
+      }
+    });
+  });
+
+  describe('correlation ID header', () => {
+    it('passes provided correlationId as X-Correlation-ID header', async () => {
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+        ok: true,
+        json: async () => ({ data: 'ok' }),
+      } as Response);
+
+      await client.request('GET', '/api/test', undefined, {
+        correlationId: 'corr-abc-123',
+      });
+
+      const fetchCall = fetchSpy.mock.calls[0];
+      const headers = (fetchCall[1] as RequestInit).headers as Record<string, string>;
+      expect(headers['X-Correlation-ID']).toBe('corr-abc-123');
+    });
+
+    it('generates correlation ID when none provided', async () => {
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+        ok: true,
+        json: async () => ({ data: 'ok' }),
+      } as Response);
+
+      await client.request('GET', '/api/test');
+
+      const fetchCall = fetchSpy.mock.calls[0];
+      const headers = (fetchCall[1] as RequestInit).headers as Record<string, string>;
+      expect(headers['X-Correlation-ID']).toBeTruthy();
+    });
+  });
+
+  describe('shouldRetry logic', () => {
+    it('does not retry VersionConflictError', async () => {
+      const { withFetchTimeoutAndRetry } = await import('@/utils/asyncUtils');
+      const mockWithRetry = vi.mocked(withFetchTimeoutAndRetry);
+
+      vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+        ok: false,
+        status: 409,
+        text: async () => JSON.stringify({
+          code: 'VERSION_CONFLICT',
+          currentVersion: 2,
+          currentData: {},
+        }),
+      } as Response);
+
+      await client.request('PUT', '/api/test').catch(() => {});
+
+      // Verify the shouldRetry callback was provided and returns false for VCE
+      const callArgs = mockWithRetry.mock.calls[0]?.[1];
+      expect(callArgs?.shouldRetry).toBeDefined();
+      const vce = new VersionConflictError('test', 1, {});
+      expect(callArgs!.shouldRetry!(vce, 0)).toBe(false);
+    });
+  });
+
+  describe('401 handling', () => {
+    it('calls AuthService.logout on 401 response', async () => {
+      vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+        ok: false,
+        status: 401,
+        text: async () => 'Unauthorized',
+      } as Response);
+
+      await expect(client.request('GET', '/api/test'))
+        .rejects.toThrow('Session expired');
+      expect(mockAuthLogout).toHaveBeenCalled();
+    });
+  });
+
+  describe('successful request', () => {
+    it('returns parsed JSON on success', async () => {
+      vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+        ok: true,
+        json: async () => ({ items: [1, 2, 3] }),
+      } as Response);
+
+      const result = await client.request<{ items: number[] }>('GET', '/api/items');
+      expect(result).toEqual({ items: [1, 2, 3] });
+    });
+
+    it('sends authorization header with token', async () => {
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+        ok: true,
+        json: async () => ({}),
+      } as Response);
+
+      await client.request('GET', '/api/test');
+
+      const headers = (fetchSpy.mock.calls[0][1] as RequestInit).headers as Record<string, string>;
+      expect(headers['Authorization']).toBe('Bearer test-token');
+    });
+
+    it('sends JSON body for POST/PUT', async () => {
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+        ok: true,
+        json: async () => ({}),
+      } as Response);
+
+      await client.request('POST', '/api/items', { nm: 'Test' });
+
+      const body = (fetchSpy.mock.calls[0][1] as RequestInit).body;
+      expect(body).toBe(JSON.stringify({ nm: 'Test' }));
+    });
+  });
+});

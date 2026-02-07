@@ -40,6 +40,8 @@ export interface Category extends CategoryBase {
   bgt: string;
   // Updated at timestamp (ISO 8601 string from database)
   upd: string;
+  // Version number for optimistic locking (increments on each update)
+  ver?: number;
   // If par is undefined, search other categories that reference this
   // category with the par property, then add them to this array.
   // This array is for runtime use only, it is not persisted to the database.
@@ -51,6 +53,8 @@ export const CategorySchema: z.ZodType<Category> = CategoryBaseSchema.extend({
   id: z.string(),
   bgt: z.string(),
   upd: z.string(),
+  // Version number for optimistic locking (increments on each update)
+  ver: z.number().int().positive().optional(),
   children: z
     .lazy((): z.ZodType<Category[]> => z.array(CategorySchema))
     .optional(),
@@ -90,7 +94,10 @@ export const CreateCategorySchema = z
   }));
 
 // Category update schema (for API)
-export const UpdateCategorySchema = CategoryBaseSchema.partial();
+export const UpdateCategorySchema = CategoryBaseSchema.partial().extend({
+  // Version for optimistic locking - if provided, update fails if version doesn't match
+  ver: z.number().int().positive().optional(),
+});
 
 export type CreateCategory = z.infer<typeof CreateCategorySchema>;
 export type UpdateCategory = z.infer<typeof UpdateCategorySchema>;

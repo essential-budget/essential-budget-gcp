@@ -12,6 +12,7 @@ import { logger } from 'hono/logger';
 // Note: compress middleware disabled - CompressionStream not supported in Bun yet
 // import { compress } from 'hono/compress';
 import { HTTPException } from 'hono/http-exception';
+import { isVersionConflictError } from './errors/version-conflict.error';
 
 // Import route apps (Hono convention: each route file exports a Hono app)
 import authApp from './routes/auth';
@@ -201,6 +202,19 @@ app.onError((err, c) => {
     c.header(
       'Access-Control-Allow-Headers',
       'Content-Type, Authorization, Accept, Origin, User-Agent, X-Correlation-ID, X-Request-ID, X-Trace-ID, X-Timezone, X-Attestation-ID',
+    );
+  }
+
+  // Handle version conflict errors (optimistic locking)
+  if (isVersionConflictError(err)) {
+    return c.json(
+      {
+        error: err.message,
+        code: err.code,
+        currentVersion: err.currentVersion,
+        currentData: err.currentData,
+      },
+      409,
     );
   }
 

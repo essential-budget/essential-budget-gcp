@@ -17,10 +17,10 @@ Main service handling all entity types (budgets, accounts, categories, items, ch
 - Unified service for all entity types (no separate repositories)
 - RxJS BehaviorSubjects for reactive state management
 - Type-safe SSE event handlers
-- Optimistic updates via EnhancedApiMutationService
+- Optimistic updates via MutationPipeline (from `@eb-app/sse-client`)
 
-### 2. EnhancedApiMutationService
-**Location:** `EnhancedApiMutationService.ts`
+### 2. MutationPipeline
+**Location:** `@eb-app/sse-client` (library package)
 
 Orchestrates optimistic updates with:
 - **MutationQueue** - Serializes mutations per entity (prevents race conditions)
@@ -433,6 +433,6 @@ async updateBudget(id: string, data: UpdateBudget): Promise<void> {
 
 - [SSE Message Handling](../../../../docs/architecture/sse-message-handling.md) - Complete SSE flow
 - [Optimistic Updates Implementation Guide](../../../../docs/plans/optimistic-updates-implementation-guide.md) - Full refactoring plan
-- `EnhancedApiMutationService.ts` - Comprehensive JSDoc examples
+- `@eb-app/sse-client` MutationPipeline - Comprehensive JSDoc examples
 - `MutationQueue.ts` - Entity-based queueing details
 - `OptimisticUpdateTracker.ts` - Version-based rollback logic

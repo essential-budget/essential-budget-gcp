@@ -12,7 +12,7 @@
  * - Maintainability: Changes to one entity don't affect others
  */
 
-import { ApiStateManager, type EntityLoader } from './ApiStateManager';
+import { EntityStateStore, type EntityLoader } from './EntityStateStore';
 import { ApiClient } from './ApiClient';
 import {
   BudgetApiService,
@@ -35,6 +35,7 @@ import type {
   ItemEventStatus,
 } from '@my-eb-app/shared/types/budget-tracker';
 import type { CreateHistoryEntry } from '@my-eb-app/shared/schemas';
+import type { ApiCallOptions } from '@/core/hooks/useApiRequest';
 
 // Re-export SanitizedApiError for consumers that import from ApiService
 export { SanitizedApiError } from './ApiClient';
@@ -49,7 +50,7 @@ export class ApiService {
   private apiClient = ApiClient.getInstance();
 
   // Centralized state manager for all entity data and SSE handling
-  private stateManager = ApiStateManager.getInstance();
+  private stateManager = EntityStateStore.getInstance();
 
   // Entity-specific services
   private budgetService = BudgetApiService.getInstance();
@@ -102,8 +103,8 @@ export class ApiService {
   /**
    * Make an authenticated API request (delegates to ApiClient)
    */
-  public async request<T>(method: string, path: string, body?: unknown): Promise<T> {
-    return this.apiClient.request<T>(method, path, body);
+  public async request<T>(method: string, path: string, body?: unknown, opts?: ApiCallOptions): Promise<T> {
+    return this.apiClient.request<T>(method, path, body, { correlationId: opts?.correlationId });
   }
 
   // ============= DATA MANAGEMENT =============
@@ -121,20 +122,20 @@ export class ApiService {
     return this.budgetService.loadBudgets();
   }
 
-  async createBudget(budget: Budget): Promise<Budget> {
-    return this.budgetService.createBudget(budget);
+  async createBudget(budget: Budget, opts?: ApiCallOptions): Promise<Budget> {
+    return this.budgetService.createBudget(budget, opts);
   }
 
-  async updateBudget(id: string, updates: Partial<Budget>): Promise<void> {
-    return this.budgetService.updateBudget(id, updates);
+  async updateBudget(id: string, updates: Partial<Budget>, opts?: ApiCallOptions): Promise<void> {
+    return this.budgetService.updateBudget(id, updates, opts);
   }
 
   updateBudgetSort(id: string, newSort: number): void {
     return this.budgetService.updateBudgetSort(id, newSort);
   }
 
-  async deleteBudget(id: string): Promise<void> {
-    return this.budgetService.deleteBudget(id);
+  async deleteBudget(id: string, opts?: ApiCallOptions): Promise<void> {
+    return this.budgetService.deleteBudget(id, opts);
   }
 
   selectBudget(budget: Budget | null): void {
@@ -147,16 +148,16 @@ export class ApiService {
     return this.accountService.loadAccounts();
   }
 
-  async createAccount(account: Account): Promise<Account> {
-    return this.accountService.createAccount(account);
+  async createAccount(account: Account, opts?: ApiCallOptions): Promise<Account> {
+    return this.accountService.createAccount(account, opts);
   }
 
-  async updateAccount(id: string, updates: Partial<Account>): Promise<void> {
-    return this.accountService.updateAccount(id, updates);
+  async updateAccount(id: string, updates: Partial<Account>, opts?: ApiCallOptions): Promise<void> {
+    return this.accountService.updateAccount(id, updates, opts);
   }
 
-  async deleteAccount(id: string, replacementAccountId?: string): Promise<void> {
-    return this.accountService.deleteAccount(id, replacementAccountId);
+  async deleteAccount(id: string, replacementAccountId?: string, opts?: ApiCallOptions): Promise<void> {
+    return this.accountService.deleteAccount(id, replacementAccountId, opts);
   }
 
   selectAccount(account: Account | null): void {
@@ -169,16 +170,16 @@ export class ApiService {
     return this.categoryService.loadCategories();
   }
 
-  async createCategory(category: Category): Promise<Category> {
-    return this.categoryService.createCategory(category);
+  async createCategory(category: Category, opts?: ApiCallOptions): Promise<Category> {
+    return this.categoryService.createCategory(category, opts);
   }
 
-  async updateCategory(id: string, updates: Partial<Category>): Promise<void> {
-    return this.categoryService.updateCategory(id, updates);
+  async updateCategory(id: string, updates: Partial<Category>, opts?: ApiCallOptions): Promise<void> {
+    return this.categoryService.updateCategory(id, updates, opts);
   }
 
-  async deleteCategory(id: string, replacementCategoryId?: string): Promise<void> {
-    return this.categoryService.deleteCategory(id, replacementCategoryId);
+  async deleteCategory(id: string, replacementCategoryId?: string, opts?: ApiCallOptions): Promise<void> {
+    return this.categoryService.deleteCategory(id, replacementCategoryId, opts);
   }
 
   selectCategory(category: Category | null): void {
@@ -191,38 +192,40 @@ export class ApiService {
     return this.itemService.loadItems();
   }
 
-  async createItem(item: Item): Promise<Item> {
-    return this.itemService.createItem(item);
+  async createItem(item: Item, opts?: ApiCallOptions): Promise<Item> {
+    return this.itemService.createItem(item, opts);
   }
 
-  async updateItem(id: string, updates: Partial<Item>): Promise<void> {
-    return this.itemService.updateItem(id, updates);
+  async updateItem(id: string, updates: Partial<Item>, opts?: ApiCallOptions): Promise<void> {
+    return this.itemService.updateItem(id, updates, opts);
   }
 
-  async deleteItem(id: string): Promise<void> {
-    return this.itemService.deleteItem(id);
+  async deleteItem(id: string, opts?: ApiCallOptions): Promise<void> {
+    return this.itemService.deleteItem(id, opts);
   }
 
-  async markItemResolved(itemId: string, scheduleId: string, position: number): Promise<void> {
-    return this.itemService.markItemResolved(itemId, scheduleId, position);
+  async markItemResolved(itemId: string, scheduleId: string, position: number, opts?: ApiCallOptions): Promise<void> {
+    return this.itemService.markItemResolved(itemId, scheduleId, position, opts);
   }
 
   async resolveItemEventAtomic(
     itemEvent: ItemEvent,
     status: 'R' | 'D' = 'R',
     actualAmount?: number,
+    opts?: ApiCallOptions,
   ): Promise<{ success: boolean; historyId: string }> {
-    return this.itemService.resolveItemEventAtomic(itemEvent, status, actualAmount);
+    return this.itemService.resolveItemEventAtomic(itemEvent, status, actualAmount, opts);
   }
 
-  async markItemDeleted(itemId: string, scheduleId: string, position: number): Promise<void> {
-    return this.itemService.markItemDeleted(itemId, scheduleId, position);
+  async markItemDeleted(itemId: string, scheduleId: string, position: number, opts?: ApiCallOptions): Promise<void> {
+    return this.itemService.markItemDeleted(itemId, scheduleId, position, opts);
   }
 
   async deleteItemEventAtomic(
     itemEvent: ItemEvent,
+    opts?: ApiCallOptions,
   ): Promise<{ success: boolean; historyId: string }> {
-    return this.itemService.deleteItemEventAtomic(itemEvent);
+    return this.itemService.deleteItemEventAtomic(itemEvent, opts);
   }
 
   selectItem(item: Item | null): void {
@@ -243,20 +246,20 @@ export class ApiService {
     return this.changeService.getChangeByPosition(itemId, position);
   }
 
-  async upsertChange(change: ItemEventChange): Promise<ItemEventChange> {
-    return this.changeService.upsertChange(change);
+  async upsertChange(change: ItemEventChange, opts?: ApiCallOptions): Promise<ItemEventChange> {
+    return this.changeService.upsertChange(change, opts);
   }
 
-  async deleteChange(changeId: string): Promise<void> {
-    return this.changeService.deleteChange(changeId);
+  async deleteChange(changeId: string, opts?: ApiCallOptions): Promise<void> {
+    return this.changeService.deleteChange(changeId, opts);
   }
 
-  async deleteChangeByPosition(itemId: string, position: number): Promise<void> {
-    return this.changeService.deleteChangeByPosition(itemId, position);
+  async deleteChangeByPosition(itemId: string, position: number, opts?: ApiCallOptions): Promise<void> {
+    return this.changeService.deleteChangeByPosition(itemId, position, opts);
   }
 
-  async bulkUpsertChanges(changes: ItemEventChange[]): Promise<void> {
-    return this.changeService.bulkUpsertChanges(changes);
+  async bulkUpsertChanges(changes: ItemEventChange[], opts?: ApiCallOptions): Promise<void> {
+    return this.changeService.bulkUpsertChanges(changes, opts);
   }
 
   // ============= HISTORY OPERATIONS =============
@@ -302,12 +305,12 @@ export class ApiService {
     return this.historyService.getHistoryDateRange();
   }
 
-  async createHistoryEntry(entry: CreateHistoryEntry): Promise<string> {
-    return this.historyService.createHistoryEntry(entry);
+  async createHistoryEntry(entry: CreateHistoryEntry, opts?: ApiCallOptions): Promise<string> {
+    return this.historyService.createHistoryEntry(entry, opts);
   }
 
-  async deleteHistoryEntry(historyId: string): Promise<void> {
-    return this.historyService.deleteHistoryEntry(historyId);
+  async deleteHistoryEntry(historyId: string, opts?: ApiCallOptions): Promise<void> {
+    return this.historyService.deleteHistoryEntry(historyId, opts);
   }
 
   /**

@@ -9,8 +9,8 @@
  */
 
 import { ApiClient } from '../ApiClient';
-import { ApiStateManager } from '../ApiStateManager';
-import { EnhancedApiMutationService } from '../EnhancedApiMutationService';
+import { EntityStateStore } from '../EntityStateStore';
+import { MutationPipeline } from '@eb-app/sse-client';
 import { z } from 'zod';
 import {
   ItemSchema,
@@ -18,6 +18,7 @@ import {
   ScheduleBaseSchema,
 } from '@my-eb-app/shared/schemas';
 import type { Item, ItemEvent } from '@my-eb-app/shared/types/budget-tracker';
+import type { ApiCallOptions } from '@/core/hooks/useApiRequest';
 
 /**
  * Service for item API operations
@@ -26,8 +27,8 @@ export class ItemApiService {
   private static instance: ItemApiService;
 
   private apiClient = ApiClient.getInstance();
-  private stateManager = ApiStateManager.getInstance();
-  private enhancedMutationService = new EnhancedApiMutationService();
+  private stateManager = EntityStateStore.getInstance();
+  private mutationPipeline = new MutationPipeline();
 
   private constructor() {}
 
@@ -87,7 +88,7 @@ export class ItemApiService {
     }
   }
 
-  async createItem(item: Item): Promise<Item> {
+  async createItem(item: Item, opts?: ApiCallOptions): Promise<Item> {
     if (!this.stateManager.budgetId) throw new Error('No budget selected');
 
     // Validate before making API call
@@ -101,17 +102,53 @@ export class ItemApiService {
       throw new Error('Invalid item data');
     }
 
-    // No optimistic update - wait for API response, then let SSE handle state update
+    // Apply optimistic update if enabled
+    let tempId: string | undefined;
+    if (opts?.optimistic && opts?.correlationId) {
+      tempId = `temp-${opts.correlationId}`;
+      const optimisticItem: Item = {
+        ...item,
+        id: tempId,
+        bgt: this.stateManager.budgetId,
+        upd: new Date().toISOString(),
+      };
+
+      // Add to state immediately
+      const currentItems = this.stateManager.currentItems ?? [];
+      this.stateManager.setItems([...currentItems, optimisticItem]);
+
+      // Register for SSE confirmation
+      // Rollback is handled by useApiRequest on error
+      this.stateManager.trackOptimistic(opts.correlationId, {
+        entityType: 'item',
+        operation: 'create',
+        tempId,
+        rollback: () => {
+          const items = this.stateManager.currentItems ?? [];
+          this.stateManager.setItems(items.filter((i) => i.id !== tempId));
+        },
+      });
+    }
+
     const created = await this.apiClient.request<Item>(
       'POST',
       `/api/budgets/${this.stateManager.budgetId}/items`,
       item,
+      { correlationId: opts?.correlationId },
     );
+
+    // If not using optimistic updates, add to state after API success
+    if (!opts?.optimistic) {
+      const current = this.stateManager.currentItems ?? [];
+      if (!current.find((i) => i.id === created.id)) {
+        this.stateManager.setItems([...current, created]);
+      }
+    }
 
     return created;
   }
 
-  async updateItem(id: string, updates: Partial<Item>): Promise<void> {
+  async updateItem(id: string, updates: Partial<Item>, opts?: ApiCallOptions): Promise<void> {
     if (!this.stateManager.budgetId) throw new Error('No budget selected');
 
     const currentItems = this.stateManager.currentItems ?? [];
@@ -123,7 +160,7 @@ export class ItemApiService {
       throw new Error('Item not found');
     }
 
-    await this.enhancedMutationService.executeMutation(
+    await this.mutationPipeline.executeMutation(
       'item',
       `budget:${this.stateManager.budgetId}:item:${id}`,
       {
@@ -156,6 +193,7 @@ export class ItemApiService {
             'PUT',
             `/api/budgets/${this.stateManager.budgetId}/items/${id}`,
             updates,
+            { correlationId: opts?.correlationId },
           );
 
           // Update state with the server response to ensure we have real schedule IDs
@@ -180,13 +218,13 @@ export class ItemApiService {
     );
   }
 
-  async deleteItem(id: string): Promise<void> {
+  async deleteItem(id: string, opts?: ApiCallOptions): Promise<void> {
     if (!this.stateManager.budgetId) throw new Error('No budget selected');
 
     const currentItems = this.stateManager.currentItems ?? [];
     const currentSelectedItem = this.stateManager.currentSelectedItem;
 
-    await this.enhancedMutationService.executeMutation(
+    await this.mutationPipeline.executeMutation(
       'item',
       `budget:${this.stateManager.budgetId}:item:${id}`,
       {
@@ -207,6 +245,8 @@ export class ItemApiService {
           await this.apiClient.request(
             'DELETE',
             `/api/budgets/${this.stateManager.budgetId}/items/${id}`,
+            undefined,
+            { correlationId: opts?.correlationId },
           );
         },
 
@@ -221,7 +261,7 @@ export class ItemApiService {
     );
   }
 
-  async markItemResolved(itemId: string, scheduleId: string, position: number): Promise<void> {
+  async markItemResolved(itemId: string, scheduleId: string, position: number, opts?: ApiCallOptions): Promise<void> {
     if (!this.stateManager.budgetId) throw new Error('No budget selected');
 
     const currentItems = this.stateManager.currentItems ?? [];
@@ -233,7 +273,7 @@ export class ItemApiService {
       throw new Error('Item not found');
     }
 
-    await this.enhancedMutationService.executeMutation(
+    await this.mutationPipeline.executeMutation(
       'item',
       `budget:${this.stateManager.budgetId}:item:${itemId}`,
       {
@@ -253,6 +293,7 @@ export class ItemApiService {
             'POST',
             `/api/budgets/${this.stateManager.budgetId}/items/${itemId}/resolve`,
             { scheduleId, position },
+            { correlationId: opts?.correlationId },
           );
         },
 
@@ -274,6 +315,7 @@ export class ItemApiService {
     itemEvent: ItemEvent,
     status: 'R' | 'D' = 'R',
     actualAmount?: number,
+    opts?: ApiCallOptions,
   ): Promise<{ success: boolean; historyId: string }> {
     if (!this.stateManager.budgetId) throw new Error('No budget selected');
 
@@ -287,7 +329,7 @@ export class ItemApiService {
       ? this.stateManager.currentCategories?.find((c) => c.id === itemEvent.change?.cat)?.typ
       : this.stateManager.currentCategories?.find((c) => c.id === itemEvent.item.cat)?.typ;
 
-    return await this.enhancedMutationService.executeMutation(
+    return await this.mutationPipeline.executeMutation(
       'item',
       `budget:${this.stateManager.budgetId}:item:${itemEvent.item.id}`,
       {
@@ -342,6 +384,7 @@ export class ItemApiService {
             'POST',
             `/api/budgets/${this.stateManager.budgetId}/items/${itemEvent.item.id}/resolve-event`,
             payload,
+            { correlationId: opts?.correlationId },
           );
           return result;
         },
@@ -363,7 +406,7 @@ export class ItemApiService {
     );
   }
 
-  async markItemDeleted(itemId: string, scheduleId: string, position: number): Promise<void> {
+  async markItemDeleted(itemId: string, scheduleId: string, position: number, opts?: ApiCallOptions): Promise<void> {
     if (!this.stateManager.budgetId) throw new Error('No budget selected');
 
     const currentItems = this.stateManager.currentItems ?? [];
@@ -375,7 +418,7 @@ export class ItemApiService {
       throw new Error('Item not found');
     }
 
-    await this.enhancedMutationService.executeMutation(
+    await this.mutationPipeline.executeMutation(
       'item',
       `budget:${this.stateManager.budgetId}:item:${itemId}`,
       {
@@ -395,6 +438,7 @@ export class ItemApiService {
             'POST',
             `/api/budgets/${this.stateManager.budgetId}/items/${itemId}/delete-position`,
             { scheduleId, position },
+            { correlationId: opts?.correlationId },
           );
         },
 
@@ -412,13 +456,13 @@ export class ItemApiService {
   /**
    * Atomically delete an item event in a single ACID transaction.
    */
-  async deleteItemEventAtomic(itemEvent: ItemEvent): Promise<{ success: boolean; historyId: string }> {
+  async deleteItemEventAtomic(itemEvent: ItemEvent, opts?: ApiCallOptions): Promise<{ success: boolean; historyId: string }> {
     if (!this.stateManager.budgetId) throw new Error('No budget selected');
 
     const currentItems = this.stateManager.currentItems ?? [];
     const currentSelectedItem = this.stateManager.currentSelectedItem;
 
-    return await this.enhancedMutationService.executeMutation(
+    return await this.mutationPipeline.executeMutation(
       'item',
       `budget:${this.stateManager.budgetId}:item:${itemEvent.item.id}`,
       {
@@ -440,6 +484,7 @@ export class ItemApiService {
             'POST',
             `/api/budgets/${this.stateManager.budgetId}/items/${itemEvent.item.id}/delete-event`,
             { itemEvent },
+            { correlationId: opts?.correlationId },
           );
           return result;
         },

@@ -37,7 +37,7 @@ export const BackupModal: React.FC<BackupModalProps> = ({
 }) => {
   const { budgetTrackerService } = useApp();
   const { palette, backgroundColor } = useTheme();
-  const { present } = useAppToast();
+  const { present, presentSuccess, guardOffline, presentApiError } = useAppToast();
   const [items, setItems] = useState<Item[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [selectedItemIds, setSelectedItemIds] = useState<Set<string>>(
@@ -96,11 +96,7 @@ export const BackupModal: React.FC<BackupModalProps> = ({
       }
     } catch (error) {
       console.error('Error loading data:', error);
-      present({
-        message: 'Failed to load budget data',
-        duration: 3000,
-        color: 'danger',
-      });
+      presentApiError(error, 'load budget data');
     } finally {
       setIsLoading(false);
     }
@@ -143,6 +139,7 @@ export const BackupModal: React.FC<BackupModalProps> = ({
 
   const handleBackup = async () => {
     if (!budgetId || !backupService) return;
+    if (guardOffline()) return;
 
     setIsLoading(true);
     try {
@@ -153,11 +150,7 @@ export const BackupModal: React.FC<BackupModalProps> = ({
         selectedItemIds: isPartial ? Array.from(selectedItemIds) : undefined,
       });
 
-      present({
-        message: `Backup created successfully (${selectedItemIds.size} items)`,
-        duration: 3000,
-        color: 'success',
-      });
+      presentSuccess(`Backup created successfully (${selectedItemIds.size} items)`);
       // Close modal after successful backup
       onDismiss();
     } finally {

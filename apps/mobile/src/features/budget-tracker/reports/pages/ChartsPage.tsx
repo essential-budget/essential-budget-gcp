@@ -9,7 +9,7 @@ import { IonContent, IonText, IonButton } from '@ionic/react';
 import { Icon } from '@/core/components/Icon';
 import { useParams } from 'react-router-dom';
 import { useNavigation } from '@/core/hooks/useNavigation';
-import { useAppToast } from '@/core/hooks/useAppToast';
+import { useApiRequest } from '@/core/hooks/useApiRequest';
 import { analyticsOutline, addOutline, checkmarkOutline } from 'ionicons/icons';
 import DelayedSpinner from '@/core/components/DelayedSpinner';
 import InfoPopover from '@/core/components/InfoPopover';
@@ -74,7 +74,7 @@ const ChartsPage: React.FC = () => {
   const { budgetId, chartName } = useParams<RouteParams>();
   const { setConfig } = useAppHeaderConfig();
   const { navigate, replace } = useNavigation();
-  const { presentSuccess } = useAppToast();
+  const { request } = useApiRequest();
   const [resolveConfirmEvent, setResolveConfirmEvent] =
     useState<ItemEvent | null>(null);
 
@@ -134,16 +134,19 @@ const ChartsPage: React.FC = () => {
 
   const { canEditContent } = useBudgetPermission();
 
-  // URL normalization: if entering via /reports without chartName, replace with default chart
+  // URL normalization: if entering via /reports without chartName, use saved chart or default
   // This only runs once on mount - not a bidirectional sync
   useEffect(() => {
     if (!hasNormalizedUrl.current && budgetId) {
       hasNormalizedUrl.current = true;
-      const normalizedRoute = ROUTES.BUDGET_TRACKER_REPORTS_CHART.replace(
-        ':budgetId',
-        budgetId,
-      ).replace(':chartName', DEFAULT_CHART);
-      replace(normalizedRoute);
+      StorageUtils.getSelectedChart().then((savedChart) => {
+        const chartToUse = savedChart || DEFAULT_CHART;
+        const normalizedRoute = ROUTES.BUDGET_TRACKER_REPORTS_CHART.replace(
+          ':budgetId',
+          budgetId,
+        ).replace(':chartName', chartToUse);
+        replace(normalizedRoute);
+      });
     }
   }, [budgetId, replace]);
 
@@ -155,6 +158,8 @@ const ChartsPage: React.FC = () => {
       if (!CHARTS_WITH_HISTORY_SUPPORT.has(chartId) && periodOffset < 0) {
         setPeriodOffset(0);
       }
+
+      StorageUtils.saveSelectedChart(chartId);
 
       const route = ROUTES.BUDGET_TRACKER_REPORTS_CHART.replace(
         ':budgetId',
@@ -467,7 +472,7 @@ const ChartsPage: React.FC = () => {
     setIsAddItemModalOpen(true);
   }, [budgetTrackerService]);
 
-  const handlePayEvent = useCallback(() => {
+  const handlePayEvent = useCallback(async () => {
     const selection =
       sankeySelection || sunburstSelection || upcomingExpenseSelection;
     if (!selection?.entity) return;
@@ -475,13 +480,17 @@ const ChartsPage: React.FC = () => {
     if ('fromHistory' in selection && selection.fromHistory) return;
     if (selection.type === 'itemEvent' || selection.type === 'event') {
       budgetTrackerService.selectItemEvent(selection.entity as ItemEvent);
-      budgetTrackerService.payItemEvent();
+      await request(
+        (opts) => budgetTrackerService.payItemEvent(opts),
+        { context: 'mark as paid', awaitSSEConfirmation: true }
+      );
     }
   }, [
     sankeySelection,
     sunburstSelection,
     upcomingExpenseSelection,
     budgetTrackerService,
+    request,
   ]);
 
   const handleResolveEvent = useCallback(async () => {
@@ -512,7 +521,14 @@ const ChartsPage: React.FC = () => {
       } else {
         budgetTrackerService.selectItemEvent(event);
         await new Promise((resolve) => setTimeout(resolve, 50));
-        await budgetTrackerService.resolveItemEvent();
+        await request(
+          (opts) => budgetTrackerService.resolveItemEvent(opts),
+          {
+            context: 'resolve',
+            optimistic: true,
+            awaitSSEConfirmation: true,
+          }
+        );
       }
     }
   }, [
@@ -520,6 +536,7 @@ const ChartsPage: React.FC = () => {
     sunburstSelection,
     upcomingExpenseSelection,
     budgetTrackerService,
+    request,
   ]);
 
   const handleEditSelection = useCallback(() => {
@@ -556,7 +573,7 @@ const ChartsPage: React.FC = () => {
     budgetTrackerService,
   ]);
 
-  const handleDeleteSelection = useCallback(() => {
+  const handleDeleteSelection = useCallback(async () => {
     const selection =
       sankeySelection || sunburstSelection || upcomingExpenseSelection;
     if (!selection) return;
@@ -578,16 +595,30 @@ const ChartsPage: React.FC = () => {
       case 'item': {
         const item = selection.entity as Item;
         const itemName = item.nm;
-        budgetTrackerService.deleteItem(item.id!);
-        presentSuccess(`Item "${itemName}" deleted`);
+        await request(
+          (opts) => budgetTrackerService.deleteItem(item.id!, opts),
+          {
+            context: 'delete item',
+            successMessage: `Item "${itemName}" deleted`,
+            optimistic: true,
+            awaitSSEConfirmation: true,
+          }
+        );
         break;
       }
       case 'itemEvent':
       case 'event': {
         const event = selection.entity as ItemEvent;
         const eventName = event.nm || event.item?.nm || 'Event';
-        budgetTrackerService.deleteItemEvent(event);
-        presentSuccess(`Event "${eventName}" deleted`);
+        await request(
+          (opts) => budgetTrackerService.deleteItemEvent(event, opts),
+          {
+            context: 'delete event',
+            successMessage: `Event "${eventName}" deleted`,
+            optimistic: true,
+            awaitSSEConfirmation: true,
+          }
+        );
         break;
       }
     }
@@ -599,51 +630,63 @@ const ChartsPage: React.FC = () => {
     sunburstSelection,
     upcomingExpenseSelection,
     budgetTrackerService,
-    presentSuccess,
+    request,
   ]);
 
   // Modal save handlers
   const handleSaveAccount = useCallback(
     async (account: Account) => {
       setIsSavingAccount(true);
-      try {
-        await budgetTrackerService.saveAccount(account);
-        setEditingAccount(null);
-      } finally {
-        setIsSavingAccount(false);
-      }
+      await request(
+        (opts) => budgetTrackerService.saveAccount(account, false, opts),
+        {
+          context: 'save account',
+          awaitSSEConfirmation: true,
+          onSuccess: () => setEditingAccount(null),
+          onSettled: () => setIsSavingAccount(false),
+        }
+      );
     },
-    [budgetTrackerService],
+    [budgetTrackerService, request],
   );
 
   const handleSaveCategory = useCallback(
     async (category: Category) => {
       setIsSavingCategory(true);
-      try {
-        await budgetTrackerService.saveCategory(category);
-        setEditingCategory(null);
-      } finally {
-        setIsSavingCategory(false);
-      }
+      await request(
+        (opts) => budgetTrackerService.saveCategory(category, false, opts),
+        {
+          context: 'save category',
+          awaitSSEConfirmation: true,
+          onSuccess: () => setEditingCategory(null),
+          onSettled: () => setIsSavingCategory(false),
+        }
+      );
     },
-    [budgetTrackerService],
+    [budgetTrackerService, request],
   );
 
   const handleDeleteCategoryConfirm = useCallback(
     async (replacementCategoryId?: string) => {
       if (!deletingCategory) return;
       const categoryName = deletingCategory.nm;
-      await budgetTrackerService.deleteCategory(
-        deletingCategory.id!,
-        replacementCategoryId,
+      await request(
+        (opts) => budgetTrackerService.deleteCategory(deletingCategory.id!, replacementCategoryId, opts),
+        {
+          context: 'delete category',
+          successMessage: `Category "${categoryName}" deleted`,
+          optimistic: true,
+          awaitSSEConfirmation: true,
+          onSuccess: () => {
+            setDeletingCategory(null);
+            setSankeySelection(null);
+            setSunburstSelection(null);
+            setUpcomingExpenseSelection(null);
+          },
+        }
       );
-      setDeletingCategory(null);
-      setSankeySelection(null);
-      setSunburstSelection(null);
-      setUpcomingExpenseSelection(null);
-      presentSuccess(`Category "${categoryName}" deleted`);
     },
-    [deletingCategory, budgetTrackerService, presentSuccess],
+    [deletingCategory, budgetTrackerService, request],
   );
 
   const handleDeleteAccountConfirm = useCallback(
@@ -654,25 +697,30 @@ const ChartsPage: React.FC = () => {
       const isLastAccount = accounts.length === 1;
       const accountName = deletingAccount.nm;
 
-      await budgetTrackerService.deleteAccount(
-        deletingAccount.id!,
-        replacementAccountId,
+      await request(
+        (opts) => budgetTrackerService.deleteAccount(deletingAccount.id!, replacementAccountId, opts),
+        {
+          context: 'delete account',
+          successMessage: `Account "${accountName}" deleted`,
+          optimistic: true,
+          awaitSSEConfirmation: true,
+          onSuccess: () => {
+            setDeletingAccount(null);
+            setSankeySelection(null);
+            setSunburstSelection(null);
+            setUpcomingExpenseSelection(null);
+
+            // Redirect to setup tab if last account was deleted
+            if (isLastAccount && budgetId) {
+              const setupRoute = ROUTES.BUDGET_TRACKER_SETUP.replace(
+                ':budgetId',
+                budgetId,
+              );
+              navigate(setupRoute);
+            }
+          },
+        }
       );
-      setDeletingAccount(null);
-      setSankeySelection(null);
-      setSunburstSelection(null);
-      setUpcomingExpenseSelection(null);
-
-      presentSuccess(`Account "${accountName}" deleted`);
-
-      // Redirect to setup tab if last account was deleted
-      if (isLastAccount && budgetId) {
-        const setupRoute = ROUTES.BUDGET_TRACKER_SETUP.replace(
-          ':budgetId',
-          budgetId,
-        );
-        navigate(setupRoute);
-      }
     },
     [
       deletingAccount,
@@ -680,7 +728,7 @@ const ChartsPage: React.FC = () => {
       budgetTrackerService,
       budgetId,
       navigate,
-      presentSuccess,
+      request,
     ],
   );
 
@@ -1094,7 +1142,14 @@ const ChartsPage: React.FC = () => {
                 if (event) {
                   budgetTrackerService.selectItemEvent(event);
                   await new Promise((resolve) => setTimeout(resolve, 50));
-                  await budgetTrackerService.resolveItemEvent();
+                  await request(
+                    (opts) => budgetTrackerService.resolveItemEvent(opts),
+                    {
+                      context: 'resolve',
+                      optimistic: true,
+                      awaitSSEConfirmation: true,
+                    }
+                  );
                 }
               }}
             >

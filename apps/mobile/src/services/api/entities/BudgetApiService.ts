@@ -9,13 +9,14 @@
  */
 
 import { ApiClient } from '../ApiClient';
-import { ApiStateManager } from '../ApiStateManager';
-import { EnhancedApiMutationService } from '../EnhancedApiMutationService';
+import { EntityStateStore } from '../EntityStateStore';
+import { MutationPipeline } from '@eb-app/sse-client';
 import {
   CreateBudgetSchema,
   UpdateBudgetSchema,
 } from '@my-eb-app/shared/schemas';
 import type { Budget } from '@my-eb-app/shared/types/budget-tracker';
+import type { ApiCallOptions } from '@/core/hooks/useApiRequest';
 
 /**
  * Service for budget API operations
@@ -24,8 +25,8 @@ export class BudgetApiService {
   private static instance: BudgetApiService;
 
   private apiClient = ApiClient.getInstance();
-  private stateManager = ApiStateManager.getInstance();
-  private enhancedMutationService = new EnhancedApiMutationService();
+  private stateManager = EntityStateStore.getInstance();
+  private mutationPipeline = new MutationPipeline();
 
   private constructor() {}
 
@@ -58,7 +59,7 @@ export class BudgetApiService {
     }
   }
 
-  async createBudget(budget: Budget): Promise<Budget> {
+  async createBudget(budget: Budget, opts?: ApiCallOptions): Promise<Budget> {
     // Validate before sending to backend (cost optimization - prevents invalid API calls)
     // Use CreateBudgetSchema since id and upd don't exist yet
     const validationResult = CreateBudgetSchema.safeParse(budget);
@@ -72,33 +73,77 @@ export class BudgetApiService {
       );
     }
 
+    const currentUsage = this.stateManager.currentBudgetCreationUsage;
+
+    // Apply optimistic update if enabled
+    let tempId: string | undefined;
+    if (opts?.optimistic && opts?.correlationId) {
+      tempId = `temp-${opts.correlationId}`;
+      const optimisticBudget: Budget = {
+        ...budget,
+        id: tempId,
+        upd: new Date().toISOString(),
+        perm: 'owner', // Creator is always owner
+      };
+
+      // Add to state immediately
+      const currentBudgets = this.stateManager.currentBudgets ?? [];
+      this.stateManager.setBudgets([...currentBudgets, optimisticBudget]);
+
+      // Optimistically increment budget creation usage count
+      if (currentUsage) {
+        this.stateManager.setBudgetCreationUsage({
+          ...currentUsage,
+          used: currentUsage.used + 1,
+        });
+      }
+
+      // Register for SSE confirmation
+      this.stateManager.trackOptimistic(opts.correlationId, {
+        entityType: 'budget',
+        operation: 'create',
+        tempId,
+        rollback: () => {
+          const budgets = this.stateManager.currentBudgets ?? [];
+          this.stateManager.setBudgets(budgets.filter((b) => b.id !== tempId));
+          // Rollback usage count
+          if (currentUsage) {
+            this.stateManager.setBudgetCreationUsage(currentUsage);
+          }
+        },
+      });
+    }
+
     // Send only the validated/allowed fields for creation
     const created = await this.apiClient.request<Budget>(
       'POST',
       '/api/budgets',
       validationResult.data,
+      { correlationId: opts?.correlationId },
     );
 
-    // Update local state
-    const current = this.stateManager.currentBudgets ?? [];
-    // Check if budget already exists (e.g. from SSE event)
-    if (!current.find((b) => b.id === created.id)) {
-      this.stateManager.setBudgets([...current, created]);
-    }
+    // If not using optimistic updates, add to state after API success
+    if (!opts?.optimistic) {
+      // Update local state
+      const current = this.stateManager.currentBudgets ?? [];
+      // Check if budget already exists (e.g. from SSE event)
+      if (!current.find((b) => b.id === created.id)) {
+        this.stateManager.setBudgets([...current, created]);
+      }
 
-    // Optimistically increment budget creation usage count
-    const currentUsage = this.stateManager.currentBudgetCreationUsage;
-    if (currentUsage) {
-      this.stateManager.setBudgetCreationUsage({
-        ...currentUsage,
-        used: currentUsage.used + 1,
-      });
+      // Increment budget creation usage count
+      if (currentUsage) {
+        this.stateManager.setBudgetCreationUsage({
+          ...currentUsage,
+          used: currentUsage.used + 1,
+        });
+      }
     }
 
     return created;
   }
 
-  async updateBudget(id: string, updates: Partial<Budget>): Promise<void> {
+  async updateBudget(id: string, updates: Partial<Budget>, opts?: ApiCallOptions): Promise<void> {
     const currentBudgets = this.stateManager.currentBudgets ?? [];
     const currentBudget = currentBudgets.find((b) => b.id === id);
     const currentSelectedBudget = this.stateManager.currentSelectedBudget;
@@ -108,7 +153,7 @@ export class BudgetApiService {
       throw new Error('Budget not found');
     }
 
-    await this.enhancedMutationService.executeMutation(
+    await this.mutationPipeline.executeMutation(
       'budget',
       `budget:${id}`,
       {
@@ -128,7 +173,7 @@ export class BudgetApiService {
 
         optimisticUpdate: () => {
           // Include all updates (including computed fields) for local state
-          const optimisticBudget = { ...currentBudget, ...updates };
+          const optimisticBudget = { ...currentBudget, ...updates, upd: new Date().toISOString() };
           const updatedBudgets = currentBudgets.map((b) =>
             b.id === id ? optimisticBudget : b,
           );
@@ -143,7 +188,7 @@ export class BudgetApiService {
 
         apiCall: async () => {
           // Only send API-valid fields to the server
-          await this.apiClient.request('PUT', `/api/budgets/${id}`, updates);
+          await this.apiClient.request('PUT', `/api/budgets/${id}`, updates, { correlationId: opts?.correlationId });
         },
 
         rollback: () => {
@@ -170,22 +215,76 @@ export class BudgetApiService {
     }
   }
 
-  async deleteBudget(id: string): Promise<void> {
-    await this.apiClient.request('DELETE', `/api/budgets/${id}`);
+  async deleteBudget(id: string, opts?: ApiCallOptions): Promise<void> {
+    const currentBudgets = this.stateManager.currentBudgets ?? [];
+    const deletedBudget = currentBudgets.find((b) => b.id === id);
+    const currentUsage = this.stateManager.currentBudgetCreationUsage;
 
-    // Optimistic update
-    const budgets = this.stateManager.currentBudgets;
-    if (budgets) {
-      this.stateManager.setBudgets(budgets.filter((b) => b.id !== id));
+    // Apply optimistic update if enabled
+    if (opts?.optimistic && opts?.correlationId) {
+      // Remove from budget list immediately (UI hides the budget)
+      this.stateManager.setBudgets(currentBudgets.filter((b) => b.id !== id));
+
+      // DON'T clear budgetId/selectedBudget optimistically — doing so would break
+      // SSE handlers and other API calls that depend on budgetId during the DELETE
+      // request window. Selection is cleared after the API call succeeds below.
+
+      // Optimistically decrement budget creation usage count
+      if (currentUsage && currentUsage.used > 0) {
+        this.stateManager.setBudgetCreationUsage({
+          ...currentUsage,
+          used: currentUsage.used - 1,
+        });
+      }
+
+      // Register for SSE confirmation
+      this.stateManager.trackOptimistic(opts.correlationId, {
+        entityType: 'budget',
+        operation: 'delete',
+        entityId: id,
+        previousState: deletedBudget,
+        rollback: () => {
+          if (deletedBudget) {
+            const budgets = this.stateManager.currentBudgets ?? [];
+            const restored = [...budgets, deletedBudget].sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0));
+            this.stateManager.setBudgets(restored);
+          }
+          // Rollback usage count
+          if (currentUsage) {
+            this.stateManager.setBudgetCreationUsage(currentUsage);
+          }
+        },
+      });
     }
 
-    // Optimistically decrement budget creation usage count
-    const currentUsage = this.stateManager.currentBudgetCreationUsage;
-    if (currentUsage && currentUsage.used > 0) {
-      this.stateManager.setBudgetCreationUsage({
-        ...currentUsage,
-        used: currentUsage.used - 1,
-      });
+    await this.apiClient.request('DELETE', `/api/budgets/${id}`, undefined, { correlationId: opts?.correlationId });
+
+    // Confirm optimistic BEFORE changing budgetId to prevent the budgetId setter
+    // from rolling back the delete (which would re-add the budget to the list)
+    if (opts?.correlationId) {
+      this.stateManager.confirmOptimistic(opts.correlationId, null);
+    }
+
+    // Clear selected budget after successful delete (both optimistic and non-optimistic paths)
+    if (this.stateManager.currentSelectedBudget?.id === id) {
+      this.stateManager.setSelectedBudget(null);
+      this.stateManager.budgetId = null;
+    }
+
+    // If not using optimistic updates, also remove from list and update usage
+    if (!opts?.optimistic) {
+      const budgets = this.stateManager.currentBudgets;
+      if (budgets) {
+        this.stateManager.setBudgets(budgets.filter((b) => b.id !== id));
+      }
+
+      // Decrement budget creation usage count
+      if (currentUsage && currentUsage.used > 0) {
+        this.stateManager.setBudgetCreationUsage({
+          ...currentUsage,
+          used: currentUsage.used - 1,
+        });
+      }
     }
   }
 

@@ -11,6 +11,7 @@ import {
   IonContent,
 } from '@ionic/react';
 import { useAppToast } from '@/core/hooks/useAppToast';
+import { useApiRequest } from '@/core/hooks/useApiRequest';
 import { documentOutline, cloudUploadOutline } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
 import { useApp } from '@/core/features/app/contexts/AppContext';
@@ -44,7 +45,8 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({
   suggestedBudgetName,
 }) => {
   const { budgetTrackerService } = useApp();
-  const { present } = useAppToast();
+  const { present, presentWarning, presentError } = useAppToast();
+  const { request } = useApiRequest();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [step, setStep] = useState<'file' | 'details' | 'confirm'>('file');
@@ -106,11 +108,7 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({
       const validation = await backupService.validateBackupFile(initialFile);
 
       if (!validation.valid) {
-        present({
-          message: `Invalid backup file: ${validation.errors?.join(', ') || 'Unknown error'}`,
-          duration: 3000,
-          color: 'danger',
-        });
+        presentError(validation.errors?.join(', ') || 'Unknown error', 'validate backup file');
         return;
       }
 
@@ -121,12 +119,8 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({
 
       // Skip file selection step since we already have a file
       setStep('details');
-    } catch (error: any) {
-      present({
-        message: `Failed to process backup file: ${error.message}`,
-        duration: 3000,
-        color: 'danger',
-      });
+    } catch (error) {
+      presentError(error, 'process backup file');
     }
   };
 
@@ -158,46 +152,52 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({
     if (!fileInfo || !backupService) return;
 
     setIsLoading(true);
+
+    // Parse file first (local operation, no API call)
+    let data;
     try {
-      // Parse file and restore from data
-      const data = await backupService.parseBackupFile(fileInfo.file);
-      const result = await backupService.restoreFromBackupData(data, {
-        targetType: 'new',
-        newBudgetName: newBudgetName,
-        scheduleStartDate: DateUtils.toDateAtNoon(new Date(scheduleStartDate)),
-      });
-
-      if (result.success) {
-        present({
-          message: `Successfully restored ${result.itemCount} items`,
-          duration: 3000,
-          color: 'success',
-        });
-
-        // Reload budgets to include the newly created one
-        await budgetTrackerService.loadBudgets();
-
-        // Close modal and navigate to the new budget
-        handleClose();
-        if (result.budgetId) {
-          budgetTrackerService.selectBudget(result.budgetId);
-        }
-      } else {
-        present({
-          message: `Restore failed: ${result.errors?.join(', ') || 'Unknown error'}`,
-          duration: 3000,
-          color: 'danger',
-        });
-      }
-    } catch (error: any) {
-      present({
-        message: `Failed to restore backup: ${error.message}`,
-        duration: 3000,
-        color: 'danger',
-      });
-    } finally {
+      data = await backupService.parseBackupFile(fileInfo.file);
+    } catch (error) {
+      presentError(error, 'parse backup file');
       setIsLoading(false);
+      return;
     }
+
+    // Use useApiRequest for the actual restore API call
+    // Wrap the API call to check result.success and throw before returning
+    await request(
+      async (opts) => {
+        const result = await backupService.restoreFromBackupData(
+          data,
+          {
+            targetType: 'new',
+            newBudgetName: newBudgetName,
+            scheduleStartDate: DateUtils.toDateAtNoon(new Date(scheduleStartDate)),
+          },
+          opts
+        );
+        if (!result.success) {
+          throw new Error(result.errors?.join(', ') || 'Restore failed');
+        }
+        return result;
+      },
+      {
+        context: 'restore backup',
+        awaitSSEConfirmation: true,
+        onSuccess: async (result) => {
+          // Reload budgets to include the newly created one
+          await budgetTrackerService.loadBudgets();
+
+          // Close modal and navigate to the new budget
+          handleClose();
+          if (result.budgetId) {
+            budgetTrackerService.selectBudget(result.budgetId);
+          }
+        },
+        successMessage: (result) => `Successfully restored ${result.itemCount} items`,
+        onSettled: () => setIsLoading(false),
+      }
+    );
   };
 
   const handleClose = () => {
@@ -242,11 +242,7 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({
     ) {
       await processFile(file);
     } else {
-      present({
-        message: 'Please drop a JSON backup file',
-        duration: 3000,
-        color: 'warning',
-      });
+      presentWarning('Please drop a JSON backup file');
     }
   };
 
@@ -258,11 +254,7 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({
       const validation = await backupService.validateBackupFile(file);
 
       if (!validation.valid) {
-        present({
-          message: `Invalid backup file: ${validation.errors?.join(', ') || 'Unknown error'}`,
-          duration: 3000,
-          color: 'danger',
-        });
+        presentError(validation.errors?.join(', ') || 'Unknown error', 'validate backup file');
         return;
       }
 
@@ -274,12 +266,8 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({
       setNewBudgetName(uniqueName);
 
       setStep('details');
-    } catch (error: any) {
-      present({
-        message: `Failed to read backup file: ${error.message}`,
-        duration: 3000,
-        color: 'danger',
-      });
+    } catch (error) {
+      presentError(error, 'read backup file');
     } finally {
       setIsLoading(false);
     }
@@ -372,12 +360,9 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({
               ) {
                 await processFile(file);
               } else {
-                present({
-                  message:
-                    'Please select a JSON backup file. For CSV files, use the AI budget creation feature instead.',
-                  duration: 3000,
-                  color: 'warning',
-                        });
+                presentWarning(
+                  'Please select a JSON backup file. For CSV files, use the AI budget creation feature instead.',
+                );
                 // Reset the file input
                 if (fileInputRef.current) {
                   fileInputRef.current.value = '';

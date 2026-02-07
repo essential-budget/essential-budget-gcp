@@ -9,7 +9,7 @@ import { BulkResolveTransactionsSchema, type BulkResolveResponse } from '@my-eb-
 
 export function useTransactionResolver() {
   const { budgetTrackerService } = useApp();
-  const { present: presentToast } = useAppToast();
+  const { presentSuccess, presentWarning, presentError, guardOffline, presentApiError } = useAppToast();
 
   const resolveItems = async (
     resolutions: any[], // Matches with isTracking and transaction fields
@@ -67,12 +67,13 @@ export function useTransactionResolver() {
 
     if (!validationResult.success) {
       console.error('[useTransactionResolver] Validation failed:', validationResult.error);
-      await presentToast({
-        message: `Validation error: ${validationResult.error.issues[0].message}`,
-        color: 'danger',
-        duration: 4000,
-      });
+      presentError(`Validation error: ${validationResult.error.issues[0].message}`, 'validate transactions');
       throw new Error('Invalid transaction data');
+    }
+
+    // Check offline before API call
+    if (guardOffline()) {
+      throw new Error('Cannot resolve transactions while offline');
     }
 
     // Call NEW bulk resolution endpoint (budgetId in URL path)
@@ -96,31 +97,17 @@ export function useTransactionResolver() {
 
     // Show result toast
     if (totalResolved > 0 && totalErrors === 0) {
-      await presentToast({
-        message: `Successfully resolved ${totalResolved} transaction${totalResolved > 1 ? 's' : ''}${
+      presentSuccess(
+        `Successfully resolved ${totalResolved} transaction${totalResolved > 1 ? 's' : ''}${
           totalAdded > totalResolved ? `, added ${totalAdded - totalResolved} to tracking items` : ''
         }`,
-        color: 'success',
-        duration: 3000,
-      });
+      );
     } else if (totalResolved > 0 && totalErrors > 0) {
-      await presentToast({
-        message: `Resolved ${totalResolved}, ${totalErrors} failed`,
-        color: 'warning',
-        duration: 4000,
-      });
+      presentWarning(`Resolved ${totalResolved}, ${totalErrors} failed`);
     } else if (totalAdded > 0 && totalResolved === 0 && totalErrors === 0) {
-      await presentToast({
-        message: `Added ${totalAdded} transaction${totalAdded > 1 ? 's' : ''} to tracking items`,
-        color: 'success',
-        duration: 3000,
-      });
+      presentSuccess(`Added ${totalAdded} transaction${totalAdded > 1 ? 's' : ''} to tracking items`);
     } else if (totalErrors > 0) {
-      await presentToast({
-        message: `Failed to process transactions: ${errors[0]}`,
-        color: 'danger',
-        duration: 4000,
-      });
+      presentApiError(new Error(errors[0] || 'Unknown error'), 'process transactions');
     }
 
     return {
@@ -187,18 +174,10 @@ export function useTransactionResolver() {
         sch: updatedSchedules,
       });
 
-      await presentToast({
-        message: 'Schedule updated successfully',
-        color: 'success',
-        duration: 2000,
-      });
+      presentSuccess('Schedule updated successfully');
     } catch (error) {
       console.error('Error updating item schedule:', error);
-      await presentToast({
-        message: 'Failed to update schedule',
-        color: 'danger',
-        duration: 3000,
-      });
+      presentApiError(error, 'update schedule');
     }
   };
 

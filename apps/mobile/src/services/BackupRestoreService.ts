@@ -3,6 +3,7 @@ import { saveFile } from '../utils/fileSaver';
 import { DateUtils, validateBackupData as validateBackupDataSchema } from '@my-eb-app/shared';
 import { buildApiUrl } from '@/config/api';
 import { fetchWithAuth } from '@/services/api/fetchWithAuth';
+import type { ApiCallOptions } from '@/core/hooks/useApiRequest';
 import type {
   ValidatedBackupData,
   ValidatedBackupBudget,
@@ -51,12 +52,18 @@ export type BackupItem = ValidatedBackupItem;
 export type BackupSchedule = ValidatedBackupSchedule;
 
 export class BackupRestoreService {
-  private async request<T>(method: string, path: string, body?: any): Promise<T> {
+  private async request<T>(
+    method: string,
+    path: string,
+    body?: any,
+    correlationId?: string
+  ): Promise<T> {
     const url = buildApiUrl(path);
 
     const response = await fetchWithAuth(url, {
       method,
       body: body ? JSON.stringify(body) : undefined,
+      correlationId,
     });
 
     if (!response.ok) {
@@ -185,18 +192,25 @@ export class BackupRestoreService {
    *
    * @param data - The validated backup data
    * @param options - Restore options (budget name, start date)
+   * @param opts - API call options (for correlation ID tracking)
    * @returns RestoreResult with success status and created budget details
    */
   async restoreFromBackupData(
     data: BackupData,
     options: RestoreOptions,
+    opts?: ApiCallOptions,
   ): Promise<RestoreResult> {
     try {
-      return await this.request<RestoreResult>('POST', '/api/backup/budget', {
-        data,
-        newBudgetName: options.newBudgetName,
-        scheduleStartDate: options.scheduleStartDate.toISOString()
-      });
+      return await this.request<RestoreResult>(
+        'POST',
+        '/api/backup/budget',
+        {
+          data,
+          newBudgetName: options.newBudgetName,
+          scheduleStartDate: options.scheduleStartDate.toISOString()
+        },
+        opts?.correlationId
+      );
     } catch (error: any) {
       console.error('Error restoring backup:', error);
 

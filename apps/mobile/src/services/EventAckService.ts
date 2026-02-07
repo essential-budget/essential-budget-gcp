@@ -19,7 +19,7 @@ class EventAckService {
 
   /**
    * Queue an event ID for acknowledgment
-   * Called by ApiStateManager after successful event processing
+   * Called by SSE handlers after successful event processing
    */
   queueAck(eventId: string): void {
     this.pendingAcks.push(eventId);

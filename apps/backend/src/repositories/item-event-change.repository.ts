@@ -2,6 +2,7 @@ import { BaseRepository, RepositoryOptions } from './base.repository';
 import { ItemEventChange } from '@my-eb-app/shared/types/budget-tracker';
 import { ACCESS_TYPE } from '@my-eb-app/shared/schemas';
 import { createItemEventChangeEvent, BulkChangeEvent } from '../types/events';
+import { VersionConflictError } from '../errors/version-conflict.error';
 
 /**
  * ItemEventChangeRepository - Backend repository for item event change operations
@@ -37,6 +38,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
     sts: string | null;
     payOn: Date | null;
     pdOn: Date | null;
+    version?: number;
     updated_at: Date;
   };
 
@@ -61,6 +63,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
       ...(change.payOn != null ? { payOn: this.normalizeDateToNoonUTC(change.payOn) } : {}),
       ...(change.pdOn != null ? { pdOn: this.normalizeDateToNoonUTC(change.pdOn) } : {}),
       upd: change.updated_at.toISOString(),
+      ver: change.version,
     } as ItemEventChange;
   }
 
@@ -92,6 +95,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
             c.pay_on_date as "payOn",
             c.paid_date as "pdOn",
             c.in_history,
+            c.version,
             c.updated_at
           FROM item_event_changes c
           INNER JOIN budget_access ba ON ba.budget_id = c.budget_id
@@ -117,6 +121,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
             c.pay_on_date as "payOn",
             c.paid_date as "pdOn",
             c.in_history,
+            c.version,
             c.updated_at
           FROM item_event_changes c
           INNER JOIN budget_access ba ON ba.budget_id = c.budget_id
@@ -198,6 +203,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
         c.status as sts,
         c.pay_on_date as "payOn",
         c.paid_date as "pdOn",
+        c.version,
         c.updated_at
       FROM item_event_changes c
       INNER JOIN budget_access ba ON ba.budget_id = c.budget_id
@@ -238,11 +244,13 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
         c.description as des,
         c.category_id as cat,
         c.account_id as act,
+        c.transfer_to_account_id as xfr,
         c.sort_order as sort,
         c.amount as amt,
         c.status as sts,
         c.pay_on_date as "payOn",
         c.paid_date as "pdOn",
+        c.version,
         c.updated_at
       FROM item_event_changes c
       INNER JOIN budget_access ba ON ba.budget_id = c.budget_id
@@ -316,6 +324,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
         c.status as sts,
         c.pay_on_date as "payOn",
         c.paid_date as "pdOn",
+        c.version,
         c.updated_at
       FROM item_event_changes c
       INNER JOIN budget_access ba ON ba.budget_id = c.budget_id
@@ -395,6 +404,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
         c.status as sts,
         c.pay_on_date as "payOn",
         c.paid_date as "pdOn",
+        c.version,
         c.updated_at
       FROM item_event_changes c
       INNER JOIN budget_access ba ON ba.budget_id = c.budget_id
@@ -499,6 +509,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
         c.status as sts,
         c.pay_on_date as "payOn",
         c.paid_date as "pdOn",
+        c.version,
         c.updated_at
       FROM item_event_changes c
       INNER JOIN budget_access ba ON ba.budget_id = c.budget_id
@@ -583,120 +594,154 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
       throw new Error('schId (schedule ID) is required for upsert - positions are per-schedule');
     }
 
+    // Extract version for optimistic locking (if provided)
+    const expectedVersion = change.ver;
+
     try {
-      // Use atomic INSERT...ON CONFLICT to prevent race conditions
-      // Unique constraint is now on (schedule_id, position, in_history, budget_id)
-      // Defense-in-depth: RLS check embedded in INSERT via WHERE EXISTS
-      // toctou-ignore: INSERT...SELECT is atomic; EXISTS check embedded in same statement
-      const [result] = await this.sqlClient`
-        INSERT INTO item_event_changes (
-          budget_id,
-          item_id,
-          schedule_id,
-          position,
-          name,
-          description,
-          category_id,
-          account_id,
-          transfer_to_account_id,
-          sort_order,
-          amount,
-          status,
-          pay_on_date,
-          paid_date,
-          in_history
-        )
-        SELECT
-          ${change.budgetId},
-          ${change.itemId},
-          ${change.schId},
-          ${change.pos},
-          ${change.nm ?? null},
-          ${change.des ?? null},
-          ${change.cat ?? null},
-          ${change.act ?? null},
-          ${change.xfr ?? null},
-          ${change.sort ?? null},
-          ${change.amt ?? null},
-          ${change.sts ?? null},
-          ${change.payOn ?? null},
-          ${change.pdOn ?? null},
-          false
-        WHERE EXISTS (
-          SELECT 1 FROM budget_access ba
-          WHERE ba.budget_id = ${change.budgetId}::uuid
-            AND ba.shared_with_user_id = ${pgUserId}::uuid
-            AND ba.accepted_at IS NOT NULL
-            AND ba.permission IN ('edit', 'owner')
-        )
-        ON CONFLICT (schedule_id, position, in_history, budget_id) DO UPDATE SET
-          name = EXCLUDED.name,
-          description = EXCLUDED.description,
-          category_id = EXCLUDED.category_id,
-          account_id = EXCLUDED.account_id,
-          transfer_to_account_id = EXCLUDED.transfer_to_account_id,
-          sort_order = EXCLUDED.sort_order,
-          amount = EXCLUDED.amount,
-          status = EXCLUDED.status,
-          pay_on_date = EXCLUDED.pay_on_date,
-          paid_date = EXCLUDED.paid_date,
-          updated_at = NOW()
-        RETURNING *
-      `;
+      // Wrap version check + upsert in a transaction so FOR UPDATE lock is held
+      // until the INSERT...ON CONFLICT completes (prevents TOCTOU race)
+      const { transformed, existingTransactions } = await this.executeInTransaction(async () => {
+        // Check for version conflict on update (not insert)
+        if (expectedVersion !== undefined) {
+          const [existing] = await this.sqlClient<Array<{ id: string; version: number }>>`
+            SELECT c.id, c.version FROM item_event_changes c
+            INNER JOIN budget_access ba ON ba.budget_id = c.budget_id
+            WHERE c.schedule_id = ${change.schId}
+              AND c.position = ${change.pos}
+              AND c.budget_id = ${change.budgetId}
+              AND c.in_history = false
+              AND ba.shared_with_user_id = ${pgUserId}::uuid
+              AND ba.accepted_at IS NOT NULL
+              AND ba.permission IN ('edit', 'owner')
+            FOR UPDATE OF c
+          `;
+          if (existing && existing.version !== expectedVersion) {
+            const currentChange = await this.findBySchedulePosition(pgUserId, change.schId, change.pos, change.budgetId);
+            throw new VersionConflictError(
+              'Item event change was modified by another user. Please refresh and try again.',
+              existing.version,
+              currentChange,
+            );
+          }
+        }
 
-      if (!result) {
-        throw new Error('Access denied: insufficient permission to create/update item event change');
-      }
+        // Use atomic INSERT...ON CONFLICT to prevent race conditions
+        // Unique constraint is now on (schedule_id, position, in_history, budget_id)
+        // Defense-in-depth: RLS check embedded in INSERT via WHERE EXISTS
+        // toctou-ignore: INSERT...SELECT is atomic; EXISTS check embedded in same statement
+        const [result] = await this.sqlClient`
+          INSERT INTO item_event_changes (
+            budget_id,
+            item_id,
+            schedule_id,
+            position,
+            name,
+            description,
+            category_id,
+            account_id,
+            transfer_to_account_id,
+            sort_order,
+            amount,
+            status,
+            pay_on_date,
+            paid_date,
+            in_history
+          )
+          SELECT
+            ${change.budgetId},
+            ${change.itemId},
+            ${change.schId},
+            ${change.pos},
+            ${change.nm ?? null},
+            ${change.des ?? null},
+            ${change.cat ?? null},
+            ${change.act ?? null},
+            ${change.xfr ?? null},
+            ${change.sort ?? null},
+            ${change.amt ?? null},
+            ${change.sts ?? null},
+            ${change.payOn ?? null},
+            ${change.pdOn ?? null},
+            false
+          WHERE EXISTS (
+            SELECT 1 FROM budget_access ba
+            WHERE ba.budget_id = ${change.budgetId}::uuid
+              AND ba.shared_with_user_id = ${pgUserId}::uuid
+              AND ba.accepted_at IS NOT NULL
+              AND ba.permission IN ('edit', 'owner')
+          )
+          ON CONFLICT (schedule_id, position, in_history, budget_id) DO UPDATE SET
+            name = EXCLUDED.name,
+            description = EXCLUDED.description,
+            category_id = EXCLUDED.category_id,
+            account_id = EXCLUDED.account_id,
+            transfer_to_account_id = EXCLUDED.transfer_to_account_id,
+            sort_order = EXCLUDED.sort_order,
+            amount = EXCLUDED.amount,
+            status = EXCLUDED.status,
+            pay_on_date = EXCLUDED.pay_on_date,
+            paid_date = EXCLUDED.paid_date,
+            updated_at = NOW()
+          RETURNING *
+        `;
 
-      const transformed = {
-        id: result.id,
-        budgetId: result.budget_id,
-        itemId: result.item_id,
-        schId: result.schedule_id,
-        pos: result.position,
-        ...(result.name !== null && result.name !== undefined
-          ? { nm: result.name }
-          : {}),
-        ...(result.description !== null && result.description !== undefined
-          ? { des: result.description }
-          : {}),
-        ...(result.category_id !== null && result.category_id !== undefined
-          ? { cat: result.category_id }
-          : {}),
-        ...(result.account_id !== null && result.account_id !== undefined
-          ? { act: result.account_id }
-          : {}),
-        ...(result.transfer_to_account_id !== null && result.transfer_to_account_id !== undefined
-          ? { xfr: result.transfer_to_account_id }
-          : {}),
-        ...(result.sort_order != null
-          ? { sort: Number(result.sort_order) }
-          : {}),
-        ...(result.amount != null ? { amt: Number(result.amount) } : {}),
-        ...(result.status !== null && result.status !== undefined
-          ? { sts: result.status }
-          : {}),
-        ...(result.pay_on_date != null
-          ? { payOn: this.normalizeDateToNoonUTC(result.pay_on_date) }
-          : {}),
-        ...(result.paid_date != null
-          ? { pdOn: this.normalizeDateToNoonUTC(result.paid_date) }
-          : {}),
-        upd: result.updated_at.toISOString(),
-      } as ItemEventChange;
+        if (!result) {
+          throw new Error('Access denied: insufficient permission to create/update item event change');
+        }
 
-      // Fetch existing transactions to include in SSE event (by schedule_id + position)
-      // This ensures SSE events contain complete data and don't cause txs to disappear
-      // toctou-ignore: Read operation within authorized transaction
-      // row-security-ignore: Called after route-level authorization verifies budget access
-      const existingTransactions = await this.sqlClient`
-        SELECT t.id, t.amount, t.date, t.description
-        FROM transactions t
-        WHERE t.schedule_id = ${change.schId}
-          AND t.position = ${change.pos}
-          AND t.in_history = false
-        ORDER BY t.date DESC
-      `;
+        const txformed = {
+          id: result.id,
+          budgetId: result.budget_id,
+          itemId: result.item_id,
+          schId: result.schedule_id,
+          pos: result.position,
+          ...(result.name !== null && result.name !== undefined
+            ? { nm: result.name }
+            : {}),
+          ...(result.description !== null && result.description !== undefined
+            ? { des: result.description }
+            : {}),
+          ...(result.category_id !== null && result.category_id !== undefined
+            ? { cat: result.category_id }
+            : {}),
+          ...(result.account_id !== null && result.account_id !== undefined
+            ? { act: result.account_id }
+            : {}),
+          ...(result.transfer_to_account_id !== null && result.transfer_to_account_id !== undefined
+            ? { xfr: result.transfer_to_account_id }
+            : {}),
+          ...(result.sort_order != null
+            ? { sort: Number(result.sort_order) }
+            : {}),
+          ...(result.amount != null ? { amt: Number(result.amount) } : {}),
+          ...(result.status !== null && result.status !== undefined
+            ? { sts: result.status }
+            : {}),
+          ...(result.pay_on_date != null
+            ? { payOn: this.normalizeDateToNoonUTC(result.pay_on_date) }
+            : {}),
+          ...(result.paid_date != null
+            ? { pdOn: this.normalizeDateToNoonUTC(result.paid_date) }
+            : {}),
+          upd: result.updated_at.toISOString(),
+          ver: result.version,
+        } as ItemEventChange;
+
+        // Fetch existing transactions to include in SSE event (by schedule_id + position)
+        // This ensures SSE events contain complete data and don't cause txs to disappear
+        // toctou-ignore: Read operation within authorized transaction
+        // row-security-ignore: Called after route-level authorization verifies budget access
+        const txRows = await this.sqlClient<Array<{ id: string; amount: number; date: string; description?: string }>>`
+          SELECT t.id, t.amount, t.date, t.description
+          FROM transactions t
+          WHERE t.schedule_id = ${change.schId}
+            AND t.position = ${change.pos}
+            AND t.in_history = false
+          ORDER BY t.date DESC
+        `;
+
+        return { transformed: txformed, existingTransactions: txRows };
+      });
 
       if (existingTransactions.length > 0) {
         transformed.txs = existingTransactions.map((tx) => ({
@@ -763,6 +808,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
         c.status,
         c.pay_on_date,
         c.paid_date,
+        c.version,
         c.updated_at
       FROM item_event_changes c
       INNER JOIN budget_access ba ON ba.budget_id = c.budget_id
@@ -820,6 +866,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
         ? { pdOn: this.normalizeDateToNoonUTC(change.paid_date) }
         : {}),
       upd: change.updated_at.toISOString(),
+      ver: change.version,
     } as ItemEventChange;
 
     if (transactions.length > 0) {
@@ -1358,6 +1405,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
             ? { pdOn: this.normalizeDateToNoonUTC(result.paid_date) }
             : {}),
           upd: result.updated_at.toISOString(),
+          ver: result.version,
         } as ItemEventChange;
 
         results.push(transformed);

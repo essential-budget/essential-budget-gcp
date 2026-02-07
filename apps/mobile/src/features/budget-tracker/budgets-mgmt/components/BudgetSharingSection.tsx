@@ -12,6 +12,7 @@ import { Icon } from '@/core/components/Icon';
 import { IconButton } from '@/core/components/IconButton';
 import { EBToggle } from '@/core/components/EBToggle';
 import { useAppToast } from '@/core/hooks/useAppToast';
+import { useApiRequest } from '@/core/hooks/useApiRequest';
 import {
   checkmarkCircle,
   checkmarkOutline,
@@ -78,7 +79,8 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
   onOpenProfileEdit,
   onLeaveBudget,
 }) => {
-  const { present: presentToast } = useAppToast();
+  const { presentSuccess, presentWarning } = useAppToast();
+  const { request } = useApiRequest();
   const [presentAlert] = useIonAlert();
   const { budgetTrackerService } = useApp();
 
@@ -135,37 +137,27 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
     async (showLoading = true) => {
       if (!budget?.id || !isOwner) return;
 
-      if (showLoading) {
-        setIsLoadingShares(true);
-      }
+      if (showLoading) setIsLoadingShares(true);
       setShareError(null);
 
-      try {
-        const budgetShares = await budgetTrackerService.getBudgetShares(
-          budget.id,
-        );
-        // Sort shares alphabetically by email address
-        const sortedShares = [...budgetShares].sort((a, b) =>
-          a.shared_with_email
-            .toLowerCase()
-            .localeCompare(b.shared_with_email.toLowerCase()),
-        );
-        setShares(sortedShares);
-      } catch (err) {
-        console.error('Failed to load budget shares:', err);
-        setShareError('Failed to load budget shares');
-        presentToast({
-          message: 'Failed to load budget shares',
-          duration: 3000,
-          color: 'danger',
-        });
-      } finally {
-        if (showLoading) {
-          setIsLoadingShares(false);
-        }
-      }
+      await request(
+        () => budgetTrackerService.getBudgetShares(budget.id),
+        {
+          context: 'load budget shares',
+          onSuccess: (budgetShares) => {
+            const sortedShares = [...budgetShares].sort((a, b) =>
+              a.shared_with_email
+                .toLowerCase()
+                .localeCompare(b.shared_with_email.toLowerCase()),
+            );
+            setShares(sortedShares);
+          },
+          onError: () => setShareError('Failed to load budget shares'),
+          onSettled: () => { if (showLoading) setIsLoadingShares(false); },
+        },
+      );
     },
-    [budget?.id, isOwner, budgetTrackerService, presentToast],
+    [budget?.id, isOwner, budgetTrackerService, request],
   );
 
   // Load shares and initialize visibility on mount
@@ -218,28 +210,21 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
     setIsSavingShare(true);
     setShareError(null);
 
-    try {
-      await budgetTrackerService.shareBudget(budget.id, email, permission);
-
-      // Reset form and close adding mode
-      setNewShare({ email: '', permission: 'view' });
-      setShareTouched(false);
-      setIsAddingShare(false);
-
-      // Reload shares in modal (without showing loading spinner)
-      await loadShares(false);
-    } catch (err: any) {
-      console.error('Failed to share budget:', err);
-      const errorMessage = err?.message || 'Failed to share budget';
-      setShareError(errorMessage);
-      presentToast({
-        message: errorMessage,
-        duration: 3000,
-        color: 'danger',
-      });
-    } finally {
-      setIsSavingShare(false);
-    }
+    await request(
+      () => budgetTrackerService.shareBudget(budget.id, email, permission),
+      {
+        context: 'share budget',
+        awaitSSEConfirmation: true,
+        onSuccess: async () => {
+          setNewShare({ email: '', permission: 'view' });
+          setShareTouched(false);
+          setIsAddingShare(false);
+          await loadShares(false);
+        },
+        onError: (error) => setShareError(error.message),
+        onSettled: () => setIsSavingShare(false),
+      },
+    );
   };
 
   const handleShareBudget = async () => {
@@ -315,31 +300,26 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
       ),
     );
 
-    try {
-      await budgetTrackerService.updateSharePermission(
+    await request(
+      () => budgetTrackerService.updateSharePermission(
         budget.id,
-        share.shared_with_user_id,
+        share.shared_with_user_id!,
         newPermission,
-      );
-
-      // Reload shares to sync with server (without showing loading spinner)
-      await loadShares(false);
-    } catch (err: any) {
-      console.error('Failed to update permission:', err);
-
-      // Revert optimistic update on error
-      setShares((prevShares) =>
-        prevShares.map((s) =>
-          s.id === share.id ? { ...s, permission: oldPermission } : s,
-        ),
-      );
-
-      presentToast({
-        message: err?.message || 'Failed to update permission',
-        duration: 3000,
-        color: 'danger',
-      });
-    }
+      ),
+      {
+        context: 'update permission',
+        awaitSSEConfirmation: true,
+        onSuccess: () => loadShares(false),
+        onError: () => {
+          // Revert optimistic update on error
+          setShares((prevShares) =>
+            prevShares.map((s) =>
+              s.id === share.id ? { ...s, permission: oldPermission } : s,
+            ),
+          );
+        },
+      },
+    );
   };
 
   const handleUpdatePermission = async (
@@ -470,39 +450,23 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
         {
           text: confirmText,
           role: 'destructive',
-          handler: async () => {
-            // Check if user is removing themselves
+          handler: () => {
             const isRemovingSelf = share.shared_with_user_id === currentUserId;
-
-            try {
-              if (isPendingNoUser) {
-                // No user_id yet - use email-based revoke
-                await budgetTrackerService.revokeShare(
-                  budget.id,
-                  share.shared_with_email,
-                );
-              } else {
-                // Has user_id - use user_id-based revoke
-                await budgetTrackerService.revokeShare(
-                  budget.id,
-                  share.shared_with_user_id!,
-                );
-              }
-
-              // Only reload shares if user didn't remove themselves
-              // (if they removed themselves, they no longer have access to load shares)
-              if (!isRemovingSelf) {
-                await loadShares(false);
-              }
-              // Note: If user removed themselves, SSE will handle the budget disappearing from their list
-            } catch (err: any) {
-              console.error('Failed to revoke share:', err);
-              presentToast({
-                message: err?.message || 'Failed to revoke access',
-                duration: 3000,
-                color: 'danger',
-              });
-            }
+            const revokeId = isPendingNoUser ? share.shared_with_email : share.shared_with_user_id!;
+            request(
+              () => budgetTrackerService.revokeShare(budget.id, revokeId),
+              {
+                context: 'revoke access',
+                awaitSSEConfirmation: true,
+                onSuccess: () => {
+                  // Only reload shares if user didn't remove themselves
+                  // (if they removed themselves, they no longer have access to load shares)
+                  if (!isRemovingSelf) {
+                    loadShares(false);
+                  }
+                },
+              },
+            );
           },
         },
       ],
@@ -515,27 +479,20 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
     // Optimistically update UI
     setShareVisibility(enabled);
 
-    try {
-      // Update budget with new visibility setting
-      const updatedBudget = { ...budget, shrVis: enabled } as Budget;
-      await budgetTrackerService.saveBudget(updatedBudget);
-      presentToast({
-        message: enabled
+    await request(
+      () => {
+        const updatedBudget = { ...budget, shrVis: enabled } as Budget;
+        return budgetTrackerService.saveBudget(updatedBudget);
+      },
+      {
+        context: 'update sharing visibility',
+        awaitSSEConfirmation: true,
+        successMessage: enabled
           ? 'Full sharing details now visible to all'
           : 'Sharing details now limited to owners only',
-        duration: 2000,
-        color: 'success',
-      });
-    } catch (err: any) {
-      // Revert on error
-      setShareVisibility(!enabled);
-      console.error('Failed to update share visibility:', err);
-      presentToast({
-        message: err?.message || 'Failed to update sharing visibility',
-        duration: 3000,
-        color: 'danger',
-      });
-    }
+        onError: () => setShareVisibility(!enabled),
+      },
+    );
   };
 
   /**
@@ -567,43 +524,31 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
             {
               text: 'Make Private',
               role: 'destructive',
-              handler: async () => {
-                // Optimistic update
+              handler: () => {
                 setLocalAccessLevel('private');
-                try {
-                  // Revoke shares first
-                  for (const share of nonOwnerShares) {
-                    if (share.shared_with_user_id) {
-                      await budgetTrackerService.revokeShare(
-                        budget.id,
-                        share.shared_with_user_id,
-                      );
-                    } else {
-                      await budgetTrackerService.revokeShare(
-                        budget.id,
-                        share.shared_with_email,
-                      );
+                request(
+                  async () => {
+                    for (const share of nonOwnerShares) {
+                      const revokeId = share.shared_with_user_id || share.shared_with_email;
+                      await budgetTrackerService.revokeShare(budget.id, revokeId);
                     }
-                  }
-                  await budgetTrackerService.makeBudgetPrivate(budget.id);
-                  await budgetTrackerService.reloadSelectedBudget();
-                  await budgetTrackerService.reloadAccounts();
-                  setShares(shares.filter((s) => s.permission === 'owner'));
-                  presentToast({
-                    message: 'Budget is now private',
-                    duration: 2000,
-                    color: 'success',
-                  });
-                } catch (err: any) {
-                  // Revert on error
-                  setLocalAccessLevel(accessLevel);
-                  setSelectKey((k) => k + 1);
-                  presentToast({
-                    message: err?.message || 'Failed to make private',
-                    duration: 3000,
-                    color: 'danger',
-                  });
-                }
+                    await budgetTrackerService.makeBudgetPrivate(budget.id);
+                  },
+                  {
+                    context: 'make private',
+                    awaitSSEConfirmation: true,
+                    successMessage: 'Budget is now private',
+                    onSuccess: async () => {
+                      await budgetTrackerService.reloadSelectedBudget();
+                      await budgetTrackerService.reloadAccounts();
+                      setShares(shares.filter((s) => s.permission === 'owner'));
+                    },
+                    onError: () => {
+                      setLocalAccessLevel(accessLevel);
+                      setSelectKey((k) => k + 1);
+                    },
+                  },
+                );
               },
             },
           ],
@@ -622,53 +567,47 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
             },
             {
               text: 'Make Private',
-              handler: async () => {
+              handler: () => {
                 setLocalAccessLevel('private');
-                try {
-                  await budgetTrackerService.makeBudgetPrivate(budget.id);
-                  await budgetTrackerService.reloadSelectedBudget();
-                  await budgetTrackerService.reloadAccounts();
-                  presentToast({
-                    message: 'Budget is now private',
-                    duration: 2000,
-                    color: 'success',
-                  });
-                } catch (err: any) {
-                  setLocalAccessLevel(accessLevel);
-                  setSelectKey((k) => k + 1);
-                  presentToast({
-                    message: err?.message || 'Failed to make private',
-                    duration: 3000,
-                    color: 'danger',
-                  });
-                }
+                request(
+                  () => budgetTrackerService.makeBudgetPrivate(budget.id),
+                  {
+                    context: 'make private',
+                    awaitSSEConfirmation: true,
+                    successMessage: 'Budget is now private',
+                    onSuccess: async () => {
+                      await budgetTrackerService.reloadSelectedBudget();
+                      await budgetTrackerService.reloadAccounts();
+                    },
+                    onError: () => {
+                      setLocalAccessLevel(accessLevel);
+                      setSelectKey((k) => k + 1);
+                    },
+                  },
+                );
               },
             },
           ],
         });
       } else {
         // Coming from shared with no non-owner shares - just update
-        // Optimistic update
         setLocalAccessLevel('private');
-        try {
-          await budgetTrackerService.makeBudgetPrivate(budget.id);
-          await budgetTrackerService.reloadSelectedBudget();
-          await budgetTrackerService.reloadAccounts();
-          presentToast({
-            message: 'Budget is now private',
-            duration: 2000,
-            color: 'success',
-          });
-        } catch (err: any) {
-          // Revert on error
-          setLocalAccessLevel(accessLevel);
-          setSelectKey((k) => k + 1);
-          presentToast({
-            message: err?.message || 'Failed to make private',
-            duration: 3000,
-            color: 'danger',
-          });
-        }
+        await request(
+          () => budgetTrackerService.makeBudgetPrivate(budget.id),
+          {
+            context: 'make private',
+            awaitSSEConfirmation: true,
+            successMessage: 'Budget is now private',
+            onSuccess: async () => {
+              await budgetTrackerService.reloadSelectedBudget();
+              await budgetTrackerService.reloadAccounts();
+            },
+            onError: () => {
+              setLocalAccessLevel(accessLevel);
+              setSelectKey((k) => k + 1);
+            },
+          },
+        );
       }
       return;
     }
@@ -689,30 +628,27 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
             },
             {
               text: 'Switch to Shared',
-              handler: async () => {
+              handler: () => {
                 setLocalAccessLevel('shared');
-                try {
-                  await budgetTrackerService.makeBudgetShared(budget.id);
-                  await budgetTrackerService.reloadSelectedBudget();
-                  await budgetTrackerService.reloadAccounts();
-                  if (isOwner) {
-                    loadShares();
-                  }
-                  presentToast({
-                    message:
-                      'Budget is now shared. You can add users to share with.',
-                    duration: 2000,
-                    color: 'success',
-                  });
-                } catch (err: any) {
-                  setLocalAccessLevel(accessLevel);
-                  setSelectKey((k) => k + 1);
-                  presentToast({
-                    message: err?.message || 'Failed to change access level',
-                    duration: 3000,
-                    color: 'danger',
-                  });
-                }
+                request(
+                  () => budgetTrackerService.makeBudgetShared(budget.id),
+                  {
+                    context: 'change access level',
+                    awaitSSEConfirmation: true,
+                    successMessage: 'Budget is now shared. You can add users to share with.',
+                    onSuccess: async () => {
+                      await budgetTrackerService.reloadSelectedBudget();
+                      await budgetTrackerService.reloadAccounts();
+                      if (isOwner) {
+                        loadShares();
+                      }
+                    },
+                    onError: () => {
+                      setLocalAccessLevel(accessLevel);
+                      setSelectKey((k) => k + 1);
+                    },
+                  },
+                );
               },
             },
           ],
@@ -722,28 +658,25 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
 
       // Coming from private - no confirmation needed
       setLocalAccessLevel('shared');
-      try {
-        await budgetTrackerService.makeBudgetShared(budget.id);
-        await budgetTrackerService.reloadSelectedBudget();
-        await budgetTrackerService.reloadAccounts();
-        if (isOwner) {
-          loadShares();
-        }
-        presentToast({
-          message: 'Sharing enabled - you can now add users',
-          duration: 2000,
-          color: 'success',
-        });
-      } catch (err: any) {
-        // Revert on error
-        setLocalAccessLevel(accessLevel);
-        setSelectKey((k) => k + 1);
-        presentToast({
-          message: err?.message || 'Failed to enable sharing',
-          duration: 3000,
-          color: 'danger',
-        });
-      }
+      await request(
+        () => budgetTrackerService.makeBudgetShared(budget.id),
+        {
+          context: 'enable sharing',
+          awaitSSEConfirmation: true,
+          successMessage: 'Sharing enabled - you can now add users',
+          onSuccess: async () => {
+            await budgetTrackerService.reloadSelectedBudget();
+            await budgetTrackerService.reloadAccounts();
+            if (isOwner) {
+              loadShares();
+            }
+          },
+          onError: () => {
+            setLocalAccessLevel(accessLevel);
+            setSelectKey((k) => k + 1);
+          },
+        },
+      );
       return;
     }
 
@@ -826,38 +759,29 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
           {
             text: confirmText,
             role: shareCount > 0 ? 'destructive' : undefined,
-            handler: async () => {
-              // Optimistic update
+            handler: () => {
               setLocalAccessLevel('public');
-              try {
-                // Backend handles revoking non-owner shares when making public
-                await budgetTrackerService.makeBudgetPublic(budget.id);
-                await budgetTrackerService.reloadSelectedBudget();
-                await budgetTrackerService.reloadAccounts();
-                await loadShares(false);
-                if (shareCount > 0) {
-                  presentToast({
-                    message: `Budget is now public. ${shareCount} ${shareCount === 1 ? 'share was' : 'shares were'} revoked.`,
-                    duration: 3000,
-                    color: 'warning',
-                  });
-                } else {
-                  presentToast({
-                    message: 'Budget is now public',
-                    duration: 2000,
-                    color: 'success',
-                  });
-                }
-              } catch (err: any) {
-                // Revert on error
-                setLocalAccessLevel(accessLevel);
-                setSelectKey((k) => k + 1);
-                presentToast({
-                  message: err?.message || 'Failed to make public',
-                  duration: 3000,
-                  color: 'danger',
-                });
-              }
+              request(
+                () => budgetTrackerService.makeBudgetPublic(budget.id),
+                {
+                  context: 'make public',
+                  awaitSSEConfirmation: true,
+                  onSuccess: async () => {
+                    await budgetTrackerService.reloadSelectedBudget();
+                    await budgetTrackerService.reloadAccounts();
+                    await loadShares(false);
+                    if (shareCount > 0) {
+                      presentWarning(`Budget is now public. ${shareCount} ${shareCount === 1 ? 'share was' : 'shares were'} revoked.`);
+                    } else {
+                      presentSuccess('Budget is now public');
+                    }
+                  },
+                  onError: () => {
+                    setLocalAccessLevel(accessLevel);
+                    setSelectKey((k) => k + 1);
+                  },
+                },
+              );
             },
           },
         ],
@@ -872,19 +796,10 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
 
     try {
       await navigator.clipboard.writeText(publicUrl);
-      presentToast({
-        message: 'Link copied to clipboard',
-        duration: 2000,
-        color: 'success',
-        icon: copyOutline,
-      });
+      presentSuccess('Link copied to clipboard');
     } catch (err) {
       console.error('Failed to copy link:', err);
-      presentToast({
-        message: 'Failed to copy link',
-        duration: 2000,
-        color: 'danger',
-      });
+      presentWarning('Failed to copy link');
     }
   };
 
@@ -902,24 +817,16 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
         {
           text: 'Leave',
           role: 'destructive',
-          handler: async () => {
-            try {
-              await budgetTrackerService.leaveBudget(budget.id);
-              presentToast({
-                message: 'You have left the budget',
-                duration: 2000,
-                color: 'success',
-              });
-              // Close the modal after leaving
-              onLeaveBudget?.();
-            } catch (err: any) {
-              console.error('Failed to leave budget:', err);
-              presentToast({
-                message: err?.message || 'Failed to leave budget',
-                duration: 3000,
-                color: 'danger',
-              });
-            }
+          handler: () => {
+            request(
+              () => budgetTrackerService.leaveBudget(budget.id),
+              {
+                context: 'leave budget',
+                awaitSSEConfirmation: true,
+                successMessage: 'You have left the budget',
+                onSuccess: () => onLeaveBudget?.(),
+              },
+            );
           },
         },
       ],

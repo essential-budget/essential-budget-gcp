@@ -8,6 +8,7 @@ import { AccountService } from './AccountService';
 import { Account } from '@my-eb-app/shared/types/budget-tracker';
 import { ApiService } from '@/services/api/ApiService';
 import { Observable, firstValueFrom } from 'rxjs';
+import type { ApiCallOptions } from '@/core/hooks/useApiRequest';
 
 export class ApiAccountService implements AccountService {
   private apiService: ApiService;
@@ -54,17 +55,17 @@ export class ApiAccountService implements AccountService {
 
   // ============= CRUD OPERATIONS =============
 
-  async saveAccount(account: Account, select?: boolean): Promise<void> {
+  async saveAccount(account: Account, select?: boolean, opts?: ApiCallOptions): Promise<void> {
     if (!account.id) {
       // Create new account
       account.sort = account.sort || 1;
-      const created = await this.apiService.createAccount(account);
+      const created = await this.apiService.createAccount(account, opts);
       if (select) {
         this.apiService.selectAccount(created);
       }
     } else {
       // Update existing account
-      await this.apiService.updateAccount(account.id, account);
+      await this.apiService.updateAccount(account.id, account, opts);
       if (select) {
         const accounts = await firstValueFrom(this.accounts$);
         const updated = accounts?.find((a) => a.id === account.id) || account;
@@ -143,8 +144,8 @@ export class ApiAccountService implements AccountService {
     await this.apiService.updateAccount(item.id, item);
   }
 
-  async delete(id: string): Promise<void> {
-    await this.apiService.deleteAccount(id);
+  async delete(id: string, opts?: ApiCallOptions): Promise<void> {
+    await this.apiService.deleteAccount(id, undefined, opts);
   }
 
   // ============= CLEANUP =============

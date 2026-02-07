@@ -11,7 +11,7 @@
 
 import { BehaviorSubject } from 'rxjs';
 import { ApiClient } from '../ApiClient';
-import { ApiStateManager } from '../ApiStateManager';
+import { EntityStateStore } from '../EntityStateStore';
 import { dataSyncSSE, type IconSetChangeEvent } from '../../DataSyncSSEService';
 import {
   CreateIconSetSchema,
@@ -29,6 +29,7 @@ import {
   type ImagenQuality,
   type TimePeriod,
 } from '@my-eb-app/shared/schemas/budget-tracker';
+import type { ApiCallOptions } from '@/core/hooks/useApiRequest';
 
 interface IconSetListResponse {
   iconSets: IconSetListItem[];
@@ -103,7 +104,7 @@ export class IconSetApiService {
 
   private constructor() {
     // Clear cache on SSE reconnection to ensure fresh data
-    ApiStateManager.getInstance().sseReconnected$.subscribe(() => {
+    EntityStateStore.getInstance().sseReconnected$.subscribe(() => {
       this.clearCache();
     });
 
@@ -128,6 +129,8 @@ export class IconSetApiService {
       const listItem: IconSetListItem = {
         id: event.data.id,
         nm: event.data.nm,
+        desc: event.data.desc,
+        icnStyle: event.data.icnStyle,
         pub: event.data.pub,
         lineThk: event.data.lineThk as 'thin' | 'medium' | 'thick',
         cornerSmoothing: event.data.cornerSmoothing,
@@ -151,7 +154,7 @@ export class IconSetApiService {
       this.iconSetsSubject.next(
         current.map((i) =>
           i.id === event.data!.id
-            ? { ...i, nm: event.data!.nm, pub: event.data!.pub }
+            ? { ...i, nm: event.data!.nm, desc: event.data!.desc, icnStyle: event.data!.icnStyle, pub: event.data!.pub }
             : i,
         ),
       );
@@ -255,14 +258,16 @@ export class IconSetApiService {
   /**
    * Create a new icon set
    */
-  async create(data: CreateIconSet): Promise<{ iconSet: IconSet }> {
+  async create(data: CreateIconSet, opts?: ApiCallOptions): Promise<{ iconSet: IconSet }> {
     const validationResult = CreateIconSetSchema.safeParse(data);
     if (!validationResult.success) {
       console.error('[IconSetApiService.create] Validation failed:', validationResult.error);
       throw new Error('Invalid icon set data. Please check all fields and try again.');
     }
 
-    const response = await this.apiClient.request<{ iconSet: IconSet }>('POST', '/api/icon-sets', data);
+    const response = await this.apiClient.request<{ iconSet: IconSet }>('POST', '/api/icon-sets', data, {
+      correlationId: opts?.correlationId,
+    });
 
     // Update cache with new icon set
     const current = this.iconSetsSubject.value;
@@ -290,7 +295,7 @@ export class IconSetApiService {
   /**
    * Update an icon set
    */
-  async update(iconSetId: string, updates: UpdateIconSet): Promise<{ iconSet: IconSet }> {
+  async update(iconSetId: string, updates: UpdateIconSet, opts?: ApiCallOptions): Promise<{ iconSet: IconSet }> {
     const validationResult = UpdateIconSetSchema.safeParse(updates);
     if (!validationResult.success) {
       console.error('[IconSetApiService.update] Validation failed:', validationResult.error);
@@ -301,6 +306,7 @@ export class IconSetApiService {
       'PUT',
       `/api/icon-sets/${iconSetId}`,
       updates,
+      { correlationId: opts?.correlationId },
     );
 
     // Update cache with new values
@@ -321,16 +327,20 @@ export class IconSetApiService {
   /**
    * Delete an icon set (will fail if icon set is in use)
    */
-  async delete(iconSetId: string): Promise<void> {
-    await this.apiClient.request('DELETE', `/api/icon-sets/${iconSetId}`);
+  async delete(iconSetId: string, opts?: ApiCallOptions): Promise<void> {
+    await this.apiClient.request('DELETE', `/api/icon-sets/${iconSetId}`, undefined, {
+      correlationId: opts?.correlationId,
+    });
     this.removeFromCache(iconSetId);
   }
 
   /**
    * Force delete an icon set even if it's in use
    */
-  async deleteForce(iconSetId: string): Promise<void> {
-    await this.apiClient.request('DELETE', `/api/icon-sets/${iconSetId}?force=true`);
+  async deleteForce(iconSetId: string, opts?: ApiCallOptions): Promise<void> {
+    await this.apiClient.request('DELETE', `/api/icon-sets/${iconSetId}?force=true`, undefined, {
+      correlationId: opts?.correlationId,
+    });
     this.removeFromCache(iconSetId);
   }
 
@@ -354,53 +364,65 @@ export class IconSetApiService {
   /**
    * Revoke permissions on an icon set (becomes read-only)
    */
-  async revoke(iconSetId: string): Promise<void> {
-    await this.apiClient.request('POST', `/api/icon-sets/${iconSetId}/revoke`);
+  async revoke(iconSetId: string, opts?: ApiCallOptions): Promise<void> {
+    await this.apiClient.request('POST', `/api/icon-sets/${iconSetId}/revoke`, undefined, {
+      correlationId: opts?.correlationId,
+    });
   }
 
   /**
    * Like an icon set
    */
-  async like(iconSetId: string): Promise<void> {
-    await this.apiClient.request('POST', `/api/icon-sets/${iconSetId}/like`);
+  async like(iconSetId: string, opts?: ApiCallOptions): Promise<void> {
+    await this.apiClient.request('POST', `/api/icon-sets/${iconSetId}/like`, undefined, {
+      correlationId: opts?.correlationId,
+    });
   }
 
   /**
    * Unlike an icon set
    */
-  async unlike(iconSetId: string): Promise<void> {
-    await this.apiClient.request('DELETE', `/api/icon-sets/${iconSetId}/like`);
+  async unlike(iconSetId: string, opts?: ApiCallOptions): Promise<void> {
+    await this.apiClient.request('DELETE', `/api/icon-sets/${iconSetId}/like`, undefined, {
+      correlationId: opts?.correlationId,
+    });
   }
 
   /**
    * Toggle bookmark on an icon set
    */
-  async toggleBookmark(iconSetId: string): Promise<{ isBookmarked: boolean }> {
+  async toggleBookmark(iconSetId: string, opts?: ApiCallOptions): Promise<{ isBookmarked: boolean }> {
     return this.apiClient.request<{ isBookmarked: boolean }>(
       'POST',
       `/api/icon-sets/${iconSetId}/bookmark`,
+      undefined,
+      { correlationId: opts?.correlationId },
     );
   }
 
   /**
    * Bookmark an icon set
    */
-  async bookmark(iconSetId: string): Promise<void> {
-    await this.apiClient.request('POST', `/api/icon-sets/${iconSetId}/bookmark`);
+  async bookmark(iconSetId: string, opts?: ApiCallOptions): Promise<void> {
+    await this.apiClient.request('POST', `/api/icon-sets/${iconSetId}/bookmark`, undefined, {
+      correlationId: opts?.correlationId,
+    });
   }
 
   /**
    * Remove bookmark from an icon set
    */
-  async unbookmark(iconSetId: string): Promise<void> {
-    await this.apiClient.request('DELETE', `/api/icon-sets/${iconSetId}/bookmark`);
+  async unbookmark(iconSetId: string, opts?: ApiCallOptions): Promise<void> {
+    await this.apiClient.request('DELETE', `/api/icon-sets/${iconSetId}/bookmark`, undefined, {
+      correlationId: opts?.correlationId,
+    });
   }
 
   /**
    * Publish/unpublish an icon set
    */
-  async setPublished(iconSetId: string, published: boolean): Promise<{ iconSet: IconSet }> {
-    return this.update(iconSetId, { pub: published });
+  async setPublished(iconSetId: string, published: boolean, opts?: ApiCallOptions): Promise<{ iconSet: IconSet }> {
+    return this.update(iconSetId, { pub: published }, opts);
   }
 
   // =====================================================
@@ -410,7 +432,7 @@ export class IconSetApiService {
   /**
    * Add an icon to an icon set
    */
-  async addIcon(iconSetId: string, data: CreateIcon): Promise<{ icon: IconItem }> {
+  async addIcon(iconSetId: string, data: CreateIcon, opts?: ApiCallOptions): Promise<{ icon: IconItem }> {
     const validationResult = CreateIconSchema.safeParse(data);
     if (!validationResult.success) {
       console.error('[IconSetApiService.addIcon] Validation failed:', validationResult.error);
@@ -421,6 +443,7 @@ export class IconSetApiService {
       'POST',
       `/api/icon-sets/${iconSetId}/icons`,
       data,
+      { correlationId: opts?.correlationId },
     );
   }
 
@@ -431,29 +454,34 @@ export class IconSetApiService {
     iconSetId: string,
     iconKey: string,
     updates: { nm?: string; desc?: string; sort?: number; svg?: string },
+    opts?: ApiCallOptions,
   ): Promise<{ icon: IconItem }> {
     return this.apiClient.request<{ icon: IconItem }>(
       'PUT',
       `/api/icon-sets/${iconSetId}/icons/${iconKey}`,
       updates,
+      { correlationId: opts?.correlationId },
     );
   }
 
   /**
    * Delete an icon from an icon set
    */
-  async deleteIcon(iconSetId: string, iconKey: string): Promise<void> {
-    await this.apiClient.request('DELETE', `/api/icon-sets/${iconSetId}/icons/${iconKey}`);
+  async deleteIcon(iconSetId: string, iconKey: string, opts?: ApiCallOptions): Promise<void> {
+    await this.apiClient.request('DELETE', `/api/icon-sets/${iconSetId}/icons/${iconKey}`, undefined, {
+      correlationId: opts?.correlationId,
+    });
   }
 
   /**
    * Upload SVG for an icon
    */
-  async uploadIconSvg(iconSetId: string, iconKey: string, svg: string): Promise<{ icon: IconItem }> {
+  async uploadIconSvg(iconSetId: string, iconKey: string, svg: string, opts?: ApiCallOptions): Promise<{ icon: IconItem }> {
     return this.apiClient.request<{ icon: IconItem }>(
       'POST',
       `/api/icon-sets/${iconSetId}/icons/${iconKey}/upload`,
       { svg },
+      { correlationId: opts?.correlationId },
     );
   }
 
@@ -473,6 +501,7 @@ export class IconSetApiService {
       tags?: string[];
       expandedDescription?: string;
     },
+    opts?: ApiCallOptions,
   ): Promise<{ icon: IconItem }> {
     return this.apiClient.request<{ icon: IconItem }>(
       'POST',
@@ -486,6 +515,7 @@ export class IconSetApiService {
         tags: data.tags,
         expandedDescription: data.expandedDescription,
       },
+      { correlationId: opts?.correlationId },
     );
   }
 
@@ -552,32 +582,37 @@ export class IconSetApiService {
     iconSetId: string,
     iconKey: string,
     data: { nm?: string; desc?: string; svg?: string; sort?: number },
+    opts?: ApiCallOptions,
   ): Promise<void> {
     await this.apiClient.request(
       'POST',
       `/api/icon-sets/${iconSetId}/overrides/${iconKey}`,
       data,
+      { correlationId: opts?.correlationId },
     );
   }
 
   /**
    * Hide an icon in a community set
    */
-  async hideIcon(iconSetId: string, iconKey: string): Promise<void> {
+  async hideIcon(iconSetId: string, iconKey: string, opts?: ApiCallOptions): Promise<void> {
     await this.apiClient.request(
       'POST',
       `/api/icon-sets/${iconSetId}/overrides/${iconKey}`,
       { isHid: true },
+      { correlationId: opts?.correlationId },
     );
   }
 
   /**
    * Unhide an icon in a community set
    */
-  async unhideIcon(iconSetId: string, iconKey: string): Promise<void> {
+  async unhideIcon(iconSetId: string, iconKey: string, opts?: ApiCallOptions): Promise<void> {
     await this.apiClient.request(
       'DELETE',
       `/api/icon-sets/${iconSetId}/overrides/${iconKey}`,
+      undefined,
+      { correlationId: opts?.correlationId },
     );
   }
 
@@ -588,15 +623,19 @@ export class IconSetApiService {
   /**
    * Like an individual icon in a community icon set
    */
-  async likeIcon(iconSetId: string, iconId: string): Promise<void> {
-    await this.apiClient.request('POST', `/api/icon-sets/${iconSetId}/icons/${iconId}/like`);
+  async likeIcon(iconSetId: string, iconId: string, opts?: ApiCallOptions): Promise<void> {
+    await this.apiClient.request('POST', `/api/icon-sets/${iconSetId}/icons/${iconId}/like`, undefined, {
+      correlationId: opts?.correlationId,
+    });
   }
 
   /**
    * Unlike an individual icon
    */
-  async unlikeIcon(iconSetId: string, iconId: string): Promise<void> {
-    await this.apiClient.request('DELETE', `/api/icon-sets/${iconSetId}/icons/${iconId}/like`);
+  async unlikeIcon(iconSetId: string, iconId: string, opts?: ApiCallOptions): Promise<void> {
+    await this.apiClient.request('DELETE', `/api/icon-sets/${iconSetId}/icons/${iconId}/like`, undefined, {
+      correlationId: opts?.correlationId,
+    });
   }
 
   // =====================================================

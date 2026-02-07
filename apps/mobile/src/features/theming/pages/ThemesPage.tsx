@@ -22,6 +22,7 @@ import {
 } from '@ionic/react';
 import { EBCheckbox } from '@/core/components/EBCheckbox';
 import { useAppToast } from '@/core/hooks/useAppToast';
+import { useApiRequest } from '@/core/hooks/useApiRequest';
 import { useNavigation } from '@/core/hooks/useNavigation';
 import { Icon } from '@/core/components/Icon';
 import { refreshOutline, personOutline, peopleOutline } from 'ionicons/icons';
@@ -64,7 +65,8 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment: _initialSegment
   const { setConfig } = useAppHeaderConfig();
   const { budgets: appBudgets, budgetTrackerService } = useApp();
   const themeApi = ThemeApiService.getInstance();
-  const { present: presentToast } = useAppToast();
+  const { presentSuccess, guardOffline, presentApiError } = useAppToast();
+  const { request } = useApiRequest();
   const { user } = useAuth();
   const userRepository = React.useMemo(() => new ApiUserRepository(), []);
   const { navigate, replace, location } = useNavigation();
@@ -511,20 +513,12 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment: _initialSegment
           // Silently ignore tracking errors - download itself succeeded
         });
       }
-      presentToast({
-        message: `Theme "${selectedTheme.nm}" downloaded`,
-        duration: 2000,
-        color: 'success',
-      });
+      presentSuccess(`Theme "${selectedTheme.nm}" downloaded`);
     } catch (err) {
       console.error('Error downloading theme:', err);
-      presentToast({
-        message: 'Failed to download theme',
-        duration: 3000,
-        color: 'danger',
-      });
+      presentApiError(err, 'download theme');
     }
-  }, [selectedTheme, segment, themeApi, presentToast]);
+  }, [selectedTheme, segment, themeApi, presentSuccess, presentApiError]);
 
   const handleRestore = useCallback(() => {
     setShowRestoreModal(true);
@@ -562,47 +556,48 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment: _initialSegment
   const handleDeleteConfirm = useCallback(async () => {
     if (!selectedTheme) return;
 
-    await themeApi.delete(selectedTheme.id);
-    setSelectedTheme(null);
-    presentToast({
-      message: 'Theme deleted successfully',
-      duration: 2000,
-      color: 'success',
-    });
-    // Refresh themes list
-    fetchThemes();
-    // Refresh budgets to clear theme_id (backend nulls it on delete)
-    // This triggers useBudgetTheme to clear the custom theme
-    await budgetTrackerService.loadBudgets();
+    await request(
+      (opts) => themeApi.delete(selectedTheme.id, opts),
+      {
+        context: 'delete theme',
+        successMessage: 'Theme deleted successfully',
+        awaitSSEConfirmation: true,
+        sseRequiresBudget: false,
+        onSuccess: async () => {
+          setSelectedTheme(null);
+          // Refresh themes list
+          fetchThemes();
+          // Refresh budgets to clear theme_id (backend nulls it on delete)
+          // This triggers useBudgetTheme to clear the custom theme
+          await budgetTrackerService.loadBudgets();
+        },
+      }
+    );
     // Dialog handles closing itself after success
-  }, [selectedTheme, themeApi, presentToast, fetchThemes, budgetTrackerService]);
+  }, [selectedTheme, themeApi, request, fetchThemes, budgetTrackerService]);
 
   const handleForceDelete = useCallback(async () => {
     if (!selectedTheme) return;
 
-    try {
-      await themeApi.deleteForce(selectedTheme.id);
-      setShowUsageWarning(false);
-      setUsageData(null);
-      setSelectedTheme(null);
-      presentToast({
-        message: 'Theme deleted successfully',
-        duration: 2000,
-        color: 'success',
-      });
-      // Refresh themes list
-      fetchThemes();
-      // Refresh budgets to clear theme_id
-      await budgetTrackerService.loadBudgets();
-    } catch (err) {
-      console.error('Error force deleting theme:', err);
-      presentToast({
-        message: 'Failed to delete theme',
-        duration: 3000,
-        color: 'danger',
-      });
-    }
-  }, [selectedTheme, themeApi, presentToast, fetchThemes, budgetTrackerService]);
+    await request(
+      (opts) => themeApi.deleteForce(selectedTheme.id, opts),
+      {
+        context: 'delete theme',
+        successMessage: 'Theme deleted successfully',
+        awaitSSEConfirmation: true,
+        sseRequiresBudget: false,
+        onSuccess: async () => {
+          setShowUsageWarning(false);
+          setUsageData(null);
+          setSelectedTheme(null);
+          // Refresh themes list
+          fetchThemes();
+          // Refresh budgets to clear theme_id
+          await budgetTrackerService.loadBudgets();
+        },
+      }
+    );
+  }, [selectedTheme, themeApi, request, fetchThemes, budgetTrackerService]);
 
   const handleDeleteCancel = useCallback(() => {
     setIsDeleteDialogOpen(false);
@@ -623,20 +618,12 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment: _initialSegment
       // Create backup
       const backupService = new ThemeBackupRestoreService();
       await backupService.createBackup(fullTheme);
-      presentToast({
-        message: `Theme "${selectedTheme.nm}" backup created`,
-        duration: 2000,
-        color: 'success',
-      });
+      presentSuccess(`Theme "${selectedTheme.nm}" backup created`);
     } catch (err) {
       console.error('Error creating theme backup:', err);
-      presentToast({
-        message: 'Failed to create backup',
-        duration: 3000,
-        color: 'danger',
-      });
+      presentApiError(err, 'create backup');
     }
-  }, [selectedTheme, themeApi, presentToast]);
+  }, [selectedTheme, themeApi, presentSuccess, presentApiError]);
 
   // Revoke handlers
   const handleRevoke = useCallback(() => {
@@ -647,23 +634,17 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment: _initialSegment
 
   const handleRevokeConfirm = useCallback(async () => {
     if (!selectedTheme) return;
-    try {
-      await themeApi.revoke(selectedTheme.id);
-      presentToast({
-        message: 'Theme permissions revoked',
-        duration: 2000,
-        color: 'success',
-      });
-      fetchThemes();
-    } catch (err) {
-      console.error('Error revoking theme:', err);
-      presentToast({
-        message: 'Failed to revoke theme',
-        duration: 3000,
-        color: 'danger',
-      });
-    }
-  }, [selectedTheme, themeApi, presentToast, fetchThemes]);
+    await request(
+      (opts) => themeApi.revoke(selectedTheme.id, opts),
+      {
+        context: 'revoke theme',
+        successMessage: 'Theme permissions revoked',
+        awaitSSEConfirmation: true,
+        sseRequiresBudget: false,
+        onSuccess: () => fetchThemes(),
+      }
+    );
+  }, [selectedTheme, themeApi, request, fetchThemes]);
 
   // Publish handler - shows modal (publishing is one-way only)
   const handlePublish = useCallback(() => {
@@ -674,25 +655,20 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment: _initialSegment
   // Handle publish confirmation from modal - publishes (which also revokes permissions)
   const handlePublishConfirm = useCallback(async () => {
     if (!selectedTheme) return;
-    try {
-      // Publish the theme (this also sets is_revoked = true automatically)
-      await themeApi.setPublished(selectedTheme.id, true);
-      await fetchThemes();
-      setSelectedTheme(null);
-      presentToast({
-        message: 'Theme published to community',
-        color: 'success',
-        duration: 2000,
-      });
-    } catch (err) {
-      console.error('Error publishing theme:', err);
-      presentToast({
-        message: 'Failed to publish theme',
-        duration: 3000,
-        color: 'danger',
-      });
-    }
-  }, [selectedTheme, themeApi, fetchThemes, presentToast]);
+    await request(
+      (opts) => themeApi.setPublished(selectedTheme.id, true, opts),
+      {
+        context: 'publish theme',
+        successMessage: 'Theme published to community',
+        awaitSSEConfirmation: true,
+        sseRequiresBudget: false,
+        onSuccess: async () => {
+          await fetchThemes();
+          setSelectedTheme(null);
+        },
+      }
+    );
+  }, [selectedTheme, themeApi, request, fetchThemes]);
 
   // Bookmark toggle handler - called from grid with the specific theme
   const handleToggleBookmark = useCallback(async (theme: ThemeListItem) => {
@@ -717,13 +693,9 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment: _initialSegment
       );
     } catch (err) {
       console.error('Error toggling bookmark on theme:', err);
-      presentToast({
-        message: isCurrentlyBookmarked ? 'Failed to remove bookmark' : 'Failed to add bookmark',
-        duration: 2000,
-        color: 'danger',
-      });
+      presentApiError(err, isCurrentlyBookmarked ? 'remove bookmark' : 'add bookmark');
     }
-  }, [themeApi, presentToast]);
+  }, [themeApi, presentApiError]);
 
   // Like toggle handler - called from grid with the specific theme
   const handleToggleLike = useCallback(async (theme: ThemeListItem) => {
@@ -748,13 +720,9 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment: _initialSegment
       );
     } catch (err) {
       console.error('Error toggling like on theme:', err);
-      presentToast({
-        message: isCurrentlyLiked ? 'Failed to unlike theme' : 'Failed to like theme',
-        duration: 2000,
-        color: 'danger',
-      });
+      presentApiError(err, isCurrentlyLiked ? 'unlike theme' : 'like theme');
     }
-  }, [themeApi, presentToast]);
+  }, [themeApi, presentApiError]);
 
   // Success modal handlers
   const handleToggleBudget = useCallback((budgetId: string, checked: boolean) => {
@@ -771,6 +739,7 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment: _initialSegment
 
   const handleApplyTheme = useCallback(async () => {
     if (!successInfo || selectedBudgetIds.size === 0) return;
+    if (guardOffline()) return;
 
     setApplyingTheme(true);
     try {
@@ -785,26 +754,18 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment: _initialSegment
         });
       }
 
-      presentToast({
-        message: `Theme applied to ${budgetsToUpdate.length} budget${budgetsToUpdate.length === 1 ? '' : 's'}`,
-        duration: 2000,
-        color: 'success',
-      });
+      presentSuccess(`Theme applied to ${budgetsToUpdate.length} budget${budgetsToUpdate.length === 1 ? '' : 's'}`);
 
       // Close modal and reset state
       setSuccessInfo(null);
       setSelectedBudgetIds(new Set());
     } catch (err) {
       console.error('Error applying theme to budgets:', err);
-      presentToast({
-        message: 'Failed to apply theme to some budgets',
-        duration: 2000,
-        color: 'danger',
-      });
+      presentApiError(err, 'apply theme');
     } finally {
       setApplyingTheme(false);
     }
-  }, [successInfo, selectedBudgetIds, appBudgets, budgetTrackerService, presentToast]);
+  }, [successInfo, selectedBudgetIds, appBudgets, budgetTrackerService, guardOffline, presentSuccess, presentApiError]);
 
   const handleCloseSuccessModal = useCallback(() => {
     setSuccessInfo(null);

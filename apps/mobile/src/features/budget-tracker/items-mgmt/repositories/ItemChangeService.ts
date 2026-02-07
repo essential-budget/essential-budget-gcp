@@ -26,6 +26,7 @@ import {
   ItemEventChange,
 } from '@my-eb-app/shared/types/budget-tracker';
 import { Observable } from 'rxjs';
+import type { ApiCallOptions } from '@/core/hooks/useApiRequest';
 
 export interface ItemChangeService extends Repository<ItemEventChange> {
   /**
@@ -72,21 +73,24 @@ export interface ItemChangeService extends Repository<ItemEventChange> {
   /**
    * Creates or updates a change
    * @param change Change to save
+   * @param opts API call options (correlation ID for SSE tracking)
    */
-  saveChange(change: ItemEventChange): Promise<void>;
+  saveChange(change: ItemEventChange, opts?: ApiCallOptions): Promise<void>;
 
   /**
    * Deletes all changes for a specific item
    * @param itemId Item ID
+   * @param opts API call options (correlation ID for SSE tracking)
    */
-  deleteChangesForItem(itemId: string): Promise<void>;
+  deleteChangesForItem(itemId: string, opts?: ApiCallOptions): Promise<void>;
 
   /**
    * Deletes a specific change
    * @param itemId Item ID
    * @param position Position in the item's schedule
+   * @param opts API call options (correlation ID for SSE tracking)
    */
-  deleteChangeForPosition(itemId: string, position: number): Promise<void>;
+  deleteChangeForPosition(itemId: string, position: number, opts?: ApiCallOptions): Promise<void>;
 
   /**
    * Gets the number of changes for an item
@@ -103,8 +107,9 @@ export interface ItemChangeService extends Repository<ItemEventChange> {
   /**
    * Deletes all changes for a specific schedule
    * @param scheduleId Schedule ID
+   * @param opts API call options (correlation ID for SSE tracking)
    */
-  deleteChangesForSchedule(scheduleId: string): Promise<void>;
+  deleteChangesForSchedule(scheduleId: string, opts?: ApiCallOptions): Promise<void>;
 
   /**
    * Reorders an item event by creating or updating ItemEventChanges
@@ -125,8 +130,9 @@ export interface ItemChangeService extends Repository<ItemEventChange> {
    * Bulk upsert changes with immediate optimistic update.
    * Used for drag-and-drop operations that need instant visual feedback.
    * @param changes Array of changes to upsert
+   * @param opts API call options (correlation ID for SSE tracking)
    */
-  bulkUpsertChanges(changes: ItemEventChange[]): Promise<void>;
+  bulkUpsertChanges(changes: ItemEventChange[], opts?: ApiCallOptions): Promise<void>;
 
   /**
    * Releases resources

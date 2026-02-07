@@ -46,7 +46,7 @@ export function PurchaseCreditsModal({
 }: PurchaseCreditsModalProps) {
   const { user } = useAuth();
   const { balance, refresh } = useCreditBalance();
-  const { present: presentToast } = useAppToast();
+  const { presentWarning, presentApiError } = useAppToast();
   const { isDark, palette } = useTheme();
   const primaryColor = palette.pal[0];
   const { navigate } = useNavigation();
@@ -79,11 +79,11 @@ export function PurchaseCreditsModal({
       }
     } catch (err) {
       console.error('Failed to load credit tiers:', err);
-      presentToast({ message: 'Failed to load pricing. Please try again.', color: 'danger' });
+      presentApiError(err, 'load pricing');
     } finally {
       setIsLoadingTiers(false);
     }
-  }, [presentToast]);
+  }, [presentApiError]);
 
   // Load tiers when modal opens
   useEffect(() => {
@@ -126,7 +126,7 @@ export function PurchaseCreditsModal({
           } else {
             // Rare edge case - show support message
             console.warn('[Payment] Purchase not found after reconciliation:', result);
-            presentToast({ message: 'Purchase processing. Credits will appear within 1 hour.', color: 'warning' });
+            presentWarning('Purchase processing. Credits will appear within 1 hour.');
           }
         } catch (err) {
           console.error('[Payment] Error waiting for purchase:', err);
@@ -150,11 +150,11 @@ export function PurchaseCreditsModal({
       case 'error':
         // Payment failed
         console.error('[Payment] Checkout error:', event.error);
-        presentToast({ message: 'Payment failed. Please try again or use a different payment method.', color: 'danger' });
+        presentWarning('Payment failed. Please try again or use a different payment method.');
         setIsPurchasing(false);
         break;
     }
-  }, [refresh, presentToast]);
+  }, [refresh, presentApiError, presentWarning]);
 
   /**
    * Handle purchase button click
@@ -165,7 +165,7 @@ export function PurchaseCreditsModal({
     // Validate frontend before calling API
     const selectedTier = tiers.find((t) => t.priceId === selectedPriceId);
     if (!selectedTier) {
-      presentToast({ message: 'Please select a credit pack', color: 'danger' });
+      presentWarning('Please select a credit pack');
       return;
     }
 
@@ -184,7 +184,7 @@ export function PurchaseCreditsModal({
       const canPurchase = await canPurchaseRes.json();
 
       if (!canPurchase.allowed) {
-        presentToast({ message: canPurchase.reason, color: 'danger' });
+        presentApiError(new Error(canPurchase.reason), 'verify purchase');
         setIsPurchasing(false);
         return;
       }
@@ -202,7 +202,7 @@ export function PurchaseCreditsModal({
       // Note: isPurchasing stays true until we receive completed or closed event
     } catch (err) {
       console.error('Purchase failed:', err);
-      presentToast({ message: 'Failed to start checkout. Please try again.', color: 'danger' });
+      presentApiError(err, 'start checkout');
       setIsPurchasing(false);
     }
   };

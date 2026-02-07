@@ -10,6 +10,7 @@ import DelayedSpinner from '@/core/components/DelayedSpinner';
 import EmptyListMessage from '@/core/components/EmptyListMessage';
 import SetupEmptyState from './SetupEmptyState';
 import { useSearch } from '@/core/hooks/useSearch';
+import { useApiRequest } from '@/core/hooks/useApiRequest';
 import { useBudgetPermission } from '@/features/budget-tracker/hooks/useBudgetPermission';
 
 interface AccountsViewProps {
@@ -22,6 +23,7 @@ interface AccountsViewProps {
 
 const AccountsView: React.FC<AccountsViewProps> = ({ onReady }) => {
   const { budgetTrackerService } = useApp();
+  const { request } = useApiRequest();
   const [accounts, setAccounts] = useState<Account[] | null>(null);
   const [selectedAccount, setSelectedAccount] = useState<Account | null>(null);
   const toolbarRef = useRef<AccountsToolbarRef>(null);
@@ -70,12 +72,11 @@ const AccountsView: React.FC<AccountsViewProps> = ({ onReady }) => {
 
   const handleReorder = async (draggedData: EntityWithId, toIndex: number) => {
     const account = draggedData as Account;
-    try {
-      if (account) {
-        await budgetTrackerService.reorderAccounts(account.id, toIndex);
-      }
-    } catch (error) {
-      console.error('Error reordering accounts:', error);
+    if (account) {
+      await request(
+        () => budgetTrackerService.reorderAccounts(account.id, toIndex),
+        { context: 'reorder accounts' },
+      );
     }
   };
 

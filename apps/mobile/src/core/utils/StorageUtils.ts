@@ -15,6 +15,7 @@ const ACCOUNT_BALANCE_SETTINGS_KEY = 'account-balance-chart-settings';
 const CASH_FLOW_BAR_SETTINGS_KEY = 'cash-flow-bar-chart-settings';
 const UNPAID_EXPENSES_SETTINGS_KEY = 'unresolved-expenses-chart-settings';
 const CACHED_THEME_KEY = 'cached-theme-data';
+const SELECTED_CHART_KEY = 'selected-chart';
 const BUDGET_CLICK_DESTINATION_KEY = 'budget-click-destination';
 
 export const StorageUtils = {
@@ -212,6 +213,24 @@ export const StorageUtils = {
       return value;
     } catch (error) {
       console.error('Error retrieving charts period type preference:', error);
+      return null;
+    }
+  },
+
+  saveSelectedChart: async (chartId: string): Promise<void> => {
+    try {
+      await Preferences.set({ key: SELECTED_CHART_KEY, value: chartId });
+    } catch (error) {
+      console.error('Error saving selected chart preference:', error);
+    }
+  },
+
+  getSelectedChart: async (): Promise<string | null> => {
+    try {
+      const { value } = await Preferences.get({ key: SELECTED_CHART_KEY });
+      return value;
+    } catch (error) {
+      console.error('Error retrieving selected chart preference:', error);
       return null;
     }
   },

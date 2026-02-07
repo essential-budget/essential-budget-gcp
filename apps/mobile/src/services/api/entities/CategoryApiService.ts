@@ -9,14 +9,15 @@
  */
 
 import { ApiClient } from '../ApiClient';
-import { ApiStateManager } from '../ApiStateManager';
-import { EnhancedApiMutationService } from '../EnhancedApiMutationService';
+import { EntityStateStore } from '../EntityStateStore';
+import { MutationPipeline } from '@eb-app/sse-client';
 import { v4 as uuidv4 } from 'uuid';
 import {
   CategorySchema,
   UpdateCategorySchema,
 } from '@my-eb-app/shared/schemas';
 import type { Category } from '@my-eb-app/shared/types/budget-tracker';
+import type { ApiCallOptions } from '@/core/hooks/useApiRequest';
 
 /**
  * Helper function to rebuild category hierarchy from flat array
@@ -44,8 +45,8 @@ export class CategoryApiService {
   private static instance: CategoryApiService;
 
   private apiClient = ApiClient.getInstance();
-  private stateManager = ApiStateManager.getInstance();
-  private enhancedMutationService = new EnhancedApiMutationService();
+  private stateManager = EntityStateStore.getInstance();
+  private mutationPipeline = new MutationPipeline();
 
   private constructor() {}
 
@@ -85,10 +86,10 @@ export class CategoryApiService {
     }
   }
 
-  async createCategory(category: Category): Promise<Category> {
+  async createCategory(category: Category, opts?: ApiCallOptions): Promise<Category> {
     if (!this.stateManager.budgetId) throw new Error('No budget selected');
 
-    const tempId = `temp-${uuidv4()}`;
+    const tempId = opts?.correlationId ? `temp-${opts.correlationId}` : `temp-${uuidv4()}`;
     const optimisticCategory = {
       ...category,
       id: tempId,
@@ -110,63 +111,83 @@ export class CategoryApiService {
       }
     }
 
-    return this.enhancedMutationService.executeMutation(
-      'category',
-      `budget:${this.stateManager.budgetId}:category:${tempId}`,
-      {
-        operation: `create-category:${category.nm}`,
+    // Register for SSE confirmation if optimistic update requested
+    // This prevents SSE events from adding duplicates while optimistic update is pending
+    // Rollback is a no-op because executeMutation handles error rollback
+    if (opts?.optimistic && opts.correlationId) {
+      this.stateManager.trackOptimistic(opts.correlationId, {
+        entityType: 'category',
+        operation: 'create',
+        tempId,
+        rollback: () => {},
+      });
+    }
 
-        validate: (value: Category) => {
-          const result = CategorySchema.safeParse(value);
-          if (!result.success) {
-            console.error('[OPTIMISTIC:create-category] Validation failed:', result.error);
-            return false;
-          }
-          return true;
-        },
+    try {
+      return await this.mutationPipeline.executeMutation(
+        'category',
+        `budget:${this.stateManager.budgetId}:category:${tempId}`,
+        {
+          operation: `create-category:${category.nm}`,
 
-        optimisticUpdate: () => {
-          const updated = rebuildHierarchy([
-            ...currentCategories,
-            { ...optimisticCategory, children: [] as Category[] },
-          ]);
-          this.stateManager.setCategories(updated);
-          return optimisticCategory;
-        },
+          validate: (value: Category) => {
+            const result = CategorySchema.safeParse(value);
+            if (!result.success) {
+              console.error('[OPTIMISTIC:create-category] Validation failed:', result.error);
+              return false;
+            }
+            return true;
+          },
 
-        apiCall: async () => {
-          const created = await this.apiClient.request<Category>(
-            'POST',
-            `/api/budgets/${this.stateManager.budgetId}/categories`,
-            category,
-          );
-
-          const currentCategories = this.stateManager.currentCategories!;
-          const realCategoryExists = currentCategories.some((c) => c.id === created.id);
-
-          if (realCategoryExists) {
-            const updated = rebuildHierarchy(currentCategories.filter((c) => c.id !== tempId));
+          optimisticUpdate: () => {
+            const updated = rebuildHierarchy([
+              ...currentCategories,
+              { ...optimisticCategory, children: [] as Category[] },
+            ]);
             this.stateManager.setCategories(updated);
-          } else {
-            const updated = rebuildHierarchy(
-              currentCategories.map((c) =>
-                c.id === tempId ? { ...created, children: [] as Category[] } : c,
-              ),
+            return optimisticCategory;
+          },
+
+          apiCall: async () => {
+            const created = await this.apiClient.request<Category>(
+              'POST',
+              `/api/budgets/${this.stateManager.budgetId}/categories`,
+              category,
+              { correlationId: opts?.correlationId },
             );
-            this.stateManager.setCategories(updated);
-          }
 
-          return created;
-        },
+            const currentCategories = this.stateManager.currentCategories!;
+            const realCategoryExists = currentCategories.some((c) => c.id === created.id);
 
-        rollback: () => {
-          this.stateManager.setCategories(currentCategories);
+            if (realCategoryExists) {
+              const updated = rebuildHierarchy(currentCategories.filter((c) => c.id !== tempId));
+              this.stateManager.setCategories(updated);
+            } else {
+              const updated = rebuildHierarchy(
+                currentCategories.map((c) =>
+                  c.id === tempId ? { ...created, children: [] as Category[] } : c,
+                ),
+              );
+              this.stateManager.setCategories(updated);
+            }
+
+            return created;
+          },
+
+          rollback: () => {
+            this.stateManager.setCategories(currentCategories);
+          },
         },
-      },
-    );
+      );
+    } catch (error) {
+      if (opts?.correlationId) {
+        this.stateManager.rollbackOptimistic(opts.correlationId);
+      }
+      throw error;
+    }
   }
 
-  async updateCategory(id: string, updates: Partial<Category>): Promise<void> {
+  async updateCategory(id: string, updates: Partial<Category>, opts?: ApiCallOptions): Promise<void> {
     if (!this.stateManager.budgetId) throw new Error('No budget selected');
 
     const currentCategories = this.stateManager.currentCategories ?? [];
@@ -203,7 +224,7 @@ export class CategoryApiService {
       }
     }
 
-    await this.enhancedMutationService.executeMutation(
+    await this.mutationPipeline.executeMutation(
       'category',
       `budget:${this.stateManager.budgetId}:category:${id}`,
       {
@@ -246,6 +267,7 @@ export class CategoryApiService {
             'PUT',
             `/api/budgets/${this.stateManager.budgetId}/categories/${id}`,
             updates,
+            { correlationId: opts?.correlationId },
           );
         },
 
@@ -260,36 +282,85 @@ export class CategoryApiService {
     );
   }
 
-  async deleteCategory(id: string, replacementCategoryId?: string): Promise<void> {
+  async deleteCategory(id: string, replacementCategoryId?: string, opts?: ApiCallOptions): Promise<void> {
     if (!this.stateManager.budgetId) throw new Error('No budget selected');
+
+    const currentCategories = this.stateManager.currentCategories ?? [];
+    const deletedCategory = currentCategories.find((c) => c.id === id);
+    const currentSelectedCategory = this.stateManager.currentSelectedCategory;
+    const currentItems = this.stateManager.currentItems ?? [];
+
+    // Apply optimistic update if enabled
+    if (opts?.optimistic && opts?.correlationId) {
+      // Optimistic update: update items FIRST, then remove category
+      // This prevents ItemEventCalculator crashes from items referencing deleted category
+      if (replacementCategoryId) {
+        const updatedItems = currentItems.map((item) =>
+          item.cat === id ? { ...item, cat: replacementCategoryId } : item,
+        );
+        this.stateManager.setItems(updatedItems);
+      }
+
+      // Remove category from state
+      const updated = rebuildHierarchy(currentCategories.filter((c) => c.id !== id));
+      this.stateManager.setCategories(updated);
+
+      // Clear selected category if it was the deleted one
+      if (currentSelectedCategory?.id === id) {
+        this.stateManager.setSelectedCategory(null);
+      }
+
+      // Register for SSE confirmation
+      this.stateManager.trackOptimistic(opts.correlationId, {
+        entityType: 'category',
+        operation: 'delete',
+        entityId: id,
+        previousState: deletedCategory,
+        rollback: () => {
+          // Restore categories
+          this.stateManager.setCategories(currentCategories);
+          // Restore items if they were modified
+          if (replacementCategoryId) {
+            this.stateManager.setItems(currentItems);
+          }
+          // Restore selected category
+          if (currentSelectedCategory?.id === id) {
+            this.stateManager.setSelectedCategory(currentSelectedCategory);
+          }
+        },
+      });
+    }
 
     const url = replacementCategoryId
       ? `/api/budgets/${this.stateManager.budgetId}/categories/${id}?replacementCategoryId=${replacementCategoryId}`
       : `/api/budgets/${this.stateManager.budgetId}/categories/${id}`;
 
-    await this.apiClient.request('DELETE', url);
+    await this.apiClient.request('DELETE', url, undefined, { correlationId: opts?.correlationId });
 
-    // Optimistic update: update items FIRST, then remove category
-    // This prevents ItemEventCalculator crashes from items referencing deleted category
-    if (replacementCategoryId) {
-      const items = this.stateManager.currentItems;
-      if (items) {
-        const updatedItems = items.map((item) =>
-          item.cat === id ? { ...item, cat: replacementCategoryId } : item,
-        );
-        this.stateManager.setItems(updatedItems);
+    // If not using optimistic updates, update state after API success
+    if (!opts?.optimistic) {
+      // Update items if replacement category was specified
+      if (replacementCategoryId) {
+        const items = this.stateManager.currentItems;
+        if (items) {
+          const updatedItems = items.map((item) =>
+            item.cat === id ? { ...item, cat: replacementCategoryId } : item,
+          );
+          this.stateManager.setItems(updatedItems);
+        }
       }
-    }
 
-    const categories = this.stateManager.currentCategories;
-    if (categories) {
-      const updated = rebuildHierarchy(categories.filter((c) => c.id !== id));
-      this.stateManager.setCategories(updated);
-    }
+      // Remove category from state
+      const categories = this.stateManager.currentCategories;
+      if (categories) {
+        const updated = rebuildHierarchy(categories.filter((c) => c.id !== id));
+        this.stateManager.setCategories(updated);
+      }
 
-    const currentSelectedCategory = this.stateManager.currentSelectedCategory;
-    if (currentSelectedCategory?.id === id) {
-      this.stateManager.setSelectedCategory(null);
+      // Clear selected category if it was the deleted one
+      if (this.stateManager.currentSelectedCategory?.id === id) {
+        this.stateManager.setSelectedCategory(null);
+      }
     }
   }
 

@@ -8,6 +8,7 @@ import { ItemService } from './ItemService';
 import { Item } from '@my-eb-app/shared/types/budget-tracker';
 import { ApiService } from '@/services/api/ApiService';
 import { Observable, firstValueFrom } from 'rxjs';
+import type { ApiCallOptions } from '@/core/hooks/useApiRequest';
 
 export class ApiItemService implements ItemService {
   private apiService: ApiService;
@@ -56,16 +57,16 @@ export class ApiItemService implements ItemService {
 
   // ============= CRUD OPERATIONS =============
 
-  async saveItem(item: Item, batch?: any, select?: boolean): Promise<void> {
+  async saveItem(item: Item, batch?: any, select?: boolean, opts?: ApiCallOptions): Promise<void> {
     if (!item.id) {
       // Create new item
-      const created = await this.apiService.createItem(item);
+      const created = await this.apiService.createItem(item, opts);
       if (select) {
         this.apiService.selectItem(created);
       }
     } else {
       // Update existing item
-      await this.apiService.updateItem(item.id, item);
+      await this.apiService.updateItem(item.id, item, opts);
       if (select) {
         const items = await firstValueFrom(this.items$);
         const updated = items?.find((i) => i.id === item.id) || item;
@@ -188,8 +189,8 @@ export class ApiItemService implements ItemService {
     await this.apiService.updateItem(item.id, item);
   }
 
-  async delete(id: string): Promise<void> {
-    await this.apiService.deleteItem(id);
+  async delete(id: string, opts?: ApiCallOptions): Promise<void> {
+    await this.apiService.deleteItem(id, opts);
   }
 
   // ============= CLEANUP =============

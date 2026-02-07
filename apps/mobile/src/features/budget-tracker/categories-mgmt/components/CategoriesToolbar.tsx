@@ -9,6 +9,7 @@ import { useIonAlert } from '@ionic/react';
 import { addOutline } from 'ionicons/icons';
 import { EBToolbar, type EBToolbarItem } from '@/core/components/EBToolbar';
 import { useAppToast } from '@/core/hooks/useAppToast';
+import { useApiRequest } from '@/core/hooks/useApiRequest';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { Category } from '@my-eb-app/shared/types/budget-tracker';
 import { RESOURCE_LIMITS } from '@my-eb-app/shared';
@@ -33,7 +34,8 @@ const CategoriesToolbar = forwardRef<
   const { budgetTrackerService } = useApp();
   const { canEditContent } = useBudgetPermission();
   const [presentAlert] = useIonAlert();
-  const { present: presentToast } = useAppToast();
+  const { presentWarning } = useAppToast();
+  const { request, requestOrThrow } = useApiRequest();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
@@ -41,11 +43,9 @@ const CategoriesToolbar = forwardRef<
   /** Opens category modal for adding */
   const handleAdd = () => {
     if (categories.length >= RESOURCE_LIMITS.CATEGORIES_PER_BUDGET) {
-      presentToast({
-        message: `Category limit reached (${categories.length}/${RESOURCE_LIMITS.CATEGORIES_PER_BUDGET} per budget).`,
-        color: 'warning',
-        duration: 4000,
-      });
+      presentWarning(
+        `Category limit reached (${categories.length}/${RESOURCE_LIMITS.CATEGORIES_PER_BUDGET} per budget).`,
+      );
       return;
     }
     setIsEditing(false);
@@ -86,27 +86,17 @@ const CategoriesToolbar = forwardRef<
   const handleDeleteConfirm = async (replacementCategoryId?: string) => {
     if (!selectedCategory) return;
 
-    try {
-      const categoryName = selectedCategory.nm;
-      await budgetTrackerService.deleteCategory(
-        selectedCategory.id,
-        replacementCategoryId,
-      );
-      setIsDeleteDialogOpen(false);
-      await presentToast({
-        message: `Category "${categoryName}" deleted`,
-        color: 'success',
-        duration: 2000,
-      });
-    } catch (error) {
-      console.error('Error deleting category:', error);
-      await presentToast({
-        message: 'Failed to delete category. Please try again.',
-        color: 'danger',
-        duration: 3000,
-      });
-      // Keep dialog open on error
-    }
+    const categoryName = selectedCategory.nm;
+    await request(
+      (opts) => budgetTrackerService.deleteCategory(selectedCategory.id, replacementCategoryId, opts),
+      {
+        context: 'delete category',
+        optimistic: true,
+        awaitSSEConfirmation: true,
+        successMessage: `Category "${categoryName}" deleted`,
+        onSuccess: () => setIsDeleteDialogOpen(false),
+      }
+    );
   };
 
   /** Handles saving the category */
@@ -120,7 +110,15 @@ const CategoriesToolbar = forwardRef<
           : 100;
     }
 
-    await budgetTrackerService.saveCategory(category, true);
+    await requestOrThrow(
+      (opts) => budgetTrackerService.saveCategory(category, true, opts),
+      {
+        context: 'save category',
+        showErrorToast: false,
+        optimistic: true,
+        awaitSSEConfirmation: true,
+      }
+    );
     setIsModalOpen(false);
     // Track category creation for onboarding analytics
     if (isCreating) {

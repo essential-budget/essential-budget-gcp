@@ -90,7 +90,7 @@ const calculateScheduleEventCount = (schedule: Schedule): number => {
 
 /**
  * Ensures a date value is valid for formatting.
- * Dates should already be normalized at the API layer (ApiStateManager),
+ * Dates should already be normalized at the API layer (EntityStateStore),
  * but this provides a defensive fallback.
  */
 const ensureValidDate = (value: unknown): Date | null => {

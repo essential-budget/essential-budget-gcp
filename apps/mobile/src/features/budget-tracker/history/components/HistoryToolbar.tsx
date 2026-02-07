@@ -57,7 +57,7 @@ const HistoryToolbar = forwardRef<HistoryToolbarRef, HistoryToolbarProps>(
   ) => {
     const { currency, budgetTrackerService } = useApp();
     const { dateFormat } = useDateFormatContext();
-    const { present } = useAppToast();
+    const { present, presentApiError } = useAppToast();
     const [downloadMenuOpen, setDownloadMenuOpen] = useState(false);
     const [budgetName, setBudgetName] = useState('Budget');
 
@@ -137,11 +137,7 @@ const HistoryToolbar = forwardRef<HistoryToolbarRef, HistoryToolbarProps>(
           dateFormat,
         );
       } catch (error: any) {
-        present({
-          message: `Export failed: ${error.message}`,
-          duration: 3000,
-          color: 'danger',
-        });
+        presentApiError(error, 'export to Excel');
       }
     };
 
@@ -163,11 +159,7 @@ const HistoryToolbar = forwardRef<HistoryToolbarRef, HistoryToolbarProps>(
           dateFormat,
         );
       } catch (error: any) {
-        present({
-          message: `Export failed: ${error.message}`,
-          duration: 3000,
-          color: 'danger',
-        });
+        presentApiError(error, 'export to CSV');
       }
     };
 

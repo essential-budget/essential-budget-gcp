@@ -24,6 +24,7 @@ import type {
   PermissionLevel,
   PublicBudgetDetails,
 } from '@my-eb-app/shared/schemas';
+import type { ApiCallOptions } from '@/core/hooks/useApiRequest';
 
 export interface IBudgetTrackerService {
   // Observable streams (including missing ones from data.service)
@@ -95,9 +96,10 @@ export interface IBudgetTrackerService {
    * Unlike selectBudget(), this always fetches fresh data even if already selected.
    */
   refreshCurrentBudget(): Promise<void>;
-  saveBudget(budget: Budget, select?: boolean): Promise<void>;
+  saveBudget(budget: Budget, select?: boolean, opts?: ApiCallOptions): Promise<void>;
   loadBudgets(): Promise<void>;
-  deleteBudget(budgetId: string): Promise<void>;
+  deleteBudget(budgetId: string, opts?: ApiCallOptions): Promise<void>;
+  leaveBudget(budgetId: string, opts?: ApiCallOptions): Promise<void>;
   reorderBudgets(budgetId: string, newPosition: number): Promise<void>;
 
   // Budget Sharing Operations
@@ -112,24 +114,26 @@ export interface IBudgetTrackerService {
   // Public Budget Operations
   getPublicBudget(budgetId: string): Promise<PublicBudgetDetails | null>;
   addPublicBudget(budgetId: string): Promise<void>;
-  removePublicBudget(budgetId: string): Promise<void>;
+  removePublicBudget(budgetId: string, opts?: ApiCallOptions): Promise<void>;
   hasAddedPublicBudget(budgetId: string): Promise<boolean>;
 
   // Account Operations
   selectAccount(accountId: string): void;
-  saveAccount(account: Account, select?: boolean): Promise<void>;
+  saveAccount(account: Account, select?: boolean, opts?: ApiCallOptions): Promise<void>;
   deleteAccount(
     accountId: string,
     replacementAccountId?: string,
+    opts?: ApiCallOptions,
   ): Promise<void>;
   reorderAccounts(accountId: string, newPosition: number): Promise<void>;
 
   // Category Operations
   selectCategory(categoryId: string): void;
-  saveCategory(category: Category, select?: boolean): Promise<void>;
+  saveCategory(category: Category, select?: boolean, opts?: ApiCallOptions): Promise<void>;
   deleteCategory(
     categoryId: string,
     replacementCategoryId?: string,
+    opts?: ApiCallOptions,
   ): Promise<void>;
   reorderCategories(categoryId: string, newPosition: number): Promise<void>;
   makeTopLevelCategory(categoryId: string): Promise<void>;
@@ -145,8 +149,8 @@ export interface IBudgetTrackerService {
 
   // Item Operations
   selectItem(itemId: string | null): Promise<void>;
-  saveItem(item: Item, select?: boolean): Promise<void>;
-  deleteItem(itemId: string): Promise<void>;
+  saveItem(item: Item, select?: boolean, opts?: ApiCallOptions): Promise<void>;
+  deleteItem(itemId: string, opts?: ApiCallOptions): Promise<void>;
   reorderItems(itemId: string, newPosition: number): Promise<void>;
   getChangesCountForItem(itemId: string): number;
   getChangesForSchedule(scheduleId: string): ItemEventChange[];
@@ -163,18 +167,19 @@ export interface IBudgetTrackerService {
 
   // Item Event Operations
   selectItemEvent(itemEvent: ItemEvent | null): void;
-  deleteItemEvent(event: ItemEvent): Promise<void>;
-  payItemEvent(): Promise<void>;
-  resolveItemEvent(): Promise<void>;
-  resolveItemEventManually(): Promise<void>;
+  deleteItemEvent(event: ItemEvent, opts?: ApiCallOptions): Promise<void>;
+  payItemEvent(opts?: ApiCallOptions): Promise<void>;
+  resolveItemEvent(opts?: ApiCallOptions): Promise<void>;
+  resolveItemEventManually(opts?: ApiCallOptions): Promise<void>;
   needsBalanceConfirmation(itemEvent: ItemEvent): boolean;
   saveItemEventChange(
     event: ItemEvent,
     eventChange: Partial<ItemEventChange>,
+    opts?: ApiCallOptions,
   ): Promise<void>;
   batchUpdateItemEventChanges(changes: Array<ItemEventChange>): Promise<void>;
 
-  deleteChangeForItemEvent(itemId: string, position: number): Promise<void>;
+  deleteChangeForItemEvent(itemId: string, position: number, opts?: ApiCallOptions): Promise<void>;
   getChangeFromEvent(event: ItemEvent): Promise<ItemEventChange | null>;
 
   // History Operations
@@ -213,6 +218,7 @@ export interface IBudgetTrackerService {
     eventId: string,
     targetDate: Date,
     insertAfterEventId: string | null,
+    opts?: ApiCallOptions,
   ): Promise<void>;
 
   // History Operations

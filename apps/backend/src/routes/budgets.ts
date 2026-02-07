@@ -30,6 +30,7 @@ import { ensurePostgresUser } from '../utils/user-helpers';
 import { sql } from '../db/config';
 import { createSubscriptionService } from '../lib/services/subscription.service';
 import { checkBudgetCreationLimit } from '../utils/resource-limits';
+import { isVersionConflictError } from '../errors/version-conflict.error';
 
 // Type for user context from auth middleware
 interface UserContext {
@@ -189,6 +190,10 @@ budgetRoutes.put(
 
       return c.json(budget);
     } catch (error) {
+      // Re-throw version conflict errors for global handler to return 409
+      if (isVersionConflictError(error)) {
+        throw error;
+      }
       console.error('Error updating budget:', error);
       // Check for validation errors (user-friendly messages)
       if (error instanceof Error) {
@@ -248,6 +253,10 @@ budgetRoutes.patch(
 
       return c.json(budget);
     } catch (error) {
+      // Re-throw version conflict errors for global handler to return 409
+      if (isVersionConflictError(error)) {
+        throw error;
+      }
       console.error('Error updating budget:', error);
       // Check for validation errors (user-friendly messages)
       if (error instanceof Error) {

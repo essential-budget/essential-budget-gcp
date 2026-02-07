@@ -14,6 +14,7 @@ import {
 } from '@my-eb-app/shared/types/budget-tracker';
 import { Observable, of } from 'rxjs';
 import { ApiService } from '@/services/api/ApiService';
+import type { ApiCallOptions } from '@/core/hooks/useApiRequest';
 
 export class ApiHistoryService implements HistoryService {
   private apiService: ApiService;
@@ -116,8 +117,8 @@ export class ApiHistoryService implements HistoryService {
     this.apiService.selectHistoryItem(item ?? null);
   }
 
-  async deleteHistoryItem(historyItemId: string): Promise<void> {
-    await this.apiService.deleteHistoryEntry(historyItemId);
+  async deleteHistoryItem(historyItemId: string, opts?: ApiCallOptions): Promise<void> {
+    await this.apiService.deleteHistoryEntry(historyItemId, opts);
   }
 
   getLastDocument(): PaginationCursor | null {

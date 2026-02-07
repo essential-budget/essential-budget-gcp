@@ -7,7 +7,7 @@ import PrivateRoute, {
   PrivateRouteProps,
 } from '../../../../core/route-guards/PrivateRoute';
 import { useApp } from '../../../../core/features/app/contexts/AppContext';
-import { ApiErrorHandler } from '@/services/api/ApiErrorHandler';
+import { ApiErrorHandler } from '@eb-app/sse-client';
 import { SanitizedApiError } from '@/services/api/ApiService';
 
 interface RouteParams {

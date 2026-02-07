@@ -4,6 +4,7 @@ import { Category } from '@my-eb-app/shared/types/budget-tracker';
 import { ACCESS_TYPE } from '@my-eb-app/shared/schemas';
 import { createCategoryEvent, createCompositeEvent } from '../types/events';
 import type { CategoryRow } from '../db/types.generated';
+import { VersionConflictError } from '../errors/version-conflict.error';
 
 /**
  * CategoryRepository - Backend repository for category operations
@@ -28,6 +29,7 @@ export class CategoryRepository extends BaseRepository<Category> {
       description: string | null;
       icon_name: string | null;
       sort_order: number;
+      version?: number;
       updated_at: Date;
     },
     children: Category[] = [],
@@ -43,6 +45,7 @@ export class CategoryRepository extends BaseRepository<Category> {
       ...(row.parent_id && { par: row.parent_id }),
       children,
       upd: row.updated_at.toISOString(),
+      ver: row.version,
     };
   }
 
@@ -51,7 +54,7 @@ export class CategoryRepository extends BaseRepository<Category> {
    * @param pgUserId - PostgreSQL user ID for RLS verification
    */
   async findByBudgetId(pgUserId: string, budgetId: string): Promise<Category[]> {
-    const result = await this.sqlClient<CategoryRow[]>`
+    const result = await this.sqlClient<(CategoryRow & { version: number })[]>`
       SELECT
         c.id,
         c.budget_id,
@@ -61,6 +64,7 @@ export class CategoryRepository extends BaseRepository<Category> {
         c.description,
         c.icon_name,
         c.sort_order,
+        c.version,
         c.updated_at
       FROM categories c
       INNER JOIN budget_access ba ON ba.budget_id = c.budget_id
@@ -80,7 +84,7 @@ export class CategoryRepository extends BaseRepository<Category> {
    * @param pgUserId - PostgreSQL user ID for RLS verification
    */
   async findByPublicBudget(pgUserId: string, budgetId: string): Promise<Category[]> {
-    const result = await this.sqlClient<CategoryRow[]>`
+    const result = await this.sqlClient<(CategoryRow & { version: number })[]>`
       SELECT
         c.id,
         c.budget_id,
@@ -90,6 +94,7 @@ export class CategoryRepository extends BaseRepository<Category> {
         c.description,
         c.icon_name,
         c.sort_order,
+        c.version,
         c.updated_at
       FROM categories c
       INNER JOIN budgets b ON b.id = c.budget_id
@@ -130,7 +135,7 @@ export class CategoryRepository extends BaseRepository<Category> {
    * @param pgUserId - PostgreSQL user ID for RLS verification
    */
   async findById(pgUserId: string, categoryId: string): Promise<Category | null> {
-    const [category] = await this.sqlClient<CategoryRow[]>`
+    const [category] = await this.sqlClient<(CategoryRow & { version: number })[]>`
       SELECT
         c.id,
         c.budget_id,
@@ -140,6 +145,7 @@ export class CategoryRepository extends BaseRepository<Category> {
         c.description,
         c.icon_name,
         c.sort_order,
+        c.version,
         c.updated_at
       FROM categories c
       INNER JOIN budget_access ba ON ba.budget_id = c.budget_id
@@ -151,8 +157,8 @@ export class CategoryRepository extends BaseRepository<Category> {
     if (!category) return null;
 
     // Fetch children with RLS check
-    const children = await this.sqlClient<CategoryRow[]>`
-      SELECT c.* FROM categories c
+    const children = await this.sqlClient<(CategoryRow & { version: number })[]>`
+      SELECT c.id, c.budget_id, c.parent_id, c.type, c.name, c.description, c.icon_name, c.sort_order, c.version, c.updated_at FROM categories c
       INNER JOIN budget_access ba ON ba.budget_id = c.budget_id
       WHERE c.parent_id = ${categoryId}
         AND ba.shared_with_user_id = ${pgUserId}::uuid
@@ -251,6 +257,9 @@ export class CategoryRepository extends BaseRepository<Category> {
   async update(pgUserId: string, categoryId: string, updates: Partial<Omit<Category, 'id' | 'bgt' | 'children' | 'upd'>>): Promise<Category | null> {
     const updateFields: Record<string, unknown> = {};
 
+    // Extract version for optimistic locking (if provided)
+    const expectedVersion = updates.ver;
+
     if (updates.typ !== undefined) updateFields.type = updates.typ;
     if (updates.nm !== undefined) updateFields.name = updates.nm;
     if (updates.des !== undefined) updateFields.description = updates.des;
@@ -265,6 +274,30 @@ export class CategoryRepository extends BaseRepository<Category> {
 
     try {
       return await this.executeInTransaction(async () => {
+        // First, check current version if optimistic locking is requested
+        if (expectedVersion !== undefined) {
+          const [current] = await this.sqlClient<Array<{ version: number }>>`
+            SELECT c.version FROM categories c
+            INNER JOIN budget_access ba ON ba.budget_id = c.budget_id
+            WHERE c.id = ${categoryId}
+              AND ba.shared_with_user_id = ${pgUserId}::uuid
+              AND ba.accepted_at IS NOT NULL
+              AND ba.permission IN ('edit', 'owner')
+            FOR UPDATE OF c
+          `;
+          if (!current) {
+            throw new Error('Category not found or access denied');
+          }
+          if (current.version !== expectedVersion) {
+            const currentCategory = await this.findById(pgUserId, categoryId);
+            throw new VersionConflictError(
+              'Category was modified by another user. Please refresh and try again.',
+              current.version,
+              currentCategory,
+            );
+          }
+        }
+
         // If setting a parent, lock and validate inside transaction to prevent TOCTOU
         if (updates.par !== undefined && updates.par !== null) {
           // Defense-in-depth: Lock with RLS check embedded
@@ -319,8 +352,8 @@ export class CategoryRepository extends BaseRepository<Category> {
         if (!updated) return null;
 
         // Fetch children with RLS check
-        const children = await this.sqlClient<CategoryRow[]>`
-          SELECT c.* FROM categories c
+        const children = await this.sqlClient<(CategoryRow & { version: number })[]>`
+          SELECT c.id, c.budget_id, c.parent_id, c.type, c.name, c.description, c.icon_name, c.sort_order, c.version, c.updated_at FROM categories c
           INNER JOIN budget_access ba ON ba.budget_id = c.budget_id
           WHERE c.parent_id = ${categoryId}
             AND ba.shared_with_user_id = ${pgUserId}::uuid

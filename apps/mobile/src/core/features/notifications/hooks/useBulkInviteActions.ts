@@ -25,7 +25,7 @@ interface UseBulkInviteActionsResult {
 export function useBulkInviteActions(): UseBulkInviteActionsResult {
   const { notifications, bulkRespondToInvites } = useNotifications();
   const [presentAlert] = useIonAlert();
-  const { present: presentToast } = useAppToast();
+  const { presentSuccess, presentApiError } = useAppToast();
   const [isBulkLoading, setIsBulkLoading] = useState(false);
 
   // Get pending invite notifications (not actioned)
@@ -44,22 +44,14 @@ export function useBulkInviteActions(): UseBulkInviteActionsResult {
         inviteId: (n.data as BudgetInviteData).inviteId,
       }));
       const result = await bulkRespondToInvites('accept', invites);
-      presentToast({
-        message: `Accepted ${result.succeeded} invite${result.succeeded !== 1 ? 's' : ''}`,
-        duration: 2000,
-        color: 'success',
-      });
+      presentSuccess(`Accepted ${result.succeeded} invite${result.succeeded !== 1 ? 's' : ''}`);
     } catch (error) {
       console.error('Failed to accept all invites:', error);
-      presentToast({
-        message: 'Failed to accept invites',
-        duration: 3000,
-        color: 'danger',
-      });
+      presentApiError(error, 'accept invites');
     } finally {
       setIsBulkLoading(false);
     }
-  }, [pendingInvites, bulkRespondToInvites, presentToast]);
+  }, [pendingInvites, bulkRespondToInvites, presentSuccess, presentApiError]);
 
   const handleDeclineAll = useCallback(() => {
     presentAlert({
@@ -81,18 +73,10 @@ export function useBulkInviteActions(): UseBulkInviteActionsResult {
                 inviteId: (n.data as BudgetInviteData).inviteId,
               }));
               const result = await bulkRespondToInvites('decline', invites);
-              presentToast({
-                message: `Declined ${result.succeeded} invite${result.succeeded !== 1 ? 's' : ''}`,
-                duration: 2000,
-                color: 'success',
-              });
+              presentSuccess(`Declined ${result.succeeded} invite${result.succeeded !== 1 ? 's' : ''}`);
             } catch (error) {
               console.error('Failed to decline all invites:', error);
-              presentToast({
-                message: 'Failed to decline invites',
-                duration: 3000,
-                color: 'danger',
-              });
+              presentApiError(error, 'decline invites');
             } finally {
               setIsBulkLoading(false);
             }
@@ -100,7 +84,7 @@ export function useBulkInviteActions(): UseBulkInviteActionsResult {
         },
       ],
     });
-  }, [pendingInvites, bulkRespondToInvites, presentAlert, presentToast]);
+  }, [pendingInvites, bulkRespondToInvites, presentAlert, presentSuccess, presentApiError]);
 
   return {
     pendingInvites,

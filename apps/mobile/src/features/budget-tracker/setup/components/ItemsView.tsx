@@ -13,6 +13,7 @@ import DelayedSpinner from '@/core/components/DelayedSpinner';
 import EmptyListMessage from '@/core/components/EmptyListMessage';
 import SetupEmptyState from './SetupEmptyState';
 import { useSearch } from '@/core/hooks/useSearch';
+import { useApiRequest } from '@/core/hooks/useApiRequest';
 import ItemEditModal from '@/features/budget-tracker/items-mgmt/components/ItemEditModal';
 import { useBudgetPermission } from '@/features/budget-tracker/hooks/useBudgetPermission';
 
@@ -26,6 +27,7 @@ interface ItemsViewProps {
 
 const ItemsView: React.FC<ItemsViewProps> = ({ onReady }) => {
   const { budgetTrackerService } = useApp();
+  const { request } = useApiRequest();
   const { canEditContent } = useBudgetPermission();
   const [items, setItems] = useState<Item[]>([]);
   const [accounts, setAccounts] = useState<Account[]>([]);
@@ -105,12 +107,11 @@ const ItemsView: React.FC<ItemsViewProps> = ({ onReady }) => {
 
   const handleReorder = async (draggedData: EntityWithId, toIndex: number) => {
     const item = draggedData as Item;
-    try {
-      if (item) {
-        await budgetTrackerService.reorderItems(item.id, toIndex);
-      }
-    } catch (error) {
-      console.error('Error reordering items:', error);
+    if (item) {
+      await request(
+        () => budgetTrackerService.reorderItems(item.id, toIndex),
+        { context: 'reorder items' },
+      );
     }
   };
 

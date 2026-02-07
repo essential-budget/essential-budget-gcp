@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { HeartbeatMonitor } from './HeartbeatMonitor';
+import { HeartbeatMonitor } from '@eb-app/sse-client';
 
 describe('HeartbeatMonitor', () => {
   let monitor: HeartbeatMonitor;

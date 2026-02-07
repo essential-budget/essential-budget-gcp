@@ -116,7 +116,7 @@ const AITransactionAnalysisDialog: React.FC<
   aiLoadingMessage = '',
 }) => {
   const { budgetTrackerService, setBudgetCreationSuccess } = useApp();
-  const { present: presentToast } = useAppToast();
+  const { presentApiError } = useAppToast();
   const [presentAlert] = useIonAlert();
 
   // Core state
@@ -1035,12 +1035,10 @@ const AITransactionAnalysisDialog: React.FC<
                     setError(
                       `Budget was switched from ${existingBudgetId.substring(0, 8)} to ${currentBudgetId?.substring(0, 8)}. Please close and reopen the planner.`,
                     );
-                    await presentToast({
-                      message:
-                        'Budget was changed. Please reload the planner and try again.',
-                      color: 'danger',
-                      duration: 5000,
-                    });
+                    presentApiError(
+                      new Error('Budget was changed. Please reload the planner and try again.'),
+                      'resolve transactions'
+                    );
                     return;
                   }
 
@@ -1105,11 +1103,7 @@ const AITransactionAnalysisDialog: React.FC<
                         ? error.message
                         : 'Failed to resolve transactions. Please try again.';
                     setError(errorMessage);
-                    await presentToast({
-                      message: errorMessage,
-                      color: 'danger',
-                      duration: 3000,
-                    });
+                    presentApiError(error, 'resolve transactions');
                   }
                 }
               }}

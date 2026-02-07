@@ -19,7 +19,7 @@ import {
   useIonAlert,
 } from '@ionic/react';
 import { EBToggle } from '@/core/components/EBToggle';
-import { useAppToast } from '@/core/hooks/useAppToast';
+import { useApiRequest } from '@/core/hooks/useApiRequest';
 import {
   addOutline,
   alertCircleOutline,
@@ -77,7 +77,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
   const { budgetTrackerService, currency } = useApp();
   const { isReadOnly } = useBudgetPermission();
   const { palette, backgroundColor } = useTheme();
-  const { present: presentToast } = useAppToast();
+  const { request, requestOrThrow } = useApiRequest();
   const [presentAlert] = useIonAlert();
   const [isSaving, setIsSaving] = useState(false);
   const [loadedItems, setLoadedItems] = useState<Item[]>([]);
@@ -362,8 +362,11 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
       .filter((s) => s.id && !currentScheduleIds.has(s.id))
       .map((s) => s.id!);
 
-    // Save item - await to handle errors properly (keeps modal open on failure)
-    await budgetTrackerService.saveItem(baseItem, true);
+    // Save item with SSE confirmation tracking
+    await requestOrThrow(
+      (opts) => budgetTrackerService.saveItem(baseItem, true, opts),
+      { context: 'save item', awaitSSEConfirmation: true, showErrorToast: false }
+    );
 
     // Track item creation for onboarding analytics (only for new items)
     if (!isEditing) {
@@ -405,31 +408,23 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
   };
 
   const handleDeleteConfirm = async () => {
-    try {
-      setIsSaving(true);
-      const itemName = item!.nm;
-      const timeoutPromise = new Promise<never>((_, reject) =>
-        setTimeout(() => reject(new Error('Delete operation timed out')), 5000)
-      );
-      await Promise.race([budgetTrackerService.deleteItem(item!.id), timeoutPromise]);
-      setShowDeleteConfirmDialog(false);
-      markAsClosing();
-      await presentToast({
-        message: `Item "${itemName}" deleted`,
-        color: 'success',
-        duration: 2000,
-      });
-      onClose();
-    } catch (error) {
-      console.error('Error deleting item:', error);
-      await presentToast({
-        message: error instanceof Error ? error.message : 'Failed to delete item',
-        color: 'danger',
-        duration: 3000,
-      });
-    } finally {
-      setIsSaving(false);
-    }
+    setIsSaving(true);
+    const itemName = item!.nm;
+    await request(
+      (opts) => budgetTrackerService.deleteItem(item!.id, opts),
+      {
+        context: 'delete item',
+        optimistic: true,
+        awaitSSEConfirmation: true,
+        successMessage: `Item "${itemName}" deleted`,
+        onSuccess: () => {
+          setShowDeleteConfirmDialog(false);
+          markAsClosing();
+          onClose();
+        },
+        onSettled: () => setIsSaving(false),
+      }
+    );
   };
 
   // Schedule deletion with customization warning
@@ -457,7 +452,10 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
           ? Math.max(...liveCategories.map((c) => c.sort ?? 100)) + 1
           : 100;
     }
-    await budgetTrackerService.saveCategory(category, true);
+    await requestOrThrow(
+      (opts) => budgetTrackerService.saveCategory(category, true, opts),
+      { context: 'save category', awaitSSEConfirmation: true, showErrorToast: false }
+    );
     // Close create modal but keep selection modal open so user can select the new category
     setShowCreateCategory(false);
   };
@@ -468,7 +466,10 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
   };
 
   const handleSaveAccount = async (account: Account) => {
-    await budgetTrackerService.saveAccount(account, true);
+    await requestOrThrow(
+      (opts) => budgetTrackerService.saveAccount(account, true, opts),
+      { context: 'save account', awaitSSEConfirmation: true, showErrorToast: false }
+    );
     // Close create modal but keep selection modal open so user can select the new account
     setShowCreateAccount(false);
   };

@@ -10,7 +10,7 @@ import {
   useIonAlert,
 } from '@ionic/react';
 import { Icon } from '@/core/components/Icon';
-import { useAppToast } from '@/core/hooks/useAppToast';
+import { useApiRequest } from '@/core/hooks/useApiRequest';
 import { Account, AccountType } from '@my-eb-app/shared/types/budget-tracker';
 import { ACCESS_TYPE } from '@my-eb-app/shared/schemas';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
@@ -49,7 +49,7 @@ const AccountForm: React.FC<AccountFormProps> = ({
   focusField = 'name',
   className,
 }) => {
-  const { present: presentToast } = useAppToast();
+  const { request } = useApiRequest();
   const [presentAlert] = useIonAlert();
   const { currency, budgetTrackerService, selectedBudget } = useApp();
   const { isReadOnly } = useBudgetPermission();
@@ -153,23 +153,19 @@ const AccountForm: React.FC<AccountFormProps> = ({
   };
 
   const handleDeleteConfirm = async (replacementAccountId?: string) => {
-    try {
-      await budgetTrackerService.deleteAccount(
-        account!.id,
-        replacementAccountId,
-      );
-      setShowDeleteConfirmDialog(false);
-      markAsClosing();
-      onClose();
-    } catch (error) {
-      console.error('Error deleting account:', error);
-      await presentToast({
-        message: 'Failed to delete account. Please try again.',
-        color: 'danger',
-        duration: 3000,
-      });
-      // Keep dialog open on error
-    }
+    await request(
+      (opts) => budgetTrackerService.deleteAccount(account!.id, replacementAccountId, opts),
+      {
+        context: 'delete account',
+        optimistic: true,
+        awaitSSEConfirmation: true,
+        onSuccess: () => {
+          setShowDeleteConfirmDialog(false);
+          markAsClosing();
+          onClose();
+        },
+      }
+    );
   };
 
   const handleModalClose = () => {

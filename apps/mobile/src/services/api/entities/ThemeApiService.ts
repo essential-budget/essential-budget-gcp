@@ -11,7 +11,7 @@
 
 import { BehaviorSubject, Subject } from 'rxjs';
 import { ApiClient } from '../ApiClient';
-import { ApiStateManager } from '../ApiStateManager';
+import { EntityStateStore } from '../EntityStateStore';
 import { dataSyncSSE, type ThemeChangeEvent } from '../../DataSyncSSEService';
 import {
   CreateThemeSchema,
@@ -23,6 +23,7 @@ import {
   type UpdateTheme,
   type TimePeriod,
 } from '@my-eb-app/shared/schemas/budget-tracker';
+import type { ApiCallOptions } from '@/core/hooks/useApiRequest';
 
 interface ThemeListResponse {
   themes: ThemeListItem[];
@@ -71,7 +72,7 @@ export class ThemeApiService {
 
   private constructor() {
     // Clear cache on SSE reconnection to ensure fresh data
-    ApiStateManager.getInstance().sseReconnected$.subscribe(() => {
+    EntityStateStore.getInstance().sseReconnected$.subscribe(() => {
       this.clearCache();
     });
 
@@ -96,6 +97,7 @@ export class ThemeApiService {
       const listItem: ThemeListItem = {
         id: event.data.id,
         nm: event.data.nm,
+        desc: event.data.desc,
         pub: event.data.pub,
         ai: event.data.ai,
         likeCnt: 0,
@@ -116,7 +118,7 @@ export class ThemeApiService {
       this.themesSubject.next(
         current.map((t) =>
           t.id === event.data!.id
-            ? { ...t, nm: event.data!.nm, pub: event.data!.pub }
+            ? { ...t, nm: event.data!.nm, desc: event.data!.desc, pub: event.data!.pub }
             : t,
         ),
       );
@@ -225,14 +227,16 @@ export class ThemeApiService {
   /**
    * Create a new theme
    */
-  async create(data: CreateTheme): Promise<ThemeResponse> {
+  async create(data: CreateTheme, opts?: ApiCallOptions): Promise<ThemeResponse> {
     const validationResult = CreateThemeSchema.safeParse(data);
     if (!validationResult.success) {
       console.error('[ThemeApiService.create] Validation failed:', validationResult.error);
       throw new Error('Invalid theme data. Please check all fields and try again.');
     }
 
-    const response = await this.apiClient.request<ThemeResponse>('POST', '/api/themes', data);
+    const response = await this.apiClient.request<ThemeResponse>('POST', '/api/themes', data, {
+      correlationId: opts?.correlationId,
+    });
 
     // Update cache with new theme
     const current = this.themesSubject.value;
@@ -241,6 +245,7 @@ export class ThemeApiService {
       const listItem: ThemeListItem = {
         id: theme.id,
         nm: theme.nm,
+        desc: theme.desc,
         pub: theme.pub,
         ai: theme.ai,
         likeCnt: 0,
@@ -257,7 +262,7 @@ export class ThemeApiService {
   /**
    * Update a theme
    */
-  async update(themeId: string, updates: UpdateTheme): Promise<ThemeResponse> {
+  async update(themeId: string, updates: UpdateTheme, opts?: ApiCallOptions): Promise<ThemeResponse> {
     const validationResult = UpdateThemeSchema.safeParse(updates);
     if (!validationResult.success) {
       console.error('[ThemeApiService.update] Validation failed:', validationResult.error);
@@ -268,6 +273,7 @@ export class ThemeApiService {
       'PUT',
       `/api/themes/${themeId}`,
       updates,
+      { correlationId: opts?.correlationId },
     );
 
     // Update cache with new values
@@ -276,7 +282,7 @@ export class ThemeApiService {
       this.themesSubject.next(
         current.map((t) =>
           t.id === themeId
-            ? { ...t, nm: response.theme.nm, pub: response.theme.pub }
+            ? { ...t, nm: response.theme.nm, desc: response.theme.desc, pub: response.theme.pub }
             : t,
         ),
       );
@@ -291,16 +297,20 @@ export class ThemeApiService {
   /**
    * Delete a theme (will fail if theme is in use)
    */
-  async delete(themeId: string): Promise<void> {
-    await this.apiClient.request('DELETE', `/api/themes/${themeId}`);
+  async delete(themeId: string, opts?: ApiCallOptions): Promise<void> {
+    await this.apiClient.request('DELETE', `/api/themes/${themeId}`, undefined, {
+      correlationId: opts?.correlationId,
+    });
     this.removeFromCache(themeId);
   }
 
   /**
    * Force delete a theme even if it's in use
    */
-  async deleteForce(themeId: string): Promise<void> {
-    await this.apiClient.request('DELETE', `/api/themes/${themeId}?force=true`);
+  async deleteForce(themeId: string, opts?: ApiCallOptions): Promise<void> {
+    await this.apiClient.request('DELETE', `/api/themes/${themeId}?force=true`, undefined, {
+      correlationId: opts?.correlationId,
+    });
     this.removeFromCache(themeId);
   }
 
@@ -324,35 +334,41 @@ export class ThemeApiService {
   /**
    * Revoke permissions on a theme (becomes read-only)
    */
-  async revoke(themeId: string): Promise<void> {
-    await this.apiClient.request('POST', `/api/themes/${themeId}/revoke`);
+  async revoke(themeId: string, opts?: ApiCallOptions): Promise<void> {
+    await this.apiClient.request('POST', `/api/themes/${themeId}/revoke`, undefined, {
+      correlationId: opts?.correlationId,
+    });
   }
 
   /**
    * Toggle like on a theme
    */
-  async toggleLike(themeId: string): Promise<ToggleLikeResponse> {
+  async toggleLike(themeId: string, opts?: ApiCallOptions): Promise<ToggleLikeResponse> {
     return this.apiClient.request<ToggleLikeResponse>(
       'POST',
       `/api/themes/${themeId}/like`,
+      undefined,
+      { correlationId: opts?.correlationId },
     );
   }
 
   /**
    * Toggle bookmark on a theme
    */
-  async toggleBookmark(themeId: string): Promise<ToggleBookmarkResponse> {
+  async toggleBookmark(themeId: string, opts?: ApiCallOptions): Promise<ToggleBookmarkResponse> {
     return this.apiClient.request<ToggleBookmarkResponse>(
       'POST',
       `/api/themes/${themeId}/bookmark`,
+      undefined,
+      { correlationId: opts?.correlationId },
     );
   }
 
   /**
    * Publish/unpublish a theme
    */
-  async setPublished(themeId: string, published: boolean): Promise<ThemeResponse> {
-    return this.update(themeId, { pub: published });
+  async setPublished(themeId: string, published: boolean, opts?: ApiCallOptions): Promise<ThemeResponse> {
+    return this.update(themeId, { pub: published }, opts);
   }
 
   // =====================================================

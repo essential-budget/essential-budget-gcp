@@ -3,6 +3,7 @@ import { useIonAlert } from '@ionic/react';
 import { addOutline, settingsOutline } from 'ionicons/icons';
 import { EBToolbar, type EBToolbarItem } from '@/core/components/EBToolbar';
 import { useAppToast } from '@/core/hooks/useAppToast';
+import { useApiRequest } from '@/core/hooks/useApiRequest';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { Account } from '@my-eb-app/shared/types/budget-tracker';
 import { RESOURCE_LIMITS } from '@my-eb-app/shared';
@@ -28,18 +29,17 @@ const AccountsToolbar = forwardRef<AccountsToolbarRef, AccountsToolbarProps>(
     const { budgetTrackerService } = useApp();
     const { canEditContent } = useBudgetPermission();
     const [presentAlert] = useIonAlert();
-    const { present: presentToast } = useAppToast();
+    const { presentWarning } = useAppToast();
+    const { request, requestOrThrow } = useApiRequest();
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [isEditing, setIsEditing] = useState(false);
     const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
 
     const handleAdd = () => {
       if (accounts.length >= RESOURCE_LIMITS.ACCOUNTS_PER_BUDGET) {
-        presentToast({
-          message: `Account limit reached (${accounts.length}/${RESOURCE_LIMITS.ACCOUNTS_PER_BUDGET} per budget).`,
-          color: 'warning',
-          duration: 4000,
-        });
+        presentWarning(
+          `Account limit reached (${accounts.length}/${RESOURCE_LIMITS.ACCOUNTS_PER_BUDGET} per budget).`,
+        );
         return;
       }
       setIsEditing(false);
@@ -84,26 +84,28 @@ const AccountsToolbar = forwardRef<AccountsToolbarRef, AccountsToolbarProps>(
     const handleDeleteConfirm = async (replacementAccountId?: string) => {
       if (!selectedAccount) return;
 
-      try {
-        await budgetTrackerService.deleteAccount(
-          selectedAccount.id,
-          replacementAccountId,
-        );
-        setIsDeleteDialogOpen(false);
-      } catch (error) {
-        console.error('Error deleting account:', error);
-        await presentToast({
-          message: 'Failed to delete account. Please try again.',
-          color: 'danger',
-          duration: 3000,
-        });
-        // Keep dialog open on error
-      }
+      await request(
+        (opts) => budgetTrackerService.deleteAccount(selectedAccount.id, replacementAccountId, opts),
+        {
+          context: 'delete account',
+          optimistic: true,
+          awaitSSEConfirmation: true,
+          onSuccess: () => setIsDeleteDialogOpen(false),
+        }
+      );
     };
 
     const handleSave = async (account: Account) => {
       const isCreating = !isEditing;
-      await budgetTrackerService.saveAccount(account, true);
+      await requestOrThrow(
+        (opts) => budgetTrackerService.saveAccount(account, true, opts),
+        {
+          context: 'save account',
+          showErrorToast: false,
+          optimistic: true,
+          awaitSSEConfirmation: true,
+        }
+      );
       setIsModalOpen(false);
       // Track account creation for onboarding analytics
       if (isCreating) {

@@ -53,6 +53,9 @@ class IconServiceClass {
   /** RxJS subscription for budget changes */
   private budgetSubscription: Subscription | null = null;
 
+  /** SSE unsubscribe function for icon-set events */
+  private sseUnsubscribe: (() => void) | null = null;
+
   /** Whether the service has been initialized */
   private initialized = false;
 
@@ -89,7 +92,7 @@ class IconServiceClass {
       });
 
     // Subscribe to SSE events for icon-set updates
-    dataSyncSSE.subscribe('icon-set', this.handleSSEUpdate);
+    this.sseUnsubscribe = dataSyncSSE.subscribe('icon-set', this.handleSSEUpdate);
   }
 
   /**
@@ -98,7 +101,8 @@ class IconServiceClass {
   destroy(): void {
     this.budgetSubscription?.unsubscribe();
     this.budgetSubscription = null;
-    dataSyncSSE.unsubscribe('icon-set', this.handleSSEUpdate);
+    this.sseUnsubscribe?.();
+    this.sseUnsubscribe = null;
     this.initialized = false;
   }
 

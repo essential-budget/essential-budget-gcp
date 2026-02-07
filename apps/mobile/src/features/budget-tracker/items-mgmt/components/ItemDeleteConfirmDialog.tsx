@@ -114,13 +114,15 @@ const ItemDeleteConfirmDialog: React.FC<ItemDeleteConfirmDialogProps> = ({
 
   const handleConfirm = async () => {
     setIsDeleting(true);
+    // The parent component (ItemEditModal, ItemsToolbar) handles the actual delete with SSE confirmation
+    // This dialog just wraps the call with loading state
     try {
       await onConfirm();
     } catch {
       // On error, allow user to retry
       setIsDeleting(false);
     }
-    // On success, SSE event will close dialog and reset state
+    // On success, parent closes dialog via SSE event
   };
 
   // Helper function to format changed attributes

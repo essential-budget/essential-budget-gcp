@@ -134,7 +134,7 @@ const HistoryUndoConfirmDialog: React.FC<HistoryUndoConfirmDialogProps> = ({
           onClick={handleUndo}
           disabled={isProcessing}
         >
-          <Icon ionIcon={arrowUndoOutline} slot="start" />
+          <Icon ionIcon={arrowUndoOutline} slot="start" color="var(--ion-color-danger)" />
           Undo
         </IonButton>
       </div>

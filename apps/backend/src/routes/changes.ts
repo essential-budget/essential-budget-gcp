@@ -10,6 +10,7 @@ import {
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { ZodError } from 'zod';
 import { getRepositoryOptions } from '../utils/repository-helpers';
+import { isVersionConflictError } from '../errors/version-conflict.error';
 
 const changesApp = new Hono<{
   Variables: { user: DecodedIdToken; budgetId?: string; pgUserId?: string };
@@ -191,6 +192,9 @@ changesApp.post(
 
       return c.json(change, 201);
     } catch (error) {
+      if (isVersionConflictError(error)) {
+        throw error;
+      }
       if (error instanceof ZodError) {
         return c.json({ error: 'Invalid input', details: error.issues }, 400);
       }
@@ -268,6 +272,9 @@ changesApp.put(
 
       return c.json(change);
     } catch (error) {
+      if (isVersionConflictError(error)) {
+        throw error;
+      }
       if (error instanceof ZodError) {
         return c.json({ error: 'Invalid input', details: error.issues }, 400);
       }

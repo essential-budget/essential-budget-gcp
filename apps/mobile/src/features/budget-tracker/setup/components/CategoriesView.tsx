@@ -12,6 +12,7 @@ import EmptyListMessage from '@/core/components/EmptyListMessage';
 import SetupEmptyState from './SetupEmptyState';
 import { useTreeSearch } from '@/features/budget-tracker/categories-mgmt/hooks/useTreeSearch';
 import { useApp } from '@/core/features/app/contexts/AppContext';
+import { useApiRequest } from '@/core/hooks/useApiRequest';
 import { useBudgetPermission } from '@/features/budget-tracker/hooks/useBudgetPermission';
 import { useTheme } from '@/core/contexts/ThemeContext';
 
@@ -27,6 +28,7 @@ interface CategoriesViewProps {
 
 const CategoriesView: React.FC<CategoriesViewProps> = ({ onReady }) => {
   const { budgetTrackerService } = useApp();
+  const { requestOrThrow } = useApiRequest();
   const { canEditContent } = useBudgetPermission();
   const { palette, backgroundColor } = useTheme();
   const [selectedCategory, setSelectedCategory] = useState<Category | null>(
@@ -174,111 +176,109 @@ const CategoriesView: React.FC<CategoriesViewProps> = ({ onReady }) => {
     _overId: string | null,
     items: TreeItem[],
   ) => {
-    try {
-      // Extract the IDs at the target level from the already-sorted tree
-      const getOrderedIds = (
-        treeItems: TreeItem[],
-        targetParentId: string | null,
-      ): string[] => {
-        if (targetParentId === null) {
-          // Get root level IDs
-          return treeItems.map((item) => item.id.toString());
-        }
-        // Find parent and get its children IDs
-        const findParent = (items: TreeItem[]): TreeItem | undefined => {
-          for (const item of items) {
-            if (item.id.toString() === targetParentId) return item;
-            if (item.children) {
-              const found = findParent(item.children);
-              if (found) return found;
-            }
+    // Extract the IDs at the target level from the already-sorted tree
+    const getOrderedIds = (
+      treeItems: TreeItem[],
+      targetParentId: string | null,
+    ): string[] => {
+      if (targetParentId === null) {
+        // Get root level IDs
+        return treeItems.map((item) => item.id.toString());
+      }
+      // Find parent and get its children IDs
+      const findParent = (items: TreeItem[]): TreeItem | undefined => {
+        for (const item of items) {
+          if (item.id.toString() === targetParentId) return item;
+          if (item.children) {
+            const found = findParent(item.children);
+            if (found) return found;
           }
-        };
-        const parent = findParent(treeItems);
-        return parent?.children?.map((child) => child.id.toString()) || [];
+        }
+      };
+      const parent = findParent(treeItems);
+      return parent?.children?.map((child) => child.id.toString()) || [];
+    };
+
+    const orderedIds = getOrderedIds(items, parentId);
+
+    // Find the dragged category
+    const draggedCategory = categories?.find((c) => c.id === activeId);
+    if (!draggedCategory) {
+      return;
+    }
+
+    // Find position of dragged category in the new order
+    const newPosition = orderedIds.indexOf(activeId);
+    if (newPosition === -1) {
+      return;
+    }
+
+    // Get categories at this level sorted by their current sort order
+    const categoriesAtLevel =
+      categories
+        ?.filter((c) => (c.par || '') === (parentId || ''))
+        .sort((a, b) => (a.sort ?? 100) - (b.sort ?? 100)) || [];
+
+    // Calculate new sort value based on neighbors at new position
+    let newSort: number;
+
+    if (newPosition === 0) {
+      // Moving to first position
+      const nextCategory = categoriesAtLevel.find(
+        (c) => orderedIds[1] === c.id,
+      );
+      newSort = nextCategory ? (nextCategory.sort ?? 100) / 2 : 100;
+    } else if (newPosition >= orderedIds.length - 1) {
+      // Moving to last position
+      const prevCategory = categoriesAtLevel.find(
+        (c) => orderedIds[newPosition - 1] === c.id,
+      );
+      newSort = prevCategory ? (prevCategory.sort ?? 100) + 1 : 100;
+    } else {
+      // Moving between two items
+      const prevCategory = categoriesAtLevel.find(
+        (c) => orderedIds[newPosition - 1] === c.id,
+      );
+      const nextCategory = categoriesAtLevel.find(
+        (c) => orderedIds[newPosition + 1] === c.id,
+      );
+      if (prevCategory && nextCategory) {
+        newSort =
+          ((prevCategory.sort ?? 100) + (nextCategory.sort ?? 100)) / 2;
+      } else if (prevCategory) {
+        newSort = (prevCategory.sort ?? 100) + 1;
+      } else if (nextCategory) {
+        newSort = (nextCategory.sort ?? 100) / 2;
+      } else {
+        newSort = 100;
+      }
+    }
+
+    // Check if this category needs updating
+    // Normalize parent values: undefined and empty string are the same (top-level)
+    const currentParent = draggedCategory.par || '';
+    const newParent = parentId || '';
+    const needsParentUpdate = currentParent !== newParent;
+    const needsSortUpdate = draggedCategory.sort !== newSort;
+
+    if (needsParentUpdate || needsSortUpdate) {
+      // Only update the fields that changed (but include required fields for validation)
+      const updatedCategory: Partial<Category> & { id: string; bgt: string } = {
+        id: draggedCategory.id,
+        bgt: draggedCategory.bgt, // Required for budget ownership validation
+        sort: newSort,
       };
 
-      const orderedIds = getOrderedIds(items, parentId);
-
-      // Find the dragged category
-      const draggedCategory = categories?.find((c) => c.id === activeId);
-      if (!draggedCategory) {
-        return;
+      // Only include parent field if it's actually changing
+      if (needsParentUpdate) {
+        updatedCategory.par = newParent;
       }
 
-      // Find position of dragged category in the new order
-      const newPosition = orderedIds.indexOf(activeId);
-      if (newPosition === -1) {
-        return;
-      }
-
-      // Get categories at this level sorted by their current sort order
-      const categoriesAtLevel =
-        categories
-          ?.filter((c) => (c.par || '') === (parentId || ''))
-          .sort((a, b) => (a.sort ?? 100) - (b.sort ?? 100)) || [];
-
-      // Calculate new sort value based on neighbors at new position
-      let newSort: number;
-
-      if (newPosition === 0) {
-        // Moving to first position
-        const nextCategory = categoriesAtLevel.find(
-          (c) => orderedIds[1] === c.id,
-        );
-        newSort = nextCategory ? (nextCategory.sort ?? 100) / 2 : 100;
-      } else if (newPosition >= orderedIds.length - 1) {
-        // Moving to last position
-        const prevCategory = categoriesAtLevel.find(
-          (c) => orderedIds[newPosition - 1] === c.id,
-        );
-        newSort = prevCategory ? (prevCategory.sort ?? 100) + 1 : 100;
-      } else {
-        // Moving between two items
-        const prevCategory = categoriesAtLevel.find(
-          (c) => orderedIds[newPosition - 1] === c.id,
-        );
-        const nextCategory = categoriesAtLevel.find(
-          (c) => orderedIds[newPosition + 1] === c.id,
-        );
-        if (prevCategory && nextCategory) {
-          newSort =
-            ((prevCategory.sort ?? 100) + (nextCategory.sort ?? 100)) / 2;
-        } else if (prevCategory) {
-          newSort = (prevCategory.sort ?? 100) + 1;
-        } else if (nextCategory) {
-          newSort = (nextCategory.sort ?? 100) / 2;
-        } else {
-          newSort = 100;
-        }
-      }
-
-      // Check if this category needs updating
-      // Normalize parent values: undefined and empty string are the same (top-level)
-      const currentParent = draggedCategory.par || '';
-      const newParent = parentId || '';
-      const needsParentUpdate = currentParent !== newParent;
-      const needsSortUpdate = draggedCategory.sort !== newSort;
-
-      if (needsParentUpdate || needsSortUpdate) {
-        // Only update the fields that changed (but include required fields for validation)
-        const updatedCategory: Partial<Category> & { id: string; bgt: string } = {
-          id: draggedCategory.id,
-          bgt: draggedCategory.bgt, // Required for budget ownership validation
-          sort: newSort,
-        };
-
-        // Only include parent field if it's actually changing
-        if (needsParentUpdate) {
-          updatedCategory.par = newParent;
-        }
-
-        await budgetTrackerService.updateCategories([updatedCategory as Category]);
-      }
-    } catch (error) {
-      console.error('Error updating categories:', error);
-      // Re-throw so SortableTree can revert optimistic update
-      throw error;
+      // requestOrThrow propagates errors to SortableTree for optimistic revert
+      await requestOrThrow(
+        () => budgetTrackerService.updateCategories([updatedCategory as Category]),
+        { context: 'reorder categories' },
+      );
     }
   };
 

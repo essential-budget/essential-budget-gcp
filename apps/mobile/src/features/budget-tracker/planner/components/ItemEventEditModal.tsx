@@ -12,6 +12,7 @@ import {
   IonText,
 } from '@ionic/react';
 import { useAppToast } from '@/core/hooks/useAppToast';
+import { useApiRequest, type ApiCallOptions } from '@/core/hooks/useApiRequest';
 import { addOutline, lockClosedOutline } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
 import { Pencil, Trash } from 'lucide-react';
@@ -88,6 +89,7 @@ const handleItemEventChanges = async (
   change: Partial<ItemEventChange>,
   itemEvent: ItemEvent,
   budgetTrackerService: any,
+  opts?: ApiCallOptions,
 ): Promise<void> => {
   // Always add required fields to properly evaluate what remains
   change.budgetId = itemEvent.item.bgt;
@@ -110,10 +112,11 @@ const handleItemEventChanges = async (
     await budgetTrackerService.deleteChangeForItemEvent(
       itemEvent.item.id,
       itemEvent.pos,
+      opts,
     );
   } else if (hasActualChanges) {
     // Save the change with overrides
-    await budgetTrackerService.saveItemEventChange(itemEvent, change);
+    await budgetTrackerService.saveItemEventChange(itemEvent, change, opts);
   }
   // If no actual changes and no existing change, do nothing
 };
@@ -129,7 +132,8 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
 }) => {
   const { budgetTrackerService, currency } = useApp();
   const { isReadOnly } = useBudgetPermission();
-  const { present: presentToast } = useAppToast();
+  const { presentApiError } = useAppToast();
+  const { request, requestOrThrow } = useApiRequest();
   const [presentAlert] = useIonAlert();
   const [isSaving, setIsSaving] = useState(false);
   const [formData, setFormData] = useState<FormData>({
@@ -504,15 +508,29 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
             change.id = itemEvent.change.id;
           }
 
-          // Save other changes first
-          await budgetTrackerService.saveItemEventChange(itemEvent, change);
+          // Save other changes first (no SSE wait - the resolve below will confirm)
+          await requestOrThrow(
+            (opts) => budgetTrackerService.saveItemEventChange(itemEvent, change, opts),
+            { context: 'save event change', showErrorToast: false }
+          );
         }
 
-        // Now resolve the item event
-        await budgetTrackerService.resolveItemEvent();
+        // Now resolve the item event with SSE confirmation tracking
+        await requestOrThrow(
+          (opts) => budgetTrackerService.resolveItemEvent(opts),
+          {
+            context: 'resolve',
+            optimistic: true,
+            awaitSSEConfirmation: true,
+            showErrorToast: false,
+          }
+        );
       } else {
         // Standard save logic for non-resolving changes
-        await handleItemEventChanges(change, itemEvent, budgetTrackerService);
+        await requestOrThrow(
+          (opts) => handleItemEventChanges(change, itemEvent, budgetTrackerService, opts),
+          { context: 'save event change', awaitSSEConfirmation: true, showErrorToast: false }
+        );
       }
 
       onSaved?.();
@@ -521,11 +539,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
       console.error('Error saving item event:', error);
       isClosingRef.current = false;
       setIsSaving(false);
-      await presentToast({
-        message: `Error saving: ${error instanceof Error ? error.message : 'Unknown error'}`,
-        color: 'danger',
-        duration: 3000,
-      });
+      presentApiError(error, 'save item event');
     }
   };
 
@@ -538,29 +552,24 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
       return;
     }
 
-    try {
-      setIsSaving(true);
-      const eventName = itemEvent.nm || itemEvent.item?.nm || 'Event';
-      await budgetTrackerService.deleteItemEvent(itemEvent);
-      setShowDeleteConfirm(false);
-      isClosingRef.current = true;
-      await presentToast({
-        message: `Event "${eventName}" deleted`,
-        color: 'success',
-        duration: 2000,
-      });
-      onSaved?.();
-      onClose();
-    } catch (error) {
-      console.error('Error deleting item event:', error);
-      setIsSaving(false);
-      await presentToast({
-        message: 'Failed to delete event. Please try again.',
-        color: 'danger',
-        duration: 3000,
-      });
-      // Keep dialog open on error
-    }
+    setIsSaving(true);
+    const eventName = itemEvent.nm || itemEvent.item?.nm || 'Event';
+    await request(
+      (opts) => budgetTrackerService.deleteItemEvent(itemEvent, opts),
+      {
+        context: 'delete event',
+        optimistic: true,
+        awaitSSEConfirmation: true,
+        successMessage: `Event "${eventName}" deleted`,
+        onSuccess: () => {
+          setShowDeleteConfirm(false);
+          isClosingRef.current = true;
+          onSaved?.();
+          onClose();
+        },
+        onSettled: () => setIsSaving(false),
+      }
+    );
   };
 
   const formatStatusLabel = (status: ItemEventStatus): string => {

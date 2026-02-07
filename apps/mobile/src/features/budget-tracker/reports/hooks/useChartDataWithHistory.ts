@@ -80,6 +80,11 @@ export function useChartDataWithHistory(
     error: null,
   });
 
+  // Incremented on SSE reconnect to force the fetch effect to re-run.
+  // Without this, stale historyItems would persist if no other deps change.
+  const [reconnectGeneration, setReconnectGeneration] = useState(0);
+  const isReconnectRefetchRef = useRef(false);
+
   // Store previous merged events to avoid unnecessary re-renders
   const prevMergedEventsRef = useRef<GridItemEvent[]>([]);
 
@@ -254,15 +259,21 @@ export function useChartDataWithHistory(
       next: () => {
         console.info('[SSE] Reconnected: resetting chart history state');
 
-        // Reset local state to force refetch
+        // Reset fetch flags to allow refetch — but keep existing historyItems
+        // so the chart continues displaying current data while the refetch
+        // happens in the background. React will re-render seamlessly when
+        // new data arrives (no visible flash/refresh).
         setHasFetchedForPeriod(false);
         hasFetchedCurrentPeriodRef.current = false;
-        setHistoryItems([]);
         setHistoryLoadingState({ isLoading: false, message: null, error: null });
-
-        // Clear lastPeriodRef to trigger the period-change refetch logic
-        // This will cause the next render to treat the current period as "new"
         lastPeriodRef.current = null;
+
+        // Bump reconnectGeneration to force the fetch effect to re-run.
+        // The service's year cache is already cleared by BudgetTrackerService,
+        // so the effect will see an empty cache and refetch from the network.
+        // Mark as background refetch so the loading spinner is suppressed.
+        isReconnectRefetchRef.current = true;
+        setReconnectGeneration((g) => g + 1);
       },
     });
 
@@ -357,12 +368,14 @@ export function useChartDataWithHistory(
           hasFetchedCurrentPeriodRef.current = true;
           setHasFetchedForPeriod(true);
         }
+        isReconnectRefetchRef.current = false;
         return;
       }
 
-      // Show loading state while fetching years
+      // Show loading state while fetching years (skip for background reconnect refetches
+      // so existing chart data stays visible without a spinner)
       const yearsDisplay = formatYearsForDisplay(yearsNeeded);
-      if (!isCancelled) {
+      if (!isCancelled && !isReconnectRefetchRef.current) {
         setHistoryLoadingState({
           isLoading: true,
           message: `Loading history for ${yearsDisplay}...`,
@@ -414,6 +427,8 @@ export function useChartDataWithHistory(
         setError(error.message);
         hasFetchedCurrentPeriodRef.current = true;
         setHasFetchedForPeriod(true);
+      } finally {
+        isReconnectRefetchRef.current = false;
       }
     };
 
@@ -425,7 +440,7 @@ export function useChartDataWithHistory(
       isCancelled = true;
       clearTimeout(debounceTimeout);
     };
-  }, [shouldFetchHistory, yearsNeeded, startDate, endDate, budgetTrackerService, period, offset]);
+  }, [shouldFetchHistory, yearsNeeded, startDate, endDate, budgetTrackerService, period, offset, reconnectGeneration]);
 
   // Merge history items and apply optimistic resolutions
   const mergedEvents = useMemo(() => {

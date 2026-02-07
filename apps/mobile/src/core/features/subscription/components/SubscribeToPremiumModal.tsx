@@ -61,7 +61,7 @@ export function SubscribeToPremiumModal({
   onClose,
 }: SubscribeToPremiumModalProps) {
   const { user } = useAuth();
-  const { present: presentToast } = useAppToast();
+  const { presentWarning, presentError, presentApiError } = useAppToast();
   const { isDark, palette } = useTheme();
   const { navigate } = useNavigation();
   const primaryColor = palette.pal[0];
@@ -138,10 +138,7 @@ export function SubscribeToPremiumModal({
             subscriptionService.refreshSubscriptionStatus();
           } else {
             console.warn('[Subscription] Subscription not confirmed:', result);
-            presentToast({
-              message: result.error || 'Subscription activation delayed. Please refresh the page.',
-              color: 'warning',
-            });
+            presentWarning(result.error || 'Subscription activation delayed. Please refresh the page.');
             // Still show success since payment went through
             setPurchaseComplete(true);
           }
@@ -163,14 +160,11 @@ export function SubscribeToPremiumModal({
 
       case 'error':
         console.error('[Subscription] Checkout error:', event.error);
-        presentToast({
-          message: 'Payment failed. Please try again or use a different payment method.',
-          color: 'danger',
-        });
+        presentError('Payment failed. Please try again or use a different payment method.', 'process subscription');
         setIsPurchasing(false);
         break;
     }
-  }, [presentToast]);
+  }, [presentError, presentWarning]);
 
   /**
    * Handle subscribe button click
@@ -178,15 +172,12 @@ export function SubscribeToPremiumModal({
   const handleSubscribe = async () => {
     const priceId = import.meta.env.VITE_PADDLE_PREMIUM_PRICE_ID;
     if (!priceId) {
-      presentToast({
-        message: 'Subscription is not configured. Please try again later.',
-        color: 'danger',
-      });
+      presentError('Subscription is not configured', 'start subscription');
       return;
     }
 
     if (!user || !user.email) {
-      presentToast({ message: 'Please sign in to subscribe.', color: 'danger' });
+      presentError('Please sign in to subscribe', 'start subscription');
       return;
     }
 
@@ -203,10 +194,7 @@ export function SubscribeToPremiumModal({
       );
     } catch (err) {
       console.error('Subscribe failed:', err);
-      presentToast({
-        message: 'Failed to start checkout. Please try again.',
-        color: 'danger',
-      });
+      presentApiError(err, 'start checkout');
       setIsPurchasing(false);
     }
   };

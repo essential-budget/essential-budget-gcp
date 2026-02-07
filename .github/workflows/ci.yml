@@ -102,11 +102,17 @@ jobs:
       - name: Install dependencies
         run: bun install
 
-      - name: Build shared package
-        run: bun run build --filter=@my-eb-app/shared
+      - name: Build packages
+        run: bun run build
 
       - name: Run shared package unit tests
         run: bun run test --filter=@my-eb-app/shared
+
+      - name: Run SSE client library tests
+        run: bun run test --filter=@eb-app/sse-client
+
+      - name: Run SSE server library tests
+        run: bun run test --filter=@eb-app/sse-server
 
       - name: Run mobile unit tests
         run: |
