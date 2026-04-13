@@ -225,7 +225,7 @@ jobs:
             --min-instances 1 \
             --max-instances 3 \
             --no-cpu-throttling \
-            --startup-cpu-boost \
+            --cpu-boost \
             --concurrency 80 \
             --timeout 3600 \
             --startup-probe httpGet.path=/api/health,httpGet.port=8080,initialDelaySeconds=0,periodSeconds=5,failureThreshold=12,timeoutSeconds=3 \
