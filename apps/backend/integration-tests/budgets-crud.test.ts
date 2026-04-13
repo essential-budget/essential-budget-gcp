@@ -1,5 +1,4 @@
 #!/usr/bin/env bun
-/* global fetch */
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 /**

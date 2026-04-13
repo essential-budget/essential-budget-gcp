@@ -10,6 +10,7 @@ import {
   IonCardHeader,
   IonSpinner,
   IonFooter,
+  IonIcon,
 } from '@ionic/react';
 import { EBCheckbox } from '@/core/components/EBCheckbox';
 import { Icon } from '@/core/components/Icon';
@@ -875,14 +876,12 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
                                     <IonItem
                                       key={match.id}
                                       lines="inset"
-                                      button={false}
+                                      button
+                                      onClick={() => handleToggleMatch(match.id)}
                                     >
                                       <EBCheckbox
                                         slot="start"
                                         checked={selectedMatchIds.has(match.id)}
-                                        onIonChange={() =>
-                                          handleToggleMatch(match.id)
-                                        }
                                       />
                                       <IonLabel>
                                         <div style={{ fontSize: '0.9em' }}>
@@ -944,12 +943,12 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
                             <IonItem
                               key={match.id}
                               lines="inset"
-                              button={false}
+                              button
+                              onClick={() => handleToggleMatch(match.id)}
                             >
                               <EBCheckbox
                                 slot="start"
                                 checked={selectedMatchIds.has(match.id)}
-                                onIonChange={() => handleToggleMatch(match.id)}
                               />
                               <IonLabel>
                                 <div
@@ -1060,7 +1059,7 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
             </>
           ) : (
             <>
-              <Icon ionIcon={checkmarkCircleOutline} slot="start" />
+              <IonIcon icon={checkmarkCircleOutline} slot="start" />
               Resolve {selectedMatchIds.size} Selected Match
               {selectedMatchIds.size !== 1 ? 'es' : ''}
             </>
@@ -1125,6 +1124,7 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
                       successfully resolved.
                     </p>
                     <IonButton
+                      expand="block"
                       onClick={handleCancel}
                       style={{ marginTop: '1rem' }}
                     >

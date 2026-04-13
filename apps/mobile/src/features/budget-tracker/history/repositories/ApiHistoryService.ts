@@ -75,7 +75,7 @@ export class ApiHistoryService implements HistoryService {
         amt: item.amt,
         schedule: item.bgtAmt ? { amt: item.bgtAmt } : undefined,
         item: {
-          id: item.itmId,
+          id: item.itmId || '',
           nm: item.nm,
           des: item.des,
           act: item.actId,

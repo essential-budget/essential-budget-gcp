@@ -434,6 +434,9 @@ SECRETS_TO_LOAD=(
     "PADDLE_API_KEY"
     "PADDLE_WEBHOOK_SECRET"
     "GEMINI_API_KEY"
+    "PLAID_CLIENT_ID"
+    "PLAID_SECRET"
+    "PLAID_ENCRYPTION_KEY"
 )
 
 # Load each secret from Keychain

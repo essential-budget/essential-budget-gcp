@@ -401,15 +401,15 @@ describe('Transaction Matching & History Undo', () => {
     });
   });
 
-  describe('Scenario 4: Item Deleted - History Cascade Deleted', () => {
+  describe('Scenario 4: Item Deleted - History Preserved', () => {
     /**
-     * Migration 010 added trigger-based referential integrity for partitioned tables.
-     * When an item is deleted, its history records are now cascade deleted via
-     * trigger (fn_cascade_delete_history_on_item_delete).
-     *
-     * This test verifies the cascade delete behavior works correctly.
+     * Migration 041 changed the behavior: when an item is deleted, history
+     * records are preserved with item_id set to NULL (not cascade deleted).
+     * The trigger fn_cascade_delete_history_on_item_delete now does UPDATE SET NULL.
+     * History contains denormalized data (name, amount, etc.) so records
+     * remain meaningful without the item reference.
      */
-    test('History is cascade deleted when item is deleted', async () => {
+    test('History is preserved with null item_id when item is deleted', async () => {
 
       // Create an item and history record
       const tempItemId = randomUUID();
@@ -427,18 +427,23 @@ describe('Transaction Matching & History Undo', () => {
         )
       `;
 
-      // Verify history exists
-      const historyBefore = await sql`SELECT id FROM history WHERE id = ${tempHistoryId} AND budget_id = ${testBudgetId}`;
+      // Verify history exists with item_id set
+      const historyBefore = await sql`SELECT id, item_id FROM history WHERE id = ${tempHistoryId} AND budget_id = ${testBudgetId}`;
       expect(historyBefore.length).toBe(1);
+      expect(historyBefore[0].item_id).toBe(tempItemId);
 
-      // Delete the item - history should be cascade deleted via trigger
+      // Delete the item - history should be preserved with item_id = NULL
       await sql`DELETE FROM items WHERE id = ${tempItemId}`;
 
-      // Verify history is also deleted (cascade delete via trigger)
-      const historyAfter = await sql`SELECT id FROM history WHERE id = ${tempHistoryId} AND budget_id = ${testBudgetId}`;
-      expect(historyAfter.length).toBe(0);
+      // Verify history is preserved with item_id set to NULL
+      const historyAfter = await sql`SELECT id, item_id, name, amount FROM history WHERE id = ${tempHistoryId} AND budget_id = ${testBudgetId}`;
+      expect(historyAfter.length).toBe(1);
+      expect(historyAfter[0].item_id).toBeNull();
+      expect(historyAfter[0].name).toBe('Test History');
+      expect(historyAfter[0].amount).toBe(3000);
 
-      // No cleanup needed - cascade delete handled it
+      // Cleanup
+      await sql`DELETE FROM history WHERE id = ${tempHistoryId}`;
     });
   });
 

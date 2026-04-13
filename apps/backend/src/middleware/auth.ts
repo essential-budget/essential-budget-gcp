@@ -350,6 +350,36 @@ export const requirePremium = createMiddleware<{
 export const authMiddleware = requireAuth;
 
 /**
+ * Middleware factory that requires a specific beta feature flag.
+ * Must be used AFTER requirePremium or requireAuth (needs pgUserId in context).
+ * Checks the user's beta_features array in the database.
+ */
+export function requireBetaFeature(feature: string) {
+  return createMiddleware<{
+    Variables: { pgUserId: string };
+  }>(async (c, next) => {
+    if (c.req.method === 'OPTIONS') {
+      return next();
+    }
+
+    const pgUserId = c.get('pgUserId');
+    if (!pgUserId) {
+      throw new HTTPException(401, { message: 'Authentication required' });
+    }
+
+    const [row] = await sql<Array<{ beta_features: string[] | null }>>`
+      SELECT beta_features FROM users WHERE id = ${pgUserId}::uuid
+    `;
+
+    if (!row?.beta_features?.includes(feature)) {
+      throw new HTTPException(403, { message: 'Feature not available' });
+    }
+
+    await next();
+  });
+}
+
+/**
  * Middleware for system check endpoints (sys-check and stats).
  * Validates the X-Sys-Check-Key header against SYS_CHECK_API_KEY environment variable.
  *

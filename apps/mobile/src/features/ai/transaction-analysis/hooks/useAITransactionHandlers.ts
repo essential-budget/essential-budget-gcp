@@ -2,11 +2,15 @@ import { useState } from 'react';
 import { useHistory } from 'react-router-dom';
 import { BackupRestoreService } from '@/services/BackupRestoreService';
 import type { ValidatedBackupData } from '@my-eb-app/shared';
+import type { PlaidAccountInfo } from '@/features/plaid';
+import { linkPlaidAccountsToBudget } from '@/features/plaid/utils/linkPlaidAccountsToBudget';
 
 export interface AIHandlerConfig {
   mode: 'budget' | 'accounts' | 'planner';
   budgetTrackerService: any;
   setBudgetCreationSuccess: (data: any) => void;
+  /** Plaid accounts to link after budget creation (for AI budget from Plaid) */
+  plaidAccountsToLink?: PlaidAccountInfo[];
 }
 
 export function useAITransactionHandlers(config: AIHandlerConfig) {
@@ -33,6 +37,11 @@ export function useAITransactionHandlers(config: AIHandlerConfig) {
           throw new Error('Backup validation failed');
         }
         throw new Error('Failed to restore budget');
+      }
+
+      // Link Plaid accounts to budget accounts if available
+      if (config.plaidAccountsToLink && config.plaidAccountsToLink.length > 0) {
+        await linkPlaidAccountsToBudget(result.budgetId, config.plaidAccountsToLink);
       }
 
       const successData = {

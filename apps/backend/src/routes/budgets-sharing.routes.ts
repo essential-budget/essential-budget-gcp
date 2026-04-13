@@ -134,8 +134,25 @@ budgetSharingRoutes.post(
         return c.json({ error: 'Cannot share budget with yourself' }, 400);
       }
 
-      // Rate limiting: check recent share invitations for this budget
       const budgetRepository = createBudgetRepository(options);
+
+      // Rule 1: Plaid budgets can only have one owner
+      if (body.permission === 'owner') {
+        const budget = await budgetRepository.findById(budgetId, pgUserId);
+        if (budget?.plaid) {
+          return c.json(
+            {
+              error: 'Cannot invite owners to Plaid budgets',
+              details:
+                'Budgets containing bank data from Plaid can only have one owner to ensure data access can be revoked. You may invite editors or viewers instead.',
+              code: 'PLAID_SINGLE_OWNER_RESTRICTION',
+            },
+            400
+          );
+        }
+      }
+
+      // Rate limiting: check recent share invitations for this budget
       const recentInviteCount = await budgetRepository.countRecentShareInvites(
         pgUserId,
         budgetId,
@@ -358,7 +375,7 @@ budgetSharingRoutes.post(
       return c.json(
         {
           error: 'Failed to share budget',
-          details: error instanceof Error ? error.message : 'Unknown error',
+          details: 'An internal error occurred',
         },
         500,
       );
@@ -416,7 +433,7 @@ budgetSharingRoutes.get('/:id/shares', requireBudgetAccess(), async (c) => {
     return c.json(
       {
         error: 'Failed to fetch budget shares',
-        details: error instanceof Error ? error.message : 'Unknown error',
+        details: 'An internal error occurred',
       },
       500,
     );
@@ -495,6 +512,21 @@ budgetSharingRoutes.patch(
 
       // Check if target can receive owner permission (premium requirement)
       await validateOwnerPermission(sharedPgUser.id, body.permission, options);
+
+      // Rule 1: Cannot promote to owner on Plaid budgets
+      if (body.permission === 'owner' && targetShare.permission !== 'owner') {
+        const budget = await budgetRepository.findById(budgetId, pgUserId);
+        if (budget?.plaid) {
+          return c.json(
+            {
+              error: 'Cannot promote to owner on Plaid budgets',
+              details: 'Budgets containing bank data from Plaid can only have one owner.',
+              code: 'PLAID_SINGLE_OWNER_RESTRICTION',
+            },
+            400
+          );
+        }
+      }
 
       const updated = await budgetRepository.updateSharePermission(
         budgetId,
@@ -581,7 +613,7 @@ budgetSharingRoutes.patch(
       return c.json(
         {
           error: 'Failed to update share permission',
-          details: error instanceof Error ? error.message : 'Unknown error',
+          details: 'An internal error occurred',
         },
         500,
       );
@@ -626,6 +658,22 @@ budgetSharingRoutes.delete(
           budgetId,
           sharedPgUser.id,
         );
+
+        // Rule 5: Plaid budget owners cannot leave
+        const isRemovingSelf = sharedPgUser.id === pgUserId;
+        if (isRemovingSelf && targetShare?.permission === 'owner') {
+          if (budget?.plaid) {
+            return c.json(
+              {
+                error: 'Cannot leave Plaid budget',
+                details:
+                  'As the owner of a budget with bank data, you cannot leave. You must delete the budget to remove your bank connection.',
+                code: 'PLAID_OWNER_CANNOT_LEAVE',
+              },
+              400
+            );
+          }
+        }
 
         // For accepted shares, apply security checks
         // (Owners can't remove other owners, last owner can't leave)
@@ -747,7 +795,7 @@ budgetSharingRoutes.delete(
       return c.json(
         {
           error: 'Failed to revoke share',
-          details: error instanceof Error ? error.message : 'Unknown error',
+          details: 'An internal error occurred',
         },
         500,
       );
@@ -775,7 +823,7 @@ budgetSharingRoutes.get('/:id/permission', requireBudgetAccess(), async (c) => {
     return c.json(
       {
         error: 'Failed to fetch permission',
-        details: error instanceof Error ? error.message : 'Unknown error',
+        details: 'An internal error occurred',
       },
       500,
     );
@@ -862,7 +910,7 @@ budgetSharingRoutes.post(
       return c.json(
         {
           error: 'Failed to make budget public',
-          details: error instanceof Error ? error.message : 'Unknown error',
+          details: 'An internal error occurred',
         },
         500,
       );
@@ -911,7 +959,7 @@ budgetSharingRoutes.post(
       return c.json(
         {
           error: 'Failed to make budget private',
-          details: error instanceof Error ? error.message : 'Unknown error',
+          details: 'An internal error occurred',
         },
         500,
       );
@@ -960,7 +1008,7 @@ budgetSharingRoutes.post(
       return c.json(
         {
           error: 'Failed to enable budget sharing',
-          details: error instanceof Error ? error.message : 'Unknown error',
+          details: 'An internal error occurred',
         },
         500,
       );
@@ -1003,7 +1051,7 @@ budgetSharingRoutes.get('/:id/public', async (c) => {
     return c.json(
       {
         error: 'Failed to fetch public budget',
-        details: error instanceof Error ? error.message : 'Unknown error',
+        details: 'An internal error occurred',
       },
       500,
     );
@@ -1075,7 +1123,7 @@ budgetSharingRoutes.post('/:id/add-public', requireAuth, async (c) => {
     return c.json(
       {
         error: 'Failed to add public budget',
-        details: error instanceof Error ? error.message : 'Unknown error',
+        details: 'An internal error occurred',
       },
       500,
     );
@@ -1126,7 +1174,7 @@ budgetSharingRoutes.delete('/:id/remove-public', requireAuth, async (c) => {
     return c.json(
       {
         error: 'Failed to remove public budget',
-        details: error instanceof Error ? error.message : 'Unknown error',
+        details: 'An internal error occurred',
       },
       500,
     );
@@ -1155,7 +1203,7 @@ budgetSharingRoutes.get('/:id/has-added', requireAuth, async (c) => {
     return c.json(
       {
         error: 'Failed to check status',
-        details: error instanceof Error ? error.message : 'Unknown error',
+        details: 'An internal error occurred',
       },
       500,
     );
@@ -1241,7 +1289,7 @@ budgetSharingRoutes.post('/:id/leave', requireBudgetAccess(), async (c) => {
     return c.json(
       {
         error: 'Failed to leave budget',
-        details: error instanceof Error ? error.message : 'Unknown error',
+        details: 'An internal error occurred',
       },
       500,
     );

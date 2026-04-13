@@ -62,9 +62,8 @@ export function SubscribeToPremiumModal({
 }: SubscribeToPremiumModalProps) {
   const { user } = useAuth();
   const { presentWarning, presentError, presentApiError } = useAppToast();
-  const { isDark, palette } = useTheme();
+  const { isDark } = useTheme();
   const { navigate } = useNavigation();
-  const primaryColor = palette.pal[0];
 
   const [isPurchasing, setIsPurchasing] = useState(false);
   const [purchaseComplete, setPurchaseComplete] = useState(false);
@@ -247,13 +246,10 @@ export function SubscribeToPremiumModal({
           </div>
 
           {isFirstTimeSubscriber && (
-            <div
-              className="subscribe-success__bonus"
-              style={{ borderColor: primaryColor }}
-            >
-              <IonIcon icon={giftOutline} style={{ color: primaryColor }} />
+            <div className="subscribe-success__bonus">
+              <IonIcon icon={giftOutline} className="subscribe-success__bonus-icon" />
               <span>
-                As a new subscriber, <strong style={{ color: primaryColor }}>{CREDIT_CONSTANTS.PREMIUM_SIGNUP_BONUS} icon credits</strong> have been added to your account!
+                As a new subscriber, <strong className="subscribe-success__bonus-highlight">{CREDIT_CONSTANTS.PREMIUM_SIGNUP_BONUS} icon credits</strong> have been added to your account!
               </span>
             </div>
           )}
@@ -284,7 +280,6 @@ export function SubscribeToPremiumModal({
             <IonButton
               onClick={handleStartExploring}
               className="subscribe-success__button"
-              style={{ '--background': primaryColor } as React.CSSProperties}
             >
               <IonIcon icon={rocketOutline} slot="start" />
               {isFirstTimeSubscriber ? 'Generate Icons' : 'Start Exploring'}
@@ -308,7 +303,7 @@ export function SubscribeToPremiumModal({
         {/* Pricing header */}
         <div className="subscribe-modal__header">
           <div className="subscribe-modal__price">
-            <span className="subscribe-modal__price-amount" style={{ color: primaryColor }}>$11.99</span>
+            <span className="subscribe-modal__price-amount">$11.99</span>
             <span className="subscribe-modal__price-period">/ month + tax</span>
           </div>
           <p className="subscribe-modal__tagline">
@@ -318,12 +313,9 @@ export function SubscribeToPremiumModal({
 
         {/* First-time subscriber bonus */}
         {isFirstTimeSubscriber && (
-          <div
-            className="subscribe-modal__bonus"
-            style={{ borderColor: primaryColor }}
-          >
+          <div className="subscribe-modal__bonus">
             <span>
-              As a new subscriber, you'll receive <strong style={{ color: primaryColor }}>{CREDIT_CONSTANTS.PREMIUM_SIGNUP_BONUS} complimentary icon credits</strong> to generate custom category icons!
+              As a new subscriber, you'll receive <strong className="subscribe-modal__bonus-highlight">{CREDIT_CONSTANTS.PREMIUM_SIGNUP_BONUS} complimentary icon credits</strong> to generate custom category icons!
             </span>
           </div>
         )}
@@ -346,7 +338,6 @@ export function SubscribeToPremiumModal({
                   <span>{feature.name}</span>
                   <IonIcon
                     icon={isExpanded ? chevronUpOutline : chevronDownOutline}
-                    style={{ color: primaryColor }}
                   />
                 </button>
                 {isExpanded && (
@@ -370,7 +361,6 @@ export function SubscribeToPremiumModal({
             <IonButton
               onClick={handleSubscribe}
               className="subscribe-modal__button"
-              style={{ '--background': primaryColor } as React.CSSProperties}
             >
               Subscribe Now
             </IonButton>

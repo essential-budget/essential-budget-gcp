@@ -1,4 +1,3 @@
-/* global fetch, Headers, RequestInit, AbortController, TextDecoder */
 /**
  * Integration Test Helpers
  *
@@ -955,6 +954,23 @@ export const redis = {
         100,
       );
       cursor = newCursor;
+      keys.push(...foundKeys);
+    } while (cursor !== '0');
+
+    if (keys.length === 0) return 0;
+    return await client.del(...keys);
+  },
+
+  /**
+   * Clear rate limit keys for a user (use in beforeEach for rate-limited endpoints)
+   */
+  async clearRateLimits(pattern: string): Promise<number> {
+    const client = await getTestRedisConnection();
+    let cursor = '0';
+    const keys: string[] = [];
+    do {
+      const [nextCursor, foundKeys] = await client.scan(cursor, 'MATCH', `ratelimit:${pattern}`, 'COUNT', 100);
+      cursor = nextCursor;
       keys.push(...foundKeys);
     } while (cursor !== '0');
 

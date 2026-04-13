@@ -114,6 +114,16 @@ export function validateEnvironment(): void {
     if (!config.ai.geminiApiKey) {
       errors.push('GEMINI_API_KEY is required in production');
     }
+
+    // Plaid integration secrets — validated at call time by PlaidService constructor.
+    // Not required at startup: routes are gated by requireBetaFeature('plaid'),
+    // so the app runs fine without them (Plaid features are simply unavailable).
+    if (env.PLAID_CLIENT_ID && !env.PLAID_SECRET) {
+      errors.push('PLAID_SECRET is required when PLAID_CLIENT_ID is set');
+    }
+    if (env.PLAID_CLIENT_ID && !env.PLAID_ENCRYPTION_KEY) {
+      errors.push('PLAID_ENCRYPTION_KEY is required when PLAID_CLIENT_ID is set');
+    }
   }
 
   if (errors.length > 0) {
@@ -161,4 +171,10 @@ export const env = {
   GEMINI_API_KEY: config.ai.geminiApiKey,
   FRONTEND_URL: config.frontend.url,
   CLOUD_RUN_REGION: config.cloudRun.region,
+  // Plaid configuration (read directly from process.env)
+  PLAID_CLIENT_ID: getOptionalEnv('PLAID_CLIENT_ID'),
+  PLAID_SECRET: getOptionalEnv('PLAID_SECRET'),
+  PLAID_ENV: getOptionalEnv('PLAID_ENV') as 'sandbox' | 'development' | 'production' | undefined,
+  PLAID_WEBHOOK_URL: getOptionalEnv('PLAID_WEBHOOK_URL'),
+  PLAID_ENCRYPTION_KEY: getOptionalEnv('PLAID_ENCRYPTION_KEY'),
 };

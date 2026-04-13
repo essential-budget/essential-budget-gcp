@@ -17,7 +17,7 @@ export const HistoryItemBaseSchema = z.object({
   cre: z.date().or(z.string().transform(val => new Date(val))).optional(),
   // item
   bgtId: z.string().optional(),
-  itmId: z.string(),
+  itmId: z.string().optional(), // Nullable: SET NULL when item is deleted
   schId: z.string().optional(), // Schedule ID (optional for backward compatibility with existing records)
   pos: z.number(),
   due: z.date().or(z.string().transform(val => new Date(val))),

@@ -560,7 +560,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
                 info="The merchant name from your bank transactions. Used by AI to match transactions with scheduled payments to automatically resolve payments in your planner."
                 infoTriggerId="bank-merchant-info"
               />
-              {isReadOnly ? (
+              {isReadOnly || liveAccounts.some((a) => a.plaidAccountId) ? (
                 <div style={{ padding: '10px 0', fontSize: '1rem' }}>
                   {formData.bnk || '\u00A0'}
                 </div>

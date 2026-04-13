@@ -17,6 +17,27 @@ type Variables = {
 
 const app = new Hono<{ Variables: Variables }>();
 
+// Startup/liveness health check (unauthenticated — used by Cloud Run probes)
+// Verifies DB and Redis connectivity so Cloud Run only routes traffic to healthy instances
+app.get('/health', async (c) => {
+  try {
+    const [dbResult, redisOk] = await Promise.all([
+      sql`SELECT 1 as ok`.then(() => true).catch(() => false),
+      redisService.isHealthy(),
+    ]);
+
+    if (dbResult && redisOk) {
+      return c.json({ status: 'ok' }, 200);
+    }
+
+    console.error(`[Health] Probe failed — db: ${dbResult}, redis: ${redisOk}`);
+    return c.json({ status: 'unhealthy', db: dbResult, redis: redisOk }, 503);
+  } catch (error) {
+    console.error('[Health] Probe error:', error);
+    return c.json({ status: 'unhealthy' }, 503);
+  }
+});
+
 // System check endpoint (secured with API key via middleware)
 // Only administrators should have the SYS_CHECK_API_KEY
 app.get('/sys-check-7f3x9k', requireSysCheckKey, async (c) => {

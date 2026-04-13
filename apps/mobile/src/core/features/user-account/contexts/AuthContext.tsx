@@ -134,9 +134,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
 
       if (response.subscriptionPeriodEnd) {
         info.expiryDate = new Date(response.subscriptionPeriodEnd);
-        if (info.expiryDate < new Date()) {
-          info.status = SubscriptionStatus.Expired;
-        }
       }
 
       setSubscriptionInfo(info);

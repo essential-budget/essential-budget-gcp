@@ -5,6 +5,8 @@ export interface InfoMessage {
   title: string;
   message: string;
   type?: 'info' | 'success' | 'warning';
+  actionLabel?: string;
+  onAction?: () => void;
 }
 
 export interface TransactionMatchingResult {
@@ -18,7 +20,7 @@ export interface TransactionMatchingResult {
   infoModalOpen: boolean;
   openMatchReview: (matches: TransactionMatch[], txns: any[]) => void;
   closeMatchReview: () => void;
-  showInfo: (title: string, message: string, type?: 'info' | 'success' | 'warning') => void;
+  showInfo: (title: string, message: string, type?: 'info' | 'success' | 'warning', actionLabel?: string, onAction?: () => void) => void;
   closeInfo: () => void;
 }
 
@@ -49,8 +51,10 @@ export function useTransactionMatching(): TransactionMatchingResult {
     title: string,
     message: string,
     type: 'info' | 'success' | 'warning' = 'info',
+    actionLabel?: string,
+    onAction?: () => void,
   ) => {
-    setInfoMessage({ title, message, type });
+    setInfoMessage({ title, message, type, actionLabel, onAction });
     setInfoModalOpen(true);
   };
 

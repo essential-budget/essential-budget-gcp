@@ -78,6 +78,7 @@ interface DbItem {
   name: string;
   description?: string | null;
   bank_description?: string | null;
+  plaid_stream_id?: string | null;
   track_actuals: boolean;
   auto_pay: boolean;
   sort_order: number;
@@ -243,13 +244,13 @@ export class ItemRepository extends BaseRepository<Item> {
       const [item] = await this.sqlClient`
         INSERT INTO items (
           budget_id, account_id, category_id, transfer_to_account_id, name, description,
-          bank_description, track_actuals, auto_pay, sort_order
+          bank_description, plaid_stream_id, track_actuals, auto_pay, sort_order
         )
         SELECT
           ${budgetId}, ${itemData.act || ''}, ${itemData.cat || ''},
           ${itemData.xfr || null},
           ${itemData.nm}, ${itemData.des || null},
-          ${itemData.bnk || null}, ${itemData.trk || false},
+          ${itemData.bnk || null}, ${itemData.plaidStreamId || null}, ${itemData.trk || false},
           ${itemData.auto || false}, ${itemData.sort || 100}
         WHERE EXISTS (
           SELECT 1 FROM budget_access ba
@@ -438,6 +439,7 @@ export class ItemRepository extends BaseRepository<Item> {
     if (data.cat !== undefined) updateData.category_id = data.cat;
     if (data.xfr !== undefined) updateData.transfer_to_account_id = data.xfr;
     if (data.bnk !== undefined) updateData.bank_description = data.bnk;
+    if (data.plaidStreamId !== undefined) updateData.plaid_stream_id = data.plaidStreamId;
     if (data.trk !== undefined) updateData.track_actuals = data.trk;
     if (data.auto !== undefined) updateData.auto_pay = data.auto;
     if (data.sort !== undefined) updateData.sort_order = data.sort;
@@ -1328,6 +1330,8 @@ export class ItemRepository extends BaseRepository<Item> {
       if (!item) return;
 
       // Delete the item (CASCADE will handle schedules, monthly_dates, weekdays, etc.)
+      // Note: history.item_id and item_event_changes.item_id use SET NULL (not CASCADE)
+      // so history records are preserved with item_id = NULL after item deletion
       // Defense-in-depth: RLS check embedded in WHERE clause
       // toctou-ignore: DELETE with atomic EXISTS check; SELECT above uses FOR UPDATE
       await this.sqlClient`
@@ -1775,6 +1779,7 @@ export class ItemRepository extends BaseRepository<Item> {
       name: item.name,
       description: item.description,
       bank_description: item.bank_description,
+      plaid_stream_id: item.plaid_stream_id,
       track_actuals: item.track_actuals,
       auto_pay: item.auto_pay,
       sort_order: item.sort_order,
@@ -1835,6 +1840,7 @@ export class ItemRepository extends BaseRepository<Item> {
       name: item.name,
       description: item.description,
       bank_description: item.bank_description,
+      plaid_stream_id: item.plaid_stream_id,
       track_actuals: item.track_actuals,
       auto_pay: item.auto_pay,
       sort_order: item.sort_order,
@@ -1937,6 +1943,7 @@ export class ItemRepository extends BaseRepository<Item> {
       auto: item.auto_pay,
       sort: Number(item.sort_order),
       bnk: item.bank_description,
+      plaidStreamId: item.plaid_stream_id || undefined,
       // Transfers cannot have transaction tracking - ignore trk if category is transfer
       trk: item.category?.type === 'T' ? false : item.track_actuals,
       // NOTE: del and res are now on each schedule in sch[], not on item

@@ -1,0 +1,68 @@
+.plaid-transaction-summary {
+  .summary-card {
+    margin: 0 0 1rem;
+
+    &.has-new {
+      border-left: 4px solid var(--ion-color-success);
+    }
+  }
+
+  .summary-header {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+
+    .summary-icon {
+      font-size: 2.5rem;
+
+      &.success {
+        color: var(--ion-color-success);
+      }
+
+      &.neutral {
+        color: var(--ion-color-medium);
+      }
+    }
+
+    .summary-text {
+      h2 {
+        font-size: 1.125rem;
+        font-weight: 600;
+        margin: 0;
+      }
+
+      p {
+        font-size: 0.875rem;
+        color: var(--ion-color-medium);
+        margin: 0.25rem 0 0;
+      }
+    }
+  }
+
+  .account-breakdown {
+    .breakdown-title {
+      p {
+        font-size: 0.75rem;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        margin: 0 0 0.5rem;
+        padding: 0 1rem;
+      }
+    }
+
+    ion-item {
+      --padding-start: 1rem;
+      --inner-padding-end: 1rem;
+
+      h3 {
+        font-size: 0.9375rem;
+        font-weight: 500;
+      }
+
+      p {
+        font-size: 0.8125rem;
+        color: var(--ion-color-medium);
+      }
+    }
+  }
+}

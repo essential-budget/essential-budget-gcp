@@ -80,6 +80,15 @@ export {
 } from './schemas/budget-tracker/transaction-matching.schema';
 
 export {
+  BudgetAnalysisResponseSchema,
+  type BudgetAnalysisResponse,
+  type AnalysisNewItem,
+  type AnalysisUpdate,
+  type AnalysisRemoval,
+  type AnalysisFrequency,
+} from './schemas/budget-analysis.schema';
+
+export {
   PermissionLevelSchema,
   type PermissionLevel,
   ShareBudgetRequestSchema,

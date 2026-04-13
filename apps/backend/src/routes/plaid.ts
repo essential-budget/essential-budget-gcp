@@ -1,0 +1,232 @@
+/**
+ * Plaid API Routes
+ *
+ * Main router that mounts sub-routers for Plaid integration:
+ * - Core routes (this file): create-link-token, exchange-token, accounts
+ * - Sync routes (plaid-sync.routes.ts): transactions, balances
+ * - Manage routes (plaid-manage.routes.ts): account linking, re-auth, recurring, disconnect
+ *
+ * All routes are mounted at /api/plaid/* via index.ts.
+ */
+import { Hono } from 'hono';
+import { zValidator } from '@hono/zod-validator';
+import { HTTPException } from 'hono/http-exception';
+import { z } from 'zod';
+import { ExchangeTokenRequestSchema } from '@my-eb-app/shared/schemas';
+import {
+  PlaidService,
+  PlaidApiError,
+} from '../services/PlaidService';
+import { createPlaidRepository } from '../repositories/plaid.repository';
+import { transaction } from '../db/config';
+import { getPlaidRateLimiter } from '../services/PlaidRateLimiter';
+import { requirePremium, requireBetaFeature } from '../middleware/auth';
+import type { AuthenticatedUser } from '../middleware/auth';
+import type { DecodedIdToken } from 'firebase-admin/auth';
+import syncRoutes from './plaid-sync.routes';
+import manageRoutes from './plaid-manage.routes';
+
+// Type-safe Hono app for premium routes
+type PremiumVariables = {
+  user: AuthenticatedUser;
+  pgUserId: string;
+};
+
+// Type-safe for auth-only routes (no premium check)
+type AuthVariables = {
+  user: DecodedIdToken;
+  pgUserId: string;
+};
+
+const app = new Hono<{ Variables: PremiumVariables | AuthVariables }>();
+
+// Schema for create-link-token request
+const CreateLinkTokenRequestSchema = z.object({
+  /** Number of months of transaction history to fetch (3, 6, or 12). Default: 6 */
+  transactionMonths: z.union([z.literal(3), z.literal(6), z.literal(12)]).optional().default(6),
+});
+
+// ============================================
+// POST /api/plaid/create-link-token
+// ============================================
+// Creates a Plaid Link token for bank connection
+// Premium: REQUIRED (new connections need premium)
+app.post('/create-link-token', requirePremium, requireBetaFeature('plaid'), zValidator('json', CreateLinkTokenRequestSchema), async (c) => {
+  const pgUserId = c.get('pgUserId')!;
+  const { transactionMonths } = c.req.valid('json');
+
+  // Convert months to days (approximate: 30 days per month)
+  const daysRequested = transactionMonths * 30;
+
+  try {
+    const rateLimiter = getPlaidRateLimiter();
+    const plaidService = new PlaidService(rateLimiter);
+    const { linkToken, expiration } = await plaidService.createLinkToken(pgUserId, daysRequested);
+
+    return c.json({
+      linkToken,
+      expiration,
+    });
+  } catch (error) {
+    console.error('[Plaid] Failed to create link token:', error);
+
+    if (error instanceof PlaidApiError) {
+      throw new HTTPException(500, {
+        message: 'Failed to initialize bank connection',
+      });
+    }
+
+    throw error;
+  }
+});
+
+// ============================================
+// POST /api/plaid/exchange-token
+// ============================================
+// Exchanges public token for access token after Plaid Link success
+// Premium: REQUIRED (new connections need premium)
+app.post('/exchange-token', requirePremium, requireBetaFeature('plaid'), zValidator('json', ExchangeTokenRequestSchema), async (c) => {
+  const pgUserId = c.get('pgUserId')!;
+  const { publicToken } = c.req.valid('json');
+
+  try {
+    const rateLimiter = getPlaidRateLimiter();
+    const plaidService = new PlaidService(rateLimiter);
+
+    // 1. Exchange public token for access token (Plaid API call - outside transaction)
+    const { accessToken, itemId: plaidItemId } = await plaidService.exchangePublicToken(publicToken);
+
+    // 2. Fetch institution info (Plaid API call - outside transaction)
+    const { institutionId, institutionName } = await plaidService.getInstitution(accessToken);
+
+    // 3. Fetch accounts from Plaid (Plaid API call - outside transaction)
+    const plaidAccounts = await plaidService.getAccounts(accessToken);
+
+    // 4. Store item and accounts in database atomically
+    const { item, accounts } = await transaction(async (txClient) => {
+      const plaidRepo = createPlaidRepository(txClient);
+
+      // Store item (access token will be encrypted)
+      const newItem = await plaidRepo.createItem(
+        pgUserId,
+        accessToken,
+        plaidItemId,
+        institutionId,
+        institutionName
+      );
+
+      // Store accounts
+      const newAccounts = await plaidRepo.createAccounts(
+        pgUserId,
+        newItem.id,
+        plaidAccounts.map((a) => ({
+          accountId: a.accountId,
+          name: a.name,
+          officialName: a.officialName,
+          type: a.type,
+          subtype: a.subtype,
+          mask: a.mask,
+        }))
+      );
+
+      return { item: newItem, accounts: newAccounts };
+    });
+
+    // 5. Return response
+    return c.json({
+      itemId: item.id,
+      plaidItemId: item.item_id,
+      institutionName: item.institution_name,
+      accounts: accounts.map((a) => ({
+        id: a.id,
+        plaidAccountId: a.account_id,
+        name: a.name,
+        officialName: a.official_name,
+        type: a.type,
+        subtype: a.subtype,
+        mask: a.mask,
+      })),
+    });
+  } catch (error) {
+    console.error('[Plaid] Failed to exchange token:', error);
+
+    if (error instanceof PlaidApiError) {
+      if (error.code === 'INVALID_PUBLIC_TOKEN') {
+        throw new HTTPException(400, {
+          message: 'Invalid or expired connection token',
+        });
+      }
+      throw new HTTPException(500, {
+        message: 'Failed to complete bank connection',
+      });
+    }
+
+    throw error;
+  }
+});
+
+// ============================================
+// GET /api/plaid/accounts
+// ============================================
+// Gets all connected Plaid accounts for the user
+// Premium: REQUIRED
+app.get('/accounts', requirePremium, requireBetaFeature('plaid'), async (c) => {
+  const pgUserId = c.get('pgUserId')!;
+
+  try {
+    const plaidRepo = createPlaidRepository();
+
+    // Get all items for user
+    const items = await plaidRepo.getItemsByUserId(pgUserId);
+
+    // Get accounts for each item
+    const itemsWithAccounts = await Promise.all(
+      items.map(async (item) => {
+        const accounts = await plaidRepo.getAccountsByItemId(pgUserId, item.id);
+
+        return {
+          id: item.id,
+          plaidItemId: item.item_id,
+          institutionId: item.institution_id,
+          institutionName: item.institution_name,
+          status: item.status,
+          createdAt: item.created_at.toISOString(),
+          updatedAt: item.updated_at.toISOString(),
+          accounts: accounts.map((a) => ({
+            id: a.id,
+            plaidAccountId: a.account_id,
+            name: a.name,
+            officialName: a.official_name,
+            type: a.type,
+            subtype: a.subtype,
+            mask: a.mask,
+            budgetAccountId: a.budget_account_id,
+            lastFetchedBalance: a.last_fetched_balance,
+            lastFetchedAt: a.last_fetched_at?.toISOString() ?? null,
+          })),
+        };
+      })
+    );
+
+    return c.json({
+      items: itemsWithAccounts,
+    });
+  } catch (error) {
+    console.error('[Plaid] Failed to get accounts:', error);
+    throw new HTTPException(500, {
+      message: 'Failed to retrieve connected accounts',
+    });
+  }
+});
+
+// NOTE: POST /api/plaid/create-budget was removed.
+// Budget creation from Plaid now uses the unified POST /api/budgets/create-with-ai.
+
+// NOTE: GET /api/plaid/recurring/suggestions was removed.
+// Budget analysis now uses POST /api/budgets/:budgetId/analyze.
+
+// Mount sub-routers
+app.route('/', syncRoutes);
+app.route('/', manageRoutes);
+
+export default app;

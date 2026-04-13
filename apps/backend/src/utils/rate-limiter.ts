@@ -76,4 +76,24 @@ export const RATE_LIMITS = {
     maxRequests: 10,
     windowSeconds: 60,
   } as RateLimitConfig,
+  /** Budget analysis: 5 requests per minute per user (triggers Plaid API calls) */
+  BUDGET_ANALYSIS: {
+    maxRequests: 5,
+    windowSeconds: 60,
+  } as RateLimitConfig,
+  /** AI budget creation: 20 requests per day per user */
+  AI_BUDGET_CREATE: {
+    maxRequests: 20,
+    windowSeconds: 86400,
+  } as RateLimitConfig,
+  /** AI transaction matching: 50 requests per day per user */
+  AI_TRANSACTION_MATCH: {
+    maxRequests: 50,
+    windowSeconds: 86400,
+  } as RateLimitConfig,
+  /** Budget import (BYOAI path): 20 requests per day per user */
+  BUDGET_IMPORT: {
+    maxRequests: 20,
+    windowSeconds: 86400,
+  } as RateLimitConfig,
 } as const;

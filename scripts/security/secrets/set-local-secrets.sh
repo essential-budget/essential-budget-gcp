@@ -29,6 +29,9 @@ SECRETS=(
     "GEMINI_API_KEY"
     "GOOGLE_FONTS_API_KEY"
     "LOCAL_ASANA_PERSONAL_ACCESS_TOKEN"
+    "PLAID_CLIENT_ID"
+    "PLAID_SECRET"
+    "PLAID_ENCRYPTION_KEY"
 )
 
 # Check if any secrets are already configured
@@ -87,6 +90,13 @@ echo "   • Click 'Create new token' or 'Personal access tokens'"
 echo "   • Give it a name (e.g., 'My EB App Development')"
 echo "   • Copy the token (starts with '1/' or '0/')"
 echo "   • Note: This is LOCAL ONLY and will NOT be deployed to production"
+echo ""
+
+echo -e "${YELLOW}5. Plaid Secrets:${NC}"
+echo "   • PLAID_CLIENT_ID: Plaid Dashboard → Keys (same for sandbox and production)"
+echo "   • PLAID_SECRET: Plaid Dashboard → Keys (use the Sandbox secret for local dev)"
+echo "   • PLAID_ENCRYPTION_KEY: Generate with:"
+echo "     node -e \"console.log(require('crypto').randomBytes(32).toString('hex'))\""
 echo ""
 
 echo -e "${CYAN}═══════════════════════════════════════════${NC}"
@@ -179,36 +189,57 @@ fi
 # Paddle API Key
 store_secret \
     "PADDLE_API_KEY" \
-    "1/5: Paddle API Key (should start with 'pdl_')" \
+    "1/8: Paddle API Key (should start with 'pdl_')" \
     "^pdl_" \
     "$SKIP_EXISTING"
 
 # Paddle Webhook Secret
 store_secret \
     "PADDLE_WEBHOOK_SECRET" \
-    "2/5: Paddle Webhook Secret (should start with 'pdl_ntfset_')" \
+    "2/8: Paddle Webhook Secret (should start with 'pdl_ntfset_')" \
     "^pdl_ntfset_" \
     "$SKIP_EXISTING"
 
 # Gemini API Key
 store_secret \
     "GEMINI_API_KEY" \
-    "3/5: Gemini API Key" \
+    "3/8: Gemini API Key" \
     "" \
     "$SKIP_EXISTING"
 
 # Google Fonts API Key
 store_secret \
     "GOOGLE_FONTS_API_KEY" \
-    "4/5: Google Fonts API Key" \
+    "4/8: Google Fonts API Key" \
     "" \
     "$SKIP_EXISTING"
 
 # Asana Personal Access Token
 store_secret \
     "LOCAL_ASANA_PERSONAL_ACCESS_TOKEN" \
-    "5/5: Asana Personal Access Token (LOCAL ONLY - starts with '1/' or '0/')" \
+    "5/8: Asana Personal Access Token (LOCAL ONLY - starts with '1/' or '0/')" \
     "" \
+    "$SKIP_EXISTING"
+
+# Plaid Client ID
+store_secret \
+    "PLAID_CLIENT_ID" \
+    "6/8: Plaid Client ID (from Plaid Dashboard → Keys)" \
+    "" \
+    "$SKIP_EXISTING"
+
+# Plaid Secret
+store_secret \
+    "PLAID_SECRET" \
+    "7/8: Plaid Secret (use Sandbox secret for local dev)" \
+    "" \
+    "$SKIP_EXISTING"
+
+# Plaid Encryption Key
+store_secret \
+    "PLAID_ENCRYPTION_KEY" \
+    "8/8: Plaid Encryption Key (64 hex chars — generate with: node -e \"console.log(require('crypto').randomBytes(32).toString('hex'))\")" \
+    "^[0-9a-f]{64}$" \
     "$SKIP_EXISTING"
 
 # Final check

@@ -32,6 +32,7 @@ import {
   Item,
   Account,
   Category,
+  Budget,
 } from '@my-eb-app/shared/types/budget-tracker';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import DelayedSpinner from '@/core/components/DelayedSpinner';
@@ -41,7 +42,7 @@ import { SearchUtils } from '@/core/utils/SearchUtils';
 import { useAppHeaderConfig } from '@/core/components/AppHeader/AppHeaderContext';
 import ItemEditModal from '@/features/budget-tracker/items-mgmt/components/ItemEditModal';
 import AccountForm from '@/features/budget-tracker/accounts-mgmt/components/AccountEditModal';
-import AITransactionAnalysisDialog from '@/features/ai/transaction-analysis/components/AITransactionAnalysisDialog';
+import { ReconciliationDialog, type ReconciliationMode } from '@/features/ai/transaction-analysis';
 import { useTransactionResolver } from '../hooks/useTransactionResolver';
 import { DateUtils } from '@my-eb-app/shared';
 import { ApiUserRepository } from '@/core/features/user-account/repositories/ApiUserRepository';
@@ -50,6 +51,8 @@ import { OnboardingAnalytics } from '@/services/onboarding-analytics.service';
 import { useHistory, useParams } from 'react-router-dom';
 import { useApiRequest } from '@/core/hooks/useApiRequest';
 import { ROUTES } from '@/core/features/app/Routes';
+import { subscriptionService } from '@/core/features/subscription/services/SubscriptionService';
+import { usePlaidAccess } from '@/core/hooks/useBetaFeature';
 
 // Type guard to check if an item is a header
 const isItemEventHeader = (event: GridItemEvent): event is ItemEventHeader => {
@@ -101,9 +104,9 @@ interface RouteParams {
 const DEFAULT_VIEW_MODE = 'grid';
 
 const PlannerPage: React.FC = () => {
-  const { currency, canAccessPremiumFeatures, settings, refreshSettings } =
-    useApp();
-  const { canEditContent } = useBudgetPermission();
+  const { currency, canAccessPremiumFeatures, settings, refreshSettings } = useApp();
+  const { permission, canEditContent } = useBudgetPermission();
+  const { canUsePlaid: isPlaidAvailable } = usePlaidAccess();
   const { setConfig } = useAppHeaderConfig();
   const history = useHistory();
   const { budgetId, viewMode: viewModeParam } = useParams<RouteParams>();
@@ -126,14 +129,14 @@ const PlannerPage: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [filteredEvents, setFilteredEvents] = useState<GridItemEvent[]>([]);
   const [filteredCount, setFilteredCount] = useState(0);
-    const [selectedBudgetId, setSelectedBudgetId] = useState<
-    string | undefined
-  >();
+  const [selectedBudget, setSelectedBudget] = useState<Budget | null>(null);
+  const selectedBudgetId = selectedBudget?.id;
   const [currentCalendarView, setCurrentCalendarView] =
     useState<string>('dayGridMonth');
   const [calendarTitle, setCalendarTitle] = useState<string>('');
   const [maxEventsPerDay, setMaxEventsPerDay] = useState<number | null>(5);
-  const [isAIDialogOpen, setIsAIDialogOpen] = useState(false);
+  const [isReconciliationOpen, setIsReconciliationOpen] = useState(false);
+  const [reconciliationDefaultMode, setReconciliationDefaultMode] = useState<ReconciliationMode>('auto-resolve');
   const [aiLoading, setAiLoading] = useState(false);
   const [_aiLoadingStage, setAiLoadingStage] = useState('analyzing');
   const [aiLoadingMessage, setAiLoadingMessage] = useState('');
@@ -214,6 +217,7 @@ const PlannerPage: React.FC = () => {
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [items, setItems] = useState<Item[]>([]);
+
 
   // State for AccountEditModal (opened via double-click on account header)
   const [isAccountEditModalOpen, setIsAccountEditModalOpen] = useState(false);
@@ -428,7 +432,7 @@ const PlannerPage: React.FC = () => {
 
       // Watch for selected budget
       budgetTrackerService.selectedBudget$.subscribe((budget) => {
-        setSelectedBudgetId(budget?.id);
+        setSelectedBudget(budget);
       }),
 
       // Watch for planner events (resolved filtered out + headers added by service)
@@ -559,12 +563,15 @@ const PlannerPage: React.FC = () => {
     history.replace(route);
   };
 
-  // Transaction Import Handlers (Premium feature)
-  const handleImportTransactions = () => {
-    if (canAccessPremiumFeatures) {
-      setIsAIDialogOpen(true);
+  // Transaction reconciliation (owners or premium editors)
+  const canReconcile = permission === 'owner' || (canEditContent && canAccessPremiumFeatures);
+  const handleReconcile = () => {
+    if (canReconcile) {
+      setReconciliationDefaultMode('auto-resolve');
+      setIsReconciliationOpen(true);
     }
   };
+
 
   const handleAILoadingChange = (
     isLoading: boolean,
@@ -700,9 +707,11 @@ const PlannerPage: React.FC = () => {
             maxEventsPerDay={maxEventsPerDay}
             onMaxEventsPerDayChange={handleMaxEventsPerDayChange}
             onImportTransactions={
-              canAccessPremiumFeatures
-                ? handleImportTransactions
-                : undefined
+              // Hide reconcile for Plaid budgets when user is no longer premium —
+              // Plaid budgets must not be updated via file upload, and Plaid sync requires premium.
+              selectedBudget?.plaid && !subscriptionService.isPremium()
+                ? undefined
+                : handleReconcile
             }
             onOpenGridSettings={openGridSettings ?? undefined}
           />
@@ -810,13 +819,19 @@ const PlannerPage: React.FC = () => {
         focusField="balance"
       />
 
-      <AITransactionAnalysisDialog
-        isOpen={isAIDialogOpen || aiLoading}
-        onClose={() => setIsAIDialogOpen(false)}
-        mode="planner"
-        existingBudgetId={selectedBudgetId}
+      <ReconciliationDialog
+        isOpen={isReconciliationOpen || aiLoading}
+        onClose={() => setIsReconciliationOpen(false)}
+        availableModes={['auto-resolve', 'compare-budget']}
+        defaultMode={reconciliationDefaultMode}
+        budgetId={selectedBudgetId || ''}
         budgetAccounts={accounts}
         plannerItems={filteredPlannerEvents}
+        budgetHasPlaidData={isPlaidAvailable}
+        accounts={accounts}
+        categories={categories}
+        items={items}
+        currency={currency}
         onConfirm={handleConfirmMatches}
         onLoadingChange={handleAILoadingChange}
         aiLoading={aiLoading}

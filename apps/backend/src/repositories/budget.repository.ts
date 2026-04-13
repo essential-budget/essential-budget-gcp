@@ -1018,6 +1018,10 @@ export class BudgetRepository extends BaseRepository<Budget> {
     const sharedUsers = await this.getBudgetUserIds(userId, budgetId);
 
     await this.executeInTransaction(async () => {
+      // Delete the budget (cascades to accounts, which sets
+      // plaid_accounts.budget_account_id = NULL via ON DELETE SET NULL).
+      // Plaid items/accounts are NOT deleted — they are user-level resources
+      // that persist across budgets so the user can create new budgets from them.
       await this.sqlClient`
         SELECT fn_delete_budget(
           ${userId}::uuid,

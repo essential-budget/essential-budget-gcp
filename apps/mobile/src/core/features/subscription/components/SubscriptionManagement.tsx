@@ -25,6 +25,9 @@ import {
 } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
 import { useSubscription } from '@/core/features/user-account/hooks/useSubscription';
+import { usePlaidAccounts } from '@/features/plaid';
+import { useBetaFeature, BETA_FEATURES } from '@/core/hooks/useBetaFeature';
+import { PlaidCancellationWarning } from './PlaidCancellationWarning';
 import {
   SubscriptionStatus,
   GOOGLE_PLAY_POLICY_TEXT,
@@ -57,6 +60,9 @@ export const SubscriptionManagement: React.FC<SubscriptionManagementProps> = ({
 
   const [showPolicyAlert, setShowPolicyAlert] = React.useState(false);
   const [showCancellationInfo, setShowCancellationInfo] = React.useState(false);
+
+  const hasPlaidBeta = useBetaFeature(BETA_FEATURES.PLAID);
+  const { hasConnectedAccounts } = usePlaidAccounts(hasPlaidBeta);
 
   // For web users, show Stripe subscription management
   if (!SubscriptionService.shouldShowSubscriptionManagement()) {
@@ -314,15 +320,20 @@ export const SubscriptionManagement: React.FC<SubscriptionManagementProps> = ({
             </IonButton>
 
             {hasActiveSubscription && (
-              <IonButton
-                fill="outline"
-                expand="block"
-                onClick={openSubscriptionManagement}
-                disabled={isRestoring}
-              >
-                <Icon ionIcon={cardOutline} slot="start" />
-                Manage Subscription
-              </IonButton>
+              <>
+                {hasPlaidBeta && hasConnectedAccounts && (
+                  <PlaidCancellationWarning />
+                )}
+                <IonButton
+                  fill="outline"
+                  expand="block"
+                  onClick={openSubscriptionManagement}
+                  disabled={isRestoring}
+                >
+                  <Icon ionIcon={cardOutline} slot="start" />
+                  Manage Subscription
+                </IonButton>
+              </>
             )}
 
             <IonItem>

@@ -1,16 +1,21 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
+  IonButton,
   IonContent,
+  IonIcon,
   IonSegment,
   IonSegmentButton,
   IonLabel,
   IonItem,
   IonInput,
   IonNote,
+  IonSpinner,
+  IonText,
   IonToast,
   useIonAlert,
 } from '@ionic/react';
 import {
+  addOutline,
   chevronForwardOutline,
   colorPaletteOutline,
   imagesOutline,
@@ -43,6 +48,16 @@ import { useAIMode } from '@/features/ai/transaction-analysis/hooks/useAIMode';
 import { useAITransactionHandlers } from '@/features/ai/transaction-analysis/hooks/useAITransactionHandlers';
 import { TransactionAnalysisService } from '@/features/ai/transaction-analysis/services/TransactionAnalysisService';
 
+// Plaid Integration
+import {
+  PlaidAccountSelector,
+  type PlaidAccountInfo,
+  usePlaidAccounts,
+  usePlaidLink,
+} from '@/features/plaid';
+import type { PlaidAccount } from '@my-eb-app/shared/schemas/plaid';
+import { usePlaidAccess } from '@/core/hooks/useBetaFeature';
+
 import './BudgetCreateDialog.scss';
 
 type CreationMode = 'manual' | 'ai';
@@ -65,6 +80,8 @@ interface BudgetCreateDialogProps {
     iconSetId: string | null,
     fileSections: FileSection[],
     scheduleStartDate: string,
+    plaidAccountsToLink?: PlaidAccountInfo[],
+    plaidAccountIds?: string[],
   ) => Promise<void>;
   /** Whether AI is currently processing */
   aiLoading?: boolean;
@@ -113,6 +130,28 @@ export const BudgetCreateDialog: React.FC<BudgetCreateDialogProps> = ({
   const [selectedThemeName, setSelectedThemeName] = useState<string | null>(null);
   const [iconSetPickerOpen, setIconSetPickerOpen] = useState(false);
   const [selectedIconSetName, setSelectedIconSetName] = useState<string | null>(null);
+
+  // Plaid state — requires beta + premium (no budget check since budget doesn't exist yet)
+  const { canUsePlaid } = usePlaidAccess({ requireBudgetPlaid: false });
+  type TransactionSource = 'file' | 'plaid';
+  const [transactionSource, setTransactionSource] = useState<TransactionSource>('file');
+  const [selectedPlaidAccountIds, setSelectedPlaidAccountIds] = useState<string[]>([]);
+  const { items: plaidItems, loading: plaidLoading, hasConnectedAccounts, refresh: refreshPlaidAccounts } = usePlaidAccounts();
+  const { openLink, loading: plaidLinkLoading } = usePlaidLink({ onSuccess: refreshPlaidAccounts });
+
+  // Default to 'plaid' tab when premium beta user has connected accounts
+  useEffect(() => {
+    if (canUsePlaid && hasConnectedAccounts) {
+      setTransactionSource('plaid');
+    }
+  }, [canUsePlaid, hasConnectedAccounts]);
+
+  // Flatten active Plaid accounts for the selector
+  const activePlaidAccounts: (PlaidAccount & { institutionName: string | null })[] = React.useMemo(() => {
+    return plaidItems
+      .filter((item) => item.status === 'active')
+      .flatMap((item) => item.accounts.map((account) => ({ ...account, institutionName: item.institutionName })));
+  }, [plaidItems]);
 
   // AI mode state - subscribe to subscription changes for real-time updates
   const [userIsPremium, setUserIsPremium] = useState(subscriptionService.isPremium());
@@ -178,6 +217,10 @@ export const BudgetCreateDialog: React.FC<BudgetCreateDialogProps> = ({
 
   // Check for duplicate name
   useEffect(() => {
+    // Skip duplicate check once save is in progress — the just-created budget
+    // would otherwise trigger a false-positive validation error while closing.
+    if (isSavingRef.current) return;
+
     if (touched.name && formData.name?.trim()) {
       const duplicate = budgets.some(
         (b) => b.nm.toLowerCase() === formData.name.trim().toLowerCase(),
@@ -225,6 +268,8 @@ export const BudgetCreateDialog: React.FC<BudgetCreateDialogProps> = ({
       setLocalUseIntegratedAI(userIsPremium ? null : false);
       fileHandling.reset();
       resetWorkflow();
+      setTransactionSource(canUsePlaid ? 'plaid' : 'file');
+      setSelectedPlaidAccountIds([]);
       // Reset the saving ref for next interaction
       isSavingRef.current = false;
     }
@@ -275,10 +320,12 @@ export const BudgetCreateDialog: React.FC<BudgetCreateDialogProps> = ({
   const isManualFormValid =
     !!formData.name.trim() && !isDuplicateName;
 
+  const isPlaidInputValid = transactionSource === 'plaid' && selectedPlaidAccountIds.length > 0;
+  const isFileInputValid = transactionSource === 'file' && !!fileHandling.transactionText.trim() && allFilesHaveAccountNames;
+
   const isAIFormValid =
     (step === 'input' &&
-      !!fileHandling.transactionText.trim() &&
-      allFilesHaveAccountNames &&
+      (isPlaidInputValid || isFileInputValid) &&
       !!formData.name.trim() &&
       !isDuplicateName) ||
     (step === 'paste' && !!aiResponse.trim() && validationErrors.length === 0);
@@ -362,8 +409,14 @@ export const BudgetCreateDialog: React.FC<BudgetCreateDialogProps> = ({
 
   // Handle AI integrated flow
   const handleIntegratedAI = async () => {
-    if (!fileHandling.transactionText.trim()) {
+    const isPlaidPath = transactionSource === 'plaid';
+
+    if (!isPlaidPath && !fileHandling.transactionText.trim()) {
       fileHandling.setError('Please upload a bank transaction file');
+      return;
+    }
+
+    if (isPlaidPath && selectedPlaidAccountIds.length === 0) {
       return;
     }
 
@@ -379,12 +432,26 @@ export const BudgetCreateDialog: React.FC<BudgetCreateDialogProps> = ({
     isSavingRef.current = true;
 
     if (onCreateBudget) {
-      const fileSections = fileHandling.fileNames.map((fileName) => ({
-        accountName:
-          fileHandling.accountNames[fileName] ||
-          `Account ${fileHandling.fileNames.indexOf(fileName) + 1}`,
-        content: fileHandling.fileContents[fileName] || '',
-      }));
+      // Build Plaid account info for linking after creation
+      const plaidAccountsToLink: PlaidAccountInfo[] | undefined = isPlaidPath
+        ? selectedPlaidAccountIds.map((id) => {
+            const account = activePlaidAccounts.find((a) => a.id === id);
+            return {
+              plaidAccountId: id,
+              accountName: account?.name ?? 'Bank Account',
+              institutionName: account?.institutionName ?? null,
+            };
+          })
+        : undefined;
+
+      const fileSections = isPlaidPath
+        ? []
+        : fileHandling.fileNames.map((fileName) => ({
+            accountName:
+              fileHandling.accountNames[fileName] ||
+              `Account ${fileHandling.fileNames.indexOf(fileName) + 1}`,
+            content: fileHandling.fileContents[fileName] || '',
+          }));
 
       await onCreateBudget(
         formData.name.trim(),
@@ -393,6 +460,8 @@ export const BudgetCreateDialog: React.FC<BudgetCreateDialogProps> = ({
         iconSetId,
         fileSections,
         scheduleStartDate,
+        plaidAccountsToLink,
+        isPlaidPath ? selectedPlaidAccountIds : undefined,
       );
 
       // Close dialog after AI processing completes
@@ -759,30 +828,76 @@ export const BudgetCreateDialog: React.FC<BudgetCreateDialogProps> = ({
                       }
                       onScheduleStartDateChange={setScheduleStartDate}
                     />
-                    <FileUploadArea
-                      fileNames={fileHandling.fileNames}
-                      fileSizes={fileHandling.fileSizes}
-                      accountNames={fileHandling.accountNames}
-                      budgetAccounts={undefined}
-                      mode="budget"
-                      useIntegratedAI={effectiveUseIntegratedAI}
-                      userIsPremium={userIsPremium}
-                      isDragging={fileHandling.isDragging}
-                      error={fileHandling.error}
-                      onFileSelect={(files, append) =>
-                        fileHandling.handleFileSelect(files, append, 'budget', undefined)
-                      }
-                      onRemoveFile={fileHandling.handleRemoveFile}
-                      onAccountNameChange={(fileName, value) =>
-                        fileHandling.setAccountNames((prev) => ({
-                          ...prev,
-                          [fileName]: value,
-                        }))
-                      }
-                      onDragOver={fileHandling.handleDragOver}
-                      onDragLeave={fileHandling.handleDragLeave}
-                      onDrop={fileHandling.handleDrop}
-                    />
+
+                    {/* Transaction source toggle (Plaid or file upload) — Plaid tab requires beta + premium */}
+                    {step === 'input' && effectiveUseIntegratedAI && canUsePlaid && (
+                      <IonSegment
+                        value={transactionSource}
+                        onIonChange={(e) => setTransactionSource(e.detail.value as TransactionSource)}
+                        style={{ marginBottom: '1rem' }}
+                      >
+                        <IonSegmentButton value="plaid">
+                          <IonLabel>Connect Bank</IonLabel>
+                        </IonSegmentButton>
+                        <IonSegmentButton value="file">
+                          <IonLabel>Upload File</IonLabel>
+                        </IonSegmentButton>
+                      </IonSegment>
+                    )}
+
+                    {transactionSource === 'plaid' && effectiveUseIntegratedAI && step === 'input' ? (
+                      <div className="plaid-account-selection">
+                        {plaidLoading ? (
+                          <IonSpinner />
+                        ) : hasConnectedAccounts ? (
+                          <>
+                            <PlaidAccountSelector
+                              accounts={activePlaidAccounts}
+                              selectedIds={selectedPlaidAccountIds}
+                              onSelectionChange={setSelectedPlaidAccountIds}
+                              maxSelections={5}
+                              onAddBank={openLink}
+                              addBankLoading={plaidLinkLoading}
+                            />
+                          </>
+                        ) : (
+                          <div style={{ textAlign: 'center', padding: '1rem' }}>
+                            <IonText color="medium">
+                              <p>No bank accounts connected yet.</p>
+                            </IonText>
+                            <IonButton onClick={openLink} disabled={plaidLinkLoading}>
+                              <IonIcon icon={addOutline} slot="start" />
+                              Connect Bank
+                            </IonButton>
+                          </div>
+                        )}
+                      </div>
+                    ) : (
+                      <FileUploadArea
+                        fileNames={fileHandling.fileNames}
+                        fileSizes={fileHandling.fileSizes}
+                        accountNames={fileHandling.accountNames}
+                        budgetAccounts={undefined}
+                        mode="budget"
+                        useIntegratedAI={effectiveUseIntegratedAI}
+                        userIsPremium={userIsPremium}
+                        isDragging={fileHandling.isDragging}
+                        error={fileHandling.error}
+                        onFileSelect={(files, append) =>
+                          fileHandling.handleFileSelect(files, append, 'budget', undefined)
+                        }
+                        onRemoveFile={fileHandling.handleRemoveFile}
+                        onAccountNameChange={(fileName, value) =>
+                          fileHandling.setAccountNames((prev) => ({
+                            ...prev,
+                            [fileName]: value,
+                          }))
+                        }
+                        onDragOver={fileHandling.handleDragOver}
+                        onDragLeave={fileHandling.handleDragLeave}
+                        onDrop={fileHandling.handleDrop}
+                      />
+                    )}
                   </div>
                 ) : step === 'prompt' ? (
                   <PromptCopySection

@@ -285,6 +285,155 @@ export class NotificationRepository extends BaseRepository<Notification> {
 
     return result.length;
   }
+
+  /**
+   * Creates a notification for Plaid re-authentication required.
+   * Idempotent: won't create duplicate if unread notification exists for same item.
+   *
+   * @param pgUserId - PostgreSQL user ID
+   * @param itemId - Our internal Plaid item UUID
+   * @param institutionName - Bank name for display
+   * @param reason - Why re-auth is needed
+   * @param firebaseUid - Firebase UID for SSE routing (optional)
+   */
+  async createPlaidReauthNotification(
+    pgUserId: string,
+    itemId: string,
+    institutionName: string | null,
+    reason: 'login_required' | 'permission_revoked',
+    firebaseUid?: string
+  ): Promise<void> {
+    const bankName = institutionName || 'Your bank';
+
+    // Check for existing unread notification for this item
+    // row-security-ignore: Internal idempotency check by user_id
+    const existing = await this.sqlClient`
+      SELECT id FROM notifications
+      WHERE user_id = ${pgUserId}::uuid
+        AND type = 'plaid_reauth_required'
+        AND data->>'itemId' = ${itemId}
+        AND read_at IS NULL
+    `;
+
+    // Don't create duplicate notifications
+    if (existing.length > 0) {
+      return;
+    }
+
+    // Create the notification using the existing create method
+    await this.create(
+      pgUserId,
+      'plaid_reauth_required',
+      {
+        itemId,
+        institutionName: bankName,
+        reason,
+      },
+      firebaseUid
+    );
+  }
+
+  /**
+   * Creates a notification for Plaid consent expiring.
+   * Idempotent: won't create duplicate if unread notification exists for same item.
+   *
+   * @param pgUserId - PostgreSQL user ID
+   * @param itemId - Our internal Plaid item UUID
+   * @param institutionName - Bank name for display
+   * @param expirationDate - When consent expires (optional)
+   * @param firebaseUid - Firebase UID for SSE routing (optional)
+   */
+  async createPlaidConsentExpiringNotification(
+    pgUserId: string,
+    itemId: string,
+    institutionName: string | null,
+    expirationDate?: Date,
+    firebaseUid?: string
+  ): Promise<void> {
+    const bankName = institutionName || 'Your bank';
+
+    // Check for existing unread notification for this item
+    // row-security-ignore: Internal idempotency check by user_id
+    const existing = await this.sqlClient`
+      SELECT id FROM notifications
+      WHERE user_id = ${pgUserId}::uuid
+        AND type = 'plaid_consent_expiring'
+        AND data->>'itemId' = ${itemId}
+        AND read_at IS NULL
+    `;
+
+    if (existing.length > 0) {
+      return;
+    }
+
+    await this.create(
+      pgUserId,
+      'plaid_consent_expiring',
+      {
+        itemId,
+        institutionName: bankName,
+        expirationDate: expirationDate?.toISOString(),
+      },
+      firebaseUid
+    );
+  }
+
+  /**
+   * Marks Plaid notifications as actioned when user successfully re-authenticates.
+   * Clears both reauth-required and consent-expiring notifications for the item.
+   *
+   * @param pgUserId - PostgreSQL user ID
+   * @param itemId - Our internal Plaid item UUID
+   */
+  async markPlaidNotificationsActioned(
+    pgUserId: string,
+    itemId: string
+  ): Promise<void> {
+    // row-security-ignore: Update filtered by authenticated user_id
+    await this.sqlClient`
+      UPDATE notifications
+      SET
+        actioned_at = NOW(),
+        read_at = COALESCE(read_at, NOW())
+      WHERE user_id = ${pgUserId}::uuid
+        AND type IN ('plaid_reauth_required', 'plaid_consent_expiring')
+        AND data->>'itemId' = ${itemId}
+        AND actioned_at IS NULL
+    `;
+  }
+
+  /**
+   * Creates a notification when a Plaid connection self-heals (LOGIN_REPAIRED).
+   * Also marks any existing reauth-required notifications as actioned.
+   *
+   * @param pgUserId - PostgreSQL user ID
+   * @param itemId - Our internal Plaid item UUID
+   * @param institutionName - Bank name for display
+   * @param firebaseUid - Firebase UID for SSE routing (optional)
+   */
+  async createPlaidConnectionRestoredNotification(
+    pgUserId: string,
+    itemId: string,
+    institutionName: string | null,
+    firebaseUid?: string
+  ): Promise<void> {
+    const bankName = institutionName || 'Your bank';
+
+    // First, mark any existing reauth notifications as actioned
+    // since the connection is now working
+    await this.markPlaidNotificationsActioned(pgUserId, itemId);
+
+    // Create the positive notification
+    await this.create(
+      pgUserId,
+      'plaid_connection_restored',
+      {
+        itemId,
+        institutionName: bankName,
+      },
+      firebaseUid
+    );
+  }
 }
 
 /**

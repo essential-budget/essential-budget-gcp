@@ -275,6 +275,8 @@ export class BackupRepository extends BaseRepository<unknown> {
     data: unknown,
     newBudgetName: string,
     scheduleStartDate?: string,
+    /** Plaid account IDs to link to accounts by position (index matches account order) */
+    plaidAccountIds?: (string | undefined)[],
   ): Promise<ImportResult> {
     // Validate backup data against Zod schema
     const validationResult = validateBackupData(data);
@@ -292,10 +294,12 @@ export class BackupRepository extends BaseRepository<unknown> {
 
     return this.executeInTransaction(async () => {
       // Create repositories with transaction context
+      // eventQueue ensures SSE events are only sent after transaction commits
       const txOptions = {
         transactionClient: this.transactionClient,
         correlationId: this.correlationId,
-        firebaseUid: this.firebaseUid, // Pass Firebase UID for SSE routing
+        firebaseUid: this.firebaseUid,
+        eventQueue: this.eventQueue,
       };
 
       // Budget repository sends events (for budgets grid to show new budget)
@@ -378,6 +382,7 @@ export class BackupRepository extends BaseRepository<unknown> {
       );
       for (let i = 0; i < validatedData.accounts.length; i++) {
         const accountData = validatedData.accounts[i];
+        const plaidAccountId = plaidAccountIds?.[i];
         const account = await accountRepo.create(userId, {
           bgt: budgetId,
           nm: accountData.nm,
@@ -386,13 +391,14 @@ export class BackupRepository extends BaseRepository<unknown> {
           icn: accountData.icn || '',
           sort: 100 + i,
           typ: accountData.typ || 'checking',
+          plaidAccountId,
         });
 
         if (account && account.id) {
           accountIdMap[accountData.nm] = account.id;
           actualAccountCount++;
           console.log(
-            `[RESTORE] Created account "${accountData.nm}" with ID: ${account.id}`,
+            `[RESTORE] Created account "${accountData.nm}" with ID: ${account.id}${plaidAccountId ? ` (plaid: ${plaidAccountId})` : ''}`,
           );
         } else {
           console.error(
@@ -440,6 +446,7 @@ export class BackupRepository extends BaseRepository<unknown> {
         scheduleStartDate ? new Date(scheduleStartDate) : new Date(),
       );
       let itemCount = 0;
+      const usedItemNames = new Map<string, number>();
 
       for (
         let itemIndex = 0;
@@ -447,6 +454,14 @@ export class BackupRepository extends BaseRepository<unknown> {
         itemIndex++
       ) {
         const itemData = validatedData.items[itemIndex];
+
+        // Deduplicate item names (AI may generate duplicates like two "Monthly Salary")
+        const nameKey = itemData.nm.toLowerCase();
+        const nameCount = usedItemNames.get(nameKey) || 0;
+        usedItemNames.set(nameKey, nameCount + 1);
+        if (nameCount > 0) {
+          itemData.nm = `${itemData.nm} ${nameCount + 1}`;
+        }
         // Items use act/cat as names - look up IDs from the maps
         let accountId = accountIdMap[itemData.act];
         let categoryId = categoryIdMap[itemData.cat];
@@ -618,6 +633,7 @@ export class BackupRepository extends BaseRepository<unknown> {
           nm: itemData.nm,
           des: itemData.des,
           bnk: itemData.bnk,
+          plaidStreamId: itemData.pld,
           act: accountId,
           cat: categoryId,
           xfr: transferToAccountId,

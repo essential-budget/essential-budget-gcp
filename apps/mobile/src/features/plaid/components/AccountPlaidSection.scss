@@ -1,0 +1,48 @@
+.account-plaid-section {
+  margin-top: 0.5rem;
+
+  ion-item {
+    --padding-start: 0;
+    --padding-end: 0;
+    --inner-padding-start: 0;
+    --inner-padding-end: 0;
+    --background: transparent;
+  }
+
+  .plaid-section-content {
+    width: 100%;
+    padding: 0 1rem;
+  }
+
+  .plaid-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 0.5rem;
+
+    h3 {
+      font-size: 0.9375rem;
+      font-weight: 600;
+      margin: 0;
+      color: var(--ion-text-color);
+    }
+
+    ion-button {
+      --padding-start: 0.5rem;
+      --padding-end: 0.5rem;
+      font-size: 0.875rem;
+    }
+  }
+
+  .no-link-message {
+    background: var(--ion-color-light);
+    border-radius: 8px;
+    padding: 0.75rem 1rem;
+
+    p {
+      margin: 0;
+      font-size: 0.875rem;
+      line-height: 1.4;
+    }
+  }
+}

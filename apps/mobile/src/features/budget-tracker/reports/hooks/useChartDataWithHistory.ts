@@ -482,10 +482,13 @@ export function useChartDataWithHistory(
     // (e.g., multiple one-time schedules all with pos=1).
     // Old history entries without schId use itemId_pos as fallback key.
     const allHistoryLookup = allCachedHistory.length > 0
-      ? new Map(allCachedHistory.map((h) => [
-          h.schId ? `${h.itmId}_${h.schId}_${h.pos}` : `${h.itmId}_${h.pos}`,
-          h,
-        ]))
+      ? new Map(allCachedHistory.map((h) => {
+          const itemKey = h.itmId || `orphan_${h.id}`;
+          return [
+            h.schId ? `${itemKey}_${h.schId}_${h.pos}` : `${itemKey}_${h.pos}`,
+            h,
+          ];
+        }))
       : undefined;
 
     // Step 1: Merge history items if available
@@ -496,8 +499,9 @@ export function useChartDataWithHistory(
       // Check both key formats for backward compatibility (optimistic state uses itemId_schId_pos)
       const filteredHistoryItems = optimisticallyUnresolved.size > 0
         ? currentHistoryItems.filter((h) => {
-            const keyWithSchId = h.schId ? `${h.itmId}_${h.schId}_${h.pos}` : null;
-            const keyWithoutSchId = `${h.itmId}_${h.pos}`;
+            const itemKey = h.itmId || `orphan_${h.id}`;
+            const keyWithSchId = h.schId ? `${itemKey}_${h.schId}_${h.pos}` : null;
+            const keyWithoutSchId = `${itemKey}_${h.pos}`;
             return !(
               (keyWithSchId && optimisticallyUnresolved.has(keyWithSchId)) ||
               optimisticallyUnresolved.has(keyWithoutSchId)
@@ -523,10 +527,13 @@ export function useChartDataWithHistory(
       // Use currentHistoryItems (from cache) to ensure consistency
       // Key includes schId to distinguish between different schedules with same position
       const historyByKey = new Map(
-        currentHistoryItems.map((h) => [
-          h.schId ? `${h.itmId}_${h.schId}_${h.pos}` : `${h.itmId}_${h.pos}`,
-          h,
-        ]),
+        currentHistoryItems.map((h) => {
+          const itemKey = h.itmId || `orphan_${h.id}`;
+          return [
+            h.schId ? `${itemKey}_${h.schId}_${h.pos}` : `${itemKey}_${h.pos}`,
+            h,
+          ];
+        }),
       );
 
       // Build maps for current account/category data

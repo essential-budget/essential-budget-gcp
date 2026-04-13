@@ -37,6 +37,9 @@ import type { SubscriptionTier } from '../types';
 import { SubscribeToPremiumModal } from './SubscribeToPremiumModal';
 import { CreditsDisplay } from './CreditsDisplay';
 import { PurchaseCreditsModal } from '@/features/credits';
+import { usePlaidAccounts } from '@/features/plaid';
+import { useBetaFeature, BETA_FEATURES } from '@/core/hooks/useBetaFeature';
+import { PlaidCancellationWarning } from './PlaidCancellationWarning';
 import './SubscriptionManagement.scss';
 
 interface SubscriptionStatus {
@@ -86,6 +89,9 @@ export const WebSubscriptionManagement: React.FC = () => {
   const [showSubscribeModal, setShowSubscribeModal] = useState(false);
   const [showPurchaseCreditsModal, setShowPurchaseCreditsModal] =
     useState(false);
+
+  const hasPlaidBeta = useBetaFeature(BETA_FEATURES.PLAID);
+  const { hasConnectedAccounts } = usePlaidAccounts(hasPlaidBeta);
 
   useEffect(() => {
     // Subscribe to subscription status changes
@@ -284,22 +290,27 @@ export const WebSubscriptionManagement: React.FC = () => {
               </IonButton>
             )} */}
               {isPremium && status?.manualPremiumOverride !== true && (
-                <a
-                  onClick={handleManageSubscription}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: '6px',
-                    color: 'var(--ion-color-primary)',
-                    cursor: 'pointer',
-                    fontSize: '0.95rem',
-                    padding: '8px 0',
-                  }}
-                >
-                  Manage Subscription
-                  <Icon ionIcon={openOutline} size="1rem" />
-                </a>
+                <>
+                  {hasPlaidBeta && hasConnectedAccounts && (
+                    <PlaidCancellationWarning />
+                  )}
+                  <a
+                    onClick={handleManageSubscription}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '6px',
+                      color: 'var(--ion-color-primary)',
+                      cursor: 'pointer',
+                      fontSize: '0.95rem',
+                      padding: '8px 0',
+                    }}
+                  >
+                    Manage Subscription
+                    <Icon ionIcon={openOutline} size="1rem" />
+                  </a>
+                </>
               )}
             </div>
           </IonCardContent>

@@ -16,9 +16,41 @@ import { ThemeDataRawSchema } from '../schemas/budget-tracker/theme.schema';
  */
 const PLACEHOLDER_COLOR = '#888888';
 
+/**
+ * Sanitize a string for safe embedding in AI prompts.
+ * Removes characters that could break prompt structure or enable injection.
+ */
+function sanitizeForPrompt(value: string | null | undefined): string {
+  if (!value) return '';
+  return value
+    .replace(/[\r\n]+/g, ' ')      // Collapse newlines to spaces
+    .replace(/["""]/g, "'")         // Replace double quotes with single
+    .replace(/[\\`]/g, '')          // Remove backslashes and backticks
+    .trim()
+    .substring(0, 200);             // Cap length
+}
+
+/** Known recurring charge from Plaid's recurring transactions API */
+export interface RecurringStream {
+  merchantName: string;
+  frequency: string;
+  lastAmount: number;
+  isActive: boolean;
+  /** Plaid stream ID — AI must pass this through as plaidStreamId on the created item */
+  streamId?: string;
+  /** 'inflow' or 'outflow' — determines Income vs Expense categorization */
+  streamType?: string;
+  /** Plaid personal_finance_category primary (e.g., 'FOOD_AND_DRINK', 'ENTERTAINMENT') */
+  categoryPrimary?: string;
+}
+
 export interface FileSection {
   accountName: string;
   content: string;
+  /** Plaid account ID (our internal UUID) for linking during budget creation */
+  plaidAccountId?: string;
+  /** Known recurring charges from Plaid (only for Plaid-created budgets) */
+  recurringStreams?: RecurringStream[];
 }
 
 export interface PlannerFileSection extends FileSection {
@@ -114,6 +146,26 @@ const VALID_ICONS = [
 ];
 
 export class PromptGenerationService {
+  /**
+   * Get the expert system context for budget analysis.
+   * Analyzes spending patterns and suggests budget adjustments.
+   */
+  static getBudgetAnalysisSystemContext(): string {
+    return `You are an expert financial analyst. Your task is to compare a user's actual bank transactions against their existing budget and suggest improvements.
+
+CRITICAL OUTPUT RULES:
+- Your ENTIRE response must be ONLY the JSON object - nothing else
+- Do NOT include any explanation, analysis, or commentary
+- Do NOT use markdown code blocks or backticks
+- Start your response with { and end with }
+
+Your expertise includes:
+- Detecting recurring spending patterns across all frequencies (weekly, biweekly, monthly, quarterly, annually)
+- Identifying new subscriptions and bills from transaction history
+- Detecting significant changes in spending amounts
+- Recognizing when recurring charges have stopped`;
+  }
+
   /**
    * Get the expert financial analyst system context for budget creation.
    */
@@ -216,6 +268,8 @@ ${jsonSchema}`;
     budgetName: string,
     currency: string,
     fileSections: FileSection[],
+    /** Pre-created items from Plaid recurring streams. AI should not duplicate these. */
+    preCreatedItems?: Array<{ nm: string; act: string; cat: string; bnk?: string }>,
   ): string {
     const currentDate = new Date().toISOString().split('T')[0];
 
@@ -229,15 +283,40 @@ ${jsonSchema}`;
     let transactionData = '';
     if (fileSections?.length > 0) {
       transactionData = fileSections
-        .map(
-          ({ accountName, content }, i) =>
-            `[ACCOUNT ${i + 1}: "${accountName}" - SEPARATE BANK ACCOUNT]
-${content || transactionText}`,
-        )
+        .map(({ accountName, content, recurringStreams }, i) => {
+          let section = `[ACCOUNT ${i + 1}: "${accountName}" - SEPARATE BANK ACCOUNT]\n${content || transactionText}`;
+
+          // Append known recurring charges if available (Plaid data only)
+          if (recurringStreams?.length) {
+            const activeStreams = recurringStreams.filter((s) => s.isActive);
+            if (activeStreams.length > 0) {
+              section += `\n\n[KNOWN RECURRING CHARGES for "${accountName}"]\n`;
+              section += activeStreams
+                .map((s) => {
+                  const streamIdPart = s.streamId ? ` [streamId: ${s.streamId}]` : '';
+                  return `${sanitizeForPrompt(s.merchantName)}: $${Math.abs(s.lastAmount / 100).toFixed(2)} ${s.frequency}${streamIdPart}`;
+                })
+                .join('\n');
+            }
+          }
+
+          return section;
+        })
         .join('\n\n');
     } else {
       transactionData = transactionText;
     }
+
+    // Add recurring streams instruction if any sections have them
+    const hasRecurringStreams = fileSections?.some((s) => s.recurringStreams?.length);
+    const hasStreamIds = fileSections?.some((s) => s.recurringStreams?.some((r) => r.streamId));
+    const recurringInstruction = hasRecurringStreams
+      ? `\n- KNOWN RECURRING CHARGES are pre-detected subscriptions from the bank. Match them to transactions first by name, then by amount and timing if names differ (bank descriptions may not match merchant names). Use their frequency (e.g. ANNUALLY) even if only 1-2 transactions appear in the history. Do NOT create duplicate items — if a known recurring charge matches a transaction, create ONE item using the cleaner name.${
+        hasStreamIds
+          ? '\n- PLAID STREAM ID: If a known recurring charge has a [streamId: ...], include "pld": "..." on that item (pld = plaid stream ID). This links the item to bank data for automatic sync. Copy the streamId exactly — do not modify it. Items without a streamId should NOT have a pld field.'
+          : ''
+      }`
+      : '';
 
     return `TASK: Analyze transactions and output a valid JSON budget with ONLY recurring transactions.
 
@@ -259,11 +338,12 @@ Field names are ABBREVIATED. Use exactly as shown:
 - "weekly" (true=weekly, false=monthly)
 - "dys" (days of week 1-7, Sunday=1) - for weekly
 - "dts" (days of month 1-31, or 32=last day) - for monthly
-- "auto" (REQUIRED boolean: true=auto-resolve, false=manual confirm)
+- "auto" (REQUIRED boolean: true=predictable fixed-amount charges, false=variable or discretionary)
 - "trk" (tracking mode for variable spending)
 - "xfr" (transfer destination account) - ONLY include for transfers, OMIT entirely otherwise
 - "par" (parent category name) - for subcategories
 - "bnk" (bank merchant name) - for transaction matching
+- "pld" (plaid stream ID) - ONLY include if provided in known recurring charges
 
 VALID ICONS (use ONLY these exact names):
 ${VALID_ICONS.join(', ')}
@@ -295,7 +375,7 @@ Common mistakes: Home→House, Gas→Fuel, Money→DollarSign, Utensils→Utensi
     }", "cat": "Rent", "auto": true, "bnk": "ACH PROPERTY MGMT", "sch": [{"amt": 150000, "rep": true, "weekly": false, "evy": 1, "dts": [1]}]},
     {"nm": "Groceries", "act": "${
       accountNames[0]
-    }", "cat": "Groceries", "trk": true, "sch": [{"amt": 15000, "rep": true, "weekly": true, "evy": 1, "dys": [1]}]}${
+    }", "cat": "Groceries", "auto": false, "trk": true, "sch": [{"amt": 15000, "rep": true, "weekly": true, "evy": 1, "dys": [1]}]}${
       accountNames.length > 1
         ? `,
     {"nm": "To Savings", "act": "${accountNames[0]}", "cat": "Savings Transfer", "xfr": "${accountNames[1]}", "bnk": "TRANSFER TO SAVINGS", "sch": [{"amt": 50000, "rep": true, "weekly": false, "evy": 1, "dts": [1]}]}`
@@ -322,19 +402,143 @@ Common mistakes: Home→House, Gas→Fuel, Money→DollarSign, Utensils→Utensi
 
 6. DATE VARIATIONS: Payments <20 days apart for same vendor = ONE monthly bill. Use most common date.
 
-7. TRACKING ("trk": true): For discretionary spending with MULTIPLE purchases per period (groceries, gas, dining). NOT for utility bills or monthly payments, even if amounts vary.
+7. TRACKING & AUTO-PAY (these go together):
+   - "trk": true + "auto": false → Discretionary spending with MULTIPLE purchases per period. Examples: groceries, gas, dining, coffee shops, rideshare (Uber/Lyft), fast food (McDonald's, Starbucks). These are NOT auto-pay because amounts vary each time.
+   - "trk": false + "auto": true → Fixed, predictable charges automatically deducted. Examples: rent, subscriptions (Netflix, Spotify), insurance, loan payments, salary deposits.
+   - "trk": false + "auto": false → One-off or manual payments. When in doubt, use this.
+   - NEVER use "trk": true + "auto": true (contradictory: variable spending cannot be auto-pay).
 
-8. TRANSFERS vs EXPENSES:
+9. TRANSFERS vs EXPENSES:
    - Transfer (typ="T"): Only checking↔savings. Requires "xfr" matching an account "nm". Must be top-level (no "par"). Only if 2+ accounts.
    - Expense (typ="E"): Credit cards, investments, loans, all outflows. No "xfr".
 
-9. CATEGORIES: Create parent+subcategories. Subcategory names ≠ parent name. Item names ≠ category name. Use 2+ subcategories or make top-level. Transfer categories must be top-level (no "par").
+10. CATEGORIES: Create parent+subcategories. Subcategory names ≠ parent name. Item names ≠ category name. Use 2+ subcategories or make top-level. Transfer categories must be top-level (no "par").
 
-10. BNK FIELD: Include "bnk" for all non-tracking items. Extract the merchant name from the transaction description, removing dates/amounts/refs. Omit for tracking items (trk: true).
+11. BNK FIELD: Include "bnk" for all non-tracking items. Extract the merchant name from the transaction description, removing dates/amounts/refs. Omit for tracking items (trk: true).
 
-11. RECURRING ONLY: Include transactions appearing 3+ times. Group similar merchants into one tracking item.
+12. RECURRING ONLY: Include transactions appearing 3+ times. Group similar merchants into one tracking item.${recurringInstruction}
+${preCreatedItems?.length ? `
+13. PRE-CREATED ITEMS: The following items have already been created from bank-detected recurring charges. DO NOT create duplicate items for these. You MAY reuse their categories for new items, and you SHOULD create better category names/hierarchy that covers both these items and any new ones you discover. Do NOT include these items in your response — they will be merged automatically.
+${preCreatedItems.map((item) => `   - "${sanitizeForPrompt(item.nm)}" (account: "${sanitizeForPrompt(item.act)}", category: "${sanitizeForPrompt(item.cat)}"${item.bnk ? `, bank: "${sanitizeForPrompt(item.bnk)}"` : ''})`).join('\n')}
 
-12. OUTPUT: Your ENTIRE response must be ONLY the JSON object. No analysis, no explanation, no "here is the JSON", no markdown, no code blocks, no backticks. Start with { and end with } - nothing before or after.`;
+14. OUTPUT: Your ENTIRE response must be ONLY the JSON object. No analysis, no explanation, no "here is the JSON", no markdown, no code blocks, no backticks. Start with { and end with } - nothing before or after.` : `
+13. OUTPUT: Your ENTIRE response must be ONLY the JSON object. No analysis, no explanation, no "here is the JSON", no markdown, no code blocks, no backticks. Start with { and end with } - nothing before or after.`}`;
+  }
+
+
+  /**
+   * Generate prompt for AI budget analysis.
+   * Compares actual spending (transactions) against budget items to find
+   * new items, amount changes, and stale items.
+   */
+  static generateBudgetAnalysisPrompt(
+    budgetItems: Array<{
+      itemId: string;
+      name: string;
+      amount: number; // cents
+      frequency: string; // human-readable: "monthly", "weekly", etc.
+      accountName: string;
+      bnk?: string | null;
+      isTracking?: boolean;
+      plaidStreamId?: string | null;
+    }>,
+    accountSections: Array<{
+      accountName: string;
+      transactions: string; // CSV: Date,Description,Amount
+    }>,
+    recurringStreams: Array<{
+      streamId: string;
+      merchant: string;
+      frequency: string;
+      amount: number; // cents
+      accountName: string;
+    }>,
+  ): string {
+    const itemsList = budgetItems
+      .map((item) => {
+        const amt = `$${Math.abs(item.amount / 100).toFixed(2)}`;
+        const parts = [
+          `"${sanitizeForPrompt(item.name)}"`,
+          `${amt}/${item.frequency}`,
+          `account: "${sanitizeForPrompt(item.accountName)}"`,
+          `itemId: ${item.itemId}`,
+        ];
+        if (item.bnk) parts.push(`bnk: "${sanitizeForPrompt(item.bnk)}"`);
+        if (item.isTracking) parts.push('tracking');
+        if (item.plaidStreamId) parts.push(`pld: ${item.plaidStreamId}`);
+        return `- ${parts.join(' | ')}`;
+      })
+      .join('\n');
+
+    const streamsList = recurringStreams
+      .map((s) => `- "${sanitizeForPrompt(s.merchant)}" | $${Math.abs(s.amount / 100).toFixed(2)} ${s.frequency} | account: "${sanitizeForPrompt(s.accountName)}" | streamId: ${s.streamId}`)
+      .join('\n');
+
+    const transactionData = accountSections
+      .map(({ accountName, transactions }, i) =>
+        `[ACCOUNT ${i + 1}: "${accountName}"]\n${transactions}`)
+      .join('\n\n');
+
+    return `TASK: Analyze recent bank transactions against this budget and suggest improvements.
+
+=== CURRENT BUDGET ITEMS ===
+${itemsList || '(no items)'}
+
+=== KNOWN RECURRING CHARGES (from bank detection) ===
+${streamsList || '(none detected)'}
+
+=== RECENT TRANSACTIONS ===
+${transactionData || '(no transactions)'}
+
+=== WHAT TO RETURN ===
+
+Return a JSON object with:
+
+{
+  "newItems": [
+    {"nm": "Item Name", "bnk": "MERCHANT DESC", "act": "Account Name", "amt": 1599, "freq": "monthly", "trk": false, "typ": "E", "pld": "streamId-if-from-bank-detection", "reason": "Brief explanation"}
+  ],
+  "updates": [
+    {"itemId": "existing-item-uuid", "currentAmt": 40000, "suggestedAmt": 62000, "reason": "Grocery spending averaged $620/mo over last 3 months"}
+  ],
+  "removals": [
+    {"itemId": "existing-item-uuid", "reason": "No matching transactions found in last 90 days"}
+  ],
+  "summary": "Found 2 new charges, 1 amount increase, 1 inactive item"
+}
+
+=== RULES ===
+
+1. NEW ITEMS: Recurring patterns (2+ occurrences) in transactions that do NOT match any existing budget item (by bnk field or name similarity). Detect ALL frequencies:
+   - Weekly (~7 days): groceries, gas, coffee
+   - Biweekly (~14 days): some paychecks
+   - Semi-monthly (1st and 15th): some paychecks
+   - Monthly (~30 days): subscriptions, bills, rent
+   - Quarterly (~90 days): insurance premiums
+   - Annually (~365 days): annual renewals
+   Also include known recurring charges (bank-detected) that have no matching budget item. Include "pld" with the streamId for those.
+
+2. AMOUNT CHANGES: Compare actual spending to budgeted amounts over recent months. Flag if actual differs by >15% from budget. For tracking items, sum all transactions matching the merchant/category over the period. Compare at the item's own frequency (weekly items weekly, monthly items monthly).
+
+3. ITEMS TO REVIEW: Budget items where no matching transactions appear in recent history (3+ months), suggesting the charge stopped. Match by bnk field or name similarity to transaction descriptions. IMPORTANT: Items with a "pld" field came from bank-detected recurring charges. Check these against the KNOWN RECURRING CHARGES section by matching the pld value to a streamId. If the stream is still listed there, the item is still active — do NOT flag it for removal.
+
+4. Do NOT suggest items that already exist in the budget. Match by bnk field or name.
+
+5. Amounts: transactions are in DOLLARS. Return all amounts in CENTS (integer). $15.99 = 1599.
+
+6. Reference existing itemId exactly for updates and removals.
+
+7. TRACKING & AUTO-PAY (these go together):
+   - "trk": true + "auto": false → Discretionary variable spending (groceries, gas, dining, rideshare, coffee, fast food)
+   - "trk": false + "auto": true → Fixed predictable charges (subscriptions, rent, insurance, salary)
+   - "trk": false + "auto": false → Manual or one-off payments (default when unsure)
+   - NEVER use "trk": true + "auto": true
+
+9. "typ": "I" for income (inflow), "E" for expense (outflow).
+
+10. freq values: "weekly", "biweekly", "semi_monthly", "monthly", "quarterly", "annually"
+
+11. OUTPUT: Your ENTIRE response must be ONLY the JSON object. No explanation, no markdown. Start with { end with }.`;
   }
 
   /**

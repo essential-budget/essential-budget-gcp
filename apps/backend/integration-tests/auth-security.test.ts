@@ -1,4 +1,3 @@
-/* global fetch */
 import { describe, it, expect, beforeAll, afterAll } from 'bun:test';
 import { createTestUser, cleanupTestUsers } from './utils/test-auth';
 import { apiRequest, setUsernameForTestUser, acceptBudgetInvite, db } from './utils/test-helpers';

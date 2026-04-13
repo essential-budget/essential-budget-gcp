@@ -113,6 +113,9 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
   // Use local state for rendering
   const accessLevel = localAccessLevel;
 
+  // Rule 1: Check if budget has Plaid data (restricts owner invitations)
+  const hasPlaidData = budget.plaid === true;
+
   // Computed sharing values
   const shareOwnerCount = shares.filter((s) => s.permission === 'owner').length;
 
@@ -683,7 +686,7 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
     // Transition to PUBLIC
     if (newLevel === 'public') {
       // Check for Plaid data
-      if ((budget as any).plaid) {
+      if (budget.plaid) {
         presentAlert({
           header: 'Cannot Make Public',
           message:
@@ -882,19 +885,19 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
                 interface="alert"
                 interfaceOptions={{ header: 'Access Level' }}
                 className="access-level-select"
-                disabled={(budget as any).plaid && accessLevel !== 'public'}
+                disabled={budget.plaid && accessLevel !== 'public'}
               >
                 <IonSelectOption value="private">Private</IonSelectOption>
                 <IonSelectOption value="shared">Shared</IonSelectOption>
                 {/* Hide Public option if budget has Plaid data or is in shared mode */}
-                {!(budget as any).plaid && accessLevel !== 'shared' && (
+                {!budget.plaid && accessLevel !== 'shared' && (
                   <IonSelectOption value="public">Public</IonSelectOption>
                 )}
               </IonSelect>
             </div>
 
             {/* Plaid warning - show when budget has Plaid data */}
-            {(budget as any).plaid && accessLevel !== 'public' && (
+            {budget.plaid && accessLevel !== 'public' && (
               <IonNote color="warning" className="plaid-warning">
                 This budget contains bank data imported from Plaid and cannot be
                 made public.
@@ -902,7 +905,7 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
             )}
 
             {/* Shared budget notice - show when budget is in shared mode */}
-            {accessLevel === 'shared' && !(budget as any).plaid && (
+            {accessLevel === 'shared' && !budget.plaid && (
               <IonNote color="medium" className="shared-public-notice">
                 Shared budgets cannot be made public.
               </IonNote>
@@ -1016,9 +1019,12 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
                             <IonSelectOption value="edit">
                               Can Edit
                             </IonSelectOption>
-                            <IonSelectOption value="owner">
-                              Owner
-                            </IonSelectOption>
+                            {/* Rule 1: Hide Owner option for Plaid budgets */}
+                            {!hasPlaidData && (
+                              <IonSelectOption value="owner">
+                                Owner
+                              </IonSelectOption>
+                            )}
                           </IonSelect>
 
                           {isSavingShare ? (
@@ -1080,9 +1086,12 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
                             <IonSelectOption value="edit">
                               Can Edit
                             </IonSelectOption>
-                            <IonSelectOption value="owner">
-                              Owner
-                            </IonSelectOption>
+                            {/* Rule 1: Hide Owner option for Plaid budgets (unless they're already an owner) */}
+                            {(!hasPlaidData || share.permission === 'owner') && (
+                              <IonSelectOption value="owner">
+                                Owner
+                              </IonSelectOption>
+                            )}
                           </IonSelect>
 
                           <div className="share-status">
@@ -1118,7 +1127,9 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
                               share.accepted_at !== null &&
                               share.accepted_at !== undefined &&
                               (share.shared_with_user_id !== currentUserId ||
-                                shareOwnerCount === 1)
+                                shareOwnerCount === 1 ||
+                                // Rule 5: Plaid budget owner cannot leave
+                                hasPlaidData)
                             }
                             title={
                               share.permission === 'owner' &&
@@ -1129,12 +1140,18 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
                                 : share.permission === 'owner' &&
                                     share.accepted_at !== null &&
                                     share.accepted_at !== undefined &&
-                                    shareOwnerCount === 1
-                                  ? 'Cannot leave: you are the only owner'
+                                    share.shared_with_user_id === currentUserId &&
+                                    hasPlaidData
+                                  ? 'Cannot leave: budget contains Plaid data. Delete the budget instead.'
                                   : share.permission === 'owner' &&
-                                      !share.accepted_at
-                                    ? 'Cancel pending owner invitation'
-                                    : undefined
+                                      share.accepted_at !== null &&
+                                      share.accepted_at !== undefined &&
+                                      shareOwnerCount === 1
+                                    ? 'Cannot leave: you are the only owner'
+                                    : share.permission === 'owner' &&
+                                        !share.accepted_at
+                                      ? 'Cancel pending owner invitation'
+                                      : undefined
                             }
                             style={{ color: 'var(--ion-color-primary)' }}
                           />

@@ -417,7 +417,7 @@ const BudgetsPage: React.FC = () => {
                 />
                 <IonLabel>
                   <strong>{budgetCreationSuccess?.categoryCount}</strong>{' '}
-                  Categories
+                  {budgetCreationSuccess?.categoryCount === 1 ? 'Category' : 'Categories'}
                 </IonLabel>
               </IonItem>
               <IonItem lines="none">
@@ -429,7 +429,7 @@ const BudgetsPage: React.FC = () => {
                 />
                 <IonLabel>
                   <strong>{budgetCreationSuccess?.itemCount}</strong> Budget
-                  Items
+                  {budgetCreationSuccess?.itemCount === 1 ? ' Item' : ' Items'}
                 </IonLabel>
               </IonItem>
               <IonItem lines="none">
@@ -441,7 +441,7 @@ const BudgetsPage: React.FC = () => {
                 />
                 <IonLabel>
                   <strong>{budgetCreationSuccess?.accountCount}</strong>{' '}
-                  Accounts
+                  {budgetCreationSuccess?.accountCount === 1 ? 'Account' : 'Accounts'}
                 </IonLabel>
               </IonItem>
             </IonList>
@@ -497,6 +497,7 @@ const BudgetsPage: React.FC = () => {
           onStartFromScratch={handleOpenCreateDialog}
         />
       </ErrorBoundary>
+
     </>
   );
 };

@@ -153,6 +153,48 @@ const MOCK_RESPONSES: Record<string, string> = {
     ],
   }),
 
+  // Budget analysis response - matches BudgetAnalysisResponseSchema
+  // Uses mock UUIDs that tests can create items with to validate post-processing
+  'budget-analyze': JSON.stringify({
+    newItems: [
+      {
+        nm: 'Streaming Service',
+        bnk: 'STREAMINGCO.COM',
+        act: 'Checking',
+        amt: 1599,
+        freq: 'monthly',
+        trk: false,
+        typ: 'E',
+        reason: 'Recurring monthly charge detected',
+      },
+    ],
+    updates: [
+      {
+        itemId: '00000000-0000-4000-a000-000000000001',
+        currentAmt: 120000,
+        suggestedAmt: 135000,
+        reason: 'Spending increased over last 3 months',
+      },
+      {
+        itemId: '00000000-0000-4000-a000-000000000099',
+        currentAmt: 5000,
+        suggestedAmt: 7500,
+        reason: 'This should be filtered out',
+      },
+    ],
+    removals: [
+      {
+        itemId: '00000000-0000-4000-a000-000000000002',
+        reason: 'No matching transactions in last 90 days',
+      },
+      {
+        itemId: '00000000-0000-4000-a000-000000000098',
+        reason: 'This should also be filtered out',
+      },
+    ],
+    summary: 'Found 1 new charge, 1 amount increase, 1 inactive item',
+  }),
+
   // Default fallback
   default: JSON.stringify({ success: true }),
 };
@@ -166,6 +208,11 @@ export class MockAIProvider extends AIProvider {
   private detectOperation(messages: AIMessage[]): string {
     const content = messages.map((m) => m.content.toLowerCase()).join(' ');
 
+    // Budget analyze must be checked before transaction-match because
+    // the analysis prompt also contains "match" and "transaction"
+    if (content.includes('analyze') && content.includes('budget') && content.includes('current budget items')) {
+      return 'budget-analyze';
+    }
     if (
       content.includes('match') &&
       (content.includes('transaction') || content.includes('csv'))

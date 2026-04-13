@@ -24,6 +24,10 @@
     "./schemas/backup/backup.schema": {
       "types": "./dist/schemas/backup/backup.schema.d.ts",
       "default": "./dist/schemas/backup/backup.schema.js"
+    },
+    "./schemas/plaid": {
+      "types": "./dist/schemas/plaid/index.d.ts",
+      "default": "./dist/schemas/plaid/index.js"
     }
   },
   "scripts": {

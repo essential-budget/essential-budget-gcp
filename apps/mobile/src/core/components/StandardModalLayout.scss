@@ -75,6 +75,56 @@
     --min-height: calc(44px * var(--user-font-scale-factor, 1));
   }
 
+  // =====================================
+  // Full-Width Buttons (all screen sizes)
+  // =====================================
+  // Override responsive-button desktop behavior — always full-width in modals
+  ion-button.responsive-button {
+    display: block;
+    width: 100%;
+  }
+
+  // Override .action-buttons / .modal-action-buttons desktop behavior
+  .action-buttons,
+  .modal-action-buttons {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    margin-top: 2rem;
+    padding: 0 1rem;
+
+    ion-button {
+      width: 100%;
+    }
+  }
+
+  // Override .dialog-footer desktop behavior
+  .dialog-footer {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+
+    ion-button {
+      width: 100%;
+    }
+  }
+
+  // Override .modal-delete-button-container desktop behavior
+  .modal-delete-button-container {
+    ion-button {
+      width: 100%;
+    }
+  }
+
+  // Override .dialog-buttons (CustomDialog) desktop behavior
+  .dialog-buttons {
+    flex-direction: column;
+
+    .dialog-button {
+      width: 100%;
+    }
+  }
+
   // Modal header
   // Dialog header styling - distinct from content
   // Uses card background which is designed to be visually distinct in themes
@@ -247,6 +297,7 @@
   gap: 2rem;
   border-radius: 16px;
   box-shadow: 0 4px 24px rgba(0, 0, 0, 0.3);
+  min-width: 320px;
 }
 
 .standard-modal-layout__ai-pig-container {

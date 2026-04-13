@@ -958,4 +958,103 @@ describe('Backup & Restore', () => {
     });
   });
 
+  describe('Duplicate item name handling on import', () => {
+    it('should deduplicate items with identical names by appending a suffix', async () => {
+      await createTestBudget();
+      await db.clearBudgetCreationLog(testUser.uid);
+
+      // Export a valid budget to get properly-formed backup data
+      const exportResponse = await apiRequest<BudgetBackupData>({
+        method: 'GET',
+        path: `/api/backup/budget/${budgetId}`,
+        user: testUser,
+      });
+      expect(exportResponse.status).toBe(200);
+
+      // Duplicate an item by copying the first item with the same name
+      const firstItem = exportResponse.data.items[0];
+      const duplicateItem = { ...firstItem }; // Same name, same structure
+      exportResponse.data.items.push(duplicateItem);
+
+      const importResponse = await apiRequest<{
+        success: boolean;
+        budgetId: string;
+        itemCount: number;
+      }>({
+        method: 'POST',
+        path: '/api/backup/budget',
+        user: testUser,
+        body: { data: exportResponse.data, newBudgetName: 'Dedup Test Budget' },
+      });
+
+      expect(importResponse.status).toBe(200);
+      expect(importResponse.data.success).toBe(true);
+
+      // Get items and verify the duplicate was renamed
+      const itemsResponse = await apiRequest<{
+        items: Array<{ nm: string }>;
+      }>({
+        method: 'GET',
+        path: `/api/budgets/${importResponse.data.budgetId}/items`,
+        user: testUser,
+      });
+
+      expect(itemsResponse.status).toBe(200);
+
+      // Find items matching the duplicated name
+      const matchingNames = itemsResponse.data.items
+        .map(i => i.nm)
+        .filter(nm => nm.toLowerCase().startsWith(firstItem.nm.toLowerCase()))
+        .sort();
+
+      // Should have 2 items: original name + deduplicated name with suffix
+      expect(matchingNames.length).toBe(2);
+      expect(matchingNames[0]).toBe(firstItem.nm);
+      expect(matchingNames[1]).toBe(`${firstItem.nm} 2`);
+    });
+
+    it('should preserve unique item names without modification on round-trip', async () => {
+      await createTestBudget();
+      await db.clearBudgetCreationLog(testUser.uid);
+
+      // Export
+      const exportResponse = await apiRequest<BudgetBackupData>({
+        method: 'GET',
+        path: `/api/backup/budget/${budgetId}`,
+        user: testUser,
+      });
+      expect(exportResponse.status).toBe(200);
+
+      const originalNames = exportResponse.data.items.map(i => i.nm).sort();
+
+      // Import
+      const importResponse = await apiRequest<{
+        success: boolean;
+        budgetId: string;
+      }>({
+        method: 'POST',
+        path: '/api/backup/budget',
+        user: testUser,
+        body: { data: exportResponse.data, newBudgetName: 'Unique Names Budget' },
+      });
+
+      expect(importResponse.status).toBe(200);
+
+      // Get imported items
+      const itemsResponse = await apiRequest<{
+        items: Array<{ nm: string }>;
+      }>({
+        method: 'GET',
+        path: `/api/budgets/${importResponse.data.budgetId}/items`,
+        user: testUser,
+      });
+
+      expect(itemsResponse.status).toBe(200);
+      const importedNames = itemsResponse.data.items.map(i => i.nm).sort();
+
+      // Names should be identical — no dedup happened
+      expect(importedNames).toEqual(originalNames);
+    });
+  });
+
 });

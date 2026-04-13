@@ -10,11 +10,7 @@
   }
 
   .content-wrapper {
-    padding: 16px;
-
-    @media (max-width: 768px) {
-      padding: 0 0 16px 0;
-    }
+    padding: 32px;
 
     ion-card {
       @media (max-width: 768px) {

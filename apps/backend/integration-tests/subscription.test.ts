@@ -1,4 +1,3 @@
-/* global fetch */
 /**
  * Subscription & Premium Features Integration Tests
  *

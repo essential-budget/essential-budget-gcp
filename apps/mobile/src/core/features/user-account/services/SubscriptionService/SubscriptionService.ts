@@ -373,7 +373,8 @@ export class SubscriptionService {
         if (data.subscriptionPeriodEnd) {
           subscriptionInfo.expiryDate = new Date(data.subscriptionPeriodEnd);
 
-          if (subscriptionInfo.expiryDate < new Date()) {
+          // Don't override to Expired when manual premium override is active
+          if (subscriptionInfo.expiryDate < new Date() && !data.manualPremiumOverride) {
             subscriptionInfo.status = SubscriptionStatus.Expired;
           }
         }

@@ -156,8 +156,9 @@ describe('AI Transaction Matching (/api/budgets/match-transactions)', () => {
       });
 
       expect(response.status).toBe(400);
-      // HTTPException returns plain text, not JSON
-      expect(JSON.stringify(response.data)).toContain('budgetId');
+      // Zod validation returns type-level error messages
+      const errorText = JSON.stringify(response.data);
+      expect(errorText).toContain('Invalid request');
 
     });
 
@@ -175,8 +176,9 @@ describe('AI Transaction Matching (/api/budgets/match-transactions)', () => {
       });
 
       expect(response.status).toBe(400);
-      // HTTPException returns plain text, not JSON
-      expect(JSON.stringify(response.data)).toContain('accountSections');
+      // Zod validation returns type-level error messages
+      const errorText = JSON.stringify(response.data);
+      expect(errorText).toContain('Invalid request');
 
     });
   });

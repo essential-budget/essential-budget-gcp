@@ -78,9 +78,14 @@
  * ### DELETE /cron/budget-creation-log
  * Delete budget creation log entries older than 2 months.
  * Schedule: Daily at 1:30 AM UTC
+ *
+ * ### POST /cron/plaid-partition-management
+ * Create future partitions and drop expired ones for plaid_synced_transactions.
+ * Schedule: 1st of month at 3:00 AM UTC
  */
 
 import { Hono } from 'hono';
+import { timingSafeEqual } from 'crypto';
 import { sql } from '../db/config';
 import { statsAggregationService } from '../services/stats-aggregation';
 import { gcloudLogsService } from '../services/gcloud-logs';
@@ -91,6 +96,7 @@ import { RegisterAppVersionRequestSchema } from '@my-eb-app/shared/schemas';
 import { createAppUpdateChangeEvent } from '../types/events';
 import { runPaddleReconciliation } from '../jobs/paddle-reconciliation.job';
 import { runBudgetCreationLogCleanup } from '../jobs/budget-creation-log-cleanup.job';
+import { runPlaidPartitionManagement } from '../jobs/plaid-partition-management.job';
 import { runJob } from '../utils/job-runner';
 
 const app = new Hono();
@@ -108,7 +114,8 @@ app.use('*', async (c, next) => {
     return c.json({ error: 'Server misconfiguration' }, 500);
   }
 
-  if (authHeader !== expectedAuth) {
+  if (!authHeader || authHeader.length !== expectedAuth.length ||
+      !timingSafeEqual(new TextEncoder().encode(authHeader), new TextEncoder().encode(expectedAuth))) {
     console.warn('[Cron Jobs] Unauthorized cron job attempt');
     return c.json({ error: 'Unauthorized' }, 401);
   }
@@ -337,6 +344,16 @@ app.delete('/budget-creation-log', async (c) => {
     const result = await runBudgetCreationLogCleanup();
 
     return { recordsDeleted: result.deletedCount };
+  });
+});
+
+/**
+ * Manage plaid_synced_transactions partitions
+ * Creates future monthly partitions and drops partitions older than 12 months
+ */
+app.post('/plaid-partition-management', async (c) => {
+  return runJob(c, 'plaid-partition-management', async () => {
+    return await runPlaidPartitionManagement();
   });
 });
 

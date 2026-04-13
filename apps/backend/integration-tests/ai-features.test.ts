@@ -74,7 +74,12 @@ describe('AI Features Integration Tests', () => {
         body: {
           budgetId: '00000000-0000-0000-0000-000000000000',
           budgetCurrency: 'USD',
-          accountSections: [],
+          accountSections: [
+            {
+              accountName: 'Test',
+              content: 'Date,Description,Amount\n2025-01-15,Test,-50.00',
+            },
+          ],
         },
         testName: 'ai-match-invalid-budget',
       });

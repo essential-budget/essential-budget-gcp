@@ -609,4 +609,136 @@ describe('PromptGenerationService', () => {
       expect(schema.items.properties).toHaveProperty('events');
     });
   });
+
+  describe('generateBudgetPrompt with preCreatedItems', () => {
+    const sampleFileSections = [
+      {
+        accountName: 'Chase Checking',
+        content: '2026-01-15,NETFLIX,-15.99\n2026-02-15,NETFLIX,-15.99\n2026-03-15,NETFLIX,-15.99',
+      },
+    ];
+
+    const samplePreCreated = [
+      { nm: 'SparkFun', act: 'Chase Checking', cat: 'Food & Drink', bnk: 'FUN' },
+    ];
+
+    it('should include pre-created items in prompt', () => {
+      const prompt = PromptGenerationService.generateBudgetPrompt(
+        '', 'Test Budget', 'USD', sampleFileSections, samplePreCreated,
+      );
+      expect(prompt).toContain('SparkFun');
+      expect(prompt).toContain('Chase Checking');
+      expect(prompt).toContain('Food & Drink');
+    });
+
+    it('should instruct AI not to duplicate pre-created items', () => {
+      const prompt = PromptGenerationService.generateBudgetPrompt(
+        '', 'Test Budget', 'USD', sampleFileSections, samplePreCreated,
+      );
+      expect(prompt).toContain('DO NOT create duplicate');
+      expect(prompt).toContain('PRE-CREATED ITEMS');
+    });
+
+    it('should tell AI to reuse categories', () => {
+      const prompt = PromptGenerationService.generateBudgetPrompt(
+        '', 'Test Budget', 'USD', sampleFileSections, samplePreCreated,
+      );
+      expect(prompt).toContain('reuse');
+    });
+
+    it('should not include pre-created section when no items', () => {
+      const prompt = PromptGenerationService.generateBudgetPrompt(
+        '', 'Test Budget', 'USD', sampleFileSections,
+      );
+      expect(prompt).not.toContain('PRE-CREATED ITEMS');
+    });
+
+    it('should not contain undefined values', () => {
+      const prompt = PromptGenerationService.generateBudgetPrompt(
+        '', 'Test Budget', 'USD', sampleFileSections, samplePreCreated,
+      );
+      expect(prompt).not.toContain('undefined');
+    });
+
+    it('should include bnk field in pre-created items list', () => {
+      const prompt = PromptGenerationService.generateBudgetPrompt(
+        '', 'Test Budget', 'USD', sampleFileSections, samplePreCreated,
+      );
+      expect(prompt).toContain('FUN');
+    });
+  });
+
+  describe('generateBudgetAnalysisPrompt', () => {
+    const sampleItems = [
+      { itemId: 'item-1', name: 'Netflix', amount: 1599, frequency: 'monthly', accountName: 'Checking', bnk: 'NETFLIX', isTracking: false },
+      { itemId: 'item-2', name: 'Groceries', amount: 40000, frequency: 'weekly', accountName: 'Checking', bnk: undefined, isTracking: true },
+    ];
+
+    const sampleSections = [
+      { accountName: 'Checking', transactions: '2026-01-15,NETFLIX,-15.99\n2026-02-15,NETFLIX,-15.99' },
+    ];
+
+    const sampleStreams = [
+      { streamId: 'stream-abc', merchant: 'Spotify', frequency: 'MONTHLY', amount: 999, accountName: 'Checking' },
+    ];
+
+    it('should include budget items with itemId', () => {
+      const prompt = PromptGenerationService.generateBudgetAnalysisPrompt(sampleItems, sampleSections, sampleStreams);
+      expect(prompt).toContain('item-1');
+      expect(prompt).toContain('Netflix');
+      expect(prompt).toContain('$15.99');
+    });
+
+    it('should include recurring streams with streamId', () => {
+      const prompt = PromptGenerationService.generateBudgetAnalysisPrompt(sampleItems, sampleSections, sampleStreams);
+      expect(prompt).toContain('stream-abc');
+      expect(prompt).toContain('Spotify');
+    });
+
+    it('should include transaction data', () => {
+      const prompt = PromptGenerationService.generateBudgetAnalysisPrompt(sampleItems, sampleSections, sampleStreams);
+      expect(prompt).toContain('NETFLIX');
+      expect(prompt).toContain('-15.99');
+    });
+
+    it('should include all frequency types in rules', () => {
+      const prompt = PromptGenerationService.generateBudgetAnalysisPrompt(sampleItems, sampleSections, sampleStreams);
+      expect(prompt).toContain('Weekly');
+      expect(prompt).toContain('Biweekly');
+      expect(prompt).toContain('Monthly');
+      expect(prompt).toContain('Quarterly');
+      expect(prompt).toContain('Annually');
+    });
+
+    it('should include tracking flag', () => {
+      const prompt = PromptGenerationService.generateBudgetAnalysisPrompt(sampleItems, sampleSections, sampleStreams);
+      expect(prompt).toContain('tracking');
+    });
+
+    it('should include bnk field when present', () => {
+      const prompt = PromptGenerationService.generateBudgetAnalysisPrompt(sampleItems, sampleSections, sampleStreams);
+      expect(prompt).toContain('bnk: "NETFLIX"');
+    });
+
+    it('should describe the expected JSON structure', () => {
+      const prompt = PromptGenerationService.generateBudgetAnalysisPrompt(sampleItems, sampleSections, sampleStreams);
+      expect(prompt).toContain('"newItems"');
+      expect(prompt).toContain('"updates"');
+      expect(prompt).toContain('"removals"');
+      expect(prompt).toContain('"summary"');
+    });
+
+    it('should not contain undefined values', () => {
+      const prompt = PromptGenerationService.generateBudgetAnalysisPrompt(sampleItems, sampleSections, sampleStreams);
+      expect(prompt).not.toContain('undefined');
+    });
+
+    it('should handle empty inputs gracefully', () => {
+      const prompt = PromptGenerationService.generateBudgetAnalysisPrompt([], [], []);
+      expect(prompt).toContain('(no items)');
+      expect(prompt).toContain('(none detected)');
+      expect(prompt).toContain('(no transactions)');
+      expect(prompt).not.toContain('undefined');
+    });
+  });
 });

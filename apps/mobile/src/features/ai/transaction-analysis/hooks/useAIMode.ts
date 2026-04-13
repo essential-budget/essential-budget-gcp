@@ -24,8 +24,8 @@ export interface AIModeResult {
 export function useAIMode(userIsPremium: boolean): AIModeResult {
   const { settings, refreshSettings } = useApp();
 
-  // Read from settings, default to true for premium users
-  const useIntegratedAI = settings?.useIntegratedAI ?? true;
+  // Read from settings, default to ON for premium users, OFF for free users
+  const useIntegratedAI = settings?.useIntegratedAI ?? userIsPremium;
 
   // Determine effective AI mode based on subscription status
   const effectiveUseIntegratedAI = userIsPremium ? useIntegratedAI : false;

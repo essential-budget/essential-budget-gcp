@@ -48,6 +48,8 @@ export const AccountSchema = AccountBaseSchema.extend({
   upd: z.string(),
   // Version number for optimistic locking (increments on each update)
   ver: z.number().int().positive().optional(),
+  // Plaid account ID (links to plaid_accounts.id for bank transaction syncing)
+  plaidAccountId: z.string().nullish(),
 });
 
 // Account creation schema (for API)

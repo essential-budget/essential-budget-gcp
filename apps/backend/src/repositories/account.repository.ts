@@ -44,6 +44,7 @@ export class AccountRepository extends BaseRepository<Account> {
     type: number;
     version?: number;
     updated_at: Date;
+    plaid_account_id?: string | null;
   }): Account {
     return {
       id: row.id,
@@ -56,6 +57,7 @@ export class AccountRepository extends BaseRepository<Account> {
       typ: ACCOUNT_TYPE_FROM_INT[row.type] || 'checking',
       upd: row.updated_at.toISOString(),
       ver: row.version,
+      ...(row.plaid_account_id && { plaidAccountId: row.plaid_account_id }),
     };
   }
 
@@ -75,7 +77,8 @@ export class AccountRepository extends BaseRepository<Account> {
         a.sort_order,
         a.type,
         a.version,
-        a.updated_at
+        a.updated_at,
+        a.plaid_account_id
       FROM accounts a
       INNER JOIN budget_access ba ON ba.budget_id = a.budget_id
       WHERE a.budget_id = ${budgetId}
@@ -135,7 +138,8 @@ export class AccountRepository extends BaseRepository<Account> {
         a.sort_order,
         a.type,
         a.version,
-        a.updated_at
+        a.updated_at,
+        a.plaid_account_id
       FROM accounts a
       INNER JOIN budget_access ba ON ba.budget_id = a.budget_id
       WHERE a.id = ${accountId}
@@ -170,6 +174,7 @@ export class AccountRepository extends BaseRepository<Account> {
           type: number;
           version: number;
           updated_at: Date;
+          plaid_account_id: string | null;
         }>>`
           INSERT INTO accounts (
             budget_id,
@@ -178,7 +183,8 @@ export class AccountRepository extends BaseRepository<Account> {
             balance,
             icon_name,
             sort_order,
-            type
+            type,
+            plaid_account_id
           )
           SELECT
             ${account.bgt},
@@ -187,7 +193,8 @@ export class AccountRepository extends BaseRepository<Account> {
             ${account.bal},
             ${account.icn || null},
             ${account.sort},
-            ${typeInt}
+            ${typeInt},
+            ${account.plaidAccountId || null}
           WHERE EXISTS (
             SELECT 1 FROM budget_access ba
             WHERE ba.budget_id = ${account.bgt}::uuid

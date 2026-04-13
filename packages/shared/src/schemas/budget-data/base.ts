@@ -156,6 +156,7 @@ export const baseItemSchema = z
     auto: z.boolean().optional(),
     trk: z.boolean().optional(),
     bnk: z.string().max(100).optional(), // Bank merchant pattern
+    pld: z.string().optional(), // Plaid recurring stream ID for deterministic sync
     sch: z.array(baseRecurringScheduleSchema).min(1),
   })
   .strip();
@@ -173,6 +174,7 @@ export const baseBackupItemSchema = z
     auto: z.boolean().optional(),
     trk: z.boolean().optional(),
     bnk: z.string().max(100).optional(), // Bank merchant pattern
+    pld: z.string().optional(), // Plaid recurring stream ID for deterministic sync
     sch: z.array(baseFullScheduleSchema).min(1),
   })
   .strip();

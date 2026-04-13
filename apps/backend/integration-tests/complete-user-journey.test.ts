@@ -6,7 +6,6 @@
  * Uses Firebase emulator and test database
  */
 
-/* global fetch */
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { describe, it, expect, beforeAll, afterAll } from 'bun:test';
 

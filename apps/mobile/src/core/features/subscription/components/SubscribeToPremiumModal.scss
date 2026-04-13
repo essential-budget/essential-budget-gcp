@@ -20,6 +20,7 @@
   &__price-amount {
     font-size: 2.5rem;
     font-weight: 700;
+    color: var(--ion-color-primary) !important;
   }
 
   &__price-period {
@@ -40,7 +41,7 @@
     padding: 16px;
     margin-bottom: 20px;
     border-radius: 12px;
-    border: 2px solid;
+    border: 2px solid var(--ion-color-primary);
 
     ion-icon {
       font-size: 24px;
@@ -52,6 +53,10 @@
       font-size: 0.95rem;
       line-height: 1.4;
     }
+  }
+
+  &__bonus-highlight {
+    color: var(--ion-color-primary) !important;
   }
 
   &__benefits {
@@ -104,7 +109,7 @@
     ion-icon {
       font-size: 1rem;
       flex-shrink: 0;
-      opacity: 0.6;
+      color: var(--ion-color-primary) !important;
     }
   }
 
@@ -127,18 +132,12 @@
   &__action {
     display: flex;
     flex-direction: column;
-    align-items: center;
   }
 
   &__button {
     --border-radius: 12px;
     font-weight: 600;
     width: 100%;
-
-    @media (min-width: 768px) {
-      width: auto;
-      min-width: 200px;
-    }
   }
 
   &__secure {
@@ -209,19 +208,24 @@
     padding: 16px;
     margin-bottom: 24px;
     border-radius: 12px;
-    border: 2px solid;
+    border: 2px solid var(--ion-color-primary);
     text-align: center;
     justify-content: center;
-
-    ion-icon {
-      font-size: 24px;
-      flex-shrink: 0;
-    }
 
     span {
       font-size: 0.95rem;
       line-height: 1.4;
     }
+  }
+
+  &__bonus-icon {
+    font-size: 24px;
+    flex-shrink: 0;
+    color: var(--ion-color-primary) !important;
+  }
+
+  &__bonus-highlight {
+    color: var(--ion-color-primary) !important;
   }
 
   &__benefits {

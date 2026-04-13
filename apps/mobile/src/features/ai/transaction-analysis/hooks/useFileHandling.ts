@@ -323,12 +323,17 @@ export function useFileHandling(
 
   return {
     transactionText,
+    setTransactionText,
     fileNames,
+    setFileNames,
     accountNames,
     setAccountNames,
     fileContents,
+    setFileContents,
     fileSizes,
+    setFileSizes,
     parsedTransactionsByFile,
+    setParsedTransactionsByFile,
     isDragging,
     error,
     setError,

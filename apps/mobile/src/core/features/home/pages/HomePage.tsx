@@ -134,11 +134,10 @@ const HomePage: React.FC = () => {
       history.push(ROUTES.BUDGET_TRACKER_PLANNER_VIEW.replace(':budgetId', budgetId).replace(':viewMode', 'calendar'));
     } else if (budgetClickDestination.startsWith('chart:')) {
       const chartId = budgetClickDestination.replace('chart:', '');
-      history.push(
-        ROUTES.BUDGET_TRACKER_REPORTS_CHART
-          .replace(':budgetId', budgetId)
-          .replace(':chartName', chartId)
-      );
+      const route = chartId === 'subscriptions'
+        ? ROUTES.BUDGET_TRACKER_REPORTS_SUBSCRIPTIONS.replace(':budgetId', budgetId)
+        : ROUTES.BUDGET_TRACKER_REPORTS_CHART.replace(':budgetId', budgetId).replace(':chartName', chartId);
+      history.push(route);
     } else {
       // Fallback to planner grid
       history.push(ROUTES.BUDGET_TRACKER_PLANNER_VIEW.replace(':budgetId', budgetId).replace(':viewMode', 'grid'));

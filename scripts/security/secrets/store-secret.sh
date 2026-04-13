@@ -25,6 +25,9 @@ VALID_SECRETS=(
     "GEMINI_API_KEY"
     "GOOGLE_FONTS_API_KEY"
     "LOCAL_ASANA_PERSONAL_ACCESS_TOKEN"
+    "PLAID_CLIENT_ID"
+    "PLAID_SECRET"
+    "PLAID_ENCRYPTION_KEY"
 )
 
 # Function to check if secret name is valid
@@ -103,6 +106,21 @@ case "$SECRET_NAME" in
         echo "  3. Give it a name (e.g., 'My EB App Development')"
         echo "  4. Copy the token (starts with '1/' or '0/')"
         echo "  Note: This token is LOCAL ONLY and will NOT be deployed to production"
+        ;;
+    "PLAID_CLIENT_ID")
+        echo -e "${CYAN}📝 Plaid Client ID${NC}"
+        echo "  Get from Plaid Dashboard → Keys"
+        echo "  Same client ID for both sandbox and production"
+        ;;
+    "PLAID_SECRET")
+        echo -e "${CYAN}📝 Plaid Secret${NC}"
+        echo "  Get from Plaid Dashboard → Keys"
+        echo "  Use the Sandbox secret for local testing"
+        ;;
+    "PLAID_ENCRYPTION_KEY")
+        echo -e "${CYAN}📝 Plaid Encryption Key${NC}"
+        echo "  Used to encrypt Plaid access tokens at rest"
+        echo "  Generate with: node -e \"console.log(require('crypto').randomBytes(32).toString('hex'))\""
         ;;
 esac
 echo ""

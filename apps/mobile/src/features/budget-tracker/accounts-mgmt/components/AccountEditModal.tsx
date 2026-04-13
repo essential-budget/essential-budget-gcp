@@ -26,6 +26,8 @@ import { BudgetingIcons } from '@/core/features/icons/generated/BudgetingIcons';
 import AccountDeleteConfirmDialog from './AccountDeleteConfirmDialog';
 import { useBudgetPermission } from '@/features/budget-tracker/hooks/useBudgetPermission';
 import { useAccountForm } from '../hooks/useAccountForm';
+import { AccountPlaidSection } from '@/features/plaid';
+import { usePlaidAccess } from '@/core/hooks/useBetaFeature';
 
 interface AccountFormProps {
   isOpen: boolean;
@@ -53,6 +55,7 @@ const AccountForm: React.FC<AccountFormProps> = ({
   const [presentAlert] = useIonAlert();
   const { currency, budgetTrackerService, selectedBudget } = useApp();
   const { isReadOnly } = useBudgetPermission();
+  const { canUsePlaid: isPlaidAvailable } = usePlaidAccess();
 
   // Check if budget is public - account names cannot be edited on public budgets
   const isPublicBudget = selectedBudget?.acc === ACCESS_TYPE.PUBLIC;
@@ -301,21 +304,35 @@ const AccountForm: React.FC<AccountFormProps> = ({
                 {formData.typ === 'savings' ? 'Savings' : 'Checking'}
               </div>
             ) : (
-              <IonSelect
-                value={formData.typ}
-                interface="alert"
-                interfaceOptions={{ header: 'Account Type' }}
-                onIonChange={(e) =>
-                  setFormData((prev) => ({
-                    ...prev,
-                    typ: e.detail.value as AccountType,
-                  }))
-                }
-                disabled={isSaving}
-              >
-                <IonSelectOption value="checking">Checking</IonSelectOption>
-                <IonSelectOption value="savings">Savings</IonSelectOption>
-              </IonSelect>
+              <>
+                <IonSelect
+                  value={formData.typ}
+                  interface="alert"
+                  interfaceOptions={{ header: 'Account Type' }}
+                  onIonChange={(e) =>
+                    setFormData((prev) => ({
+                      ...prev,
+                      typ: e.detail.value as AccountType,
+                    }))
+                  }
+                  disabled={isSaving || !!account?.plaidAccountId}
+                >
+                  <IonSelectOption value="checking">Checking</IonSelectOption>
+                  <IonSelectOption value="savings">Savings</IonSelectOption>
+                </IonSelect>
+                {account?.plaidAccountId && (
+                  <IonNote
+                    color="medium"
+                    style={{
+                      fontSize: '0.85em',
+                      marginTop: '4px',
+                      display: 'block',
+                    }}
+                  >
+                    Account type is set by your bank
+                  </IonNote>
+                )}
+              </>
             )}
           </div>
         </IonItem>
@@ -364,6 +381,22 @@ const AccountForm: React.FC<AccountFormProps> = ({
           />
         </IonItem>
       </IonList>
+
+      {/* Plaid Bank Connection Section - requires beta + premium + Plaid budget */}
+      {isEditing && account && isPlaidAvailable && (
+        <AccountPlaidSection
+          accountId={account.id}
+          accountName={formData.nm || account.nm}
+          reconciledBalance={NumberUtils.currencyToMinorUnits(formData.bal, currency)}
+          currency={currency}
+          onBalanceUpdate={(newBalance) => {
+            // Convert minor units to formatted display string
+            const formatted = NumberUtils.formatCurrency(newBalance, currency);
+            setFormData((prev) => ({ ...prev, bal: formatted }));
+          }}
+          isReadOnly={isReadOnly}
+        />
+      )}
 
       {/* Delete Button */}
       {isEditing && !isReadOnly && (

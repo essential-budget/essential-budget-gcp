@@ -3,14 +3,16 @@ import { IonList, IonItem, IonLabel } from '@ionic/react';
 import { EBToolbar, type EBToolbarItem } from '@/core/components/EBToolbar';
 import { ForecastPeriodButton } from '@/core/components/ForecastPeriodButton';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
-import { barChartOutline, settingsOutline } from 'ionicons/icons';
+import { barChartOutline, settingsOutline, shuffleOutline } from 'ionicons/icons';
 import type { PeriodType } from './charts/PeriodSelector';
 import DateRangeNavigator from './charts/DateRangeNavigator';
-import { chartTypes } from '../constants/chartTypes';
+import { chartTypes as defaultChartTypes, type ChartType } from '../constants/chartTypes';
 
 interface ChartToolbarProps {
   selectedChart: string;
   onChartSelect: (chartId: string) => void;
+  /** Optional filtered chart types - defaults to all charts */
+  chartTypes?: ChartType[];
   selectedPeriod: PeriodType;
   onPeriodChange: (period: PeriodType) => void;
   dateRangeText: string;
@@ -33,11 +35,16 @@ interface ChartToolbarProps {
   rightItems?: EBToolbarItem[];
   /** Hide the previous (left arrow) button entirely - used for charts that don't support history */
   hidePrevious?: boolean;
+  /** Hide the entire date range navigator (used for non-temporal views like Subscriptions) */
+  hideDateRange?: boolean;
+  /** Callback for reconcile button - always shown when provided */
+  onReconcile?: () => void;
 }
 
 const ChartToolbar: React.FC<ChartToolbarProps> = ({
   selectedChart,
   onChartSelect,
+  chartTypes = defaultChartTypes,
   selectedPeriod,
   onPeriodChange,
   dateRangeText,
@@ -53,6 +60,8 @@ const ChartToolbar: React.FC<ChartToolbarProps> = ({
   isAtToday = false,
   rightItems,
   hidePrevious = false,
+  hideDateRange = false,
+  onReconcile,
 }) => {
   const [isModalOpen, setIsModalOpen] = useState(false);
 
@@ -67,7 +76,7 @@ const ChartToolbar: React.FC<ChartToolbarProps> = ({
       {
         id: 'chart-select',
         icon: barChartOutline,
-        label: 'Select Chart Type',
+        label: 'Select Report',
         onClick: () => setIsModalOpen(true),
         testId: 'chart-select-btn',
       },
@@ -199,20 +208,41 @@ const ChartToolbar: React.FC<ChartToolbarProps> = ({
     </IonList>
   );
 
+  const combinedRightItems = useMemo((): EBToolbarItem[] | undefined => {
+    const items: EBToolbarItem[] = [];
+    // Add-item (+) comes first from rightItems, then reconcile
+    if (rightItems) {
+      const addItem = rightItems.find((i) => i.id === 'add-item');
+      if (addItem) items.push(addItem);
+    }
+    if (onReconcile) {
+      items.push({
+        id: 'reconcile',
+        icon: shuffleOutline,
+        label: 'Reconcile',
+        onClick: onReconcile,
+      });
+    }
+    if (rightItems) {
+      items.push(...rightItems.filter((i) => i.id !== 'add-item'));
+    }
+    return items.length > 0 ? items : undefined;
+  }, [onReconcile, rightItems]);
+
   return (
     <>
       <EBToolbar
         leftItems={leftItems}
-        centerContent={centerContent}
-        rightItems={rightItems}
-        absoluteCenter={true}
+        centerContent={hideDateRange ? undefined : centerContent}
+        rightItems={combinedRightItems}
+        absoluteCenter={!hideDateRange}
         overflowPosition="right"
       />
 
       <StandardModalLayout
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
-        title="Select Chart"
+        title="Select Report"
       >
         {renderChartList()}
       </StandardModalLayout>

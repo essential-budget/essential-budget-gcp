@@ -46,6 +46,8 @@ import invitesApp from './routes/budget-invites.routes';
 import blockedUsersApp from './routes/blocked-users.routes';
 import onboardingApp from './routes/onboarding.routes';
 import creditsApp from './routes/credits';
+import plaidApp from './routes/plaid';
+import plaidWebhook from './routes/webhooks/plaid.webhook';
 
 // Import audit flush worker for stats
 import { startAuditFlushWorker, stopAuditFlushWorker, forceFlushAuditBuffer } from './workers/audit-flush';
@@ -112,10 +114,11 @@ app.use('*', logger());
 app.use('*', securityMiddleware);
 
 // Mount sub-applications (Hono convention: use route() for sub-apps)
-// IMPORTANT: Mount geolocation FIRST before apps with wildcard auth middleware
+// IMPORTANT: Mount unauthenticated routes FIRST before apps with wildcard auth middleware
 app.route('/api/geolocation', geolocationApp); // UNAUTHENTICATED - must be before auth routes
+app.route('/api/webhooks/plaid', plaidWebhook); // UNAUTHENTICATED - server-to-server webhook
 
-app.route('/api', authApp);
+app.route('/api', authApp); // Includes /api/health (unauthenticated, Cloud Run probe) and auth endpoints
 app.route('/api', statsApp); // Analytics stats endpoint (same API key as sys-check)
 app.route('/api/subscription', subscriptionApp);
 app.route('/api/budgets', budgetsApp);
@@ -161,6 +164,7 @@ app.route('/api/invites', invitesApp); // Routes are /api/invites/*
 app.route('/api/blocked-users', blockedUsersApp); // Routes are /api/blocked-users/*
 app.route('/api/onboarding', onboardingApp); // Routes are /api/onboarding/*
 app.route('/api/credits', creditsApp); // Routes are /api/credits/*
+app.route('/api/plaid', plaidApp); // Routes are /api/plaid/* (Premium required)
 
 // 404 handler (Hono convention)
 app.notFound((c) => {

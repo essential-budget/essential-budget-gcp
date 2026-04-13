@@ -92,9 +92,9 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
     },
     ref,
   ) => {
-    const { budgetTrackerService, currency } = useApp();
+    const { budgetTrackerService, currency, canAccessPremiumFeatures } = useApp();
     const { dateFormat } = useDateFormatContext();
-    const { canEditContent } = useBudgetPermission();
+    const { permission, canEditContent } = useBudgetPermission();
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [isAddItemModalOpen, setIsAddItemModalOpen] = useState(false);
     const [downloadMenuOpen, setDownloadMenuOpen] = useState(false);
@@ -299,14 +299,17 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
         disabled: !canEditContent,
       });
 
-      // Import Transactions with AI (Premium feature)
+      // Reconcile (Premium feature — owners or premium editors)
       if (onImportTransactions) {
+        const canReconcile = permission === 'owner' || (canEditContent && canAccessPremiumFeatures);
         items.push({
-          id: 'import',
+          id: 'reconcile',
           icon: shuffleOutline,
-          label: 'Reconcile Transactions and Events with AI',
+          label: canReconcile
+            ? 'Reconcile'
+            : 'Requires premium or owner access',
           onClick: () => onImportTransactions('easiest'),
-          disabled: !canEditContent || !hasRows,
+          disabled: !canEditContent || !hasRows || !canReconcile,
         });
       }
 

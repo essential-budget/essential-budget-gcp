@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import * as AILogger from '@/utils/aiDebugLogger';
 import type {
   Account,
@@ -70,15 +70,18 @@ export function usePlannerMode(config: PlannerModeConfig) {
   const [error, setError] = useState<AIError | null>(null);
   const [generatedPrompt, setGeneratedPrompt] = useState('');
   const [parsedTransactions, setParsedTransactions] = useState<any[]>([]);
+  // Store last parsed transactions so we can re-run with skipDuplicateFilter
+  const lastParsedTransactionsRef = useRef<ParsedTransactionData[]>([]);
 
-  const generatePlannerPrompt = async (transactions?: any[]) => {
+  const generatePlannerPrompt = async (transactions?: any[], cfgOverride?: Partial<PlannerModeConfig>, allTransactionsForDateRange?: any[]) => {
+    const cfg = cfgOverride ? { ...config, ...cfgOverride } : config;
     // Use provided transactions or parse them
     let txData = transactions || parsedTransactions;
 
     if (!txData || txData.length === 0) {
       try {
         const parseResult = await IntelligentTransactionParser.parse(
-          config.transactionText,
+          cfg.transactionText,
         );
         if (parseResult.success && parseResult.transactions) {
           txData = parseResult.transactions;
@@ -90,10 +93,12 @@ export function usePlannerMode(config: PlannerModeConfig) {
       }
     }
 
-    // Calculate transaction date range for smart filtering
-    const transactionDates = txData
-      .map((tx) => new Date(tx.date).getTime())
-      .filter((d) => !isNaN(d));
+    // Calculate transaction date range from ALL transactions (before duplicate filtering)
+    // so events from the full history are included even if some transactions were already matched
+    const dateSource = allTransactionsForDateRange || txData;
+    const transactionDates = dateSource
+      .map((tx: any) => new Date(tx.date).getTime())
+      .filter((d: number) => !isNaN(d));
 
     let minTransactionDate: Date | null = null;
     let maxTransactionDate: Date | null = null;
@@ -125,8 +130,8 @@ export function usePlannerMode(config: PlannerModeConfig) {
 
     // Build account sections with scheduled events
 
-    const accountSections = config.fileNames.map((fileName, index) => {
-      const accountId = config.accountNames[fileName];
+    const accountSections = cfg.fileNames.map((fileName, index) => {
+      const accountId = cfg.accountNames[fileName];
       let accountName = `Account ${index + 1}`;
 
       // Get account name from budgetAccounts
@@ -141,6 +146,7 @@ export function usePlannerMode(config: PlannerModeConfig) {
       let accountItems = config.plannerItems.filter(
         (event: ItemEvent) => event.item?.account?.id === accountId,
       );
+
 
       // Apply smart date filtering if we have transaction dates
       if (minTransactionDate && maxTransactionDate) {
@@ -254,11 +260,13 @@ export function usePlannerMode(config: PlannerModeConfig) {
       });
 
       // Format transactions with hashes instead of using raw CSV
+      // Use per-file parsed transactions if available (ensures account separation)
+      const accountTxData = cfg.parsedTransactionsByFile?.[fileName] || txData;
       let transactionContent = '';
-      if (txData.length > 0) {
+      if (accountTxData.length > 0) {
         // Create CSV-like format with hash column
         const lines = ['Date,Description,Amount,Hash'];
-        for (const tx of txData) {
+        for (const tx of accountTxData) {
           lines.push(
             `${tx.date},"${tx.description}",${tx.amount},"${tx.hash || ''}"`,
           );
@@ -266,7 +274,7 @@ export function usePlannerMode(config: PlannerModeConfig) {
         transactionContent = lines.join('\n');
       } else {
         // Fallback to original CSV if parsing failed
-        transactionContent = config.fileContents[fileName] || '';
+        transactionContent = cfg.fileContents[fileName] || '';
       }
 
       return {
@@ -288,7 +296,20 @@ export function usePlannerMode(config: PlannerModeConfig) {
     return { accountSections, prompt };
   };
 
-  const processTransactionMatching = async () => {
+  /**
+   * Process transaction matching. Accepts optional pre-parsed transactions
+   * (e.g. from Plaid) to skip CSV parsing. When skipDuplicateFilter is true,
+   * all transactions are sent to the AI even if they were previously processed.
+   */
+  const processTransactionMatching = async (options?: {
+    preParsedTransactions?: ParsedTransactionData[];
+    skipDuplicateFilter?: boolean;
+    /** Override file/account data for Plaid path (bypasses React state timing) */
+    overrideConfig?: Pick<PlannerModeConfig, 'fileNames' | 'fileContents' | 'accountNames' | 'transactionText' | 'parsedTransactionsByFile'>;
+  }) => {
+    // Merge override config with hook config — Plaid path passes data directly,
+    // file upload path uses React state via config
+    const cfg = options?.overrideConfig ? { ...config, ...options.overrideConfig } : config;
     if (config.isPremium) {
       // For premium users, process with integrated AI
       setIsProcessing(true);
@@ -303,26 +324,35 @@ export function usePlannerMode(config: PlannerModeConfig) {
       );
 
       try {
-        // Parse transactions ONCE
-        const parseResult = await IntelligentTransactionParser.parse(
-          config.transactionText,
-        );
+        let parsedTxData: ParsedTransactionData[];
 
-        if (!parseResult.success) {
-          throw new Error(
-            parseResult.error || 'Failed to parse transaction file',
+        if (options?.preParsedTransactions && options.preParsedTransactions.length > 0) {
+          // Use pre-parsed transactions directly (e.g. from Plaid)
+          parsedTxData = options.preParsedTransactions;
+        } else {
+          // Parse transactions from text (file upload path)
+          const parseResult = await IntelligentTransactionParser.parse(
+            cfg.transactionText,
           );
+
+          if (!parseResult.success) {
+            throw new Error(
+              parseResult.error || 'Failed to parse transaction file',
+            );
+          }
+
+          if (
+            !parseResult.transactions ||
+            parseResult.transactions.length === 0
+          ) {
+            throw new Error('No valid transactions found in the file');
+          }
+
+          parsedTxData = parseResult.transactions;
         }
 
-        if (
-          !parseResult.transactions ||
-          parseResult.transactions.length === 0
-        ) {
-          throw new Error('No valid transactions found in the file');
-        }
-
-        const parsedTxData = parseResult.transactions;
-
+        // Store for potential re-run with skipDuplicateFilter
+        lastParsedTransactionsRef.current = parsedTxData;
 
         setLoadingMessage(
           'Matching transactions to your scheduled expenses...',
@@ -367,18 +397,23 @@ export function usePlannerMode(config: PlannerModeConfig) {
         }
 
         // Filter out duplicate transactions before sending to AI
-        const uniqueTransactions = transactions.filter((tx) => {
-          if (!tx.hash) {
-            console.warn('[usePlannerMode] Transaction missing hash:', tx);
-            return true; // Include if no hash (shouldn't happen)
-          }
+        let uniqueTransactions: Transaction[];
+        if (options?.skipDuplicateFilter) {
+          uniqueTransactions = transactions;
+        } else {
+          uniqueTransactions = transactions.filter((tx) => {
+            if (!tx.hash) {
+              console.warn('[usePlannerMode] Transaction missing hash:', tx);
+              return true; // Include if no hash (shouldn't happen)
+            }
 
-          if (existingHashes.has(tx.hash)) {
-            return false; // Skip duplicate
-          }
+            if (existingHashes.has(tx.hash)) {
+              return false; // Skip duplicate
+            }
 
-          return true; // Include new transaction
-        });
+            return true; // Include new transaction
+          });
+        }
 
         const skippedCount = transactions.length - uniqueTransactions.length;
         if (skippedCount > 0) {
@@ -401,24 +436,26 @@ export function usePlannerMode(config: PlannerModeConfig) {
         }
 
         // Filter the PARSED transactions to remove duplicates, keeping parsed format for prompt generation
-        const uniqueParsedTxData = parsedTxData.filter((tx: any) => {
-          if (!tx.hash) {
-            console.warn(
-              '[usePlannerMode] Parsed transaction missing hash:',
-              tx,
-            );
-            return true;
-          }
-          if (existingHashes.has(tx.hash)) {
-            return false;
-          }
-          return true;
-        });
+        const uniqueParsedTxData = options?.skipDuplicateFilter
+          ? parsedTxData
+          : parsedTxData.filter((tx: any) => {
+              if (!tx.hash) {
+                console.warn(
+                  '[usePlannerMode] Parsed transaction missing hash:',
+                  tx,
+                );
+                return true;
+              }
+              if (existingHashes.has(tx.hash)) {
+                return false;
+              }
+              return true;
+            });
 
         // Generate account sections and prompt for the backend
         // Backend will generate the prompt server-side using PromptGenerationService
         const { accountSections, prompt: generatedPromptText } =
-          await generatePlannerPrompt(uniqueParsedTxData);
+          await generatePlannerPrompt(uniqueParsedTxData, options?.overrideConfig, parsedTxData);
 
         // Log request after generating prompt with filtered transactions
         AILogger.logAIRequest({
@@ -782,8 +819,19 @@ export function usePlannerMode(config: PlannerModeConfig) {
     }
   };
 
+  /** Re-run matching with all transactions (including previously processed ones) */
+  const reprocessWithoutDuplicateFilter = () => {
+    const lastTx = lastParsedTransactionsRef.current;
+    if (lastTx.length > 0) {
+      processTransactionMatching({ preParsedTransactions: lastTx, skipDuplicateFilter: true });
+    } else {
+      processTransactionMatching({ skipDuplicateFilter: true });
+    }
+  };
+
   return {
     processTransactionMatching,
+    reprocessWithoutDuplicateFilter,
     processAIResponse,
     isProcessing,
     loadingMessage,

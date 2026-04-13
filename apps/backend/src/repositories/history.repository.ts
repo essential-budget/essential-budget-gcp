@@ -502,7 +502,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         sts: h.status as ItemEventStatus,
         dt: DateUtils.toDateAtNoon(h.created_at, timezone), // TIMESTAMPTZ - use timezone
         ...(h.budget_id && { bgtId: h.budget_id }),
-        itmId: h.item_id,
+        ...(h.item_id && { itmId: h.item_id }),
         ...(h.schedule_id && { schId: h.schedule_id }),
         pos: h.position,
         due: this.normalizeDateToNoonUTC(h.due_date)!, // DATE field - no timezone needed
@@ -619,7 +619,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         sts: h.sts as ItemEventStatus,
         dt: DateUtils.toDateAtNoon(h.dt, timezone), // TIMESTAMPTZ - use timezone
         ...(h.bgtId && { bgtId: h.bgtId }),
-        itmId: h.itmId,
+        ...(h.itmId && { itmId: h.itmId }),
         ...(h.schId && { schId: h.schId }),
         pos: h.pos,
         due: this.normalizeDateToNoonUTC(h.due)!, // DATE field - no timezone needed
@@ -1269,7 +1269,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         sts: historyRecord.sts,
         dt: this.normalizeDateToNoonUTC(historyRecord.dt)!,
         cre: this.normalizeDateToNoonUTC(historyRecord.created_at)!, // Resolution timestamp for year cache
-        itmId: historyRecord.itmId,
+        ...(historyRecord.itmId && { itmId: historyRecord.itmId }),
         ...(historyRecord.schId && { schId: historyRecord.schId }),
         pos: historyRecord.pos,
         due: this.normalizeDateToNoonUTC(historyRecord.due)!,
@@ -2295,8 +2295,8 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       sts: h.sts as ItemEventStatus,
       cre: this.normalizeDateToNoonUTC(h.cre)!, // created_at - resolution/deletion timestamp
       dt: this.normalizeDateToNoonUTC(h.cre)!, // dt alias for backward compat
-      itmId: h.itmId,
-      schId: h.schId,
+      ...(h.itmId && { itmId: h.itmId }),
+      ...(h.schId && { schId: h.schId }),
       pos: h.pos,
       due: this.normalizeDateToNoonUTC(h.due)!,
       ...(h.payOn && { payOn: this.normalizeDateToNoonUTC(h.payOn)! }),
@@ -2462,8 +2462,8 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       sts: h.sts,
       dt: this.normalizeDateToNoonUTC(h.dt)!,
       bgtId: h.bgtId,
-      itmId: h.itmId,
-      schId: h.schId,
+      ...(h.itmId && { itmId: h.itmId }),
+      ...(h.schId && { schId: h.schId }),
       pos: h.pos,
       due: this.normalizeDateToNoonUTC(h.due)!,
       ...(h.payOn && { payOn: this.normalizeDateToNoonUTC(h.payOn)! }),

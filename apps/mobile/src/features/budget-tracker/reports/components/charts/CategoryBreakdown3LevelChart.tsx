@@ -523,10 +523,17 @@ const CategoryBreakdown3LevelChart = forwardRef<
           }
           const itemData = subcategoryData.items.get(itemKey)!;
           itemData.value += amountInMinorUnits;
-          // Deduplicate events
-          const eventKey = `${event.item?.id}_${event.pos}`;
+          // Deduplicate events - include schId to distinguish one-time schedules (all have pos=1)
+          const eventKey = event.schId
+            ? `${event.item?.id}_${event.schId}_${event.pos}`
+            : `${event.item?.id}_${event.pos}`;
           const isDuplicate = itemData.events.some(
-            (e) => `${e.item?.id}_${e.pos}` === eventKey,
+            (e) => {
+              const eKey = e.schId
+                ? `${e.item?.id}_${e.schId}_${e.pos}`
+                : `${e.item?.id}_${e.pos}`;
+              return eKey === eventKey;
+            },
           );
           if (!isDuplicate) {
             itemData.events.push(event);
@@ -544,10 +551,17 @@ const CategoryBreakdown3LevelChart = forwardRef<
           }
           const itemData = categoryData.items.get(itemKey)!;
           itemData.value += amountInMinorUnits;
-          // Deduplicate events
-          const eventKey = `${event.item?.id}_${event.pos}`;
+          // Deduplicate events - include schId to distinguish one-time schedules (all have pos=1)
+          const eventKey = event.schId
+            ? `${event.item?.id}_${event.schId}_${event.pos}`
+            : `${event.item?.id}_${event.pos}`;
           const isDuplicate = itemData.events.some(
-            (e) => `${e.item?.id}_${e.pos}` === eventKey,
+            (e) => {
+              const eKey = e.schId
+                ? `${e.item?.id}_${e.schId}_${e.pos}`
+                : `${e.item?.id}_${e.pos}`;
+              return eKey === eventKey;
+            },
           );
           if (!isDuplicate) {
             itemData.events.push(event);

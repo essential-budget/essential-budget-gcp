@@ -1,4 +1,3 @@
-/* global fetch, AbortController, clearTimeout, TextDecoder */
 /**
  * SSE Realtime Integration Tests
  *

@@ -8,9 +8,9 @@
  * - Transaction matching for planner reconciliation
  */
 
-// Main Component
-export { default as AITransactionAnalysisDialog } from './components/AITransactionAnalysisDialog';
-export type { AIAnalysisMode } from './components/AITransactionAnalysisDialog';
+// Main Components
+export { ReconciliationDialog } from './components/ReconciliationDialog';
+export type { ReconciliationMode } from './components/ReconciliationDialog';
 
 // Services
 export { TransactionAnalysisService } from './services/TransactionAnalysisService';

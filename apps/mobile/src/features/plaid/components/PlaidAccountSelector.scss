@@ -1,0 +1,40 @@
+.plaid-account-selector {
+  .selector-hint {
+    p {
+      font-size: 0.875rem;
+      margin: 0 0 1rem;
+      padding: 0 1rem;
+    }
+  }
+
+  .account-item {
+    --padding-start: 1rem;
+    --padding-end: 1rem;
+
+    &.disabled {
+      opacity: 0.5;
+    }
+
+    .account-icon {
+      font-size: 1.5rem;
+      margin-right: 1rem;
+    }
+
+    h2 {
+      font-weight: 500;
+      font-size: 1rem;
+    }
+
+    p {
+      font-size: 0.875rem;
+      color: var(--ion-color-medium);
+    }
+  }
+
+  .no-accounts {
+    p {
+      text-align: center;
+      padding: 2rem;
+    }
+  }
+}

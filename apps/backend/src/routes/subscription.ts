@@ -9,7 +9,10 @@ import { handlePremiumExpiration } from '../lib/services/premium-expiration.serv
 import { getRepositoryOptions } from '../utils/repository-helpers';
 import { createCreditsService } from '../services/credits.service';
 import { processTransactionCompleted } from '../services/transaction-processor';
-import { sql } from '../db/config';
+import { sql, transaction } from '../db/config';
+import { createPlaidRepository } from '../repositories/plaid.repository';
+import { PlaidService } from '../services/PlaidService';
+import { getPlaidRateLimiter } from '../services/PlaidRateLimiter';
 import type { AuthenticatedUser } from '../middleware/auth';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import type { CustomerPortalSession } from '@paddle/paddle-node-sdk';
@@ -17,6 +20,7 @@ import type { CustomerPortalSession } from '@paddle/paddle-node-sdk';
 // Type-safe Hono app
 type Variables = {
   user: AuthenticatedUser | DecodedIdToken;
+  pgUserId: string;
 };
 
 const app = new Hono<{ Variables: Variables }>();
@@ -349,6 +353,54 @@ app.post('/webhook', async (c) => {
           // Don't throw - subscription was canceled, revocation is secondary
         }
 
+        // Disconnect all Plaid connections (unlink accounts + remove items)
+        // Wrapped in transaction for atomicity of DB operations
+        try {
+          const plaidRepo = createPlaidRepository();
+          const plaidItems = await plaidRepo.getItemsByUserId(user.id);
+
+          if (plaidItems.length > 0) {
+            // Best-effort remove each item from Plaid API (outside transaction - external call)
+            const rateLimiter = getPlaidRateLimiter();
+            const plaidService = new PlaidService(rateLimiter);
+            const accessTokens = new Map<string, string>();
+
+            for (const item of plaidItems) {
+              try {
+                const accessToken = await plaidRepo.getAccessToken(user.id, item.id);
+                if (accessToken) {
+                  accessTokens.set(item.id, accessToken);
+                  await plaidService.removeItem(accessToken);
+                }
+              } catch (plaidError) {
+                console.warn(`[${requestId}] ⚠️ Failed to remove Plaid item ${item.id} from API:`, plaidError);
+              }
+            }
+
+            // Atomically clear all DB links and delete items
+            await transaction(async (txClient) => {
+              await txClient`
+                UPDATE accounts a
+                SET plaid_account_id = NULL
+                FROM budget_access ba
+                WHERE a.budget_id = ba.budget_id
+                  AND ba.shared_with_user_id = ${user.id}::uuid
+                  AND a.plaid_account_id IS NOT NULL
+              `;
+
+              const txPlaidRepo = createPlaidRepository(txClient);
+              for (const item of plaidItems) {
+                await txPlaidRepo.deleteItem(user.id, item.id);
+              }
+            });
+
+            console.log(`[${requestId}] ✅ Disconnected ${plaidItems.length} Plaid item(s) for user ${user.id}`);
+          }
+        } catch (error) {
+          console.error(`[${requestId}] ❌ Failed to disconnect Plaid:`, error);
+          // Don't throw - subscription cancellation is the primary action
+        }
+
         break;
       }
 
@@ -455,21 +507,14 @@ app.post('/webhook', async (c) => {
 // Note: Using requireAuth (not requirePremium) to allow cancelled/expired users to access portal
 app.post('/portal', requireAuth, async (c) => {
   const paddle = getPaddleClient();
-  const user = c.get('user');
+  const pgUserId = c.get('pgUserId');
 
   try {
     const options = getRepositoryOptions(c);
-    const userRepo = createUserRepository(options);
     const subscriptionRepo = createSubscriptionRepository(options);
 
-    // Get user from PostgreSQL
-    const dbUser = await userRepo.findByFirebaseUid(user.uid);
-    if (!dbUser) {
-      throw new HTTPException(404, { message: 'User not found' });
-    }
-
-    // Get subscription from PostgreSQL
-    const subscription = await subscriptionRepo.findByUserId(dbUser.id);
+    // Get subscription from PostgreSQL using pgUserId from auth middleware
+    const subscription = await subscriptionRepo.findByUserId(pgUserId);
     if (!subscription?.customerId) {
       throw new HTTPException(404, { message: 'No subscription found' });
     }
@@ -495,16 +540,13 @@ app.post('/portal', requireAuth, async (c) => {
 // Trusts webhooks as source of truth - no automatic Paddle API reconciliation
 // For manual reconciliation, use the billing portal or admin tools
 app.get('/status', requireAuth, async (c) => {
-  const user = c.get('user');
+  const pgUserId = c.get('pgUserId');
 
   try {
     const options = getRepositoryOptions(c);
-    const userRepo = createUserRepository(options);
     const subscriptionRepo = createSubscriptionRepository(options);
 
-    // Get user from PostgreSQL
-    const dbUser = await userRepo.findByFirebaseUid(user.uid);
-    if (!dbUser) {
+    if (!pgUserId) {
       // No user means free tier, first-time subscriber
       return c.json({
         subscriptionStatus: 'none',
@@ -515,16 +557,16 @@ app.get('/status', requireAuth, async (c) => {
       });
     }
 
-    // Get subscription details from repository
-    const subscription = await subscriptionRepo.findByUserId(dbUser.id);
+    // Get subscription details from repository using pgUserId
+    const subscription = await subscriptionRepo.findByUserId(pgUserId);
 
     // Use SubscriptionService to get premium status (handles manual override)
     const subscriptionService = createSubscriptionService();
-    const { isPremium, tier } = await subscriptionService.getSubscriptionStatus(dbUser.id);
+    const { isPremium, tier } = await subscriptionService.getSubscriptionStatus(pgUserId);
 
     // Get received_signup_credits flag directly from users table (not in v_users view)
     const [userFlags] = await sql<{ received_signup_credits: boolean }[]>`
-      SELECT received_signup_credits FROM users WHERE id = ${dbUser.id}
+      SELECT received_signup_credits FROM users WHERE id = ${pgUserId}
     `;
 
     return c.json({

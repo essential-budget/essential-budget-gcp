@@ -42,9 +42,13 @@ import D3UpcomingBillsChart, {
   type UpcomingExpenseSelection,
   type D3UpcomingBillsChartHandle,
 } from '../components/charts/D3UpcomingBillsChart';
+import SubscriptionsList from '../components/charts/SubscriptionsList';
 import ChartToolbar from '../components/ChartToolbar';
 import { PeriodType } from '../components/charts/PeriodSelector';
 import { chartTypes } from '../constants/chartTypes';
+import { usePlaidAccess } from '@/core/hooks/useBetaFeature';
+import { ReconciliationDialog } from '@/features/ai/transaction-analysis';
+import { subscriptionService } from '@/core/features/subscription/services/SubscriptionService';
 import AccountEditModal from '@/features/budget-tracker/accounts-mgmt/components/AccountEditModal';
 import CategoryEditModal from '@/features/budget-tracker/categories-mgmt/components/CategoryEditModal';
 import CategoryDeleteConfirmDialog from '@/features/budget-tracker/categories-mgmt/components/CategoryDeleteConfirmDialog';
@@ -77,12 +81,9 @@ const ChartsPage: React.FC = () => {
   const { request } = useApiRequest();
   const [resolveConfirmEvent, setResolveConfirmEvent] =
     useState<ItemEvent | null>(null);
+  const { canUsePlaid: isPlaidAvailable } = usePlaidAccess();
 
-  // URL is the source of truth for selected chart
-  const selectedChart = chartName || DEFAULT_CHART;
-
-  // Track if we've done URL normalization (entering via /reports without chartName)
-  const hasNormalizedUrl = useRef(!!chartName);
+  const [items, setItems] = useState<Item[]>([]);
 
   const [selectedPeriod, setSelectedPeriod] = useState<PeriodType>('payperiod');
   const [periodOffset, setPeriodOffset] = useState<number>(0);
@@ -91,7 +92,24 @@ const ChartsPage: React.FC = () => {
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [selectedBudget, setSelectedBudget] = useState<Budget | null>(null);
+
+  const filteredChartTypes = useMemo(() => {
+    // Hide subscriptions report (WIP — re-enable when ready)
+    return chartTypes.filter((chart) => chart.id !== 'subscriptions');
+  }, []);
+
+  // URL is the source of truth for selected chart
+  // Detect subscriptions route (has its own path, not under /charts/:chartName)
+  const isSubscriptionsRoute = window.location.pathname.endsWith('/subscriptions');
+  // Fall back to default chart if subscriptions URL is accessed without access
+  const selectedChart = (isSubscriptionsRoute && !isPlaidAvailable)
+    ? DEFAULT_CHART
+    : (isSubscriptionsRoute ? 'subscriptions' : (chartName || DEFAULT_CHART));
+
+  // Track if we've done URL normalization (entering via /reports without chartName)
+  const hasNormalizedUrl = useRef(!!chartName || isSubscriptionsRoute);
   const [currency, setCurrency] = useState<string>('USD');
+  const [isReconciliationOpen, setIsReconciliationOpen] = useState(false);
   const [dateRangeText, setDateRangeText] = useState<string>('');
   const [canGoPrevious, setCanGoPrevious] = useState<boolean>(false);
   const [canGoNext, setCanGoNext] = useState<boolean>(false);
@@ -140,15 +158,17 @@ const ChartsPage: React.FC = () => {
     if (!hasNormalizedUrl.current && budgetId) {
       hasNormalizedUrl.current = true;
       StorageUtils.getSelectedChart().then((savedChart) => {
-        const chartToUse = savedChart || DEFAULT_CHART;
-        const normalizedRoute = ROUTES.BUDGET_TRACKER_REPORTS_CHART.replace(
-          ':budgetId',
-          budgetId,
-        ).replace(':chartName', chartToUse);
+        // Fall back to default if saved chart is subscriptions but not available for this budget
+        const chartToUse = (savedChart === 'subscriptions' && !isPlaidAvailable)
+          ? DEFAULT_CHART
+          : (savedChart || DEFAULT_CHART);
+        const normalizedRoute = chartToUse === 'subscriptions'
+          ? ROUTES.BUDGET_TRACKER_REPORTS_SUBSCRIPTIONS.replace(':budgetId', budgetId)
+          : ROUTES.BUDGET_TRACKER_REPORTS_CHART.replace(':budgetId', budgetId).replace(':chartName', chartToUse);
         replace(normalizedRoute);
       });
     }
-  }, [budgetId, replace]);
+  }, [budgetId, replace, isPlaidAvailable]);
 
   // Handle chart selection - navigates directly from click, no useEffect sync
   const handleChartSelect = useCallback(
@@ -161,10 +181,9 @@ const ChartsPage: React.FC = () => {
 
       StorageUtils.saveSelectedChart(chartId);
 
-      const route = ROUTES.BUDGET_TRACKER_REPORTS_CHART.replace(
-        ':budgetId',
-        budgetId,
-      ).replace(':chartName', chartId);
+      const route = chartId === 'subscriptions'
+        ? ROUTES.BUDGET_TRACKER_REPORTS_SUBSCRIPTIONS.replace(':budgetId', budgetId)
+        : ROUTES.BUDGET_TRACKER_REPORTS_CHART.replace(':budgetId', budgetId).replace(':chartName', chartId);
       navigate(route);
     },
     [budgetId, navigate, periodOffset],
@@ -198,6 +217,7 @@ const ChartsPage: React.FC = () => {
     ]).subscribe({
       next: ([itms, accts, cats, events, nonResolved]) => {
         // Update all state atomically
+        setItems(itms || []);
         setAccounts(accts || []);
         setCategories(cats || []);
         setItemEvents(events || []);
@@ -356,6 +376,25 @@ const ChartsPage: React.FC = () => {
             </p>
           </>
         );
+      case 'subscriptions':
+        return (
+          <>
+            <p style={{ margin: '0 0 12px 0' }}>
+              <strong>What it shows:</strong> Recurring charges detected from
+              your connected bank accounts, like subscriptions and monthly
+              bills.
+            </p>
+            <p style={{ margin: '0 0 12px 0' }}>
+              <strong>Data source:</strong> Plaid analyzes your transaction
+              history to identify recurring patterns. This may take a few days
+              after connecting a new account.
+            </p>
+            <p style={{ margin: 0 }}>
+              <strong>Tip:</strong> Use the refresh button to check for newly
+              detected subscriptions.
+            </p>
+          </>
+        );
       default:
         return 'Select a chart to see more information.';
     }
@@ -440,6 +479,7 @@ const ChartsPage: React.FC = () => {
 
   // Handle click on chart container background to deselect
   // Only deselect if clicking directly on the container, not on chart elements or modals
+
   const handleChartContainerClick = useCallback(
     (event: React.MouseEvent<HTMLDivElement>) => {
       const target = event.target as HTMLElement;
@@ -745,6 +785,11 @@ const ChartsPage: React.FC = () => {
             ? upcomingExpenseSelection
             : null;
 
+    // Subscriptions chart: no selection-based toolbar items
+    if (selectedChart === 'subscriptions') {
+      return undefined;
+    }
+
     // Only show toolbar items for charts that support selection
     if (
       selectedChart !== 'cashflow-sankey' &&
@@ -986,6 +1031,14 @@ const ChartsPage: React.FC = () => {
             onAccountDoubleClick={setEditingAccount}
           />
         );
+      case 'subscriptions':
+        return (
+          <SubscriptionsList
+            key="subscriptions"
+            currency={currency}
+            legendHeader={legendHeader}
+          />
+        );
       default:
         return null;
     }
@@ -1001,7 +1054,9 @@ const ChartsPage: React.FC = () => {
     );
   }
 
-  if (filteredEvents.length === 0) {
+  // Show empty state for charts that need budget data
+  // Subscriptions chart doesn't need budget events (data comes from Plaid)
+  if (filteredEvents.length === 0 && selectedChart !== 'subscriptions') {
     return (
       <IonContent>
         <div className="charts-empty-state">
@@ -1021,6 +1076,7 @@ const ChartsPage: React.FC = () => {
         <ChartToolbar
           selectedChart={selectedChart}
           onChartSelect={handleChartSelect}
+          chartTypes={filteredChartTypes}
           selectedPeriod={selectedPeriod}
           onPeriodChange={handlePeriodChange}
           dateRangeText={dateRangeText}
@@ -1031,10 +1087,18 @@ const ChartsPage: React.FC = () => {
           disabled={filteredEvents.length === 0 || isHistoryLoading}
           onSettingsClick={toolbarSettingsClick ?? undefined}
           excludePeriods={['daily']}
-          showForecastPeriod
+          showForecastPeriod={selectedChart !== 'subscriptions'}
           onGoToToday={handleGoToToday}
           isAtToday={periodOffset === 0}
           rightItems={chartRightItems}
+          hideDateRange={selectedChart === 'subscriptions'}
+          onReconcile={
+            // Hide reconcile for Plaid budgets when user is no longer premium —
+            // Plaid budgets must not be updated via file upload, and Plaid sync requires premium.
+            selectedBudget?.plaid && !subscriptionService.isPremium()
+              ? undefined
+              : () => setIsReconciliationOpen(true)
+          }
         />
         <div
           className="chart-full-container"
@@ -1043,6 +1107,19 @@ const ChartsPage: React.FC = () => {
           {renderChart()}
         </div>
       </div>
+
+      {/* Reconciliation dialog (compare-budget mode only from charts) */}
+      <ReconciliationDialog
+        isOpen={isReconciliationOpen}
+        onClose={() => setIsReconciliationOpen(false)}
+        availableModes={['compare-budget']}
+        budgetId={budgetId}
+        budgetHasPlaidData={isPlaidAvailable}
+        accounts={accounts}
+        categories={categories}
+        items={items}
+        currency={currency}
+      />
 
       {/* Sankey action modals */}
       <ItemEditModal

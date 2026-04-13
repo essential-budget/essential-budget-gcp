@@ -5,10 +5,14 @@ import { buildApiUrl } from '@/config/api';
 import { fetchWithAuth } from '@/services/api/fetchWithAuth';
 import * as AILogger from '@/utils/aiDebugLogger';
 import type { AIErrorInfo } from '@/features/ai/transaction-analysis/components/AIErrorModal';
+import type { PlaidAccountInfo } from '@/features/plaid';
+import { convertPlaidTransactions, buildPlaidFileHandlingState } from '@/features/plaid';
 
 interface FileSection {
   accountName: string;
   content: string;
+  plaidAccountId?: string;
+  recurringStreams?: Array<{ merchantName: string; frequency: string; lastAmount: number; isActive: boolean; streamId?: string; streamType?: string; categoryPrimary?: string }>;
 }
 
 export function useAIBudgetCreation() {
@@ -20,6 +24,127 @@ export function useAIBudgetCreation() {
   const [aiLoadingMessage, setAiLoadingMessage] = useState('');
   const [aiError, setAiError] = useState<AIErrorInfo | null>(null);
 
+  /**
+   * Syncs Plaid data and builds FileSections from stored transactions + recurring streams.
+   * Used when creating a budget from Plaid bank connections.
+   */
+  const fetchPlaidTransactionsAsFileSections = async (
+    accountIds: string[],
+    plaidAccountsInfo?: PlaidAccountInfo[],
+  ): Promise<FileSection[]> => {
+    // 1. Sync latest from Plaid API
+    setAiLoadingMessage('Syncing with your bank...');
+    await fetchWithAuth(buildApiUrl('/api/plaid/transactions'), {
+      method: 'POST',
+      body: JSON.stringify({ accountIds }),
+    });
+
+    // 1b. Fetch real-time balances and refresh recurring streams in parallel (non-fatal)
+    await Promise.all([
+      fetchWithAuth(buildApiUrl('/api/plaid/balances')).catch((err) => {
+        console.warn('[AI Budget] Balance fetch failed (non-fatal):', err);
+      }),
+      fetchWithAuth(buildApiUrl('/api/plaid/recurring/refresh'), { method: 'POST' }).catch((err) => {
+        console.warn('[AI Budget] Recurring streams refresh failed (non-fatal):', err);
+      }),
+    ]);
+
+    // 1c. Fetch recurring streams with streamId for deterministic sync
+    const recurringByAccount = new Map<string, FileSection['recurringStreams']>();
+    try {
+      const subsResponse = await fetchWithAuth(buildApiUrl('/api/plaid/recurring'));
+      if (subsResponse.ok) {
+        const subsData = await subsResponse.json();
+        for (const sub of subsData.subscriptions || []) {
+          if (!sub.isActive) continue;
+          const list = recurringByAccount.get(sub.plaidAccountId) || [];
+          list.push({
+            merchantName: sub.merchantName || sub.description,
+            frequency: sub.frequency,
+            lastAmount: sub.lastAmount,
+            isActive: sub.isActive,
+            streamId: sub.streamId,
+            streamType: sub.streamType,
+            categoryPrimary: sub.categoryPrimary,
+          });
+          recurringByAccount.set(sub.plaidAccountId, list);
+        }
+      }
+    } catch {
+      // Non-fatal — budget creation works without recurring data
+    }
+
+    // 2. Fetch all stored transactions from DB
+    setAiLoadingMessage('Loading your transactions...');
+    const storedResponse = await fetchWithAuth(
+      buildApiUrl('/api/plaid/transactions/stored'),
+      { method: 'POST', body: JSON.stringify({ accountIds }) },
+    );
+
+    if (!storedResponse.ok) {
+      throw new Error('Failed to load stored transactions');
+    }
+
+    const storedData = await storedResponse.json();
+
+    if (!storedData.transactions?.length) {
+      throw new Error('No transactions found. Please connect a bank account and try again.');
+    }
+
+    // 3. Group transactions by account and convert to FileSections
+    setAiLoadingMessage('Processing with AI...');
+
+    const plaidInfoMap = new Map<string, PlaidAccountInfo>();
+    if (plaidAccountsInfo) {
+      for (const info of plaidAccountsInfo) {
+        plaidInfoMap.set(info.plaidAccountId, info);
+      }
+    }
+
+    const storedAccountMap = new Map<string, string>(
+      storedData.accounts.map((a: { accountId: string; accountName: string }) => [a.accountId, a.accountName] as [string, string]),
+    );
+
+    const buildAccountName = (accountId: string): string => {
+      const info = plaidInfoMap.get(accountId);
+      const storedName = storedAccountMap.get(accountId) || 'Bank Account';
+      if (info?.institutionName) {
+        const nameParts = storedName.split(' ');
+        const accountType = nameParts.length > 1 ? nameParts[nameParts.length - 1] : storedName;
+        return `${info.institutionName} ${accountType}`;
+      }
+      return storedName;
+    };
+
+    const txByAccount = new Map<string, Array<{ plaidTransactionId: string; date: string; description: string; amount: number; hash: string; plaidAccountId: string }>>();
+    for (const tx of storedData.transactions) {
+      const list = txByAccount.get(tx.plaidAccountId) || [];
+      list.push(tx);
+      txByAccount.set(tx.plaidAccountId, list);
+    }
+
+    const sections: FileSection[] = [];
+    const usedNames = new Map<string, number>();
+    for (const accountId of accountIds) {
+      let accountName = buildAccountName(accountId);
+      const count = usedNames.get(accountName) || 0;
+      usedNames.set(accountName, count + 1);
+      if (count > 0) accountName = `${accountName} ${count + 1}`;
+
+      const transactions = txByAccount.get(accountId) || [];
+      const converted = convertPlaidTransactions(transactions);
+      const state = buildPlaidFileHandlingState(converted, accountName);
+      sections.push({
+        accountName,
+        content: transactions.length > 0 ? state.transactionText : '',
+        plaidAccountId: accountId,
+        recurringStreams: recurringByAccount.get(accountId),
+      });
+    }
+
+    return sections;
+  };
+
   const createBudget = async (
     budgetName: string,
     currency: string,
@@ -27,14 +152,21 @@ export function useAIBudgetCreation() {
     iconSetId: string | null,
     fileSections: FileSection[],
     scheduleStartDate: string,
+    plaidAccountsToLink?: PlaidAccountInfo[],
+    plaidAccountIds?: string[],
   ) => {
     setAiLoading(true);
     setAiLoadingStage('analyzing');
-    setAiLoadingMessage('Analyzing your transaction patterns...');
     setAiError(null);
 
     try {
-      const transactionText = fileSections.map((f) => f.content).join('\n\n');
+      // If Plaid accounts selected, sync latest and build fileSections from stored data
+      let effectiveFileSections = fileSections;
+      if (plaidAccountIds?.length) {
+        effectiveFileSections = await fetchPlaidTransactionsAsFileSections(plaidAccountIds, plaidAccountsToLink);
+      }
+
+      const transactionText = effectiveFileSections.map((f) => f.content).join('\n\n');
       AILogger.logAIRequest({
         csvLines: transactionText.split('\n').length,
         csvPreview: transactionText.split('\n').slice(0, 10).join('\n'),
@@ -58,8 +190,9 @@ export function useAIBudgetCreation() {
               currency,
               themeId,
               iconSetId,
-              fileSections,
+              fileSections: effectiveFileSections,
               scheduleStartDate,
+              ...(plaidAccountIds?.length && { plaidDataPresent: true }),
             }),
           },
         );
@@ -70,7 +203,6 @@ export function useAIBudgetCreation() {
           const errorData = await response.json();
           AILogger.logError('ERROR FROM BACKEND', errorData);
 
-          // Handle validation errors (422) with detailed feedback
           if (
             response.status === 422 &&
             errorData.details &&
@@ -102,22 +234,16 @@ export function useAIBudgetCreation() {
         setAiLoadingStage('finalizing');
         setAiLoadingMessage('Finalizing your budget...');
 
-        // Refresh budgets list to include the newly created budget
         await budgetTrackerService.loadBudgets();
-
-        // Select the newly created budget
         await budgetTrackerService.selectBudget(result.budgetId);
 
-        // Set success data for display
-        const successData = {
+        setBudgetCreationSuccess({
           budgetName,
           itemCount: result.itemCount,
           categoryCount: result.categoryCount,
           accountCount: result.accountCount,
           budgetId: result.budgetId,
-        };
-
-        setBudgetCreationSuccess(successData);
+        });
 
         AILogger.logBudgetCreation({
           name: budgetName,
@@ -128,33 +254,26 @@ export function useAIBudgetCreation() {
           isComplete: true,
         });
 
-        // Navigate to the budgets page
         history.push('/tracker/budgets');
-
         setAiLoading(false);
       } catch (fetchError: any) {
         clearTimeout(timeoutId);
 
-        // Handle timeout errors
         if (fetchError.name === 'AbortError') {
-          console.error('Request timeout after 5 minutes');
           throw new Error(
             'AI processing took too long and timed out after 5 minutes. Please try with fewer transactions or a shorter date range.',
           );
         }
 
-        // Handle network errors
         if (
           fetchError instanceof TypeError &&
           fetchError.message.includes('fetch')
         ) {
-          console.error('Network error - cannot connect to backend');
           throw new Error(
             'Cannot connect to the backend server. Please check your internet connection and try again.',
           );
         }
 
-        // Re-throw other errors
         throw fetchError;
       }
     } catch (err) {
@@ -187,49 +306,38 @@ export function useAIBudgetCreation() {
           isRetryable: false,
           originalError: errorMessage,
         };
-      } else if (errorMessage.includes('timed out after 5 minutes')) {
+      } else if (
+        errorMessage.includes('timeout') ||
+        errorMessage.includes('timed out')
+      ) {
         errorInfo = {
-          title: 'AI Processing Timeout',
+          title: 'Processing Timeout',
           message:
-            'The AI processing took too long to complete. This usually means you have too many transactions. Please try uploading files with fewer transactions or a shorter date range (we recommend 3-6 months maximum).',
-          isRetryable: true,
-          originalError: errorMessage,
-        };
-      } else if (errorMessage.includes('Cannot connect to')) {
-        errorInfo = {
-          title: 'Connection Error',
-          message:
-            'Unable to connect to the server. Please check your internet connection and try again.',
+            'AI processing took too long. Try again with fewer transactions.',
           isRetryable: true,
           originalError: errorMessage,
         };
       } else if (
-        errorMessage.includes('token count') ||
-        errorMessage.includes('exceeds the maximum')
+        errorMessage.includes('No transactions found') ||
+        errorMessage.includes('No recurring transactions')
       ) {
         errorInfo = {
-          title: 'File Size Too Large for AI',
-          message:
-            'Your transaction files contain too much data for AI processing. Please upload smaller files with shorter date ranges (max 200KB per file, 600KB total).',
+          title: 'No Transactions',
+          message: errorMessage,
           isRetryable: false,
           originalError: errorMessage,
         };
-      } else if (
-        errorMessage.includes('temporarily unavailable') ||
-        errorMessage.includes('quota') ||
-        errorMessage.includes('rate limit')
-      ) {
+      } else if (errorMessage.includes('Cannot connect') || errorMessage.includes('fetch')) {
         errorInfo = {
-          title: 'AI Service Temporarily Unavailable',
-          message:
-            'The AI service has reached its rate limit or quota. Please try again in a few minutes, or reduce the size of your uploaded files.',
+          title: 'Connection Error',
+          message: 'Cannot connect to the server. Please check your internet connection and try again.',
           isRetryable: true,
           originalError: errorMessage,
         };
       } else {
         errorInfo = {
           title: 'Processing Error',
-          message: 'Failed to create budget. Please try again.',
+          message: 'Failed to create budget. Please try again or use manual budget creation.',
           isRetryable: true,
           originalError: errorMessage,
         };
@@ -240,11 +348,11 @@ export function useAIBudgetCreation() {
   };
 
   return {
+    createBudget,
     aiLoading,
     aiLoadingStage,
     aiLoadingMessage,
     aiError,
     setAiError,
-    createBudget,
   };
 }

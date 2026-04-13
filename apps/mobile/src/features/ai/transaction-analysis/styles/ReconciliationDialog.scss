@@ -1,0 +1,38 @@
+.reconciliation-view {
+  max-width: calc(800px * var(--user-font-scale-factor, 1));
+  margin-left: auto;
+  margin-right: auto;
+
+  .content-wrapper {
+    padding: 32px;
+
+    ion-card {
+      @media (max-width: 768px) {
+        margin: 0;
+      }
+    }
+  }
+
+  ion-item {
+    --background: transparent;
+    --ion-item-background: transparent;
+  }
+
+  ion-list {
+    background: transparent;
+    --ion-background-color: transparent;
+  }
+
+  .file-upload-area {
+    &:focus {
+      outline: 2px solid var(--ion-color-primary);
+      outline-offset: 2px;
+      box-shadow: 0 0 0 4px rgba(var(--ion-color-primary-rgb), 0.2);
+    }
+
+    &:focus:not(:focus-visible) {
+      outline: none;
+      box-shadow: none;
+    }
+  }
+}

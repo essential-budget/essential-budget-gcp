@@ -355,7 +355,8 @@ export abstract class BaseRepository<T> extends EventEmitter {
    * Execute operations in a transaction context (like C# TransactionScope)
    *
    * Inside the callback, this.sqlClient is automatically transactional.
-   * Child repos with { transactionClient: this.transactionClient } share the context.
+   * Child repos MUST pass both transactionClient AND eventQueue to share the context.
+   * Missing eventQueue causes SSE events to fire before commit (phantom data on rollback).
    *
    * @example
    * await this.executeInTransaction(async () => {

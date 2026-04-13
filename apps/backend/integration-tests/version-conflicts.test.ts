@@ -5,7 +5,6 @@
  * Verifies 409 Conflict responses with current version and data.
  */
 
-/* global fetch */
 
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'bun:test';
 import { createTestUser, cleanupTestUsers, type TestUser } from './utils/test-auth';

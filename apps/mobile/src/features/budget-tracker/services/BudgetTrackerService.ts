@@ -407,7 +407,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
 
       // Check if referenced entities still exist by exact ID
       const [currentItem, currentAccount, currentCategory] = await Promise.all([
-        this.itemRepository.getById(historyItem.itmId),
+        historyItem.itmId ? this.itemRepository.getById(historyItem.itmId) : null,
         historyItem.actId
           ? this.accountRepository.getById(historyItem.actId)
           : null,
@@ -2300,9 +2300,10 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       // Add optimistic undo BEFORE API call for immediate UI feedback
       // Store the event to display as scheduled while undo is processing
       // Key includes schId to distinguish between different schedules with same position
+      const itmIdKey = historyItem.itmId || `orphan_${historyItem.id}`;
       const eventKey = historyItem.schId
-        ? `${historyItem.itmId}_${historyItem.schId}_${historyItem.pos}`
-        : `${historyItem.itmId}_${historyItem.pos}`;
+        ? `${itmIdKey}_${historyItem.schId}_${historyItem.pos}`
+        : `${itmIdKey}_${historyItem.pos}`;
       const resolvedEvent = this.optimisticallyResolvedSubject.value.get(eventKey);
 
       // Create the scheduled event to show during undo

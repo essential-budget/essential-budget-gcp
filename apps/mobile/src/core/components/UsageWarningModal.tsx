@@ -237,15 +237,9 @@ export const UsageWarningModal: React.FC<UsageWarningModalProps> = ({
                   {resourceType} will fall back to the default. This cannot be
                   undone.
                 </p>
-                <div style={{ display: 'flex', gap: '8px' }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
                   <IonButton
-                    fill="outline"
-                    onClick={() => setShowConfirmDelete(false)}
-                    disabled={isDeleting}
-                  >
-                    Cancel
-                  </IonButton>
-                  <IonButton
+                    expand="block"
                     color="danger"
                     onClick={handleForceDelete}
                     disabled={isDeleting}
@@ -259,6 +253,14 @@ export const UsageWarningModal: React.FC<UsageWarningModalProps> = ({
                       <Icon icon="Trash" slot="start" />
                     )}
                     Yes, Delete
+                  </IonButton>
+                  <IonButton
+                    expand="block"
+                    fill="outline"
+                    onClick={() => setShowConfirmDelete(false)}
+                    disabled={isDeleting}
+                  >
+                    Cancel
                   </IonButton>
                 </div>
               </div>

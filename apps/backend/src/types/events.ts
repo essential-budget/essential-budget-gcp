@@ -44,7 +44,11 @@ export interface BaseChangeEvent {
     | 'icon-generation-progress'
     | 'notification'
     | 'app-update'
-    | 'credit-balance';
+    | 'credit-balance'
+    | 'plaid_transactions_fetched'
+    | 'plaid_balance_updated'
+    | 'plaid_item_updated'
+    | 'plaid_item_deleted';
   operation: 'created' | 'updated' | 'deleted' | 'progress';
   userId?: string; // User who triggered the event (for routing when available)
   sharedUserIds?: string[]; // Users with shared access (for budget sharing)
@@ -314,6 +318,50 @@ export interface CreditBalanceChangeEvent extends BaseChangeEvent {
 }
 
 /**
+ * Plaid transactions fetched event
+ * Sent when transactions are fetched from Plaid for linked accounts
+ */
+export interface PlaidTransactionsFetchedEvent extends BaseChangeEvent {
+  eventType: 'plaid_transactions_fetched';
+  operation: 'created';
+  itemId: string;
+  accountIds: string[];
+  newTransactionCount: number;
+}
+
+/**
+ * Plaid balance updated event
+ * Sent when a balance is fetched for a Plaid account
+ */
+export interface PlaidBalanceUpdatedEvent extends BaseChangeEvent {
+  eventType: 'plaid_balance_updated';
+  operation: 'updated';
+  accountId: string;
+  balance: number;
+}
+
+/**
+ * Plaid item updated event
+ * Sent when a Plaid item's status changes (e.g., after re-authentication)
+ */
+export interface PlaidItemUpdatedEvent extends BaseChangeEvent {
+  eventType: 'plaid_item_updated';
+  operation: 'updated';
+  itemId: string;
+  status: 'active' | 'requires_update' | 'disabled';
+}
+
+/**
+ * Plaid item deleted event
+ * Sent when a Plaid item is disconnected/deleted
+ */
+export interface PlaidItemDeletedEvent extends BaseChangeEvent {
+  eventType: 'plaid_item_deleted';
+  operation: 'deleted';
+  itemId: string;
+}
+
+/**
  * Discriminated union for type-safe event handling
  */
 export type DataChangeEvent =
@@ -332,7 +380,11 @@ export type DataChangeEvent =
   | IconGenerationProgressEvent
   | NotificationChangeEvent
   | AppUpdateChangeEvent
-  | CreditBalanceChangeEvent;
+  | CreditBalanceChangeEvent
+  | PlaidTransactionsFetchedEvent
+  | PlaidBalanceUpdatedEvent
+  | PlaidItemUpdatedEvent
+  | PlaidItemDeletedEvent;
 
 /**
  * Type guard functions for narrowing event types
@@ -431,6 +483,30 @@ export function isCreditBalanceChangeEvent(
   event: DataChangeEvent,
 ): event is CreditBalanceChangeEvent {
   return event.eventType === 'credit-balance';
+}
+
+export function isPlaidTransactionsFetchedEvent(
+  event: DataChangeEvent,
+): event is PlaidTransactionsFetchedEvent {
+  return event.eventType === 'plaid_transactions_fetched';
+}
+
+export function isPlaidBalanceUpdatedEvent(
+  event: DataChangeEvent,
+): event is PlaidBalanceUpdatedEvent {
+  return event.eventType === 'plaid_balance_updated';
+}
+
+export function isPlaidItemUpdatedEvent(
+  event: DataChangeEvent,
+): event is PlaidItemUpdatedEvent {
+  return event.eventType === 'plaid_item_updated';
+}
+
+export function isPlaidItemDeletedEvent(
+  event: DataChangeEvent,
+): event is PlaidItemDeletedEvent {
+  return event.eventType === 'plaid_item_deleted';
 }
 
 /**

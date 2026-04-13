@@ -12,6 +12,9 @@ interface AIInfoModalProps {
   message: string;
   type?: 'info' | 'success' | 'warning';
   onClose: () => void;
+  /** Optional action button (e.g. "Continue Anyway") */
+  actionLabel?: string;
+  onAction?: () => void;
 }
 
 export const AIInfoModal: React.FC<AIInfoModalProps> = ({
@@ -20,13 +23,15 @@ export const AIInfoModal: React.FC<AIInfoModalProps> = ({
   message,
   type = 'info',
   onClose,
+  actionLabel,
+  onAction,
 }) => {
   return (
     <StandardModalLayout
       isOpen={isOpen}
       onClose={onClose}
       title={title}
-      canDismiss={false}
+      canDismiss
       useReadableFonts
     >
       <IonContent className="ion-padding">
@@ -63,12 +68,22 @@ export const AIInfoModal: React.FC<AIInfoModalProps> = ({
           )}
         </div>
 
-        {/* Close button */}
+        {/* Action buttons */}
         <div className="modal-action-buttons">
+          {actionLabel && onAction && (
+            <IonButton
+              expand="block"
+              className="responsive-button"
+              onClick={onAction}
+            >
+              {actionLabel}
+            </IonButton>
+          )}
           <IonButton
             expand="block"
             className="responsive-button"
             onClick={onClose}
+            fill={actionLabel ? 'outline' : 'solid'}
             color={type === 'success' ? 'success' : 'primary'}
           >
             Close

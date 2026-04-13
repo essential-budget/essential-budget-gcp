@@ -5,7 +5,7 @@
  * - Authenticated fetch with Firebase token
  * - Error sanitization and handling
  * - Rate limit detection (Cloud Armor masking as CORS errors)
- * - Request history tracking
+ * - Explicit 429 rate limit handling
  * - Timezone header injection
  *
  * This is a low-level client used by ApiService for all HTTP calls.
@@ -17,15 +17,6 @@ import { ApiErrorHandler } from '@eb-app/sse-client';
 import { AuthService } from '@/core/features/user-account/services/AuthService';
 import { withFetchTimeoutAndRetry, TimeoutError } from '@/utils/asyncUtils';
 import { VersionConflictError } from '@eb-app/sse-client';
-
-/**
- * Request history entry for rate limit detection
- */
-interface RequestHistoryEntry {
-  timestamp: number;
-  failed: boolean;
-  error?: string;
-}
 
 /**
  * Custom error class for sanitized API errors
@@ -54,6 +45,12 @@ function dispatchRateLimitEvent(message: string): void {
 /**
  * HTTP client for authenticated API requests
  */
+/** Request history entry for rate limit detection */
+interface RequestHistoryEntry {
+  timestamp: number;
+  failed: boolean;
+}
+
 export class ApiClient {
   private static instance: ApiClient;
 
@@ -123,7 +120,7 @@ export class ApiClient {
           }
           // Don't retry on certain errors
           if (error instanceof SanitizedApiError) {
-            // Don't retry client errors (4xx) except 408 (timeout) and 429 (rate limit)
+            // Don't retry client errors (4xx) except 408 (timeout) and 429 (rate limit from server)
             if (error.code.startsWith('4') && error.code !== '408' && error.code !== '429') {
               return false;
             }
@@ -199,7 +196,6 @@ export class ApiClient {
         if (response.status === 409 && typeof errorData === 'object' && errorData !== null) {
           const data = errorData as Record<string, unknown>;
           if (data.code === 'VERSION_CONFLICT' && typeof data.currentVersion === 'number') {
-            this.recordRequestFailure('Version conflict');
             throw new VersionConflictError(
               (data.error as string) || 'This record was modified by another user',
               data.currentVersion,
@@ -207,9 +203,6 @@ export class ApiClient {
             );
           }
         }
-
-        // Record failure before throwing
-        this.recordRequestFailure(`HTTP ${response.status}`);
 
         // Sanitize error before throwing
         const sanitized = this.errorHandler.sanitize({
@@ -227,10 +220,8 @@ export class ApiClient {
         throw new SanitizedApiError(sanitized.message, sanitized.code);
       }
 
-      // Record success
-      this.recordRequestSuccess();
-
       const data = await response.json();
+      this.recordRequest(false);
       return data;
     } catch (error) {
       // If it's already a SanitizedApiError, re-throw it
@@ -245,88 +236,52 @@ export class ApiClient {
 
       // Convert TimeoutError to SanitizedApiError
       if (error instanceof TimeoutError) {
-        this.recordRequestFailure('Request timeout');
+        this.recordRequest(true);
         throw new SanitizedApiError(error.message, 'TIMEOUT');
       }
 
       // Check if this is likely a rate limit error masked as CORS
       if (this.isLikelyRateLimit(error)) {
-        this.recordRequestFailure('Rate limit (detected)');
+        this.recordRequest(true);
         const message = 'Too many requests. Please wait a moment and try again.';
         dispatchRateLimitEvent(message);
         throw new SanitizedApiError(message, 'RATE_LIMITED');
       }
 
-      // Record failure
-      const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-      this.recordRequestFailure(errorMessage);
+      this.recordRequest(true);
 
-      // Sanitize all other errors
+      // Sanitize all other errors (network failures, CORS blocks, etc.)
       const sanitized = this.errorHandler.sanitize(error);
       throw new SanitizedApiError(sanitized.message, sanitized.code);
     }
   }
 
-  /**
-   * Record a successful request
-   */
-  private recordRequestSuccess(): void {
-    this.requestHistory.push({
-      timestamp: Date.now(),
-      failed: false,
-    });
-
-    // Keep only last N requests
+  private recordRequest(failed: boolean): void {
+    this.requestHistory.push({ timestamp: Date.now(), failed });
     if (this.requestHistory.length > this.MAX_HISTORY_SIZE) {
       this.requestHistory.shift();
     }
   }
 
   /**
-   * Record a failed request
-   */
-  private recordRequestFailure(error: string): void {
-    this.requestHistory.push({
-      timestamp: Date.now(),
-      failed: true,
-      error,
-    });
-
-    // Keep only last N requests
-    if (this.requestHistory.length > this.MAX_HISTORY_SIZE) {
-      this.requestHistory.shift();
-    }
-  }
-
-  /**
-   * Detect if error is likely rate limiting masked as CORS/network error
-   *
-   * When Cloud Armor rate limits a request, it blocks it before CORS headers
-   * are added, causing the browser to throw "Failed to fetch" (appears as CORS error).
-   *
-   * Pattern: Multiple "Failed to fetch" errors in quick succession = rate limiting
+   * Detect if error is likely rate limiting masked as CORS/network error.
+   * When Cloud Armor rate limits a request, it blocks before CORS headers
+   * are added, causing "Failed to fetch" errors in the browser.
    */
   private isLikelyRateLimit(error: unknown): boolean {
     const errorMessage = error instanceof Error ? error.message : '';
-
-    // Must be a "Failed to fetch" error
     const isFailedToFetch =
       errorMessage.includes('Failed to fetch') ||
       errorMessage.includes('fetch failed') ||
       errorMessage.includes('NetworkError');
 
-    if (!isFailedToFetch) {
-      return false;
-    }
+    if (!isFailedToFetch) return false;
 
-    // Check recent failures (last 60 seconds)
+    // 3+ "Failed to fetch" errors in 60 seconds = likely rate limiting
     const now = Date.now();
     const recentFailures = this.requestHistory.filter(
       (entry) => entry.failed && entry.timestamp > now - 60000,
     );
-
-    // If we see 3+ failures in 60 seconds with "Failed to fetch",
-    // it's likely rate limiting, not a network issue
     return recentFailures.length >= 3;
   }
 }

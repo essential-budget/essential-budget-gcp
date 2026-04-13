@@ -23,6 +23,9 @@ export const NotificationTypeSchema = z.enum([
   'icon_set_published',
   'system',
   'app_update', // Client-side only: new app version available
+  'plaid_reauth_required', // Bank connection needs re-authentication
+  'plaid_consent_expiring', // Bank connection consent expiring soon
+  'plaid_connection_restored', // Bank connection self-healed (LOGIN_REPAIRED)
 ]);
 
 export type NotificationType = z.infer<typeof NotificationTypeSchema>;
@@ -128,6 +131,29 @@ export const AppUpdateDataSchema = z.object({
 });
 
 export type AppUpdateData = z.infer<typeof AppUpdateDataSchema>;
+
+export const PlaidReauthRequiredDataSchema = z.object({
+  itemId: z.uuid(),
+  institutionName: z.string(),
+  reason: z.enum(['login_required', 'permission_revoked']),
+});
+
+export type PlaidReauthRequiredData = z.infer<typeof PlaidReauthRequiredDataSchema>;
+
+export const PlaidConsentExpiringDataSchema = z.object({
+  itemId: z.uuid(),
+  institutionName: z.string(),
+  expirationDate: z.string().datetime().optional(),
+});
+
+export type PlaidConsentExpiringData = z.infer<typeof PlaidConsentExpiringDataSchema>;
+
+export const PlaidConnectionRestoredDataSchema = z.object({
+  itemId: z.uuid(),
+  institutionName: z.string(),
+});
+
+export type PlaidConnectionRestoredData = z.infer<typeof PlaidConnectionRestoredDataSchema>;
 
 // ============================================================================
 // RESPONSE ACTION SCHEMA

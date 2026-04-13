@@ -645,11 +645,17 @@ describe('Item Schedule Updates Tests', () => {
       });
 
       expect(updatedItem.sch.length).toBe(2);
-      expect(updatedItem.sch[0].amt).toBe(20000);
-      expect(updatedItem.sch[0].dts).toEqual([15]);
-      expect(updatedItem.sch[1].amt).toBe(7500);
-      expect(updatedItem.sch[1].evy).toBe(2);
-      expect(updatedItem.sch[1].dys).toEqual([2, 4, 6]);
+
+      // Look up by ID — schedule order is not guaranteed
+      const monthlySchedule = updatedItem.sch.find((s) => s.id === firstScheduleId);
+      const weeklySchedule = updatedItem.sch.find((s) => s.id === secondScheduleId);
+      expect(monthlySchedule).toBeDefined();
+      expect(weeklySchedule).toBeDefined();
+      expect(monthlySchedule!.amt).toBe(20000);
+      expect(monthlySchedule!.dts).toEqual([15]);
+      expect(weeklySchedule!.amt).toBe(7500);
+      expect(weeklySchedule!.evy).toBe(2);
+      expect(weeklySchedule!.dys).toEqual([2, 4, 6]);
 
       const fetchedItem = await getItem(item.id);
       expect(fetchedItem.sch.length).toBe(2);

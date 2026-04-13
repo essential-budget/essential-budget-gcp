@@ -40,6 +40,8 @@ import AppHeader from '@/core/components/AppHeader/AppHeader';
 import { notificationApi } from '@/services/api/entities/NotificationApiService';
 import { StorageUtils } from '@/core/utils/StorageUtils';
 import type { BlockedUser } from '@my-eb-app/shared/schemas';
+import { ConnectedBanksSettings } from '@/features/plaid';
+import { usePlaidAccess } from '@/core/hooks/useBetaFeature';
 import './UserSettingsPage.scss';
 
 // Max width for mobile phones (excludes tablets)
@@ -49,6 +51,7 @@ export const UserSettingsPage: React.FC = () => {
   const { isDark, toggleTheme } = useTheme();
   const { user } = useAuth();
   const { refreshSettings, canAccessPremiumFeatures } = useApp();
+  const { canUsePlaid: hasPlaidAccess } = usePlaidAccess({ requireBudgetPlaid: false });
 
   // Hide font scaling on mobile phones - larger fonts don't fit on small screens
   const [isMobilePhone, setIsMobilePhone] = useState(
@@ -302,7 +305,13 @@ export const UserSettingsPage: React.FC = () => {
     { id: 'privacy', label: 'Privacy & Blocking', icon: banOutline },
     // Premium settings section - only shown for premium users
     ...(canAccessPremiumFeatures
-      ? [{ id: 'premium', label: 'Premium Settings', icon: starOutline }]
+      ? [
+          { id: 'premium', label: 'Premium Settings', icon: starOutline },
+          // Connected Banks requires both premium AND plaid beta feature
+          ...(hasPlaidAccess
+            ? [{ id: 'connected-banks', label: 'Connected Banks', lucideIcon: 'Building2' }]
+            : []),
+        ]
       : []),
     { id: 'clear-data', label: 'Clear Local Data', lucideIcon: 'Trash' },
   ];
@@ -640,6 +649,23 @@ export const UserSettingsPage: React.FC = () => {
                       />
                     </IonItem>
                   </IonList>
+                </IonCardContent>
+              </IonCard>
+            )}
+
+            {/* Connected Banks - only visible for premium users with plaid beta */}
+            {hasPlaidAccess && (
+              <IonCard id="connected-banks">
+                <IonCardHeader>
+                  <IonCardTitle>
+                    <div className="section-header">
+                      <Icon icon="Building2" />
+                      <span>Connected Banks</span>
+                    </div>
+                  </IonCardTitle>
+                </IonCardHeader>
+                <IonCardContent>
+                  <ConnectedBanksSettings />
                 </IonCardContent>
               </IonCard>
             )}

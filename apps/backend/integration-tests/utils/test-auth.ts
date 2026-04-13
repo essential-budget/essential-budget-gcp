@@ -1,4 +1,3 @@
-/* global fetch */
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /**
  * Test Authentication Utilities

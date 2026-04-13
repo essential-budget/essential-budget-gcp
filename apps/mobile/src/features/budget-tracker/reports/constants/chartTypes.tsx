@@ -6,6 +6,7 @@ import {
   Calendar,
   BarChart3,
   GitBranch,
+  RefreshCw,
 } from 'lucide-react';
 
 export interface ChartType {
@@ -17,6 +18,12 @@ export interface ChartType {
 }
 
 export const chartTypes: ChartType[] = [
+  {
+    id: 'subscriptions',
+    name: 'Subscriptions',
+    icon: <RefreshCw size={20} />,
+    description: 'Detected recurring charges from your bank',
+  },
   {
     id: 'account-balance',
     name: 'Account Balances',

@@ -20,7 +20,16 @@ import { getRepositoryOptions } from '../utils/repository-helpers';
 import { ensurePostgresUser } from '../utils/user-helpers';
 import { MONTHLY_AI_BUDGET_CENTS } from '../lib/config/ai-pricing.config';
 import { sql } from '../db/config';
+import {
+  rejectPlaidBudgetIfNotAuthorized,
+  buildPlaidStreamItems,
+  mergePlaidItemsIntoAIResponse,
+  markBudgetPlaidPresent,
+  linkPlaidAccountsAndSeedBalances,
+} from '../services/plaid-budget.helpers';
 import { getCorrelationId } from '../middleware/correlationId';
+import { checkRateLimit, RATE_LIMITS } from '../utils/rate-limiter';
+import { budgetAnalyzeRoutes } from './budget-analyze.routes';
 import {
   calculateTokenCost,
   formatCost,
@@ -66,13 +75,50 @@ async function saveAIResponseLocally(
   }
 }
 
+// rejectPlaidBudgetIfNotAuthorized is imported from plaid-budget.helpers.ts
+
+// Zod schema for /create-with-ai request body
+const FileSectionSchema = z.object({
+  accountName: z.string().min(1).max(200),
+  content: z.string().max(500_000),
+  plaidAccountId: z.string().uuid().optional(),
+  recurringStreams: z.array(z.object({
+    streamId: z.string().max(200).optional(),
+    streamType: z.string().max(20).optional(),
+    merchantName: z.string().max(200).nullish(),
+    frequency: z.string().max(50).optional(),
+    lastAmount: z.number().optional(),
+    isActive: z.boolean().optional(),
+    categoryPrimary: z.string().max(100).nullish(),
+  })).optional(),
+});
+
+const CreateWithAIRequestSchema = z.object({
+  budgetName: z.string().min(1).max(200),
+  currency: z.string().min(1).max(10),
+  themeId: z.string().uuid().nullable(),
+  iconSetId: z.string().uuid().nullable(),
+  fileSections: z.array(FileSectionSchema).min(1).max(20),
+  scheduleStartDate: z.string().min(1).max(30),
+  plaidDataPresent: z.boolean().optional(),
+});
+
+// Zod schema for /ai-create request body
+const AICreateRequestSchema = aiBudgetDataSchema;
+
 /**
  * Budget AI Routes
  *
  * All routes for AI-powered budget operations,
  * including creation from transactions and transaction matching.
+ *
+ * PLAID ACCESS CONTROL: Any endpoint that reads or writes Plaid budget data
+ * MUST call rejectPlaidBudgetIfNotAuthorized(budgetId, pgUser.id) after
+ * verifying budget access. This enforces premium + beta feature flag when
+ * the budget has plaid_data_present = true. See the function definition above.
  */
 export const budgetAIRoutes = new Hono<{ Variables: UserContext }>();
+budgetAIRoutes.route('/', budgetAnalyzeRoutes);
 
 /**
  * POST /api/budgets/create-with-ai
@@ -104,7 +150,22 @@ budgetAIRoutes.post('/create-with-ai', async (c) => {
     const options = getRepositoryOptions(c);
     const pgUser = await ensurePostgresUser(user.uid, user.email, options);
 
-    // Parse request body - accept parameters to generate prompt server-side
+    // Rate limit: 20 AI budget creations per day per user
+    const rateLimitResult = await checkRateLimit(`ai-create-budget:${pgUser.id}`, RATE_LIMITS.AI_BUDGET_CREATE);
+    if (!rateLimitResult.allowed) {
+      throw new HTTPException(429, {
+        message: `Too many requests. Please try again in ${Math.ceil(rateLimitResult.resetInSeconds / 60)} minutes.`,
+      });
+    }
+
+    // Parse and validate request body with Zod schema
+    const body = await c.req.json();
+    const parsed = CreateWithAIRequestSchema.safeParse(body);
+    if (!parsed.success) {
+      throw new HTTPException(400, {
+        message: `Invalid request: ${parsed.error.issues.map((i) => i.message).join(', ')}`,
+      });
+    }
     const {
       budgetName,
       currency,
@@ -112,37 +173,16 @@ budgetAIRoutes.post('/create-with-ai', async (c) => {
       iconSetId,
       fileSections,
       scheduleStartDate,
-    } = await c.req.json();
+      plaidDataPresent,
+    } = parsed.data;
     console.log(`[AI Create Budget] [${correlationId}] Request body parsed:`, {
       budgetName,
       currency,
       themeId,
       iconSetId,
-      fileSectionCount: fileSections?.length,
+      fileSectionCount: fileSections.length,
       scheduleStartDate,
     });
-
-    if (
-      !budgetName ||
-      !currency ||
-      !fileSections ||
-      !Array.isArray(fileSections) ||
-      !scheduleStartDate
-    ) {
-      throw new HTTPException(400, {
-        message:
-          'Missing required fields: budgetName, currency, fileSections, scheduleStartDate',
-      });
-    }
-
-    // Validate optional UUIDs if provided (null means "use default styling")
-    const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-    if (themeId !== null && !uuidRegex.test(themeId)) {
-      throw new HTTPException(400, { message: 'Invalid themeId format' });
-    }
-    if (iconSetId !== null && !uuidRegex.test(iconSetId)) {
-      throw new HTTPException(400, { message: 'Invalid iconSetId format' });
-    }
 
     // Enforce USD currency for legal compliance
     // The app is only released in USD markets until legal restrictions are lifted
@@ -190,11 +230,15 @@ budgetAIRoutes.post('/create-with-ai', async (c) => {
       );
     }
 
+    // Build deterministic items from Plaid recurring streams (if present)
+    const { preCreatedItems, preCreatedCategories } = buildPlaidStreamItems(fileSectionsTyped);
+
     const prompt = PromptGenerationService.generateBudgetPrompt(
       transactionText,
       budgetName,
       currency,
       fileSectionsTyped,
+      preCreatedItems.length > 0 ? preCreatedItems.slice(0, 50) : undefined,
     );
 
     // Log input sizes for monitoring and debugging
@@ -392,12 +436,34 @@ budgetAIRoutes.post('/create-with-ai', async (c) => {
 
     console.log(`[AI Create Budget] [${correlationId}] Validation successful`);
 
+    // Map plaidAccountId onto AI-generated accounts by position
+    // File sections and AI accounts are 1:1 in order
+    const sectionPlaidIds = fileSectionsTyped.map((s) => s.plaidAccountId);
+    console.log(`[AI Create Budget] [${correlationId}] Section plaidAccountIds:`, sectionPlaidIds);
+    console.log(`[AI Create Budget] [${correlationId}] AI account count: ${validationResult.data.accounts.length}, section count: ${fileSectionsTyped.length}`);
+
+    // Merge pre-created Plaid items into AI response (if any)
+    const mergedData = mergePlaidItemsIntoAIResponse(validationResult.data, preCreatedItems, preCreatedCategories);
+    if (preCreatedItems.length > 0) {
+      console.log(`[AI Create Budget] [${correlationId}] Merged ${preCreatedItems.length} Plaid stream items + ${validationResult.data.items.length} AI items`);
+    }
+
+    // Post-process: enforce auto-pay rules that AI may ignore
+    // Tracking items (variable spending) must never be auto-pay
+    if (mergedData.items) {
+      for (const item of mergedData.items) {
+        if (item.trk) {
+          item.auto = false;
+        }
+      }
+    }
+
     // Add AI metadata and theme/icon set IDs to budget
     // Note: Date alignment will be handled in importBudget based on scheduleStartDate
     const backupDataWithMetadata = {
-      ...validationResult.data,
+      ...mergedData,
       budget: {
-        ...validationResult.data.budget,
+        ...mergedData.budget,
         ai: true,
         int: true, // Integrated AI flag
         thmId: themeId ?? undefined,
@@ -417,12 +483,21 @@ budgetAIRoutes.post('/create-with-ai', async (c) => {
       backupDataWithMetadata,
       budgetName,
       scheduleStartDate,
+      sectionPlaidIds,
     );
 
     console.log(
       `[AI Create Budget] [${correlationId}] Budget imported successfully:`,
       importResult.budgetId,
     );
+
+    // Mark budget as containing Plaid data (legal compliance)
+    if (plaidDataPresent === true) {
+      await markBudgetPlaidPresent(importResult.budgetId, pgUser.id);
+    }
+
+    // Set reverse links (plaid_accounts → accounts) and seed balances
+    await linkPlaidAccountsAndSeedBalances(importResult.budgetId, pgUser.id, correlationId);
 
     // Return success with budgetId
     return c.json({
@@ -459,7 +534,7 @@ budgetAIRoutes.post('/create-with-ai', async (c) => {
     return c.json(
       {
         error: 'Failed to create budget with AI',
-        details: errorMessage,
+        details: 'An internal error occurred',
         stack:
           process.env.NODE_ENV === 'development'
             ? (error as Error).stack
@@ -468,6 +543,34 @@ budgetAIRoutes.post('/create-with-ai', async (c) => {
       500,
     );
   }
+});
+
+// Schema for scheduled item events sent from frontend for prompt generation
+const ScheduledItemEventSchema = z.object({
+  itemName: z.string().max(200).optional(),
+  nm: z.string().max(200).optional(),
+  amount: z.number().optional(),
+  amt: z.number().optional(),
+  date: z.string().max(30).optional(),
+  itemId: z.string().max(100).optional(),
+  pos: z.number().optional(),
+  trk: z.boolean().optional(),
+  bnk: z.string().max(200).optional(),
+  frequency: z.string().max(50).optional(),
+  periodStart: z.string().max(30).optional(),
+  periodEnd: z.string().max(30).optional(),
+}).passthrough(); // Allow additional fields from raw ItemEvent format
+
+const AccountSectionSchema = z.object({
+  accountId: z.string().max(100).optional(),
+  accountName: z.string().min(1).max(200),
+  content: z.string().max(500_000), // Transaction CSV — large but bounded
+  scheduledItemEvents: z.array(ScheduledItemEventSchema).max(500).default([]),
+});
+
+const MatchTransactionsRequestSchema = z.object({
+  budgetId: z.string().uuid('Invalid budget ID format'),
+  accountSections: z.array(AccountSectionSchema).min(1).max(20),
 });
 
 /**
@@ -496,23 +599,23 @@ budgetAIRoutes.post('/match-transactions', async (c) => {
     const options = getRepositoryOptions(c);
     const pgUser = await ensurePostgresUser(userId, user.email, options);
 
-    // Parse request body
+    // Rate limit: 50 AI transaction matches per day per user
+    const matchRateLimitResult = await checkRateLimit(`ai-match-tx:${pgUser.id}`, RATE_LIMITS.AI_TRANSACTION_MATCH);
+    if (!matchRateLimitResult.allowed) {
+      throw new HTTPException(429, {
+        message: `Too many requests. Please try again in ${Math.ceil(matchRateLimitResult.resetInSeconds / 60)} minutes.`,
+      });
+    }
+
+    // Parse and validate request body
     const body = await c.req.json();
-    const { accountSections, budgetId } = body;
-
-    // Validate required fields
-    if (!accountSections || !Array.isArray(accountSections)) {
+    const parsed = MatchTransactionsRequestSchema.safeParse(body);
+    if (!parsed.success) {
       throw new HTTPException(400, {
-        message: 'Missing required field: accountSections (array)',
+        message: `Invalid request: ${parsed.error.issues.map((i) => i.message).join(', ')}`,
       });
     }
-
-    // Validate budgetId for security scoping
-    if (!budgetId || typeof budgetId !== 'string') {
-      throw new HTTPException(400, {
-        message: 'Missing required field: budgetId',
-      });
-    }
+    const { accountSections, budgetId } = parsed.data;
 
     // SECURITY: Verify user has access to this budget (defense-in-depth)
     const budgetRepository = createBudgetRepository(options);
@@ -527,6 +630,8 @@ budgetAIRoutes.post('/match-transactions', async (c) => {
       });
     }
 
+    await rejectPlaidBudgetIfNotAuthorized(budgetId, pgUser.id);
+
     const promptChars = PromptGenerationService.generatePlannerMatchingPrompt(
       accountSections,
     ).length;
@@ -535,12 +640,17 @@ budgetAIRoutes.post('/match-transactions', async (c) => {
     );
 
     // Fetch existing transaction hashes from database for this budget
-    // SECURITY: Scoped to budget_id to prevent cross-budget data leakage
-    // row-security-ignore: Access check performed above via budgetRepository.userHasAccess(), query scoped to budget_id
+    // Atomic RLS: embed access check to avoid TOCTOU with the access check above
     const existingHashesResult = await sql`
       SELECT th.hash FROM transaction_hashes th
       JOIN items i ON th.item_id = i.id
-      WHERE i.budget_id = ${budgetId}
+      WHERE i.budget_id = ${budgetId}::uuid
+        AND EXISTS (
+          SELECT 1 FROM budget_access ba
+          WHERE ba.budget_id = i.budget_id
+            AND ba.shared_with_user_id = ${pgUser.id}::uuid
+            AND ba.accepted_at IS NOT NULL
+        )
     `;
     const existingHashSet = new Set(existingHashesResult.map((r) => (r as { hash: string }).hash));
     console.log(`[Match Transactions] [${correlationId}] Found ${existingHashSet.size} existing transaction hashes for budget`);
@@ -548,7 +658,7 @@ budgetAIRoutes.post('/match-transactions', async (c) => {
     // Filter out duplicate transactions from each account section
     let totalIncoming = 0;
     let totalFiltered = 0;
-    const filteredAccountSections = accountSections.map((section: { accountName: string; content: string; scheduledItemEvents: unknown[] }) => {
+    const filteredAccountSections = accountSections.map((section) => {
       const lines = (section.content || '').split('\n');
       if (lines.length === 0) return section;
 
@@ -562,7 +672,8 @@ budgetAIRoutes.post('/match-transactions', async (c) => {
         totalIncoming++;
 
         // Extract hash from quoted CSV format: Date,Description,Amount,"hash"
-        const hashMatch = line.match(/,"([a-f0-9]{64})"$/);
+        // Hashes are 16 hex chars (truncated SHA-256, see TransactionHasher)
+        const hashMatch = line.match(/,"([a-f0-9]{16})"$/);
         const hash = hashMatch ? hashMatch[1] : null;
 
         if (hash && existingHashSet.has(hash)) {
@@ -704,6 +815,9 @@ budgetAIRoutes.post('/match-transactions', async (c) => {
     }
 
     // Parse AI response
+    if (!aiResponse?.content) {
+      return c.json({ error: 'AI returned empty response', details: 'No content in AI response' }, 422);
+    }
     let jsonResponse;
     let cleanedContent = aiResponse.content.trim();
 
@@ -806,13 +920,10 @@ budgetAIRoutes.post('/match-transactions', async (c) => {
       throw error;
     }
 
-    const errorMessage =
-      error instanceof Error ? error.message : 'Unknown error';
-
     return c.json(
       {
         error: 'Failed to match transactions',
-        details: errorMessage,
+        details: 'An internal error occurred',
       },
       500,
     );
@@ -830,12 +941,13 @@ budgetAIRoutes.post('/ai-create', async (c) => {
   try {
     const body = await c.req.json();
 
-    // Validate the AI data structure
-    if (!body.budget || !body.categories || !body.items) {
+    // Validate the AI data structure with Zod schema
+    const validationResult = AICreateRequestSchema.safeParse(body);
+    if (!validationResult.success) {
       return c.json(
         {
           error: 'Invalid AI data structure',
-          required: ['budget', 'categories', 'items', 'accounts'],
+          details: validationResult.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`),
         },
         400,
       );
@@ -843,11 +955,19 @@ budgetAIRoutes.post('/ai-create', async (c) => {
 
     const pgUser = await ensurePostgresUser(user.uid, user.email, options);
 
+    // Rate limit: 20 budget imports per day per user
+    const aiCreateRateLimit = await checkRateLimit(`budget-import:${pgUser.id}`, RATE_LIMITS.BUDGET_IMPORT);
+    if (!aiCreateRateLimit.allowed) {
+      throw new HTTPException(429, {
+        message: `Too many requests. Please try again in ${Math.ceil(aiCreateRateLimit.resetInSeconds / 60)} minutes.`,
+      });
+    }
+
     // Use atomic operation service for bulk restore (same as AI budget creation)
     const { atomicOperations } = await import('../services/AtomicOperations');
     const result = await atomicOperations.bulkRestore(
       pgUser.id,
-      body,
+      validationResult.data,
       correlationId,
     );
 
@@ -873,7 +993,7 @@ budgetAIRoutes.post('/ai-create', async (c) => {
     return c.json(
       {
         error: 'Failed to create budget from AI data',
-        details: error instanceof Error ? error.message : 'Unknown error',
+        details: 'An internal error occurred',
       },
       500,
     );

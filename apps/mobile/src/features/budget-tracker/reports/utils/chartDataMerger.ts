@@ -78,9 +78,11 @@ export function mergeResolvedItemsIntoEvents(
   historyItems.forEach((historyItem) => {
     // Key includes scheduleId to distinguish between different schedules with same position
     // For old history entries without schId, fall back to itemId_pos
+    // Use history id as fallback when item was deleted (itmId set to NULL)
+    const itemKey = historyItem.itmId || `orphan_${historyItem.id}`;
     const key = historyItem.schId
-      ? `${historyItem.itmId}_${historyItem.schId}_${historyItem.pos}`
-      : `${historyItem.itmId}_${historyItem.pos}`;
+      ? `${itemKey}_${historyItem.schId}_${historyItem.pos}`
+      : `${itemKey}_${historyItem.pos}`;
     historyMap.set(key, historyItem);
   });
 
@@ -328,7 +330,7 @@ export function mergeResolvedItemsIntoEvents(
     // Mark position as resolved or deleted based on history status
     const isDeleted = historyItem.sts === ItemEventStatus.Deleted;
     newEvent.item = {
-      id: historyItem.itmId,
+      id: historyItem.itmId || historyItem.id, // Use history id when item was deleted
       nm: historyItem.nm,
       act: historyItem.actId ?? '',
       cat: category.id,
@@ -406,7 +408,7 @@ export function combineEventsForPayPeriodCalculation(
   historyItems
     .filter((h) => h.sts === 'D' && h.catTyp === 'I')
     .forEach((h) => {
-      deletedIncomeKeys.add(`${h.itmId}_${h.pos}`);
+      deletedIncomeKeys.add(`${h.itmId || `orphan_${h.id}`}_${h.pos}`);
     });
 
   // Start with scheduled events, but EXCLUDE those that have been deleted
@@ -452,7 +454,7 @@ export function combineEventsForPayPeriodCalculation(
       // Only include income events
       if (h.catTyp !== 'I') return false;
       // Skip if already in itemEvents
-      const key = `${h.itmId}_${h.pos}`;
+      const key = `${h.itmId || `orphan_${h.id}`}_${h.pos}`;
       if (existingKeys.has(key)) return false;
       return true;
     })
@@ -486,7 +488,7 @@ export function combineEventsForPayPeriodCalculation(
         totals: [],
         schedule: {} as any,
         item: {
-          id: h.itmId,
+          id: h.itmId || h.id, // Use history id when item was deleted
           nm: h.nm,
           act: h.actId || '',
           cat: h.catId,
@@ -505,7 +507,7 @@ export function combineEventsForPayPeriodCalculation(
       };
 
       combinedEvents.push(syntheticEvent);
-      existingKeys.add(`${h.itmId}_${h.pos}`);
+      existingKeys.add(`${h.itmId || `orphan_${h.id}`}_${h.pos}`);
     });
 
   return combinedEvents;

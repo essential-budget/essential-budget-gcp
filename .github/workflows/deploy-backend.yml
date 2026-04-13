@@ -1,3 +1,21 @@
+# Deploy Backend to Cloud Run
+#
+# This GitHub Actions workflow deploys the backend service to Google Cloud Run.
+#
+# Trigger: Runs automatically after the CI workflow succeeds on main, or manually via workflow_dispatch.
+#
+# Pipeline:
+#   1. check-changes — Compares changed files against backend-relevant paths (apps/backend/,
+#      packages/shared/, Dockerfile, backend.env.yaml, bun.lock, this workflow). Skips deploy
+#      if nothing relevant changed. Manual triggers always deploy.
+#   2. deploy — Builds a Docker image (apps/backend/Dockerfile from repo root), scans it with
+#      Trivy for CRITICAL vulnerabilities and leaked secrets, pushes to Artifact Registry,
+#      deploys to Cloud Run with env vars from backend.env.yaml and secrets from Secret Manager,
+#      then runs database migrations via a Cloud Run Job.
+#
+# Auth: Workload Identity Federation (keyless) — no long-lived service account keys.
+# Concurrency: Only one deploy runs at a time; new pushes cancel in-progress deploys.
+
 name: Deploy Backend to Cloud Run
 
 on:
@@ -31,7 +49,7 @@ jobs:
       should_deploy: ${{ steps.check.outputs.should_deploy }}
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           fetch-depth: 0
 
@@ -94,7 +112,7 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Build Docker image
         run: |
@@ -120,7 +138,7 @@ jobs:
           gcloud auth configure-docker ${{ env.REGION }}-docker.pkg.dev
 
       - name: Run Trivy vulnerability scanner
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@0.35.0
         with:
           image-ref: '${{ env.REGION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/cloud-run-source-deploy/${{ env.SERVICE }}:${{ github.sha }}'
           format: 'sarif'
@@ -207,15 +225,18 @@ jobs:
             --min-instances 1 \
             --max-instances 3 \
             --no-cpu-throttling \
+            --startup-cpu-boost \
             --concurrency 80 \
             --timeout 3600 \
+            --startup-probe httpGet.path=/api/health,httpGet.port=8080,initialDelaySeconds=0,periodSeconds=5,failureThreshold=12,timeoutSeconds=3 \
+            --liveness-probe httpGet.path=/api/health,httpGet.port=8080,initialDelaySeconds=30,periodSeconds=30,failureThreshold=3,timeoutSeconds=3 \
             --service-account ${{ env.PROJECT_ID }}@appspot.gserviceaccount.com \
             --add-cloudsql-instances ${{ env.PROJECT_ID }}:${{ env.REGION }}:your-app-prod \
             --network default \
             --subnet default \
             --vpc-egress private-ranges-only \
             --env-vars-file backend.env.yaml \
-            --update-secrets PADDLE_API_KEY=PADDLE_API_KEY:latest,PADDLE_WEBHOOK_SECRET=PADDLE_WEBHOOK_SECRET:latest,REDIS_AUTH_TOKEN=REDIS_AUTH_TOKEN:latest,CRON_AUTH_TOKEN=CRON_AUTH_TOKEN:latest \
+            --update-secrets PADDLE_API_KEY=PADDLE_API_KEY:latest,PADDLE_WEBHOOK_SECRET=PADDLE_WEBHOOK_SECRET:latest,REDIS_AUTH_TOKEN=REDIS_AUTH_TOKEN:latest,CRON_AUTH_TOKEN=CRON_AUTH_TOKEN:latest,PLAID_CLIENT_ID=PLAID_CLIENT_ID:latest,PLAID_SECRET=PLAID_SECRET:latest,PLAID_ENCRYPTION_KEY=PLAID_ENCRYPTION_KEY:latest \
             --project ${{ env.PROJECT_ID }} \
             --quiet
 

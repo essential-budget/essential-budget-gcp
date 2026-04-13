@@ -260,6 +260,15 @@ const TabsContainer: React.FC = () => {
           <Route path={ROUTES.BUDGET_TRACKER_HISTORY} component={HistoryPage} />
           <Route
             exact
+            path={ROUTES.BUDGET_TRACKER_REPORTS_SUBSCRIPTIONS}
+            render={() => (
+              <Suspense fallback={<DelayedSpinner delay={0} />}>
+                <ChartsPage />
+              </Suspense>
+            )}
+          />
+          <Route
+            exact
             path={ROUTES.BUDGET_TRACKER_REPORTS_CHART}
             render={() => (
               <Suspense fallback={<DelayedSpinner delay={0} />}>
@@ -326,7 +335,7 @@ const TabsContainer: React.FC = () => {
           className={!isChartsTabEnabled ? 'tab-disabled' : ''}
         >
           <Icon ionIcon={barChartOutline} />
-          <IonLabel>Charts</IonLabel>
+          <IonLabel>Reports</IonLabel>
         </IonTabButton>
         <IonTabButton
           tab="history"

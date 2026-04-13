@@ -40,6 +40,8 @@ export const ItemBaseSchema = z.object({
   bnk: z.string().nullish(),
   // Optional: Transaction Tracking - allows AI to match transactions and track spending against budget
   trk: z.boolean().nullish(),
+  // Optional: Plaid recurring stream ID for deterministic budget sync
+  plaidStreamId: z.string().nullish(),
   // Transaction hashes for idempotent processing
   // Each hash represents a unique transaction that has been processed
   // Prevents duplicate processing when same file uploaded multiple times
