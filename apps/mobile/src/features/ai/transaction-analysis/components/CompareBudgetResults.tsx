@@ -21,15 +21,16 @@ import './CompareBudgetResults.scss';
 /** Map analysis frequency to schedule fields for ItemEditModal pre-fill */
 const frequencyToSchedule = (freq: AnalysisFrequency, amt: number) => {
   const absAmt = Math.round(Math.abs(amt));
-  const scheduleMap: Record<AnalysisFrequency, { amt: number; rep: boolean; weekly?: boolean; evy?: number; dts?: number[]; dys?: number[] }> = {
-    weekly:       { amt: absAmt, rep: true, weekly: true, evy: 1, dys: [2] },
-    biweekly:     { amt: absAmt, rep: true, weekly: false, evy: 2, dts: [1] },
-    semi_monthly: { amt: absAmt, rep: true, weekly: false, evy: 1, dts: [1, 15] },
-    monthly:      { amt: absAmt, rep: true, weekly: false, evy: 1, dts: [1] },
-    quarterly:    { amt: absAmt, rep: true, weekly: false, evy: 3, dts: [1] },
-    annually:     { amt: absAmt, rep: true, weekly: false, evy: 12, dts: [1] },
+  const today = new Date();
+  const scheduleMap: Record<AnalysisFrequency, { amt: number; rep: boolean; beg: Date; weekly?: boolean; evy?: number; dts?: number[]; dys?: number[] }> = {
+    weekly:       { amt: absAmt, rep: true, beg: today, weekly: true, evy: 1, dys: [2] },
+    biweekly:     { amt: absAmt, rep: true, beg: today, weekly: false, evy: 2, dts: [1] },
+    semi_monthly: { amt: absAmt, rep: true, beg: today, weekly: false, evy: 1, dts: [1, 15] },
+    monthly:      { amt: absAmt, rep: true, beg: today, weekly: false, evy: 1, dts: [1] },
+    quarterly:    { amt: absAmt, rep: true, beg: today, weekly: false, evy: 3, dts: [1] },
+    annually:     { amt: absAmt, rep: true, beg: today, weekly: false, evy: 12, dts: [1] },
   };
-  return scheduleMap[freq] || { amt: absAmt, rep: true, weekly: false, evy: 1, dts: [1] };
+  return scheduleMap[freq] || { amt: absAmt, rep: true, beg: today, weekly: false, evy: 1, dts: [1] };
 };
 
 const formatFrequency = (freq: string): string => {
@@ -135,9 +136,16 @@ export function CompareBudgetResults({
 
     const updatedItem = {
       ...item,
-      sch: item.sch.map((s, i) =>
-        i === 0 ? { ...s, amt: suggestedAmt } : s,
-      ),
+      des: item.des ?? '',
+      sch: item.sch.map((s, i) => {
+        const schedule = i === 0 ? { ...s, amt: suggestedAmt } : { ...s };
+        // Remove empty dys arrays — schema requires min 1 when present
+        if (schedule.dys !== undefined && schedule.dys.length === 0) {
+          const { dys: _, ...rest } = schedule;
+          return rest;
+        }
+        return schedule;
+      }),
     };
 
     await request(

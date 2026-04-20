@@ -208,6 +208,39 @@ jobs:
           docker push ${{ env.REGION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/cloud-run-source-deploy/${{ env.SERVICE }}:${{ github.sha }}
           docker push ${{ env.REGION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/cloud-run-source-deploy/${{ env.SERVICE }}:latest
 
+      - name: Run Database Migrations (via Cloud Run Job)
+        run: |
+          echo "🔄 Running database migrations via Cloud Run Job (inside VPC)..."
+
+          # Migrations run BEFORE deploy so the database schema is ready
+          # when the new revision starts receiving traffic.
+          # Create or update the migration job using the same image
+          # Use compute service account for migrations (has DDL permissions via owner@example.com role)
+          gcloud run jobs deploy db-migrate \
+            --image ${{ env.REGION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/cloud-run-source-deploy/${{ env.SERVICE }}:${{ github.sha }} \
+            --region ${{ env.REGION }} \
+            --service-account 000000000000-compute@developer.gserviceaccount.com \
+            --set-cloudsql-instances ${{ env.PROJECT_ID }}:${{ env.REGION }}:your-app-prod \
+            --network default \
+            --subnet default \
+            --vpc-egress private-ranges-only \
+            --set-env-vars "DATABASE_URL=postgresql://000000000000-compute%40developer@/my-eb-app?host=/cloudsql/${{ env.PROJECT_ID }}:${{ env.REGION }}:your-app-prod" \
+            --command "bun" \
+            --args "run,src/db/migrate.ts" \
+            --max-retries 0 \
+            --task-timeout 300 \
+            --project ${{ env.PROJECT_ID }} \
+            --quiet
+
+          # Execute the migration job and wait for completion
+          gcloud run jobs execute db-migrate \
+            --region ${{ env.REGION }} \
+            --project ${{ env.PROJECT_ID }} \
+            --wait \
+            --quiet
+
+          echo "✅ Migrations completed successfully"
+
       - name: Deploy to Cloud Run (Production Mode)
         run: |
           # Deploy with environment variables from backend.env.yaml
@@ -239,37 +272,6 @@ jobs:
             --update-secrets PADDLE_API_KEY=PADDLE_API_KEY:latest,PADDLE_WEBHOOK_SECRET=PADDLE_WEBHOOK_SECRET:latest,REDIS_AUTH_TOKEN=REDIS_AUTH_TOKEN:latest,CRON_AUTH_TOKEN=CRON_AUTH_TOKEN:latest,PLAID_CLIENT_ID=PLAID_CLIENT_ID:latest,PLAID_SECRET=PLAID_SECRET:latest,PLAID_ENCRYPTION_KEY=PLAID_ENCRYPTION_KEY:latest \
             --project ${{ env.PROJECT_ID }} \
             --quiet
-
-      - name: Run Database Migrations (via Cloud Run Job)
-        run: |
-          echo "🔄 Running database migrations via Cloud Run Job (inside VPC)..."
-
-          # Create or update the migration job using the same image
-          # Use compute service account for migrations (has DDL permissions via owner@example.com role)
-          gcloud run jobs deploy db-migrate \
-            --image ${{ env.REGION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/cloud-run-source-deploy/${{ env.SERVICE }}:${{ github.sha }} \
-            --region ${{ env.REGION }} \
-            --service-account 000000000000-compute@developer.gserviceaccount.com \
-            --set-cloudsql-instances ${{ env.PROJECT_ID }}:${{ env.REGION }}:your-app-prod \
-            --network default \
-            --subnet default \
-            --vpc-egress private-ranges-only \
-            --set-env-vars "DATABASE_URL=postgresql://000000000000-compute%40developer@/my-eb-app?host=/cloudsql/${{ env.PROJECT_ID }}:${{ env.REGION }}:your-app-prod" \
-            --command "bun" \
-            --args "run,src/db/migrate.ts" \
-            --max-retries 0 \
-            --task-timeout 300 \
-            --project ${{ env.PROJECT_ID }} \
-            --quiet
-
-          # Execute the migration job and wait for completion
-          gcloud run jobs execute db-migrate \
-            --region ${{ env.REGION }} \
-            --project ${{ env.PROJECT_ID }} \
-            --wait \
-            --quiet
-
-          echo "✅ Migrations completed successfully"
 
       - name: Get Service URL
         run: |

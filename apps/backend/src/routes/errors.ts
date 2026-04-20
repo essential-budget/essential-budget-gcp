@@ -66,7 +66,9 @@ app.post('/', async (c) => {
     const errorData = validation.data;
 
     // Insert error into database
-    const [insertedError] = await sql`
+    // Note: avoid RETURNING — it triggers the SELECT RLS policy which requires
+    // app.current_user_id to be set, and this app doesn't use session-level RLS context.
+    await sql`
       INSERT INTO frontend_errors (
         user_id,
         error_name,
@@ -86,20 +88,13 @@ app.post('/', async (c) => {
         ${errorData.user_agent || null},
         ${errorData.app_version || null}
       )
-      RETURNING id, created_at
     `;
 
     console.log(
       `[Frontend Error] Logged error for user ${pgUser.id}: ${errorData.error_name} - ${errorData.error_message}`,
     );
 
-    return c.json(
-      {
-        id: insertedError.id,
-        created_at: insertedError.created_at,
-      },
-      201,
-    );
+    return c.json({ success: true }, 201);
   } catch (error) {
     console.error('[Frontend Error] Failed to log error:', error);
 

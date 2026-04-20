@@ -344,7 +344,10 @@ export class PlaidSyncRepository {
     const firstDates = streams.map((s) => s.firstDate);
     const lastDates = streams.map((s) => s.lastDate);
     const predictedNextDates = streams.map((s) => s.predictedNextDate);
-    const isActiveFlags = streams.map((s) => s.isActive);
+    // Convert booleans to text to avoid postgres.js driver issue where
+    // single-element boolean arrays get sent as scalar boolean values,
+    // causing "cannot cast type boolean to boolean[]" errors.
+    const isActiveFlags = streams.map((s) => s.isActive ? 't' : 'f');
     const statuses = streams.map((s) => s.status);
     const categoryPrimaries = streams.map((s) => s.categoryPrimary);
     const categoryDetaileds = streams.map((s) => s.categoryDetailed);

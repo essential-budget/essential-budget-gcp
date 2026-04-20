@@ -338,7 +338,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
       cat: formData.cat,
       xfr: formData.xfr,
       auto: formData.auto,
-      sort: isEditing
+      sort: isEditing && item!.id
         ? item!.sort
         : itemsToCheck.length > 0
           ? Math.max(...itemsToCheck.map((i) => i.sort)) + 1
