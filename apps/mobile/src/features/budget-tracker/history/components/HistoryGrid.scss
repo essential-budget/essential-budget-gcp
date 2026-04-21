@@ -1,9 +1,9 @@
-.action-resolved {
+.history-action-resolved {
   color: var(--ion-color-success);
   // Removed fixed font-size to inherit from DataGrid and respect mobile font sizing
 }
 
-.action-deleted {
+.history-action-deleted {
   color: var(--ion-color-danger);
   // Removed fixed font-size to inherit from DataGrid and respect mobile font sizing
 }

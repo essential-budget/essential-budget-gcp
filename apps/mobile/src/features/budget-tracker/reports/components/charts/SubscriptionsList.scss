@@ -3,281 +3,275 @@
   flex-direction: column;
   height: 100%;
   overflow: hidden;
-}
 
-.subscriptions-header {
-  flex-shrink: 0;
-  padding: 0.5rem 16px 0;
-}
-
-.subscriptions-loading,
-.subscriptions-empty,
-.subscriptions-error {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 16px;
-  padding: 32px;
-  text-align: center;
-  color: var(--ion-color-medium);
-
-  h3 {
-    margin: 0;
-    font-size: 1.125rem;
-    font-weight: 600;
-    color: var(--eb-theme-text, var(--ion-text-color));
+  .subscriptions-header {
+    flex-shrink: 0;
+    padding: 0.5rem 16px 0;
   }
 
-  p {
-    margin: 0;
-    font-size: 0.875rem;
-    max-width: 280px;
-  }
-}
-
-.subscriptions-error {
-  color: var(--ion-color-danger);
-
-  p {
-    color: var(--ion-color-danger);
-  }
-}
-
-.subscriptions-summary {
-  flex-shrink: 0;
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  padding: 12px 16px;
-  margin: 8px 16px 16px;
-  background: var(--eb-theme-surface-elevated, var(--ion-color-light));
-  border-radius: 12px;
-  border: 1px solid var(--eb-theme-border, var(--ion-border-color, rgba(128, 128, 128, 0.2)));
-}
-
-.summary-totals {
-  display: flex;
-  gap: 24px;
-}
-
-.summary-item {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-
-  .label {
-    font-size: 0.75rem;
-    color: var(--ion-color-medium);
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
-  }
-
-  .value {
-    font-size: 1.125rem;
-    font-weight: 600;
-    color: var(--eb-theme-text, var(--ion-text-color));
-  }
-}
-
-.summary-meta {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.stale-badge {
-  font-size: 0.75rem;
-  padding: 2px 8px;
-  background: var(--ion-color-warning-tint);
-  color: var(--ion-color-warning-shade);
-  border-radius: 4px;
-}
-
-.last-updated {
-  font-size: 0.75rem;
-  color: var(--ion-color-medium);
-}
-
-.refresh-button {
-  --padding-start: 8px;
-  --padding-end: 8px;
-  height: 32px;
-  margin: 0;
-
-  ion-spinner {
-    width: 16px;
-    height: 16px;
-  }
-}
-
-.subscriptions-groups {
-  flex: 1;
-  overflow-y: auto;
-  overflow-x: hidden;
-  padding: 0 16px 16px;
-  -webkit-overflow-scrolling: touch;
-}
-
-.frequency-group {
-  margin-bottom: 24px;
-
-  &:last-child {
-    margin-bottom: 0;
-  }
-}
-
-.group-header {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  margin-bottom: 12px;
-  padding-bottom: 8px;
-  border-bottom: 1px solid var(--eb-theme-border, var(--ion-border-color, rgba(128, 128, 128, 0.2)));
-}
-
-.frequency-label {
-  font-size: 0.875rem;
-  font-weight: 600;
-  color: var(--eb-theme-text, var(--ion-text-color));
-}
-
-.subscription-count {
-  font-size: 0.75rem;
-  color: var(--ion-color-medium);
-}
-
-.subscription-cards {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.account-group-label {
-  width: 100%;
-  font-size: 0.75rem;
-  font-weight: 500;
-  color: var(--ion-color-medium);
-  margin-top: 8px;
-  padding-left: 2px;
-
-  &:first-child {
-    margin-top: 0;
-  }
-}
-
-.subscription-card {
-  min-width: 200px;
-  flex: 1 1 280px;
-  max-width: 400px;
-  padding: 12px 16px;
-  background: var(--eb-theme-surface, var(--ion-background-color));
-  border: 1px solid var(--eb-theme-border, var(--ion-border-color, rgba(128, 128, 128, 0.2)));
-  border-radius: 8px;
-  transition: border-color 0.15s ease;
-
-  &:hover {
-    border-color: var(--eb-theme-primary, var(--ion-color-primary));
-  }
-}
-
-.card-main {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 12px;
-}
-
-.merchant-info {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0; // Allow text truncation
-  flex: 1;
-}
-
-.merchant-name {
-  font-size: 0.9375rem;
-  font-weight: 500;
-  color: var(--eb-theme-text, var(--ion-text-color));
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.category-badge {
-  display: inline-block;
-  font-size: 0.75rem;
-  color: var(--ion-color-medium);
-  text-transform: capitalize;
-  white-space: nowrap;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.amount-info {
-  display: flex;
-  align-items: baseline;
-  gap: 2px;
-  flex-shrink: 0;
-}
-
-.amount {
-  font-size: 0.9375rem;
-  font-weight: 600;
-  color: var(--eb-theme-text, var(--ion-text-color));
-}
-
-.frequency-suffix {
-  font-size: 0.75rem;
-  color: var(--ion-color-medium);
-}
-
-.card-meta {
-  margin-top: 8px;
-  padding-top: 8px;
-  border-top: 1px solid var(--eb-theme-border, var(--ion-border-color, rgba(128, 128, 128, 0.15)));
-}
-
-.next-date {
-  font-size: 0.75rem;
-  color: var(--ion-color-medium);
-}
-
-// Mobile adjustments
-@media (max-width: 480px) {
-  .subscriptions-summary {
+  .subscriptions-loading,
+  .subscriptions-empty,
+  .subscriptions-error {
+    flex: 1;
+    display: flex;
     flex-direction: column;
-    align-items: stretch;
-    margin: 8px 12px 12px;
-    padding: 10px 12px;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+    padding: 32px;
+    text-align: center;
+    color: var(--ion-color-medium);
+
+    h3 {
+      margin: 0;
+      font-size: 1.125rem;
+      font-weight: 600;
+      color: var(--eb-theme-text, var(--ion-text-color));
+    }
+
+    p {
+      margin: 0;
+      font-size: 0.875rem;
+      max-width: 280px;
+    }
+  }
+
+  .subscriptions-error {
+    color: var(--ion-color-danger);
+
+    p {
+      color: var(--ion-color-danger);
+    }
+  }
+
+  .subscriptions-summary {
+    flex-shrink: 0;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 16px;
+    margin: 8px 16px 16px;
+    background: var(--eb-theme-surface-elevated, var(--ion-color-light));
+    border-radius: 12px;
+    border: 1px solid var(--eb-theme-border, var(--ion-border-color, rgba(128, 128, 128, 0.2)));
   }
 
   .summary-totals {
-    justify-content: space-between;
+    display: flex;
+    gap: 24px;
+  }
+
+  .summary-item {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+
+    .label {
+      font-size: 0.75rem;
+      color: var(--ion-color-medium);
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    .value {
+      font-size: 1.125rem;
+      font-weight: 600;
+      color: var(--eb-theme-text, var(--ion-text-color));
+    }
   }
 
   .summary-meta {
-    justify-content: flex-end;
-    flex-wrap: wrap;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .stale-badge {
+    font-size: 0.75rem;
+    padding: 2px 8px;
+    background: var(--ion-color-warning-tint);
+    color: var(--ion-color-warning-shade);
+    border-radius: 4px;
+  }
+
+  .last-updated {
+    font-size: 0.75rem;
+    color: var(--ion-color-medium);
+  }
+
+  .refresh-button {
+    --padding-start: 8px;
+    --padding-end: 8px;
+    height: 32px;
+    margin: 0;
+
+    ion-spinner {
+      width: 16px;
+      height: 16px;
+    }
   }
 
   .subscriptions-groups {
-    padding: 0 12px 12px;
+    flex: 1;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 0 16px 16px;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .frequency-group {
+    margin-bottom: 24px;
+
+    &:last-child {
+      margin-bottom: 0;
+    }
+  }
+
+  .group-header {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    margin-bottom: 12px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--eb-theme-border, var(--ion-border-color, rgba(128, 128, 128, 0.2)));
+  }
+
+  .frequency-label {
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--eb-theme-text, var(--ion-text-color));
+  }
+
+  .subscription-count {
+    font-size: 0.75rem;
+    color: var(--ion-color-medium);
+  }
+
+  .subscription-cards {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .account-group-label {
+    width: 100%;
+    font-size: 0.75rem;
+    font-weight: 500;
+    color: var(--ion-color-medium);
+    margin-top: 8px;
+    padding-left: 2px;
+
+    &:first-child {
+      margin-top: 0;
+    }
   }
 
   .subscription-card {
-    padding: 10px 12px;
-  }
-}
+    min-width: 200px;
+    flex: 1 1 280px;
+    max-width: 400px;
+    padding: 12px 16px;
+    background: var(--eb-theme-surface, var(--ion-background-color));
+    border: 1px solid var(--eb-theme-border, var(--ion-border-color, rgba(128, 128, 128, 0.2)));
+    border-radius: 8px;
+    transition: border-color 0.15s ease;
 
-// Mobile: cards stack vertically
-@media (max-width: 480px) {
-  .subscription-card {
-    max-width: none;
+    &:hover {
+      border-color: var(--eb-theme-primary, var(--ion-color-primary));
+    }
+  }
+
+  .card-main {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+  }
+
+  .merchant-info {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0; // Allow text truncation
+    flex: 1;
+  }
+
+  .merchant-name {
+    font-size: 0.9375rem;
+    font-weight: 500;
+    color: var(--eb-theme-text, var(--ion-text-color));
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .category-badge {
+    display: inline-block;
+    font-size: 0.75rem;
+    color: var(--ion-color-medium);
+    text-transform: capitalize;
+    white-space: nowrap;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .amount-info {
+    display: flex;
+    align-items: baseline;
+    gap: 2px;
+    flex-shrink: 0;
+  }
+
+  .amount {
+    font-size: 0.9375rem;
+    font-weight: 600;
+    color: var(--eb-theme-text, var(--ion-text-color));
+  }
+
+  .frequency-suffix {
+    font-size: 0.75rem;
+    color: var(--ion-color-medium);
+  }
+
+  .card-meta {
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px solid var(--eb-theme-border, var(--ion-border-color, rgba(128, 128, 128, 0.15)));
+  }
+
+  .next-date {
+    font-size: 0.75rem;
+    color: var(--ion-color-medium);
+  }
+
+  // Mobile adjustments
+  @media (max-width: 480px) {
+    .subscriptions-summary {
+      flex-direction: column;
+      align-items: stretch;
+      margin: 8px 12px 12px;
+      padding: 10px 12px;
+    }
+
+    .summary-totals {
+      justify-content: space-between;
+    }
+
+    .summary-meta {
+      justify-content: flex-end;
+      flex-wrap: wrap;
+    }
+
+    .subscriptions-groups {
+      padding: 0 12px 12px;
+    }
+
+    .subscription-card {
+      padding: 10px 12px;
+      max-width: none;
+    }
   }
 }

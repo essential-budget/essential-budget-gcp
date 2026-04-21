@@ -828,7 +828,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
         saveDisabled={isSaving}
       >
         <IonContent>
-          <IonList className="eb-form" inset={true}>
+          <IonList className="eb-form item-event-edit-form" inset={true}>
             <div className="top-row">
               <IonText
                 className="ion-padding-horizontal occurrence-text"

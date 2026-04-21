@@ -18,278 +18,276 @@ ion-header.app-header {
   }
   border: 0;
   min-height: 60px; // Fixed height for consistent header sizing with or without budget
-}
 
-// Main container - flex layout for left title area and right buttons
-.header-buttons {
-  display: flex !important;
-  width: 100%;
-  align-items: center;
-  overflow: visible; // Allow badges to overflow
-  padding-top: 0.25rem; // Space for badges above icons
-}
-
-// Logo - SCALES with font preference for visual balance with title
-.logo {
-  height: 2.5rem; // 40px at base, scales with user preference
-  width: 2.625rem; // 42px at base, scales with user preference
-  min-width: 2.625rem;
-  margin-left: 0.1rem !important;
-  margin-right: 0.625rem !important; // 10px at base
-  transition: transform 0.3s ease;
-  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.1));
-  &.authenticated {
-    margin-left: initial;
+  // Main container - flex layout for left title area and right buttons
+  .header-buttons {
+    display: flex !important;
+    width: 100%;
+    align-items: center;
+    overflow: visible; // Allow badges to overflow
+    padding-top: 0.25rem; // Space for badges above icons
   }
-}
 
-// Left section - takes only the space it needs, can shrink for right buttons
-// Scoped to .header-buttons to avoid affecting other toolbars (e.g., BudgetToolbar)
-.header-buttons > .left-section {
-  display: flex;
-  align-items: center;
-  flex: 0 1 auto; // Don't grow, can shrink, auto width based on content
-  overflow: visible; // Allow text descenders to show
-}
-
-// Wrapper for logo and title - enables vertical centering on mobile
-.logo-title-row {
-  display: contents; // On desktop, acts as if it doesn't exist
-}
-
-// Title area - stacks title-wrapper and budget-name vertically
-.title-area {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: space-between;
-  align-self: center; // Default: center with logo when no budget selected
-  min-width: 0; // Allow shrinking for text truncation
-  overflow: visible; // Allow text descenders/ascenders to show
-  flex: 1; // Fill available space in left-section
-  margin-right: 0.5rem; // Prevent budget chip from being clipped by right-buttons
-
-  // When budget is selected on larger screens, stretch to logo height for space-between to work
-  @media (min-width: 381px) {
-    &:has(.budget-name) {
-      align-self: stretch;
+  // Logo - SCALES with font preference for visual balance with title
+  .logo {
+    height: 2.5rem; // 40px at base, scales with user preference
+    width: 2.625rem; // 42px at base, scales with user preference
+    min-width: 2.625rem;
+    margin-left: 0.1rem !important;
+    margin-right: 0.625rem !important; // 10px at base
+    transition: transform 0.3s ease;
+    filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.1));
+    &.authenticated {
+      margin-left: initial;
     }
   }
-}
 
-// Wrapper for title + action button
-.title-wrapper {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  width: fit-content; // Only as wide as content - keeps edit button next to title
-  min-width: 0;
-  overflow: visible; // Allow descenders to show
-  flex: 0 0 auto; // Don't grow or shrink
-}
-
-// Context action button (e.g., edit profile) - in title-wrapper
-.title-wrapper > .context-action-button {
-  --padding-start: 4px;
-  --padding-end: 4px;
-  margin: 0;
-  height: 28px;
-  min-height: 28px;
-
-  ion-icon {
-    font-size: 18px;
-  }
-}
-
-// Context action link (e.g., "Edit" text link) - in title-wrapper
-.title-wrapper > .context-action-link {
-  background: none;
-  border: none;
-  padding: 0;
-  margin: 0;
-  font-size: 0.875rem;
-  font-weight: 500;
-  color: var(--ion-color-primary);
-  cursor: pointer;
-  text-decoration: none;
-
-  &:hover {
-    text-decoration: underline;
-  }
-}
-
-// App title - SCALES with font preference for readability
-.app-title {
-  font-family: var(
-    --eb-theme-font-heading,
-    var(--ion-font-family, system-ui, sans-serif)
-  );
-  font-size: 1.25rem; // 20px at base, scales with user preference
-  font-weight: 600;
-  color: var(--ion-text-color);
-  line-height: 1; // Tight line-height, descenders show via overflow: visible
-  white-space: nowrap;
-  overflow: visible; // Allow descenders to show
-  text-overflow: ellipsis;
-  min-width: 0; // Allow shrinking with ellipsis in flex container
-  &.budget-selected {
-    font-size: 1rem; // 16px at base, scales with user preference
-  }
-}
-
-// Budget name - inside title-area, below title-wrapper
-.budget-name {
-  display: flex;
-  align-items: flex-end;
-  width: fit-content; // Only as wide as content
-  max-width: 100%; // But constrained by parent for ellipsis
-  min-width: 0; // Allow shrinking
-  line-height: 1; // Eliminate extra line-height space
-  flex: 0 0 auto; // Don't grow or shrink
-
-  // Override the 768px mobile-only/desktop-only rules for budget-name
-  // We want the switch to happen at 412px, not 768px
-  &.desktop-only {
-    display: block !important;
+  // Left section - takes only the space it needs, can shrink for right buttons
+  // Scoped to .header-buttons to avoid affecting other toolbars (e.g., BudgetToolbar)
+  .header-buttons > .left-section {
+    display: flex;
+    align-items: center;
+    flex: 0 1 auto; // Don't grow, can shrink, auto width based on content
+    overflow: visible; // Allow text descenders to show
   }
 
-  &.mobile-only {
-    display: none !important;
+  // Wrapper for logo and title - enables vertical centering on mobile
+  .logo-title-row {
+    display: contents; // On desktop, acts as if it doesn't exist
   }
 
-  // Budget chip - SCALES with font preference for readability
-  .budget-chip {
-    display: inline-block; // inline-block so width = text content, not parent width
-    max-width: 100%; // constrained by parent, enables ellipsis when tight
-    font-size: 0.875rem; // 14px at base, scales with user preference
-    font-weight: 500;
-    color: var(--ion-color-primary-contrast, #ffffff);
-    line-height: 1;
-    padding: 0.125rem 0.5rem; // 2px 8px at base
-    background: var(--ion-color-primary);
-    border-radius: 0.3125rem; // 5px at base
-    transition: all 0.2s ease;
-    overflow: hidden;
-    text-overflow: ellipsis;
+  // Title area - stacks title-wrapper and budget-name vertically
+  .title-area {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: space-between;
+    align-self: center; // Default: center with logo when no budget selected
+    min-width: 0; // Allow shrinking for text truncation
+    overflow: visible; // Allow text descenders/ascenders to show
+    flex: 1; // Fill available space in left-section
+    margin-right: 0.5rem; // Prevent budget chip from being clipped by right-buttons
+
+    // When budget is selected on larger screens, stretch to logo height for space-between to work
+    @media (min-width: 381px) {
+      &:has(.budget-name) {
+        align-self: stretch;
+      }
+    }
+  }
+
+  // Wrapper for title + action button
+  .title-wrapper {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    width: fit-content; // Only as wide as content - keeps edit button next to title
+    min-width: 0;
+    overflow: visible; // Allow descenders to show
+    flex: 0 0 auto; // Don't grow or shrink
+
+    // Context action button (e.g., edit profile) - in title-wrapper
+    > .context-action-button {
+      --padding-start: 4px;
+      --padding-end: 4px;
+      margin: 0;
+      height: 28px;
+      min-height: 28px;
+
+      ion-icon {
+        font-size: 18px;
+      }
+    }
+
+    // Context action link (e.g., "Edit" text link) - in title-wrapper
+    > .context-action-link {
+      background: none;
+      border: none;
+      padding: 0;
+      margin: 0;
+      font-size: 0.875rem;
+      font-weight: 500;
+      color: var(--ion-color-primary);
+      cursor: pointer;
+      text-decoration: none;
+
+      &:hover {
+        text-decoration: underline;
+      }
+    }
+  }
+
+  // App title - SCALES with font preference for readability
+  .app-title {
+    font-family: var(
+      --eb-theme-font-heading,
+      var(--ion-font-family, system-ui, sans-serif)
+    );
+    font-size: 1.25rem; // 20px at base, scales with user preference
+    font-weight: 600;
+    color: var(--ion-text-color);
+    line-height: 1; // Tight line-height, descenders show via overflow: visible
     white-space: nowrap;
-    min-width: 0; // Allow shrinking below max-width
-
-    &:hover {
-      background: var(--ion-color-primary-shade);
-      transform: translateY(-1px);
+    overflow: visible; // Allow descenders to show
+    text-overflow: ellipsis;
+    min-width: 0; // Allow shrinking with ellipsis in flex container
+    &.budget-selected {
+      font-size: 1rem; // 16px at base, scales with user preference
     }
   }
-}
 
-// Hide/show based on screen size
-.desktop-only {
-  display: initial;
-}
+  // Budget name - inside title-area, below title-wrapper
+  .budget-name {
+    display: flex;
+    align-items: flex-end;
+    width: fit-content; // Only as wide as content
+    max-width: 100%; // But constrained by parent for ellipsis
+    min-width: 0; // Allow shrinking
+    line-height: 1; // Eliminate extra line-height space
+    flex: 0 0 auto; // Don't grow or shrink
 
-.mobile-only {
-  display: none;
-}
+    // Override the 768px mobile-only/desktop-only rules for budget-name
+    // We want the switch to happen at 412px, not 768px
+    &.desktop-only {
+      display: block !important;
+    }
 
-// Mobile styles
-@media (max-width: 768px) {
+    &.mobile-only {
+      display: none !important;
+    }
+
+    // Budget chip - SCALES with font preference for readability
+    .budget-chip {
+      display: inline-block; // inline-block so width = text content, not parent width
+      max-width: 100%; // constrained by parent, enables ellipsis when tight
+      font-size: 0.875rem; // 14px at base, scales with user preference
+      font-weight: 500;
+      color: var(--ion-color-primary-contrast, #ffffff);
+      line-height: 1;
+      padding: 0.125rem 0.5rem; // 2px 8px at base
+      background: var(--ion-color-primary);
+      border-radius: 0.3125rem; // 5px at base
+      transition: all 0.2s ease;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      min-width: 0; // Allow shrinking below max-width
+
+      &:hover {
+        background: var(--ion-color-primary-shade);
+        transform: translateY(-1px);
+      }
+    }
+  }
+
+  // Hide/show based on screen size
   .desktop-only {
-    display: none !important;
+    display: initial;
   }
 
   .mobile-only {
-    display: initial !important;
-  }
-}
-
-// Small phones - stacked layout with budget chip below title
-@media (max-width: 380px) {
-  .app-header-toolbar {
-    padding-left: 5px !important;
-    padding-right: 5px !important;
+    display: none;
   }
 
-  // Logo - half size on small phones
-  .logo {
-    height: 1.25rem;
-    width: 1.3125rem;
-    min-width: 1.3125rem;
-    margin-left: 0 !important;
-    margin-right: 0.2rem !important;
-  }
+  // Mobile styles
+  @media (max-width: 768px) {
+    .desktop-only {
+      display: none !important;
+    }
 
-  .app-title {
-    font-size: 0.875rem; // 14px at base, scales with user preference
-  }
-
-  // Left section wraps to put mobile budget-name on its own row
-  .left-section {
-    flex-wrap: wrap;
-  }
-
-  // On mobile, logo-title-row is a flex container to center logo and title
-  .logo-title-row {
-    display: flex;
-    align-items: center;
-    margin-bottom: 0.2rem;
-  }
-
-  // On mobile, title-area should not expand - keep title and edit button together
-  .title-area {
-    justify-content: center;
-    flex: 0 1 auto; // Don't grow, can shrink
-  }
-
-  // Hide desktop budget-name, show mobile budget-name
-  .budget-name.desktop-only {
-    display: none !important;
-  }
-
-  .budget-name.mobile-only {
-    display: block !important;
-    flex-basis: 100%; // Force to own row
-
-    .budget-chip {
-      font-size: 0.8125rem; // 13px at base, scales with user preference
+    .mobile-only {
+      display: initial !important;
     }
   }
-}
 
-// NOTE: Theme toggle and search button visibility is now controlled by JavaScript
-// in AppHeader.tsx to account for user font size preferences.
-// The base breakpoints (600px, 480px) are scaled by --user-font-scale-factor
-// so that icons hide earlier when larger fonts are used.
+  // Small phones - stacked layout with budget chip below title
+  @media (max-width: 380px) {
+    padding-left: 5px !important;
+    padding-right: 5px !important;
 
-// Right section - stays visible, doesn't overflow
-.right-buttons {
-  display: flex;
-  align-items: center;
-  flex-shrink: 0; // Don't shrink the buttons
-  margin-left: auto; // Push to right edge, no gap from left section
-  gap: 0; // Tight spacing at small sizes
-}
+    // Logo - half size on small phones
+    .logo {
+      height: 1.25rem;
+      width: 1.3125rem;
+      min-width: 1.3125rem;
+      margin-left: 0 !important;
+      margin-right: 0.2rem !important;
+    }
 
-// Searchbar styling for small screens
-@media (max-width: 380px) {
-  ion-searchbar {
-    --padding-start: 0;
-    --padding-end: 0;
+    .app-title {
+      font-size: 0.875rem; // 14px at base, scales with user preference
+    }
 
-    .searchbar-input-container {
-      // Position search icon closer to left edge (but keep some padding)
-      .searchbar-search-icon {
-        left: 8px !important;
-        margin-inline-start: 0 !important;
+    // Left section wraps to put mobile budget-name on its own row
+    .left-section {
+      flex-wrap: wrap;
+    }
+
+    // On mobile, logo-title-row is a flex container to center logo and title
+    .logo-title-row {
+      display: flex;
+      align-items: center;
+      margin-bottom: 0.2rem;
+    }
+
+    // On mobile, title-area should not expand - keep title and edit button together
+    .title-area {
+      justify-content: center;
+      flex: 0 1 auto; // Don't grow, can shrink
+    }
+
+    // Hide desktop budget-name, show mobile budget-name
+    .budget-name.desktop-only {
+      display: none !important;
+    }
+
+    .budget-name.mobile-only {
+      display: block !important;
+      flex-basis: 100%; // Force to own row
+
+      .budget-chip {
+        font-size: 0.8125rem; // 13px at base, scales with user preference
       }
+    }
+  }
 
-      // Position clear button closer to right edge (but keep some padding)
-      .searchbar-clear-button {
-        right: 8px !important;
-      }
+  // NOTE: Theme toggle and search button visibility is now controlled by JavaScript
+  // in AppHeader.tsx to account for user font size preferences.
+  // The base breakpoints (600px, 480px) are scaled by --user-font-scale-factor
+  // so that icons hide earlier when larger fonts are used.
 
-      input.searchbar-input {
-        // Space for icons at the edges
-        padding-inline-start: 55px !important;
-        padding-inline-end: 55px !important;
+  // Right section - stays visible, doesn't overflow
+  .right-buttons {
+    display: flex;
+    align-items: center;
+    flex-shrink: 0; // Don't shrink the buttons
+    margin-left: auto; // Push to right edge, no gap from left section
+    gap: 0; // Tight spacing at small sizes
+  }
+
+  // Searchbar styling for small screens
+  @media (max-width: 380px) {
+    ion-searchbar {
+      --padding-start: 0;
+      --padding-end: 0;
+
+      .searchbar-input-container {
+        // Position search icon closer to left edge (but keep some padding)
+        .searchbar-search-icon {
+          left: 8px !important;
+          margin-inline-start: 0 !important;
+        }
+
+        // Position clear button closer to right edge (but keep some padding)
+        .searchbar-clear-button {
+          right: 8px !important;
+        }
+
+        input.searchbar-input {
+          // Space for icons at the edges
+          padding-inline-start: 55px !important;
+          padding-inline-end: 55px !important;
+        }
       }
     }
   }

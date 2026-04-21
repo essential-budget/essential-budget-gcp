@@ -43,6 +43,29 @@
     flex: 1;
     min-width: 200px; // Minimum width on mobile
     margin-right: 16px; // Space between label and checkbox
+
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+
+    h3 {
+      margin: 0;
+      padding: 0;
+      font-size: 1rem;
+      font-weight: 500;
+      white-space: nowrap; // Prevent label text from wrapping
+      line-height: 1.2;
+    }
+
+    ion-note {
+      display: block;
+      margin: 0;
+      padding: 0;
+      margin-top: 2px; // Fixed small margin
+      font-size: 0.875rem;
+      line-height: 1.3;
+      white-space: normal; // Allow wrapping for descriptions
+    }
   }
 
   // Style the checkbox to match radio buttons
@@ -75,53 +98,23 @@
     min-height: 28px;
     max-height: 28px;
   }
-}
 
-// Support for disabled state
-.checkbox-selector-disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-// Style for descriptions in label
-.checkbox-selector ion-label {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  
-  h3 {
-    margin: 0;
-    padding: 0;
-    font-size: 1rem;
-    font-weight: 500;
-    white-space: nowrap; // Prevent label text from wrapping
-    line-height: 1.2;
+  // Support for disabled state (modifier class on the root element)
+  &.checkbox-selector-disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
   }
 
-  ion-note {
-    display: block;
-    margin: 0;
-    padding: 0;
-    margin-top: 2px; // Fixed small margin
-    font-size: 0.875rem;
-    line-height: 1.3;
-    white-space: normal; // Allow wrapping for descriptions
-  }
-}
-
-// Ensure proper layout on wider screens
-@media (min-width: 768px) {
-  .checkbox-selector {
+  // Ensure proper layout on wider screens
+  @media (min-width: 768px) {
     ion-label {
       min-width: 300px; // Minimum width to prevent wrapping on desktop
       max-width: 400px; // Maximum width for readability
     }
   }
-}
 
-// Dark mode support - scoped to checkbox-selector component
-@media (prefers-color-scheme: dark) {
-  .checkbox-selector {
+  // Dark mode support
+  @media (prefers-color-scheme: dark) {
     ion-checkbox::part(container) {
       border-color: var(--ion-color-medium-shade);
     }

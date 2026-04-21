@@ -11,14 +11,14 @@ const TrackingCellRenderer: React.FC<ICellRendererParams> = (props) => {
   // If trk is true, show tracking icon using CSS mask (inherits text color)
   if (data.trk === true) {
     return (
-      <div className="tracking-cell">
-        <span className="tracking-icon" aria-label="Transaction tracking enabled" />
+      <div className="eb-tracking-cell">
+        <span className="eb-tracking-icon" aria-label="Transaction tracking enabled" />
       </div>
     );
   }
 
   // If trk is false/undefined, show nothing
-  return <div className="tracking-cell" />;
+  return <div className="eb-tracking-cell" />;
 };
 
 export default TrackingCellRenderer;

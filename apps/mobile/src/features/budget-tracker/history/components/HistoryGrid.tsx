@@ -31,8 +31,8 @@ export const getHistoryColumns = (
     },
     cellClass: (params: { value: string | null | undefined }) => {
       const status = params.value;
-      if (status === 'R') return 'action-resolved';
-      if (status === 'D') return 'action-deleted';
+      if (status === 'R') return 'history-action-resolved';
+      if (status === 'D') return 'history-action-deleted';
       return '';
     },
   },

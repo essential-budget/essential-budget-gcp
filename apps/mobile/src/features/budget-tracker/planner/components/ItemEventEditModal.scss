@@ -1,81 +1,83 @@
 // ItemEventEditModal.scss
 
 // Override main.scss .eb-form > .item margin-right: 16px and set symmetric padding
-ion-list.eb-form > ion-item {
+ion-list.eb-form.item-event-edit-form > ion-item {
   margin-right: 0;
 }
 
-ion-list.eb-form ion-item {
+ion-list.eb-form.item-event-edit-form ion-item {
   --padding-start: 16px;
   --padding-end: 16px;
   --inner-padding-end: 0;
 }
 
-.top-row {
-  display: flex;
-  justify-content: space-between;
-  margin-bottom: 8px;
-}
-
-// Style the datetime field to match other form fields
-.datetime-field {
-  .date-picker-container {
-    margin: 6px 0;
+.item-event-edit-form {
+  .top-row {
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 8px;
   }
-}
 
-.status-radio-container {
-  margin-bottom: 16px;
-
-  ion-item {
-    --inner-padding-top: 8px;
-    --inner-padding-bottom: 8px;
-
-    ion-label {
-      h3 {
-        margin: 0;
-        font-weight: 600;
-        font-size: 1rem;
-      }
+  // Style the datetime field to match other form fields
+  .datetime-field {
+    .date-picker-container {
+      margin: 6px 0;
     }
   }
 
-  .status-description {
-    margin-left: 54px; // Align with the text after radio button
-    margin-right: 16px;
-    margin-top: -4px;
-    margin-bottom: -12px;
+  .status-radio-container {
+    margin-bottom: 16px;
 
-    ion-text {
-      p {
-        margin: 8px 0;
-        font-size: 1em;
-        line-height: 1.4;
+    ion-item {
+      --inner-padding-top: 8px;
+      --inner-padding-bottom: 8px;
 
-        strong {
+      ion-label {
+        h3 {
+          margin: 0;
           font-weight: 600;
+          font-size: 1rem;
         }
+      }
+    }
 
-        em {
-          font-style: italic;
+    .status-description {
+      margin-left: 54px; // Align with the text after radio button
+      margin-right: 16px;
+      margin-top: -4px;
+      margin-bottom: -12px;
+
+      ion-text {
+        p {
+          margin: 8px 0;
+          font-size: 1em;
+          line-height: 1.4;
+
+          strong {
+            font-weight: 600;
+          }
+
+          em {
+            font-style: italic;
+          }
         }
       }
     }
   }
-}
 
-.transaction-edit-button {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  cursor: pointer;
-  color: var(--ion-color-primary);
-  transition: background-color 0.2s;
+  .transaction-edit-button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    cursor: pointer;
+    color: var(--ion-color-primary);
+    transition: background-color 0.2s;
 
-  &:hover {
-    background-color: var(--ion-color-light);
+    &:hover {
+      background-color: var(--ion-color-light);
+    }
   }
 }

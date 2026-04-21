@@ -163,7 +163,7 @@ export function CompareBudgetResults({
   return (
     <>
       {analysis.summary && !isEmpty && (
-        <div className="analysis-summary">
+        <div className="compare-budget-summary">
           <IonText color="medium">
             <p>{analysis.summary}</p>
           </IonText>
@@ -171,7 +171,7 @@ export function CompareBudgetResults({
       )}
 
       {isEmpty ? (
-        <div className="analysis-empty">
+        <div className="compare-budget-empty">
           <Icon ionIcon={checkmarkCircleOutline} size="2.5rem" color="var(--ion-color-success)" />
           <IonText color="medium">
             <h3>Budget Up to Date</h3>
