@@ -30,37 +30,36 @@ sseApp.get('/stream', async (c) => {
   const logger = TraceLogger.create(correlationId, 'sse.events');
 
   return streamSSE(c, async (stream) => {
-    // Register this connection with the SSE manager
     const connectionId = sseManager.addConnection(userId, stream);
-
-    // Log connection with correlation ID
-    logger.info('[SSE] Connection established', { userId, connectionId });
-
-    // Register cleanup callback using Hono's native API
-    // This is called reliably when the client disconnects (closes tab, network failure, etc.)
-    stream.onAbort(() => {
-      sseManager.removeConnection(connectionId);
-      logger.info('[SSE] Connection closed (client abort)', { userId, connectionId });
+    const openedAt = Date.now();
+    logger.info('[SSE] Connection established', {
+      userId,
+      connectionId,
+      activeConnections: sseManager.getStats().totalConnections,
     });
 
-    try {
-      // Keep the connection open indefinitely
-      // The stream will be closed when:
-      // 1. Client disconnects (triggers onAbort)
-      // 2. Server calls stream.close()
-      // 3. Server shuts down
-      await new Promise(() => {
-        // This promise intentionally never resolves
-        // Connection stays open until abort
+    // Resolving on abort lets this handler return so Hono's outer run() calls
+    // stream.close(). Without that close, Cloud Run considers the response
+    // in-flight and keeps the concurrency slot held until --timeout fires.
+    await new Promise<void>((resolve) => {
+      stream.onAbort(() => {
+        const durationMs = Date.now() - openedAt;
+        sseManager.removeConnection(connectionId);
+        logger.info('[SSE] Connection closed (client abort)', {
+          userId,
+          connectionId,
+          durationMs,
+          activeConnections: sseManager.getStats().totalConnections,
+        });
+        resolve();
       });
-    } catch (error) {
-      // Handle any unexpected errors during streaming
-      logger.warn('[SSE] Stream error', { userId, connectionId, error });
-    } finally {
-      // Defensive cleanup - removeConnection is idempotent so double-calling is safe
-      sseManager.removeConnection(connectionId);
-      logger.info('[SSE] Connection closed (finally)', { userId, connectionId });
-    }
+    });
+
+    // Reaching this line proves the handler returned; Hono will now close
+    // the stream and release the Cloud Run concurrency slot. If a future
+    // change regresses the slot-leak fix, this log line stops appearing
+    // immediately after "client abort" entries.
+    logger.info('[SSE] Handler returned, stream closing', { userId, connectionId });
   });
 });
 
