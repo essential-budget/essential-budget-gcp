@@ -334,6 +334,18 @@ export class UserRepository extends BaseRepository<User> {
   }
 
   /**
+   * Get whether the user has already received signup credits.
+   */
+  async getReceivedSignupCredits(userId: string): Promise<boolean> {
+    // row-security-ignore: Internal user lookup for bootstrap/subscription state
+    const [result] = await this.sqlClient<[{ received_signup_credits: boolean | null }]>`
+      SELECT received_signup_credits FROM users WHERE id = ${userId}
+    `;
+
+    return result?.received_signup_credits ?? false;
+  }
+
+  /**
    * Get the Firebase UID for a user by their PostgreSQL ID
    * Used for SSE event routing when we only have the PG ID
    */

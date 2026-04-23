@@ -28,6 +28,7 @@ import {
   SubscriptionManagerDelegate,
 } from '@/core/features/user-account/services/SubscriptionService/types';
 import { SubscriptionService } from '@/core/features/user-account/services/SubscriptionService/SubscriptionService';
+import { UserBootstrapService } from '@/core/features/user-account/services/UserBootstrapService';
 import { dataSyncSSE } from '@/services/DataSyncSSEService';
 import { initializeSSESync } from '@/services/api/sse-handlers';
 
@@ -172,6 +173,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
       // Just load the settings directly
       const loadedSettings = await userRepository.loadSettings(user.uid);
       setSettings(loadedSettings);
+      UserBootstrapService.updateCached(user.uid, (current) => current ? {
+        ...current,
+        settings: loadedSettings ?? {},
+      } : current);
     } catch (error) {
       console.error('Failed to load settings:', error);
       setSettings(null);
@@ -237,8 +242,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
             await budgetTrackerService.setUser(user);
             // console.log('User set successfully');
 
-            // Load user settings
-            await refreshSettings();
+            // Reuse the shared startup bootstrap so settings/subscription do not
+            // trigger their own parallel requests during first authenticated load.
+            try {
+              const bootstrap = await UserBootstrapService.load(user.uid);
+              setSettings(bootstrap.settings);
+              setSubscriptionInfo(bootstrap.subscriptionInfo);
+            } catch (error) {
+              console.error('Failed to load startup bootstrap:', error);
+              setSettings(null);
+              setSubscriptionInfo(null);
+            }
 
             // Initialize subscription service
             try {
@@ -246,9 +260,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
                 user.uid,
                 subscriptionDelegate,
               );
-              const subscriptionStatus =
-                await SubscriptionService.getSubscriptionStatus();
-              setSubscriptionInfo(subscriptionStatus);
             } catch (error) {
               console.error(
                 'Failed to initialize subscription service:',

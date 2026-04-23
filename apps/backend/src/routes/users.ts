@@ -4,12 +4,14 @@ import { authMiddleware } from '../middleware/auth';
 import { getCorrelationId } from '../middleware/correlationId';
 import { sql } from '../db/config';
 import { AuditLogger } from '../services/audit-logger';
-import { createUserRepository, createBudgetRepository, createAIUsageRepository } from '../repositories';
+import { createUserRepository, createBudgetRepository, createAIUsageRepository, createSubscriptionRepository } from '../repositories';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { getRepositoryOptions } from '../utils/repository-helpers';
 import { SettingsSchema, UpdateUserSchema, UsernameSchema, UpdateProfileSchema, isReservedUsername } from '@my-eb-app/shared/schemas';
 import { verifyAuth } from '../lib/firebase-admin';
 import { getContentModerationProvider } from '../lib/ai-providers/content-moderation.provider';
+import { createSubscriptionService } from '../lib/services/subscription.service';
+import { MONTHLY_AI_BUDGET_CENTS } from '../lib/config/ai-pricing.config';
 
 const usersApp = new Hono<{
   Variables: { user: DecodedIdToken; pgUserId: string };
@@ -467,6 +469,65 @@ usersApp.get('/settings', async (c) => {
   } catch (error) {
     console.error('Error fetching user settings:', error);
     return c.json({ error: 'Failed to fetch settings' }, 500);
+  }
+});
+
+// GET /api/users/bootstrap - Get initial authenticated app state in one request
+usersApp.get('/bootstrap', async (c) => {
+  const user = c.get('user');
+  const pgUserId = c.get('pgUserId');
+  if (!user || !pgUserId) return c.json({ error: 'Unauthorized' }, 401);
+
+  const options = getRepositoryOptions(c);
+
+  try {
+    const userRepository = createUserRepository(options);
+    const subscriptionRepo = createSubscriptionRepository(options);
+    const aiUsageRepo = createAIUsageRepository();
+    const subscriptionService = createSubscriptionService();
+
+    const [
+      username,
+      settings,
+      budget,
+      subscription,
+      subscriptionStatus,
+      receivedSignupCredits,
+    ] = await Promise.all([
+      userRepository.getUsername(pgUserId),
+      userRepository.loadSettings(pgUserId),
+      aiUsageRepo.checkMonthlyBudget(pgUserId, MONTHLY_AI_BUDGET_CENTS),
+      subscriptionRepo.findByUserId(pgUserId),
+      subscriptionService.getSubscriptionStatus(pgUserId),
+      userRepository.getReceivedSignupCredits(pgUserId),
+    ]);
+
+    const percentUsed = Math.ceil((budget.usedCents / budget.limitCents) * 100);
+
+    return c.json({
+      username,
+      settings: settings ?? {},
+      aiQuota: {
+        percentUsed,
+        usedCents: budget.usedCents,
+        limitCents: budget.limitCents,
+        remainingCents: budget.remainingCents,
+      },
+      subscription: {
+        subscriptionStatus: subscription?.status || 'none',
+        subscriptionTier: subscriptionStatus.tier,
+        isPremium: subscriptionStatus.isPremium,
+        subscriptionPeriodEnd: subscription?.currentPeriodEnd || null,
+        cancelAtPeriodEnd: subscription?.cancelAtPeriodEnd || false,
+        subscriptionId: subscription?.subscriptionId || null,
+        receivedSignupCredits,
+        manualPremiumOverride: subscription?.manualPremiumOverride || false,
+        manualPremiumReason: subscription?.manualPremiumReason || null,
+      },
+    });
+  } catch (error) {
+    console.error('Error fetching user bootstrap:', error);
+    return c.json({ error: 'Failed to fetch bootstrap' }, 500);
   }
 });
 

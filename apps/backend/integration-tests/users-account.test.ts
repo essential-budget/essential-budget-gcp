@@ -6,6 +6,7 @@
  * - POST /api/users/login - User creation/login with geo-blocking
  * - GET /api/users/profile - Profile retrieval
  * - PUT /api/users/profile - Profile updates
+ * - GET /api/users/bootstrap - Initial authenticated app bootstrap
  * - GET /api/users/settings - Settings retrieval
  * - PATCH /api/users/settings - Settings updates
  * - GET /api/users/sole-owned-budgets - Pre-deletion warning data
@@ -287,6 +288,121 @@ describe('User Account Management', () => {
       const response = await apiRequest({
         method: 'GET',
         path: '/api/users/settings',
+      });
+
+      expect(response.status).toBe(401);
+    });
+  });
+
+  describe('GET /api/users/bootstrap', () => {
+    beforeEach(async () => {
+      await apiRequest({
+        method: 'POST',
+        path: '/api/users/login',
+        user: testUser,
+        headers: { 'X-Client-Region': 'US' },
+      });
+    });
+
+    it('should return composed startup data for an authenticated user', async () => {
+      await apiRequest({
+        method: 'PATCH',
+        path: '/api/users/settings',
+        user: testUser,
+        body: {
+          aiEnabled: false,
+          aiReasoningLevel: 'medium',
+          maxEvtDay: 4,
+        },
+      });
+
+      const response = await apiRequest<{
+        username: string | null;
+        settings: {
+          aiEnabled?: boolean;
+          aiReasoningLevel?: string;
+          maxEvtDay?: number | null;
+        };
+        aiQuota: {
+          percentUsed: number;
+          usedCents: number;
+          limitCents: number;
+          remainingCents: number;
+        };
+        subscription: {
+          subscriptionStatus: string;
+          subscriptionTier: string;
+          isPremium: boolean;
+          subscriptionPeriodEnd: string | null;
+          cancelAtPeriodEnd: boolean;
+          subscriptionId: string | null;
+          receivedSignupCredits: boolean;
+          manualPremiumOverride: boolean;
+          manualPremiumReason: string | null;
+        };
+      }>({
+        method: 'GET',
+        path: '/api/users/bootstrap',
+        user: testUser,
+      });
+
+      expect(response.status).toBe(200);
+      expect(response.data.username).toBeTruthy();
+      expect(response.data.settings.aiEnabled).toBe(false);
+      expect(response.data.settings.aiReasoningLevel).toBe('medium');
+      expect(response.data.settings.maxEvtDay).toBe(4);
+      expect(response.data.aiQuota.limitCents).toBeGreaterThan(0);
+      expect(response.data.aiQuota.remainingCents).toBeGreaterThanOrEqual(0);
+      expect(response.data.subscription.isPremium).toBe(true);
+      expect(response.data.subscription.subscriptionTier).toBe('premium');
+    });
+
+    it('should return free-tier subscription data for a non-premium user', async () => {
+      const freeUser = await createTestUser({ displayName: 'Bootstrap Free User' });
+
+      await apiRequest({
+        method: 'POST',
+        path: '/api/users/login',
+        user: freeUser,
+        headers: { 'X-Client-Region': 'US' },
+      });
+
+      await setUsernameForTestUser(freeUser);
+
+      const response = await apiRequest<{
+        username: string | null;
+        settings: Record<string, unknown>;
+        aiQuota: {
+          limitCents: number;
+        };
+        subscription: {
+          subscriptionStatus: string;
+          subscriptionTier: string;
+          isPremium: boolean;
+          receivedSignupCredits: boolean;
+        };
+      }>({
+        method: 'GET',
+        path: '/api/users/bootstrap',
+        user: freeUser,
+      });
+
+      expect(response.status).toBe(200);
+      expect(response.data.username).toBeTruthy();
+      expect(response.data.settings).toBeDefined();
+      expect(response.data.aiQuota.limitCents).toBeGreaterThan(0);
+      expect(response.data.subscription.isPremium).toBe(false);
+      expect(response.data.subscription.subscriptionTier).toBe('free');
+      expect(response.data.subscription.subscriptionStatus).toBe('none');
+      expect(response.data.subscription.receivedSignupCredits).toBe(false);
+
+      await cleanupTestUsers([freeUser]);
+    });
+
+    it('should require authentication', async () => {
+      const response = await apiRequest({
+        method: 'GET',
+        path: '/api/users/bootstrap',
       });
 
       expect(response.status).toBe(401);

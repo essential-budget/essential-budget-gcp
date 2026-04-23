@@ -5,6 +5,7 @@ import { dataSyncSSE } from '@/services/DataSyncSSEService';
 import { ApiClient } from '@/services/api/ApiClient';
 import { EntityStateStore } from '@/services/api/EntityStateStore';
 import { SubscriptionInfo, SubscriptionStatus } from '@/core/features/user-account/services/SubscriptionService/types';
+import { UserBootstrapService } from '@/core/features/user-account/services/UserBootstrapService';
 
 // Timeout before triggering IndexedDB recovery (Safari auth iframe caching issue)
 // 5 seconds is enough for slow connections; stuck state hangs indefinitely
@@ -14,6 +15,7 @@ export interface AiQuota {
   percentUsed: number;
   usedCents: number;
   limitCents: number;
+  remainingCents?: number;
 }
 
 interface AuthContextType {
@@ -96,10 +98,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
         '/api/users/username',
       );
       setUsername(response.username);
+      if (user?.uid) {
+        UserBootstrapService.updateCached(user.uid, (current) => current ? {
+          ...current,
+          username: response.username,
+        } : current);
+      }
     } catch (error) {
       console.debug('[AuthContext] Failed to fetch username:', error);
     }
-  }, []);
+  }, [user?.uid]);
 
   // Fetch AI quota from API (called once on login, refreshed after AI operations)
   const refreshAiQuota = useCallback(async () => {
@@ -110,10 +118,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
         '/api/generate/quota',
       );
       setAiQuota(response);
+      if (user?.uid) {
+        UserBootstrapService.updateCached(user.uid, (current) => current ? {
+          ...current,
+          aiQuota: {
+            ...current.aiQuota,
+            ...response,
+          },
+        } : current);
+      }
     } catch (error) {
       console.debug('[AuthContext] Failed to fetch AI quota:', error);
     }
-  }, []);
+  }, [user?.uid]);
 
   // Fetch subscription status from API (called once on login, updated via SSE)
   const refreshSubscriptionStatus = useCallback(async () => {
@@ -137,8 +154,25 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       }
 
       setSubscriptionInfo(info);
+      if (user?.uid) {
+        UserBootstrapService.updateCached(user.uid, (current) => current ? {
+          ...current,
+          subscriptionInfo: info,
+        } : current);
+      }
     } catch (error) {
       console.debug('[AuthContext] Failed to fetch subscription status:', error);
+    }
+  }, [user?.uid]);
+
+  const loadBootstrap = useCallback(async (userId: string) => {
+    try {
+      const bootstrap = await UserBootstrapService.load(userId);
+      setUsername(bootstrap.username);
+      setAiQuota(bootstrap.aiQuota);
+      setSubscriptionInfo(bootstrap.subscriptionInfo);
+    } catch (error) {
+      console.debug('[AuthContext] Failed to fetch bootstrap:', error);
     }
   }, []);
 
@@ -202,15 +236,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
 
       // Fetch cached user data when user logs in
       if (user) {
-        // Fetch in parallel - these are non-blocking (UI shows cached values when available)
-        refreshUsername();
-        refreshAiQuota();
-        refreshSubscriptionStatus();
+        loadBootstrap(user.uid);
       } else {
         // Clear cached data when user logs out
         setUsername(null);
         setAiQuota(null);
         setSubscriptionInfo(null);
+        UserBootstrapService.clear();
       }
 
       // Mark auth as initialized and clear recovery timeout
@@ -238,7 +270,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       // Disconnect SSE when unmounting
       dataSyncSSE.disconnect();
     };
-  }, []);
+  }, [loadBootstrap]);
 
   // Always render children with loading state
   // This allows the app to show a loading spinner instead of a blank screen

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   IonPage,
   IonContent,
@@ -39,47 +39,111 @@ const HomePage: React.FC = () => {
   const [iconSets, setIconSets] = useState<IconSetListItem[] | null>(null);
   const [isBudgetSettingsOpen, setIsBudgetSettingsOpen] = useState(false);
   const [budgetClickDestination, setBudgetClickDestination] = useState('planner');
+  const themeLoadStartedRef = useRef(false);
+  const iconSetLoadStartedRef = useRef(false);
 
-  // Subscribe to themes observable and fetch when cache is empty
+  // Subscribe to themes observable and fetch when cache is empty.
+  // Defer the initial fetch so HomePage does not add more pressure to the
+  // first-load burst that already includes auth- and route-entry requests.
   useEffect(() => {
     const themeApi = ThemeApiService.getInstance();
+    let cancelled = false;
+    let timeoutId: ReturnType<typeof setTimeout> | null = null;
+    let idleId: number | null = null;
+
     const subscription = themeApi.themes$.subscribe((cachedThemes) => {
       if (cachedThemes === null) {
-        // Cache is empty, fetch data
-        themeApi.list().then((response) => {
-          // Filter out published themes (they appear in Community tab)
-          setThemes(response.themes.filter((theme) => !theme.pub));
-        }).catch((err) => {
-          console.error('Error fetching themes:', err);
-          setThemes([]);
-        });
+        if (themeLoadStartedRef.current) return;
+        themeLoadStartedRef.current = true;
+
+        const loadThemes = () => {
+          if (cancelled) return;
+          themeApi
+            .list()
+            .then((response) => {
+              if (cancelled) return;
+              // Filter out published themes (they appear in Community tab)
+              setThemes(response.themes.filter((theme) => !theme.pub));
+            })
+            .catch((err) => {
+              if (cancelled) return;
+              console.error('Error fetching themes:', err);
+              setThemes([]);
+            });
+        };
+
+        if ('requestIdleCallback' in window) {
+          idleId = window.requestIdleCallback(loadThemes, { timeout: 2500 });
+          return;
+        }
+
+        timeoutId = setTimeout(loadThemes, 1500);
       } else {
         // Use cached data (filtered for non-published)
         setThemes(cachedThemes.filter((theme) => !theme.pub));
       }
     });
-    return () => subscription.unsubscribe();
+
+    return () => {
+      cancelled = true;
+      subscription.unsubscribe();
+      if (idleId !== null && 'cancelIdleCallback' in window) {
+        window.cancelIdleCallback(idleId);
+      }
+      if (timeoutId) clearTimeout(timeoutId);
+    };
   }, []);
 
-  // Subscribe to icon sets observable and fetch when cache is empty
+  // Subscribe to icon sets observable and fetch when cache is empty.
+  // This is also deferred to avoid adding another non-critical request to
+  // the first-load burst.
   useEffect(() => {
     const iconSetApi = IconSetApiService.getInstance();
+    let cancelled = false;
+    let timeoutId: ReturnType<typeof setTimeout> | null = null;
+    let idleId: number | null = null;
+
     const subscription = iconSetApi.iconSets$.subscribe((cachedIconSets) => {
       if (cachedIconSets === null) {
-        // Cache is empty, fetch data
-        iconSetApi.list().then((response) => {
-          // Filter out published icon sets (they appear in Community tab)
-          setIconSets(response.iconSets.filter((iconSet) => !iconSet.pub));
-        }).catch((err) => {
-          console.error('Error fetching icon sets:', err);
-          setIconSets([]);
-        });
+        if (iconSetLoadStartedRef.current) return;
+        iconSetLoadStartedRef.current = true;
+
+        const loadIconSets = () => {
+          if (cancelled) return;
+          iconSetApi
+            .list()
+            .then((response) => {
+              if (cancelled) return;
+              // Filter out published icon sets (they appear in Community tab)
+              setIconSets(response.iconSets.filter((iconSet) => !iconSet.pub));
+            })
+            .catch((err) => {
+              if (cancelled) return;
+              console.error('Error fetching icon sets:', err);
+              setIconSets([]);
+            });
+        };
+
+        if ('requestIdleCallback' in window) {
+          idleId = window.requestIdleCallback(loadIconSets, { timeout: 2500 });
+          return;
+        }
+
+        timeoutId = setTimeout(loadIconSets, 1500);
       } else {
         // Use cached data (filtered for non-published)
         setIconSets(cachedIconSets.filter((iconSet) => !iconSet.pub));
       }
     });
-    return () => subscription.unsubscribe();
+
+    return () => {
+      cancelled = true;
+      subscription.unsubscribe();
+      if (idleId !== null && 'cancelIdleCallback' in window) {
+        window.cancelIdleCallback(idleId);
+      }
+      if (timeoutId) clearTimeout(timeoutId);
+    };
   }, []);
 
   // Load budget click destination preference
