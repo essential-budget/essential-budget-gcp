@@ -282,6 +282,11 @@ describe('ApiClient', () => {
       }
     });
 
+    it('does NOT retry PREFLIGHT_FAILED', async () => {
+      const shouldRetry = await captureShouldRetry();
+      expect(shouldRetry(new SanitizedApiError('err', 'PREFLIGHT_FAILED'))).toBe(false);
+    });
+
     it('DOES retry SERVER_ERROR, NETWORK_ERROR, TIMEOUT, UNKNOWN_ERROR', async () => {
       const shouldRetry = await captureShouldRetry();
       const retryable = ['SERVER_ERROR', 'NETWORK_ERROR', 'TIMEOUT', 'UNKNOWN_ERROR'];
@@ -298,6 +303,17 @@ describe('ApiClient', () => {
     it('does NOT retry "Session expired" errors', async () => {
       const shouldRetry = await captureShouldRetry();
       expect(shouldRetry(new Error('Session expired'))).toBe(false);
+    });
+  });
+
+  describe('preflight failure handling', () => {
+    it('maps browser fetch failures to PREFLIGHT_FAILED', async () => {
+      vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'));
+
+      await expect(client.request('GET', '/api/subscription/status')).rejects.toMatchObject({
+        name: 'SanitizedApiError',
+        code: 'PREFLIGHT_FAILED',
+      });
     });
   });
 });

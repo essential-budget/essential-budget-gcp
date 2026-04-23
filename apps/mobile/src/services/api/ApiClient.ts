@@ -31,6 +31,17 @@ export class SanitizedApiError extends Error {
   }
 }
 
+const NEVER_RETRY_CODES = [
+  'RATE_LIMITED',
+  'BAD_REQUEST',
+  'UNAUTHORIZED',
+  'FORBIDDEN',
+  'NOT_FOUND',
+  'CONFLICT',
+  'UNPROCESSABLE',
+  'PREFLIGHT_FAILED',
+] as const;
+
 /**
  * Dispatch a global event for rate limit errors
  * This allows the App component to show a toast notification
@@ -127,16 +138,11 @@ export class ApiClient {
           // transient Cloud Run 429s into Cloud Armor rate-limit cascades
           // (2026-04-22 incident). Enumerating explicitly now to prevent recurrence.
           if (error instanceof SanitizedApiError) {
-            const NEVER_RETRY: readonly string[] = [
-              'RATE_LIMITED',   // critical — retry amplifies cascade
-              'BAD_REQUEST',    // client sent bad input; retry won't help
-              'UNAUTHORIZED',   // auth flow handles; don't retry
-              'FORBIDDEN',      // permission denied; don't retry
-              'NOT_FOUND',      // resource doesn't exist; don't retry
-              'CONFLICT',       // business-logic conflict; caller handles
-              'UNPROCESSABLE',  // validation failure; caller handles
-            ];
-            if (NEVER_RETRY.includes(error.code)) {
+            if (
+              NEVER_RETRY_CODES.includes(
+                error.code as (typeof NEVER_RETRY_CODES)[number],
+              )
+            ) {
               return false;
             }
           }
@@ -259,6 +265,14 @@ export class ApiClient {
         throw new SanitizedApiError(message, 'RATE_LIMITED');
       }
 
+      if (this.isLikelyPreflightFailure(error)) {
+        this.recordRequest(true);
+        throw new SanitizedApiError(
+          'The request could not reach the server. Please try again in a moment.',
+          'PREFLIGHT_FAILED',
+        );
+      }
+
       this.recordRequest(true);
 
       // Sanitize all other errors (network failures, CORS blocks, etc.)
@@ -297,5 +311,14 @@ export class ApiClient {
       (entry) => entry.failed && entry.timestamp > now - 60000,
     );
     return recentFailures.length >= 2;
+  }
+
+  private isLikelyPreflightFailure(error: unknown): boolean {
+    const errorMessage = error instanceof Error ? error.message : '';
+    return (
+      errorMessage.includes('Failed to fetch') ||
+      errorMessage.includes('fetch failed') ||
+      errorMessage.includes('NetworkError')
+    );
   }
 }

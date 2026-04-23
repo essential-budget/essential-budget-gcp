@@ -5,6 +5,7 @@ import React, {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   type ReactNode,
 } from 'react';
 import { useAuth } from '@/core/features/user-account/contexts/AuthContext';
@@ -56,6 +57,7 @@ export function CreditBalanceProvider({ children }: CreditBalanceProviderProps) 
   const [balance, setBalance] = useState<CreditBalance | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const initialLoadStartedRef = useRef(false);
 
   /**
    * Fetch balance from API
@@ -64,9 +66,11 @@ export function CreditBalanceProvider({ children }: CreditBalanceProviderProps) 
     if (!isAuthenticated) {
       setBalance(null);
       setIsLoading(false);
+      initialLoadStartedRef.current = false;
       return;
     }
 
+    initialLoadStartedRef.current = true;
     setError(null);
 
     try {
@@ -99,10 +103,42 @@ export function CreditBalanceProvider({ children }: CreditBalanceProviderProps) 
     });
   }, []);
 
-  // Fetch on mount and when auth changes
+  // Defer the initial credits fetch so it does not add to the first-load burst.
+  // The feature still works the same way; it just loads in the background once
+  // the app has settled instead of competing with route-entry requests.
   useEffect(() => {
-    refresh();
-  }, [refresh]);
+    if (!isAuthenticated) {
+      refresh();
+      return;
+    }
+
+    if (initialLoadStartedRef.current) {
+      return;
+    }
+
+    let cancelled = false;
+    let timeoutId: ReturnType<typeof setTimeout> | null = null;
+
+    const runRefresh = () => {
+      if (cancelled || initialLoadStartedRef.current) return;
+      void refresh();
+    };
+
+    if ('requestIdleCallback' in window) {
+      const idleId = window.requestIdleCallback(runRefresh, { timeout: 2500 });
+      return () => {
+        cancelled = true;
+        window.cancelIdleCallback(idleId);
+        if (timeoutId) clearTimeout(timeoutId);
+      };
+    }
+
+    timeoutId = setTimeout(runRefresh, 1500);
+    return () => {
+      cancelled = true;
+      if (timeoutId) clearTimeout(timeoutId);
+    };
+  }, [isAuthenticated, refresh]);
 
   // Subscribe to SSE events for real-time balance updates
   useEffect(() => {

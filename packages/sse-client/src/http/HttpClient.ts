@@ -19,6 +19,17 @@ export class SanitizedApiError extends Error {
   }
 }
 
+const NEVER_RETRY_CODES = [
+  'RATE_LIMITED',
+  'BAD_REQUEST',
+  'UNAUTHORIZED',
+  'FORBIDDEN',
+  'NOT_FOUND',
+  'CONFLICT',
+  'UNPROCESSABLE',
+  'PREFLIGHT_FAILED',
+] as const;
+
 interface RequestHistoryEntry {
   timestamp: number;
   failed: boolean;
@@ -80,11 +91,21 @@ export class HttpClient {
       } catch (error) {
         lastError = error;
 
-        // Don't retry certain errors
+        // Don't retry certain errors.
+        //
+        // Historical note: the previous version of this function checked
+        // `error.code.startsWith('4')` which was dead code — SanitizedApiError
+        // codes are string names like 'RATE_LIMITED', not HTTP status strings
+        // like '429'. That bug meant 429s were retried for months in the
+        // mirror check in ApiClient.ts (2026-04-22 incident). Enumerating
+        // explicitly now to prevent recurrence in any future consumers.
         if (error instanceof VersionConflictError) throw error;
         if (error instanceof SanitizedApiError) {
-          if (error.code === 'UNAUTHORIZED' || error.code === 'FORBIDDEN') throw error;
-          if (error.code.startsWith('4') && error.code !== '408' && error.code !== '429') throw error;
+          if (
+            NEVER_RETRY_CODES.includes(
+              error.code as (typeof NEVER_RETRY_CODES)[number],
+            )
+          ) throw error;
         }
         if ((error as Error).message === 'Session expired') throw error;
 
@@ -170,6 +191,14 @@ export class HttpClient {
         );
       }
 
+      if (this.isLikelyPreflightFailure(error)) {
+        this.recordFailure('Preflight failure');
+        throw new SanitizedApiError(
+          'The request could not reach the server. Please try again in a moment.',
+          'PREFLIGHT_FAILED',
+        );
+      }
+
       this.recordFailure((error as Error)?.message || 'Unknown error');
       const sanitized = this.errorHandler.sanitize(error);
       throw new SanitizedApiError(sanitized.message, sanitized.code);
@@ -201,5 +230,14 @@ export class HttpClient {
     );
 
     return recentFailures.length >= 3;
+  }
+
+  private isLikelyPreflightFailure(error: unknown): boolean {
+    const message = (error as Error)?.message || '';
+    return (
+      message.includes('Failed to fetch') ||
+      message.includes('fetch failed') ||
+      message.includes('NetworkError')
+    );
   }
 }
