@@ -59,7 +59,8 @@ vi.mock('firebase/storage', () => ({
   getStorage: vi.fn(() => ({})),
 }));
 
-import { ApiClient } from './ApiClient';
+import { ApiClient, SanitizedApiError } from './ApiClient';
+import { withFetchTimeoutAndRetry } from '@/utils/asyncUtils';
 
 describe('ApiClient', () => {
   let client: ApiClient;
@@ -243,6 +244,60 @@ describe('ApiClient', () => {
 
       const body = (fetchSpy.mock.calls[0][1] as RequestInit).body;
       expect(body).toBe(JSON.stringify({ nm: 'Test' }));
+    });
+  });
+
+  describe('shouldRetry policy', () => {
+    // Regression tests for the 2026-04-22 incident. Prior to the fix, the
+    // retry-exclusion check compared SanitizedApiError.code values (like
+    // 'RATE_LIMITED') against HTTP status prefixes ('4'), meaning none of
+    // them matched and every error class was retried — including 429s, which
+    // amplified transient Cloud Run 429s into Cloud Armor cascades.
+    //
+    // Approach: trigger an HTTP response so request() calls
+    // withFetchTimeoutAndRetry with the options object, then capture the
+    // shouldRetry function from the mock call args and test it directly
+    // against every code we care about.
+
+    async function captureShouldRetry(): Promise<(error: unknown) => boolean> {
+      vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+        ok: true,
+        json: async () => ({}),
+      } as Response);
+      await client.request('GET', '/api/capture');
+      const firstCallArgs = vi.mocked(withFetchTimeoutAndRetry).mock.calls[0];
+      return (firstCallArgs[1] as { shouldRetry: (e: unknown) => boolean }).shouldRetry;
+    }
+
+    it('does NOT retry RATE_LIMITED (429) — prevents Cloud Armor cascade', async () => {
+      const shouldRetry = await captureShouldRetry();
+      expect(shouldRetry(new SanitizedApiError('Too many requests', 'RATE_LIMITED'))).toBe(false);
+    });
+
+    it('does NOT retry BAD_REQUEST, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, CONFLICT, UNPROCESSABLE', async () => {
+      const shouldRetry = await captureShouldRetry();
+      const nonRetryable = ['BAD_REQUEST', 'UNAUTHORIZED', 'FORBIDDEN', 'NOT_FOUND', 'CONFLICT', 'UNPROCESSABLE'];
+      for (const code of nonRetryable) {
+        expect(shouldRetry(new SanitizedApiError('err', code))).toBe(false);
+      }
+    });
+
+    it('DOES retry SERVER_ERROR, NETWORK_ERROR, TIMEOUT, UNKNOWN_ERROR', async () => {
+      const shouldRetry = await captureShouldRetry();
+      const retryable = ['SERVER_ERROR', 'NETWORK_ERROR', 'TIMEOUT', 'UNKNOWN_ERROR'];
+      for (const code of retryable) {
+        expect(shouldRetry(new SanitizedApiError('err', code))).toBe(true);
+      }
+    });
+
+    it('does NOT retry VersionConflictError', async () => {
+      const shouldRetry = await captureShouldRetry();
+      expect(shouldRetry(new VersionConflictError('conflict', 5, { id: 'x' }))).toBe(false);
+    });
+
+    it('does NOT retry "Session expired" errors', async () => {
+      const shouldRetry = await captureShouldRetry();
+      expect(shouldRetry(new Error('Session expired'))).toBe(false);
     });
   });
 });

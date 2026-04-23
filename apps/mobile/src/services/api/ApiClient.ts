@@ -118,16 +118,25 @@ export class ApiClient {
           if (error instanceof VersionConflictError) {
             return false;
           }
-          // Don't retry on certain errors
+          // Don't retry on specific SanitizedApiError codes.
+          //
+          // Historical note: the previous version of this function checked
+          // `error.code.startsWith('4')` which was dead code — SanitizedApiError
+          // codes are string names like 'RATE_LIMITED', not HTTP status strings
+          // like '429'. That bug meant 429s were retried for months, amplifying
+          // transient Cloud Run 429s into Cloud Armor rate-limit cascades
+          // (2026-04-22 incident). Enumerating explicitly now to prevent recurrence.
           if (error instanceof SanitizedApiError) {
-            // Don't retry client errors (4xx) except 408 (timeout).
-            // 429 MUST NOT be retried — retries amplify Cloud Armor rate-limit cascades
-            // and turn one 429 into three requests against an already-loaded backend.
-            if (error.code.startsWith('4') && error.code !== '408') {
-              return false;
-            }
-            // Don't retry auth errors
-            if (error.code === 'UNAUTHORIZED' || error.code === 'FORBIDDEN') {
+            const NEVER_RETRY: readonly string[] = [
+              'RATE_LIMITED',   // critical — retry amplifies cascade
+              'BAD_REQUEST',    // client sent bad input; retry won't help
+              'UNAUTHORIZED',   // auth flow handles; don't retry
+              'FORBIDDEN',      // permission denied; don't retry
+              'NOT_FOUND',      // resource doesn't exist; don't retry
+              'CONFLICT',       // business-logic conflict; caller handles
+              'UNPROCESSABLE',  // validation failure; caller handles
+            ];
+            if (NEVER_RETRY.includes(error.code)) {
               return false;
             }
           }
@@ -279,11 +288,14 @@ export class ApiClient {
 
     if (!isFailedToFetch) return false;
 
-    // 3+ "Failed to fetch" errors in 60 seconds = likely rate limiting
+    // 2+ "Failed to fetch" errors in 60 seconds = likely rate limiting.
+    // Lowered from 3 on 2026-04-23 after the threshold let two retries
+    // through before detecting the cascade, which was enough to trip
+    // Cloud Armor during the incident.
     const now = Date.now();
     const recentFailures = this.requestHistory.filter(
       (entry) => entry.failed && entry.timestamp > now - 60000,
     );
-    return recentFailures.length >= 3;
+    return recentFailures.length >= 2;
   }
 }
