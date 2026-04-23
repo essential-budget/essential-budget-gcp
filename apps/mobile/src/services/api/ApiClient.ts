@@ -120,8 +120,10 @@ export class ApiClient {
           }
           // Don't retry on certain errors
           if (error instanceof SanitizedApiError) {
-            // Don't retry client errors (4xx) except 408 (timeout) and 429 (rate limit from server)
-            if (error.code.startsWith('4') && error.code !== '408' && error.code !== '429') {
+            // Don't retry client errors (4xx) except 408 (timeout).
+            // 429 MUST NOT be retried — retries amplify Cloud Armor rate-limit cascades
+            // and turn one 429 into three requests against an already-loaded backend.
+            if (error.code.startsWith('4') && error.code !== '408') {
               return false;
             }
             // Don't retry auth errors

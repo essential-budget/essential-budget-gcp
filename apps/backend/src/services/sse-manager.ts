@@ -37,6 +37,7 @@ export class SSEConnectionManager {
     const writer: StreamWriter = {
       writeSSE: (data) => stream.writeSSE(data),
       onAbort: (cb) => stream.onAbort(cb),
+      close: () => stream.close(),
     };
     return this.manager.addConnection(userId, writer);
   }

@@ -54,6 +54,10 @@ import { startAuditFlushWorker, stopAuditFlushWorker, forceFlushAuditBuffer } fr
 
 import { securityMiddleware } from './middleware/security';
 import { correlationIdMiddleware } from './middleware/correlationId';
+import {
+  processTelemetryMiddleware,
+  startProcessTelemetry,
+} from './services/process-telemetry';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import type { AuthenticatedUser } from './middleware/auth';
 
@@ -104,6 +108,7 @@ app.use('*', async (c, next) => {
   await next();
 });
 
+app.use('*', processTelemetryMiddleware); // In-flight request tracking for diagnostics
 app.use('*', correlationIdMiddleware); // Add correlation ID
 app.use('*', logger());
 // Compression handled by Cloud Run/Load Balancer in production
@@ -275,6 +280,11 @@ try {
 
 // Start the audit flush worker (flushes buffered events to PostgreSQL)
 startAuditFlushWorker();
+
+// Start process telemetry (emits [TELEMETRY] Process snapshot every 60s).
+// Added 2026-04-23 to diagnose state-accumulation causing 429 incidents.
+// See docs/production-incidents/2026-04-22-429-too-many-requests.md
+startProcessTelemetry();
 
 console.log(`🚀 Server starting on port ${port}`);
 console.log(`📝 Environment: ${process.env.NODE_ENV}`);

@@ -28,6 +28,7 @@ export function createSSEStreamRoute(
       const connectionId = sseManager.addConnection(userId, {
         writeSSE: (data) => stream.writeSSE(data),
         onAbort: (callback) => stream.onAbort(callback),
+        close: () => stream.close(),
       });
 
       stream.onAbort(() => {

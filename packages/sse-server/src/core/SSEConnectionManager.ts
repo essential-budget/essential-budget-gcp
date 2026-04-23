@@ -71,6 +71,16 @@ export class SSEConnectionManager {
     if (userConnections && userConnections.size >= this.maxConnectionsPerUser) {
       const oldest = this.findOldestConnection(userConnections);
       if (oldest) {
+        const evictedAgeMs = Date.now() - oldest.lastActivity.getTime();
+        console.log(JSON.stringify({
+          message: '[SSE] Connection evicted',
+          reason: 'maxConnectionsPerUser exceeded',
+          userId,
+          evictedConnectionId: oldest.connectionId,
+          evictedConnectionAgeMs: evictedAgeMs,
+          userConnectionCount: userConnections.size,
+          maxConnectionsPerUser: this.maxConnectionsPerUser,
+        }));
         this.removeConnection(oldest.connectionId);
       }
     }
@@ -120,6 +130,20 @@ export class SSEConnectionManager {
     }
 
     this.connectionById.delete(connectionId);
+
+    // Force-close the underlying HTTP stream so the Cloud Run concurrency
+    // slot is released immediately. Without this, evicted connections (e.g.,
+    // when a user exceeds maxConnectionsPerUser or a heartbeat times out)
+    // sit in-flight until the browser aborts the socket on its own — observed
+    // to take ~6.5 minutes — leaking slots the whole time.
+    try {
+      const result = connection.stream.close();
+      if (result instanceof Promise) {
+        result.catch(() => { /* already closed or write failed — fine */ });
+      }
+    } catch {
+      // Stream may already be closed (normal for client-driven aborts)
+    }
 
     this.eventBus.unregisterConnection(connectionId).catch((err) => {
       console.error('[SSE] Failed to unregister connection:', err);
@@ -291,10 +315,12 @@ export class SSEConnectionManager {
   private async sendHeartbeat(): Promise<void> {
     this.heartbeatCount++;
     const deadConnections = new Set<string>();
+    const heartbeatTimeoutIds = new Set<string>();
     const now = Date.now();
 
     for (const [connectionId, connection] of this.connectionById) {
       if (now - connection.lastActivity.getTime() > this.connectionTimeoutMs) {
+        heartbeatTimeoutIds.add(connectionId);
         deadConnections.add(connectionId);
         continue;
       }
@@ -307,11 +333,37 @@ export class SSEConnectionManager {
     }
 
     for (const connectionId of deadConnections) {
+      if (heartbeatTimeoutIds.has(connectionId)) {
+        const conn = this.connectionById.get(connectionId);
+        console.warn(JSON.stringify({
+          message: '[SSE] Connection timed out (heartbeat)',
+          reason: 'no activity within connectionTimeoutMs',
+          userId: conn?.userId,
+          connectionId,
+          connectionAgeMs: conn ? now - conn.lastActivity.getTime() : null,
+          connectionTimeoutMs: this.connectionTimeoutMs,
+        }));
+      }
       this.removeConnection(connectionId);
     }
 
     if (this.heartbeatCount % 2 === 0) {
       this.eventBus.updateInstanceStats(this.instanceId, this.connectionById.size).catch(() => {});
+
+      // Periodic stats snapshot (every 2 heartbeats = ~60s). Emits even when idle
+      // so diagnostic tools can see ambient state vs. spikes.
+      let oldestAgeMs = 0;
+      for (const conn of this.connectionById.values()) {
+        const age = now - conn.lastActivity.getTime();
+        if (age > oldestAgeMs) oldestAgeMs = age;
+      }
+      console.log(JSON.stringify({
+        message: '[SSE] Stats snapshot',
+        totalConnections: this.connectionById.size,
+        uniqueUsers: this.connections.size,
+        oldestConnectionAgeMs: oldestAgeMs,
+        instanceId: this.instanceId,
+      }));
     }
   }
 

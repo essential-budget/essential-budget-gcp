@@ -37,6 +37,13 @@ export interface EventMetadata {
 export interface StreamWriter {
   writeSSE(data: { id?: string; event?: string; data: string }): Promise<void>;
   onAbort(callback: () => void): void;
+  /**
+   * End the SSE response from the server side. Required so eviction and
+   * heartbeat-timeout cleanup can release the underlying Cloud Run
+   * concurrency slot immediately instead of waiting for the browser to
+   * abort the socket (~6.5 min in observed behavior).
+   */
+  close(): void | Promise<void>;
 }
 
 /** Redis configuration */
