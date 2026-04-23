@@ -218,6 +218,31 @@ export const useAppLifecycle = () => {
       dataSyncSSE.disconnect('error');
     };
 
+    /**
+     * Handle page unload (refresh, close tab, navigation away, bfcache entry).
+     *
+     * Without this, browsers don't propagate SSE connection closure to the
+     * server promptly — the TCP connection just goes silent, and the server
+     * only reaps the zombie via heartbeat timeout (~5 min). That accumulation
+     * during rapid refreshes was the "client SSE multiplication" pattern
+     * observed in the 2026-04-22 incident (see docs/production-incidents/).
+     *
+     * Using `pagehide` (not `beforeunload`) because:
+     *   - Fires reliably on all unload paths including bfcache entry
+     *   - Does not show "Are you sure you want to leave" prompts
+     *   - Works on mobile Safari where `beforeunload` is unreliable
+     */
+    const handlePageHide = () => {
+      // Cancel any pending tab-hidden disconnect — we're disconnecting now.
+      if (disconnectTimeoutRef.current) {
+        clearTimeout(disconnectTimeoutRef.current);
+        disconnectTimeoutRef.current = null;
+      }
+      // Abort the SSE fetch synchronously so the close signal reaches the
+      // server before the browser tears down the JS context.
+      dataSyncSSE.disconnect('page-unload');
+    };
+
     // Subscribe to app state changes (Capacitor - native apps only)
     // On web, visibilitychange handles this; adding both causes duplicate events
     if (PlatformService.isNative()) {
@@ -229,10 +254,11 @@ export const useAppLifecycle = () => {
     // Page visibility (web/PWA)
     document.addEventListener('visibilitychange', handleVisibilityChange);
 
-    // Online/offline events
+    // Online/offline events + page unload cleanup
     if (typeof window !== 'undefined') {
       window.addEventListener('online', handleOnline);
       window.addEventListener('offline', handleOffline);
+      window.addEventListener('pagehide', handlePageHide);
     }
 
     // Track user activity on these events (throttled to reduce CPU overhead)
@@ -259,6 +285,7 @@ export const useAppLifecycle = () => {
       if (typeof window !== 'undefined') {
         window.removeEventListener('online', handleOnline);
         window.removeEventListener('offline', handleOffline);
+        window.removeEventListener('pagehide', handlePageHide);
       }
       activityEvents.forEach((eventName) => {
         document.removeEventListener(eventName, updateActivityThrottled);
