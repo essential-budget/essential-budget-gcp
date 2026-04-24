@@ -34,6 +34,7 @@ export class BudgetPermissionState {
 
   private subscription?: Subscription;
   private deps: BudgetPermissionStateDependencies;
+  private hydratedPermission: { budgetId: string; permission: PermissionLevel } | null = null;
 
   constructor(deps: BudgetPermissionStateDependencies) {
     this.deps = deps;
@@ -46,6 +47,11 @@ export class BudgetPermissionState {
   private setupSubscription(): void {
     this.subscription = this.deps.selectedBudget$.subscribe(async (budget) => {
       if (budget?.id) {
+        if (this.hydratedPermission?.budgetId === budget.id) {
+          this.permissionSubject.next(this.hydratedPermission.permission);
+          return;
+        }
+
         try {
           const permission = await this.deps.getBudgetPermission(budget.id);
           this.permissionSubject.next(permission);
@@ -59,6 +65,11 @@ export class BudgetPermissionState {
         this.permissionSubject.next('owner');
       }
     });
+  }
+
+  hydratePermission(budgetId: string, permission: PermissionLevel): void {
+    this.hydratedPermission = { budgetId, permission };
+    this.permissionSubject.next(permission);
   }
 
   /**

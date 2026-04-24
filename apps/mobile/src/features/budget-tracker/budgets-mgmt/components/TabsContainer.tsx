@@ -100,7 +100,7 @@ const TabsContainer: React.FC = () => {
     setErrorMessage(null);
 
     budgetTrackerService
-      .selectBudget(budgetId)
+      .selectBudget(budgetId, { entryPath: location.pathname })
       .then(() => {
         // Verify we're still loading this budget (not stale)
         if (loadingBudgetIdRef.current === budgetId) {
@@ -116,7 +116,7 @@ const TabsContainer: React.FC = () => {
           setLoadingState('error');
         }
       });
-  }, [budgetId, budgetTrackerService]);
+  }, [budgetId, budgetTrackerService, location.pathname]);
 
   useEffect(() => {
     // Use combineLatest to ensure all observables emit together
@@ -163,7 +163,7 @@ const TabsContainer: React.FC = () => {
     setErrorMessage(null);
 
     budgetTrackerService
-      .selectBudget(budgetId)
+      .selectBudget(budgetId, { entryPath: location.pathname })
       .then(() => {
         setLoadingState('ready');
       })

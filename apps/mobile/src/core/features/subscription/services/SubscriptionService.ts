@@ -37,6 +37,22 @@ interface SubscriptionStatus {
   manualPremiumReason?: string;
 }
 
+/**
+ * Raw shape of the subscription subtree returned by `/api/users/bootstrap`.
+ * Kept local to this module so consumers don't need to import from
+ * UserBootstrapService just to call hydrateFromBootstrap.
+ */
+export interface BootstrapSubscriptionData {
+  subscriptionStatus?: string;
+  subscriptionTier?: string;
+  isPremium: boolean;
+  subscriptionId?: string | null;
+  subscriptionPeriodEnd?: string | null;
+  cancelAtPeriodEnd?: boolean;
+  manualPremiumOverride?: boolean;
+  manualPremiumReason?: string | null;
+}
+
 export class SubscriptionService {
   private subscriptionStatus$ = new BehaviorSubject<SubscriptionStatus | null>(
     null,
@@ -44,18 +60,71 @@ export class SubscriptionService {
   private loading$ = new BehaviorSubject<boolean>(false);
   private error$ = new BehaviorSubject<string | null>(null);
   private sseUnsubscribe: (() => void) | null = null;
+  /**
+   * Set when `hydrateFromBootstrap` has populated state for the current
+   * sign-in. Suppresses the redundant `/api/subscription/status` fetch that
+   * the auth-state listener would otherwise fire immediately after bootstrap.
+   * Cleared on sign-out so the next sign-in re-hydrates cleanly.
+   */
+  private bootstrapHydrated = false;
 
   constructor() {
-    // Listen for auth state changes
+    // Listen for auth state changes.
+    //
+    // Intentionally does NOT fire `/api/subscription/status` here. The auth
+    // bootstrap (`/api/users/bootstrap`) already returns the same fields,
+    // and AuthContext calls `hydrateFromBootstrap` right after the bootstrap
+    // resolves. If bootstrap fails, AuthContext falls back to
+    // `refreshSubscriptionStatus()`. SSE still pushes later changes.
     auth.onAuthStateChanged((user: User | null) => {
       if (user) {
-        this.fetchSubscriptionStatus();
         this.subscribeToSSE();
       } else {
         this.unsubscribeFromSSE();
         this.subscriptionStatus$.next(null);
+        this.bootstrapHydrated = false;
       }
     });
+  }
+
+  /**
+   * Populate subscription state from the `/api/users/bootstrap` payload so
+   * we don't need to fire a separate `/api/subscription/status` on sign-in.
+   * SSE subscription + `refreshSubscriptionStatus` still handle later
+   * changes (cancellation, upgrade, period roll, manual override tweaks).
+   */
+  hydrateFromBootstrap(data: BootstrapSubscriptionData): void {
+    const isPremium = data.isPremium;
+    const tier = (data.subscriptionTier || (isPremium ? 'premium' : 'free')) as SubscriptionTier;
+
+    const status: SubscriptionStatus = {
+      tier,
+      status: data.subscriptionStatus || 'none',
+      subscriptionId: data.subscriptionId ?? undefined,
+      currentPeriodEnd: data.subscriptionPeriodEnd
+        ? new Date(data.subscriptionPeriodEnd)
+        : undefined,
+      cancelAtPeriodEnd: data.cancelAtPeriodEnd || false,
+      features: {
+        aiAssistant: isPremium,
+        advancedCharts: isPremium,
+        dataExport: isPremium,
+        priceIntelligence: isPremium,
+        unlimitedBudgets: isPremium,
+        receiptScanning: isPremium,
+      },
+      billing:
+        isPremium && data.subscriptionPeriodEnd
+          ? { nextBillingDate: new Date(data.subscriptionPeriodEnd) }
+          : undefined,
+      manualPremiumOverride: data.manualPremiumOverride || false,
+      manualPremiumReason: data.manualPremiumReason || undefined,
+    };
+
+    this.subscriptionStatus$.next(status);
+    this.loading$.next(false);
+    this.error$.next(null);
+    this.bootstrapHydrated = true;
   }
 
   /**

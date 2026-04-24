@@ -77,7 +77,8 @@ describe('Real API Integration Tests', () => {
   let budgetId: string;
   let accountId: string;
   let categoryId: string;
-  // let itemId: string; // Currently unused
+  let itemId: string;
+  let scheduleId: string;
 
   beforeAll(async () => {
     // Clean up any leftover test users from previous runs
@@ -428,8 +429,10 @@ describe('Real API Integration Tests', () => {
       expect(response.data).toHaveProperty('nm', 'Weekly Groceries');
       expect(response.data).toHaveProperty('sch');
       expect(response.data.sch[0]).toHaveProperty('amt', 15000);
+      expect(response.data.sch[0]).toHaveProperty('id');
 
-      // itemId = response.data.id; // Store if needed later
+      itemId = response.data.id;
+      scheduleId = response.data.sch[0].id;
     });
 
     it('should list items through API', async () => {
@@ -444,6 +447,307 @@ describe('Real API Integration Tests', () => {
       expect(response.data).toHaveProperty('items');
       expect(response.data.items).toBeArray();
       expect(response.data.items.length).toBeGreaterThan(0);
+    });
+
+    it('should return a composed budget bootstrap payload through API', async () => {
+      const changeResponse = await apiCall({
+        method: 'POST',
+        path: `/api/budgets/${budgetId}/changes`,
+        token: testUser1.token,
+        body: {
+          itemId,
+          schId: scheduleId,
+          pos: 1,
+          amt: 12000,
+        },
+        expectedStatus: 201,
+      });
+
+      expect(changeResponse.data).toHaveProperty('itemId', itemId);
+
+      const response = await apiCall({
+        method: 'GET',
+        path: `/api/budgets/${budgetId}/bootstrap?include=permission&include=accounts&include=categories&include=items&include=changes`,
+        token: testUser1.token,
+        expectedStatus: 200,
+      });
+
+      expect(response.data).toHaveProperty('budget.id', budgetId);
+      expect(response.data).toHaveProperty('permission', 'owner');
+      expect(response.data).toHaveProperty('accounts');
+      expect(response.data).toHaveProperty('categories');
+      expect(response.data).toHaveProperty('items');
+      expect(response.data).toHaveProperty('changes');
+      expect(response.data.accounts.length).toBeGreaterThan(0);
+      expect(response.data.categories.length).toBeGreaterThan(0);
+      expect(response.data.items.some((item: any) => item.id === itemId)).toBe(true);
+      expect(
+        response.data.changes.some((change: any) => change.itemId === itemId && change.pos === 1),
+      ).toBe(true);
+    });
+  });
+
+  describe('Budget Bootstrap Endpoint', () => {
+    // Dedicated budget lets us mutate access type (shared/public) without
+    // disturbing the primary budget used by earlier CRUD tests.
+    let bootstrapBudgetId: string;
+    let bootstrapAccountId: string;
+    let bootstrapCategoryId: string;
+    let bootstrapItemId: string;
+
+    beforeAll(async () => {
+      const budget = await apiCall({
+        method: 'POST',
+        path: '/api/budgets',
+        token: testUser1.token,
+        body: { nm: 'Bootstrap Endpoint Budget', cur: 'USD' },
+        expectedStatus: 201,
+      });
+      bootstrapBudgetId = budget.data.id;
+
+      const checking = await apiCall({
+        method: 'POST',
+        path: `/api/budgets/${bootstrapBudgetId}/accounts`,
+        token: testUser1.token,
+        body: { nm: 'Main Checking', bal: 100000, sort: 1, typ: 'checking' },
+        expectedStatus: 201,
+      });
+      bootstrapAccountId = checking.data.id;
+
+      await apiCall({
+        method: 'POST',
+        path: `/api/budgets/${bootstrapBudgetId}/accounts`,
+        token: testUser1.token,
+        body: { nm: 'Secret Savings', bal: 500000, sort: 2, typ: 'savings' },
+        expectedStatus: 201,
+      });
+
+      const category = await apiCall({
+        method: 'POST',
+        path: `/api/budgets/${bootstrapBudgetId}/categories`,
+        token: testUser1.token,
+        body: { nm: 'Groceries', tp: 'E' },
+        expectedStatus: 201,
+      });
+      bootstrapCategoryId = category.data.id;
+
+      const item = await apiCall({
+        method: 'POST',
+        path: `/api/budgets/${bootstrapBudgetId}/items`,
+        token: testUser1.token,
+        body: {
+          nm: 'Weekly Groceries',
+          cat: bootstrapCategoryId,
+          act: bootstrapAccountId,
+          auto: false,
+          sort: 1,
+          // bnk is the bank-matching hint the public-budget path must strip.
+          bnk: 'SAFEWAY #1234',
+          sch: [{ amt: 15000, rep: true, weekly: true, dys: [2, 5] }],
+        },
+        expectedStatus: 201,
+      });
+      bootstrapItemId = item.data.id;
+    });
+
+    it('returns only the requested include keys when narrowed', async () => {
+      const response = await apiCall({
+        method: 'GET',
+        path: `/api/budgets/${bootstrapBudgetId}/bootstrap?include=permission`,
+        token: testUser1.token,
+        expectedStatus: 200,
+      });
+
+      expect(response.data).toHaveProperty('budget.id', bootstrapBudgetId);
+      expect(response.data).toHaveProperty('permission', 'owner');
+      expect(response.data.accounts).toBeUndefined();
+      expect(response.data.categories).toBeUndefined();
+      expect(response.data.items).toBeUndefined();
+      expect(response.data.changes).toBeUndefined();
+    });
+
+    it('returns only accounts when accounts is the sole include', async () => {
+      const response = await apiCall({
+        method: 'GET',
+        path: `/api/budgets/${bootstrapBudgetId}/bootstrap?include=accounts`,
+        token: testUser1.token,
+        expectedStatus: 200,
+      });
+
+      expect(response.data.accounts).toBeArray();
+      expect(response.data.accounts.length).toBeGreaterThan(0);
+      expect(response.data.permission).toBeUndefined();
+      expect(response.data.items).toBeUndefined();
+    });
+
+    it('rejects an unknown include key with 400', async () => {
+      const response = await apiCall({
+        method: 'GET',
+        path: `/api/budgets/${bootstrapBudgetId}/bootstrap?include=secrets`,
+        token: testUser1.token,
+        expectedStatus: 400,
+      });
+
+      expect(response.data.error).toBe('Invalid bootstrap include');
+      expect(response.data.include).toBe('secrets');
+    });
+
+    it('returns view permission and full data for a shared viewer', async () => {
+      // Share with user2 as viewer; user2 accepts the invite so access is active.
+      // Schema enum is ['view','edit','owner'] — 'view' is the view-only role.
+      await apiCall({
+        method: 'POST',
+        path: `/api/budgets/${bootstrapBudgetId}/share`,
+        token: testUser1.token,
+        body: { email: testUser2.email, permission: 'view' },
+        expectedStatus: 201,
+      });
+      await acceptBudgetInvite(testUser2, bootstrapBudgetId);
+
+      const response = await apiCall({
+        method: 'GET',
+        path: `/api/budgets/${bootstrapBudgetId}/bootstrap?include=permission&include=accounts&include=categories&include=items`,
+        token: testUser2.token,
+        expectedStatus: 200,
+      });
+
+      expect(response.data.permission).toBe('view');
+      expect(response.data.accounts.length).toBeGreaterThan(0);
+      // Shared viewers use the direct-access read path, so account names are
+      // NOT masked (only public-budget viewers without direct access see masks).
+      expect(response.data.accounts.some((a: any) => a.nm === 'Main Checking')).toBe(true);
+      expect(response.data.items.some((i: any) => i.id === bootstrapItemId)).toBe(true);
+    });
+
+    it('rejects bootstrap for a user with no access', async () => {
+      // Create a fresh private budget user2 has never been granted access to.
+      const privateBudget = await apiCall({
+        method: 'POST',
+        path: '/api/budgets',
+        token: testUser1.token,
+        body: { nm: 'Private No-Access Budget', cur: 'USD' },
+        expectedStatus: 201,
+      });
+
+      const response = await apiCall({
+        method: 'GET',
+        path: `/api/budgets/${privateBudget.data.id}/bootstrap`,
+        token: testUser2.token,
+        expectedStatus: 403,
+      });
+
+      expect(response.data.error).toBeDefined();
+    });
+
+    describe('public-budget masking', () => {
+      let publicBootstrapBudgetId: string;
+      let publicItemId: string;
+
+      beforeAll(async () => {
+        // Separate budget with no non-owner shares, so make-public is allowed.
+        const budget = await apiCall({
+          method: 'POST',
+          path: '/api/budgets',
+          token: testUser1.token,
+          body: { nm: 'Public Bootstrap Budget', cur: 'USD' },
+          expectedStatus: 201,
+        });
+        publicBootstrapBudgetId = budget.data.id;
+
+        const account = await apiCall({
+          method: 'POST',
+          path: `/api/budgets/${publicBootstrapBudgetId}/accounts`,
+          token: testUser1.token,
+          body: { nm: 'Personal Checking', bal: 25000, sort: 1, typ: 'checking' },
+          expectedStatus: 201,
+        });
+
+        const category = await apiCall({
+          method: 'POST',
+          path: `/api/budgets/${publicBootstrapBudgetId}/categories`,
+          token: testUser1.token,
+          body: { nm: 'Food', tp: 'E' },
+          expectedStatus: 201,
+        });
+
+        const item = await apiCall({
+          method: 'POST',
+          path: `/api/budgets/${publicBootstrapBudgetId}/items`,
+          token: testUser1.token,
+          body: {
+            nm: 'Coffee',
+            cat: category.data.id,
+            act: account.data.id,
+            auto: false,
+            sort: 1,
+            bnk: 'STARBUCKS #99',
+            sch: [{ amt: 500, rep: true, weekly: true, dys: [2] }],
+          },
+          expectedStatus: 201,
+        });
+        publicItemId = item.data.id;
+
+        await apiCall({
+          method: 'POST',
+          path: `/api/budgets/${publicBootstrapBudgetId}/make-public`,
+          token: testUser1.token,
+          expectedStatus: 200,
+        });
+
+        // Non-owner viewers gain access to a public budget via
+        // public_budget_users, which is populated by POST /add-public. Without
+        // this step, requireBudgetAccess('view') rejects with 403 — the
+        // intentional design for public budgets (users must opt in).
+        await apiCall({
+          method: 'POST',
+          path: `/api/budgets/${publicBootstrapBudgetId}/add-public`,
+          token: testUser2.token,
+          expectedStatus: 200,
+        });
+      });
+
+      it('strips bnk and masks account names for a non-owner public viewer', async () => {
+        const response = await apiCall({
+          method: 'GET',
+          path: `/api/budgets/${publicBootstrapBudgetId}/bootstrap?include=permission&include=accounts&include=items`,
+          token: testUser2.token,
+          expectedStatus: 200,
+        });
+
+        expect(response.data.accounts).toBeArray();
+        const account = response.data.accounts.find((a: any) => a.typ === 'checking');
+        expect(account).toBeDefined();
+        // Public viewers without direct access see generic, type-based names.
+        expect(account.nm).not.toBe('Personal Checking');
+        expect(account.nm.toLowerCase()).toContain('checking');
+
+        expect(response.data.items).toBeArray();
+        const item = response.data.items.find((i: any) => i.id === publicItemId);
+        expect(item).toBeDefined();
+        // bnk is a legal-compliance strip: it must not reach any non-owner.
+        expect(item).not.toHaveProperty('bnk');
+      });
+
+      it('also strips bnk and masks account names for the owner on a public budget', async () => {
+        // Mirrors existing /accounts and /items behaviour: the public-budget
+        // strip is a legal-compliance rule that applies to *any* viewer of a
+        // public budget, including the owner. This guards against someone
+        // accidentally loosening that rule in the bootstrap path.
+        const response = await apiCall({
+          method: 'GET',
+          path: `/api/budgets/${publicBootstrapBudgetId}/bootstrap?include=accounts&include=items`,
+          token: testUser1.token,
+          expectedStatus: 200,
+        });
+
+        const account = response.data.accounts.find((a: any) => a.typ === 'checking');
+        expect(account).toBeDefined();
+        expect(account.nm).not.toBe('Personal Checking');
+
+        const item = response.data.items.find((i: any) => i.id === publicItemId);
+        expect(item).toBeDefined();
+        expect(item).not.toHaveProperty('bnk');
+      });
     });
   });
 

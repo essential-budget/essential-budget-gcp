@@ -1108,18 +1108,23 @@ const ChartsPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Reconciliation dialog (compare-budget mode only from charts) */}
-      <ReconciliationDialog
-        isOpen={isReconciliationOpen}
-        onClose={() => setIsReconciliationOpen(false)}
-        availableModes={['compare-budget']}
-        budgetId={budgetId}
-        budgetHasPlaidData={isPlaidAvailable}
-        accounts={accounts}
-        categories={categories}
-        items={items}
-        currency={currency}
-      />
+      {/* Reconciliation dialog (compare-budget mode only from charts).
+          Lazy-mounted: its internal usePlaidAccounts() would otherwise fire
+          /api/plaid/accounts on every Charts entry, not just when the
+          user actually opens reconciliation. */}
+      {isReconciliationOpen && (
+        <ReconciliationDialog
+          isOpen={isReconciliationOpen}
+          onClose={() => setIsReconciliationOpen(false)}
+          availableModes={['compare-budget']}
+          budgetId={budgetId}
+          budgetHasPlaidData={isPlaidAvailable}
+          accounts={accounts}
+          categories={categories}
+          items={items}
+          currency={currency}
+        />
+      )}
 
       {/* Sankey action modals */}
       <ItemEditModal

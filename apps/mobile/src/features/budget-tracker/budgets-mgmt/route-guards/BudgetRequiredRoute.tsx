@@ -225,7 +225,9 @@ const BudgetGuard: React.FC<{
         }
       }, 10000);
 
-      budgetTrackerService.selectBudget(budgetId).catch((error) => {
+      budgetTrackerService
+        .selectBudget(budgetId, { entryPath: routeProps.location.pathname })
+        .catch((error) => {
         if (!isMountedRef.current) return;
 
         console.error('[BudgetGuard] Failed to load budget from URL:', error);
@@ -267,7 +269,9 @@ const BudgetGuard: React.FC<{
     setIsLoadingFromUrl(true);
     loadingStartedRef.current = false;
 
-    budgetTrackerService.selectBudget(budgetId).catch((error) => {
+    budgetTrackerService
+      .selectBudget(budgetId, { entryPath: routeProps.location.pathname })
+      .catch((error) => {
       if (!isMountedRef.current) return;
 
       console.error('[BudgetGuard] Retry failed:', error);

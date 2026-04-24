@@ -14,11 +14,16 @@ export interface BootstrapAiQuota {
   remainingCents: number;
 }
 
-interface BootstrapSubscriptionResponse {
+export interface BootstrapSubscriptionResponse {
+  subscriptionStatus?: string;
+  subscriptionTier?: string;
   isPremium: boolean;
   subscriptionId?: string | null;
   subscriptionPeriodEnd?: string | null;
+  cancelAtPeriodEnd?: boolean;
+  receivedSignupCredits?: boolean;
   manualPremiumOverride?: boolean;
+  manualPremiumReason?: string | null;
 }
 
 interface UserBootstrapResponse {
@@ -33,6 +38,13 @@ export interface UserBootstrapData {
   settings: Settings;
   aiQuota: BootstrapAiQuota;
   subscriptionInfo: SubscriptionInfo;
+  /**
+   * Raw backend subscription payload. Exposed so the module-level
+   * subscriptionService singleton (subscription/services/SubscriptionService)
+   * can hydrate from the bootstrap instead of firing its own
+   * `/api/subscription/status` request on login.
+   */
+  subscription: BootstrapSubscriptionResponse;
 }
 
 function mapSubscriptionInfo(
@@ -91,6 +103,7 @@ export class UserBootstrapService {
         settings: response.settings ?? {},
         aiQuota: response.aiQuota,
         subscriptionInfo: mapSubscriptionInfo(response.subscription),
+        subscription: response.subscription,
       };
 
       this.cachedData = data;

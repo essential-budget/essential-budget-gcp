@@ -6,6 +6,7 @@ import { ApiClient } from '@/services/api/ApiClient';
 import { EntityStateStore } from '@/services/api/EntityStateStore';
 import { SubscriptionInfo, SubscriptionStatus } from '@/core/features/user-account/services/SubscriptionService/types';
 import { UserBootstrapService } from '@/core/features/user-account/services/UserBootstrapService';
+import { subscriptionService } from '@/core/features/subscription/services/SubscriptionService';
 
 // Timeout before triggering IndexedDB recovery (Safari auth iframe caching issue)
 // 5 seconds is enough for slow connections; stuck state hangs indefinitely
@@ -171,8 +172,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       setUsername(bootstrap.username);
       setAiQuota(bootstrap.aiQuota);
       setSubscriptionInfo(bootstrap.subscriptionInfo);
+      // Also hydrate the subscription singleton so the premium-feature gates
+      // (AISettings, WebSubscriptionManagement) don't fire a redundant
+      // `/api/subscription/status` on login — bootstrap already has the same
+      // fields.
+      subscriptionService.hydrateFromBootstrap(bootstrap.subscription);
     } catch (error) {
       console.debug('[AuthContext] Failed to fetch bootstrap:', error);
+      // Bootstrap failed — let the subscription service fall back to its
+      // own `/api/subscription/status` fetch so consumers don't get stuck
+      // with null state.
+      subscriptionService.refreshSubscriptionStatus().catch(() => {
+        /* already logged by the service */
+      });
     }
   }, []);
 

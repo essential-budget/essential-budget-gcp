@@ -7,10 +7,10 @@ import { createItemRepository, createHistoryRepository, createCategoryRepository
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { CreateItemSchema, UpdateItemSchema, MarkPositionSchema, ItemEventStatus, ACCESS_TYPE } from '@my-eb-app/shared';
 import { getRepositoryOptions } from '../utils/repository-helpers';
-import type { Item } from '@my-eb-app/shared/types/budget-tracker';
 import { sql } from '../db/config';
 import { checkResourceLimit } from '../utils/resource-limits';
 import { isVersionConflictError } from '../errors/version-conflict.error';
+import { stripBankFields } from '../utils/data-transformers';
 
 // Inline schemas for bulk operations
 const ReorderItemsSchema = z.object({
@@ -88,17 +88,6 @@ const itemsApp = new Hono<{ Variables: { user: DecodedIdToken; pgUserId: string;
 
 // Apply auth middleware to all routes
 itemsApp.use('*', authMiddleware);
-
-/**
- * Strip bank name field from items for public budgets
- * The bnk field contains bank statement matching info which may reveal bank details
- * This applies to ALL users (including owners) when a budget is public
- */
-function stripBankFields(items: (Item | null)[]): Item[] {
-  return items
-    .filter((item): item is Item => item !== null)
-    .map(({ bnk: _bnk, ...rest }) => rest as Item);
-}
 
 // GET /api/budgets/:budgetId/items - Get all items for a budget
 itemsApp.get('/budgets/:budgetId/items', requireBudgetAccess(), async (c) => {

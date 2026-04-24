@@ -142,6 +142,40 @@ export class ApiService {
     return this.budgetService.selectBudget(budget);
   }
 
+  hydrateBudgetBootstrap(data: {
+    budget: Budget;
+    accounts?: Account[];
+    categories?: Category[];
+    items?: Item[];
+    changes?: ItemEventChange[];
+  }): void {
+    const currentBudgets = this.stateManager.currentBudgets;
+    if (currentBudgets && !currentBudgets.some((budget) => budget.id === data.budget.id)) {
+      this.stateManager.setBudgets(
+        [...currentBudgets, data.budget].sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0)),
+      );
+    }
+
+    this.budgetService.selectBudget(data.budget);
+
+    if (data.accounts !== undefined) {
+      this.stateManager.setAccounts(
+        [...data.accounts].sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0)),
+      );
+    }
+    if (data.categories !== undefined) {
+      this.stateManager.setCategories(
+        [...data.categories].sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0)),
+      );
+    }
+    if (data.items !== undefined) {
+      this.stateManager.setItems(data.items);
+    }
+    if (data.changes !== undefined) {
+      this.stateManager.setChanges(data.changes);
+    }
+  }
+
   // ============= ACCOUNT OPERATIONS =============
 
   async loadAccounts(): Promise<void> {

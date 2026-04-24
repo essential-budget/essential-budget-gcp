@@ -41,8 +41,11 @@ describe('UserBootstrapService', () => {
       },
       subscription: {
         isPremium: true,
+        subscriptionTier: 'premium',
+        subscriptionStatus: 'active',
         subscriptionId: 'sub_123',
         subscriptionPeriodEnd: '2099-01-01T00:00:00.000Z',
+        cancelAtPeriodEnd: false,
       },
     });
 
@@ -55,6 +58,12 @@ describe('UserBootstrapService', () => {
     expect(result.subscriptionInfo.status).toBe(SubscriptionStatus.Active);
     expect(result.subscriptionInfo.platform).toBe(SubscriptionPlatform.Web);
     expect(result.subscriptionInfo.productId).toBe('sub_123');
+    // Raw subscription payload is exposed verbatim so subscriptionService
+    // can hydrate from it without a separate /api/subscription/status call.
+    expect(result.subscription.isPremium).toBe(true);
+    expect(result.subscription.subscriptionTier).toBe('premium');
+    expect(result.subscription.subscriptionStatus).toBe('active');
+    expect(result.subscription.cancelAtPeriodEnd).toBe(false);
   });
 
   it('dedupes concurrent loads and caches later reads for the same user', async () => {

@@ -25,6 +25,12 @@ import type {
   PublicBudgetDetails,
 } from '@my-eb-app/shared/schemas';
 import type { ApiCallOptions } from '@/core/hooks/useApiRequest';
+import type { BudgetBootstrapInclude } from './BudgetEntryBootstrapService';
+
+export interface BudgetSelectionOptions {
+  entryPath?: string;
+  include?: BudgetBootstrapInclude[];
+}
 
 export interface IBudgetTrackerService {
   // Observable streams (including missing ones from data.service)
@@ -83,7 +89,7 @@ export interface IBudgetTrackerService {
   updateUserProfile(user: User): Promise<void>;
 
   // Budget Operations
-  selectBudget(budgetId: string): Promise<void>;
+  selectBudget(budgetId: string, options?: BudgetSelectionOptions): Promise<void>;
   /**
    * Preview a budget without loading child data (accounts, categories, items, changes).
    * Sets the selectedBudget observable which triggers theme loading.

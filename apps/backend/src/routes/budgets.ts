@@ -1,10 +1,17 @@
 import { Hono } from 'hono';
-import { createBudgetRepository } from '../repositories';
+import {
+  createAccountRepository,
+  createBudgetRepository,
+  createCategoryRepository,
+  createItemEventChangeRepository,
+  createItemRepository,
+} from '../repositories';
 import { authMiddleware } from '../middleware/auth';
 import { requireBudgetAccess } from '../utils/access-control';
 import { jsonValidator } from '../utils/validation-helpers';
 import { z } from 'zod';
 import {
+  ACCESS_TYPE,
   CreateBudgetSchema,
   UpdateBudgetSchema,
 } from '@my-eb-app/shared/schemas';
@@ -31,6 +38,15 @@ import { sql } from '../db/config';
 import { createSubscriptionService } from '../lib/services/subscription.service';
 import { checkBudgetCreationLimit } from '../utils/resource-limits';
 import { isVersionConflictError } from '../errors/version-conflict.error';
+import { maskAccountNames, stripBankFields } from '../utils/data-transformers';
+import type {
+  Account,
+  Budget,
+  BudgetPermission,
+  Category,
+  Item,
+  ItemEventChange,
+} from '@my-eb-app/shared';
 
 // Type for user context from auth middleware
 interface UserContext {
@@ -43,8 +59,162 @@ interface UserContext {
 
 const budgetRoutes = new Hono<{ Variables: UserContext }>();
 
+const BudgetBootstrapIncludeSchema = z.enum([
+  'permission',
+  'accounts',
+  'categories',
+  'items',
+  'changes',
+]);
+
+type BudgetBootstrapInclude = z.infer<typeof BudgetBootstrapIncludeSchema>;
+
+const DEFAULT_BUDGET_BOOTSTRAP_INCLUDES: readonly BudgetBootstrapInclude[] = [
+  'permission',
+  'accounts',
+  'categories',
+  'items',
+  'changes',
+];
+
+interface BudgetBootstrapResponse {
+  budget: Budget;
+  permission?: BudgetPermission;
+  accounts?: Account[];
+  categories?: Category[];
+  items?: Item[];
+  changes?: ItemEventChange[];
+}
+
+class InvalidBootstrapIncludeError extends Error {
+  constructor(public readonly include: string) {
+    super(`Invalid bootstrap include: ${include}`);
+    this.name = 'InvalidBootstrapIncludeError';
+  }
+}
+
+function parseBudgetBootstrapIncludes(c: {
+  req: { queries: (key: string) => string[] | undefined };
+}): Set<BudgetBootstrapInclude> {
+  const requested = c.req.queries('include');
+
+  if (!requested || requested.length === 0) {
+    return new Set(DEFAULT_BUDGET_BOOTSTRAP_INCLUDES);
+  }
+
+  const includes = new Set<BudgetBootstrapInclude>();
+  for (const raw of requested) {
+    const parsed = BudgetBootstrapIncludeSchema.safeParse(raw);
+    if (!parsed.success) {
+      throw new InvalidBootstrapIncludeError(raw);
+    }
+    includes.add(parsed.data);
+  }
+
+  return includes;
+}
+
 // Apply auth middleware to all routes (REQUIRED for authentication)
 budgetRoutes.use('*', authMiddleware);
+
+// GET /api/budgets/:id/bootstrap - Get initial budget entry state in one request
+budgetRoutes.get('/:id/bootstrap', requireBudgetAccess(), async (c) => {
+  const budgetId = c.get('budgetId');
+  const pgUserId = c.get('pgUserId');
+  const options = getRepositoryOptions(c);
+
+  try {
+    const includes = parseBudgetBootstrapIncludes(c);
+    const budgetRepository = createBudgetRepository(options);
+    const budget = await budgetRepository.findById(budgetId, pgUserId);
+
+    if (!budget) {
+      return c.json({ error: 'Budget not found' }, 404);
+    }
+
+    const isPublic = budget.acc === ACCESS_TYPE.PUBLIC;
+    const hasDirectAccess = await budgetRepository.hasDirectAccess(
+      pgUserId,
+      budgetId,
+    );
+    const usePublicPath = isPublic && !hasDirectAccess;
+
+    const response: BudgetBootstrapResponse = { budget };
+    const tasks: Promise<void>[] = [];
+
+    if (includes.has('permission')) {
+      tasks.push(
+        budgetRepository
+          .getUserPermission(pgUserId, budgetId)
+          .then((permission) => {
+            response.permission = permission;
+          }),
+      );
+    }
+
+    if (includes.has('accounts')) {
+      const accountRepository = createAccountRepository(options);
+      tasks.push(
+        (usePublicPath
+          ? accountRepository.findByPublicBudget(pgUserId, budgetId)
+          : accountRepository.findByBudgetId(pgUserId, budgetId)
+        ).then((accounts) => {
+          response.accounts = isPublic ? maskAccountNames(accounts) : accounts;
+        }),
+      );
+    }
+
+    if (includes.has('categories')) {
+      const categoryRepository = createCategoryRepository(options);
+      tasks.push(
+        (usePublicPath
+          ? categoryRepository.findByPublicBudget(pgUserId, budgetId)
+          : categoryRepository.findByBudgetId(pgUserId, budgetId)
+        ).then((categories) => {
+          response.categories = categories;
+        }),
+      );
+    }
+
+    if (includes.has('items')) {
+      const itemRepository = createItemRepository(options);
+      // stripBankFields filters nulls, which also normalises the
+      // (Item | null)[] shape returned by findByPublicBudget. For public
+      // budgets we always strip — same rule as the /items route.
+      const loadItems = usePublicPath
+        ? itemRepository.findByPublicBudget(pgUserId, budgetId)
+        : itemRepository.findByBudgetId(pgUserId, budgetId);
+      tasks.push(
+        loadItems.then((items) => {
+          response.items = isPublic
+            ? stripBankFields(items)
+            : (items as Item[]);
+        }),
+      );
+    }
+
+    if (includes.has('changes')) {
+      const changeRepository = createItemEventChangeRepository(options);
+      tasks.push(
+        changeRepository.findByBudgetId(pgUserId, budgetId).then((changes) => {
+          response.changes = changes;
+        }),
+      );
+    }
+
+    await Promise.all(tasks);
+    return c.json(response);
+  } catch (error) {
+    if (error instanceof InvalidBootstrapIncludeError) {
+      return c.json(
+        { error: 'Invalid bootstrap include', include: error.include },
+        400,
+      );
+    }
+    console.error('Error fetching budget bootstrap:', error);
+    return c.json({ error: 'Failed to fetch budget bootstrap' }, 500);
+  }
+});
 
 // GET /api/budgets - Get all budgets for the authenticated user
 budgetRoutes.get('/', async (c) => {
@@ -73,8 +243,14 @@ budgetRoutes.get('/', async (c) => {
 
     // Include budget creation usage for frontend limit enforcement
     const subscriptionService = createSubscriptionService(options);
-    const { isPremium } = await subscriptionService.getSubscriptionStatus(_pgUser.id);
-    const limitCheck = await checkBudgetCreationLimit(sql, _pgUser.id, isPremium);
+    const { isPremium } = await subscriptionService.getSubscriptionStatus(
+      _pgUser.id,
+    );
+    const limitCheck = await checkBudgetCreationLimit(
+      sql,
+      _pgUser.id,
+      isPremium,
+    );
 
     logger.info(`Found ${budgets.length} budgets`);
     return c.json({
@@ -134,23 +310,32 @@ budgetRoutes.post('/', jsonValidator(CreateBudgetSchema), async (c) => {
 
     // Get premium status for limit enforcement (checked atomically inside transaction)
     const subscriptionService = createSubscriptionService(options);
-    const { isPremium } = await subscriptionService.getSubscriptionStatus(_pgUser.id);
+    const { isPremium } = await subscriptionService.getSubscriptionStatus(
+      _pgUser.id,
+    );
 
     const budgetRepository = createBudgetRepository(options);
 
     // Create budget with validated data
     // Limit check + log insert happen atomically inside the repository transaction
     // User-specific sort order is automatically created by database trigger
-    const budget = await budgetRepository.create(_pgUser.id, {
-      nm: validated.nm,
-      cur: validated.cur,
-    }, isPremium);
+    const budget = await budgetRepository.create(
+      _pgUser.id,
+      {
+        nm: validated.nm,
+        cur: validated.cur,
+      },
+      isPremium,
+    );
 
     logger.info('Budget created successfully', { budgetId: budget.id });
     return c.json(budget, 201);
   } catch (error) {
     // Surface limit errors as 429
-    if (error instanceof Error && error.message.includes('budget creation limit reached')) {
+    if (
+      error instanceof Error &&
+      error.message.includes('budget creation limit reached')
+    ) {
       return c.json({ error: error.message }, 429);
     }
     logger.error('Failed to create budget', error);
@@ -208,11 +393,19 @@ budgetRoutes.put(
           return c.json({ error: error.message }, 400);
         }
         // Only owners can toggle sharing
-        if (error.message.includes('Only budget owners can enable or disable sharing')) {
+        if (
+          error.message.includes(
+            'Only budget owners can enable or disable sharing',
+          )
+        ) {
           return c.json({ error: error.message }, 403);
         }
         // Only owners can change share visibility settings
-        if (error.message.includes('Only budget owners can change share visibility settings')) {
+        if (
+          error.message.includes(
+            'Only budget owners can change share visibility settings',
+          )
+        ) {
           return c.json({ error: error.message }, 403);
         }
       }
@@ -271,11 +464,19 @@ budgetRoutes.patch(
           return c.json({ error: error.message }, 400);
         }
         // Only owners can toggle sharing
-        if (error.message.includes('Only budget owners can enable or disable sharing')) {
+        if (
+          error.message.includes(
+            'Only budget owners can enable or disable sharing',
+          )
+        ) {
           return c.json({ error: error.message }, 403);
         }
         // Only owners can change share visibility settings
-        if (error.message.includes('Only budget owners can change share visibility settings')) {
+        if (
+          error.message.includes(
+            'Only budget owners can change share visibility settings',
+          )
+        ) {
           return c.json({ error: error.message }, 403);
         }
       }
@@ -321,7 +522,11 @@ budgetRoutes.delete('/:id', requireBudgetAccess('owner'), async (c) => {
     // Delete log insert happens atomically inside the repository transaction
     await budgetRepository.delete(pgUserId, budgetId);
 
-    AuditLogger.logBudgetDeleted({ userId: pgUserId, budgetId, correlationId: getCorrelationId(c) });
+    AuditLogger.logBudgetDeleted({
+      userId: pgUserId,
+      budgetId,
+      correlationId: getCorrelationId(c),
+    });
 
     return c.json({ message: 'Budget deleted successfully' });
   } catch (error) {
@@ -450,7 +655,11 @@ budgetRoutes.delete('/:id/cascade', requireBudgetAccess('owner'), async (c) => {
       );
     }
 
-    AuditLogger.logBudgetDeleted({ userId: pgUserId, budgetId, correlationId: getCorrelationId(c) });
+    AuditLogger.logBudgetDeleted({
+      userId: pgUserId,
+      budgetId,
+      correlationId: getCorrelationId(c),
+    });
 
     return c.json({
       success: true,

@@ -84,12 +84,14 @@ import {
 import { ErrorRepository } from '@/core/features/error-logging/repositories/ErrorRepository';
 import { DateUtils, getEffectiveAmount } from '@my-eb-app/shared';
 import { IBudgetTrackerService } from './IBudgetTrackerService';
+import type { BudgetSelectionOptions } from './IBudgetTrackerService';
 import { NumberUtils } from '@/core/utils/NumberUtils';
 import { EntityHasher } from '@my-eb-app/shared';
 import { ItemEventState } from './state/ItemEventState';
 import { BudgetPermissionState } from './state/BudgetPermissionState';
 import { HeaderTypeState } from './state/HeaderTypeState';
 import { ForecastMonthsState } from './state/ForecastMonthsState';
+import { BudgetEntryBootstrapService } from './BudgetEntryBootstrapService';
 import {
   ResolvedHistoryCache,
   FetchResult,
@@ -124,6 +126,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
 
   // Track budget loading state to prevent premature recalculations
   private isLoadingBudget = false;
+  private lastBudgetSelectionOptions?: BudgetSelectionOptions;
 
   // Optimistic resolution tracking - stores full event data for events being resolved
   // Key format: `${itemId}_${schId}_${pos}` to uniquely identify event positions per schedule
@@ -648,6 +651,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
   private async loadBudgetData(
     budgetId: string,
     preserveExistingEvents = false,
+    options?: BudgetSelectionOptions,
   ): Promise<void> {
     // Set loading flag to prevent reactive subscriptions from triggering
     // premature recalculations with partial/mismatched data
@@ -669,21 +673,32 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       }
     }
 
-    // CRITICAL: Must set budget FIRST before loading child data
-    // If we run these in parallel, child repositories may load data using the OLD budgetId
-    await this.budgetRepository.selectBudget(budgetId);
+    const bootstrap = await BudgetEntryBootstrapService.load({
+      budgetId,
+      entryPath: options?.entryPath,
+      include: options?.include,
+    });
+
+    if (bootstrap.permission) {
+      this.budgetPermissionState.hydratePermission(
+        budgetId,
+        bootstrap.permission,
+      );
+    }
+
+    this.apiService.hydrateBudgetBootstrap({
+      budget: bootstrap.budget,
+      accounts: bootstrap.accounts,
+      categories: bootstrap.categories,
+      items: bootstrap.items,
+      changes: bootstrap.changes,
+    });
+
+    this.budgetId = budgetId;
 
     // Set budget context for resolved history cache
     // This clears the cache if budget changed, preventing cross-budget data contamination
     this.resolvedHistoryCache.setBudgetContext(budgetId);
-
-    // Now load all child data in parallel (budgetId is already set)
-    await Promise.all([
-      this.accountRepository.setBudgetId(this.userId!, budgetId),
-      this.categoryRepository.setBudgetId(this.userId!, budgetId),
-      this.itemRepository.setBudgetId(this.userId!, budgetId),
-      this.itemChangeRepository.setBudgetId(this.userId!, budgetId),
-    ]);
 
     // Clear loading flag before recalculation
     this.isLoadingBudget = false;
@@ -717,7 +732,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
 
     try {
       // Pass preserveExistingEvents=true to keep existing data visible while loading
-      await this.loadBudgetData(this.budgetId, true);
+      await this.loadBudgetData(this.budgetId, true, this.lastBudgetSelectionOptions);
     } catch (error) {
       // Clear loading flag on error
       this.isLoadingBudget = false;
@@ -730,15 +745,19 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     }
   }
 
-  async selectBudget(budgetId: string): Promise<void> {
+  async selectBudget(
+    budgetId: string,
+    options?: BudgetSelectionOptions,
+  ): Promise<void> {
     try {
       if (!this.userId) {
         throw new Error('User ID not set.');
       }
 
       this.budgetId = budgetId;
+      this.lastBudgetSelectionOptions = options;
 
-      await this.loadBudgetData(budgetId);
+      await this.loadBudgetData(budgetId, false, options);
     } catch (error) {
       // Clear loading flag on error
       this.isLoadingBudget = false;

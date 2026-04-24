@@ -3,7 +3,7 @@
  * Handles conversion between frontend abbreviated formats and backend snake_case formats
  */
 
-import type { Account } from '@my-eb-app/shared/types/budget-tracker';
+import type { Account, Item } from '@my-eb-app/shared/types/budget-tracker';
 
 /**
  * Mask account names for public budgets
@@ -46,6 +46,19 @@ export function maskAccountNames(accounts: Account[]): Account[] {
       const { des: _des, ...rest } = account;
       return { ...rest, nm: maskedName };
     });
+}
+
+/**
+ * Strip bank name field from items for public budgets.
+ * The bnk field contains bank statement matching info which may reveal bank
+ * details. This applies to ALL users (including owners) when a budget is
+ * public. Also filters out nulls (defensive — some callers pass partially
+ * populated arrays).
+ */
+export function stripBankFields(items: (Item | null)[]): Item[] {
+  return items
+    .filter((item): item is Item => item !== null)
+    .map(({ bnk: _bnk, ...rest }) => rest as Item);
 }
 
 /**
@@ -239,6 +252,7 @@ export function validateTransformedData(
 
 export default {
   maskAccountNames,
+  stripBankFields,
   transformSchedule,
   transformTransactionHashes,
   transformItemData,

@@ -155,62 +155,94 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
 
   // Track if we've done initial load
   const initialLoadDone = useRef(false);
+  // Timestamp of the last *successful* fetch. Used by the `system.connected`
+  // guard to skip the refetch that otherwise fires immediately after the
+  // mount-fetch (initial SSE handshake produces a redundant fetch of the
+  // same data). Only set on success; a failed mount-fetch leaves this at 0
+  // so the `system.connected` handler still fires as a retry.
+  const lastSuccessfulRefreshAt = useRef(0);
+  // Promise for the currently in-flight refresh, if any. Lets the
+  // `system.connected` handler *wait* for an overlapping mount-fetch and
+  // skip its own fetch if the mount-fetch succeeded — closing the race
+  // window where `system.connected` fires before the mount-fetch resolves.
+  const inFlightRefresh = useRef<Promise<boolean> | null>(null);
 
   /**
    * Fetch notifications from the server
    * Includes current app version to merge pending app updates
    *
    * @param triggerAnimationOnAppUpdate - If true, triggers badge animation when app_update is found
+   * @returns true if the fetch succeeded, false otherwise.
    */
-  const refreshNotifications = useCallback(async (triggerAnimationOnAppUpdate = false) => {
+  const refreshNotifications = useCallback(async (triggerAnimationOnAppUpdate = false): Promise<boolean> => {
     if (!user) {
       setNotifications(null);
       setUnreadCount(0);
       setIsLoading(false);
-      return;
+      return false;
     }
 
-    try {
-      // Only show loading spinner on initial load
-      // Background refreshes (SSE reconnect) shouldn't show loading
-      if (!initialLoadDone.current) {
-        setIsLoading(true);
-      }
-      const currentVersion = getCurrentVersion();
-      const response = await notificationApi.getNotifications(currentVersion);
+    // Coalesce concurrent callers — they'd be fetching identical data.
+    if (inFlightRefresh.current) {
+      return inFlightRefresh.current;
+    }
 
-      // Filter out app_update notifications where the user already has the new version
-      // This handles the case where browser cache served an old bundle when the notification was created,
-      // but now the user has the new version (e.g., after a hard refresh)
-      // Note: We intentionally do NOT dismiss these in the database - that would create a row per user per release
-      const filteredNotifications = response.notifications.filter(n => {
-        if (n.type === 'app_update') {
-          const updateData = n.data as { newVersion?: string };
-          if (updateData.newVersion === currentVersion) {
-            return false;
+    const doFetch = async (): Promise<boolean> => {
+      try {
+        // Only show loading spinner on initial load
+        // Background refreshes (SSE reconnect) shouldn't show loading
+        if (!initialLoadDone.current) {
+          setIsLoading(true);
+        }
+        const currentVersion = getCurrentVersion();
+        const response = await notificationApi.getNotifications(currentVersion);
+
+        // Filter out app_update notifications where the user already has the new version
+        // This handles the case where browser cache served an old bundle when the notification was created,
+        // but now the user has the new version (e.g., after a hard refresh)
+        // Note: We intentionally do NOT dismiss these in the database - that would create a row per user per release
+        const filteredNotifications = response.notifications.filter(n => {
+          if (n.type === 'app_update') {
+            const updateData = n.data as { newVersion?: string };
+            if (updateData.newVersion === currentVersion) {
+              return false;
+            }
+          }
+          return true;
+        });
+
+        // Adjust unread count if we filtered any app_update notifications
+        const filteredCount = response.notifications.length - filteredNotifications.length;
+        const adjustedUnreadCount = Math.max(0, response.unreadCount - filteredCount);
+
+        setNotifications(filteredNotifications);
+        setUnreadCount(adjustedUnreadCount);
+        lastSuccessfulRefreshAt.current = Date.now();
+
+        // Check for app_update notification and trigger animation if requested
+        if (triggerAnimationOnAppUpdate) {
+          const hasAppUpdate = filteredNotifications.some(n => n.type === 'app_update');
+          if (hasAppUpdate) {
+            setShouldAnimateBadge(true);
           }
         }
         return true;
-      });
-
-      // Adjust unread count if we filtered any app_update notifications
-      const filteredCount = response.notifications.length - filteredNotifications.length;
-      const adjustedUnreadCount = Math.max(0, response.unreadCount - filteredCount);
-
-      setNotifications(filteredNotifications);
-      setUnreadCount(adjustedUnreadCount);
-
-      // Check for app_update notification and trigger animation if requested
-      if (triggerAnimationOnAppUpdate) {
-        const hasAppUpdate = filteredNotifications.some(n => n.type === 'app_update');
-        if (hasAppUpdate) {
-          setShouldAnimateBadge(true);
-        }
+      } catch (error) {
+        console.error('[NotificationContext] Failed to fetch notifications:', error);
+        return false;
+      } finally {
+        setIsLoading(false);
       }
-    } catch (error) {
-      console.error('[NotificationContext] Failed to fetch notifications:', error);
+    };
+
+    const promise = doFetch();
+    inFlightRefresh.current = promise;
+    try {
+      return await promise;
     } finally {
-      setIsLoading(false);
+      if (inFlightRefresh.current === promise) {
+        inFlightRefresh.current = null;
+      }
     }
   }, [user]);
 
@@ -268,6 +300,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
       setUnreadCount(0);
       setIsLoading(true); // Reset to initial loading state
       initialLoadDone.current = false;
+      lastSuccessfulRefreshAt.current = 0;
       return;
     }
 
@@ -277,10 +310,13 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
       return;
     }
 
-    // Initial load
+    // Initial load — pass true so an existing app_update notification animates
+    // the badge on first load. This also lets us skip the redundant
+    // `system.connected` refetch that fires immediately after the initial SSE
+    // handshake (see the guard below).
     if (!initialLoadDone.current) {
       initialLoadDone.current = true;
-      refreshNotifications();
+      refreshNotifications(true);
     }
 
     // Subscribe to notification events from SSE
@@ -297,9 +333,32 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
 
     // Subscribe to SSE reconnection events
     // When backend deploys, SSE connections drop and reconnect
-    // This is our fallback trigger to check for app updates (new version registered by CI/CD)
+    // This is our fallback trigger to check for app updates (new version registered by CI/CD).
+    //
+    // Dedupe strategy — two distinct cases matter:
+    //
+    //  1. Race: SSE `system.connected` fires WHILE the mount-fetch is still
+    //     in flight. `lastSuccessfulRefreshAt` is still 0 here, so a plain
+    //     timestamp guard wouldn't catch it. We instead wait for the
+    //     in-flight refresh, and skip only if it succeeded. If the
+    //     mount-fetch failed, we fall through and refetch as the intended
+    //     retry.
+    //
+    //  2. Just-finished: mount-fetch resolved milliseconds ago; the timestamp
+    //     guard catches this and skips.
+    //
+    // Later reconnects (network blip, post-deploy) land outside the window
+    // and outside any in-flight refresh, so they run normally.
+    const SYSTEM_CONNECTED_SKIP_WINDOW_MS = 3000;
     const unsubscribeConnected = dataSyncSSE.subscribe('system.connected', async () => {
-      // Pass true to trigger badge animation if app_update is found
+      if (inFlightRefresh.current) {
+        const succeeded = await inFlightRefresh.current;
+        if (succeeded) return;
+      }
+      const sinceLastRefresh = Date.now() - lastSuccessfulRefreshAt.current;
+      if (sinceLastRefresh < SYSTEM_CONNECTED_SKIP_WINDOW_MS) {
+        return;
+      }
       await refreshNotifications(true);
     });
 
@@ -569,7 +628,12 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
     markAllAsRead,
     respondToInvite,
     bulkRespondToInvites,
-    refreshNotifications,
+    // External callers don't care about the success boolean; the internal
+    // boolean return value is only read by the SSE `system.connected` guard
+    // to decide whether to skip a redundant refetch.
+    refreshNotifications: async () => {
+      await refreshNotifications();
+    },
     clearBadgeAnimation,
     triggerBadgeAnimation,
     applyAppUpdate,

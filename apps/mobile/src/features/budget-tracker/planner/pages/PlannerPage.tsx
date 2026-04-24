@@ -819,24 +819,34 @@ const PlannerPage: React.FC = () => {
         focusField="balance"
       />
 
-      <ReconciliationDialog
-        isOpen={isReconciliationOpen || aiLoading}
-        onClose={() => setIsReconciliationOpen(false)}
-        availableModes={['auto-resolve', 'compare-budget']}
-        defaultMode={reconciliationDefaultMode}
-        budgetId={selectedBudgetId || ''}
-        budgetAccounts={accounts}
-        plannerItems={filteredPlannerEvents}
-        budgetHasPlaidData={isPlaidAvailable}
-        accounts={accounts}
-        categories={categories}
-        items={items}
-        currency={currency}
-        onConfirm={handleConfirmMatches}
-        onLoadingChange={handleAILoadingChange}
-        aiLoading={aiLoading}
-        aiLoadingMessage={aiLoadingMessage}
-      />
+      {/*
+        Lazy-mount ReconciliationDialog. It internally calls
+        usePlaidAccounts() at the top level, which fires /api/plaid/accounts
+        on mount — if we mount it eagerly, every Planner load pays that
+        cost even when the user never opens reconciliation. Mounting on
+        demand keeps Plaid fetches scoped to when the dialog is actually
+        in use (user-triggered open, or AI loading that opens it).
+      */}
+      {(isReconciliationOpen || aiLoading) && (
+        <ReconciliationDialog
+          isOpen={isReconciliationOpen || aiLoading}
+          onClose={() => setIsReconciliationOpen(false)}
+          availableModes={['auto-resolve', 'compare-budget']}
+          defaultMode={reconciliationDefaultMode}
+          budgetId={selectedBudgetId || ''}
+          budgetAccounts={accounts}
+          plannerItems={filteredPlannerEvents}
+          budgetHasPlaidData={isPlaidAvailable}
+          accounts={accounts}
+          categories={categories}
+          items={items}
+          currency={currency}
+          onConfirm={handleConfirmMatches}
+          onLoadingChange={handleAILoadingChange}
+          aiLoading={aiLoading}
+          aiLoadingMessage={aiLoadingMessage}
+        />
+      )}
     </>
   );
 };
