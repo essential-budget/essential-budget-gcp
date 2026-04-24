@@ -133,19 +133,71 @@ describe('BudgetEntryBootstrapService', () => {
     expect(paths).toContain('/api/budgets/budget-1/bootstrap?include=permission');
   });
 
-  it('clears in-flight entries after the request resolves so retries refetch', async () => {
+  it('serves a freshly-resolved result from cache for sequential callers within the TTL window', async () => {
+    // Regression guard for the production pattern: BudgetRequiredRoute and
+    // TabsContainer both call selectBudget() on mount. TabsContainer's mount
+    // runs ~300–600 ms after BudgetRequiredRoute's, by which time the first
+    // bootstrap has usually resolved. Without a TTL cache, the in-flight
+    // dedupe misses and a duplicate request fires. Production logs on
+    // backend-00362-9b5 showed this pattern firing ~50 % of refreshes.
+    mockRequest.mockResolvedValueOnce({
+      budget: { id: 'budget-1', nm: 'Budget' },
+    });
+
+    const first = await BudgetEntryBootstrapService.load({ budgetId: 'budget-1' });
+    const second = await BudgetEntryBootstrapService.load({ budgetId: 'budget-1' });
+
+    expect(mockRequest).toHaveBeenCalledTimes(1);
+    expect(second).toEqual(first);
+  });
+
+  it('refetches after the resolved cache TTL expires', async () => {
+    vi.useFakeTimers();
+    try {
+      mockRequest.mockResolvedValueOnce({
+        budget: { id: 'budget-1', nm: 'Budget' },
+      });
+      await BudgetEntryBootstrapService.load({ budgetId: 'budget-1' });
+      expect(mockRequest).toHaveBeenCalledTimes(1);
+
+      // Advance past the 1500 ms cache window. A subsequent load must hit the
+      // network again — important for legitimate refetches (SSE reconnect,
+      // tab focus staleness) to bypass the cache.
+      vi.advanceTimersByTime(2000);
+
+      mockRequest.mockResolvedValueOnce({
+        budget: { id: 'budget-1', nm: 'Budget Refreshed' },
+      });
+      const second = await BudgetEntryBootstrapService.load({ budgetId: 'budget-1' });
+
+      expect(mockRequest).toHaveBeenCalledTimes(2);
+      expect(second.budget.nm).toBe('Budget Refreshed');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('clear(budgetId) drops cached results so the next load refetches immediately', async () => {
+    // Required for explicit invalidation paths — e.g. after a mutation that
+    // materially changes the bootstrap payload, the caller can invalidate
+    // without waiting for the TTL.
     mockRequest.mockResolvedValueOnce({
       budget: { id: 'budget-1', nm: 'Budget' },
     });
     await BudgetEntryBootstrapService.load({ budgetId: 'budget-1' });
+    expect(mockRequest).toHaveBeenCalledTimes(1);
+
+    BudgetEntryBootstrapService.clear('budget-1');
 
     mockRequest.mockResolvedValueOnce({
       budget: { id: 'budget-1', nm: 'Budget Refreshed' },
     });
-    const second = await BudgetEntryBootstrapService.load({ budgetId: 'budget-1' });
+    const refreshed = await BudgetEntryBootstrapService.load({
+      budgetId: 'budget-1',
+    });
 
     expect(mockRequest).toHaveBeenCalledTimes(2);
-    expect(second.budget.nm).toBe('Budget Refreshed');
+    expect(refreshed.budget.nm).toBe('Budget Refreshed');
   });
 
   it('clears in-flight entries after a request rejects', async () => {

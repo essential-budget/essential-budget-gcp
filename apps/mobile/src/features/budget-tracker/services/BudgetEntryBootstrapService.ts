@@ -62,8 +62,25 @@ const ROUTE_INCLUDE_PROFILES: Array<{
   },
 ];
 
+/**
+ * Window during which a freshly-resolved bootstrap result is returned to
+ * subsequent callers without refetching. Covers the common
+ * `BudgetRequiredRoute` → `TabsContainer` sequential mount pattern: the
+ * inner component mounts a few hundred milliseconds after the outer one,
+ * after the first fetch has already resolved, so plain in-flight dedupe
+ * misses it. Short enough that a genuine later refetch (tab re-focus,
+ * SSE staleness) still hits the network.
+ */
+const RESOLVED_CACHE_TTL_MS = 1500;
+
+interface ResolvedEntry {
+  data: BudgetEntryBootstrapData;
+  resolvedAt: number;
+}
+
 export class BudgetEntryBootstrapService {
   private static inFlight = new Map<string, Promise<BudgetEntryBootstrapData>>();
+  private static resolvedCache = new Map<string, ResolvedEntry>();
 
   static resolveIncludesForPath(_entryPath?: string): BudgetBootstrapInclude[] {
     if (_entryPath) {
@@ -83,17 +100,33 @@ export class BudgetEntryBootstrapService {
   ): Promise<BudgetEntryBootstrapData> {
     const include = options.include ?? this.resolveIncludesForPath(options.entryPath);
     const key = this.buildKey(options.budgetId, include);
+
     const existing = this.inFlight.get(key);
     if (existing) {
       return existing;
     }
 
-    const request = apiClient.request<BudgetEntryBootstrapData>(
-      'GET',
-      this.buildPath(options.budgetId, include),
-    ).finally(() => {
-      this.inFlight.delete(key);
-    });
+    const cached = this.resolvedCache.get(key);
+    if (cached && Date.now() - cached.resolvedAt < RESOLVED_CACHE_TTL_MS) {
+      return cached.data;
+    }
+    if (cached) {
+      // Past TTL; stop holding a reference.
+      this.resolvedCache.delete(key);
+    }
+
+    const request = apiClient
+      .request<BudgetEntryBootstrapData>(
+        'GET',
+        this.buildPath(options.budgetId, include),
+      )
+      .then((data) => {
+        this.resolvedCache.set(key, { data, resolvedAt: Date.now() });
+        return data;
+      })
+      .finally(() => {
+        this.inFlight.delete(key);
+      });
 
     this.inFlight.set(key, request);
     return request;
@@ -102,12 +135,18 @@ export class BudgetEntryBootstrapService {
   static clear(budgetId?: string): void {
     if (!budgetId) {
       this.inFlight.clear();
+      this.resolvedCache.clear();
       return;
     }
 
     for (const key of this.inFlight.keys()) {
       if (key.startsWith(`${budgetId}|`)) {
         this.inFlight.delete(key);
+      }
+    }
+    for (const key of this.resolvedCache.keys()) {
+      if (key.startsWith(`${budgetId}|`)) {
+        this.resolvedCache.delete(key);
       }
     }
   }
