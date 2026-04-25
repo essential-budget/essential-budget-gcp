@@ -4,7 +4,10 @@ updates:
     directory: /
     schedule:
       interval: weekly
-    open-pull-requests-limit: 10
+    # Paused 2026-04-25 after rollback of PR #424 (bundled dep refresh)
+    # caused production incident. Re-enable when ready to do incremental
+    # dep upgrades. See docs/production-incidents/2026-04-25-investigation-summary.md
+    open-pull-requests-limit: 0
     groups:
       minor-and-patch:
         update-types:

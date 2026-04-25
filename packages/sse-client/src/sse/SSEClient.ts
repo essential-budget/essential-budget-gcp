@@ -56,9 +56,77 @@ export class SSEClient {
     this.circuitBreaker = new SSECircuitBreaker(config.circuitBreaker);
   }
 
-  /** Connect to the SSE endpoint */
+  /**
+   * Establish an SSE connection to the configured endpoint.
+   *
+   * ─────────────────────────────────────────────────────────────────────
+   * CRITICAL CONCURRENCY INVARIANT — DO NOT VIOLATE
+   * ─────────────────────────────────────────────────────────────────────
+   *
+   * `this.abortController` MUST be assigned BEFORE the first `await` in
+   * this method (see the assignment a few lines below, before
+   * `await this.config.auth.getToken()`).
+   *
+   * WHY THIS ORDERING MATTERS
+   *
+   * The first `await` in this method yields the event loop. While the
+   * promise is pending, other handlers on the page can call `connect()`
+   * again. The guard at the top of this method (`if (this.abortController
+   * || this.isConnecting) return`) is what prevents duplicate connections.
+   *
+   * If `abortController` is still `null` when a concurrent caller arrives,
+   * the `isConnecting` flag alone is not sufficient — the caller still
+   * passes the guard's `abortController` check (null = "no connection") and
+   * proceeds. Each racing caller then opens its own HTTP stream to
+   * `/api/sse/stream`. The result is 3+ concurrent SSE connections per
+   * user, each holding a Cloud Run instance slot for ~5 minutes (the
+   * heartbeat-timeout fallback, since the orphaned streams have no client
+   * to close them).
+   *
+   * KNOWN RACING CALLERS (as of 2026-04-25)
+   *
+   *   • `apps/mobile/src/contexts/AppContext.tsx` — Firebase auth state change
+   *   • `apps/mobile/src/hooks/useAppLifecycle.ts` — inactivity recovery
+   *   • `apps/mobile/src/hooks/useAppLifecycle.ts` — visibility change (tab focus)
+   *   • `apps/mobile/src/hooks/useAppLifecycle.ts` — browser online event
+   *   • `apps/mobile/src/services/MutationConfirmationTracker.ts` — reconnect on ack failure
+   *
+   * Any future caller that triggers `connect()` from a lifecycle event
+   * adds another racing path. The fix below protects against all of them
+   * uniformly — DO NOT add per-caller dedupe logic; rely on this invariant.
+   *
+   * WHAT GOES WRONG IF YOU REVERT THIS
+   *
+   * The bug this guards against caused the 2026-04-24 production incident:
+   *   • 3 concurrent SSE streams per user (verified in Cloud Run logs)
+   *   • Cloud Run instance count pinned at the `maxScale` ceiling (3)
+   *   • Combined with `--no-cpu-throttling`, instances never released
+   *   • ~\$120-180/month cost bleed for 17+ hours before detection
+   *   • Heartbeat-timeout closes every 5 minutes, immediately re-opened
+   *
+   * If you find yourself "simplifying" this method by moving the
+   * AbortController assignment below the `await`, STOP. Read
+   * `docs/production-incidents/2026-04-25-investigation-summary.md` first.
+   *
+   * THE RE-ENTRANCY CHECK AFTER `await`
+   *
+   * Even with the AbortController assigned eagerly, the connection we
+   * created may have been superseded by a later `connect()` call (e.g.,
+   * `disconnect()` was called and then `connect()` was called again
+   * during our await). The check `this.abortController !== currentAbortController`
+   * detects this and exits cleanly without opening the stream — the newer
+   * `connect()` call owns the active connection.
+   * ─────────────────────────────────────────────────────────────────────
+   */
   async connect(): Promise<void> {
-    if (this.abortController || this.isConnecting) return;
+    console.debug('[SSE-Client] connect() called');
+    // Guard 1: dedupe against concurrent callers. Both checks matter —
+    // `abortController` catches racers that arrive AFTER we've assigned it
+    // (eagerly, see below); `isConnecting` is a belt-and-suspenders flag.
+    if (this.abortController || this.isConnecting) {
+      console.debug('[SSE-Client] connect() bailed at guard (already connecting/connected)');
+      return;
+    }
     if (typeof document !== 'undefined' && document.hidden) return;
     if (!this.circuitBreaker.canAttemptConnection()) return;
 
@@ -67,16 +135,32 @@ export class SSEClient {
     this.currentState = 'connecting';
     this.connectionTracker.onConnecting();
 
+    // INVARIANT (see method docstring): abortController MUST be assigned
+    // here, BEFORE the first `await`. This closes the race window for
+    // concurrent `connect()` callers — they will see a non-null
+    // `abortController` and exit at Guard 1.
+    const currentAbortController = new AbortController();
+    this.abortController = currentAbortController;
+    console.debug('[SSE-Client] connect() acquired abortController, awaiting token');
+
     try {
       const token = await this.config.auth.getToken();
+      // Re-entrancy check: if our connection was superseded during the
+      // await (e.g., disconnect() + connect() was called), bail out so the
+      // newer connect() call owns the active connection. See docstring.
+      if (
+        currentAbortController.signal.aborted ||
+        this.abortController !== currentAbortController
+      ) {
+        console.debug('[SSE-Client] connect() bailed at re-entrancy check (superseded during token lookup)');
+        return;
+      }
       if (!token) {
         this.isConnecting = false;
+        this.abortController = null;
         this.currentState = 'disconnected';
         return;
       }
-
-      const currentAbortController = new AbortController();
-      this.abortController = currentAbortController;
 
       const url = typeof this.config.url === 'function'
         ? this.config.url()
@@ -143,6 +227,7 @@ export class SSEClient {
 
   /** Disconnect from SSE */
   disconnect(reason?: string): void {
+    console.debug(`[SSE-Client] disconnect() called (reason=${reason ?? 'user-action'})`);
     this.disconnectReason = reason ?? 'user-action';
     this.connectionTracker.onDisconnected();
     this.heartbeatMonitor.stop();
