@@ -1,0 +1,90 @@
+name: Deploy Frontend to Staging
+
+# MANUAL TRIGGER ONLY. Run after the backend workflow has succeeded (so
+# the staging env actually exists for the frontend to talk to). To run:
+# GitHub UI → Actions → "Deploy Frontend to Staging" → Run workflow.
+#
+# Builds the mobile PWA in Vite mode=staging (loads apps/mobile/.env.staging
+# + GitHub-secret overrides for Firebase web config) and deploys to
+# Firebase Hosting in the staging project.
+
+on:
+  workflow_dispatch:
+
+env:
+  STAGING_PROJECT_ID: your-firebase-app-staging
+  PROD_PROJECT_NUMBER: "000000000000"
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: deploy-staging-frontend
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        # Manual workflow_dispatch — actions/checkout defaults to the ref
+        # selected in the "Use workflow from" dropdown of the trigger UI.
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.13
+
+      - name: Install dependencies
+        run: bun install
+
+      - name: Lint (apps/mobile)
+        run: cd apps/mobile && bun run lint
+
+      - name: Type-check (apps/mobile)
+        run: cd apps/mobile && bun run type-check
+
+      - name: Build frontend (mode=staging)
+        env:
+          # Firebase web config from repo secrets — values come from the
+          # Firebase web app registration in the staging project (see
+          # staging-manual-setup.md §1.3 + §1.11).
+          VITE_FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY_STAGING }}
+          VITE_FIREBASE_AUTH_DOMAIN: ${{ secrets.FIREBASE_AUTH_DOMAIN_STAGING }}
+          VITE_FIREBASE_STORAGE_BUCKET: ${{ secrets.FIREBASE_STORAGE_BUCKET_STAGING }}
+          VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.FIREBASE_MESSAGING_SENDER_ID_STAGING }}
+          VITE_FIREBASE_APP_ID: ${{ secrets.FIREBASE_APP_ID_STAGING }}
+          # Paddle sandbox config from repo secrets — values come from the
+          # Paddle sandbox dashboard (see staging-manual-setup.md §1.11).
+          VITE_PADDLE_CLIENT_TOKEN: ${{ secrets.PADDLE_CLIENT_TOKEN_STAGING }}
+          VITE_PADDLE_PREMIUM_PRICE_ID: ${{ secrets.PADDLE_PREMIUM_PRICE_ID_STAGING }}
+          VITE_PADDLE_CREDITS_100_PRICE_ID: ${{ secrets.PADDLE_CREDITS_100_PRICE_ID_STAGING }}
+          VITE_PADDLE_CREDITS_250_PRICE_ID: ${{ secrets.PADDLE_CREDITS_250_PRICE_ID_STAGING }}
+          VITE_PADDLE_CREDITS_500_PRICE_ID: ${{ secrets.PADDLE_CREDITS_500_PRICE_ID_STAGING }}
+          VITE_PADDLE_CREDITS_1000_PRICE_ID: ${{ secrets.PADDLE_CREDITS_1000_PRICE_ID_STAGING }}
+        run: |
+          cd apps/mobile
+          # mode=staging picks up apps/mobile/.env.staging.
+          # The env: above wins over .env.staging values for the same keys.
+          npx vite build --mode staging
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: 'projects/${{ env.PROD_PROJECT_NUMBER }}/locations/global/workloadIdentityPools/github-actions-pool/providers/github-provider'
+          service_account: deploy-staging@${{ env.STAGING_PROJECT_ID }}.iam.gserviceaccount.com
+
+      - name: Install Firebase CLI
+        run: npm install -g firebase-tools
+
+      - name: Deploy to Firebase Hosting (staging project)
+        run: |
+          # firebase.staging.json points at the staging Firebase Hosting site
+          firebase deploy --only hosting \
+            --config firebase.staging.json \
+            --project ${{ env.STAGING_PROJECT_ID }} \
+            --non-interactive

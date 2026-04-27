@@ -1,0 +1,10 @@
+# Copy to terraform.tfvars and edit. terraform.tfvars is gitignored.
+
+staging_project_id  = "your-firebase-app-staging"      # Created manually via Firebase console
+prod_project_id     = "your-firebase-app"
+prod_project_number = "000000000000"
+region              = "us-central1"
+github_repo         = "your-org/your-repo"  # SET THIS
+wif_pool_id         = "github-actions-pool" # Existing in prod project
+frontend_hostname   = "s.eb.app"
+api_hostname        = "api-s.eb.app"

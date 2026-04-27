@@ -1,0 +1,72 @@
+name: Branch Drift Check
+
+# Periodically warns if main is significantly ahead of staging — meaning hotfix
+# back-merges have been forgotten and staging stops being representative.
+
+on:
+  schedule:
+    - cron: '0 14 * * 1'   # 14:00 UTC every Monday
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write   # to open a tracking issue when drift is detected
+
+env:
+  DRIFT_THRESHOLD: 5
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Compare main and staging
+        id: cmp
+        run: |
+          set -eu
+          git fetch origin main:main staging:staging 2>/dev/null || true
+          AHEAD=$(git rev-list --count origin/staging..origin/main 2>/dev/null || echo 0)
+          BEHIND=$(git rev-list --count origin/main..origin/staging 2>/dev/null || echo 0)
+          echo "main is $AHEAD commits ahead of staging"
+          echo "main is $BEHIND commits behind staging"
+          echo "ahead=$AHEAD" >> $GITHUB_OUTPUT
+          echo "behind=$BEHIND" >> $GITHUB_OUTPUT
+          if [ "$AHEAD" -gt "${{ env.DRIFT_THRESHOLD }}" ]; then
+            echo "drifted=true" >> $GITHUB_OUTPUT
+          else
+            echo "drifted=false" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Open / update tracking issue
+        if: steps.cmp.outputs.drifted == 'true'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const ahead = '${{ steps.cmp.outputs.ahead }}';
+            const title = `staging is behind main by ${ahead} commits`;
+            const body = [
+              `Branch drift detected. \`main\` is **${ahead}** commits ahead of \`staging\`.`,
+              ``,
+              `This typically means a hotfix was merged to main without being back-merged to staging,`,
+              `or staging is otherwise out of date.`,
+              ``,
+              `Action: open a PR \`main\` → \`staging\` and merge.`,
+            ].join('\n');
+            const { data: existing } = await github.rest.issues.listForRepo({
+              owner: context.repo.owner, repo: context.repo.repo,
+              state: 'open', labels: 'staging-drift',
+            });
+            if (existing.length === 0) {
+              await github.rest.issues.create({
+                owner: context.repo.owner, repo: context.repo.repo,
+                title, body, labels: ['staging-drift'],
+              });
+            } else {
+              await github.rest.issues.update({
+                owner: context.repo.owner, repo: context.repo.repo,
+                issue_number: existing[0].number, body,
+              });
+            }

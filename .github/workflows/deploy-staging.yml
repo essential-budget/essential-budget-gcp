@@ -1,0 +1,170 @@
+name: Deploy Backend to Staging
+
+# MANUAL TRIGGER ONLY. Staging is ephemeral and explicitly opt-in: deploys
+# (which spin up Cloud SQL, Memorystore, Cloud Run, LB) cost real money and
+# take 10-45 minutes on first cycle. Do not auto-deploy on every push.
+#
+# To run: GitHub UI → Actions → "Deploy Backend to Staging" → Run workflow.
+# Optionally flip use_http2=true for HTTP/2 testing.
+#
+# Idempotent end-to-end: builds + pushes a new image, runs `terraform apply`
+# on the ephemeral module (creates infra if absent, updates Cloud Run image
+# if present), executes bootstrap + migrations, smoke-tests. Total runtime:
+# 5-15 min on subsequent cycles, 30-45 min on first cycle (SSL provisioning).
+
+on:
+  workflow_dispatch:
+    inputs:
+      use_http2:
+        description: "Deploy with --use-http2 (h2c) for HTTP/2 viability testing"
+        required: false
+        default: "false"
+        type: choice
+        options:
+          - "false"
+          - "true"
+
+env:
+  STAGING_PROJECT_ID: your-firebase-app-staging
+  REGION: us-central1
+  REPO: backend
+  IMAGE_NAME: backend-staging
+  PROD_PROJECT_NUMBER: "000000000000"
+  WIF_POOL: github-actions-pool
+  WIF_PROVIDER: github-provider
+
+permissions:
+  contents: read
+  id-token: write   # required for Workload Identity Federation
+
+concurrency:
+  group: deploy-staging
+  cancel-in-progress: false   # don't cancel mid-deploy
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60   # generous; first-cycle SSL provisioning is the long pole
+
+    outputs:
+      image_tag: ${{ steps.image.outputs.tag }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          # Cross-project WIF: pool lives in prod project, deploy SA in staging.
+          workload_identity_provider: 'projects/${{ env.PROD_PROJECT_NUMBER }}/locations/global/workloadIdentityPools/${{ env.WIF_POOL }}/providers/${{ env.WIF_PROVIDER }}'
+          service_account: deploy-staging@${{ env.STAGING_PROJECT_ID }}.iam.gserviceaccount.com
+
+      - name: Set up gcloud
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Configure Docker auth for Artifact Registry
+        run: gcloud auth configure-docker ${{ env.REGION }}-docker.pkg.dev --quiet
+
+      - name: Compute image tag
+        id: image
+        run: |
+          TAG="${{ github.sha }}"
+          IMAGE="${{ env.REGION }}-docker.pkg.dev/${{ env.STAGING_PROJECT_ID }}/${{ env.REPO }}/${{ env.IMAGE_NAME }}:${TAG}"
+          echo "tag=$TAG" >> $GITHUB_OUTPUT
+          echo "image=$IMAGE" >> $GITHUB_OUTPUT
+
+      - name: Build & push Docker image
+        run: |
+          docker build --no-cache -f apps/backend/Dockerfile \
+            -t ${{ steps.image.outputs.image }} .
+          docker push ${{ steps.image.outputs.image }}
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.14.9"
+          terraform_wrapper: false
+
+      - name: Terraform init (ephemeral)
+        working-directory: terraform/staging/ephemeral
+        run: terraform init
+
+      - name: Terraform format check
+        working-directory: terraform/staging/ephemeral
+        run: terraform fmt -check -recursive
+
+      - name: Terraform init (ephemeral)
+        working-directory: terraform/staging/ephemeral
+        run: terraform init
+
+      - name: Terraform validate (ephemeral)
+        working-directory: terraform/staging/ephemeral
+        run: terraform validate
+
+      - name: Terraform plan (ephemeral)
+        working-directory: terraform/staging/ephemeral
+        env:
+          TF_VAR_image_tag: ${{ steps.image.outputs.tag }}
+          TF_VAR_use_http2: ${{ github.event_name == 'workflow_dispatch' && inputs.use_http2 == 'true' }}
+        run: terraform plan -out=tfplan
+
+      - name: Terraform apply (ephemeral)
+        working-directory: terraform/staging/ephemeral
+        run: terraform apply -auto-approve tfplan
+
+      - name: Bootstrap database roles (db_owner, db_app)
+        run: |
+          # Must run before db-migrate-staging — existing migrations grant
+          # TO db_app, which doesn't exist on a fresh Cloud SQL instance.
+          gcloud run jobs execute db-bootstrap-staging \
+            --region=${{ env.REGION }} \
+            --project=${{ env.STAGING_PROJECT_ID }} \
+            --wait --quiet
+
+      - name: Run database migrations
+        run: |
+          gcloud run jobs execute db-migrate-staging \
+            --region=${{ env.REGION }} \
+            --project=${{ env.STAGING_PROJECT_ID }} \
+            --wait --quiet
+
+      - name: Wait for SSL cert (best-effort, up to 10 min)
+        id: ssl
+        run: |
+          # On subsequent cycles, the cert is usually ACTIVE within a few minutes.
+          # On first cycle, can take 60+ min — we don't block forever.
+          for i in {1..60}; do
+            STATUS=$(gcloud compute ssl-certificates describe staging-cert \
+              --global --project=${{ env.STAGING_PROJECT_ID }} \
+              --format='value(managed.status)' 2>/dev/null || echo PROVISIONING)
+            echo "[$i/60] SSL cert status: $STATUS"
+            if [ "$STATUS" = "ACTIVE" ]; then
+              echo "ssl_active=true" >> $GITHUB_OUTPUT
+              break
+            fi
+            sleep 10
+          done
+          if [ "${STATUS:-PROVISIONING}" != "ACTIVE" ]; then
+            echo "ssl_active=false" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Smoke test (LB)
+        if: steps.ssl.outputs.ssl_active == 'true'
+        run: |
+          set -eu
+          curl -fsS --max-time 10 https://api-s.eb.app/api/health
+          echo ""
+          echo "::notice title=Staging deploy succeeded::API reachable at https://api-s.eb.app"
+
+      - name: Skip smoke test (LB still provisioning)
+        if: steps.ssl.outputs.ssl_active != 'true'
+        run: |
+          # The Cloud Run service uses INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER
+          # by default, so the *.run.app direct URL is unreachable from the
+          # internet — there's no fallback path until the LB SSL cert is
+          # ACTIVE. Migrations + bootstrap have already run successfully
+          # (otherwise this step wouldn't be reached); the only thing pending
+          # is the cert. Re-run this workflow or run scripts/staging/verify.sh
+          # manually once the cert becomes ACTIVE.
+          echo "::warning title=Smoke test deferred::SSL cert still PROVISIONING after 10 minutes. The deploy itself succeeded (image built, terraform applied, bootstrap+migrations ran). Re-check cert status with: gcloud compute ssl-certificates describe staging-cert --global --project=${{ env.STAGING_PROJECT_ID }} --format='value(managed.status,managed.domainStatus)' — then run scripts/staging/verify.sh once status is ACTIVE."

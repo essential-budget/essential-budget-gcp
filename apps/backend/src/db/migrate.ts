@@ -19,13 +19,31 @@ interface Migration {
 }
 
 export async function createMigrationsTable() {
-  await sql`
-    CREATE TABLE IF NOT EXISTS migrations (
-      id SERIAL PRIMARY KEY,
-      name TEXT NOT NULL UNIQUE,
-      executed_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-    )
-  `;
+  // Match the role-switching pattern of the per-migration loop below: if
+  // db_owner exists, create the migrations table AS db_owner so it's owned
+  // by db_owner. Otherwise the per-migration `INSERT INTO migrations` (which
+  // runs after `SET LOCAL ROLE db_owner`) would fail — db_owner would not
+  // have INSERT privilege on a table owned by the connecting role.
+  await sql.begin(async (tx) => {
+    const [{ exists }] = await tx<[{ exists: boolean }]>`
+      SELECT EXISTS (
+        SELECT FROM pg_catalog.pg_roles WHERE rolname = 'db_owner'
+      ) as exists
+    `;
+
+    if (exists) {
+      // toctou-ignore: Not an auth check — switching role to ensure new table ownership
+      await tx`SET LOCAL ROLE db_owner`;
+    }
+
+    await tx`
+      CREATE TABLE IF NOT EXISTS migrations (
+        id SERIAL PRIMARY KEY,
+        name TEXT NOT NULL UNIQUE,
+        executed_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `;
+  });
 }
 
 export async function getMigrationsExecuted(): Promise<Migration[]> {

@@ -1,5 +1,6 @@
 {
   "projects": {
-    "default": "your-firebase-app"
+    "default": "your-firebase-app",
+    "staging": "your-firebase-app-staging"
   }
 }

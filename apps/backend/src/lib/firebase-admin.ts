@@ -30,8 +30,15 @@ if (!getApps().length) {
       'Firebase Admin: Initialized with Application Default Credentials',
     );
   } else {
-    // Production: Cloud Run provides credentials automatically
-    initializeApp();
+    // Production / staging on Cloud Run: credentials come from the runtime SA's
+    // metadata server, but the Firebase project must be set explicitly via
+    // FIREBASE_PROJECT_ID. Without this, the Admin SDK falls back to the
+    // metadata server's project (= the GCP project the SA lives in), which
+    // for staging Cloud Run is the prod GCP project — Auth tokens would then
+    // be verified against the wrong Firebase project.
+    initializeApp({
+      projectId: process.env.FIREBASE_PROJECT_ID,
+    });
   }
 }
 

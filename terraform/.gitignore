@@ -1,0 +1,17 @@
+# Per-developer values; copy from terraform.tfvars.example and edit
+**/terraform.tfvars
+
+# Terraform state, plans, lockfiles managed by Terraform itself
+**/.terraform/
+**/.terraform.lock.hcl
+**/*.tfstate
+**/*.tfstate.*
+**/*.tfplan
+**/crash.log
+**/crash.*.log
+
+# Override files (developer-specific overrides)
+**/override.tf
+**/override.tf.json
+**/*_override.tf
+**/*_override.tf.json

@@ -67,6 +67,27 @@ if [ "$IS_CI" = "true" ]; then
     echo "Running in CI mode"
 fi
 
+# HTTP/2 test mode. Set USE_HTTP2=1 to run the harness in h2c mode (h2c
+# upstream from nginx + node:http2 backend listener via @hono/node-server).
+# Default is HTTP/1.1 — the production-equivalent path.
+#
+# Same env var name the staging Cloud Run service uses when var.use_http2 is
+# true, so behavior is consistent between local integration tests and staging.
+USE_HTTP2="${USE_HTTP2:-0}"
+if [ "$USE_HTTP2" != "0" ] && [ "$USE_HTTP2" != "1" ]; then
+    echo "USE_HTTP2 must be '0' or '1' (got: $USE_HTTP2)"
+    exit 1
+fi
+if [ "$USE_HTTP2" = "1" ]; then
+    echo "Running in HTTP/2 (h2c) test mode"
+fi
+# Curl flags for backend health probes — h2c-only listeners require prior knowledge
+if [ "$USE_HTTP2" = "1" ]; then
+    BACKEND_CURL_OPTS="--http2-prior-knowledge"
+else
+    BACKEND_CURL_OPTS=""
+fi
+
 # Paths
 SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
 REPO_ROOT="$( cd "$SCRIPT_DIR/../../.." && pwd )"  # /Users/j/eb/src/my-eb-app
@@ -373,6 +394,7 @@ start_backend_instances() {
         export TEST_AI_MOCK="$AI_MOCK"
         export DEV_BYPASS_SUBSCRIPTION=false  # Tests must explicitly grant premium via db.grantPremiumByFirebaseUid()
         export DB_POOL_SIZE=50  # Larger pool for parallel test execution
+        export USE_HTTP2="$USE_HTTP2"  # 0 (Bun.serve) | 1 (node:http2 via @hono/node-server)
 
         cd "$BACKEND_ROOT"
         # Run backend and log to file (no terminal output for clean display)
@@ -387,7 +409,7 @@ start_backend_instances() {
         PORT=$((BASE_PORT + i - 1))
         local healthy=false
         for j in {1..30}; do
-            if curl -s http://localhost:$PORT/api/sys-check-7f3x9k > /dev/null 2>&1; then
+            if curl -s $BACKEND_CURL_OPTS http://localhost:$PORT/api/sys-check-7f3x9k > /dev/null 2>&1; then
                 healthy=true
                 break
             fi
@@ -429,6 +451,35 @@ start_nginx_loadbalancer() {
     envsubst '${BACKEND_HOST} ${BACKEND_PORT_1} ${BACKEND_PORT_2} ${BACKEND_PORT_3} ${NGINX_LISTEN_PORT}' \
         < "$REPO_ROOT/nginx.local.conf" \
         > "$PROJECT_ROOT/nginx-test.conf"
+
+    # In HTTP/2 mode, rewrite the generated config so nginx uses h2c to upstream.
+    # Spec from http2-migration-plan.md viability harness:
+    #   - upstream `server …` lines get the `http2` directive
+    #   - location proxy_pass blocks use `proxy_http_version 2.0`
+    # Open-source nginx (≤ 1.29) does not actually accept either of these
+    # directives, so we validate the generated config and downgrade gracefully:
+    # in HTTP/2 mode the LB layer falls back to HTTP/1.1 upstream and the
+    # direct-to-backend tests carry the validation. This is a key finding for
+    # the viability report.
+    if [ "$USE_HTTP2" = "1" ]; then
+        local TMP_CONF="$PROJECT_ROOT/nginx-test.conf.tmp"
+        sed \
+            -e 's|max_fails=3 fail_timeout=30s;|max_fails=3 fail_timeout=30s http2;|g' \
+            -e 's|proxy_http_version 1\.1;|proxy_http_version 2.0;|g' \
+            "$PROJECT_ROOT/nginx-test.conf" > "$TMP_CONF"
+        # Validate the modified config against nginx itself
+        if docker run --rm \
+            -v "$TMP_CONF:/etc/nginx/nginx.conf:ro" \
+            --entrypoint nginx nginx:alpine -t > /dev/null 2>&1; then
+            mv "$TMP_CONF" "$PROJECT_ROOT/nginx-test.conf"
+            print_info "nginx h2c upstream config accepted (unexpected — record this)"
+        else
+            print_warning "nginx (open-source) rejected http2 upstream + proxy_http_version 2.0 — falling back to HTTP/1.1 upstream. h2c validation is direct-to-backend only."
+            rm -f "$TMP_CONF"
+            # Leave nginx-test.conf as the HTTP/1 baseline; existing tests will fail
+            # against h2c-only backend instances, which IS the finding we want.
+        fi
+    fi
 
     docker run -d \
         --name nginx-lb \

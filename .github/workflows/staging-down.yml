@@ -1,0 +1,87 @@
+name: Tear Down Staging
+
+# Manual workflow_dispatch — destroys the ephemeral layer
+# (Cloud SQL, Memorystore, Cloud Run, LB, Cloud Armor, SSL cert).
+# Persistent layer (static IP, SAs, secrets, Artifact Registry, WIF)
+# survives.
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Type "destroy" to confirm teardown of staging ephemeral resources'
+        required: true
+        type: string
+
+env:
+  STAGING_PROJECT_ID: your-firebase-app-staging
+  PROD_PROJECT_NUMBER: "000000000000"
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: deploy-staging   # same group as deploy-staging.yml — won't tear down mid-deploy
+  cancel-in-progress: false
+
+jobs:
+  destroy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Verify confirmation
+        run: |
+          if [ "${{ inputs.confirm }}" != "destroy" ]; then
+            echo "::error::Confirmation string must be 'destroy' (got '${{ inputs.confirm }}')"
+            exit 1
+          fi
+
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: 'projects/${{ env.PROD_PROJECT_NUMBER }}/locations/global/workloadIdentityPools/github-actions-pool/providers/github-provider'
+          service_account: deploy-staging@${{ env.STAGING_PROJECT_ID }}.iam.gserviceaccount.com
+
+      - name: Set up gcloud
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.14.9"
+          terraform_wrapper: false
+
+      - name: Terraform init (ephemeral)
+        working-directory: terraform/staging/ephemeral
+        run: terraform init
+
+      - name: Terraform destroy (ephemeral)
+        working-directory: terraform/staging/ephemeral
+        run: terraform destroy -auto-approve
+
+      - name: Confirm resources gone
+        run: |
+          echo "Checking that ephemeral resources are gone..."
+          # Cloud SQL
+          if gcloud sql instances describe staging-pg --project=${{ env.STAGING_PROJECT_ID }} >/dev/null 2>&1; then
+            echo "::warning::Cloud SQL instance staging-pg still exists"
+          else
+            echo "✓ Cloud SQL gone"
+          fi
+          # Cloud Run
+          if gcloud run services describe backend-staging --region=us-central1 --project=${{ env.STAGING_PROJECT_ID }} >/dev/null 2>&1; then
+            echo "::warning::Cloud Run service backend-staging still exists"
+          else
+            echo "✓ Cloud Run gone"
+          fi
+          # Memorystore
+          if gcloud redis instances describe redis-pubsub --region=us-central1 --project=${{ env.STAGING_PROJECT_ID }} >/dev/null 2>&1; then
+            echo "::warning::Memorystore redis-pubsub still exists"
+          else
+            echo "✓ Memorystore gone"
+          fi

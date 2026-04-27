@@ -1,0 +1,11 @@
+# Copy to terraform.tfvars and edit. terraform.tfvars is gitignored.
+#
+# Most config comes from the persistent module's outputs; only per-cycle
+# tunables are here.
+
+image_tag            = "latest"
+use_http2            = false
+cloud_sql_tier       = "db-custom-1-3840"
+redis_memory_size_gb = 1
+min_instances        = 0
+max_instances        = 2
