@@ -50,6 +50,28 @@ export const BudgetAnalysisResponseSchema = z.object({
   summary: z.string().max(300),
 });
 
+// Recursively strip `null` values from objects/arrays. LLMs (notably Gemini) often emit
+// `null` for fields where they have no value rather than omitting the key, which trips
+// up `.optional()` string fields that require either a string or absence. Stripping nulls
+// before validation lets the strict schema accept these responses without loosening it.
+function stripNulls(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(stripNulls);
+  if (value !== null && typeof value === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      if (v === null) continue;
+      out[k] = stripNulls(v);
+    }
+    return out;
+  }
+  return value;
+}
+
+export const BudgetAnalysisAIResponseSchema = z.preprocess(
+  stripNulls,
+  BudgetAnalysisResponseSchema,
+);
+
 export type AnalysisFrequency = z.infer<typeof AnalysisFrequencySchema>;
 export type AnalysisNewItem = z.infer<typeof AnalysisNewItemSchema>;
 export type AnalysisUpdate = z.infer<typeof AnalysisUpdateSchema>;

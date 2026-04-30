@@ -20,7 +20,7 @@ import {
 import { createPlaidRepository } from '../repositories/plaid.repository';
 import { transaction } from '../db/config';
 import { getPlaidRateLimiter } from '../services/PlaidRateLimiter';
-import { requirePremium, requireBetaFeature } from '../middleware/auth';
+import { requirePremium } from '../middleware/auth';
 import type { AuthenticatedUser } from '../middleware/auth';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import syncRoutes from './plaid-sync.routes';
@@ -51,7 +51,7 @@ const CreateLinkTokenRequestSchema = z.object({
 // ============================================
 // Creates a Plaid Link token for bank connection
 // Premium: REQUIRED (new connections need premium)
-app.post('/create-link-token', requirePremium, requireBetaFeature('plaid'), zValidator('json', CreateLinkTokenRequestSchema), async (c) => {
+app.post('/create-link-token', requirePremium, zValidator('json', CreateLinkTokenRequestSchema), async (c) => {
   const pgUserId = c.get('pgUserId')!;
   const { transactionMonths } = c.req.valid('json');
 
@@ -85,7 +85,7 @@ app.post('/create-link-token', requirePremium, requireBetaFeature('plaid'), zVal
 // ============================================
 // Exchanges public token for access token after Plaid Link success
 // Premium: REQUIRED (new connections need premium)
-app.post('/exchange-token', requirePremium, requireBetaFeature('plaid'), zValidator('json', ExchangeTokenRequestSchema), async (c) => {
+app.post('/exchange-token', requirePremium, zValidator('json', ExchangeTokenRequestSchema), async (c) => {
   const pgUserId = c.get('pgUserId')!;
   const { publicToken } = c.req.valid('json');
 
@@ -170,7 +170,7 @@ app.post('/exchange-token', requirePremium, requireBetaFeature('plaid'), zValida
 // ============================================
 // Gets all connected Plaid accounts for the user
 // Premium: REQUIRED
-app.get('/accounts', requirePremium, requireBetaFeature('plaid'), async (c) => {
+app.get('/accounts', requirePremium, async (c) => {
   const pgUserId = c.get('pgUserId')!;
 
   try {

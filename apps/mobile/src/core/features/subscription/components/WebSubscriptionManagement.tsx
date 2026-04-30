@@ -38,7 +38,6 @@ import { SubscribeToPremiumModal } from './SubscribeToPremiumModal';
 import { CreditsDisplay } from './CreditsDisplay';
 import { PurchaseCreditsModal } from '@/features/credits';
 import { usePlaidAccounts } from '@/features/plaid';
-import { useBetaFeature, BETA_FEATURES } from '@/core/hooks/useBetaFeature';
 import { PlaidCancellationWarning } from './PlaidCancellationWarning';
 import './SubscriptionManagement.scss';
 
@@ -90,8 +89,7 @@ export const WebSubscriptionManagement: React.FC = () => {
   const [showPurchaseCreditsModal, setShowPurchaseCreditsModal] =
     useState(false);
 
-  const hasPlaidBeta = useBetaFeature(BETA_FEATURES.PLAID);
-  const { hasConnectedAccounts } = usePlaidAccounts(hasPlaidBeta);
+  const { hasConnectedAccounts } = usePlaidAccounts();
 
   useEffect(() => {
     // Subscribe to subscription status changes
@@ -291,7 +289,7 @@ export const WebSubscriptionManagement: React.FC = () => {
             )} */}
               {isPremium && status?.manualPremiumOverride !== true && (
                 <>
-                  {hasPlaidBeta && hasConnectedAccounts && (
+                  {hasConnectedAccounts && (
                     <PlaidCancellationWarning />
                   )}
                   <a

@@ -46,8 +46,8 @@ import SubscriptionsList from '../components/charts/SubscriptionsList';
 import ChartToolbar from '../components/ChartToolbar';
 import { PeriodType } from '../components/charts/PeriodSelector';
 import { chartTypes } from '../constants/chartTypes';
-import { usePlaidAccess } from '@/core/hooks/useBetaFeature';
-import { ReconciliationDialog } from '@/features/ai/transaction-analysis';
+import { usePlaidAccess } from '@/features/plaid';
+import { ReconciliationDialog, useReconciliationLauncher } from '@/features/ai/transaction-analysis';
 import { subscriptionService } from '@/core/features/subscription/services/SubscriptionService';
 import AccountEditModal from '@/features/budget-tracker/accounts-mgmt/components/AccountEditModal';
 import CategoryEditModal from '@/features/budget-tracker/categories-mgmt/components/CategoryEditModal';
@@ -109,7 +109,10 @@ const ChartsPage: React.FC = () => {
   // Track if we've done URL normalization (entering via /reports without chartName)
   const hasNormalizedUrl = useRef(!!chartName || isSubscriptionsRoute);
   const [currency, setCurrency] = useState<string>('USD');
-  const [isReconciliationOpen, setIsReconciliationOpen] = useState(false);
+  const reconciliation = useReconciliationLauncher({
+    plannerItems: nonResolvedEvents,
+    initialDefaultMode: 'compare-budget',
+  });
   const [dateRangeText, setDateRangeText] = useState<string>('');
   const [canGoPrevious, setCanGoPrevious] = useState<boolean>(false);
   const [canGoNext, setCanGoNext] = useState<boolean>(false);
@@ -1097,7 +1100,7 @@ const ChartsPage: React.FC = () => {
             // Plaid budgets must not be updated via file upload, and Plaid sync requires premium.
             selectedBudget?.plaid && !subscriptionService.isPremium()
               ? undefined
-              : () => setIsReconciliationOpen(true)
+              : () => reconciliation.open()
           }
         />
         <div
@@ -1108,21 +1111,28 @@ const ChartsPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Reconciliation dialog (compare-budget mode only from charts).
-          Lazy-mounted: its internal usePlaidAccounts() would otherwise fire
-          /api/plaid/accounts on every Charts entry, not just when the
-          user actually opens reconciliation. */}
-      {isReconciliationOpen && (
+      {/* Reconciliation dialog. Same modes/configuration as the planner toolbar so
+          the experience is identical regardless of launch point. Lazy-mounted: its
+          internal usePlaidAccounts() would otherwise fire /api/plaid/accounts on
+          every Charts entry, not just when the user actually opens reconciliation. */}
+      {reconciliation.isOpen && (
         <ReconciliationDialog
-          isOpen={isReconciliationOpen}
-          onClose={() => setIsReconciliationOpen(false)}
-          availableModes={['compare-budget']}
+          isOpen={reconciliation.isOpen}
+          onClose={reconciliation.close}
+          availableModes={['auto-resolve', 'compare-budget']}
+          defaultMode={reconciliation.defaultMode}
           budgetId={budgetId}
+          budgetAccounts={accounts}
+          plannerItems={nonResolvedEvents}
           budgetHasPlaidData={isPlaidAvailable}
           accounts={accounts}
           categories={categories}
           items={items}
           currency={currency}
+          onConfirm={reconciliation.onConfirm}
+          onLoadingChange={reconciliation.onLoadingChange}
+          aiLoading={reconciliation.aiLoading}
+          aiLoadingMessage={reconciliation.aiLoadingMessage}
         />
       )}
 

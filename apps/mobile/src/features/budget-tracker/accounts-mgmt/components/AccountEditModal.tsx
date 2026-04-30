@@ -26,8 +26,7 @@ import { BudgetingIcons } from '@/core/features/icons/generated/BudgetingIcons';
 import AccountDeleteConfirmDialog from './AccountDeleteConfirmDialog';
 import { useBudgetPermission } from '@/features/budget-tracker/hooks/useBudgetPermission';
 import { useAccountForm } from '../hooks/useAccountForm';
-import { AccountPlaidSection } from '@/features/plaid';
-import { usePlaidAccess } from '@/core/hooks/useBetaFeature';
+import { AccountPlaidSection, usePlaidAccess } from '@/features/plaid';
 
 interface AccountFormProps {
   isOpen: boolean;

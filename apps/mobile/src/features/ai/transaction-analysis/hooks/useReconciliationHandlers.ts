@@ -2,7 +2,7 @@ import { useState, useCallback } from 'react';
 import {
   PromptGenerationService,
   aiTransactionMatchingResponseSchema,
-  BudgetAnalysisResponseSchema,
+  BudgetAnalysisAIResponseSchema,
 } from '@my-eb-app/shared';
 import type { BudgetAnalysisResponse } from '@my-eb-app/shared';
 import type { ItemEvent, Item } from '@my-eb-app/shared/types/budget-tracker';
@@ -205,7 +205,7 @@ export function useReconciliationHandlers(config: UseReconciliationHandlersConfi
     if (!value.trim()) return undefined;
     return isAutoResolve
       ? validateAIResponse(value, aiTransactionMatchingResponseSchema)
-      : validateAIResponse(value, BudgetAnalysisResponseSchema);
+      : validateAIResponse(value, BudgetAnalysisAIResponseSchema);
   }, [isAutoResolve]);
 
   /** Generate a BYOAI prompt for the current mode. */
@@ -244,7 +244,7 @@ export function useReconciliationHandlers(config: UseReconciliationHandlersConfi
         return;
       }
 
-      const result = validateAIResponse(aiResponse, BudgetAnalysisResponseSchema);
+      const result = validateAIResponse(aiResponse, BudgetAnalysisAIResponseSchema);
       if (!result) {
         workflow.setError('Failed to parse AI response. Please check the format.');
         return;

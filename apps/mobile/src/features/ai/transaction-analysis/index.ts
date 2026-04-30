@@ -20,6 +20,8 @@ export { PromptGenerationService } from '@my-eb-app/shared';
 export { useAITransactionHandlers } from './hooks/useAITransactionHandlers';
 export { useFileHandling } from './hooks/useFileHandling';
 export { usePlannerMode } from './hooks/usePlannerMode';
+export { useReconciliationLauncher } from './hooks/useReconciliationLauncher';
+export type { UseReconciliationLauncherReturn } from './hooks/useReconciliationLauncher';
 
 // Components (for advanced usage)
 export { AIErrorModal } from './components/AIErrorModal';

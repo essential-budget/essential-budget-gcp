@@ -75,10 +75,13 @@ export const CompareBudgetTab: React.FC<CompareBudgetTabProps> = ({
             <p style={{ margin: '0 0 8px 0', fontWeight: 500 }}>
               Unable to complete analysis
             </p>
-            <p style={{ margin: 0, fontSize: '0.85rem' }}>
+            <p style={{ margin: '0 0 12px 0', fontSize: '0.85rem' }}>
               Something went wrong while comparing your budget. Please try again.
               If the problem persists, contact support.
             </p>
+            <IonButton size="small" fill="solid" color="light" onClick={onForceAnalysis}>
+              Try Again
+            </IonButton>
           </IonCardContent>
         </IonCard>
       )}

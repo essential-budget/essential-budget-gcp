@@ -81,6 +81,7 @@ export {
 
 export {
   BudgetAnalysisResponseSchema,
+  BudgetAnalysisAIResponseSchema,
   type BudgetAnalysisResponse,
   type AnalysisNewItem,
   type AnalysisUpdate,

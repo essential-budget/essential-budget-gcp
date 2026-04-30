@@ -40,8 +40,7 @@ import AppHeader from '@/core/components/AppHeader/AppHeader';
 import { notificationApi } from '@/services/api/entities/NotificationApiService';
 import { StorageUtils } from '@/core/utils/StorageUtils';
 import type { BlockedUser } from '@my-eb-app/shared/schemas';
-import { ConnectedBanksSettings } from '@/features/plaid';
-import { usePlaidAccess } from '@/core/hooks/useBetaFeature';
+import { ConnectedBanksSettings, usePlaidAccess } from '@/features/plaid';
 import './UserSettingsPage.scss';
 
 // Max width for mobile phones (excludes tablets)

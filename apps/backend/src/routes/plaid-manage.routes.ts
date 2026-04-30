@@ -30,7 +30,7 @@ import { createPlaidSyncRepository, type PlaidRecurringStreamRow } from '../repo
 import { transaction } from '../db/config';
 import { createNotificationRepository } from '../repositories/notification.repository';
 import { getPlaidRateLimiter } from '../services/PlaidRateLimiter';
-import { requirePremium, requireAuth, requireBetaFeature } from '../middleware/auth';
+import { requirePremium, requireAuth } from '../middleware/auth';
 import type { AuthenticatedUser } from '../middleware/auth';
 import { publishPlaidEvent, createPlaidItemUpdatedEvent, createPlaidItemDeletedEvent } from '../services/PlaidEventPublisher';
 import type { DecodedIdToken } from 'firebase-admin/auth';
@@ -52,7 +52,7 @@ const app = new Hono<{ Variables: PremiumVariables | AuthVariables }>();
 // ============================================
 // Links a Plaid account to a budget account
 // Premium: REQUIRED
-app.put('/accounts/:accountId/link', requirePremium, requireBetaFeature('plaid'), zValidator('json', LinkBudgetAccountRequestSchema), async (c) => {
+app.put('/accounts/:accountId/link', requirePremium, zValidator('json', LinkBudgetAccountRequestSchema), async (c) => {
   const pgUserId = c.get('pgUserId')!;
   const plaidAccountId = c.req.param('accountId');
   const { budgetAccountId } = c.req.valid('json');
@@ -123,7 +123,7 @@ app.put('/accounts/:accountId/link', requirePremium, requireBetaFeature('plaid')
 // ============================================
 // Unlinks a Plaid account from its budget account
 // Premium: REQUIRED
-app.delete('/accounts/:accountId/link', requirePremium, requireBetaFeature('plaid'), async (c) => {
+app.delete('/accounts/:accountId/link', requirePremium, async (c) => {
   const pgUserId = c.get('pgUserId')!;
   const plaidAccountId = c.req.param('accountId');
 
@@ -339,7 +339,7 @@ app.post(
 // ============================================
 // Gets cached recurring outflow streams (subscriptions/bills) from database
 // Premium: REQUIRED
-app.get('/recurring', requirePremium, requireBetaFeature('plaid'), async (c) => {
+app.get('/recurring', requirePremium, async (c) => {
   const pgUserId = c.get('pgUserId')!;
 
   try {
@@ -386,7 +386,7 @@ app.get('/recurring', requirePremium, requireBetaFeature('plaid'), async (c) => 
 // ============================================
 // Force refresh recurring streams from Plaid API
 // Premium: REQUIRED
-app.post('/recurring/refresh', requirePremium, requireBetaFeature('plaid'), async (c) => {
+app.post('/recurring/refresh', requirePremium, async (c) => {
   const pgUserId = c.get('pgUserId')!;
 
   try {

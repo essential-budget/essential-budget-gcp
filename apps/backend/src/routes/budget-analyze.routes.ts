@@ -6,7 +6,7 @@ import type { Item } from '@my-eb-app/shared/types/budget-tracker';
 import { createTrackedAIProvider } from '../lib/services/ai-provider-tracked.service';
 import {
   PromptGenerationService,
-  BudgetAnalysisResponseSchema,
+  BudgetAnalysisAIResponseSchema,
 } from '@my-eb-app/shared';
 import { z } from 'zod';
 import { getRepositoryOptions } from '../utils/repository-helpers';
@@ -228,8 +228,13 @@ budgetAnalyzeRoutes.post('/:budgetId/analyze', async (c) => {
       { firebaseUid: user.uid, limitCents: MONTHLY_AI_BUDGET_CENTS },
     );
 
+    // 502 Bad Gateway is the right code for upstream-AI failures: the request was valid,
+    // but the AI provider returned a response we couldn't use. The frontend treats any
+    // non-2xx as an error and surfaces a "Try Again" affordance — distinct from a legitimate
+    // empty-suggestions result which is still a 200.
     if (!aiResponse?.content) {
-      return c.json({ newItems: [], updates: [], removals: [], summary: 'Analysis returned no results.' });
+      console.warn(`[Budget Analyze] [${correlationId}] AI returned empty content`);
+      return c.json({ error: 'Analysis returned no results. Please try again.' }, 502);
     }
 
     // 8. Parse and validate response
@@ -238,16 +243,16 @@ budgetAnalyzeRoutes.post('/:budgetId/analyze', async (c) => {
       const cleaned = aiResponse.content.replace(/```json?\s*/g, '').replace(/```\s*/g, '').trim();
       parsed = JSON.parse(cleaned);
     } catch {
-      console.warn(`[Budget Analyze] [${correlationId}] Failed to parse AI response`);
-      return c.json({ newItems: [], updates: [], removals: [], summary: 'Analysis failed to parse.' });
+      console.warn(`[Budget Analyze] [${correlationId}] Failed to parse AI response as JSON`);
+      return c.json({ error: 'Analysis failed to parse. Please try again.' }, 502);
     }
 
-    const validation = BudgetAnalysisResponseSchema.safeParse(parsed);
+    const validation = BudgetAnalysisAIResponseSchema.safeParse(parsed);
 
     if (!validation.success) {
-      console.warn(`[Budget Analyze] [${correlationId}] Validation failed:`, validation.error.issues.map((i) => i.message));
-      // Don't return unvalidated data — it bypasses itemId checks and string bounds
-      return c.json({ newItems: [], updates: [], removals: [], summary: 'Analysis produced invalid results. Try again.' });
+      const issues = validation.error.issues.map((i) => `${i.path.join('.') || '<root>'}: ${i.message}`);
+      console.warn(`[Budget Analyze] [${correlationId}] Validation failed: ${JSON.stringify(issues)}`);
+      return c.json({ error: 'Analysis produced invalid results. Please try again.' }, 502);
     }
 
     // 9. Validate referenced itemIds exist

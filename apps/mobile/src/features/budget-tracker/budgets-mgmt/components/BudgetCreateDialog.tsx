@@ -54,9 +54,9 @@ import {
   type PlaidAccountInfo,
   usePlaidAccounts,
   usePlaidLink,
+  usePlaidAccess,
 } from '@/features/plaid';
 import type { PlaidAccount } from '@my-eb-app/shared/schemas/plaid';
-import { usePlaidAccess } from '@/core/hooks/useBetaFeature';
 
 import './BudgetCreateDialog.scss';
 

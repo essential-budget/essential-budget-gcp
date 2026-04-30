@@ -116,8 +116,8 @@ export function validateEnvironment(): void {
     }
 
     // Plaid integration secrets — validated at call time by PlaidService constructor.
-    // Not required at startup: routes are gated by requireBetaFeature('plaid'),
-    // so the app runs fine without them (Plaid features are simply unavailable).
+    // Not required at startup: the app runs fine without them and Plaid features
+    // are simply unavailable until the secrets are configured.
     if (env.PLAID_CLIENT_ID && !env.PLAID_SECRET) {
       errors.push('PLAID_SECRET is required when PLAID_CLIENT_ID is set');
     }

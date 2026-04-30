@@ -67,12 +67,6 @@ async function apiCall(options: {
   return { status: response.status, data };
 }
 
-async function getPostgresUserId(firebaseUid: string): Promise<string> {
-  const testDb = getTestDb();
-  const [user] = await testDb<Array<{ id: string }>>`SELECT id FROM users WHERE firebase_uid = ${firebaseUid}`;
-  return user.id;
-}
-
 // ---------------------------------------------------------------------------
 // Test data builders
 // ---------------------------------------------------------------------------
@@ -205,7 +199,6 @@ async function createBudgetWithItems(
 
 describe('Compare Budget - File Upload Analysis', () => {
   let testUser: TestUser;
-  let pgUserId: string;
 
   beforeAll(async () => {
     await db.cleanupTestUsers();
@@ -215,11 +208,6 @@ describe('Compare Budget - File Upload Analysis', () => {
     });
     await setUsernameForTestUser(testUser);
     await db.grantPremiumByFirebaseUid(testUser.uid);
-    pgUserId = await getPostgresUserId(testUser.uid);
-
-    // Grant plaid beta feature flag (required by rejectPlaidBudgetIfNotAuthorized)
-    const testDb = getTestDb();
-    await testDb`UPDATE users SET beta_features = array_append(COALESCE(beta_features, '{}'), 'plaid') WHERE id = ${pgUserId}::uuid AND NOT ('plaid' = ANY(COALESCE(beta_features, '{}')))`;
   });
 
   afterAll(async () => {

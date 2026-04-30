@@ -42,8 +42,7 @@ import { SearchUtils } from '@/core/utils/SearchUtils';
 import { useAppHeaderConfig } from '@/core/components/AppHeader/AppHeaderContext';
 import ItemEditModal from '@/features/budget-tracker/items-mgmt/components/ItemEditModal';
 import AccountForm from '@/features/budget-tracker/accounts-mgmt/components/AccountEditModal';
-import { ReconciliationDialog, type ReconciliationMode } from '@/features/ai/transaction-analysis';
-import { useTransactionResolver } from '../hooks/useTransactionResolver';
+import { ReconciliationDialog, useReconciliationLauncher } from '@/features/ai/transaction-analysis';
 import { DateUtils } from '@my-eb-app/shared';
 import { ApiUserRepository } from '@/core/features/user-account/repositories/ApiUserRepository';
 import { useBudgetPermission } from '@/features/budget-tracker/hooks/useBudgetPermission';
@@ -52,7 +51,7 @@ import { useHistory, useParams } from 'react-router-dom';
 import { useApiRequest } from '@/core/hooks/useApiRequest';
 import { ROUTES } from '@/core/features/app/Routes';
 import { subscriptionService } from '@/core/features/subscription/services/SubscriptionService';
-import { usePlaidAccess } from '@/core/hooks/useBetaFeature';
+import { usePlaidAccess } from '@/features/plaid';
 
 // Type guard to check if an item is a header
 const isItemEventHeader = (event: GridItemEvent): event is ItemEventHeader => {
@@ -135,11 +134,22 @@ const PlannerPage: React.FC = () => {
     useState<string>('dayGridMonth');
   const [calendarTitle, setCalendarTitle] = useState<string>('');
   const [maxEventsPerDay, setMaxEventsPerDay] = useState<number | null>(5);
-  const [isReconciliationOpen, setIsReconciliationOpen] = useState(false);
-  const [reconciliationDefaultMode, setReconciliationDefaultMode] = useState<ReconciliationMode>('auto-resolve');
-  const [aiLoading, setAiLoading] = useState(false);
-  const [_aiLoadingStage, setAiLoadingStage] = useState('analyzing');
-  const [aiLoadingMessage, setAiLoadingMessage] = useState('');
+
+  // Memoize filtered planner events (no headers) — used by both the grid and the
+  // reconciliation launcher. Defined here (not later) because the launcher needs it.
+  const filteredPlannerEvents = useMemo(
+    () =>
+      itemEvents.filter(
+        (event): event is ItemEvent => !isItemEventHeader(event),
+      ),
+    [itemEvents],
+  );
+
+  const reconciliation = useReconciliationLauncher({
+    plannerItems: filteredPlannerEvents,
+    initialDefaultMode: 'auto-resolve',
+  });
+
   const [shouldScrollToSelection, setShouldScrollToSelection] = useState(false);
   const [openGridSettings, setOpenGridSettings] = useState<(() => void) | null>(null);
 
@@ -267,9 +277,6 @@ const PlannerPage: React.FC = () => {
     () => getColumns(itemEvents, currency, accounts, handleAccountDoubleClick),
     [totalsSignature, currency, accountBalancesSignature, handleAccountDoubleClick],
   );
-
-  // Transaction resolver for AI import
-  const { resolveItems } = useTransactionResolver();
 
   // Create a search function with formatted category type for searching "Income", "Expense", "Transfer"
   const searchEvents = useMemo(() => {
@@ -566,38 +573,7 @@ const PlannerPage: React.FC = () => {
   // Transaction reconciliation (owners or premium editors)
   const canReconcile = permission === 'owner' || (canEditContent && canAccessPremiumFeatures);
   const handleReconcile = () => {
-    if (canReconcile) {
-      setReconciliationDefaultMode('auto-resolve');
-      setIsReconciliationOpen(true);
-    }
-  };
-
-
-  const handleAILoadingChange = (
-    isLoading: boolean,
-    stage?: string,
-    message?: string,
-  ) => {
-    setAiLoading(isLoading);
-    if (stage) setAiLoadingStage(stage);
-    if (message) setAiLoadingMessage(message);
-  };
-
-  const handleConfirmMatches = async (resolutions: any[]) => {
-    // Pass ItemEvent data directly without transformation
-    const filteredItemEvents = itemEvents.filter(
-      (event): event is ItemEvent => !isItemEventHeader(event),
-    );
-
-    const result = await resolveItems(
-      resolutions,
-      filteredItemEvents,
-    );
-
-    // Keep dialog open so user can import more transactions if needed
-    // User can close it manually when done
-
-    return result; // Return result so dialog knows which items succeeded/failed
+    if (canReconcile) reconciliation.open('auto-resolve');
   };
 
   const handleMaxEventsPerDayChange = async (value: number | null) => {
@@ -640,17 +616,6 @@ const PlannerPage: React.FC = () => {
       setConfig({});
     };
   }, [setConfig]);
-
-  // Memoize filtered planner events to prevent unnecessary re-renders
-  // MUST be before any early returns to follow React hooks rules
-
-  const filteredPlannerEvents = useMemo(
-    () =>
-      itemEvents.filter(
-        (event): event is ItemEvent => !isItemEventHeader(event),
-      ),
-    [itemEvents],
-  );
 
   // Events to display: resolved events are already filtered out by the service.
   // When searching, filter out orphan headers (headers with no matching events).
@@ -827,12 +792,12 @@ const PlannerPage: React.FC = () => {
         demand keeps Plaid fetches scoped to when the dialog is actually
         in use (user-triggered open, or AI loading that opens it).
       */}
-      {(isReconciliationOpen || aiLoading) && (
+      {reconciliation.isOpen && (
         <ReconciliationDialog
-          isOpen={isReconciliationOpen || aiLoading}
-          onClose={() => setIsReconciliationOpen(false)}
+          isOpen={reconciliation.isOpen}
+          onClose={reconciliation.close}
           availableModes={['auto-resolve', 'compare-budget']}
-          defaultMode={reconciliationDefaultMode}
+          defaultMode={reconciliation.defaultMode}
           budgetId={selectedBudgetId || ''}
           budgetAccounts={accounts}
           plannerItems={filteredPlannerEvents}
@@ -841,10 +806,10 @@ const PlannerPage: React.FC = () => {
           categories={categories}
           items={items}
           currency={currency}
-          onConfirm={handleConfirmMatches}
-          onLoadingChange={handleAILoadingChange}
-          aiLoading={aiLoading}
-          aiLoadingMessage={aiLoadingMessage}
+          onConfirm={reconciliation.onConfirm}
+          onLoadingChange={reconciliation.onLoadingChange}
+          aiLoading={reconciliation.aiLoading}
+          aiLoadingMessage={reconciliation.aiLoadingMessage}
         />
       )}
     </>

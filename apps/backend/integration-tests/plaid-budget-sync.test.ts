@@ -190,11 +190,6 @@ describe('Plaid Budget Analysis', () => {
     await setUsernameForTestUser(testUser);
     await db.grantPremiumByFirebaseUid(testUser.uid);
     pgUserId = await getPostgresUserId(testUser.uid);
-
-    // Grant plaid beta feature flag (required by rejectPlaidBudgetIfNotAuthorized)
-    const testDb = getTestDb();
-    await testDb`UPDATE users SET beta_features = array_append(COALESCE(beta_features, '{}'), 'plaid') WHERE id = ${pgUserId}::uuid AND NOT ('plaid' = ANY(COALESCE(beta_features, '{}')))`;
-
   });
 
   afterAll(async () => {
@@ -592,14 +587,8 @@ describe('Plaid Budget Analysis', () => {
   // ==========================================================================
 
   describe('Link/Unlink atomicity', () => {
-    async function enablePlaidBetaFeature(userId: string): Promise<void> {
-      const testDb = getTestDb();
-      await testDb`UPDATE users SET beta_features = array_append(COALESCE(beta_features, '{}'), 'plaid') WHERE id = ${userId}::uuid AND NOT ('plaid' = ANY(COALESCE(beta_features, '{}')))`;
-    }
-
     it('should set both forward and reverse links atomically on link', async () => {
       const { plaidAccountId } = await seedPlaidData(pgUserId);
-      await enablePlaidBetaFeature(pgUserId);
 
       // Create budget + account
       const budgetResp = await apiCall({ method: 'POST', path: '/api/budgets', token: testUser.token, body: { nm: 'Link Atom Test', cur: 'USD' }, expectedStatus: 201 });
@@ -630,7 +619,6 @@ describe('Plaid Budget Analysis', () => {
 
     it('should clear both forward and reverse links atomically on unlink', async () => {
       const { plaidAccountId } = await seedPlaidData(pgUserId);
-      await enablePlaidBetaFeature(pgUserId);
 
       // Create linked budget
       const budgetId = await createPlaidLinkedBudget(pgUserId, testUser.token, plaidAccountId, 'Unlink Atom Test');

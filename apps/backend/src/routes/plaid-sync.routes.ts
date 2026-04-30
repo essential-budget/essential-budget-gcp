@@ -24,7 +24,7 @@ import { transaction } from '../db/config';
 import { TransactionNormalizer, type NormalizedTransactionWithAccount } from '../services/TransactionNormalizer';
 import { getPlaidRateLimiter, PlaidRateLimitExceededError } from '../services/PlaidRateLimiter';
 import { getPlaidBalanceCache, type CachedBalance } from '../services/PlaidBalanceCache';
-import { requirePremium, requireBetaFeature } from '../middleware/auth';
+import { requirePremium } from '../middleware/auth';
 import type { AuthenticatedUser } from '../middleware/auth';
 
 type PremiumVariables = {
@@ -40,7 +40,7 @@ const app = new Hono<{ Variables: PremiumVariables }>();
 // Returns all stored transactions from the database for given account IDs (no Plaid API call).
 // Used by budget creation to get previously synced transactions.
 // Premium: REQUIRED
-app.post('/transactions/stored', requirePremium, requireBetaFeature('plaid'), zValidator('json', GetStoredTransactionsRequestSchema), async (c) => {
+app.post('/transactions/stored', requirePremium, zValidator('json', GetStoredTransactionsRequestSchema), async (c) => {
   const pgUserId = c.get('pgUserId')!;
   const { accountIds, limit } = c.req.valid('json');
 
@@ -100,7 +100,7 @@ app.post('/transactions/stored', requirePremium, requireBetaFeature('plaid'), zV
 // Fetches transactions from Plaid for selected accounts
 // Uses cursor-based sync for incremental updates
 // Premium: REQUIRED
-app.post('/transactions', requirePremium, requireBetaFeature('plaid'), zValidator('json', FetchTransactionsRequestSchema), async (c) => {
+app.post('/transactions', requirePremium, zValidator('json', FetchTransactionsRequestSchema), async (c) => {
   const pgUserId = c.get('pgUserId')!;
   const { accountIds } = c.req.valid('json');
 
@@ -388,7 +388,7 @@ app.post('/transactions', requirePremium, requireBetaFeature('plaid'), zValidato
 // Fetches real-time balances for all connected Plaid accounts
 // Uses Redis cache (1 hour TTL) to reduce Plaid API calls
 // Premium: REQUIRED
-app.get('/balances', requirePremium, requireBetaFeature('plaid'), async (c) => {
+app.get('/balances', requirePremium, async (c) => {
   const pgUserId = c.get('pgUserId')!;
 
   try {

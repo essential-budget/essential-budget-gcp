@@ -26,7 +26,6 @@ import {
 import { Icon } from '@/core/components/Icon';
 import { useSubscription } from '@/core/features/user-account/hooks/useSubscription';
 import { usePlaidAccounts } from '@/features/plaid';
-import { useBetaFeature, BETA_FEATURES } from '@/core/hooks/useBetaFeature';
 import { PlaidCancellationWarning } from './PlaidCancellationWarning';
 import {
   SubscriptionStatus,
@@ -61,8 +60,7 @@ export const SubscriptionManagement: React.FC<SubscriptionManagementProps> = ({
   const [showPolicyAlert, setShowPolicyAlert] = React.useState(false);
   const [showCancellationInfo, setShowCancellationInfo] = React.useState(false);
 
-  const hasPlaidBeta = useBetaFeature(BETA_FEATURES.PLAID);
-  const { hasConnectedAccounts } = usePlaidAccounts(hasPlaidBeta);
+  const { hasConnectedAccounts } = usePlaidAccounts();
 
   // For web users, show Stripe subscription management
   if (!SubscriptionService.shouldShowSubscriptionManagement()) {
@@ -321,7 +319,7 @@ export const SubscriptionManagement: React.FC<SubscriptionManagementProps> = ({
 
             {hasActiveSubscription && (
               <>
-                {hasPlaidBeta && hasConnectedAccounts && (
+                {hasConnectedAccounts && (
                   <PlaidCancellationWarning />
                 )}
                 <IonButton

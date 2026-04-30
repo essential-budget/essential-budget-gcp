@@ -58,7 +58,7 @@ export type InMemoryCategory = {
 
 /**
  * Reject requests against Plaid budgets when the user lacks authorization.
- * Checks both premium subscription AND plaid beta feature flag.
+ * Checks premium subscription.
  *
  * Atomic: embeds RLS check to avoid TOCTOU with any prior access check.
  * Throws HTTPException(403) if blocked; does nothing for non-Plaid budgets.
@@ -77,20 +77,12 @@ export async function rejectPlaidBudgetIfNotAuthorized(budgetId: string, pgUserI
       )
   `;
   if (row?.plaid_data_present) {
-    // Require premium subscription
     const subscriptionService = createSubscriptionService();
     const { isPremium } = await subscriptionService.getSubscriptionStatus(pgUserId);
     if (!isPremium) {
       throw new HTTPException(403, {
         message: 'Premium subscription required for budgets with linked bank accounts',
       });
-    }
-    // Require plaid beta feature flag
-    const [user] = await sql<Array<{ beta_features: string[] | null }>>`
-      SELECT beta_features FROM users WHERE id = ${pgUserId}::uuid
-    `;
-    if (!user?.beta_features?.includes('plaid')) {
-      throw new HTTPException(403, { message: 'Feature not available' });
     }
   }
 }

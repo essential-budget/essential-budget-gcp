@@ -1,5 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { BudgetAnalysisResponseSchema } from './budget-analysis.schema';
+import {
+  BudgetAnalysisResponseSchema,
+  BudgetAnalysisAIResponseSchema,
+} from './budget-analysis.schema';
 
 describe('BudgetAnalysisResponseSchema', () => {
   it('should validate a complete response', () => {
@@ -142,5 +145,135 @@ describe('BudgetAnalysisResponseSchema', () => {
 
     const result = BudgetAnalysisResponseSchema.safeParse(data);
     expect(result.success).toBe(false);
+  });
+
+  it('should reject null on optional bnk (strict schema)', () => {
+    // Demonstrates the underlying Gemini failure mode that BudgetAnalysisAIResponseSchema fixes:
+    // the model returns `null` for optional fields rather than omitting them.
+    const data = {
+      newItems: [{
+        nm: 'Heartland Dental Payroll',
+        bnk: null,
+        act: 'Checking',
+        amt: 385081,
+        freq: 'biweekly',
+        typ: 'I',
+        reason: 'Detected new payroll deposit',
+      }],
+      updates: [],
+      removals: [],
+      summary: 'Found 1 new charge',
+    };
+
+    expect(BudgetAnalysisResponseSchema.safeParse(data).success).toBe(false);
+  });
+});
+
+describe('BudgetAnalysisAIResponseSchema', () => {
+  it('should accept null on optional bnk by stripping it', () => {
+    const data = {
+      newItems: [{
+        nm: 'Heartland Dental Payroll',
+        bnk: null,
+        act: 'Checking',
+        amt: 385081,
+        freq: 'biweekly',
+        typ: 'I',
+        reason: 'Detected new payroll deposit',
+      }],
+      updates: [],
+      removals: [],
+      summary: 'Found 1 new charge',
+    };
+
+    const result = BudgetAnalysisAIResponseSchema.safeParse(data);
+    expect(result.success).toBe(true);
+    if (result.success) {
+      // null was stripped, not preserved
+      expect(result.data.newItems[0]).not.toHaveProperty('bnk');
+    }
+  });
+
+  it('should strip null on optional pld and trk fields', () => {
+    const data = {
+      newItems: [{
+        nm: 'Test',
+        bnk: 'MERCHANT',
+        act: 'Checking',
+        amt: 1000,
+        freq: 'monthly',
+        trk: null,
+        typ: 'E',
+        pld: null,
+        reason: 'Test',
+      }],
+      updates: [],
+      removals: [],
+      summary: 'Test',
+    };
+
+    const result = BudgetAnalysisAIResponseSchema.safeParse(data);
+    expect(result.success).toBe(true);
+  });
+
+  it('should still reject null on required fields', () => {
+    // Required strings being null is a real error — the lenient schema should not paper over it.
+    const data = {
+      newItems: [{
+        nm: 'Test',
+        act: 'Checking',
+        amt: 1000,
+        freq: 'monthly',
+        typ: 'E',
+        reason: null, // required
+      }],
+      updates: [],
+      removals: [],
+      summary: 'Test',
+    };
+
+    expect(BudgetAnalysisAIResponseSchema.safeParse(data).success).toBe(false);
+  });
+
+  it('should strip nulls inside nested arrays', () => {
+    const data = {
+      newItems: [
+        { nm: 'A', bnk: null, act: 'Checking', amt: 100, freq: 'monthly', typ: 'E', reason: 'a' },
+        { nm: 'B', bnk: null, act: 'Checking', amt: 200, freq: 'monthly', typ: 'E', reason: 'b' },
+      ],
+      updates: [],
+      removals: [],
+      summary: 'Test',
+    };
+
+    const result = BudgetAnalysisAIResponseSchema.safeParse(data);
+    expect(result.success).toBe(true);
+  });
+
+  it('should preserve valid values unchanged', () => {
+    const data = {
+      newItems: [{
+        nm: 'Gym',
+        bnk: 'PLANET FITNESS',
+        act: 'Checking',
+        amt: 2499,
+        freq: 'monthly',
+        trk: false,
+        typ: 'E',
+        pld: 'stream-123',
+        reason: 'Detected 3 monthly charges',
+      }],
+      updates: [],
+      removals: [],
+      summary: 'Found 1 new charge',
+    };
+
+    const result = BudgetAnalysisAIResponseSchema.safeParse(data);
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.newItems[0].bnk).toBe('PLANET FITNESS');
+      expect(result.data.newItems[0].pld).toBe('stream-123');
+      expect(result.data.newItems[0].trk).toBe(false);
+    }
   });
 });
