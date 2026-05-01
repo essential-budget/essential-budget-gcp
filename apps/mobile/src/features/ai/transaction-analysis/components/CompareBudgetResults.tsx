@@ -35,6 +35,24 @@ const formatFrequency = (freq: string): string => {
   }
 };
 
+// Derive a "Found N …" sentence from the live visible counts so the header
+// stays in sync as the user dismisses or processes rows. Returns '' when
+// nothing remains (the parent already hides the block in that case).
+export function buildCompareBudgetSummary(
+  newCount: number,
+  updateCount: number,
+  removalCount: number,
+): string {
+  const parts: string[] = [];
+  if (newCount > 0) parts.push(`${newCount} new charge${newCount === 1 ? '' : 's'}`);
+  if (updateCount > 0) parts.push(`${updateCount} budget update${updateCount === 1 ? '' : 's'}`);
+  if (removalCount > 0) parts.push(`${removalCount} inactive item${removalCount === 1 ? '' : 's'}`);
+  if (parts.length === 0) return '';
+  if (parts.length === 1) return `Found ${parts[0]}.`;
+  if (parts.length === 2) return `Found ${parts[0]} and ${parts[1]}.`;
+  return `Found ${parts[0]}, ${parts[1]}, and ${parts[2]}.`;
+}
+
 interface CompareBudgetResultsProps {
   analysis: BudgetAnalysisResponse;
   accounts: Account[];
@@ -81,6 +99,11 @@ export function CompareBudgetResults({
   );
 
   const isEmpty = visibleNew.length === 0 && visibleUpdates.length === 0 && visibleRemovals.length === 0;
+
+  const liveSummary = useMemo(
+    () => buildCompareBudgetSummary(visibleNew.length, visibleUpdates.length, visibleRemovals.length),
+    [visibleNew.length, visibleUpdates.length, visibleRemovals.length],
+  );
 
   // Pre-fill Item for "Add" flow
   const prefillItem = useMemo((): Item | undefined => {
@@ -141,22 +164,31 @@ export function CompareBudgetResults({
     const item = items.find((i) => i.id === itemId);
     if (!item?.sch?.[0]) return;
 
-    const updatedItem = {
-      ...item,
-      des: item.des ?? '',
-      sch: item.sch.map((s, i) => {
-        const schedule = i === 0 ? { ...s, amt: suggestedAmt } : { ...s };
-        // Remove empty dys arrays — schema requires min 1 when present
-        if (schedule.dys !== undefined && schedule.dys.length === 0) {
-          const { dys: _, ...rest } = schedule;
-          return rest;
-        }
-        return schedule;
-      }),
+    // Send the full schedules array (the backend treats sch as the canonical
+    // set — schedules absent from the array are treated as deleted, see
+    // apps/backend/src/repositories/item.repository.ts:564-568) plus ver for
+    // optimistic locking. Skip top-level Item fields like sort that may fail
+    // UpdateItemSchema for legacy data (sortOrderSchema requires > 0). Strip
+    // empty dts/dys arrays since the schedule schema requires min(1) when
+    // those fields are present — see 2026-05-01 incident issue #1.
+    const updatedSchedules = item.sch.map((s, i) => {
+      const next = { ...s, ...(i === 0 ? { amt: suggestedAmt } : {}) };
+      if (next.dys !== undefined && next.dys.length === 0) {
+        delete (next as { dys?: unknown }).dys;
+      }
+      if (next.dts !== undefined && next.dts.length === 0) {
+        delete (next as { dts?: unknown }).dts;
+      }
+      return next;
+    });
+
+    const updates: Partial<Item> = {
+      sch: updatedSchedules,
+      ...(item.ver !== undefined ? { ver: item.ver } : {}),
     };
 
     await request(
-      (opts) => budgetTrackerService.saveItem(updatedItem, true, opts),
+      (opts) => budgetTrackerService.updateItem(itemId, updates, opts),
       {
         context: 'update item amount',
         awaitSSEConfirmation: true,
@@ -169,10 +201,10 @@ export function CompareBudgetResults({
 
   return (
     <>
-      {analysis.summary && !isEmpty && (
+      {!isEmpty && liveSummary && (
         <div className="compare-budget-summary">
           <IonText color="medium">
-            <p>{analysis.summary}</p>
+            <p>{liveSummary}</p>
           </IonText>
         </div>
       )}
@@ -245,7 +277,7 @@ export function CompareBudgetResults({
                       </p>
                       <p style={{ fontSize: '0.75rem', color: 'var(--ion-color-medium)' }}>{update.reason}</p>
                     </IonLabel>
-                    <div slot="end" style={{ display: 'flex', gap: '4px' }}>
+                    <div slot="end" className="compare-budget-action-stack">
                       <IonButton size="small" fill="outline" color="medium" onClick={() => setEditingItemId(update.itemId)}>
                         Review
                       </IonButton>

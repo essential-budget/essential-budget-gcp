@@ -36,7 +36,7 @@ const ItemsToolbar: React.FC<ItemsToolbarProps> = ({
   const { budgetTrackerService } = useApp();
   const { canEditContent } = useBudgetPermission();
   const { presentWarning } = useAppToast();
-  const { request } = useApiRequest();
+  const { requestOrThrow } = useApiRequest();
   const [presentAlert] = useIonAlert();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [showDeleteConfirmDialog, setShowDeleteConfirmDialog] = useState(false);
@@ -81,7 +81,10 @@ const ItemsToolbar: React.FC<ItemsToolbarProps> = ({
     if (!selectedItem) return;
 
     const itemName = selectedItem.nm;
-    await request(
+    // requestOrThrow so ItemDeleteConfirmDialog's catch resets its "Deleting…"
+    // spinner on failure (otherwise request() resolves normally on errors and
+    // the button stays loading forever — issue #2b).
+    await requestOrThrow(
       (opts) => budgetTrackerService.deleteItem(selectedItem.id, opts),
       {
         context: 'delete item',

@@ -24,6 +24,7 @@ import {
   type ChangeWithItemData,
   type BulkEventData,
 } from './history-builder.service';
+import { mapBulkResolveError } from '../utils/bulk-resolve-error';
 
 export class AtomicOperations {
   constructor() {}
@@ -593,9 +594,12 @@ export class AtomicOperations {
         txDescriptions.push(match.transaction.description);
         txHashes.push(match.transaction.hash);
 
-        // Mark as "to be inserted" so we don't re-add
+        // Mark as "to be inserted" within this call so we don't re-add the
+        // same hash twice in one batch. The cross-call hash dedup is handled by
+        // existingHashSet seeded from transaction_hashes; the per-row insert
+        // count below reports how many rows actually landed (the unique-key
+        // ON CONFLICT may still skip some).
         existingHashSet.add(hashKey);
-        transactionsAddedCount++;
       }
 
       // 2a. Batch insert all transactions via repository
@@ -610,7 +614,9 @@ export class AtomicOperations {
           description: txDescriptions[i],
           hash: txHashes[i],
         }));
-        await transactionRepository.bulkInsert(pgUserId, budgetId, transactionsToInsert);
+        // bulkInsert is now idempotent and returns the actual rows inserted
+        // (skipped duplicates count as success — already on file).
+        transactionsAddedCount += await transactionRepository.bulkInsert(pgUserId, budgetId, transactionsToInsert);
 
         // 2b. Batch insert all hashes via repository (RLS via pgUserId)
         const hashesToInsert = txItemIds.map((itemId, i) => ({
@@ -954,6 +960,7 @@ export class AtomicOperations {
       };
     }).catch((error) => {
       console.error('[Bulk Resolution] Transaction failed:', error);
+      const code = mapBulkResolveError(error);
       return {
         success: false,
         resolvedCount: 0,
@@ -962,7 +969,7 @@ export class AtomicOperations {
         failures: matches.map((m) => ({
           itemId: m.itemId,
           eventPos: m.eventPos,
-          error: error instanceof Error ? error.message : 'Transaction failed',
+          error: code,
         })),
       };
     });

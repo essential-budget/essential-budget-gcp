@@ -326,6 +326,9 @@ export const ReconciliationDialog: React.FC<ReconciliationDialogProps> = ({
       if (remaining.length === 0) { matching.closeMatchReview(); onClose(); }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to resolve transactions. Please try again.');
+      // Re-throw so MatchReviewModal.handleConfirm's catch fires and the
+      // "Resolved X of Y" counter doesn't tick up for a fully-failed batch.
+      throw err;
     }
   };
 

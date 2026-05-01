@@ -7,6 +7,25 @@ import { fetchWithAuth } from '@/services/api/fetchWithAuth';
 import type { ItemEvent } from '@my-eb-app/shared/types/budget-tracker';
 import { BulkResolveTransactionsSchema, type BulkResolveResponse } from '@my-eb-app/shared';
 
+/**
+ * Map a backend bulk-resolve error code (see apps/backend/src/services/AtomicOperations.ts
+ * mapBulkResolveError) to user-facing copy. Falls back to a generic message
+ * for unknown codes.
+ */
+export function formatBulkResolveError(code: string | undefined): string {
+  switch (code) {
+    case 'already_resolved':
+      return 'Some transactions were already resolved — refreshing.';
+    case 'reference_not_found':
+      return "Some transactions referenced an item that's no longer there.";
+    case 'concurrent_update':
+      return 'Another change happened first — please retry.';
+    case 'transaction_failed':
+    default:
+      return "We couldn't process those transactions.";
+  }
+}
+
 export function useTransactionResolver() {
   const { budgetTrackerService } = useApp();
   const { presentSuccess, presentWarning, presentError, guardOffline, presentApiError } = useAppToast();
@@ -107,7 +126,17 @@ export function useTransactionResolver() {
     } else if (totalAdded > 0 && totalResolved === 0 && totalErrors === 0) {
       presentSuccess(`Added ${totalAdded} transaction${totalAdded > 1 ? 's' : ''} to tracking items`);
     } else if (totalErrors > 0) {
-      presentApiError(new Error(errors[0] || 'Unknown error'), 'process transactions');
+      presentError(formatBulkResolveError(errors[0]), 'process transactions');
+    }
+
+    // Full failure: nothing resolved, nothing added, only errors. Throw so the
+    // caller (ReconciliationDialog → MatchReviewModal.handleConfirm) doesn't
+    // fake-resolve the selected leaves and increment the "Resolved X of Y"
+    // counter. This was the source of the 7 → 9 → 10 → 11 retry-creep illusion
+    // captured on 2026-05-01 (issue #6) — every failed batch was being counted
+    // as a successful resolve in the UI.
+    if (totalErrors > 0 && totalResolved === 0 && totalAdded === 0) {
+      throw new Error(formatBulkResolveError(errors[0]));
     }
 
     return {

@@ -46,9 +46,35 @@ export class TransactionRepository extends BaseRepository<unknown> {
   }
 
   /**
-   * Bulk insert transactions
-   * Requires budget_id for partition routing
-   * Defense-in-depth: RLS via WHERE EXISTS budget_access check
+   * Bulk insert transactions.
+   *
+   * Idempotent against both partitions of the `transactions` table:
+   *
+   *   - **Active twin** (same row already exists with in_history=false):
+   *     ON CONFLICT DO NOTHING on the unique key
+   *     (budget_id, item_id, position, date, amount, in_history, description) —
+   *     see migration 001_initial_schema.sql:23318-23322.
+   *
+   *   - **Archived twin** (same logical transaction was already resolved and
+   *     migrated to in_history=true): NOT EXISTS check in the SELECT, because
+   *     the unique key includes in_history and so the ON CONFLICT for the
+   *     active partition wouldn't see archived rows. Without this guard, the
+   *     active row inserts fine, but the subsequent resolve flow's archive
+   *     UPDATE (history.repository.ts:1177) would trip
+   *     transactions_archived_*_key with code 23505 and roll back the entire
+   *     bulk-resolve transaction. (Caught by bulk-resolve-idempotency.test.ts.)
+   *
+   * The hash-based dedup upstream (transaction_hashes +
+   * AtomicOperations.findExistingHashes) only catches re-submissions where
+   * Plaid keeps the same transaction_id; this insert-side dedup handles the
+   * different-hash-same-logical-tx case.
+   *
+   * Returns the number of rows actually inserted, so callers can distinguish
+   * inserted-vs-skipped (skipped means "already on file" — treat as success,
+   * not failure).
+   *
+   * Requires budget_id for partition routing.
+   * Defense-in-depth: RLS via WHERE EXISTS budget_access check.
    */
   async bulkInsert(
     pgUserId: string,
@@ -62,8 +88,8 @@ export class TransactionRepository extends BaseRepository<unknown> {
       description: string;
       hash: string;
     }>,
-  ): Promise<void> {
-    if (transactions.length === 0) return;
+  ): Promise<number> {
+    if (transactions.length === 0) return 0;
 
     const itemIds = transactions.map((t) => t.itemId);
     const scheduleIds = transactions.map((t) => t.scheduleId);
@@ -73,21 +99,26 @@ export class TransactionRepository extends BaseRepository<unknown> {
     const descriptions = transactions.map((t) => t.description);
     const hashes = transactions.map((t) => t.hash);
 
-    // Defense-in-depth: RLS via WHERE EXISTS budget_access check
-    await this.sqlClient`
+    // Defense-in-depth: RLS via WHERE EXISTS budget_access check.
+    // Per-row NOT EXISTS skips matches whose archived twin already exists.
+    const inserted = await this.sqlClient<Array<{ id: string }>>`
+      WITH input AS (
+        SELECT
+          unnest(${itemIds}::uuid[])      AS item_id,
+          unnest(${scheduleIds}::uuid[])  AS schedule_id,
+          unnest(${positions}::int[])     AS position,
+          unnest(${amounts}::numeric[])   AS amount,
+          unnest(${dates}::date[])        AS date,
+          unnest(${descriptions}::text[]) AS description,
+          unnest(${hashes}::text[])       AS hash
+      )
       INSERT INTO transactions (
         budget_id, item_id, schedule_id, position, amount, date, description, source, hash
       )
       SELECT
-        ${budgetId},
-        unnest(${itemIds}::uuid[]),
-        unnest(${scheduleIds}::uuid[]),
-        unnest(${positions}::int[]),
-        unnest(${amounts}::numeric[]),
-        unnest(${dates}::date[]),
-        unnest(${descriptions}::text[]),
-        'bank-reconciled',
-        unnest(${hashes}::text[])
+        ${budgetId}, i.item_id, i.schedule_id, i.position, i.amount,
+        i.date, i.description, 'bank-reconciled', i.hash
+      FROM input i
       WHERE EXISTS (
         SELECT 1 FROM budget_access ba
         WHERE ba.budget_id = ${budgetId}::uuid
@@ -95,7 +126,20 @@ export class TransactionRepository extends BaseRepository<unknown> {
           AND ba.accepted_at IS NOT NULL
           AND ba.permission IN ('edit', 'owner')
       )
+      AND NOT EXISTS (
+        SELECT 1 FROM transactions t
+        WHERE t.budget_id = ${budgetId}
+          AND t.item_id     = i.item_id
+          AND t.position    = i.position
+          AND t.date        = i.date
+          AND t.amount      = i.amount
+          AND t.description = i.description
+          AND t.in_history  = true
+      )
+      ON CONFLICT (budget_id, item_id, "position", date, amount, in_history, description) DO NOTHING
+      RETURNING id
     `;
+    return inserted.length;
   }
 
   /**

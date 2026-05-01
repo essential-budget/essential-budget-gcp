@@ -156,6 +156,14 @@ export interface IBudgetTrackerService {
   // Item Operations
   selectItem(itemId: string | null): Promise<void>;
   saveItem(item: Item, select?: boolean, opts?: ApiCallOptions): Promise<void>;
+  /**
+   * Send a partial item update without going through the full saveItem flow.
+   * Skips the duplicate-name check (which only applies when nm changes) and
+   * the optimistic re-select. Use when only a subset of fields needs to
+   * change — e.g., the Compare Budget "Update" action that only sets the
+   * first schedule's amount.
+   */
+  updateItem(itemId: string, updates: Partial<Item>, opts?: ApiCallOptions): Promise<void>;
   deleteItem(itemId: string, opts?: ApiCallOptions): Promise<void>;
   reorderItems(itemId: string, newPosition: number): Promise<void>;
   getChangesCountForItem(itemId: string): number;

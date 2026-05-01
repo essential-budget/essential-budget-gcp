@@ -77,7 +77,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
   const { budgetTrackerService, currency } = useApp();
   const { isReadOnly } = useBudgetPermission();
   const { palette, backgroundColor } = useTheme();
-  const { request, requestOrThrow } = useApiRequest();
+  const { requestOrThrow } = useApiRequest();
   const [presentAlert] = useIonAlert();
   const [isSaving, setIsSaving] = useState(false);
   const [loadedItems, setLoadedItems] = useState<Item[]>([]);
@@ -410,7 +410,12 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
   const handleDeleteConfirm = async () => {
     setIsSaving(true);
     const itemName = item!.nm;
-    await request(
+    // requestOrThrow propagates failures so ItemDeleteConfirmDialog's own
+    // try/catch can reset its inline "Deleting…" spinner. With request() the
+    // error toast fires but the promise resolves normally, so the dialog's
+    // catch never runs and the button stays in the loading state forever
+    // (issue #2b in the 2026-05-01 production incident).
+    await requestOrThrow(
       (opts) => budgetTrackerService.deleteItem(item!.id, opts),
       {
         context: 'delete item',
@@ -978,8 +983,11 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
           </IonItem>
         )}
 
-        {/* Delete Button */}
-        {isEditing && !isReadOnly && (
+        {/* Delete Button — only when editing a saved item. The Compare Budget
+            "Add" flow opens this dialog with a prefilled Item that has id:''
+            (CompareBudgetResults.tsx:108); rendering Delete there would fire
+            DELETE /items/ with no id and 404 (issue #2 in the 2026-05-01 incident). */}
+        {isEditing && !!item?.id && !isReadOnly && (
           <div className="modal-delete-button-container">
             <IonButton
               fill="clear"

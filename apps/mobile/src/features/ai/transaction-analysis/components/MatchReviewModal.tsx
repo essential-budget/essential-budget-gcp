@@ -27,6 +27,7 @@ import { NumberUtils } from '@/core/utils/NumberUtils';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import ProgressBar from '@/core/components/ProgressBar';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
+import { calculateTrackingGroupTotals } from '../utils/projectedBalance';
 
 // Match interface based on backend response
 export interface TransactionMatch {
@@ -109,50 +110,6 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
     return {
       start: itemEvent.periodStart,
       end: itemEvent.periodEnd,
-    };
-  };
-
-  /**
-   * Calculate transaction totals for a tracking group.
-   * Returns both signed sums (for balance calculations) and absolute sums (for progress/resolution).
-   */
-  const calculateTrackingGroupTotals = (
-    selectedMatches: Array<{ transaction?: { amount?: number } }>,
-    existingTransactions: Array<{ amount: number }>,
-    eventBudgetAmount: number,
-  ) => {
-    // Calculate new transactions (from selected matches)
-    let newSignedSum = 0;
-    let newAbsSum = 0;
-    selectedMatches.forEach((match) => {
-      if (match.transaction?.amount) {
-        newSignedSum += match.transaction.amount;
-        newAbsSum += Math.abs(match.transaction.amount);
-      }
-    });
-
-    // Calculate existing transactions
-    let existingSignedSum = 0;
-    let existingAbsSum = 0;
-    existingTransactions.forEach((tx) => {
-      existingSignedSum += tx.amount;
-      existingAbsSum += Math.abs(tx.amount);
-    });
-
-    const totalAbs = newAbsSum + existingAbsSum;
-    const budgetAmount = Math.abs(eventBudgetAmount);
-    const willResolve = totalAbs >= budgetAmount;
-    const progressPercentage = budgetAmount !== 0 ? (totalAbs / budgetAmount) * 100 : 0;
-
-    return {
-      newAbsSum,
-      newSignedSum,
-      existingAbsSum,
-      existingSignedSum,
-      totalAbs,
-      budgetAmount,
-      willResolve,
-      progressPercentage,
     };
   };
 
@@ -272,6 +229,33 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
       initialCountCaptured.current = true;
     }
   }, [isOpen, enhancedMatches.length]);
+
+  // Drop selection ids that are no longer visible in enhancedMatches.
+  // SSE updates can filter a leaf out (its tx hash arrived in txHsh) after the
+  // user already checked it; without pruning, selectedMatchIds.size would
+  // exceed the visible-checked count and the displayed "X selected" would lie.
+  // Skip when enhancedMatches is empty so a momentary loading state doesn't
+  // wipe a real selection.
+  React.useEffect(() => {
+    if (enhancedMatches.length === 0) return;
+    setSelectedMatchIds((prev) => {
+      if (prev.size === 0) return prev;
+      const visibleIds = new Set(enhancedMatches.map((m) => m.id));
+      const cleaned = new Set<string>();
+      prev.forEach((id) => {
+        if (visibleIds.has(id)) cleaned.add(id);
+      });
+      return cleaned.size === prev.size ? prev : cleaned;
+    });
+  }, [enhancedMatches]);
+
+  // Number of currently visible matches that are selected. Use this for any
+  // user-facing count or button-enable check — selectedMatchIds.size includes
+  // ids that may still be in the set after their leaves were filtered out.
+  const visibleSelectedCount = useMemo(
+    () => enhancedMatches.filter((m) => selectedMatchIds.has(m.id)).length,
+    [enhancedMatches, selectedMatchIds],
+  );
 
   // Group matches by account first, then by tracking items
   const groupedByAccount = useMemo(() => {
@@ -518,11 +502,15 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
               selectedMatchIds.has(match.id),
             );
 
-            // Sum all transaction amounts from selected matches (already in minor units)
+            // Sum signed transaction amounts for selected matches in this account.
+            // Sign convention: positive = income (raises balance), negative = expense
+            // (lowers balance). accountGroup.accountBalance is sourced from the
+            // bank's last_fetched_balance (Plaid's balances.current), which already
+            // reflects every cleared transaction — including any sitting in
+            // existingTransactions. Adding existingSignedSum on top would
+            // double-count those amounts, so we project off newSignedSum only.
             let totalTransactionAmount = 0;
 
-            // For tracking items, we only adjust balance if the item RESOLVES (total >= budget)
-            // And if it resolves, we adjust by the SUM of all transactions (existing + new)
             accountGroup.trackingGroups.forEach((group) => {
               const firstMatch = group[0];
               const selectedGroupMatches = group.filter((m) =>
@@ -537,10 +525,8 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
                 firstMatch.itemEvent?.amt || 0,
               );
 
-              // If resolving, add TOTAL signed sum to projected balance update
-              // Note: Existing transactions have NOT updated the balance yet (per logic).
               if (totals.willResolve && selectedGroupMatches.length > 0) {
-                totalTransactionAmount += totals.newSignedSum + totals.existingSignedSum;
+                totalTransactionAmount += totals.newSignedSum;
               }
             });
 
@@ -1050,7 +1036,7 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
         <IonButton
           expand="block"
           onClick={handleConfirm}
-          disabled={selectedMatchIds.size === 0 || isResolving}
+          disabled={visibleSelectedCount === 0 || isResolving}
         >
           {isResolving ? (
             <>
@@ -1060,8 +1046,8 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
           ) : (
             <>
               <IonIcon icon={checkmarkCircleOutline} slot="start" />
-              Resolve {selectedMatchIds.size} Selected Match
-              {selectedMatchIds.size !== 1 ? 'es' : ''}
+              Resolve {visibleSelectedCount} Selected Match
+              {visibleSelectedCount !== 1 ? 'es' : ''}
             </>
           )}
         </IonButton>
@@ -1086,21 +1072,23 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
           <IonCardContent>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
               <h2 style={{ margin: 0 }}>Match Summary</h2>
-              <div style={{ display: 'flex', gap: '8px' }}>
-                <IonButton fill="outline" size="small" onClick={handleSelectAll}>
-                  All
-                </IonButton>
-                <IonButton fill="outline" size="small" onClick={handleDeselectAll}>
-                  None
-                </IonButton>
-              </div>
+              {remainingMatches.length > 0 && (
+                <div style={{ display: 'flex', gap: '8px' }}>
+                  <IonButton fill="outline" size="small" onClick={handleSelectAll}>
+                    All
+                  </IonButton>
+                  <IonButton fill="outline" size="small" onClick={handleDeselectAll}>
+                    None
+                  </IonButton>
+                </div>
+              )}
             </div>
             <IonText color="medium">
               <p style={{ margin: 0 }}>
                 {batchesResolved > 0
                   ? `Resolved ${totalResolved} of ${originalMatchCountRef.current} • `
                   : ''}
-                {selectedMatchIds.size} selected
+                {visibleSelectedCount} selected
               </p>
             </IonText>
           </IonCardContent>

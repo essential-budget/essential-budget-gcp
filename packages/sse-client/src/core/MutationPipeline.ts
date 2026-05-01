@@ -48,10 +48,22 @@ export class MutationPipeline {
     // Step 1: Apply optimistic update IMMEDIATELY
     const optimisticValue = optimisticUpdate();
 
-    // Step 2: Validate
-    if (validate && !validate(optimisticValue)) {
-      this.pendingMutations.delete(pendingKey);
-      throw new Error('Validation failed');
+    // Step 2: Validate. The callback may either return false (legacy contract,
+    // we throw a generic "Validation failed") or throw its own Error with a
+    // specific message that propagates to the caller's toast. Either way we
+    // clean up the pendingMutations entry first.
+    if (validate) {
+      let valid: boolean;
+      try {
+        valid = validate(optimisticValue);
+      } catch (err) {
+        this.pendingMutations.delete(pendingKey);
+        throw err;
+      }
+      if (!valid) {
+        this.pendingMutations.delete(pendingKey);
+        throw new Error('Validation failed');
+      }
     }
 
     // Step 3: Track version

@@ -170,7 +170,12 @@ export class ItemApiService {
           const result = UpdateItemSchema.safeParse(updates);
           if (!result.success) {
             console.error('[OPTIMISTIC:update-item] Validation failed:', result.error);
-            return false;
+            // Throw with the first issue's path+message so the toast surfaces
+            // an actionable hint instead of a bare "Validation failed".
+            const issue = result.error.issues[0];
+            const path = issue?.path?.length ? issue.path.join('.') : 'item';
+            const message = issue?.message ?? 'validation failed';
+            throw new Error(`Invalid ${path}: ${message}`);
           }
           return true;
         },
@@ -220,6 +225,10 @@ export class ItemApiService {
 
   async deleteItem(id: string, opts?: ApiCallOptions): Promise<void> {
     if (!this.stateManager.budgetId) throw new Error('No budget selected');
+    // Defense-in-depth against an upstream caller passing an unsaved item
+    // (e.g. an Item built from an AI suggestion with id:''). Without this guard
+    // the URL becomes /api/budgets/<id>/items/ and the backend returns 404.
+    if (!id) throw new Error('deleteItem requires an item id');
 
     const currentItems = this.stateManager.currentItems ?? [];
     const currentSelectedItem = this.stateManager.currentSelectedItem;

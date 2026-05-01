@@ -257,3 +257,63 @@ describe('ItemEditModal — schedule error visibility', () => {
     expect(lastProps.validateOnMount).toBe(false);
   });
 });
+
+describe('ItemEditModal — Delete button visibility (P2.1)', () => {
+  beforeEach(() => {
+    mockUseItemForm.mockReset();
+    mockScheduleFormProps.mockReset();
+  });
+
+  const renderWithItem = (item: Item | undefined, formOverrides: Record<string, unknown> = {}) => {
+    mockUseItemForm.mockReturnValue(baseFormReturn({ isEditing: !!item, ...formOverrides }));
+    return render(
+      <ItemEditModal
+        isOpen={true}
+        onClose={vi.fn()}
+        item={item}
+        accounts={[]}
+        categories={[]}
+        items={[] as Item[]}
+      />,
+    );
+  };
+
+  it('hides the Delete button when the prefilled item has no id (Compare Budget Add flow)', () => {
+    const prefilledItem: Item = {
+      id: '', // Never-saved suggestion from Compare Budget
+      bgt: 'b1',
+      nm: 'Banner Life Insurance',
+      des: '',
+      act: 'a1',
+      cat: 'c1',
+      auto: false,
+      sort: 0,
+      upd: '2026-05-01',
+      sch: [{ id: '', amt: 9791, rep: true, weekly: false, evy: 1, dts: [1] }],
+    } as Item;
+    renderWithItem(prefilledItem);
+    expect(screen.queryByText('Delete Item')).toBeNull();
+  });
+
+  it('shows the Delete button when the item has a real id (true edit mode)', () => {
+    const savedItem: Item = {
+      id: '019d84df-aefd-748d-89ea-294552649365',
+      bgt: 'b1',
+      nm: 'Banner Life Insurance',
+      des: '',
+      act: 'a1',
+      cat: 'c1',
+      auto: false,
+      sort: 1,
+      upd: '2026-05-01',
+      sch: [{ id: 'sch-1', amt: 9791, rep: true, weekly: false, evy: 1, dts: [1] }],
+    } as Item;
+    renderWithItem(savedItem);
+    expect(screen.getByText('Delete Item')).toBeTruthy();
+  });
+
+  it('hides the Delete button entirely when there is no item (true create mode)', () => {
+    renderWithItem(undefined);
+    expect(screen.queryByText('Delete Item')).toBeNull();
+  });
+});

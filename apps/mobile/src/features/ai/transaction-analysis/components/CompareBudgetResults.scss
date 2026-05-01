@@ -9,6 +9,14 @@
   }
 }
 
+// Stack the Review/Update buttons vertically in Amount Changes rows so they
+// don't eat the full row width on mobile.
+.compare-budget-action-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
 .compare-budget-empty {
   display: flex;
   flex-direction: column;

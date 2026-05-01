@@ -132,6 +132,37 @@ describe('MutationPipeline', () => {
 
       expect(apiCall).not.toHaveBeenCalled();
     });
+
+    it('propagates the message when the validate callback throws its own Error', async () => {
+      const apiCall = vi.fn();
+
+      await expect(
+        pipeline.executeMutation('item', 'budget:b1:item:i1', {
+          operation: 'update',
+          validate: () => {
+            throw new Error('Invalid item: sort: Sort order must be positive');
+          },
+          optimisticUpdate: () => ({}),
+          apiCall,
+          rollback: () => {},
+        })
+      ).rejects.toThrow('Invalid item: sort: Sort order must be positive');
+
+      expect(apiCall).not.toHaveBeenCalled();
+    });
+
+    it('cleans up pending state when validate throws', async () => {
+      await pipeline.executeMutation('item', 'budget:b1:item:i1', {
+        operation: 'update',
+        validate: () => { throw new Error('boom'); },
+        optimisticUpdate: () => ({}),
+        apiCall: async () => ({}),
+        rollback: () => {},
+      }).catch(() => {});
+
+      expect(pipeline.isPending('item', 'i1')).toBe(false);
+      expect(pipeline.getPendingCount()).toBe(0);
+    });
   });
 
   describe('isPending / getPendingCount', () => {

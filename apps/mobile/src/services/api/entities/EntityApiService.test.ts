@@ -275,6 +275,14 @@ describe('ItemApiService - Optimistic Updates', () => {
       const lastCall = mockStateManager.setItems.mock.lastCall![0];
       expect(lastCall).toEqual(originalItems);
     });
+
+    it('throws synchronously without contacting the API when id is empty', async () => {
+      await expect(itemService.deleteItem('')).rejects.toThrow(
+        'deleteItem requires an item id',
+      );
+      expect(mockEnhancedMutation.executeMutation).not.toHaveBeenCalled();
+      expect(mockApiClient.request).not.toHaveBeenCalled();
+    });
   });
 });
 

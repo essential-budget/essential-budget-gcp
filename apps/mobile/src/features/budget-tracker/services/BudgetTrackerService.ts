@@ -1374,6 +1374,30 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     }
   }
 
+  async updateItem(
+    itemId: string,
+    updates: Partial<Item>,
+    opts?: ApiCallOptions,
+  ): Promise<void> {
+    try {
+      if (!this.budgetId) {
+        throw new Error('Budget ID not set. Select a budget first.');
+      }
+      // Direct partial update — bypasses saveItem's duplicate-name check
+      // (irrelevant when nm isn't changing) and avoids carrying along Item
+      // fields that may fail UpdateItemSchema for legacy data
+      // (sort: 0, ver: 0, schedules with empty dts/dys arrays, etc.).
+      // See docs/production-incidents/2026-05-01-reconciliation-dialog-issues.md issue #1.
+      await this.apiService.updateItem(itemId, updates, opts);
+    } catch (error) {
+      await this.handleError(error as Error, {
+        operation: 'updateItem',
+        entity: 'Item',
+        data: { itemId },
+      });
+    }
+  }
+
   async deleteItem(itemId: string, opts?: ApiCallOptions): Promise<void> {
     try {
       if (!this.budgetId) {
