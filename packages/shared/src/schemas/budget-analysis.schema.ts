@@ -23,6 +23,7 @@ export const AnalysisNewItemSchema = z.object({
   nm: z.string().min(1).max(50),
   bnk: z.string().max(100).optional(),
   act: z.string().min(1).max(50), // Account name
+  cat: z.string().min(1).max(50).optional(), // Category name (matched against existing categories on the frontend)
   amt: z.number().int(), // Cents
   freq: AnalysisFrequencySchema,
   trk: z.boolean().optional(),

@@ -9,7 +9,7 @@ interface UseReconciliationConfig {
   budgetId: string;
   availableModes: ReconciliationMode[];
   defaultMode?: ReconciliationMode;
-  budgetHasPlaidData: boolean;
+  isLinkedPlaidBudget: boolean;
 }
 
 interface UseReconciliationReturn {
@@ -45,13 +45,13 @@ interface UseReconciliationReturn {
  * to more state than this hook can provide).
  */
 export function useReconciliation(config: UseReconciliationConfig): UseReconciliationReturn {
-  const { budgetId, availableModes, defaultMode, budgetHasPlaidData } = config;
+  const { budgetId, availableModes, defaultMode, isLinkedPlaidBudget } = config;
 
   const [mode, setMode] = useState<ReconciliationMode>(
     defaultMode || availableModes[0],
   );
   const [transactionSource, setTransactionSource] = useState<TransactionSource>(
-    budgetHasPlaidData ? 'plaid' : 'file',
+    isLinkedPlaidBudget ? 'plaid' : 'file',
   );
 
   // Compare Budget analysis
@@ -71,9 +71,9 @@ export function useReconciliation(config: UseReconciliationConfig): UseReconcili
 
   const reset = useCallback(() => {
     setMode(defaultMode || availableModes[0]);
-    setTransactionSource(budgetHasPlaidData ? 'plaid' : 'file');
+    setTransactionSource(isLinkedPlaidBudget ? 'plaid' : 'file');
     budgetAnalysis.dismissUnchanged();
-  }, [defaultMode, availableModes, budgetHasPlaidData, budgetAnalysis.dismissUnchanged]);
+  }, [defaultMode, availableModes, isLinkedPlaidBudget, budgetAnalysis.dismissUnchanged]);
 
   return {
     mode,

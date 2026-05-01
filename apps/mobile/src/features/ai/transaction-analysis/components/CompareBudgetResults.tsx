@@ -12,26 +12,16 @@ import { checkmarkCircleOutline } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
 import ItemEditModal from '@/features/budget-tracker/items-mgmt/components/ItemEditModal';
 import { NumberUtils } from '@my-eb-app/shared';
-import type { BudgetAnalysisResponse, AnalysisNewItem, AnalysisFrequency } from '@my-eb-app/shared';
+import type {
+  BudgetAnalysisResponse,
+  AnalysisNewItem,
+} from '@my-eb-app/shared';
+import { frequencyToSchedule } from '../utils/frequencyToSchedule';
 import type { Item, Account, Category } from '@my-eb-app/shared/types/budget-tracker';
 import { useApiRequest } from '@/core/hooks/useApiRequest';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import './CompareBudgetResults.scss';
 
-/** Map analysis frequency to schedule fields for ItemEditModal pre-fill */
-const frequencyToSchedule = (freq: AnalysisFrequency, amt: number) => {
-  const absAmt = Math.round(Math.abs(amt));
-  const today = new Date();
-  const scheduleMap: Record<AnalysisFrequency, { amt: number; rep: boolean; beg: Date; weekly?: boolean; evy?: number; dts?: number[]; dys?: number[] }> = {
-    weekly:       { amt: absAmt, rep: true, beg: today, weekly: true, evy: 1, dys: [2] },
-    biweekly:     { amt: absAmt, rep: true, beg: today, weekly: false, evy: 2, dts: [1] },
-    semi_monthly: { amt: absAmt, rep: true, beg: today, weekly: false, evy: 1, dts: [1, 15] },
-    monthly:      { amt: absAmt, rep: true, beg: today, weekly: false, evy: 1, dts: [1] },
-    quarterly:    { amt: absAmt, rep: true, beg: today, weekly: false, evy: 3, dts: [1] },
-    annually:     { amt: absAmt, rep: true, beg: today, weekly: false, evy: 12, dts: [1] },
-  };
-  return scheduleMap[freq] || { amt: absAmt, rep: true, beg: today, weekly: false, evy: 1, dts: [1] };
-};
 
 const formatFrequency = (freq: string): string => {
   switch (freq) {
@@ -97,13 +87,30 @@ export function CompareBudgetResults({
     if (!editingNewItem) return undefined;
     const schedule = frequencyToSchedule(editingNewItem.freq, editingNewItem.amt);
     const accountId = accounts.find((a) => a.nm === editingNewItem.act)?.id || '';
+
+    // Look up the AI-suggested category by name across the (potentially nested)
+    // category tree. Match the item's typ to avoid an income item landing in
+    // an expense-typed category with the same name.
+    let categoryId = '';
+    if (editingNewItem.cat) {
+      const findByName = (cats: Category[]): Category | undefined => {
+        for (const c of cats) {
+          if (c.nm === editingNewItem.cat && c.typ === editingNewItem.typ) return c;
+          const fromChild = c.children ? findByName(c.children) : undefined;
+          if (fromChild) return fromChild;
+        }
+        return undefined;
+      };
+      categoryId = findByName(categories)?.id || '';
+    }
+
     return {
       id: '',
       bgt: budgetId,
       nm: editingNewItem.nm,
       des: '',
       act: accountId,
-      cat: '',
+      cat: categoryId,
       auto: false,
       sort: 0,
       bnk: editingNewItem.bnk,
@@ -112,7 +119,7 @@ export function CompareBudgetResults({
       upd: new Date().toISOString(),
       sch: [{ id: '', ...schedule }],
     } as Item;
-  }, [editingNewItem, budgetId, accounts]);
+  }, [editingNewItem, budgetId, accounts, categories]);
 
   // Find item for "Review" flow
   const reviewItem = useMemo(() => {

@@ -96,7 +96,7 @@ describe('BudgetAnalysisResponseSchema', () => {
         freq: 'monthly',
         typ: 'E',
         reason: 'Test',
-        // bnk, trk, pld are all optional
+        // bnk, trk, pld, cat are all optional
       }],
       updates: [],
       removals: [],
@@ -105,6 +105,48 @@ describe('BudgetAnalysisResponseSchema', () => {
 
     const result = BudgetAnalysisResponseSchema.safeParse(data);
     expect(result.success).toBe(true);
+  });
+
+  it('should accept an optional cat (category name) on new items', () => {
+    const data = {
+      newItems: [{
+        nm: 'Netflix',
+        act: 'Checking',
+        cat: 'Streaming',
+        amt: 1599,
+        freq: 'monthly',
+        typ: 'E',
+        reason: 'Detected monthly subscription',
+      }],
+      updates: [],
+      removals: [],
+      summary: 'Test',
+    };
+
+    const result = BudgetAnalysisResponseSchema.safeParse(data);
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.newItems[0].cat).toBe('Streaming');
+    }
+  });
+
+  it('should reject an empty cat string (cat is min 1 when present)', () => {
+    const data = {
+      newItems: [{
+        nm: 'Netflix',
+        act: 'Checking',
+        cat: '',
+        amt: 1599,
+        freq: 'monthly',
+        typ: 'E',
+        reason: 'Test',
+      }],
+      updates: [],
+      removals: [],
+      summary: 'Test',
+    };
+
+    expect(BudgetAnalysisResponseSchema.safeParse(data).success).toBe(false);
   });
 
   it('should require reason on all suggestion types', () => {

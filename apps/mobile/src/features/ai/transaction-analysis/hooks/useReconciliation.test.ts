@@ -29,7 +29,7 @@ describe('useReconciliation', () => {
   const defaultConfig = {
     budgetId: 'budget-123',
     availableModes: ['auto-resolve', 'compare-budget'] as ReconciliationMode[],
-    budgetHasPlaidData: false,
+    isLinkedPlaidBudget: false,
   };
 
   it('should initialize with first available mode', () => {
@@ -44,9 +44,9 @@ describe('useReconciliation', () => {
     expect(result.current.mode).toBe('compare-budget');
   });
 
-  it('should default transaction source to plaid when budgetHasPlaidData', () => {
+  it('should default transaction source to plaid when isLinkedPlaidBudget', () => {
     const { result } = renderHook(() =>
-      useReconciliation({ ...defaultConfig, budgetHasPlaidData: true }),
+      useReconciliation({ ...defaultConfig, isLinkedPlaidBudget: true }),
     );
     expect(result.current.transactionSource).toBe('plaid');
   });
@@ -78,7 +78,7 @@ describe('useReconciliation', () => {
 
   it('should reset to defaults', () => {
     const { result } = renderHook(() =>
-      useReconciliation({ ...defaultConfig, defaultMode: 'auto-resolve', budgetHasPlaidData: true }),
+      useReconciliation({ ...defaultConfig, defaultMode: 'auto-resolve', isLinkedPlaidBudget: true }),
     );
 
     // Change state

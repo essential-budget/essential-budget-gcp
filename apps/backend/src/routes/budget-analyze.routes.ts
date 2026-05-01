@@ -1,8 +1,8 @@
 import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import type { DecodedIdToken } from 'firebase-admin/auth';
-import { createItemRepository } from '../repositories';
-import type { Item } from '@my-eb-app/shared/types/budget-tracker';
+import { createItemRepository, createCategoryRepository } from '../repositories';
+import type { Item, Category } from '@my-eb-app/shared/types/budget-tracker';
 import { createTrackedAIProvider } from '../lib/services/ai-provider-tracked.service';
 import {
   PromptGenerationService,
@@ -191,11 +191,26 @@ budgetAnalyzeRoutes.post('/:budgetId/analyze', async (c) => {
       plaidStreamId: item.plaidStreamId,
     }));
 
+    // Load categories so the AI can suggest a category name on newItems.
+    // Flatten the parent→children hierarchy that findByBudgetId returns into a
+    // flat list of {name, parentName, type} entries the prompt expects.
+    const categoryRepo = createCategoryRepository(options);
+    const categoryTree = await categoryRepo.findByBudgetId(pgUser.id, budgetId);
+    const promptCategories: Array<{ name: string; parentName?: string | null; type: 'I' | 'E' | 'T' }> = [];
+    const collectCategories = (cats: Category[], parentName?: string) => {
+      for (const cat of cats) {
+        promptCategories.push({ name: cat.nm, parentName, type: cat.typ });
+        if (cat.children?.length) collectCategories(cat.children, cat.nm);
+      }
+    };
+    collectCategories(categoryTree);
+
     // 7. Generate prompt and call AI
     const prompt = PromptGenerationService.generateBudgetAnalysisPrompt(
       promptItems,
       accountSections,
       promptStreams,
+      promptCategories,
     );
 
     // Compute data hash so frontend can detect unchanged data before calling AI

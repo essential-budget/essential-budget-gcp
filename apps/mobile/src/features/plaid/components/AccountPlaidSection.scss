@@ -11,7 +11,8 @@
 
   .plaid-section-content {
     width: 100%;
-    padding: 0 1rem;
+    // Aligns with the inset IonList form fields above (16px list inset + 16px item padding)
+    padding: 0 2rem;
   }
 
   .plaid-header {
@@ -19,13 +20,6 @@
     align-items: center;
     justify-content: space-between;
     margin-bottom: 0.5rem;
-
-    h3 {
-      font-size: 0.9375rem;
-      font-weight: 600;
-      margin: 0;
-      color: var(--ion-text-color);
-    }
 
     ion-button {
       --padding-start: 0.5rem;

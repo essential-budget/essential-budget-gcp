@@ -39,6 +39,7 @@ import { useAIMode } from '../hooks/useAIMode';
 import { usePlaidTransactionFetch } from '../hooks/usePlaidTransactionFetch';
 import { useReconciliation, type ReconciliationMode } from '../hooks/useReconciliation';
 import { useReconciliationHandlers, handlePlannerResult } from '../hooks/useReconciliationHandlers';
+import { getInputReady } from '../utils/reconciliationInputReady';
 
 // Styles
 import '../styles/ReconciliationDialog.scss';
@@ -101,8 +102,19 @@ export const ReconciliationDialog: React.FC<ReconciliationDialogProps> = ({
 
   // --- Hooks ---
 
+  // usePlaidAccounts/useLinkedPlaidAccounts must run before useReconciliation so we can
+  // feed the live "Plaid is currently usable" signal (lineage AND active linkage) into
+  // the hook's transactionSource default. budgetHasPlaidData alone is monotonic — once
+  // a budget has had Plaid data, the flag stays true even after every account is unlinked,
+  // so it can't be used to decide runtime behavior.
+  const { items: plaidItems, loading: plaidAccountsLoading } = usePlaidAccounts();
+  const { fetchAndConvert: fetchPlaidTransactions } = usePlaidTransactionFetch();
+  const linkedPlaidAccounts = useLinkedPlaidAccounts(budgetAccounts, plaidItems);
+  const isLinkedPlaidBudget =
+    budgetHasPlaidData && linkedPlaidAccounts.length > 0;
+
   const reconciliation = useReconciliation({
-    budgetId, availableModes, defaultMode, budgetHasPlaidData,
+    budgetId, availableModes, defaultMode, isLinkedPlaidBudget,
   });
 
   const workflow = useWorkflowState();
@@ -127,10 +139,6 @@ export const ReconciliationDialog: React.FC<ReconciliationDialogProps> = ({
 
   const matching = useTransactionMatching();
   const [initialMatchCount, setInitialMatchCount] = useState(0);
-
-  const { items: plaidItems, loading: plaidAccountsLoading } = usePlaidAccounts();
-  const { fetchAndConvert: fetchPlaidTransactions } = usePlaidTransactionFetch();
-  const linkedPlaidAccounts = useLinkedPlaidAccounts(budgetAccounts, plaidItems);
 
   const plannerMode = usePlannerMode({
     fileNames: fileHandling.fileNames,
@@ -188,13 +196,12 @@ export const ReconciliationDialog: React.FC<ReconciliationDialogProps> = ({
 
   const isCompareBudget = reconciliation.mode === 'compare-budget';
   const isAutoResolve = reconciliation.mode === 'auto-resolve';
-  const usePlaid = budgetHasPlaidData && linkedPlaidAccounts.length > 0;
 
   const effectiveAnalysis = reconciliation.analysis || handlers.compareBudgetAnalysis;
 
   const isInputReady = getInputReady(
-    reconciliation.mode, budgetHasPlaidData, effectiveUseIntegratedAI,
-    usePlaid, fileHandling.transactionText, fileHandling.fileNames, fileHandling.accountNames,
+    reconciliation.mode, effectiveUseIntegratedAI,
+    isLinkedPlaidBudget, fileHandling.transactionText, fileHandling.fileNames, fileHandling.accountNames,
   );
   const isSaveDisabled =
     (step === 'input' && !isInputReady) ||
@@ -326,8 +333,8 @@ export const ReconciliationDialog: React.FC<ReconciliationDialogProps> = ({
 
   const getInputContent = (): React.ReactNode => {
     if (step !== 'input') return null;
-    if (isCompareBudget && budgetHasPlaidData && effectiveUseIntegratedAI) return null;
-    if (isAutoResolve && usePlaid && effectiveUseIntegratedAI) {
+    if (isCompareBudget && isLinkedPlaidBudget && effectiveUseIntegratedAI) return null;
+    if (isAutoResolve && isLinkedPlaidBudget && effectiveUseIntegratedAI) {
       return (
         <PlaidAccountList
           accounts={linkedPlaidAccounts}
@@ -528,21 +535,6 @@ export const ReconciliationDialog: React.FC<ReconciliationDialogProps> = ({
 };
 
 // --- Pure functions (outside component) ---
-
-function getInputReady(
-  mode: ReconciliationMode,
-  budgetHasPlaidData: boolean,
-  effectiveUseIntegratedAI: boolean,
-  usePlaid: boolean,
-  transactionText: string,
-  fileNames: string[],
-  accountNames: Record<string, string>,
-): boolean {
-  if (mode === 'compare-budget' && budgetHasPlaidData && effectiveUseIntegratedAI) return true;
-  if (usePlaid) return !!effectiveUseIntegratedAI;
-  const allFilesNamed = fileNames.every((f) => accountNames[f]?.trim());
-  return !!(transactionText.trim() && allFilesNamed);
-}
 
 function useLinkedPlaidAccounts(budgetAccounts: Account[] | undefined, plaidItems: PlaidItem[]) {
   return React.useMemo(() => {

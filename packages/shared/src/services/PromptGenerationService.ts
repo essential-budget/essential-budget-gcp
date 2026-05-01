@@ -453,6 +453,11 @@ ${preCreatedItems.map((item) => `   - "${sanitizeForPrompt(item.nm)}" (account: 
       amount: number; // cents
       accountName: string;
     }>,
+    categories: Array<{
+      name: string;
+      parentName?: string | null; // null/undefined for top-level
+      type: 'I' | 'E' | 'T'; // Income / Expense / Transfer
+    }>,
   ): string {
     const itemsList = budgetItems
       .map((item) => {
@@ -474,6 +479,14 @@ ${preCreatedItems.map((item) => `   - "${sanitizeForPrompt(item.nm)}" (account: 
       .map((s) => `- "${sanitizeForPrompt(s.merchant)}" | $${Math.abs(s.amount / 100).toFixed(2)} ${s.frequency} | account: "${sanitizeForPrompt(s.accountName)}" | streamId: ${s.streamId}`)
       .join('\n');
 
+    const categoriesList = categories
+      .map((c) => {
+        const typeLabel = c.type === 'I' ? 'income' : c.type === 'E' ? 'expense' : 'transfer';
+        const parent = c.parentName ? ` (under "${sanitizeForPrompt(c.parentName)}")` : ' (top-level)';
+        return `- "${sanitizeForPrompt(c.name)}" [${typeLabel}]${parent}`;
+      })
+      .join('\n');
+
     const transactionData = accountSections
       .map(({ accountName, transactions }, i) =>
         `[ACCOUNT ${i + 1}: "${accountName}"]\n${transactions}`)
@@ -487,6 +500,9 @@ ${itemsList || '(no items)'}
 === KNOWN RECURRING CHARGES (from bank detection) ===
 ${streamsList || '(none detected)'}
 
+=== AVAILABLE CATEGORIES ===
+${categoriesList || '(none)'}
+
 === RECENT TRANSACTIONS ===
 ${transactionData || '(no transactions)'}
 
@@ -496,7 +512,7 @@ Return a JSON object with:
 
 {
   "newItems": [
-    {"nm": "Item Name", "bnk": "MERCHANT DESC", "act": "Account Name", "amt": 1599, "freq": "monthly", "trk": false, "typ": "E", "pld": "streamId-if-from-bank-detection", "reason": "Brief explanation"}
+    {"nm": "Item Name", "bnk": "MERCHANT DESC", "act": "Account Name", "cat": "Category Name", "amt": 1599, "freq": "monthly", "trk": false, "typ": "E", "pld": "streamId-if-from-bank-detection", "reason": "Brief explanation"}
   ],
   "updates": [
     {"itemId": "existing-item-uuid", "currentAmt": 40000, "suggestedAmt": 62000, "reason": "Grocery spending averaged $620/mo over last 3 months"}
@@ -538,7 +554,9 @@ Return a JSON object with:
 
 10. freq values: "weekly", "biweekly", "semi_monthly", "monthly", "quarterly", "annually"
 
-11. OUTPUT: Your ENTIRE response must be ONLY the JSON object. No explanation, no markdown. Start with { end with }.`;
+11. CATEGORY ("cat" field on newItems): Pick the single best match from AVAILABLE CATEGORIES based on the item name and merchant. Use the EXACT category name as listed (case-sensitive). Match the type: income items must use a category with [income], expense items must use [expense]. Prefer the most specific subcategory available; only fall back to a parent if no subcategory fits. If no listed category is a reasonable fit, OMIT the "cat" field — do NOT invent a category name.
+
+12. OUTPUT: Your ENTIRE response must be ONLY the JSON object. No explanation, no markdown. Start with { end with }.`;
   }
 
   /**

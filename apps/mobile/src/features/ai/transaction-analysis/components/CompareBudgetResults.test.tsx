@@ -22,9 +22,14 @@ vi.mock('@/core/features/app/contexts/AppContext', () => ({
   useApp: () => ({ budgetTrackerService: mockBudgetTrackerService }),
 }));
 
+const { mockItemEditModalProps } = vi.hoisted(() => ({
+  mockItemEditModalProps: vi.fn(),
+}));
 vi.mock('@/features/budget-tracker/items-mgmt/components/ItemEditModal', () => ({
-  default: ({ isOpen, onClose, onSaved }: any) =>
-    isOpen ? <div data-testid="item-edit-modal"><button onClick={onClose}>Close</button><button onClick={onSaved}>Save</button></div> : null,
+  default: ({ isOpen, onClose, onSaved, item }: any) => {
+    if (isOpen) mockItemEditModalProps({ item });
+    return isOpen ? <div data-testid="item-edit-modal"><button onClick={onClose}>Close</button><button onClick={onSaved}>Save</button></div> : null;
+  },
 }));
 
 // Mock NumberUtils
@@ -47,7 +52,14 @@ const mockAccounts: Account[] = [
 ];
 
 const mockCategories: Category[] = [
-  { id: 'cat-1', nm: 'Entertainment' } as Category,
+  { id: 'cat-1', nm: 'Entertainment', typ: 'E' } as Category,
+  {
+    id: 'cat-subs', nm: 'Subscriptions', typ: 'E',
+    children: [
+      { id: 'cat-streaming', nm: 'Streaming', typ: 'E' } as Category,
+    ],
+  } as Category,
+  { id: 'cat-salary', nm: 'Salary', typ: 'I' } as Category,
 ];
 
 const mockItems: Item[] = [
@@ -246,6 +258,113 @@ describe('CompareBudgetResults', () => {
 
     fireEvent.click(screen.getByText('Add'));
     expect(screen.getByTestId('item-edit-modal')).toBeTruthy();
+  });
+
+  describe('prefill category lookup', () => {
+    it('resolves the AI-suggested cat name to the matching category id (nested)', () => {
+      const analysis: BudgetAnalysisResponse = {
+        newItems: [
+          { nm: 'Netflix', amt: 1599, freq: 'monthly', act: 'Checking', cat: 'Streaming', typ: 'E', reason: 'sub' },
+        ],
+        updates: [],
+        removals: [],
+        summary: '',
+      };
+
+      render(
+        <CompareBudgetResults
+          analysis={analysis}
+          accounts={mockAccounts}
+          categories={mockCategories}
+          items={mockItems}
+          budgetId="budget-1"
+          currency="USD"
+        />,
+      );
+
+      fireEvent.click(screen.getByText('Add'));
+      const lastCall = mockItemEditModalProps.mock.calls[mockItemEditModalProps.mock.calls.length - 1][0];
+      expect(lastCall.item.cat).toBe('cat-streaming');
+    });
+
+    it('matches on type — an income item should NOT pick up an expense category of the same name', () => {
+      const analysis: BudgetAnalysisResponse = {
+        newItems: [
+          // Same name as an expense category but different type — should not match.
+          { nm: 'Test', amt: 1000, freq: 'monthly', act: 'Checking', cat: 'Entertainment', typ: 'I', reason: 'x' },
+        ],
+        updates: [],
+        removals: [],
+        summary: '',
+      };
+
+      render(
+        <CompareBudgetResults
+          analysis={analysis}
+          accounts={mockAccounts}
+          categories={mockCategories}
+          items={mockItems}
+          budgetId="budget-1"
+          currency="USD"
+        />,
+      );
+
+      fireEvent.click(screen.getByText('Add'));
+      const lastCall = mockItemEditModalProps.mock.calls[mockItemEditModalProps.mock.calls.length - 1][0];
+      expect(lastCall.item.cat).toBe('');
+    });
+
+    it('falls back to empty cat when the AI did not suggest one', () => {
+      const analysis: BudgetAnalysisResponse = {
+        newItems: [
+          { nm: 'Hulu', amt: 1799, freq: 'monthly', act: 'Checking', typ: 'E', reason: 'sub' },
+        ],
+        updates: [],
+        removals: [],
+        summary: '',
+      };
+
+      render(
+        <CompareBudgetResults
+          analysis={analysis}
+          accounts={mockAccounts}
+          categories={mockCategories}
+          items={mockItems}
+          budgetId="budget-1"
+          currency="USD"
+        />,
+      );
+
+      fireEvent.click(screen.getByText('Add'));
+      const lastCall = mockItemEditModalProps.mock.calls[mockItemEditModalProps.mock.calls.length - 1][0];
+      expect(lastCall.item.cat).toBe('');
+    });
+
+    it('falls back to empty cat when the AI suggests a category name that does not exist locally', () => {
+      const analysis: BudgetAnalysisResponse = {
+        newItems: [
+          { nm: 'Hulu', amt: 1799, freq: 'monthly', act: 'Checking', cat: 'NonexistentCategory', typ: 'E', reason: 'sub' },
+        ],
+        updates: [],
+        removals: [],
+        summary: '',
+      };
+
+      render(
+        <CompareBudgetResults
+          analysis={analysis}
+          accounts={mockAccounts}
+          categories={mockCategories}
+          items={mockItems}
+          budgetId="budget-1"
+          currency="USD"
+        />,
+      );
+
+      fireEvent.click(screen.getByText('Add'));
+      const lastCall = mockItemEditModalProps.mock.calls[mockItemEditModalProps.mock.calls.length - 1][0];
+      expect(lastCall.item.cat).toBe('');
+    });
   });
 
   it('should dismiss new item after saving', () => {

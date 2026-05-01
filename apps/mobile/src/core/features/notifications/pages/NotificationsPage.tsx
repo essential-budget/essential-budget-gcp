@@ -66,10 +66,8 @@ const NotificationsPage: React.FC = () => {
         {/* Header with actions */}
         <div className="notifications-page-header">
           <div className="header-info">
-            {unreadCount > 0 ? (
+            {unreadCount > 0 && (
               <span className="unread-count">{unreadCount} unread</span>
-            ) : (
-              <span className="all-read">All caught up</span>
             )}
           </div>
           {unreadCount > 0 && (

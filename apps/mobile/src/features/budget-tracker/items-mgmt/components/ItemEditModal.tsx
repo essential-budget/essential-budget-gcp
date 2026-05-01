@@ -922,7 +922,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
                     slot="start"
                     className="ion-accordion-toggle-icon custom-chevron"
                   />
-                  {scheduleHasErrors(index) && hasAttemptedSave && (
+                  {scheduleHasErrors(index) && (
                     <Icon
                       ionIcon={alertCircleOutline}
                       color="var(--ion-color-danger)"
@@ -955,7 +955,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
                     onValidationChange={(errors) =>
                       handleScheduleValidationChange(index, errors)
                     }
-                    validateOnMount={hasAttemptedSave}
+                    validateOnMount={hasAttemptedSave || scheduleHasErrors(index)}
                     disabled={isReadOnly}
                     isTracking={formData.trk || false}
                     eventChangesCount={eventChangesCount}
