@@ -11,7 +11,6 @@ import { requireBudgetAccess } from '../utils/access-control';
 import { jsonValidator } from '../utils/validation-helpers';
 import { z } from 'zod';
 import {
-  ACCESS_TYPE,
   CreateBudgetSchema,
   UpdateBudgetSchema,
 } from '@my-eb-app/shared/schemas';
@@ -55,6 +54,12 @@ interface UserContext {
   budgetId: string;
   correlationId?: string;
   startTime?: number;
+  // Set by requireBudgetAccess on view-gate routes; on edit/owner gates these
+  // are forced to false (public subscribers can't pass those gates and the
+  // sole edit-gate consumer of isPublic — PUT /accounts/:id — derives it
+  // itself).
+  isPublic: boolean;
+  usePublicPath: boolean;
 }
 
 const budgetRoutes = new Hono<{ Variables: UserContext }>();
@@ -121,6 +126,8 @@ budgetRoutes.use('*', authMiddleware);
 budgetRoutes.get('/:id/bootstrap', requireBudgetAccess(), async (c) => {
   const budgetId = c.get('budgetId');
   const pgUserId = c.get('pgUserId');
+  const isPublic = c.get('isPublic');
+  const usePublicPath = c.get('usePublicPath');
   const options = getRepositoryOptions(c);
 
   try {
@@ -131,13 +138,6 @@ budgetRoutes.get('/:id/bootstrap', requireBudgetAccess(), async (c) => {
     if (!budget) {
       return c.json({ error: 'Budget not found' }, 404);
     }
-
-    const isPublic = budget.acc === ACCESS_TYPE.PUBLIC;
-    const hasDirectAccess = await budgetRepository.hasDirectAccess(
-      pgUserId,
-      budgetId,
-    );
-    const usePublicPath = isPublic && !hasDirectAccess;
 
     const response: BudgetBootstrapResponse = { budget };
     const tasks: Promise<void>[] = [];
@@ -200,7 +200,10 @@ budgetRoutes.get('/:id/bootstrap', requireBudgetAccess(), async (c) => {
     if (includes.has('changes')) {
       const changeRepository = createItemEventChangeRepository(options);
       tasks.push(
-        changeRepository.findByBudgetId(pgUserId, budgetId).then((changes) => {
+        (usePublicPath
+          ? changeRepository.findByPublicBudget(pgUserId, budgetId)
+          : changeRepository.findByBudgetId(pgUserId, budgetId)
+        ).then((changes) => {
           response.changes = changes;
         }),
       );

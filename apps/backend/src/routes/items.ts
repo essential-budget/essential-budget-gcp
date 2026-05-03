@@ -3,9 +3,9 @@ import { z } from 'zod';
 import { authMiddleware } from '../middleware/auth';
 import { requireBudgetAccess } from '../utils/access-control';
 import { jsonValidator } from '../utils/validation-helpers';
-import { createItemRepository, createHistoryRepository, createCategoryRepository, createBudgetRepository } from '../repositories';
+import { createItemRepository, createHistoryRepository, createCategoryRepository } from '../repositories';
 import type { DecodedIdToken } from 'firebase-admin/auth';
-import { CreateItemSchema, UpdateItemSchema, MarkPositionSchema, ItemEventStatus, ACCESS_TYPE } from '@my-eb-app/shared';
+import { CreateItemSchema, UpdateItemSchema, MarkPositionSchema, ItemEventStatus } from '@my-eb-app/shared';
 import { getRepositoryOptions } from '../utils/repository-helpers';
 import { sql } from '../db/config';
 import { checkResourceLimit } from '../utils/resource-limits';
@@ -84,7 +84,15 @@ const DeleteEventSchema = z.object({
   itemEvent: ResolveEventSchema.shape.itemEvent,
 });
 
-const itemsApp = new Hono<{ Variables: { user: DecodedIdToken; pgUserId: string; budgetId: string } }>();
+const itemsApp = new Hono<{
+  Variables: {
+    user: DecodedIdToken;
+    pgUserId: string;
+    budgetId: string;
+    isPublic: boolean;
+    usePublicPath: boolean;
+  };
+}>();
 
 // Apply auth middleware to all routes
 itemsApp.use('*', authMiddleware);
@@ -93,22 +101,13 @@ itemsApp.use('*', authMiddleware);
 itemsApp.get('/budgets/:budgetId/items', requireBudgetAccess(), async (c) => {
   const budgetId = c.get('budgetId');
   const pgUserId = c.get('pgUserId');
+  const isPublic = c.get('isPublic');
+  const usePublicPath = c.get('usePublicPath');
 
   try {
     const options = getRepositoryOptions(c);
-
-    const budgetRepository = createBudgetRepository(options);
-    const budget = await budgetRepository.findById(budgetId, pgUserId);
-    const isPublic = budget?.acc === ACCESS_TYPE.PUBLIC;
-
-    // Check if user has direct access via budget_access (owner/edit/read)
-    // If they do, use regular method even for public budgets
-    const hasDirectAccess = await budgetRepository.hasDirectAccess(pgUserId, budgetId);
-
     const itemRepository = createItemRepository(options);
 
-    // Use public path only for users accessing via public_budget_users (not budget_access)
-    const usePublicPath = isPublic && !hasDirectAccess;
     const items = usePublicPath
       ? await itemRepository.findByPublicBudget(pgUserId, budgetId)
       : await itemRepository.findByBudgetId(pgUserId, budgetId);
@@ -130,22 +129,13 @@ itemsApp.get('/budgets/:budgetId/items/by-account/:accountId', requireBudgetAcce
   const budgetId = c.get('budgetId');
   const pgUserId = c.get('pgUserId');
   const accountId = c.req.param('accountId');
+  const isPublic = c.get('isPublic');
+  const usePublicPath = c.get('usePublicPath');
 
   try {
     const options = getRepositoryOptions(c);
-
-    const budgetRepository = createBudgetRepository(options);
-    const budget = await budgetRepository.findById(budgetId, pgUserId);
-    const isPublic = budget?.acc === ACCESS_TYPE.PUBLIC;
-
-    // Check if user has direct access via budget_access (owner/edit/read)
-    // If they do, use regular method even for public budgets
-    const hasDirectAccess = await budgetRepository.hasDirectAccess(pgUserId, budgetId);
-
     const itemRepository = createItemRepository(options);
 
-    // Use public path only for users accessing via public_budget_users (not budget_access)
-    const usePublicPath = isPublic && !hasDirectAccess;
     const items = usePublicPath
       ? await itemRepository.findByPublicBudgetAccountId(pgUserId, budgetId, accountId)
       : await itemRepository.findByAccountId(pgUserId, budgetId, accountId);
@@ -167,22 +157,13 @@ itemsApp.get('/budgets/:budgetId/items/by-category/:categoryId', requireBudgetAc
   const budgetId = c.get('budgetId');
   const pgUserId = c.get('pgUserId');
   const categoryId = c.req.param('categoryId');
+  const isPublic = c.get('isPublic');
+  const usePublicPath = c.get('usePublicPath');
 
   try {
     const options = getRepositoryOptions(c);
-
-    const budgetRepository = createBudgetRepository(options);
-    const budget = await budgetRepository.findById(budgetId, pgUserId);
-    const isPublic = budget?.acc === ACCESS_TYPE.PUBLIC;
-
-    // Check if user has direct access via budget_access (owner/edit/read)
-    // If they do, use regular method even for public budgets
-    const hasDirectAccess = await budgetRepository.hasDirectAccess(pgUserId, budgetId);
-
     const itemRepository = createItemRepository(options);
 
-    // Use public path only for users accessing via public_budget_users (not budget_access)
-    const usePublicPath = isPublic && !hasDirectAccess;
     const items = usePublicPath
       ? await itemRepository.findByPublicBudgetCategoryId(pgUserId, budgetId, categoryId)
       : await itemRepository.findByCategoryId(pgUserId, budgetId, categoryId);
@@ -285,6 +266,7 @@ itemsApp.get('/budgets/:budgetId/items/:id', requireBudgetAccess(), async (c) =>
   const budgetId = c.get('budgetId');
   const pgUserId = c.get('pgUserId');
   const itemId = c.req.param('id');
+  const isPublic = c.get('isPublic');
 
   try {
     const options = getRepositoryOptions(c);
@@ -294,11 +276,7 @@ itemsApp.get('/budgets/:budgetId/items/:id', requireBudgetAccess(), async (c) =>
       return c.json({ error: 'Item not found' }, 404);
     }
 
-    // Check if budget is public - hide bnk field for ALL users (legal requirement)
-    const budgetRepository = createBudgetRepository(options);
-    const budget = await budgetRepository.findById(budgetId, pgUserId);
-    const isPublic = budget?.acc === ACCESS_TYPE.PUBLIC;
-
+    // Strip bnk field on a published budget for ALL users (legal requirement)
     if (isPublic) {
       const { bnk: _bnk, ...rest } = item;
       return c.json(rest);

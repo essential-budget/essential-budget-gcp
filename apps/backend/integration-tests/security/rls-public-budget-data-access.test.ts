@@ -31,18 +31,22 @@ import { closeTestDatabaseConnection } from '../utils/rls-test-helpers';
 import { AccountRepository } from '../../src/repositories/account.repository';
 import { CategoryRepository } from '../../src/repositories/category.repository';
 import { ItemRepository } from '../../src/repositories/item.repository';
+import { ItemEventChangeRepository } from '../../src/repositories/item-event-change.repository';
+import { apiRequest } from '../utils/test-helpers';
 
 describe('Public Budget Data Access RLS (PBD-R01 to PBD-R09)', () => {
   let fixture: RLSTestFixture;
   let accountRepo: AccountRepository;
   let categoryRepo: CategoryRepository;
   let itemRepo: ItemRepository;
+  let changeRepo: ItemEventChangeRepository;
 
   beforeAll(async () => {
     fixture = await createRLSTestFixture('PublicBudgetDataRLS');
     accountRepo = new AccountRepository({});
     categoryRepo = new CategoryRepository({});
     itemRepo = new ItemRepository({});
+    changeRepo = new ItemEventChangeRepository({});
   });
 
   afterAll(async () => {
@@ -281,6 +285,100 @@ describe('Public Budget Data Access RLS (PBD-R01 to PBD-R09)', () => {
           expect(items).toHaveLength(0);
         },
       );
+    });
+  });
+
+  // ==========================================================================
+  // ITEM EVENT CHANGE REPOSITORY - PUBLIC BUDGET ACCESS
+  // ==========================================================================
+
+  describe('PBD-R10: ItemEventChangeRepository.findByPublicBudget', () => {
+    // The shared fixture creates items without schedules and never seeds change
+    // records. Seed a tracked item + a change here so R10 has something to read
+    // without affecting prior describe blocks.
+    let trackedItemId: string;
+    let trackedScheduleId: string;
+    let trackedChangeId: string;
+
+    beforeAll(async () => {
+      const itemRes = await apiRequest<{
+        id: string;
+        sch: Array<{ id: string }>;
+      }>({
+        method: 'POST',
+        path: `/api/budgets/${fixture.publicBudget.id}/items`,
+        user: fixture.owner,
+        body: {
+          nm: 'PBD-R10 Tracked Item',
+          cat: fixture.publicCategories[0].id,
+          act: fixture.publicAccounts[0].id,
+          auto: false,
+          sort: 99,
+          sch: [
+            {
+              amt: 1234,
+              rep: true,
+              weekly: false,
+              evy: 1,
+              dts: [1, 15],
+            },
+          ],
+        },
+      });
+      trackedItemId = itemRes.data.id;
+      trackedScheduleId = itemRes.data.sch[0].id;
+
+      const changeRes = await apiRequest<{ id: string }>({
+        method: 'POST',
+        path: `/api/budgets/${fixture.publicBudget.id}/changes`,
+        user: fixture.owner,
+        body: {
+          itemId: trackedItemId,
+          schId: trackedScheduleId,
+          pos: 20260101,
+          sort: 7.5,
+        },
+      });
+      trackedChangeId = changeRes.data.id;
+    });
+
+    describe('Allowed: owner, publicViewer', () => {
+      it.each(PERMISSION_MATRIX.publicReadAllowed)(
+        '%s can read public budget changes via findByPublicBudget',
+        async (role: PermissionLevel) => {
+          const user = getUser(role);
+          const changes = await changeRepo.findByPublicBudget(
+            user.pgUserId,
+            fixture.publicBudget.id,
+          );
+          expect(changes.length).toBeGreaterThan(0);
+          expect(changes.some((c) => c.id === trackedChangeId)).toBe(true);
+        },
+      );
+    });
+
+    describe('Denied: outsider (not subscribed)', () => {
+      it.each(PERMISSION_MATRIX.publicReadDenied)(
+        '%s cannot read public budget changes',
+        async (role: PermissionLevel) => {
+          const user = getUser(role);
+          const changes = await changeRepo.findByPublicBudget(
+            user.pgUserId,
+            fixture.publicBudget.id,
+          );
+          expect(changes).toHaveLength(0);
+        },
+      );
+    });
+
+    it('publicViewer reading a SHARED budget via findByPublicBudget gets empty array', async () => {
+      // Symmetric guarantee with PBD-R02/R04/R06: the public-path query rejects
+      // non-public budgets even if the user happened to be subscribed.
+      const changes = await changeRepo.findByPublicBudget(
+        fixture.publicViewer.pgUserId,
+        fixture.budget.id,
+      );
+      expect(changes).toHaveLength(0);
     });
   });
 

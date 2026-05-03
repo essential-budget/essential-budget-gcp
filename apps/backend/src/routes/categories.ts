@@ -1,12 +1,11 @@
 import { Hono } from 'hono';
-import { createCategoryRepository, createBudgetRepository } from '../repositories';
+import { createCategoryRepository } from '../repositories';
 import { authMiddleware } from '../middleware/auth';
 import { requireBudgetAccess } from '../utils/access-control';
 import { jsonValidator } from '../utils/validation-helpers';
 import {
   CreateCategorySchema,
   UpdateCategorySchema,
-  ACCESS_TYPE,
 } from '@my-eb-app/shared/schemas';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { getRepositoryOptions } from '../utils/repository-helpers';
@@ -14,7 +13,15 @@ import { sql } from '../db/config';
 import { checkResourceLimit } from '../utils/resource-limits';
 import { isVersionConflictError } from '../errors/version-conflict.error';
 
-const categoriesApp = new Hono<{ Variables: { user: DecodedIdToken; pgUserId: string; budgetId: string } }>();
+const categoriesApp = new Hono<{
+  Variables: {
+    user: DecodedIdToken;
+    pgUserId: string;
+    budgetId: string;
+    isPublic: boolean;
+    usePublicPath: boolean;
+  };
+}>();
 
 // Apply auth middleware to all routes
 categoriesApp.use('*', authMiddleware);
@@ -24,22 +31,12 @@ categoriesApp.use('*', authMiddleware);
 categoriesApp.get('/budgets/:budgetId/categories', requireBudgetAccess(), async (c) => {
   const budgetId = c.get('budgetId');
   const pgUserId = c.get('pgUserId');
+  const usePublicPath = c.get('usePublicPath');
 
   try {
     const options = getRepositoryOptions(c);
-
-    const budgetRepository = createBudgetRepository(options);
-    const budget = await budgetRepository.findById(budgetId, pgUserId);
-    const isPublic = budget?.acc === ACCESS_TYPE.PUBLIC;
-
-    // Check if user has direct access via budget_access (owner/edit/read)
-    // If they do, use regular method even for public budgets
-    const hasDirectAccess = await budgetRepository.hasDirectAccess(pgUserId, budgetId);
-
     const categoryRepository = createCategoryRepository(options);
 
-    // Use public path only for users accessing via public_budget_users (not budget_access)
-    const usePublicPath = isPublic && !hasDirectAccess;
     const categories = usePublicPath
       ? await categoryRepository.findByPublicBudget(pgUserId, budgetId)
       : await categoryRepository.findByBudgetId(pgUserId, budgetId);

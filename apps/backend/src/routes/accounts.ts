@@ -15,7 +15,15 @@ import { sql } from '../db/config';
 import { checkResourceLimit } from '../utils/resource-limits';
 import { isVersionConflictError } from '../errors/version-conflict.error';
 
-const accountsApp = new Hono<{ Variables: { user: DecodedIdToken; budgetId?: string; pgUserId?: string } }>();
+const accountsApp = new Hono<{
+  Variables: {
+    user: DecodedIdToken;
+    budgetId?: string;
+    pgUserId?: string;
+    isPublic: boolean;
+    usePublicPath: boolean;
+  };
+}>();
 
 // Apply auth middleware to all routes
 accountsApp.use('*', authMiddleware);
@@ -24,21 +32,12 @@ accountsApp.use('*', authMiddleware);
 accountsApp.get('/budgets/:budgetId/accounts', requireBudgetAccess(), async (c) => {
   const budgetId = c.get('budgetId')!; // Set by middleware
   const pgUserId = c.get('pgUserId')!;
+  const usePublicPath = c.get('usePublicPath');
   const options = getRepositoryOptions(c);
 
   try {
-    const budgetRepository = createBudgetRepository(options);
-    const budget = await budgetRepository.findById(budgetId, pgUserId);
-    const isPublic = budget?.acc === ACCESS_TYPE.PUBLIC;
-
-    // Check if user has direct access via budget_access (owner/edit/read)
-    // If they do, use regular method even for public budgets
-    const hasDirectAccess = await budgetRepository.hasDirectAccess(pgUserId, budgetId);
-
     const accountRepository = createAccountRepository(options);
 
-    // Use public path only for users accessing via public_budget_users (not budget_access)
-    const usePublicPath = isPublic && !hasDirectAccess;
     const accounts = usePublicPath
       ? await accountRepository.findByPublicBudget(pgUserId, budgetId)
       : await accountRepository.findByBudgetId(pgUserId, budgetId);

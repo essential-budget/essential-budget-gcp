@@ -187,6 +187,95 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
   }
 
   /**
+   * Get all changes for a PUBLIC budget (access via public_budget_users).
+   * Mirrors findByBudgetId, but RLS goes through access_type = PUBLIC plus a
+   * public_budget_users join — public subscribers don't have a budget_access
+   * row.
+   */
+  async findByPublicBudget(
+    pgUserId: string,
+    budgetId: string,
+    includeInHistory = false,
+  ): Promise<ItemEventChange[]> {
+    const historyFilter = includeInHistory
+      ? this.sqlClient``
+      : this.sqlClient`AND c.in_history = false`;
+
+    const changes = await this.sqlClient`
+      SELECT
+        c.id,
+        c.budget_id as "budgetId",
+        c.item_id as "itemId",
+        c.schedule_id as "schId",
+        c.position as pos,
+        c.name as nm,
+        c.description as des,
+        c.category_id as cat,
+        c.account_id as act,
+        c.sort_order as sort,
+        c.amount as amt,
+        c.status as sts,
+        c.pay_on_date as "payOn",
+        c.paid_date as "pdOn",
+        c.in_history,
+        c.version,
+        c.updated_at
+      FROM item_event_changes c
+      INNER JOIN budgets b ON b.id = c.budget_id
+      INNER JOIN public_budget_users pbu ON pbu.budget_id = c.budget_id
+      WHERE c.budget_id = ${budgetId}
+        ${historyFilter}
+        AND b.access_type = ${ACCESS_TYPE.PUBLIC}
+        AND pbu.user_id = ${pgUserId}::uuid
+      ORDER BY c.schedule_id, c.position
+    `;
+
+    const changeIds = changes.map((c) => c.id);
+    // row-security-ignore: transactions scoped via INNER JOIN on budget-filtered item_event_changes (changeIds)
+    const transactions =
+      changeIds.length > 0
+        ? await this.sqlClient`
+      SELECT
+        t.id,
+        c.id as change_id,
+        t.amount,
+        t.date,
+        t.description
+      FROM transactions t
+      INNER JOIN item_event_changes c ON t.schedule_id = c.schedule_id AND t.position = c.position
+      WHERE c.id = ANY(${changeIds})
+        AND t.in_history = false
+      ORDER BY t.date DESC
+    `
+        : [];
+
+    const transactionsByChangeId = new Map();
+    for (const tx of transactions) {
+      if (!transactionsByChangeId.has(tx.change_id)) {
+        transactionsByChangeId.set(tx.change_id, []);
+      }
+      transactionsByChangeId.get(tx.change_id).push({
+        id: tx.id,
+        amount: Number(tx.amount),
+        date: this.normalizeDateToNoonUTC(tx.date),
+        description: tx.description,
+      });
+    }
+
+    const result = changes.map((change) => {
+      const transformed = this.transformToFrontend(change as typeof this.AliasedChangeRow);
+      const txs = transactionsByChangeId.get(change.id);
+      if (txs && txs.length > 0) {
+        transformed.txs = txs;
+      }
+      return transformed;
+    });
+
+    this.emit('changes:loaded', { budgetId, changes: result });
+    return result;
+  }
+
+  /**
    * Get changes for a specific item (across all its schedules)
    * Defense-in-depth: RLS via INNER JOIN budget_access
    */

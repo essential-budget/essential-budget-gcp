@@ -13,7 +13,13 @@ import { getRepositoryOptions } from '../utils/repository-helpers';
 import { isVersionConflictError } from '../errors/version-conflict.error';
 
 const changesApp = new Hono<{
-  Variables: { user: DecodedIdToken; budgetId?: string; pgUserId?: string };
+  Variables: {
+    user: DecodedIdToken;
+    budgetId?: string;
+    pgUserId?: string;
+    isPublic: boolean;
+    usePublicPath: boolean;
+  };
 }>();
 
 // Apply auth middleware to all routes
@@ -27,16 +33,23 @@ changesApp.get(
     try {
       const budgetId = c.get('budgetId')!;
       const pgUserId = c.get('pgUserId')!;
+      const usePublicPath = c.get('usePublicPath');
       const options = getRepositoryOptions(c);
       const itemEventChangeRepository =
         createItemEventChangeRepository(options);
 
       const { includeInHistory } = c.req.query();
-      const changes = await itemEventChangeRepository.findByBudgetId(
-        pgUserId,
-        budgetId,
-        includeInHistory === 'true',
-      );
+      const changes = usePublicPath
+        ? await itemEventChangeRepository.findByPublicBudget(
+            pgUserId,
+            budgetId,
+            includeInHistory === 'true',
+          )
+        : await itemEventChangeRepository.findByBudgetId(
+            pgUserId,
+            budgetId,
+            includeInHistory === 'true',
+          );
 
       return c.json(changes);
     } catch (error) {

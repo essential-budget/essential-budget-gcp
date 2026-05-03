@@ -14,6 +14,7 @@ import { HTTPException } from 'hono/http-exception';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { createBudgetRepository } from '../repositories';
 import { getRepositoryOptions } from './repository-helpers';
+import { ACCESS_TYPE } from '@my-eb-app/shared/schemas';
 import type { BudgetPermission } from '@my-eb-app/shared';
 
 /**
@@ -128,6 +129,33 @@ export function requireBudgetAccess(
     c.set('pgUserId', pgUserId);
     c.set('budgetPermission', requiredPermission);
     c.set('budgetAccessVerified', true);
+
+    // 6. On view-gate routes, resolve the public-path flags once and stash them
+    // in context. Routes read `isPublic` to drive bnk stripping (legal
+    // compliance — applies even to the owner of a published budget) and
+    // `usePublicPath` to pick the public-path repo method (RLS via
+    // public_budget_users instead of budget_access) and to mask account names.
+    //
+    // Centralized here because every public-readable route used to derive
+    // these itself, and forgetting the dance was the root cause of the
+    // 2026-05-02 incident where public viewers got an empty change array.
+    //
+    // Edit/owner gates skip this — public subscribers can't pass those gates,
+    // so usePublicPath is always false and isPublic isn't consumed by any
+    // mutation route today. Avoiding the extra two queries on mutations keeps
+    // their cost unchanged.
+    if (requiredPermission === 'view') {
+      const budget = await budgetRepository.findById(budgetId, pgUserId);
+      const isPublic = budget?.acc === ACCESS_TYPE.PUBLIC;
+      const hasDirectAccess = isPublic
+        ? await budgetRepository.hasDirectAccess(pgUserId, budgetId)
+        : true;
+      c.set('isPublic', isPublic);
+      c.set('usePublicPath', isPublic && !hasDirectAccess);
+    } else {
+      c.set('isPublic', false);
+      c.set('usePublicPath', false);
+    }
 
     await next();
   };
