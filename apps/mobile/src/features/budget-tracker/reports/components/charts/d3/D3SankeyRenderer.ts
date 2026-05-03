@@ -199,7 +199,15 @@ function buildSankeyData(
     return hiddenAccountIds.has(accountId);
   };
 
-  // Categorize all events by account and type
+  // Categorize all events by account and type.
+  //
+  // Every value aggregation and link in this renderer reads `event.effAmt`
+  // (the period-spending field per the ItemEvent contract) so that the
+  // Sankey diagram agrees with the legend (D3CashFlowSankeyChart) and with
+  // every other period-aggregation surface (cash flow bars, sunburst,
+  // exports). Using `event.amt` here was wrong for resolved tracked events:
+  // it returned the budget reference, so under-budget actuals were
+  // overstated and the diagram disagreed with the legend.
   allIncomeEvents.forEach((event) => {
     // Skip events from hidden accounts
     const accountId = event.item?.account?.id || 'unknown';
@@ -207,7 +215,7 @@ function buildSankeyData(
 
     const accountData = getAccountData(event);
     accountData.incomeEvents.push(event);
-    accountData.totalIncome += event.amt || 0;
+    accountData.totalIncome += event.effAmt || 0;
   });
 
   allExpenseEvents.forEach((event) => {
@@ -221,7 +229,7 @@ function buildSankeyData(
       // Transfer event
       const accountData = getAccountData(event);
       accountData.transferOutEvents.push(event);
-      accountData.totalTransferOut += event.amt || 0;
+      accountData.totalTransferOut += event.effAmt || 0;
 
       // Track destination account for transfer-in (only if destination is not hidden)
       const destAccountId = event.item?.xfr;
@@ -230,7 +238,7 @@ function buildSankeyData(
         const destAccount = accountDataMap.get(destAccountId);
         if (destAccount) {
           destAccount.transferInEvents.push(event);
-          destAccount.totalTransferIn += event.amt || 0;
+          destAccount.totalTransferIn += event.effAmt || 0;
         } else {
           // Destination account not yet in map - create it
           const destAccountName = `Account ${destAccountId}`;
@@ -244,7 +252,7 @@ function buildSankeyData(
             totalIncome: 0,
             totalExpense: 0,
             totalTransferOut: 0,
-            totalTransferIn: event.amt || 0,
+            totalTransferIn: event.effAmt || 0,
           });
         }
       }
@@ -253,7 +261,7 @@ function buildSankeyData(
       // Regular expense
       const accountData = getAccountData(event);
       accountData.expenseEvents.push(event);
-      accountData.totalExpense += event.amt || 0;
+      accountData.totalExpense += event.effAmt || 0;
     }
   });
 
@@ -316,9 +324,9 @@ function buildSankeyData(
       }
 
       const itemData = catNode.items.get(itemName)!;
-      itemData.total += event.amt || 0;
+      itemData.total += event.effAmt || 0;
       itemData.events.push(event);
-      catNode.total += event.amt || 0;
+      catNode.total += event.effAmt || 0;
 
       // IMPORTANT: Ensure parent category exists even if it has no direct items
       if (isSubcategory && parentCategoryId) {
@@ -415,7 +423,7 @@ function buildSankeyData(
             links.push({
               source: itemNodeId,
               target: eventNodeId,
-              value: event.amt || 0,
+              value: event.effAmt || 0,
               events: [event],
             });
 
@@ -423,7 +431,7 @@ function buildSankeyData(
             links.push({
               source: eventNodeId,
               target: accountNodeId,
-              value: event.amt || 0,
+              value: event.effAmt || 0,
               events: [event],
             });
           });
@@ -472,9 +480,9 @@ function buildSankeyData(
       }
 
       const itemData = catNode.items.get(itemName)!;
-      itemData.total += event.amt || 0;
+      itemData.total += event.effAmt || 0;
       itemData.events.push(event);
-      catNode.total += event.amt || 0;
+      catNode.total += event.effAmt || 0;
 
       // IMPORTANT: Ensure parent category exists even if it has no direct items
       if (isSubcategory && parentCategoryId) {
@@ -578,7 +586,7 @@ function buildSankeyData(
             links.push({
               source: itemNodeId,
               target: eventNodeId,
-              value: event.amt || 0,
+              value: event.effAmt || 0,
               events: [event],
             });
           });
@@ -607,7 +615,7 @@ function buildSankeyData(
           links.push({
             source: accountNodeId,
             target: transferNodeId,
-            value: event.amt || 0,
+            value: event.effAmt || 0,
             events: [event],
           });
 
@@ -616,7 +624,7 @@ function buildSankeyData(
           links.push({
             source: transferNodeId,
             target: destAccountNodeId,
-            value: event.amt || 0,
+            value: event.effAmt || 0,
             events: [event],
           });
         }

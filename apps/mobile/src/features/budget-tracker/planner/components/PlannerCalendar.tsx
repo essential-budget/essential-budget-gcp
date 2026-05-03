@@ -347,7 +347,7 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
           // Core event properties
           cached.order !== originalIndex ||
           cached.start.getTime() !== new Date(itemEvent.payOn).setHours(12, 0, 0, 0) ||
-          cached.extendedProps.amount !== Math.abs(itemEvent.amt) ||
+          cached.extendedProps.amount !== Math.abs(itemEvent.remAmt) ||
           cached.extendedProps.isPaid !== (itemEvent.sts === ItemEventStatus.Paid) ||
           // Display properties
           cached.extendedProps.originalEvent.displayName !== itemEvent.displayName ||
@@ -371,7 +371,12 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
 
         // Build new calendar event
         const isIncome = itemEvent.item?.category?.typ === 'I';
-        const amount = Math.abs(itemEvent.amt);
+        // Calendar shows the remaining-projection amount: the portion of
+        // this event that the running balance still has to absorb. For
+        // tracking events with transactions, this is `budget − Σ|tx|`
+        // (zero if over-budget); for everything else it equals the
+        // budgeted amount.
+        const amount = Math.abs(itemEvent.remAmt);
         const categoryId = itemEvent.item?.category?.id;
         const colorData = categoryId ? categoryColorMap.get(categoryId) : null;
         const color = colorData?.color ?? defaultColor;
@@ -388,7 +393,7 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
 
         const calEvent: CalendarEvent = {
           id: itemEvent.id,
-          title: `${NumberUtils.formatCurrency(itemEvent.amt, currency)} - ${itemEvent.displayName}`,
+          title: `${NumberUtils.formatCurrency(itemEvent.remAmt, currency)} - ${itemEvent.displayName}`,
           start: payOn,
           allDay: true,
           color: color,

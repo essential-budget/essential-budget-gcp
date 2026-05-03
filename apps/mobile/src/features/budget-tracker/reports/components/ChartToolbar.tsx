@@ -216,10 +216,12 @@ const ChartToolbar: React.FC<ChartToolbarProps> = ({
       if (addItem) items.push(addItem);
     }
     if (onReconcile) {
+      // Internal id stays 'reconcile' for backwards-compat; user-visible
+      // label is "Match" (the button opens the Match Transactions dialog).
       items.push({
         id: 'reconcile',
         icon: shuffleOutline,
-        label: 'Reconcile',
+        label: 'Match',
         onClick: onReconcile,
       });
     }

@@ -624,6 +624,132 @@ describe('ScheduleForm - res/del preservation', () => {
       expect(elements.length).toBeGreaterThan(0);
     });
 
+    it('shows the manual-balance-fixup tail when timing changes and active transactions exist', async () => {
+      const originalSchedule: ScheduleForItemUpdate = {
+        id: 'schedule-with-txs',
+        amt: 10000,
+        rep: true,
+        weekly: false,
+        evy: 1,
+        dts: [15],
+        beg: new Date('2025-01-15'),
+        res: [],
+        del: [],
+      };
+
+      const modifiedSchedule: ScheduleForItemUpdate = {
+        ...originalSchedule,
+        dts: [1, 15], // Timing change
+      };
+
+      render(
+        <ScheduleForm
+          schedule={modifiedSchedule}
+          originalSchedule={originalSchedule}
+          onChange={onChange}
+          onValidationChange={onValidationChange}
+          eventChangesCount={2}
+          activeTransactionsCount={3}
+        />,
+      );
+
+      await waitFor(() => {
+        expect(onChange).toHaveBeenCalled();
+      });
+
+      // The base warning still fires
+      expect(screen.getByText(/Schedule timing changed/i)).toBeInTheDocument();
+      // Plus the new tx-tail (singular vs plural verified by the next test)
+      expect(
+        screen.getByTestId('schedule-timing-change-tx-warning'),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText(/3 active transactions will be removed/i),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText(/balance change they already made.*will stay in place/i),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText(/Update your account balance manually after saving/i),
+      ).toBeInTheDocument();
+    });
+
+    it('omits the manual-balance-fixup tail when there are no active transactions', async () => {
+      const originalSchedule: ScheduleForItemUpdate = {
+        id: 'schedule-no-txs',
+        amt: 10000,
+        rep: true,
+        weekly: false,
+        evy: 1,
+        dts: [15],
+        beg: new Date('2025-01-15'),
+        res: [],
+        del: [],
+      };
+
+      const modifiedSchedule: ScheduleForItemUpdate = {
+        ...originalSchedule,
+        dts: [1, 15],
+      };
+
+      render(
+        <ScheduleForm
+          schedule={modifiedSchedule}
+          originalSchedule={originalSchedule}
+          onChange={onChange}
+          onValidationChange={onValidationChange}
+          eventChangesCount={2}
+          activeTransactionsCount={0}
+        />,
+      );
+
+      await waitFor(() => {
+        expect(onChange).toHaveBeenCalled();
+      });
+
+      // Base warning still shows
+      expect(screen.getByText(/Schedule timing changed/i)).toBeInTheDocument();
+      // But no tx-tail
+      expect(
+        screen.queryByTestId('schedule-timing-change-tx-warning'),
+      ).toBeNull();
+    });
+
+    it('omits the manual-balance-fixup tail when timing has not changed', async () => {
+      const originalSchedule: ScheduleForItemUpdate = {
+        id: 'schedule-no-timing-change',
+        amt: 10000,
+        rep: true,
+        weekly: false,
+        evy: 1,
+        dts: [15],
+        beg: new Date('2025-01-15'),
+        res: [],
+        del: [],
+      };
+
+      render(
+        <ScheduleForm
+          schedule={originalSchedule}
+          originalSchedule={originalSchedule}
+          onChange={onChange}
+          onValidationChange={onValidationChange}
+          eventChangesCount={2}
+          activeTransactionsCount={5}
+        />,
+      );
+
+      await waitFor(() => {
+        expect(onChange).toHaveBeenCalled();
+      });
+
+      // No timing change → no warning, no tx tail
+      expect(screen.queryByText(/Schedule timing changed/i)).not.toBeInTheDocument();
+      expect(
+        screen.queryByTestId('schedule-timing-change-tx-warning'),
+      ).toBeNull();
+    });
+
     it('should not show warning section when eventChangesCount is 0 and no res/del', async () => {
       const originalSchedule: ScheduleForItemUpdate = {
         id: 'schedule-no-warning',

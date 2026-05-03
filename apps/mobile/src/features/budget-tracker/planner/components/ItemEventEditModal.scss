@@ -65,19 +65,82 @@ ion-list.eb-form.item-event-edit-form ion-item {
     }
   }
 
-  .transaction-edit-button {
+  .transaction-row-actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+  }
+
+  .transaction-edit-button,
+  .transaction-delete-button {
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 44px;
-    height: 44px;
+    width: 36px;
+    height: 36px;
     border-radius: 50%;
     cursor: pointer;
-    color: var(--ion-color-primary);
     transition: background-color 0.2s;
 
     &:hover {
       background-color: var(--ion-color-light);
+    }
+  }
+
+  .transaction-edit-button {
+    color: var(--ion-color-primary);
+  }
+
+  .transaction-delete-button {
+    color: var(--ion-color-danger);
+  }
+
+  .transactions-section-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    gap: 8px;
+    // Allow the progress block to wrap to its own row on phones when
+    // the inline layout would crowd the spent/percent labels.
+    flex-wrap: wrap;
+  }
+
+  // Date / Amount field row inside the inline transaction form.
+  // Side-by-side by default; stacks vertically on phones so each
+  // field gets full width below the corner save/cancel buttons.
+  .inline-transaction-fields {
+    @media (max-width: 600px) {
+      flex-direction: column;
+    }
+  }
+
+  // Progress bar + spent/percent labels. Inline between the
+  // Transactions label and the + button on roomy screens; wraps to
+  // its own row underneath them on phones.
+  //
+  // The DOM order is [label, progress, button], which gives the
+  // correct inline arrangement on wide screens. On narrow screens we
+  // push the progress block to flex order: 1 so the label and the +
+  // button stay together on row 1 (button anchored top-right by
+  // justify-content: space-between) and the progress block wraps to
+  // row 2 alone.
+  .transactions-progress-block {
+    flex: 1;
+    margin: 0 12px;
+    padding-top: 8px;
+    min-width: 0;
+
+    @media (max-width: 600px) {
+      flex: 1 1 100%;
+      margin: 0;
+      // Drop the top padding so the bar sits flush under the label
+      // row, and add bottom padding so the progress labels don't
+      // crowd the first transaction card below.
+      padding-top: 0;
+      padding-bottom: 12px;
+      order: 1;
     }
   }
 }

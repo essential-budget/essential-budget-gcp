@@ -414,7 +414,7 @@ export const ReconciliationDialog: React.FC<ReconciliationDialogProps> = ({
     <StandardModalLayout
       isOpen={isOpen}
       onClose={onClose}
-      title="Reconciliation"
+      title="Match Transactions"
       breakpoints={[0, 1]}
       initialBreakpoint={1}
       canDismiss={handleCanDismiss}

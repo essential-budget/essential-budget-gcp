@@ -40,6 +40,15 @@ interface ScheduleFormProps {
   originalSchedule?: ScheduleForItemUpdate;
   /** Number of item_event_changes for this schedule (customizations that will be cleared on timing change) */
   eventChangesCount?: number;
+  /**
+   * Number of *active* transactions attached to this schedule's event
+   * changes (those not yet archived to history). When timing changes,
+   * `item.repository.update` deletes these transactions, but their
+   * insert-time balance impact has already been applied to
+   * `accounts.balance` and is NOT reversed by the wipe. Surface a
+   * manual-balance-fixup warning when this is > 0 and timing changes.
+   */
+  activeTransactionsCount?: number;
 }
 
 interface FormState {
@@ -113,6 +122,7 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
   isTracking = false,
   originalSchedule,
   eventChangesCount = 0,
+  activeTransactionsCount = 0,
 }) => {
   const { currency } = useApp();
 
@@ -811,73 +821,85 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
         ((originalSchedule.res?.length || 0) > 0 ||
           (originalSchedule.del?.length || 0) > 0 ||
           eventChangesCount > 0) &&
-        (hasTimingChanged && !disabled ? (
-          /* Warning when timing changed */
-          <IonNote
-            style={{
-              display: 'block',
-              fontSize: 'calc(0.8125rem * var(--user-font-scale-factor, 1))',
-              padding: '8px 12px',
-              margin: '8px 0',
-              border: '1px solid var(--ion-color-warning)',
-              borderRadius: '8px',
-              color: 'var(--ion-text-color)',
-            }}
-          >
-            Schedule timing changed.{' '}
-            {eventChangesCount > 0 && (
-              <>
-                {eventChangesCount} event customization
-                {eventChangesCount !== 1 ? 's' : ''}
-                {(originalSchedule.res?.length || 0) > 0 ||
-                (originalSchedule.del?.length || 0) > 0
-                  ? ', '
-                  : ''}
-              </>
-            )}
-            {((originalSchedule.res?.length || 0) > 0 ||
-              (originalSchedule.del?.length || 0) > 0) && (
-              <>
-                {originalSchedule.res?.length || 0} resolved and{' '}
-                {originalSchedule.del?.length || 0} deleted event
-                {(originalSchedule.res?.length || 0) +
-                  (originalSchedule.del?.length || 0) !==
-                1
-                  ? 's'
-                  : ''}
-              </>
-            )}{' '}
-            will be cleared (history is preserved).
-          </IonNote>
-        ) : (
-          /* History counts when no timing change */
-          <IonNote
-            color="medium"
-            style={{
-              display: 'block',
-              fontSize: 'calc(0.8125rem * var(--user-font-scale-factor, 1))',
-              padding: '8px 0',
-            }}
-          >
-            {eventChangesCount > 0 && (
-              <>
-                {eventChangesCount} customization
-                {eventChangesCount !== 1 ? 's' : ''}
-                {(originalSchedule.res?.length || 0) > 0 ||
-                (originalSchedule.del?.length || 0) > 0
-                  ? ', '
-                  : ''}
-              </>
-            )}
-            {((originalSchedule.res?.length || 0) > 0 ||
-              (originalSchedule.del?.length || 0) > 0) && (
-              <>
-                {originalSchedule.res?.length || 0} resolved,{' '}
-                {originalSchedule.del?.length || 0} deleted
-              </>
-            )}
-          </IonNote>
-        ))}
+        (() => {
+          const resCount = originalSchedule.res?.length || 0;
+          const delCount = originalSchedule.del?.length || 0;
+          const hasResDel = resCount + delCount > 0;
+          const plural = (n: number, s = 's') => (n === 1 ? '' : s);
+
+          if (hasTimingChanged && !disabled) {
+            // Build the summary as a single string. The active-tx tail
+            // stays a separate <span> so it can be queried by testid
+            // and styled with <strong>.
+            const parts: string[] = ['Schedule timing changed.'];
+            if (eventChangesCount > 0) {
+              parts.push(
+                `${eventChangesCount} event customization${plural(eventChangesCount)}${hasResDel ? ',' : ''}`,
+              );
+            }
+            if (hasResDel) {
+              parts.push(
+                `${resCount} resolved and ${delCount} deleted event${plural(resCount + delCount)}`,
+              );
+            }
+            parts.push('will be cleared (history is preserved).');
+            const summary = parts.join(' ');
+
+            return (
+              <IonNote
+                data-testid="schedule-timing-change-warning"
+                style={{
+                  display: 'block',
+                  fontSize: 'calc(0.8125rem * var(--user-font-scale-factor, 1))',
+                  padding: '8px 12px',
+                  margin: '8px 0',
+                  border: '1px solid var(--ion-color-warning)',
+                  borderRadius: '8px',
+                  color: 'var(--ion-text-color)',
+                }}
+              >
+                {summary}
+                {activeTransactionsCount > 0 && (
+                  <span data-testid="schedule-timing-change-tx-warning">
+                    {' '}
+                    <strong>
+                      {activeTransactionsCount} active transaction
+                      {plural(activeTransactionsCount)} will be removed,
+                    </strong>{' '}
+                    but the balance change they already made to your
+                    account will stay in place. Update your account
+                    balance manually after saving if it matters for those
+                    transactions.
+                  </span>
+                )}
+              </IonNote>
+            );
+          }
+
+          // No timing change: just show the counts inline.
+          const counts: string[] = [];
+          if (eventChangesCount > 0) {
+            counts.push(
+              `${eventChangesCount} customization${plural(eventChangesCount)}`,
+            );
+          }
+          if (hasResDel) {
+            counts.push(`${resCount} resolved, ${delCount} deleted`);
+          }
+
+          return (
+            <IonNote
+              color="medium"
+              style={{
+                display: 'block',
+                fontSize: 'calc(0.8125rem * var(--user-font-scale-factor, 1))',
+                padding: '8px 0',
+              }}
+            >
+              {counts.join(', ')}
+            </IonNote>
+          );
+        })()}
 
       {/* Starting payment number - only for recurring schedules */}
       {formState.frequencyType === 'every' && (

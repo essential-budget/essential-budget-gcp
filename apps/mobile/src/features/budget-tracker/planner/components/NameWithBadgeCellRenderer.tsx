@@ -4,9 +4,12 @@ import ProgressBar from '@/core/components/ProgressBar';
 import type { ItemEvent } from '@my-eb-app/shared/types/budget-tracker';
 import { parseItemName, formatBadgeText } from '@/utils/itemNameUtils';
 import { DateUtils } from '@my-eb-app/shared';
+import { NumberUtils } from '@/core/utils/NumberUtils';
+import { useApp } from '@/core/features/app/contexts/AppContext';
 import PositionBadge from '@/features/budget-tracker/components/PositionBadge';
 
 const NameWithBadgeCellRenderer: React.FC<ICellRendererParams> = (params) => {
+  const { currency } = useApp();
   const displayName = params.value || '';
   const itemEvent = params.data as ItemEvent;
 
@@ -28,19 +31,14 @@ const NameWithBadgeCellRenderer: React.FC<ICellRendererParams> = (params) => {
   // Check category type for color logic
   const isIncome = itemEvent?.item?.category?.typ === 'I';
 
-  // Check if tracked item has transactions
-  const hasTransactions =
-    isTracked && itemEvent?.change?.txs && itemEvent.change.txs.length > 0;
-
-  // Calculate spending progress
-  let spendingProgress = 0;
-  let txTotal = 0;
-  if (hasTransactions && itemEvent.change?.txs) {
-    // Use Math.abs() on each transaction to handle legacy negative amounts
-    txTotal = itemEvent.change.txs.reduce((sum: number, tx: { amount: number }) => sum + Math.abs(tx.amount), 0);
-    // Allow progress to exceed 100% to show overspending
-    spendingProgress = itemEvent.amt !== 0 ? (txTotal / Math.abs(itemEvent.amt)) * 100 : 0;
-  }
+  // Calculate spending progress from the cached txTotal on the event
+  // (populated by ItemEventCalculator).
+  const txTotal = itemEvent?.txTotal ?? 0;
+  const hasTransactions = isTracked && txTotal > 0;
+  const spendingProgress =
+    hasTransactions && itemEvent.amt !== 0
+      ? (txTotal / Math.abs(itemEvent.amt)) * 100
+      : 0;
 
   // Thresholds differ by category type:
   // - Income: yellow until goal met, green at 100%+ (goal reached)
@@ -85,7 +83,9 @@ const NameWithBadgeCellRenderer: React.FC<ICellRendererParams> = (params) => {
                 : (spendingProgress > 100 ? 'var(--ion-color-danger)' : 'var(--ion-color-medium)'),
             }}
           >
-            {Math.round(spendingProgress)}%
+            {hasTransactions
+              ? `${NumberUtils.formatCurrency(txTotal, currency)} (${Math.round(spendingProgress)}%)`
+              : `${Math.round(spendingProgress)}%`}
           </span>
         </div>
       </div>

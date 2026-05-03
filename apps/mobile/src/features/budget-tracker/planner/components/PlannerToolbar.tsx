@@ -299,17 +299,20 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
         disabled: !canEditContent,
       });
 
-      // Reconcile (Premium feature — owners or premium editors)
+      // Match (Premium feature; owners or premium editors).
+      // Internal id remains 'reconcile' for backwards-compat with any
+      // analytics/preferences keyed on it; the user-visible label is
+      // "Match" because what this opens is the Match Transactions dialog.
       if (onImportTransactions) {
-        const canReconcile = permission === 'owner' || (canEditContent && canAccessPremiumFeatures);
+        const canMatch = permission === 'owner' || (canEditContent && canAccessPremiumFeatures);
         items.push({
           id: 'reconcile',
           icon: shuffleOutline,
-          label: canReconcile
-            ? 'Reconcile'
+          label: canMatch
+            ? 'Match'
             : 'Requires premium or owner access',
           onClick: () => onImportTransactions('easiest'),
-          disabled: !canEditContent || !hasRows || !canReconcile,
+          disabled: !canEditContent || !hasRows || !canMatch,
         });
       }
 

@@ -23,9 +23,15 @@ ion-icon.info-popover-icon svg path {
   transform: scale(1) !important;
 }
 
-/* Ensure the button doesn't constrain the icon */
+/* Ensure the button doesn't constrain the icon, and let the trigger
+   icon inherit color from its surrounding text. The icon inside is
+   `currentColor`, but the <button> element resets color from the UA
+   stylesheet; `color: inherit` puts it back so e.g. an InfoPopover
+   placed next to a FieldLabel matches the label's primary color, and
+   one placed in a custom-colored context matches whatever's around it. */
 .info-popover-button {
   line-height: 1 !important;
+  color: inherit;
 }
 
 /* Backdrop for popover */

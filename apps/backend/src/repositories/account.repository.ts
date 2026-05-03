@@ -5,7 +5,6 @@ import { ACCESS_TYPE } from '@my-eb-app/shared/schemas';
 import { createAccountEvent } from '../types/events';
 import type { AccountRow } from '../db/types.generated';
 import { ItemRepository } from './item.repository';
-import { maskAccountNames } from '../utils/data-transformers';
 import { VersionConflictError } from '../errors/version-conflict.error';
 
 // Account type mapping: Database uses integers (1=checking, 2=savings)
@@ -120,6 +119,105 @@ export class AccountRepository extends BaseRepository<Account> {
     `;
 
     return result.map(account => this.transformToFrontend(account));
+  }
+
+  /**
+   * Apply balance impact for transaction inserts/deletes. Sign is derived
+   * from each item's category type (income → +, expense → -, transfer →
+   * source -, destination +). Caller passes signed magnitudes per item:
+   * positive `amount` means "transaction added — apply impact"; negative
+   * means "transaction removed — reverse impact".
+   *
+   * `transactions.amount` is unsigned by design; sign comes from category.
+   * This helper centralizes that derivation so every insert/delete site
+   * (bulk-resolve, manual addTransaction, updateTransactions) updates the
+   * account balance the same way. createHistoryEntry no longer applies
+   * balance changes when the event has transactions — the impact is
+   * applied here at insert time instead.
+   *
+   * Defense-in-depth: RLS via WHERE EXISTS budget_access check.
+   */
+  async applyTransactionBalanceImpact(
+    pgUserId: string,
+    budgetId: string,
+    items: Array<{ itemId: string; amount: number }>,
+  ): Promise<{ affectedAccountIds: string[] }> {
+    if (items.length === 0) return { affectedAccountIds: [] };
+
+    const uniqueItemIds = [...new Set(items.map((i) => i.itemId))];
+    const itemRows = await this.sqlClient<
+      Array<{
+        id: string;
+        account_id: string;
+        transfer_to_account_id: string | null;
+        category_type: string;
+      }>
+    >`
+      SELECT
+        i.id,
+        i.account_id,
+        i.transfer_to_account_id,
+        c.type as category_type
+      FROM items i
+      INNER JOIN categories c ON c.id = i.category_id
+      INNER JOIN budget_access ba ON ba.budget_id = i.budget_id
+      WHERE i.id = ANY(${uniqueItemIds}::uuid[])
+        AND i.budget_id = ${budgetId}
+        AND ba.shared_with_user_id = ${pgUserId}::uuid
+        AND ba.accepted_at IS NOT NULL
+        AND ba.permission IN ('edit', 'owner')
+    `;
+    const itemInfo = new Map(itemRows.map((r) => [r.id, r]));
+
+    const accountDeltas = new Map<string, number>();
+    for (const { itemId, amount } of items) {
+      const info = itemInfo.get(itemId);
+      if (!info) continue;
+
+      // amount is signed: + for insert, - for delete. abs is the magnitude.
+      const signedMagnitude = amount;
+
+      if (info.category_type === 'T' && info.transfer_to_account_id) {
+        // Transfers debit source and credit destination by the magnitude;
+        // a delete reverses both.
+        accountDeltas.set(
+          info.account_id,
+          (accountDeltas.get(info.account_id) || 0) - signedMagnitude,
+        );
+        accountDeltas.set(
+          info.transfer_to_account_id,
+          (accountDeltas.get(info.transfer_to_account_id) || 0) +
+            signedMagnitude,
+        );
+      } else {
+        const categorySign = info.category_type === 'I' ? 1 : -1;
+        accountDeltas.set(
+          info.account_id,
+          (accountDeltas.get(info.account_id) || 0) +
+            categorySign * signedMagnitude,
+        );
+      }
+    }
+
+    const affectedAccountIds: string[] = [];
+    for (const [accountId, delta] of accountDeltas) {
+      if (delta === 0) continue;
+      await this.sqlClient`
+        UPDATE accounts a
+        SET balance = a.balance + ${delta}
+        WHERE a.id = ${accountId}
+          AND a.budget_id = ${budgetId}
+          AND EXISTS (
+            SELECT 1 FROM budget_access ba
+            WHERE ba.budget_id = ${budgetId}::uuid
+              AND ba.shared_with_user_id = ${pgUserId}::uuid
+              AND ba.accepted_at IS NOT NULL
+              AND ba.permission IN ('edit', 'owner')
+          )
+      `;
+      affectedAccountIds.push(accountId);
+    }
+    return { affectedAccountIds };
   }
 
   /**
@@ -328,30 +426,16 @@ export class AccountRepository extends BaseRepository<Account> {
         // Get shared users for SSE event distribution
         const sharedUsers = await this.getBudgetUserIds(pgUserId, updated.budget_id);
 
-        // Check if budget is public - if so, mask account name in SSE event (legal requirement)
-        // row-security-ignore: Internal lookup to check public status, not user-facing query. Budget access verified above.
-        const [budget] = await this.sqlClient<Array<{ access_type: number }>>`
-          SELECT access_type FROM budgets WHERE id = ${updated.budget_id}
-        `;
-        const isPublic = budget?.access_type === ACCESS_TYPE.PUBLIC;
-
-        let sseEventData = result;
-        if (isPublic) {
-          // Load all accounts to compute masked names correctly
-          const allAccounts = await this.findByBudgetId(pgUserId, updated.budget_id);
-          const maskedAccounts = maskAccountNames(allAccounts);
-          const maskedAccount = maskedAccounts.find(a => a.id === accountId);
-          if (maskedAccount) {
-            sseEventData = maskedAccount;
-          }
-        }
-
-        // Publish event (will be queued in transaction)
+        // Publish event (will be queued in transaction). SSE carries the
+        // unmasked account; viewers without direct access get masked names
+        // from GET endpoints (the source of truth for what each user sees).
+        // Mixing masked SSE with unmasked GETs caused a flicker for owners,
+        // who need to see real names to manage accounts.
         // MUST use Firebase UID for SSE routing (SSE connections are keyed by Firebase UID)
         if (!this.firebaseUid) {
           throw new Error('[ACCOUNT UPDATE] Missing firebaseUid in repository options. SSE events require Firebase UID.');
         }
-        await this.publishEvent(createAccountEvent('update', this.firebaseUid, updated.budget_id, accountId, sseEventData, this.correlationId, sharedUsers));
+        await this.publishEvent(createAccountEvent('update', this.firebaseUid, updated.budget_id, accountId, result, this.correlationId, sharedUsers));
 
         return result;
       });

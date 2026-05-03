@@ -82,7 +82,7 @@ import {
   HistoryService,
 } from '@/features/budget-tracker/history/repositories/HistoryService';
 import { ErrorRepository } from '@/core/features/error-logging/repositories/ErrorRepository';
-import { DateUtils, getEffectiveAmount } from '@my-eb-app/shared';
+import { DateUtils } from '@my-eb-app/shared';
 import { IBudgetTrackerService } from './IBudgetTrackerService';
 import type { BudgetSelectionOptions } from './IBudgetTrackerService';
 import { NumberUtils } from '@/core/utils/NumberUtils';
@@ -1898,14 +1898,21 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       }
 
       try {
-        // For tracked items, always use actual transaction amount (not budgeted amount)
-        // If no transactions, actualAmount is 0
+        // For tracked items, pass the actual transaction sum so the history
+        // record reflects what was spent. With zero transactions, leave
+        // actualAmount undefined so the backend falls back to the budgeted
+        // amount — that's the manual mark-paid case where ±|budget| is the
+        // intended balance impact (createHistoryEntry uses `amount` both for
+        // the history row and for the no-tx balance update).
         let actualAmount: number | undefined;
         if (itemEvent.item.trk) {
           const txs = itemEvent.change?.txs;
-          actualAmount = txs && txs.length > 0
-            ? txs.reduce((sum: number, tx: { amount: number }) => sum + Math.abs(tx.amount), 0)
-            : 0;
+          if (txs && txs.length > 0) {
+            actualAmount = txs.reduce(
+              (sum: number, tx: { amount: number }) => sum + Math.abs(tx.amount),
+              0,
+            );
+          }
         }
 
         // Use atomic endpoint to handle everything in a single ACID transaction:
@@ -2388,6 +2395,13 @@ export class BudgetTrackerService implements IBudgetTrackerService {
           des: historyItem.des,
           sort: 0,
           amt: historyItem.amt,
+          // No transactions are attached to a scheduled-from-history event,
+          // so effAmt / remAmt / actAmt collapse to amt and txTotal is 0.
+          // The full calculator pass that follows will recompute these.
+          effAmt: historyItem.amt,
+          remAmt: historyItem.amt,
+          actAmt: historyItem.amt,
+          txTotal: 0,
           sts: ItemEventStatus.Scheduled,
           stsFormatted: 'Scheduled',
           dueOn,
@@ -2580,8 +2594,8 @@ export class BudgetTrackerService implements IBudgetTrackerService {
             case 'amt':
               row[name] =
                 itemEvent.item.category.typ === EXPENSE_CATEGORY
-                  ? -getEffectiveAmount(itemEvent)
-                  : getEffectiveAmount(itemEvent);
+                  ? -itemEvent.effAmt
+                  : itemEvent.effAmt;
               break;
             case 'dueOn':
               row[name] = DateUtils.formatDate(itemEvent.dueOn);

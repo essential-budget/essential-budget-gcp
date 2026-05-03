@@ -463,7 +463,10 @@ const CategoryBreakdown3LevelChart = forwardRef<
           categories.find((c) => c.id === event.item?.cat);
         if (!category) return;
 
-        const amountInMinorUnits = Math.abs(event.amt);
+        // Sunburst aggregates spending per category — period-aggregation
+        // amount per ItemEventSchema. effAmt = actuals for resolved
+        // events, max(budget, actuals) for unresolved tracking with txs.
+        const amountInMinorUnits = Math.abs(event.effAmt);
         const accountId = event.item?.account?.id || event.item?.act || 'unknown';
         const accountName = event.item?.account?.nm || accounts.find(a => a.id === accountId)?.nm || 'Unknown Account';
         const currentItem = event.item?.id ? fullItems.find((i) => i.id === event.item?.id) : null;
@@ -635,7 +638,7 @@ const CategoryBreakdown3LevelChart = forwardRef<
                             return {
                               id: `${itemIdPrefix}__event__${event.id}`,
                               name: eventName,
-                              value: Math.abs(event.amt),
+                              value: Math.abs(event.effAmt),
                               color: adjustColor(itemColor, colorDir * 10),
                               fromHistory: event.fromHistory,
                               entityType: 'event' as const,
@@ -690,7 +693,7 @@ const CategoryBreakdown3LevelChart = forwardRef<
                         return {
                           id: `${itemIdPrefix}__event__${event.id}`,
                           name: eventName,
-                          value: Math.abs(event.amt),
+                          value: Math.abs(event.effAmt),
                           color: adjustColor(itemColor, colorDir * 10),
                           fromHistory: event.fromHistory,
                           entityType: 'event' as const,

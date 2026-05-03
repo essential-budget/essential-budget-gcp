@@ -28,6 +28,10 @@ function createItemEvent(overrides: Partial<ItemEvent> & { item: Partial<ItemEve
     displayName: 'Test Event',
     sort: 0,
     amt: 100,
+    effAmt: 100,
+    remAmt: 100,
+    actAmt: 100,
+    txTotal: 0,
     sts: ItemEventStatus.Scheduled,
     stsFormatted: 'Scheduled',
     dueOn: new Date('2025-09-01'),
@@ -1761,6 +1765,145 @@ describe('chartDataMerger', () => {
       expect(result[0].nm).toBe('Test Name');
       expect(result[0].amt).toBe(500);
       expect(result[0].item.nm).toBe('Test Item');
+    });
+  });
+
+  /**
+   * Pin down the per-field contract for events overlaid with history. The
+   * planner cell, the calendar tile, and every chart now read these
+   * fields directly — if the merge layer sets them wrong, every view
+   * downstream goes wrong with it.
+   *
+   * Resolved events:
+   *   amt    = history.bgtAmt ?? history.amt    (budget reference)
+   *   effAmt = history.amt                      (period-aggregation: actuals)
+   *   remAmt = 0                                (nothing left to project)
+   *   actAmt = history.amt                      (real balance impact)
+   *   For a resolved event effAmt === actAmt by construction.
+   */
+  describe('Resolved-event amount fields (effAmt / remAmt / actAmt) on history-merged events', () => {
+    it('matched event with history: effAmt = actAmt = history.amt; remAmt = 0', () => {
+      // Tracking event $300 budget, $400 actuals (overspend) — resolved
+      const event = createItemEvent({
+        id: 'event-1',
+        amt: 30000, // $300 budget
+        effAmt: 30000,
+        remAmt: 30000,
+        actAmt: 30000,
+        item: { id: 'item-1' },
+      });
+      const history = createHistoryItem({
+        itmId: 'item-1',
+        pos: 0,
+        amt: 40000, // $400 actuals (sum of resolved txs)
+        bgtAmt: 30000, // $300 budget
+        sts: ItemEventStatus.Resolved,
+      });
+
+      const [merged] = mergeResolvedItemsIntoEvents([event], [history]);
+
+      expect(merged.sts).toBe(ItemEventStatus.Resolved);
+      expect(merged.amt).toBe(30000); // budget reference (bgtAmt)
+      expect(merged.effAmt).toBe(40000); // period spending = actuals (overspend visible)
+      expect(merged.remAmt).toBe(0); // nothing left to project
+      expect(merged.actAmt).toBe(40000); // real balance impact = actuals
+    });
+
+    it('under-budget resolved event: effAmt = actAmt = actuals (NOT max of budget/actuals)', () => {
+      // Regression guard. Earlier iterations of this branch used
+      // `max(history.amt, history.bgtAmt)` for effAmt, which inflated
+      // under-budget resolved events in spending charts ($30 actuals on
+      // a $100 budget would show as $100). The contract is now actuals.
+      const event = createItemEvent({
+        id: 'event-1',
+        amt: 10000,
+        effAmt: 10000,
+        remAmt: 10000,
+        actAmt: 10000,
+        item: { id: 'item-1' },
+      });
+      const history = createHistoryItem({
+        itmId: 'item-1',
+        pos: 0,
+        amt: 3000, // $30 actuals — UNDER budget
+        bgtAmt: 10000, // $100 budget
+        sts: ItemEventStatus.Resolved,
+      });
+
+      const [merged] = mergeResolvedItemsIntoEvents([event], [history]);
+
+      expect(merged.effAmt).toBe(3000); // actuals, NOT max($30, $100) = $100
+      expect(merged.actAmt).toBe(3000);
+      expect(merged.remAmt).toBe(0);
+    });
+
+    it('synthetic event from history (no matching calculated event): same field contract', () => {
+      // When ALL positions of a schedule have resolved, the calculator
+      // skips the schedule entirely. chartDataMerger's second pass adds
+      // a fresh ItemEvent from each unmatched history item.
+      const history = createHistoryItem({
+        id: 'h-orphan',
+        itmId: 'item-orphan',
+        pos: 0,
+        amt: 5000, // $50 actuals
+        bgtAmt: 7500, // $75 budget
+        sts: ItemEventStatus.Resolved,
+      });
+
+      const merged = mergeResolvedItemsIntoEvents([], [history]);
+
+      expect(merged).toHaveLength(1);
+      expect(merged[0].amt).toBe(7500); // bgtAmt — budget reference
+      expect(merged[0].effAmt).toBe(5000); // history.amt — actuals
+      expect(merged[0].remAmt).toBe(0);
+      expect(merged[0].actAmt).toBe(5000);
+      expect(merged[0].fromHistory).toBe(true);
+    });
+
+    it('synthetic event with no bgtAmt falls back to history.amt for the budget reference', () => {
+      // Older history records may not have bgtAmt populated. The merge
+      // layer falls back to history.amt for `amt` (budget reference)
+      // while still using history.amt for effAmt/actAmt.
+      const history = createHistoryItem({
+        id: 'h-old',
+        itmId: 'item-old',
+        pos: 0,
+        amt: 4200,
+        bgtAmt: undefined,
+        sts: ItemEventStatus.Resolved,
+      });
+
+      const merged = mergeResolvedItemsIntoEvents([], [history]);
+
+      expect(merged).toHaveLength(1);
+      expect(merged[0].amt).toBe(4200);
+      expect(merged[0].effAmt).toBe(4200);
+      expect(merged[0].remAmt).toBe(0);
+      expect(merged[0].actAmt).toBe(4200);
+    });
+
+    it('unmatched calculated event (no history) preserves its calculator-set fields', () => {
+      // The merge pass should leave non-resolved events alone. Their
+      // effAmt/remAmt/actAmt/txTotal were already populated by
+      // ItemEventCalculator.createEvent.
+      const event = createItemEvent({
+        id: 'event-unmatched',
+        amt: 8000,
+        effAmt: 8000,
+        remAmt: 5000, // mid-period: some txs already inserted
+        actAmt: 5000,
+        txTotal: 3000,
+        item: { id: 'item-unmatched' },
+      });
+
+      const [merged] = mergeResolvedItemsIntoEvents([event], []);
+
+      expect(merged.amt).toBe(8000);
+      expect(merged.effAmt).toBe(8000);
+      expect(merged.remAmt).toBe(5000);
+      expect(merged.actAmt).toBe(5000);
+      expect(merged.txTotal).toBe(3000);
+      expect(merged.fromHistory).toBeUndefined();
     });
   });
 });

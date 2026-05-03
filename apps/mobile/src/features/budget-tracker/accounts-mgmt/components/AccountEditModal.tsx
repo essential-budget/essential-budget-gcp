@@ -12,7 +12,6 @@ import {
 import { Icon } from '@/core/components/Icon';
 import { useApiRequest } from '@/core/hooks/useApiRequest';
 import { Account, AccountType } from '@my-eb-app/shared/types/budget-tracker';
-import { ACCESS_TYPE } from '@my-eb-app/shared/schemas';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import IconPicker from '@/core/components/IconPicker';
 import { BudgetIcons } from '@/core/features/icons/config/BudgetIcons';
@@ -56,8 +55,6 @@ const AccountForm: React.FC<AccountFormProps> = ({
   const { isReadOnly } = useBudgetPermission();
   const { canUsePlaid: isPlaidAvailable } = usePlaidAccess();
 
-  // Check if budget is public - account names cannot be edited on public budgets
-  const isPublicBudget = selectedBudget?.acc === ACCESS_TYPE.PUBLIC;
   const { palette } = useTheme();
 
   // Subscribe to accounts for duplicate checking and sort calculation
@@ -216,10 +213,7 @@ const AccountForm: React.FC<AccountFormProps> = ({
       <IonList inset={true}>
         <IonItem>
           <div style={{ width: '100%' }}>
-            <FieldLabel
-              label="Account Name"
-              required={!isReadOnly && !isPublicBudget}
-            />
+            <FieldLabel label="Account Name" required={!isReadOnly} />
             <IonInput
               ref={nameInputRef}
               className="no-underline"
@@ -234,23 +228,11 @@ const AccountForm: React.FC<AccountFormProps> = ({
                 `${inputLength} / ${maxLength}`
               }
               disabled={isSaving}
-              readonly={isReadOnly || isPublicBudget}
+              readonly={isReadOnly}
               required={true}
               autocorrect="off"
               autocapitalize="off"
             />
-            {isPublicBudget && !isReadOnly && (
-              <IonNote
-                color="medium"
-                style={{
-                  fontSize: '0.85em',
-                  marginTop: '4px',
-                  display: 'block',
-                }}
-              >
-                Account names are fixed for public budgets
-              </IonNote>
-            )}
             <FormError
               message={
                 !formData.nm.trim()

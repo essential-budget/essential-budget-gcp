@@ -450,11 +450,15 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
             eventsByAccountMap.set(accountName, []);
           }
 
-          // Add the individual event
+          // Use actAmt — the actual or expected balance impact. This chart
+          // is plotting the real account-balance trajectory, so it needs
+          // the value that actually moved account.bal (resolved → actuals,
+          // unresolved → remaining projection). Using effAmt here would
+          // overcount under-budget resolved events.
           transactionEventsMap.get(accountName)!.push({
             id: itemEvent.id,
             date: DateUtils.toDateAtNoon(itemEvent.payOn),
-            amount: itemEvent.amt || 0,
+            amount: itemEvent.actAmt || 0,
             name: itemEvent.item.nm,
             type: itemEvent.item.category.typ as 'I' | 'E',
           });
@@ -517,7 +521,11 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
 
       let netChange = 0;
       accountEvents.forEach((itemEvent) => {
-        const amount = itemEvent.amt || 0;
+        // actAmt = real balance impact (resolved → history.amt, unresolved
+        // → remAmt). The starting balance is reconstructed by walking back
+        // from the current account balance through actual events, so we
+        // need the math-correct number, not the display max.
+        const amount = itemEvent.actAmt || 0;
         if (itemEvent.item?.category?.typ === 'I') {
           netChange += amount;
         } else if (itemEvent.item?.category?.typ === 'E') {
@@ -552,7 +560,11 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
 
       let netChange = 0;
       accountEvents.forEach((itemEvent) => {
-        const amount = itemEvent.amt || 0;
+        // actAmt = real balance impact (resolved → history.amt, unresolved
+        // → remAmt). The starting balance is reconstructed by walking back
+        // from the current account balance through actual events, so we
+        // need the math-correct number, not the display max.
+        const amount = itemEvent.actAmt || 0;
         if (itemEvent.item?.category?.typ === 'I') {
           netChange += amount;
         } else if (itemEvent.item?.category?.typ === 'E') {
@@ -577,9 +589,11 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
 
       const calculatedStartingBalance = accountStartingBalances.get(account.id) || 0;
 
-      // Add all individual events as children
+      // Add all individual events as children. Use actAmt (real balance
+      // impact) so the legend value matches the actual line movement on
+      // the chart.
       accountEvents.forEach((itemEvent) => {
-        const amount = itemEvent.amt || 0;
+        const amount = itemEvent.actAmt || 0;
         const displayAmount =
           itemEvent.item?.category?.typ === 'E' ? -amount : amount;
 

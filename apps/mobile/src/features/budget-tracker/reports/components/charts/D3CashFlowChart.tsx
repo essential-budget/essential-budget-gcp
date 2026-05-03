@@ -619,14 +619,14 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
       const preProcessed = chartData.map((dataPoint) => {
         // Sort ascending by amount so largest ends up at top of bar (in jagged area if capped)
         const sortedIncome = [...dataPoint.incomeEvents].sort((a, b) => {
-          const amountCompare = Math.abs(a.amt) - Math.abs(b.amt);
+          const amountCompare = Math.abs(a.effAmt) - Math.abs(b.effAmt);
           if (amountCompare !== 0) return amountCompare;
           const aKey = `${a.item?.id ?? ''}_${a.pos ?? 0}`;
           const bKey = `${b.item?.id ?? ''}_${b.pos ?? 0}`;
           return aKey.localeCompare(bKey);
         });
         const sortedExpense = [...dataPoint.expenseEvents].sort((a, b) => {
-          const amountCompare = Math.abs(a.amt) - Math.abs(b.amt);
+          const amountCompare = Math.abs(a.effAmt) - Math.abs(b.effAmt);
           if (amountCompare !== 0) return amountCompare;
           const aKey = `${a.item?.id ?? ''}_${a.pos ?? 0}`;
           const bKey = `${b.item?.id ?? ''}_${b.pos ?? 0}`;
@@ -634,10 +634,10 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
         });
 
         const incomeAmounts = sortedIncome.map((e) =>
-          NumberUtils.currencyToMajorUnits(Math.abs(e.amt), currency),
+          NumberUtils.currencyToMajorUnits(Math.abs(e.effAmt), currency),
         );
         const expenseAmounts = sortedExpense.map((e) =>
-          NumberUtils.currencyToMajorUnits(Math.abs(e.amt), currency),
+          NumberUtils.currencyToMajorUnits(Math.abs(e.effAmt), currency),
         );
 
         const rawIncomeTotal = incomeAmounts.reduce((sum, amt) => sum + amt, 0);
@@ -1146,7 +1146,7 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
           });
         }
         const itemData = categoryData.items.get(itemName)!;
-        itemData.total += event.amt || 0;
+        itemData.total += event.effAmt || 0;
         itemData.ids.push(event.id);
         itemData.events.push(event);
       });
@@ -1227,7 +1227,7 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
                     return {
                       id: `${itemId}__event__${event.id}`,
                       name: `${formatEventDate(event.payOn)}${isPaid ? ' ✓' : ''}`,
-                      value: event.amt || 0,
+                      value: event.effAmt || 0,
                       // Use normal color - TreeLegend adds stripes for fromHistory items
                       color: categoryColor,
                       metadata: {

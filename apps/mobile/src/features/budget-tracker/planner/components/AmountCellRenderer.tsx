@@ -4,7 +4,6 @@ import { NumberUtils } from '@/core/utils/NumberUtils';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { IonText } from '@ionic/react';
 import { ItemEvent } from '@my-eb-app/shared/types/budget-tracker';
-import { getEffectiveAmount } from '@my-eb-app/shared';
 
 const AmountCellRenderer: React.FC<ICellRendererParams> = (params) => {
   const { currency } = useApp();
@@ -16,36 +15,51 @@ const AmountCellRenderer: React.FC<ICellRendererParams> = (params) => {
 
   const itemEvent = data as ItemEvent;
   const budgetedAmount = value ?? 0;
-  const effectiveAmount = getEffectiveAmount(itemEvent);
 
-  // Check if effective amount exceeds budgeted (tracking item with transactions over budget)
-  const isOverBudget = Math.abs(effectiveAmount) > Math.abs(budgetedAmount);
+  // Tracking events whose transactions have already moved account.bal at
+  // insert time: primary number is the *remaining* projection — what the
+  // running balance still has to absorb. Original budget shows struck-
+  // through above so the user keeps the planned-vs-actual reference. The
+  // actuals (and percent) live next to the progress bar in the Name cell.
+  const hasInsertedTxs =
+    !!itemEvent.item.trk && itemEvent.txTotal > 0;
 
-  if (isOverBudget) {
+  if (hasInsertedTxs) {
+    const remainingProjection = itemEvent.remAmt;
+    const remainingIsNegative = remainingProjection < 0;
+
     return (
-      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', lineHeight: '1.2' }}>
+      <div
+        style={{
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'flex-end',
+          lineHeight: '1.2',
+        }}
+        title="Top: budgeted amount. Bottom: amount remaining to apply to running balance — actuals already moved from bank balance at insert time."
+      >
         <IonText
           style={{
             textDecoration: 'line-through',
             opacity: 0.7,
             fontSize: '0.85em',
-            color: 'var(--ion-color-medium)'
+            color: 'var(--ion-color-medium)',
           }}
         >
           {NumberUtils.formatCurrency(budgetedAmount, currency)}
         </IonText>
-        <IonText>
-          {NumberUtils.formatCurrency(effectiveAmount, currency)}
+        <IonText className={remainingIsNegative ? 'negative-value' : ''}>
+          {NumberUtils.formatCurrency(remainingProjection, currency)}
         </IonText>
       </div>
     );
   }
 
-  // Standard display
-  const isNegative = effectiveAmount < 0;
+  // Non-tracking event, or tracking event with no transactions yet.
+  const isNegative = itemEvent.effAmt < 0;
   return (
     <span className={isNegative ? 'negative-value' : ''}>
-      {NumberUtils.formatCurrency(effectiveAmount, currency)}
+      {NumberUtils.formatCurrency(itemEvent.effAmt, currency)}
     </span>
   );
 };

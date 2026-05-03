@@ -102,8 +102,12 @@ export function getEventsForPeriod(
       const categoryType =
         event.item?.category?.typ ||
         categories.find((c) => c.id === event.item?.cat)?.typ;
+      // Period aggregation: use effAmt — for resolved events this is
+      // history.amt (actuals or budget-when-no-txs); for unresolved
+      // tracking with txs it's max(budget, txTotal) (= total expected
+      // this period). See ItemEventSchema for the field contract.
       const amountInMajorUnits = NumberUtils.currencyToMajorUnits(
-        Math.abs(event.amt),
+        Math.abs(event.effAmt),
         currency,
       );
 
@@ -422,74 +426,6 @@ export function aggregatePeriodData(
 }
 
 /**
- * Gets expense events grouped by category for a period
- */
-export function getExpensesByCategory(
-  itemEvents: ItemEvent[],
-  categories: Category[],
-  currency: string,
-  period: PeriodType,
-  offset: number = 0,
-): {
-  name: string;
-  value: number;
-  category: Category | undefined;
-  eventCount: number;
-}[] {
-  const { startDate, endDate } = getDateRangeForPeriod(
-    period,
-    DateUtils.toDateAtNoon(new Date()),
-    itemEvents,
-    categories,
-    offset,
-  );
-
-  const categoryTotals = new Map<
-    string,
-    { value: number; category: Category | undefined; eventCount: number }
-  >();
-
-  itemEvents
-    .filter((event) => {
-      const eventDate = event.payOn;
-      // First check if category is embedded in the event (from resolved history)
-      // Otherwise look it up in the current categories array
-      const category =
-        event.item?.category ||
-        categories.find((c) => c.id === event.item?.cat);
-      return (
-        event.sts !== ItemEventStatus.Deleted &&
-        category?.typ === 'E' &&
-        eventDate >= startDate &&
-        eventDate < endDate
-      );
-    })
-    .forEach((event) => {
-      // Use embedded category first (for resolved items with deleted categories)
-      // Otherwise look it up in the current categories array
-      const category =
-        event.item?.category ||
-        categories.find((c) => c.id === event.item?.cat);
-      const categoryName = category?.nm || 'Uncategorized';
-
-      if (!categoryTotals.has(categoryName)) {
-        categoryTotals.set(categoryName, { value: 0, category, eventCount: 0 });
-      }
-
-      const catData = categoryTotals.get(categoryName)!;
-      catData.value += NumberUtils.currencyToMajorUnits(
-        Math.abs(event.amt),
-        currency,
-      );
-      catData.eventCount += 1;
-    });
-
-  return Array.from(categoryTotals.entries())
-    .map(([name, data]) => ({ name, ...data }))
-    .sort((a, b) => b.value - a.value);
-}
-
-/**
  * Gets a human-readable display name for a period
  */
 export function getPeriodDisplayName(
@@ -646,7 +582,9 @@ export function getUpcomingBills(
 
       return {
         name: event.nm,
-        amount: NumberUtils.currencyToMajorUnits(Math.abs(event.amt), currency),
+        // Upcoming bills surface = period-aggregation amount per the
+        // ItemEventSchema contract.
+        amount: NumberUtils.currencyToMajorUnits(Math.abs(event.effAmt), currency),
         daysUntil: displayDays,
         eventDate: eventDate,
         dueDate: eventDate.toLocaleDateString('en-US', {

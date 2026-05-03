@@ -1,0 +1,22 @@
+// Inline tracking-event icon used on tracked-event group headers in the
+// Auto-Resolve match review modal. Same SVG and CSS-mask technique as the
+// items-mgmt TrackingCellRenderer (ItemsGrid "Transaction Tracking" column),
+// scoped to a unique class name so the two components stay independent.
+.eb-mr-tracking-icon {
+  display: inline-block;
+  flex-shrink: 0; // Keep its size when the title row narrows
+  width: 1.25rem;
+  height: 1.25rem;
+  margin-left: 8px; // Breathing room from the title text
+  mask-image: url('/assets/icons/Tracking.svg');
+  mask-size: contain;
+  mask-repeat: no-repeat;
+  mask-position: center;
+  -webkit-mask-image: url('/assets/icons/Tracking.svg');
+  -webkit-mask-size: contain;
+  -webkit-mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+  // Inherits the heading's text color (var(--ion-color-primary) on tracked
+  // group headers) so the icon stays themed with the title.
+  background-color: currentColor;
+}

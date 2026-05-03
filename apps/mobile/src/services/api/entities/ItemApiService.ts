@@ -355,30 +355,39 @@ export class ItemApiService {
           }
 
           if (accountId && status === 'R') {
-            let balanceAmount: number;
-            if (actualAmount !== undefined) {
-              balanceAmount = actualAmount;
-            } else if (itemEvent.change?.txs && itemEvent.change.txs.length > 0) {
-              balanceAmount = itemEvent.change.txs.reduce(
-                (sum: number, tx: { amount: number }) => sum + Math.abs(tx.amount),
-                0,
-              );
-            } else {
-              balanceAmount = itemEvent.change?.amt ?? itemEvent.amt ?? 0;
-            }
-            const balanceChange = categoryType === 'I' ? balanceAmount : -balanceAmount;
+            // Mirror backend createHistoryEntry: balance impact at resolve only
+            // when the event has no transactions. With transactions, the impact
+            // was already applied at insert time via applyTransactionBalanceImpact —
+            // applying it again here would double-count, then SSE confirmation
+            // would revert it (visible flicker).
+            const hasTxs = !!itemEvent.change?.txs && itemEvent.change.txs.length > 0;
 
-            const updatedAccounts = currentAccounts.map((a) => {
-              if (a.id === accountId) {
-                return { ...a, bal: a.bal + balanceChange };
+            if (!hasTxs) {
+              const balanceAmount = Math.abs(itemEvent.change?.amt ?? itemEvent.amt ?? 0);
+              const destAccountId = categoryType === 'T'
+                ? (itemEvent.change?.xfr ?? itemEvent.item.xfr)
+                : undefined;
+
+              const updatedAccounts = currentAccounts.map((a) => {
+                if (destAccountId) {
+                  if (a.id === accountId) return { ...a, bal: a.bal - balanceAmount };
+                  if (a.id === destAccountId) return { ...a, bal: a.bal + balanceAmount };
+                  return a;
+                }
+                if (a.id === accountId) {
+                  const balanceChange = categoryType === 'I' ? balanceAmount : -balanceAmount;
+                  return { ...a, bal: a.bal + balanceChange };
+                }
+                return a;
+              });
+              this.stateManager.setAccounts(updatedAccounts);
+
+              if (currentSelectedAccount) {
+                const updatedSelected = updatedAccounts.find((a) => a.id === currentSelectedAccount.id);
+                if (updatedSelected) {
+                  this.stateManager.setSelectedAccount(updatedSelected);
+                }
               }
-              return a;
-            });
-            this.stateManager.setAccounts(updatedAccounts);
-
-            if (currentSelectedAccount?.id === accountId) {
-              const updatedAccount = updatedAccounts.find((a) => a.id === accountId);
-              this.stateManager.setSelectedAccount(updatedAccount || null);
             }
           }
 

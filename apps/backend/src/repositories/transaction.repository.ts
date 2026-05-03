@@ -69,9 +69,10 @@ export class TransactionRepository extends BaseRepository<unknown> {
    * Plaid keeps the same transaction_id; this insert-side dedup handles the
    * different-hash-same-logical-tx case.
    *
-   * Returns the number of rows actually inserted, so callers can distinguish
-   * inserted-vs-skipped (skipped means "already on file" — treat as success,
-   * not failure).
+   * Returns the actually-inserted rows (id, item_id, amount), so callers can
+   * (a) distinguish inserted-vs-skipped — skipped means "already on file";
+   * treat as success, not failure — and (b) compute the per-account balance
+   * impact for the rows that landed without re-querying.
    *
    * Requires budget_id for partition routing.
    * Defense-in-depth: RLS via WHERE EXISTS budget_access check.
@@ -88,8 +89,8 @@ export class TransactionRepository extends BaseRepository<unknown> {
       description: string;
       hash: string;
     }>,
-  ): Promise<number> {
-    if (transactions.length === 0) return 0;
+  ): Promise<Array<{ id: string; itemId: string; amount: number }>> {
+    if (transactions.length === 0) return [];
 
     const itemIds = transactions.map((t) => t.itemId);
     const scheduleIds = transactions.map((t) => t.scheduleId);
@@ -101,7 +102,9 @@ export class TransactionRepository extends BaseRepository<unknown> {
 
     // Defense-in-depth: RLS via WHERE EXISTS budget_access check.
     // Per-row NOT EXISTS skips matches whose archived twin already exists.
-    const inserted = await this.sqlClient<Array<{ id: string }>>`
+    const inserted = await this.sqlClient<
+      Array<{ id: string; item_id: string; amount: string }>
+    >`
       WITH input AS (
         SELECT
           unnest(${itemIds}::uuid[])      AS item_id,
@@ -137,9 +140,13 @@ export class TransactionRepository extends BaseRepository<unknown> {
           AND t.in_history  = true
       )
       ON CONFLICT (budget_id, item_id, "position", date, amount, in_history, description) DO NOTHING
-      RETURNING id
+      RETURNING id, item_id, amount
     `;
-    return inserted.length;
+    return inserted.map((r) => ({
+      id: r.id,
+      itemId: r.item_id,
+      amount: Number(r.amount),
+    }));
   }
 
   /**

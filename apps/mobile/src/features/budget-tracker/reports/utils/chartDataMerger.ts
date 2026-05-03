@@ -105,18 +105,31 @@ export function mergeResolvedItemsIntoEvents(
       historyMap.delete(keyWithSchId);
       historyMap.delete(keyWithoutSchId);
 
-      // Create a new event with amount from history
-      // For transaction-tracked items, use budgeted amount for chart display
-      // since the actual amount reflects transactions, not what was planned.
-      const chartAmt = historyItem.trk && historyItem.bgtAmt
-        ? historyItem.bgtAmt
-        : historyItem.amt;
+      // Create a new event with amount fields derived from history.
+      //   amt    = budget reference (history.bgtAmt, falling back to
+      //            history.amt for older records that didn't store budget).
+      //   effAmt = history.amt — period-aggregation amount for resolved
+      //            events. The resolve flow already stored the right
+      //            value here: sum of transactions for tracking-with-txs,
+      //            or the budget/paid amount when no txs were involved.
+      //   actAmt = history.amt — same value as effAmt for resolved events
+      //            (the actuals also matched the real balance impact).
+      //            Kept as a separate field because for *unresolved*
+      //            events effAmt and actAmt differ.
+      //   remAmt = 0 — resolved events have nothing left to project.
+      //   txTotal stays as the calculator's value (history layer doesn't
+      //   carry tx detail; consumers wanting the resolved actual use
+      //   actAmt).
       const updatedEvent: ItemEvent = {
         ...event,
         // Update status from history (Resolved 'R' or Deleted 'D')
         sts: historyItem.sts as ItemEventStatus,
         stsFormatted: formatItemEventStatus(historyItem.sts as ItemEventStatus),
-        amt: chartAmt,
+        amt: historyItem.bgtAmt ?? historyItem.amt,
+        effAmt: historyItem.amt,
+        remAmt: 0,
+        actAmt: historyItem.amt,
+        txTotal: event.txTotal,
         // Keep the original due date for pay period grouping
         // but update payOn if it was changed (payOn is the effective/displayed date)
         // Normalize to local noon for consistent comparison with period boundaries
@@ -268,12 +281,10 @@ export function mergeResolvedItemsIntoEvents(
       };
     }
 
-    // Create a new ItemEvent from the history item
-    // These events are purely from history (no matching calculated event exists)
-    // For transaction-tracked items, use budgeted amount for chart display.
-    const chartAmt = historyItem.trk && historyItem.bgtAmt
-      ? historyItem.bgtAmt
-      : historyItem.amt;
+    // Create a new ItemEvent from a history record that had no matching
+    // calculated event (fully-resolved schedules drop out of
+    // calculateItemEvents). Field semantics same as the matched-event
+    // path above: effAmt = actAmt = history.amt for resolved events.
     const newEvent: ItemEvent = {
       header: false,
       id: historyItem.id,
@@ -284,7 +295,11 @@ export function mergeResolvedItemsIntoEvents(
       nm: historyItem.nm,
       displayName: historyItem.nm,
       sort: 0, // Will be set by sorting/display logic
-      amt: chartAmt,
+      amt: historyItem.bgtAmt ?? historyItem.amt,
+      effAmt: historyItem.amt,
+      remAmt: 0,
+      actAmt: historyItem.amt,
+      txTotal: 0,
       // Use actual status from history (Resolved 'R' or Deleted 'D')
       sts: historyItem.sts as ItemEventStatus,
       stsFormatted: formatItemEventStatus(historyItem.sts as ItemEventStatus),
@@ -469,6 +484,9 @@ export function combineEventsForPayPeriodCalculation(
         sort: 0,
       };
 
+      // Synthetic event used only for pay-period boundary calculation; same
+      // amount-field contract as the merged events above (effAmt = actAmt
+      // = history.amt for resolved).
       const syntheticEvent: ItemEvent = {
         header: false,
         id: h.id,
@@ -478,7 +496,11 @@ export function combineEventsForPayPeriodCalculation(
         nm: h.nm,
         displayName: h.nm,
         sort: 0,
-        amt: h.trk && h.bgtAmt ? h.bgtAmt : h.amt,
+        amt: h.bgtAmt ?? h.amt,
+        effAmt: h.amt,
+        remAmt: 0,
+        actAmt: h.amt,
+        txTotal: 0,
         sts: ItemEventStatus.Resolved,
         stsFormatted: 'Resolved',
         dueOn: DateUtils.toDateAtNoon(h.due),

@@ -728,11 +728,17 @@ describe('Real API Integration Tests', () => {
         expect(item).not.toHaveProperty('bnk');
       });
 
-      it('also strips bnk and masks account names for the owner on a public budget', async () => {
-        // Mirrors existing /accounts and /items behaviour: the public-budget
-        // strip is a legal-compliance rule that applies to *any* viewer of a
-        // public budget, including the owner. This guards against someone
-        // accidentally loosening that rule in the bootstrap path.
+      it('strips bnk for the owner of a public budget but does NOT mask account names', async () => {
+        // Account-name masking is a privacy rule for users accessing the
+        // budget via public_budget_users (subscribers without budget_access).
+        // Owners and editors with direct budget_access need real DB names so
+        // they can manage accounts — the masked label is a derived display
+        // string, not an editable identifier. See
+        // docs/production-incidents/2026-05-02-public-budget-masking-blocks-owner-edits.md.
+        //
+        // The bnk strip stays for everyone, including the owner: it removes
+        // bank-statement merchant info that's a legal-compliance concern on
+        // any view of a public budget.
         const response = await apiCall({
           method: 'GET',
           path: `/api/budgets/${publicBootstrapBudgetId}/bootstrap?include=accounts&include=items`,
@@ -742,10 +748,12 @@ describe('Real API Integration Tests', () => {
 
         const account = response.data.accounts.find((a: any) => a.typ === 'checking');
         expect(account).toBeDefined();
-        expect(account.nm).not.toBe('Personal Checking');
+        // Owner sees the real DB name — no mask applied via direct access.
+        expect(account.nm).toBe('Personal Checking');
 
         const item = response.data.items.find((i: any) => i.id === publicItemId);
         expect(item).toBeDefined();
+        // bnk remains stripped on any public-budget view, including the owner's.
         expect(item).not.toHaveProperty('bnk');
       });
     });

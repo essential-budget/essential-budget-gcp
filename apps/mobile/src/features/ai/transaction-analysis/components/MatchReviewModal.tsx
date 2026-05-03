@@ -28,6 +28,7 @@ import { useApp } from '@/core/features/app/contexts/AppContext';
 import ProgressBar from '@/core/components/ProgressBar';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import { calculateTrackingGroupTotals } from '../utils/projectedBalance';
+import './MatchReviewModal.scss';
 
 // Match interface based on backend response
 export interface TransactionMatch {
@@ -300,6 +301,38 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
     return accountGroups;
   }, [enhancedMatches]);
 
+  // Pre-compute the balance impact of the current selection on every account
+  // shown in the modal. Sign comes from each linked event's category type
+  // (income +, expense -). Transfers ('T') affect TWO accounts: source
+  // debited, destination credited — so a single selected transfer match
+  // can move two accounts' projections at once. Computed across the whole
+  // selection (not per-account) so a transfer's destination delta lands on
+  // the destination account even if no source-side match is on it.
+  const accountBalanceDeltas = useMemo(() => {
+    const deltas = new Map<string, number>();
+    for (const match of enhancedMatches) {
+      if (!selectedMatchIds.has(match.id)) continue;
+      const amt = match.transaction?.amount;
+      if (typeof amt !== 'number') continue;
+      const item = match.itemEvent?.item;
+      if (!item?.account?.id) continue;
+
+      const absAmt = Math.abs(amt);
+      const categoryType = item.category?.typ;
+      const sourceId = item.account.id;
+      const destId = item.xfr;
+
+      if (categoryType === 'T' && destId) {
+        deltas.set(sourceId, (deltas.get(sourceId) || 0) - absAmt);
+        deltas.set(destId, (deltas.get(destId) || 0) + absAmt);
+      } else {
+        const sign = categoryType === 'I' ? 1 : -1;
+        deltas.set(sourceId, (deltas.get(sourceId) || 0) + sign * absAmt);
+      }
+    }
+    return deltas;
+  }, [enhancedMatches, selectedMatchIds]);
+
   const handleToggleMatch = (matchId: string) => {
     setSelectedMatchIds((prev) => {
       const newSet = new Set(prev);
@@ -502,47 +535,12 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
               selectedMatchIds.has(match.id),
             );
 
-            // Sum signed transaction amounts for selected matches in this account.
-            // Sign convention: positive = income (raises balance), negative = expense
-            // (lowers balance). accountGroup.accountBalance is sourced from the
-            // bank's last_fetched_balance (Plaid's balances.current), which already
-            // reflects every cleared transaction — including any sitting in
-            // existingTransactions. Adding existingSignedSum on top would
-            // double-count those amounts, so we project off newSignedSum only.
-            let totalTransactionAmount = 0;
-
-            accountGroup.trackingGroups.forEach((group) => {
-              const firstMatch = group[0];
-              const selectedGroupMatches = group.filter((m) =>
-                selectedMatchIds.has(m.id),
-              );
-
-              const existingTransactions =
-                firstMatch.itemEvent?.change?.txs || [];
-              const totals = calculateTrackingGroupTotals(
-                selectedGroupMatches,
-                existingTransactions,
-                firstMatch.itemEvent?.amt || 0,
-              );
-
-              if (totals.willResolve && selectedGroupMatches.length > 0) {
-                totalTransactionAmount += totals.newSignedSum;
-              }
-            });
-
-            // For regular items, also use transaction amounts
-            accountGroup.regularMatches
-              .filter((match) => selectedMatchIds.has(match.id))
-              .forEach((match) => {
-                if (match.transaction?.amount) {
-                  // Transaction amounts are already in minor units (integers)
-                  // Preserve sign: positive for income, negative for expenses
-                  totalTransactionAmount += match.transaction.amount;
-                }
-              });
-
-            // Calculate projected balance
-            // Add transaction amounts: income (positive) increases balance, expenses (negative) decrease it
+            // The pre-computed delta for this account already accounts for
+            // selected source-side matches (income/expense/transfer source)
+            // AND any transfer destinations whose source-side match is under
+            // a different account. See `accountBalanceDeltas` above.
+            const totalTransactionAmount =
+              accountBalanceDeltas.get(accountId) || 0;
             const projectedBalance =
               accountGroup.accountBalance + totalTransactionAmount;
             const balanceChanged = totalTransactionAmount !== 0;
@@ -573,12 +571,7 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
                             {accountGroup.accountName}
                           </h2>
                           <p style={{ margin: 0 }}>
-                            {totalMatches} match{totalMatches !== 1 ? 'es' : ''}{' '}
-                            •
-                            {accountGroup.trackingGroups.size > 0 &&
-                              ` ${accountGroup.trackingGroups.size} tracking item${accountGroup.trackingGroups.size !== 1 ? 's' : ''} • `}
-                            {accountGroup.regularMatches.length > 0 &&
-                              ` ${accountGroup.regularMatches.length} regular item${accountGroup.regularMatches.length !== 1 ? 's' : ''}`}
+                            {totalMatches} match{totalMatches !== 1 ? 'es' : ''}
                           </p>
                           <div
                             style={{
@@ -705,10 +698,26 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
                                         style={{
                                           fontWeight: 'bold',
                                           color: 'var(--ion-color-primary)',
+                                          display: 'flex',
+                                          alignItems: 'center',
+                                          // Title fills the row; the tracking
+                                          // icon sits at the right edge of the
+                                          // title's row (still inside the left
+                                          // content column — the chevron stays
+                                          // at the outer right of the header).
+                                          justifyContent: 'space-between',
+                                          gap: '8px',
                                         }}
                                       >
-                                        {firstMatch.itemEvent?.nm ||
-                                          firstMatch.itemEvent?.displayName}
+                                        <span>
+                                          {firstMatch.itemEvent?.nm ||
+                                            firstMatch.itemEvent?.displayName}
+                                        </span>
+                                        <span
+                                          className="eb-mr-tracking-icon"
+                                          role="img"
+                                          aria-label="Transaction Tracked Event"
+                                        />
                                       </h3>
                                       {(() => {
                                         const period = getPeriodForTrackingItem(
@@ -911,114 +920,72 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
                         },
                       )}
 
-                      {/* Render regular matches for this account */}
-                      {accountGroup.regularMatches.length > 0 && (
-                        <div style={{ paddingLeft: '16px' }}>
-                          <IonLabel>
-                            <h4
-                              style={{
-                                marginTop: '12px',
-                                marginBottom: '8px',
-                                color: 'var(--ion-color-medium)',
-                              }}
-                            >
-                              Regular Items
-                            </h4>
-                          </IonLabel>
-                          {accountGroup.regularMatches.map((match) => (
-                            <IonItem
-                              key={match.id}
-                              lines="inset"
-                              button
-                              onClick={() => handleToggleMatch(match.id)}
-                            >
-                              <EBCheckbox
-                                slot="start"
-                                checked={selectedMatchIds.has(match.id)}
-                              />
-                              <IonLabel>
-                                <div
-                                  style={{
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    gap: '16px',
-                                  }}
-                                >
-                                  {/* Transaction Details */}
-                                  <div style={{ flex: 1 }}>
-                                    <IonText>
-                                      <p
-                                        style={{
-                                          margin: '4px 0',
-                                          fontWeight: 'bold',
-                                        }}
-                                      >
-                                        {match.transaction?.description ||
-                                          `Transaction #${match.transactionIndex}`}
-                                      </p>
-                                      <p style={{ margin: '4px 0' }}>
-                                        {match.transaction?.date
-                                          ? DateUtils.formatDate(
-                                              DateUtils.toDateAtNoon(
-                                                match.transaction.date,
-                                              ),
-                                            )
-                                          : 'N/A'}{' '}
-                                        •{' '}
-                                        {NumberUtils.formatCurrency(
-                                          match.transaction?.amount || 0,
-                                          currency,
-                                        )}
-                                      </p>
-                                    </IonText>
-                                  </div>
-
-                                  {/* Arrow Icon */}
-                                  <Icon
-                                    ionIcon={arrowForwardOutline}
-                                    color="var(--ion-color-medium)"
-                                    size="1.2em"
-                                  />
-
-                                  {/* Item Event Details */}
-                                  <div style={{ flex: 1 }}>
-                                    {match.itemEvent ? (
-                                      <IonText>
-                                        <p
-                                          style={{
-                                            margin: '4px 0',
-                                            fontWeight: 'bold',
-                                            color: 'var(--ion-color-primary)',
-                                          }}
-                                        >
-                                          {match.itemEvent.nm ||
-                                            match.itemEvent.displayName}
-                                        </p>
-                                        <p style={{ margin: '4px 0' }}>
-                                          {match.itemEvent.dueOn
-                                            ? DateUtils.formatDate(
-                                                match.itemEvent.dueOn,
-                                              )
-                                            : 'N/A'}{' '}
-                                          •
-                                          {NumberUtils.formatCurrency(
-                                            match.itemEvent.amt,
-                                            currency,
-                                          )}
-                                        </p>
-                                      </IonText>
-                                    ) : (
-                                      <IonText color="medium">
-                                        <p>Item not found</p>
-                                      </IonText>
-                                    )}
-                                  </div>
-                                </div>
-                              </IonLabel>
-                            </IonItem>
-                          ))}
+                      {/* Non-tracking matches — leaf nodes at the same hierarchy
+                          level as tracking-group headers. No expand/collapse,
+                          no progress bar, no children: a non-tracking item is a
+                          1:1 match between one bank transaction and one event. */}
+                      {accountGroup.regularMatches.map((match) => (
+                        <div
+                          key={match.id}
+                          style={{
+                            marginBottom: '8px',
+                            paddingLeft: '16px',
+                          }}
+                        >
+                          <IonItem
+                            lines="none"
+                            button
+                            onClick={() => handleToggleMatch(match.id)}
+                          >
+                            <EBCheckbox
+                              slot="start"
+                              checked={selectedMatchIds.has(match.id)}
+                            />
+                            <IonLabel>
+                              <h3
+                                style={{
+                                  fontWeight: 'bold',
+                                  color: 'var(--ion-color-primary)',
+                                }}
+                              >
+                                {match.itemEvent?.nm ||
+                                  match.itemEvent?.displayName ||
+                                  'Item not found'}
+                              </h3>
+                              <p
+                                style={{
+                                  fontSize: '0.9em',
+                                  color: 'var(--ion-color-medium)',
+                                }}
+                              >
+                                Due:{' '}
+                                {match.itemEvent?.dueOn
+                                  ? DateUtils.formatDate(
+                                      match.itemEvent.dueOn,
+                                    )
+                                  : 'N/A'}
+                              </p>
+                              <p style={{ fontSize: '0.9em' }}>
+                                {match.transaction?.description ||
+                                  `Transaction #${match.transactionIndex}`}
+                                {' • '}
+                                {match.transaction?.date
+                                  ? DateUtils.formatDate(
+                                      DateUtils.toDateAtNoon(
+                                        match.transaction.date,
+                                      ),
+                                    )
+                                  : 'N/A'}
+                                {' • '}
+                                {NumberUtils.formatCurrency(
+                                  match.transaction?.amount || 0,
+                                  currency,
+                                )}
+                              </p>
+                            </IonLabel>
+                          </IonItem>
                         </div>
-                      )}
+                      ))}
                     </IonList>
                   </IonCardContent>
                 )}

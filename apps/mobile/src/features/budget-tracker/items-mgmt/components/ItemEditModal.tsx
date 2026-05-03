@@ -903,9 +903,19 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
                 ? item?.sch?.[originalIndex]
                 : undefined;
             // Get count of event changes for this schedule (will be cleared if timing changes)
-            const eventChangesCount = originalSchedule?.id
-              ? budgetTrackerService.getChangesForSchedule(originalSchedule.id).length
-              : 0;
+            const scheduleChanges = originalSchedule?.id
+              ? budgetTrackerService.getChangesForSchedule(originalSchedule.id)
+              : [];
+            const eventChangesCount = scheduleChanges.length;
+            // Active transactions live inside change.txs. A schedule
+            // timing change wipes these via item.repository.update, but
+            // their insert-time balance impact stays applied to
+            // accounts.balance. Surface the count so ScheduleForm can
+            // warn the user about the manual balance fixup.
+            const activeTransactionsCount = scheduleChanges.reduce(
+              (sum, c) => sum + (c.txs?.length ?? 0),
+              0,
+            );
 
             return (
               <IonAccordion
@@ -964,6 +974,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
                     disabled={isReadOnly}
                     isTracking={formData.trk || false}
                     eventChangesCount={eventChangesCount}
+                    activeTransactionsCount={activeTransactionsCount}
                   />
                 </div>
               </IonAccordion>

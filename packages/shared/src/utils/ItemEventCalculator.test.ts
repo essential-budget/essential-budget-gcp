@@ -920,25 +920,31 @@ describe('ItemEventCalculator', () => {
       expect(events[0].adj).toBe(5); // 5 days difference
     });
 
-    it('should use transaction total when greater than budgeted for tracking items', () => {
-      const account = createAccount({ bal: 100000 }); // $1,000
+    it('should reflect actual spending — account.bal already includes inserted txs; remaining projection is 0 when over budget', () => {
+      // Insert-time balance model: tx amounts are applied to account.bal at
+      // insert time. So a starting account.bal of $930 already represents
+      // "$1000 minus $70 of inserted transactions." The forward projection
+      // adds no further impact for this event because actuals already met
+      // (and exceeded) the budget — remaining = max(0, $50 - $70) = $0.
+      // End-of-period balance = $930 (unchanged from starting).
+      const account = createAccount({ bal: 93000 }); // $930 — reflects -$70 inserts already applied
       const category = createCategory({ typ: 'E' });
       const schedule = createSchedule({ id: 'sch-trk', amt: 5000 }); // Budgeted: $50
       const item = createItem(account, category, [schedule], {
         nm: 'Groceries',
-        trk: true, // Tracking enabled
+        trk: true,
       });
 
       const change: ItemEventChange = {
         id: 'change-1',
         budgetId: 'budget-1',
         itemId: item.id,
-        schId: schedule.id, // Required: schedule ID for matching
+        schId: schedule.id,
         pos: 1,
         txs: [
           { id: 'tx-1', amount: 3000, date: new Date() },
           { id: 'tx-2', amount: 4000, date: new Date() },
-        ], // Total: $70 (greater than budgeted $50)
+        ], // Total: $70 (over budget) — already in account.bal
         upd: new Date().toISOString(),
       };
 
@@ -953,8 +959,7 @@ describe('ItemEventCalculator', () => {
       const events = getEvents(result);
       expect(events).toHaveLength(1);
 
-      // Balance should use higher of budgeted ($50) or actual ($70)
-      // $1000 - $70 = $930
+      // Running balance equals starting balance (no remaining projection).
       expect(getAccountBalance(events[0], account.id)).toBe(93000);
     });
 
@@ -2056,16 +2061,20 @@ describe('ItemEventCalculator', () => {
       expect(headers[0].exp).toBe(-12000);
     });
 
-    it('should ensure header totals match running balance calculations for tracking items', () => {
-      const account = createAccount({ bal: 100000 }); // $1000
+    it('should match header totals to the actual spend reflected in running balance for tracking items', () => {
+      // Insert-time balance model: account.bal at $930 already reflects the
+      // -$70 of inserted transactions. The remaining-projection contributes
+      // $0 (over budget). End-of-period balance stays at $930.
+      // Header totals (which are *display* sums, not projection sums) still
+      // reflect the actual spend ($70) via getEffectiveAmount.
+      const account = createAccount({ bal: 93000 }); // $930 — reflects -$70 inserts
       const expenseCategory = createCategory({ typ: 'E' });
-      const schedule = createSchedule({ id: 'sch-trk', amt: 5000, on: DateUtils.toDateAtNoon('2025-01-15') }); // Budgeted: $50
+      const schedule = createSchedule({ id: 'sch-trk', amt: 5000, on: DateUtils.toDateAtNoon('2025-01-15') });
       const item = createItem(account, expenseCategory, [schedule], {
         nm: 'Groceries',
         trk: true,
       });
 
-      // Transactions total $70
       const change: ItemEventChange = {
         id: 'change-1',
         budgetId: 'budget-1',
@@ -2087,22 +2096,26 @@ describe('ItemEventCalculator', () => {
         forecastMonths: 1,
       });
 
-      // Running balance should use $70: $1000 - $70 = $930
+      // Running balance = starting balance (no remaining projection).
       expect(getAccountBalance(events[0], account.id)).toBe(93000);
 
       const result = addPlannerHeaders(events, PlannerHeaderType.Month);
       const headers = getHeaders(result);
 
-      // Header totals should also use $70 (matching running balance logic)
+      // Header total uses getEffectiveAmount (actual spend $70), independent
+      // of how the running balance is projected.
       expect(headers[0].exp).toBe(-7000);
-
-      // The absolute values should match
-      expect(Math.abs(headers[0].exp)).toBe(100000 - getAccountBalance(events[0], account.id)!);
     });
 
     it('should calculate correct header totals with multiple accounts, income, expenses, and transfers', () => {
-      // Setup: Checking ($2000), Savings ($500), Credit Card (-$200)
-      const checking = createAccount({ id: 'checking', nm: 'Checking', bal: 200000, sort: 1 });
+      // Setup: Checking ($1750), Savings ($500), Credit Card (-$200)
+      // Insert-time balance model: Checking starts at $1750 because the
+      // $250 of inserted Groceries transactions have already been applied
+      // (so account.bal = $2000 nominal - $250 = $1750). Forward projection
+      // from $1750 will contribute $0 for Groceries (over budget) plus the
+      // other events to land at $3050 by end of period. End-of-period
+      // balance is unchanged from the legacy expectation.
+      const checking = createAccount({ id: 'checking', nm: 'Checking', bal: 175000, sort: 1 });
       const savings = createAccount({ id: 'savings', nm: 'Savings', bal: 50000, sort: 2 });
       const creditCard = createAccount({ id: 'cc', nm: 'Credit Card', bal: -20000, sort: 3 });
 
@@ -2604,8 +2617,13 @@ describe('ItemEventCalculator', () => {
       expect(nonResolvedEvents[0].totals.find((t) => t.id === 'savings')?.bal).toBe(50000);
     });
 
-    it('should handle tracking items with transactions when recalculating', () => {
-      const account = createAccount({ id: 'checking', bal: 100000 }); // $1000
+    it('should project only the REMAINING budget for tracking items with transactions', () => {
+      // `transactions.amount` rows are applied to account.bal at insert time
+      // (see accountRepository.applyTransactionBalanceImpact). Forward
+      // running-balance projection must therefore subtract only what's left
+      // of the budget — projecting the full budgeted amount on top of an
+      // already-debited account.bal would double-count.
+      const account = createAccount({ id: 'checking', bal: 97000 }); // $970 — already reflects -$30 from inserts
       const expenseCategory = createCategory({ typ: 'E' });
 
       const schedule = createSchedule({
@@ -2616,10 +2634,59 @@ describe('ItemEventCalculator', () => {
 
       const item = createItem(account, expenseCategory, [schedule], {
         nm: 'Groceries',
-        trk: true, // Tracking enabled
+        trk: true,
       });
 
-      // Transactions total $70
+      // Two transactions totaling $30 — already applied to account.bal.
+      const change: ItemEventChange = {
+        id: 'change-1',
+        budgetId: 'budget-1',
+        itemId: item.id,
+        schId: schedule.id,
+        pos: 1,
+        txs: [
+          { id: 'tx-1', amount: 1000, date: new Date() },
+          { id: 'tx-2', amount: 2000, date: new Date() },
+        ],
+        upd: new Date().toISOString(),
+      };
+
+      const events = calculateEventsWithTotals({
+        items: [item],
+        changes: [change],
+        accounts: [account],
+        categories: [expenseCategory],
+        forecastMonths: 1,
+      });
+
+      const eventsCopy = events.map((e) => ({ ...e, totals: e.totals.map((t) => ({ ...t })) }));
+      eventsCopy[0].totals[0].bal = 999999;
+
+      calculateRunningTotals(eventsCopy, [account]);
+
+      // Remaining = max(0, $50 - $30) = $20. Running balance = $970 - $20 = $950.
+      expect(eventsCopy[0].totals[0].bal).toBe(95000);
+    });
+
+    it('should project zero remaining for tracking items where transactions met or exceeded the budget', () => {
+      // When transactions on an active event already match or exceed the
+      // budget, there's no future projection to apply — account.bal already
+      // reflects the full (over-)spend.
+      const account = createAccount({ id: 'checking', bal: 93000 }); // $930 — already reflects -$70 of inserts
+      const expenseCategory = createCategory({ typ: 'E' });
+
+      const schedule = createSchedule({
+        id: 'sch-trk',
+        amt: 5000, // Budgeted $50
+        on: DateUtils.toDateAtNoon('2025-01-15'),
+      });
+
+      const item = createItem(account, expenseCategory, [schedule], {
+        nm: 'Groceries',
+        trk: true,
+      });
+
+      // Transactions total $70 (over budget) — already applied.
       const change: ItemEventChange = {
         id: 'change-1',
         budgetId: 'budget-1',
@@ -2641,17 +2708,10 @@ describe('ItemEventCalculator', () => {
         forecastMonths: 1,
       });
 
-      // Make a copy to test recalculation
       const eventsCopy = events.map((e) => ({ ...e, totals: e.totals.map((t) => ({ ...t })) }));
-
-      // Simulate someone messing up the totals
-      eventsCopy[0].totals[0].bal = 999999;
-
-      // Recalculate
       calculateRunningTotals(eventsCopy, [account]);
 
-      // Should use max(budgeted $50, transactions $70) = $70
-      // $1000 - $70 = $930
+      // Remaining = max(0, $50 - $70) = $0. Running balance unchanged at $930.
       expect(eventsCopy[0].totals[0].bal).toBe(93000);
     });
 
@@ -2700,6 +2760,268 @@ describe('ItemEventCalculator', () => {
       // Indices should be fixed
       expect(events[0].index).toBe(0);
       expect(events[1].index).toBe(1);
+    });
+  });
+
+  /**
+   * Computed amount fields populated by createEvent. Contract documented
+   * on ItemEventSchema. These tests pin down the rule so a regression in
+   * the calculator is caught before it propagates to the planner cell,
+   * the calendar, the running totals, or any chart.
+   *
+   *   txTotal = Σ|tx.amount|, unsigned (0 if no txs)
+   *   effAmt  = sign × max(|amt|, txTotal)         when tracking & has txs
+   *           = amt                                otherwise
+   *   remAmt  = sign × max(0, |amt| − txTotal)     when tracking & has txs
+   *           = amt                                otherwise
+   *   actAmt  = remAmt                             (resolved events get
+   *                                                 actAmt overridden by
+   *                                                 the history merge layer
+   *                                                 in chartDataMerger /
+   *                                                 useChartDataWithHistory)
+   */
+  describe('Computed amount fields (effAmt / remAmt / actAmt / txTotal)', () => {
+    it('non-tracking expense: all four amounts collapse to amt; txTotal is 0', () => {
+      const account = createAccount();
+      const category = createCategory({ typ: 'E' });
+      const schedule = createSchedule({ amt: 5000 });
+      const item = createItem(account, category, [schedule], { trk: false });
+
+      const events = calculateItemEvents({
+        items: [item],
+        changes: [],
+        accounts: [account],
+        categories: [category],
+        forecastMonths: 1,
+      });
+
+      const e = events[0];
+      expect(e.amt).toBe(5000);
+      expect(e.effAmt).toBe(5000);
+      expect(e.remAmt).toBe(5000);
+      expect(e.actAmt).toBe(5000);
+      expect(e.txTotal).toBe(0);
+    });
+
+    it('tracking expense with no transactions: same as non-tracking', () => {
+      const account = createAccount();
+      const category = createCategory({ typ: 'E' });
+      const schedule = createSchedule({ amt: 10000 });
+      const item = createItem(account, category, [schedule], { trk: true });
+
+      const events = calculateItemEvents({
+        items: [item],
+        changes: [],
+        accounts: [account],
+        categories: [category],
+        forecastMonths: 1,
+      });
+
+      const e = events[0];
+      expect(e.effAmt).toBe(10000);
+      expect(e.remAmt).toBe(10000);
+      expect(e.actAmt).toBe(10000);
+      expect(e.txTotal).toBe(0);
+    });
+
+    it('tracking expense under budget: effAmt=budget, remAmt=budget−txs, actAmt=remAmt, txTotal=Σ', () => {
+      // $100 budget, $30 of transactions → $70 remaining, $100 effective
+      const account = createAccount();
+      const category = createCategory({ typ: 'E' });
+      const schedule = createSchedule({
+        id: 'sch-1',
+        amt: 10000, // $100
+        on: DateUtils.toDateAtNoon('2025-01-15'),
+      });
+      const item = createItem(account, category, [schedule], {
+        id: 'item-1',
+        trk: true,
+      });
+      const change: ItemEventChange = {
+        id: 'c-1',
+        budgetId: 'budget-1',
+        itemId: 'item-1',
+        schId: 'sch-1',
+        pos: 1,
+        txs: [
+          { id: 'tx-1', amount: 1000, date: new Date() },
+          { id: 'tx-2', amount: 2000, date: new Date() },
+        ],
+        upd: new Date().toISOString(),
+      };
+
+      const events = calculateItemEvents({
+        items: [item],
+        changes: [change],
+        accounts: [account],
+        categories: [category],
+        forecastMonths: 1,
+      });
+
+      const e = events[0];
+      expect(e.amt).toBe(10000); // budget
+      expect(e.txTotal).toBe(3000); // $30 spent
+      // For an expense, sign is negative; budget magnitudes used in math.
+      expect(e.effAmt).toBe(10000); // max(|100|, 30) = 100
+      expect(e.remAmt).toBe(7000); // max(0, |100| − 30) = 70
+      expect(e.actAmt).toBe(7000); // = remAmt (unresolved)
+    });
+
+    it('tracking expense over budget: effAmt=txs, remAmt=0, actAmt=0, txTotal=Σ', () => {
+      // $100 budget, $300 of transactions → $0 remaining, $300 effective (overspend visible)
+      const account = createAccount();
+      const category = createCategory({ typ: 'E' });
+      const schedule = createSchedule({
+        id: 'sch-1',
+        amt: 10000, // $100
+        on: DateUtils.toDateAtNoon('2025-01-15'),
+      });
+      const item = createItem(account, category, [schedule], {
+        id: 'item-1',
+        trk: true,
+      });
+      const change: ItemEventChange = {
+        id: 'c-1',
+        budgetId: 'budget-1',
+        itemId: 'item-1',
+        schId: 'sch-1',
+        pos: 1,
+        txs: [
+          { id: 'tx-1', amount: 15000, date: new Date() },
+          { id: 'tx-2', amount: 15000, date: new Date() },
+        ],
+        upd: new Date().toISOString(),
+      };
+
+      const events = calculateItemEvents({
+        items: [item],
+        changes: [change],
+        accounts: [account],
+        categories: [category],
+        forecastMonths: 1,
+      });
+
+      const e = events[0];
+      expect(e.txTotal).toBe(30000); // $300 spent
+      expect(e.effAmt).toBe(30000); // max(|100|, 300) = 300 — overspend visible in spending charts
+      expect(e.remAmt).toBe(0); // max(0, |100| − 300) = 0 — nothing left to project
+      expect(e.actAmt).toBe(0); // = remAmt (unresolved)
+    });
+
+    it('tracking expense at budget: remAmt and actAmt are exactly 0', () => {
+      const account = createAccount();
+      const category = createCategory({ typ: 'E' });
+      const schedule = createSchedule({
+        id: 'sch-1',
+        amt: 5000,
+        on: DateUtils.toDateAtNoon('2025-01-15'),
+      });
+      const item = createItem(account, category, [schedule], {
+        id: 'item-1',
+        trk: true,
+      });
+      const change: ItemEventChange = {
+        id: 'c-1',
+        budgetId: 'budget-1',
+        itemId: 'item-1',
+        schId: 'sch-1',
+        pos: 1,
+        txs: [{ id: 'tx-1', amount: 5000, date: new Date() }],
+        upd: new Date().toISOString(),
+      };
+
+      const events = calculateItemEvents({
+        items: [item],
+        changes: [change],
+        accounts: [account],
+        categories: [category],
+        forecastMonths: 1,
+      });
+
+      const e = events[0];
+      expect(e.txTotal).toBe(5000);
+      expect(e.effAmt).toBe(5000);
+      expect(e.remAmt).toBe(0);
+      expect(e.actAmt).toBe(0);
+    });
+
+    it('tracking income with txs under budget: positive sign preserved', () => {
+      // Income $1000 budget, $300 received so far. Income amt is positive,
+      // so effAmt and remAmt stay positive.
+      const account = createAccount();
+      const category = createCategory({ typ: 'I', nm: 'Salary' });
+      const schedule = createSchedule({
+        id: 'sch-1',
+        amt: 100000, // $1000 income
+        on: DateUtils.toDateAtNoon('2025-01-15'),
+      });
+      const item = createItem(account, category, [schedule], {
+        id: 'item-1',
+        trk: true,
+      });
+      const change: ItemEventChange = {
+        id: 'c-1',
+        budgetId: 'budget-1',
+        itemId: 'item-1',
+        schId: 'sch-1',
+        pos: 1,
+        txs: [{ id: 'tx-1', amount: 30000, date: new Date() }],
+        upd: new Date().toISOString(),
+      };
+
+      const events = calculateItemEvents({
+        items: [item],
+        changes: [change],
+        accounts: [account],
+        categories: [category],
+        forecastMonths: 1,
+      });
+
+      const e = events[0];
+      expect(e.amt).toBe(100000);
+      expect(e.txTotal).toBe(30000);
+      expect(e.effAmt).toBe(100000); // +max(1000, 300) = +1000
+      expect(e.remAmt).toBe(70000); // +max(0, 1000 − 300) = +700
+      expect(e.actAmt).toBe(70000);
+    });
+
+    it('change.amt override flows through to all four amount fields', () => {
+      // Budget $50 from schedule, but change.amt overrides to $200.
+      // The override is what populates event.amt before the field math runs.
+      const account = createAccount();
+      const category = createCategory({ typ: 'E' });
+      const schedule = createSchedule({
+        id: 'sch-1',
+        amt: 5000, // $50
+        on: DateUtils.toDateAtNoon('2025-01-15'),
+      });
+      const item = createItem(account, category, [schedule], {
+        id: 'item-1',
+        trk: false,
+      });
+      const change: ItemEventChange = {
+        id: 'c-1',
+        budgetId: 'budget-1',
+        itemId: 'item-1',
+        schId: 'sch-1',
+        pos: 1,
+        amt: 20000, // override to $200
+        upd: new Date().toISOString(),
+      };
+
+      const events = calculateItemEvents({
+        items: [item],
+        changes: [change],
+        accounts: [account],
+        categories: [category],
+        forecastMonths: 1,
+      });
+
+      const e = events[0];
+      expect(e.amt).toBe(20000);
+      expect(e.effAmt).toBe(20000);
+      expect(e.remAmt).toBe(20000);
+      expect(e.actAmt).toBe(20000);
     });
   });
 });

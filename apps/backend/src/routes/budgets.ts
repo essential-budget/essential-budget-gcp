@@ -159,7 +159,11 @@ budgetRoutes.get('/:id/bootstrap', requireBudgetAccess(), async (c) => {
           ? accountRepository.findByPublicBudget(pgUserId, budgetId)
           : accountRepository.findByBudgetId(pgUserId, budgetId)
         ).then((accounts) => {
-          response.accounts = isPublic ? maskAccountNames(accounts) : accounts;
+          // Mask only for public viewers (no direct budget_access). Owners
+          // and editors see real names so they can manage accounts.
+          response.accounts = usePublicPath
+            ? maskAccountNames(accounts)
+            : accounts;
         }),
       );
     }

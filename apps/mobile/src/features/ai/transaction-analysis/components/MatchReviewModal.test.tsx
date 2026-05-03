@@ -87,21 +87,21 @@ const buildEvent = (overrides: Partial<ItemEvent> = {}): ItemEvent =>
     ...overrides,
   } as unknown as ItemEvent);
 
-describe('MatchReviewModal — projected balance (P2.8)', () => {
+describe('MatchReviewModal — projected balance', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
-  it('projects from accountBalance + new selected only — no existing-tx double count', () => {
-    // Tracking item with one existing tx already on its change record. The
-    // bank balance (account.bal) already reflects the existing tx (it came
-    // through Plaid sync), so the projection must add only the new selected
-    // amount on top — not new + existing.
+  it('subtracts expense amount from balance via category sign — fires below willResolve threshold', () => {
+    // Amounts in `transactions` are unsigned magnitudes by design; the sign
+    // is derived from the linked event's category type. Selecting an expense
+    // must reduce the projected balance even when the tracking group is far
+    // under its budget threshold (no willResolve gate on the projection).
     const trackingMatch = buildMatch({
       transaction: {
         date: '2026-04-22',
         description: 'Walmart',
-        amount: -3500, // new expense
+        amount: 3500, // unsigned $35
         hash: 'h-new',
       },
     });
@@ -112,16 +112,15 @@ describe('MatchReviewModal — projected balance (P2.8)', () => {
         nm: 'Groceries',
         trk: true,
         account: { id: 'acc-1', nm: 'Checking', bal: 190000 },
+        category: { id: 'cat-1', typ: 'E' },
       },
       pos: 1,
       schId: 'sch-1',
       nm: 'Groceries',
-      amt: 5000, // weekly budget $50
+      amt: 50000, // $500 budget — selected $35 is well below willResolve threshold
       periodStart: '2026-04-19',
       periodEnd: '2026-04-25',
-      change: {
-        txs: [{ amount: -2000 }], // existing tx already in account.bal
-      },
+      change: { txs: [] },
     } as unknown as ItemEvent;
 
     render(
@@ -135,14 +134,175 @@ describe('MatchReviewModal — projected balance (P2.8)', () => {
       />,
     );
 
-    // Select the tracking match leaf so willResolve fires (5500 abs >= 5000 budget).
+    // Account collapsed by default — only the account-level checkbox is in
+    // the DOM, and it toggles every match under the account.
     const checkboxes = screen.getAllByRole('checkbox');
     fireEvent.click(checkboxes[checkboxes.length - 1]);
 
-    // Old buggy math: $1900.00 + (-35.00 + -20.00) = $1845.00
-    // New correct math: $1900.00 + (-35.00)         = $1865.00
+    // Expense category → sign = -1 → projection = $1900.00 - $35.00 = $1865.00
     expect(screen.getByText('$1865.00')).toBeTruthy();
-    expect(screen.queryByText('$1845.00')).toBeNull();
+  });
+
+  it('moves source AND destination on a transfer match', () => {
+    // Transfers ('T') affect two accounts: source debit, destination credit.
+    // Both legs need to appear in the projection so the user sees the full
+    // impact, not just the source side.
+    const transferMatch = buildMatch({
+      itemId: 'item-xfr',
+      eventPos: 1,
+      transaction: {
+        date: '2026-04-22',
+        description: 'Transfer to Savings',
+        amount: 5000, // unsigned $50 magnitude
+        hash: 'h-transfer',
+      },
+    });
+
+    const transferEvent = {
+      item: {
+        id: 'item-xfr',
+        nm: 'Move to Savings',
+        trk: false,
+        account: { id: 'acc-checking', nm: 'Checking', bal: 190000 },
+        category: { id: 'cat-t', typ: 'T' },
+        xfr: 'acc-savings', // destination account id
+      },
+      pos: 1,
+      schId: 'sch-xfr',
+      dueOn: '2026-04-22',
+      nm: 'Move to Savings',
+      amt: 5000,
+    } as unknown as ItemEvent;
+
+    // The destination account also has a regular match so it shows up in
+    // the modal's account list (otherwise it wouldn't be rendered at all
+    // — accounts are only listed if at least one match is on them).
+    const savingsMatch = buildMatch({
+      itemId: 'item-savings-fee',
+      eventPos: 1,
+      transaction: {
+        date: '2026-04-22',
+        description: 'Service Fee',
+        amount: 100, // $1 expense on savings
+        hash: 'h-savings-fee',
+      },
+    });
+
+    const savingsEvent = {
+      item: {
+        id: 'item-savings-fee',
+        nm: 'Service Fee',
+        trk: false,
+        account: { id: 'acc-savings', nm: 'Savings', bal: 500000 },
+        category: { id: 'cat-e', typ: 'E' },
+      },
+      pos: 1,
+      schId: 'sch-savings-fee',
+      dueOn: '2026-04-22',
+      nm: 'Service Fee',
+      amt: 100,
+    } as unknown as ItemEvent;
+
+    render(
+      <MatchReviewModal
+        isOpen
+        matches={[transferMatch, savingsMatch]}
+        transactions={[]}
+        itemEvents={[transferEvent, savingsEvent]}
+        onConfirm={vi.fn()}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    // Two account-level checkboxes (one per account, in DOM order). Click
+    // each to select all matches under it.
+    const checkboxes = screen.getAllByRole('checkbox');
+    fireEvent.click(checkboxes[0]); // checking
+    fireEvent.click(checkboxes[1]); // savings
+
+    // Checking: -$50 (transfer source) → $1900 - $50 = $1850.00
+    expect(screen.getByText('$1850.00')).toBeTruthy();
+    // Savings: +$50 (transfer destination) -$1 (fee) = +$49 → $5000 + $49 = $5049.00
+    expect(screen.getByText('$5049.00')).toBeTruthy();
+  });
+
+  it('adds income amount via category sign and nets against selected expenses', () => {
+    // Mixed selection on one account: a tracking expense plus a non-tracking
+    // income. Income contributes +abs(amount), expense contributes -abs(amount).
+    // Net can flip positive even when expenses are visible, so the projection
+    // can legitimately move *up* — and "projection went up on an expense
+    // selection" is only a bug if there's no offsetting income.
+    const trackingExpense = buildMatch({
+      itemId: 'item-grocery',
+      eventPos: 1,
+      transaction: {
+        date: '2026-04-22',
+        description: 'Walmart',
+        amount: 7000, // unsigned magnitude
+        hash: 'h-expense',
+      },
+    });
+
+    const incomeMatch = buildMatch({
+      itemId: 'item-paycheck',
+      eventPos: 1,
+      transaction: {
+        date: '2026-04-23',
+        description: 'Paycheck',
+        amount: 10000, // unsigned magnitude
+        hash: 'h-income',
+      },
+    });
+
+    const trackingExpenseEvent = {
+      item: {
+        id: 'item-grocery',
+        nm: 'Groceries',
+        trk: true,
+        account: { id: 'acc-1', nm: 'Checking', bal: 190000 },
+        category: { id: 'cat-e', typ: 'E' },
+      },
+      pos: 1,
+      schId: 'sch-grocery',
+      nm: 'Groceries',
+      amt: 5000,
+      periodStart: '2026-04-19',
+      periodEnd: '2026-04-25',
+      change: { txs: [] },
+    } as unknown as ItemEvent;
+
+    const incomeEvent = {
+      item: {
+        id: 'item-paycheck',
+        nm: 'Paycheck',
+        trk: false,
+        account: { id: 'acc-1', nm: 'Checking', bal: 190000 },
+        category: { id: 'cat-i', typ: 'I' },
+      },
+      pos: 1,
+      schId: 'sch-paycheck',
+      dueOn: '2026-04-23',
+      nm: 'Paycheck',
+      amt: 10000,
+    } as unknown as ItemEvent;
+
+    render(
+      <MatchReviewModal
+        isOpen
+        matches={[trackingExpense, incomeMatch]}
+        transactions={[]}
+        itemEvents={[trackingExpenseEvent, incomeEvent]}
+        onConfirm={vi.fn()}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    // One account-level checkbox selects every match under the account.
+    const checkboxes = screen.getAllByRole('checkbox');
+    fireEvent.click(checkboxes[checkboxes.length - 1]);
+
+    // Expense (E) -$70 + Income (I) +$100 = +$30 → $1900.00 + $30 = $1930.00
+    expect(screen.getByText('$1930.00')).toBeTruthy();
   });
 });
 

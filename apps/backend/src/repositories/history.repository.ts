@@ -1074,38 +1074,23 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           AND ba.accepted_at IS NOT NULL
       `;
 
-      // Calculate the balance amount for account updates
-      // Two transaction types with different sign conventions:
-      // 1. Bank-reconciled: amounts are pre-signed (negative for expenses, positive for income)
-      // 2. Manual: amounts are positive, need sign applied based on category type
-      let balanceChange = 0;
-
-      if (transactions.length > 0) {
-        const allBankReconciled = transactions.every(
-          (t) => t.source === 'bank-reconciled',
-        );
-        const transactionSum = transactions.reduce(
-          (sum, t) => sum + Number(t.amount),
-          0,
-        );
-
-        if (allBankReconciled) {
-          // Bank transactions are pre-signed: use directly
-          // Expense: negative amount → subtracts from balance
-          // Income: positive amount → adds to balance
-          balanceChange = transactionSum;
-        } else {
-          // Manual transactions: apply sign based on category type
-          const absSum = Math.abs(transactionSum);
-          balanceChange = category?.type === 'I' ? absSum : -absSum;
-        }
-      } else {
-        // No transactions: use the budgeted amount with category sign
-        balanceChange = category?.type === 'I' ? amount : -amount;
-      }
-
-      // If resolved, update account balance(s)
-      if (status === ItemEventStatus.Resolved && account) {
+      // If resolved, update account balance(s) — but ONLY for the no-tx
+      // case (manual "mark paid" with no specific transactions). When
+      // transactions exist on the event, their balance impact has already
+      // been applied at insert time (see
+      // accountRepository.applyTransactionBalanceImpact called from the
+      // bulk-resolve and manual-add paths). Skipping here prevents the
+      // double-count that would otherwise happen when a tracking event
+      // crosses its budget threshold and resolves.
+      //
+      // The `transactions.amount` column stores unsigned magnitudes by
+      // design; sign is derived from category.type (income adds, expense
+      // subtracts, transfer source -/dest +).
+      if (
+        status === ItemEventStatus.Resolved &&
+        account &&
+        transactions.length === 0
+      ) {
         if (category?.type === 'T') {
           // TRANSFER: Update TWO accounts atomically
           // For transfers, use absolute value (transfers are always positive direction)
@@ -1117,7 +1102,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
             throw new Error(`Transfer items require a valid destination account. ${errorDetails}`);
           }
 
-          const transferAmount = Math.abs(balanceChange) || amount;
+          const transferAmount = Math.abs(amount);
 
           // Debit source account with RLS check
           // toctou-ignore: UPDATE with atomic EXISTS check embedded
@@ -1152,8 +1137,10 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           `;
 
         } else {
-          // INCOME/EXPENSE: Update ONE account with RLS check
-          // balanceChange is already correctly signed
+          // INCOME/EXPENSE: Update ONE account with RLS check.
+          // Sign comes from category.type — income adds, expense subtracts.
+          const balanceChange =
+            category?.type === 'I' ? amount : -amount;
           // toctou-ignore: UPDATE with atomic EXISTS check embedded
           await this.sqlClient`
             UPDATE accounts a
@@ -1558,6 +1545,13 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         );
       }
 
+      // Track whether the undo actually moved a balance — controls
+      // whether the composite SSE event includes the affected account(s)
+      // below. Stays false for: deleted-undo (deletes never moved
+      // balance), resolved-undo with the toggle off, and resolved-undo
+      // for events whose txs already moved balance at insert time.
+      let appliedBalanceReversal = false;
+
       // If there's an associated change, mark it as not in history
       if (history.change_id) {
         // Defense-in-depth: RLS check embedded in WHERE clause
@@ -1595,12 +1589,29 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
             )
         `;
 
-        // Reverse the account balance change (if requested)
+        // Reverse the account balance change (if requested AND applicable).
+        //
+        // Insert-time-balance model: when an event resolves with archived
+        // transactions, the resolve flow does NOT move account.bal — the
+        // transactions had already moved it at insert time (see
+        // accountRepository.applyTransactionBalanceImpact). The undo path
+        // restores those transactions to active state below
+        // (in_history = false), so they keep their original balance
+        // impact. Reversing here in the txs-present case would
+        // double-decrement (the dialog defaults the toggle off for that
+        // case for the same reason; this gate enforces it server-side so
+        // a manual override can't produce an inconsistent balance).
+        //
+        // The reversal therefore only runs for the no-tx case (manual
+        // "mark paid" with no specific transactions): the resolve moved
+        // balance by ±|history.amount| with category sign, and we negate
+        // that here.
         if (reverseBalance && history.account_id) {
-          // First, get archived transactions to determine the actual amounts
           // Defense-in-depth: RLS check via budget_access
-          const historyTransactions = await this.sqlClient`
-            SELECT t.amount, t.source FROM transactions t
+          const historyTransactions = await this.sqlClient<
+            Array<{ amount: string }>
+          >`
+            SELECT t.amount FROM transactions t
             INNER JOIN budget_access ba ON ba.budget_id = t.budget_id
             WHERE t.budget_id = ${budgetId}
               AND t.history_id = ${historyId}
@@ -1609,45 +1620,56 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
               AND ba.accepted_at IS NOT NULL
           `;
 
-          if (history.category_type === 'T') {
-            // TRANSFER: Reverse BOTH accounts
-            // Calculate transfer amount - use transactions if available, otherwise history.amount
-            let transferAmount: number;
+          if (historyTransactions.length === 0) {
+            const amount = Number(history.amount);
 
-            if (historyTransactions.length > 0) {
-              // Use absolute value of transaction sum for transfers
-              const transactionSum = historyTransactions.reduce(
-                (sum, t) => sum + Number(t.amount),
-                0,
-              );
-              transferAmount = Math.abs(transactionSum);
-            } else {
-              transferAmount = Number(history.amount);
-            }
-
-            // Reverse the debit (add back to source account)
-            // Defense-in-depth: RLS check embedded in WHERE clause
-            await this.sqlClient`
-              UPDATE accounts a
-              SET balance = a.balance + ${transferAmount}
-              WHERE a.id = ${history.account_id}
-                AND a.budget_id = ${budgetId}
-                AND EXISTS (
-                  SELECT 1 FROM budget_access ba
-                  WHERE ba.budget_id = a.budget_id
-                    AND ba.shared_with_user_id = ${pgUserId}::uuid
-                    AND ba.accepted_at IS NOT NULL
-                    AND ba.permission IN ('edit', 'owner')
-                )
-            `;
-
-            // Reverse the credit (subtract from destination account)
-            if (history.transfer_to_account_id) {
+            if (history.category_type === 'T') {
+              // TRANSFER (no-tx mark-paid): reverse BOTH accounts.
+              // Reverse the debit (add back to source account)
               // Defense-in-depth: RLS check embedded in WHERE clause
               await this.sqlClient`
                 UPDATE accounts a
-                SET balance = a.balance - ${transferAmount}
-                WHERE a.id = ${history.transfer_to_account_id}
+                SET balance = a.balance + ${amount}
+                WHERE a.id = ${history.account_id}
+                  AND a.budget_id = ${budgetId}
+                  AND EXISTS (
+                    SELECT 1 FROM budget_access ba
+                    WHERE ba.budget_id = a.budget_id
+                      AND ba.shared_with_user_id = ${pgUserId}::uuid
+                      AND ba.accepted_at IS NOT NULL
+                      AND ba.permission IN ('edit', 'owner')
+                  )
+              `;
+
+              // Reverse the credit (subtract from destination account)
+              if (history.transfer_to_account_id) {
+                // Defense-in-depth: RLS check embedded in WHERE clause
+                await this.sqlClient`
+                  UPDATE accounts a
+                  SET balance = a.balance - ${amount}
+                  WHERE a.id = ${history.transfer_to_account_id}
+                    AND a.budget_id = ${budgetId}
+                    AND EXISTS (
+                      SELECT 1 FROM budget_access ba
+                      WHERE ba.budget_id = a.budget_id
+                        AND ba.shared_with_user_id = ${pgUserId}::uuid
+                        AND ba.accepted_at IS NOT NULL
+                        AND ba.permission IN ('edit', 'owner')
+                    )
+                `;
+              }
+            } else {
+              // INCOME/EXPENSE (no-tx mark-paid): reverse ONE account.
+              // Resolve set balance += (type === 'I' ? amount : -amount);
+              // negate to reverse.
+              const balanceChange =
+                history.category_type === 'I' ? -amount : amount;
+
+              // Defense-in-depth: RLS check embedded in WHERE clause
+              await this.sqlClient`
+                UPDATE accounts a
+                SET balance = a.balance + ${balanceChange}
+                WHERE a.id = ${history.account_id}
                   AND a.budget_id = ${budgetId}
                   AND EXISTS (
                     SELECT 1 FROM budget_access ba
@@ -1658,73 +1680,13 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
                   )
               `;
             }
-          } else {
-            // INCOME/EXPENSE: Reverse ONE account
-            let balanceChange: number;
 
-            if (historyTransactions.length > 0) {
-              // Tracked spending: use the actual transaction amounts
-              // Calculate balance change by examining each transaction source individually
-              // to handle mixed bank-reconciled and manual transactions correctly
-              let bankReconciledSum = 0;
-              let manualSum = 0;
-
-              for (const t of historyTransactions) {
-                const amount = Number(t.amount);
-                if (t.source === 'bank-reconciled') {
-                  bankReconciledSum += amount; // Pre-signed
-                } else {
-                  manualSum += Math.abs(amount); // Manual uses absolute value
-                }
-              }
-
-              // Original balance change calculation during resolve:
-              // - Bank-reconciled: balanceChange = transactionSum (pre-signed)
-              // - Manual: balanceChange = category === 'I' ? absSum : -absSum
-              // To reverse, we negate each component
-              if (bankReconciledSum !== 0 && manualSum === 0) {
-                // All bank-reconciled
-                balanceChange = -bankReconciledSum;
-              } else if (bankReconciledSum === 0 && manualSum !== 0) {
-                // All manual
-                balanceChange =
-                  history.category_type === 'I' ? -manualSum : manualSum;
-              } else {
-                // Mixed: This is complex - calculate what the original resolve did
-                // Original: For mixed, it treated all as manual (used absSum with category sign)
-                const totalSum = historyTransactions.reduce(
-                  (sum, t) => sum + Number(t.amount),
-                  0,
-                );
-                const absSum = Math.abs(totalSum);
-                // Reverse what was done: if expense, it subtracted; if income, it added
-                balanceChange =
-                  history.category_type === 'I' ? -absSum : absSum;
-              }
-            } else {
-              // No transactions: reverse using stored amount and category type
-              const amount = Number(history.amount);
-              // When resolved: balance += (type === 'I' ? amount : -amount)
-              // To reverse: negate that
-              balanceChange =
-                history.category_type === 'I' ? -amount : amount;
-            }
-
-            // Defense-in-depth: RLS check embedded in WHERE clause
-            await this.sqlClient`
-              UPDATE accounts a
-              SET balance = a.balance + ${balanceChange}
-              WHERE a.id = ${history.account_id}
-                AND a.budget_id = ${budgetId}
-                AND EXISTS (
-                  SELECT 1 FROM budget_access ba
-                  WHERE ba.budget_id = a.budget_id
-                    AND ba.shared_with_user_id = ${pgUserId}::uuid
-                    AND ba.accepted_at IS NOT NULL
-                    AND ba.permission IN ('edit', 'owner')
-                )
-            `;
+            appliedBalanceReversal = true;
           }
+          // else: txs > 0 — leave balance untouched. The transactions
+          // are restored to active below and retain their insert-time
+          // balance impact, which matches the post-undo state of the
+          // event being back in the planner with its txs.
         }
       } else if (history.status === ItemEventStatus.Deleted) {
         // Defense-in-depth: RLS check via schedule → item → budget_access
@@ -1934,10 +1896,12 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       });
       const updatedItem = await itemRepository.findById(pgUserId, history.item_id, budgetId);
 
-      // Fetch updated Accounts
+      // Fetch updated Accounts only if we actually moved balance above —
+      // skipping the fetch+broadcast for resolved-with-txs avoids an
+      // unnecessary account SSE that would carry the unchanged balance.
       let updatedAccount = null;
       let updatedTransferToAccount = null;
-      if (reverseBalance && history.account_id) {
+      if (appliedBalanceReversal && history.account_id) {
         const accountRepository = createAccountRepository({
           transactionClient: this.transactionClient,
           firebaseUid: this.firebaseUid,
@@ -1958,12 +1922,12 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       const sharedUsers = await this.getBudgetUserIds(pgUserId, history.budget_id);
 
       // Publish composite event for undo with updated data
-      // Include account(s) in the event if balance was reversed
+      // Include account(s) in the event only if balance was actually reversed
       const undoEntities = [
         { entityType: 'history', entityId: historyId },
         { entityType: 'item', entityId: history.item_id },
       ];
-      if (reverseBalance && history.account_id) {
+      if (appliedBalanceReversal && history.account_id) {
         undoEntities.push({ entityType: 'account', entityId: history.account_id });
         // Add destination account for transfers
         if (history.category_type === 'T' && history.transfer_to_account_id) {
@@ -2437,7 +2401,23 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       ORDER BY t.date ASC, t.position ASC
     `;
 
-    // Build change object if present
+    // Build change object if a change record exists OR if there are
+    // archived transactions on the history row. Bulk-resolve creates the
+    // change record AFTER its initial changeMap snapshot, so the history
+    // row it inserts has change_id = null even though transactions are
+    // archived against it (AtomicOperations.bulkResolveTransactions
+    // around the bulkCreateMinimal call). Without this fallback, the
+    // undo dialog reads chg.txs.length === 0 for those rows and shows
+    // the reverse-balance toggle — server-side the gate still prevents
+    // double-counting, but the UI control is misleading. Mirrors the
+    // list transformer's fallback at line ~488.
+    const txs = transactions.map((t) => ({
+      id: `${t.history_id}_${t.position}`,
+      amount: Number(t.amount),
+      date: this.normalizeDateToNoonUTC(t.date),
+      description: t.description,
+      source: t.source,
+    }));
     const chg = h.chg_id
       ? {
           id: h.chg_id,
@@ -2447,15 +2427,18 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           payOn: this.normalizeDateToNoonUTC(h.chg_payOn),
           pdOn: this.normalizeDateToNoonUTC(h.chg_pdOn),
           sort: h.chg_sort,
-          txs: transactions.map((t) => ({
-            id: `${t.history_id}_${t.position}`,
-            amount: Number(t.amount),
-            date: this.normalizeDateToNoonUTC(t.date),
-            description: t.description,
-            source: t.source,
-          })),
+          txs,
         }
-      : undefined;
+      : txs.length > 0
+        ? {
+            // No change record but transactions exist — synthesize a
+            // minimal chg whose only meaningful field is `txs`. Use the
+            // history id as a placeholder change id (matches the list
+            // transformer's pattern); the dialog only reads txs.
+            id: h.id,
+            txs,
+          }
+        : undefined;
 
     return {
       id: h.id,
@@ -2471,6 +2454,13 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       ...(h.des && { des: h.des }),
       amt: Number(h.amt),
       ...(h.bgtAmt != null && { bgtAmt: Number(h.bgtAmt) }),
+      // `trk` is selected on line 2310 but was previously dropped here.
+      // The undo dialog used to need it to suppress the balance toggle
+      // for tracked-with-txs events; the dialog now gates on
+      // `chg.txs.length > 0` directly, but include `trk` for parity with
+      // every other return-builder in this file (e.g. line 520) and so
+      // the schema's optional `trk` is honest about what the API returns.
+      ...(h.trk && { trk: true }),
       ...(h.pd && { pd: this.normalizeDateToNoonUTC(h.pd) }),
       ...(h.actId && { actId: h.actId }),
       ...(h.actNm && { actNm: h.actNm }),

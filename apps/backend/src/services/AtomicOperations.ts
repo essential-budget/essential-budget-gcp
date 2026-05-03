@@ -485,6 +485,11 @@ export class AtomicOperations {
         `[Bulk Resolution] [${correlationId}] Grouped ${matches.length} matches into ${groupedMatches.size} events`,
       );
 
+      // Track account IDs whose balances were touched anywhere in this batch
+      // (via per-insert balance impact in Phase 2 or via the no-tx resolve
+      // branch in Phase 4). Used by the composite SSE payload below.
+      const affectedAccountIds = new Set<string>();
+
       // ============================================================
       // BATCH PHASE 1: Fetch all data upfront (1 query each vs N)
       // ============================================================
@@ -614,9 +619,40 @@ export class AtomicOperations {
           description: txDescriptions[i],
           hash: txHashes[i],
         }));
-        // bulkInsert is now idempotent and returns the actual rows inserted
-        // (skipped duplicates count as success — already on file).
-        transactionsAddedCount += await transactionRepository.bulkInsert(pgUserId, budgetId, transactionsToInsert);
+        // bulkInsert is idempotent and returns the actually-inserted rows
+        // (skipped duplicates count as success — already on file). We use
+        // the returned rows below to apply per-account balance impact for
+        // the rows that landed (not the ones skipped).
+        const insertedTxRows = await transactionRepository.bulkInsert(
+          pgUserId,
+          budgetId,
+          transactionsToInsert,
+        );
+        transactionsAddedCount += insertedTxRows.length;
+
+        // Apply balance impact for newly-inserted transactions immediately,
+        // regardless of whether the event eventually resolves. Sign comes
+        // from each item's category type (income +, expense -, transfer
+        // source -/dest +). createHistoryEntry no longer applies balance
+        // changes when transactions exist on the event, so this is the
+        // single source of balance updates for the bulk-resolve path.
+        if (insertedTxRows.length > 0) {
+          const accountRepository = createAccountRepository({
+            transactionClient: tx,
+            correlationId,
+          });
+          const impact = await accountRepository.applyTransactionBalanceImpact(
+            pgUserId,
+            budgetId,
+            insertedTxRows.map((r) => ({
+              itemId: r.itemId,
+              amount: Math.abs(r.amount),
+            })),
+          );
+          for (const id of impact.affectedAccountIds) {
+            affectedAccountIds.add(id);
+          }
+        }
 
         // 2b. Batch insert all hashes via repository (RLS via pgUserId)
         const hashesToInsert = txItemIds.map((itemId, i) => ({
@@ -812,6 +848,10 @@ export class AtomicOperations {
           resolvedCount++;
           resolvedEventKeys.push(eventKey); // Track for SSE event
           createdHistoryIds.push(historyId); // Track history for SSE event
+          // Note: balance was already applied for this event's transactions
+          // at insert time in Phase 2 (see applyTransactionBalanceImpact).
+          // createHistoryEntry skips its balance update when transactions
+          // exist, so no further account changes happen here.
         } catch (error) {
           failedCount++;
           failures.push({
@@ -861,6 +901,24 @@ export class AtomicOperations {
             budgetId,
             changeRecordIds,
           );
+        }
+
+        // Fetch post-update balances for every account touched by this batch.
+        // createHistoryEntry runs `UPDATE accounts SET balance = balance + delta`
+        // per resolve, but it suppresses its own SSE (skipSSE above) so the
+        // frontend won't re-render until we surface the new balances here.
+        let accountsData: unknown[] = [];
+        if (affectedAccountIds.size > 0) {
+          const accountRepository = createAccountRepository({
+            transactionClient: tx,
+            correlationId,
+          });
+          const fetched = await Promise.all(
+            [...affectedAccountIds].map((id) =>
+              accountRepository.findById(pgUserId, id),
+            ),
+          );
+          accountsData = fetched.filter(Boolean);
         }
 
         // Fetch history records for resolved events (critical for real-time sync)
@@ -925,7 +983,7 @@ export class AtomicOperations {
           {
             action: 'batch-resolve',
             primaryEntityId: budgetId,
-            description: `Bulk resolved ${resolvedCount} events, added transactions to ${updatedTrackingEventKeys.length} tracking items`, // sql-injection-ignore: log message, not SQL
+            description: `Bulk resolved ${resolvedCount} events across ${accountsData.length} accounts, added transactions to ${updatedTrackingEventKeys.length} tracking items`, // sql-injection-ignore: log message, not SQL
           },
           sseUserId,
           budgetId,
@@ -933,14 +991,15 @@ export class AtomicOperations {
           correlationId,
         );
 
-        // Add full item, change record, and history data to the event (CRITICAL for scalability)
-        // changeRecordsData contains tracking items that had transactions added but weren't resolved
-        // historyRecordsData contains new history entries for resolved events
-        // The frontend should update these in its subjects
-        (event as typeof event & { data: { items: unknown[]; updatedChangeRecords?: unknown[]; history?: unknown[] } }).data = {
+        // Add full item, change record, history, and account data to the event
+        // (CRITICAL for scalability — frontend updates its subjects from this
+        // payload, no refetch). `accounts` carries post-update balances for
+        // every account whose balance was touched by this batch resolve.
+        (event as typeof event & { data: { items: unknown[]; updatedChangeRecords?: unknown[]; history?: unknown[]; accounts?: unknown[] } }).data = {
           items: validItems,
           updatedChangeRecords: changeRecordsData,
           history: historyRecordsData,
+          accounts: accountsData,
         };
 
         // Publish to Redis (non-blocking)
@@ -948,7 +1007,7 @@ export class AtomicOperations {
           console.error('Failed to publish bulk resolve transactions event:', error);
         });
 
-        console.log(`[Bulk Resolution] [${correlationId}] SSE event published with ${validItems.length} items, ${changeRecordsData.length} change records, ${historyRecordsData.length} history records`);
+        console.log(`[Bulk Resolution] [${correlationId}] SSE event published with ${validItems.length} items, ${changeRecordsData.length} change records, ${historyRecordsData.length} history records, ${accountsData.length} accounts`);
       }
 
       return {

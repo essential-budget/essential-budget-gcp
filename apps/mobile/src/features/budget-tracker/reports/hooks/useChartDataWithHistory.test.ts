@@ -47,6 +47,10 @@ function createItemEvent(overrides: Partial<ItemEvent> = {}): ItemEvent {
     displayName: 'Test Event',
     sort: 0,
     amt: 10000,
+    effAmt: 10000,
+    remAmt: 10000,
+    actAmt: 10000,
+    txTotal: 0,
     sts: ItemEventStatus.Scheduled,
     stsFormatted: 'Scheduled',
     dueOn: new Date('2025-01-15'),
@@ -368,6 +372,99 @@ describe('useChartDataWithHistory', () => {
         expect(result.current.events).toHaveLength(1);
         expect((result.current.events[0] as ItemEvent).sts).toBe(ItemEventStatus.Resolved);
         expect((result.current.events[0] as ItemEvent).fromHistory).toBe(true);
+      });
+    });
+
+    it('optimistic resolution with matching history sets effAmt = actAmt = history.amt; remAmt = 0', async () => {
+      // Pin down the field contract for the optimistic-resolved branch in
+      // useChartDataWithHistory. Charts read these fields directly; if the
+      // hook leaves the optimistic event's pre-resolve effAmt/remAmt in
+      // place, the cash-flow chart shows the budget instead of actuals
+      // and the account-balance chart double-counts the spending.
+      const event = createItemEvent({
+        id: 'e1',
+        amt: 30000,
+        effAmt: 30000,
+        remAmt: 30000,
+        actAmt: 30000,
+        sts: ItemEventStatus.Scheduled,
+      });
+      const optimisticEvent = { ...event, sts: ItemEventStatus.Resolved };
+      const historyItem: HistoryItem = {
+        id: 'h1',
+        itmId: 'item1',
+        pos: 0,
+        nm: 'Test',
+        amt: 40000, // $400 actuals (overspend)
+        bgtAmt: 30000,
+        due: new Date('2025-01-15'),
+        catId: 'cat1',
+        catNm: 'Groceries',
+        catTyp: 'E',
+        sts: ItemEventStatus.Resolved,
+      } as HistoryItem;
+
+      const optimisticMap = new Map([['item1_sch1_0', optimisticEvent]]);
+      const mockService = createMockService({
+        optimisticallyResolved: optimisticMap,
+        historyItems: [historyItem],
+      });
+
+      const { result } = renderHook(() =>
+        useChartDataWithHistory([event], 'monthly', 0, categories, mockService as any, accounts)
+      );
+
+      await waitFor(() => {
+        const merged = result.current.events[0] as ItemEvent;
+        expect(merged.sts).toBe(ItemEventStatus.Resolved);
+        expect(merged.amt).toBe(30000); // budget reference (bgtAmt)
+        expect(merged.effAmt).toBe(40000); // actuals (period spending)
+        expect(merged.remAmt).toBe(0); // nothing left to project
+        expect(merged.actAmt).toBe(40000); // real balance impact
+      });
+    });
+
+    it('optimistic resolution under budget: effAmt = actAmt = actuals (NOT max)', async () => {
+      // Regression guard for the optimistic-resolved path: even when the
+      // user came in under budget, the hook must surface actuals, not max.
+      const event = createItemEvent({
+        id: 'e1',
+        amt: 10000,
+        effAmt: 10000,
+        remAmt: 10000,
+        actAmt: 10000,
+        sts: ItemEventStatus.Scheduled,
+      });
+      const optimisticEvent = { ...event, sts: ItemEventStatus.Resolved };
+      const historyItem: HistoryItem = {
+        id: 'h1',
+        itmId: 'item1',
+        pos: 0,
+        nm: 'Test',
+        amt: 3000, // $30 actuals — UNDER budget
+        bgtAmt: 10000, // $100 budget
+        due: new Date('2025-01-15'),
+        catId: 'cat1',
+        catNm: 'Groceries',
+        catTyp: 'E',
+        sts: ItemEventStatus.Resolved,
+      } as HistoryItem;
+
+      const optimisticMap = new Map([['item1_sch1_0', optimisticEvent]]);
+      const mockService = createMockService({
+        optimisticallyResolved: optimisticMap,
+        historyItems: [historyItem],
+      });
+
+      const { result } = renderHook(() =>
+        useChartDataWithHistory([event], 'monthly', 0, categories, mockService as any, accounts)
+      );
+
+      await waitFor(() => {
+        const merged = result.current.events[0] as ItemEvent;
+        expect(merged.effAmt).toBe(3000); // actuals, NOT max($30, $100) = $100
+        expect(merged.actAmt).toBe(3000);
+        expect(merged.remAmt).toBe(0);
       });
     });
   });

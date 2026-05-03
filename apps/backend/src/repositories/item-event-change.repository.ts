@@ -1,8 +1,13 @@
 import { BaseRepository, RepositoryOptions } from './base.repository';
 import { ItemEventChange } from '@my-eb-app/shared/types/budget-tracker';
 import { ACCESS_TYPE } from '@my-eb-app/shared/schemas';
-import { createItemEventChangeEvent, BulkChangeEvent } from '../types/events';
+import {
+  createItemEventChangeEvent,
+  createAccountEvent,
+  BulkChangeEvent,
+} from '../types/events';
 import { VersionConflictError } from '../errors/version-conflict.error';
+import { createAccountRepository } from './account.repository';
 
 /**
  * ItemEventChangeRepository - Backend repository for item event change operations
@@ -1006,7 +1011,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
 
     // Defense-in-depth: RLS check embedded in INSERT via WHERE EXISTS
     // toctou-ignore: findById provides required schId/pos values; INSERT with atomic EXISTS is the security boundary
-    await this.sqlClient`
+    const inserted = await this.sqlClient<Array<{ id: string }>>`
       INSERT INTO transactions (
         budget_id,
         item_id,
@@ -1033,9 +1038,87 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
           AND ba.accepted_at IS NOT NULL
           AND ba.permission IN ('edit', 'owner')
       )
+      RETURNING id
     `;
 
+    // Apply balance impact for the new transaction immediately. Sign comes
+    // from the linked item's category type (income +, expense -, transfer
+    // source -/dest +). Also publishes an account-update SSE for every
+    // account whose balance changed so the frontend's currentAccounts
+    // reflects the new balance — without this, the planner's running-
+    // balance projection (Remaining-Budget model) reads a stale
+    // account.bal and the UI shows the wrong delta.
+    if (inserted.length > 0) {
+      await this.applyBalanceImpactAndBroadcast(
+        pgUserId,
+        budgetId,
+        [{ itemId: change.itemId, amount: Math.abs(transaction.amount) }],
+      );
+    }
+
     this.emit('transaction:added', { changeId, transaction });
+  }
+
+  /**
+   * Apply per-account balance impact for transactions inserted/updated/
+   * deleted via this repository, and broadcast an account-update SSE for
+   * every affected account.
+   *
+   * Why an SSE here:
+   *   `applyTransactionBalanceImpact` updates `accounts.balance` in the
+   *   database. Without an explicit account-update event, the frontend's
+   *   `currentAccounts` keeps the pre-update value until the next refetch,
+   *   and `calculateRunningTotals` projects against a stale balance.
+   *
+   * `items[].amount` is signed: positive means "transaction added — apply
+   * impact"; negative means "transaction removed — reverse impact".
+   *
+   * Bulk-resolve does NOT use this helper — it batches accounts into the
+   * single composite SSE event it publishes after its per-event loop, so
+   * a multi-event resolve produces exactly one SSE.
+   */
+  private async applyBalanceImpactAndBroadcast(
+    pgUserId: string,
+    budgetId: string,
+    items: Array<{ itemId: string; amount: number }>,
+  ): Promise<void> {
+    const accountRepository = createAccountRepository({
+      transactionClient: this.transactionClient,
+      correlationId: this.correlationId,
+    });
+    const impact = await accountRepository.applyTransactionBalanceImpact(
+      pgUserId,
+      budgetId,
+      items,
+    );
+    if (impact.affectedAccountIds.length === 0) return;
+
+    if (!this.firebaseUid) {
+      // SSE routing requires Firebase UID. Without it the frontend won't
+      // receive the account update; balance changes in the DB but the UI
+      // stays stale.
+      console.error(
+        '[ItemEventChange.applyBalanceImpactAndBroadcast] missing firebaseUid; account balances updated in DB but no SSE published',
+      );
+      return;
+    }
+
+    const sharedUsers = await this.getBudgetUserIds(pgUserId, budgetId);
+    for (const accountId of impact.affectedAccountIds) {
+      const account = await accountRepository.findById(pgUserId, accountId);
+      if (!account) continue;
+      await this.publishEvent(
+        createAccountEvent(
+          'update',
+          this.firebaseUid,
+          budgetId,
+          accountId,
+          account,
+          this.correlationId,
+          sharedUsers,
+        ),
+      );
+    }
   }
 
   /**
@@ -1049,6 +1132,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
     budgetId: string,
     itemId: string,
     transactions: Array<{
+      id?: string;
       date: string;
       description: string;
       amount: number;
@@ -1088,24 +1172,97 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
         existingTransactionHashes.map((h) => h.hash),
       );
 
-      // Clear existing active transactions for this change (by schedule_id + position)
-      // Only delete active transactions, not archived ones (in_history = true)
+      // Diff-based update: fetch the current rows in full, then partition
+      // the incoming array into INSERT / UPDATE / DELETE groups by id.
+      // Rows whose id matches an existing UUID and whose fields are
+      // unchanged are left alone — preserving their UUIDs across saves so
+      // unrelated field edits (nm, sts, sort, payOn) don't churn tx IDs.
       // row-security-ignore: Called after route-level authorization verifies budget access
-      await this.sqlClient`
-        DELETE FROM transactions
+      const existingRows = await this.sqlClient<Array<{
+        id: string;
+        amount: string;
+        date: Date;
+        description: string | null;
+      }>>`
+        SELECT id, amount, date, description
+        FROM transactions
         WHERE schedule_id = ${changeRow.schedule_id}
           AND position = ${changeRow.position}
           AND in_history = false
       `;
 
-      // Insert new transactions into the normalized transactions table
-      // Set source based on whether transaction has a hash (bank-reconciled) or not (manual)
-      // Include budget_id and schedule_id for proper routing
-      if (transactions.length > 0) {
+      const existingById = new Map<string, (typeof existingRows)[0]>();
+      for (const r of existingRows) existingById.set(r.id, r);
+
+      const sameDate = (a: Date | string, b: Date | string): boolean => {
+        const aIso = a instanceof Date ? a.toISOString() : new Date(a).toISOString();
+        const bIso = b instanceof Date ? b.toISOString() : new Date(b).toISOString();
+        return aIso.split('T')[0] === bIso.split('T')[0];
+      };
+
+      const claimedIds = new Set<string>();
+      const rowsToInsert: typeof transactions = [];
+      const rowsToUpdate: Array<{
+        id: string;
+        amount: number;
+        date: string;
+        description: string;
+      }> = [];
+
+      for (const t of transactions) {
+        const existing = t.id ? existingById.get(t.id) : undefined;
+        if (existing) {
+          claimedIds.add(existing.id);
+          const unchanged =
+            Number(existing.amount) === Number(t.amount) &&
+            sameDate(existing.date, t.date) &&
+            (existing.description ?? '') === (t.description ?? '');
+          if (!unchanged) {
+            rowsToUpdate.push({
+              id: existing.id,
+              amount: t.amount,
+              date: t.date,
+              description: t.description,
+            });
+          }
+        } else {
+          // Either no id, a temp id (e.g., "tx_..." from the modal), or a
+          // UUID that no longer exists in DB — all treated as new inserts.
+          // The DB generates the real UUID; the frontend reconciles via SSE.
+          rowsToInsert.push(t);
+        }
+      }
+
+      const idsToDelete = existingRows
+        .map((r) => r.id)
+        .filter((id) => !claimedIds.has(id));
+
+      const oldSumAbs = existingRows.reduce(
+        (s, r) => s + Math.abs(Number(r.amount)),
+        0,
+      );
+      const newSumAbs = transactions.reduce(
+        (s, t) => s + Math.abs(Number(t.amount)),
+        0,
+      );
+
+      if (idsToDelete.length > 0) {
+        // row-security-ignore: Called after route-level authorization verifies budget access
+        await this.sqlClient`
+          DELETE FROM transactions
+          WHERE id = ANY(${idsToDelete}::uuid[])
+            AND schedule_id = ${changeRow.schedule_id}
+            AND position = ${changeRow.position}
+            AND in_history = false
+        `;
+      }
+
+      if (rowsToInsert.length > 0) {
+        // Set source based on whether transaction has a hash (bank-reconciled) or not (manual)
         // row-security-ignore: Called after route-level authorization verifies budget access
         await this.sqlClient`
           INSERT INTO transactions ${this.sqlClient(
-            transactions.map((t) => ({
+            rowsToInsert.map((t) => ({
               budget_id: budgetId,
               item_id: changeRow.item_id,
               schedule_id: changeRow.schedule_id,
@@ -1117,6 +1274,34 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
             })),
           )}
         `;
+      }
+
+      for (const row of rowsToUpdate) {
+        // row-security-ignore: Called after route-level authorization verifies budget access
+        // toctou-ignore: schedule_id+position scope set by the parent change record (locked above)
+        await this.sqlClient`
+          UPDATE transactions
+          SET amount = ${row.amount},
+              date = ${row.date},
+              description = ${row.description || null}
+          WHERE id = ${row.id}
+            AND schedule_id = ${changeRow.schedule_id}
+            AND position = ${changeRow.position}
+            AND in_history = false
+        `;
+      }
+
+      // Apply the net balance delta (newSumAbs - oldSumAbs) using the
+      // category-derived sign and broadcast an account-update SSE for every
+      // account whose balance changed. If the net is zero this is a no-op
+      // (e.g., the user only re-saved without modifying tx amounts).
+      const balanceDelta = newSumAbs - oldSumAbs;
+      if (balanceDelta !== 0) {
+        await this.applyBalanceImpactAndBroadcast(
+          pgUserId,
+          budgetId,
+          [{ itemId: changeRow.item_id, amount: balanceDelta }],
+        );
       }
 
       // Determine which hashes to add and which to remove

@@ -74,6 +74,7 @@ import {
 } from '../types/budget-tracker';
 import { DateUtils, TimeUnit } from '../utils/DateUtils';
 
+
 // Type Definitions
 type GridItemEvent = ItemEvent | ItemEventHeader;
 
@@ -103,6 +104,12 @@ interface HeaderInfo {
  * Gets the effective amount for an ItemEvent, considering tracking items with transactions.
  * For tracking items, returns the greater of budgeted amount or actual transaction total.
  * Preserves the sign (positive for income, negative for expense).
+ *
+ * NOTE: Production code reads `event.effAmt` directly (populated once by
+ * `createEvent`); this helper is exported only for the unit tests that
+ * predate the cached field, and for `addPlannerHeaders` which runs on
+ * already-filtered events where the math is identical. Don't introduce
+ * new production callers — read the cached field instead.
  */
 export const getEffectiveAmount = (event: ItemEvent): number => {
   let amount = event.change?.amt ?? event.amt;
@@ -117,6 +124,42 @@ export const getEffectiveAmount = (event: ItemEvent): number => {
   }
 
   return amount;
+};
+
+/**
+ * Returns the remaining future balance impact for an ItemEvent — the amount
+ * that has NOT yet been applied to `account.bal`.
+ *
+ * Why this is different from `getEffectiveAmount`:
+ *   `transactions.amount` rows on a `change.txs` array have ALREADY been
+ *   applied to `account.bal` at insert time (see
+ *   accountRepository.applyTransactionBalanceImpact). Forward-projecting the
+ *   full budgeted amount on top of `account.bal` would double-count the
+ *   already-applied transactions. This function returns just the *unspent*
+ *   portion of the budget — what the running balance still has to absorb.
+ *
+ * Rules (preserves sign of the original amount):
+ *   - No transactions on the event → full budgeted amount (unchanged).
+ *   - Transactions whose absolute total ≥ budget → 0 (nothing left to project).
+ *   - Transactions whose absolute total < budget → budget − transaction_total.
+ *
+ * NOTE: Production code reads `event.remAmt` directly (populated once by
+ * `createEvent`); this helper is exported only for unit tests. Don't
+ * introduce new production callers — read the cached field instead.
+ */
+export const getRemainingProjectionAmount = (event: ItemEvent): number => {
+  const amount = event.change?.amt ?? event.amt;
+  const txs = event.change?.txs;
+
+  if (!txs || txs.length === 0) return amount;
+
+  const transactionTotal = txs.reduce(
+    (sum: number, tx: { amount: number }) => sum + Math.abs(tx.amount),
+    0,
+  );
+  const budgetedAmount = Math.abs(amount);
+  const remaining = Math.max(0, budgetedAmount - transactionTotal);
+  return Math.sign(amount) * remaining;
 };
 
 /**
@@ -241,7 +284,12 @@ export const calculateRunningTotals = (
       (a) => a.id === event.item.account.id,
     );
 
-    const amount = getEffectiveAmount(event);
+    // Use the cached remaining-projection amount: transactions already
+    // inserted on this event were applied to account.bal at insert time,
+    // so projecting the full budgeted amount forward would double-count.
+    // For events without transactions, remAmt equals the full budgeted
+    // amount (`event.amt`).
+    const amount = event.remAmt;
 
     // Update account balance(s) based on category type
     if (event.item.category.typ === 'T') {
@@ -419,6 +467,12 @@ function createEvent(
     des: item.des,
     sort: computedSort,
     amt: schedule.amt, // Already in cents
+    // effAmt / remAmt / actAmt / txTotal are recomputed below after the
+    // change is applied. See item-event.schema.ts for the contract.
+    effAmt: schedule.amt,
+    remAmt: schedule.amt,
+    actAmt: schedule.amt,
+    txTotal: 0,
     sts: isResolved ? ItemEventStatus.Resolved : ItemEventStatus.Scheduled,
     adj: 0,
     totals: [],
@@ -493,6 +547,44 @@ function createEvent(
     }
   }
   event.stsFormatted = formatItemEventStatus(event.sts);
+
+  // Compute the derived amount fields after `change.amt` and `change.txs`
+  // are settled. Single source of truth for the "what does this event
+  // represent" math used by the planner Amount cell, the calendar, charts,
+  // exports, and the running-balance projection. Field semantics live on
+  // ItemEventSchema; the rules are:
+  //   txTotal = Σ|tx.amount|, unsigned (0 if no txs)
+  //   effAmt  = sign × max(|amt|, txTotal)         when tracking & has txs
+  //           = amt                                otherwise
+  //   remAmt  = sign × max(0, |amt| − txTotal)     when tracking & has txs
+  //           = amt                                otherwise
+  //   actAmt  = remAmt                             (unresolved branch only;
+  //                                                 resolved events get
+  //                                                 actAmt overwritten by
+  //                                                 the history merge layer)
+  const txs = change?.txs;
+  const txTotal =
+    txs && txs.length > 0
+      ? txs.reduce(
+          (sum: number, tx: { amount: number }) => sum + Math.abs(tx.amount),
+          0,
+        )
+      : 0;
+  const budgetedMagnitude = Math.abs(event.amt);
+  const sign = Math.sign(event.amt) || 1;
+  event.txTotal = txTotal;
+  event.effAmt =
+    item.trk && txTotal > 0
+      ? sign * Math.max(budgetedMagnitude, txTotal)
+      : event.amt;
+  event.remAmt =
+    item.trk && txTotal > 0
+      ? sign * Math.max(0, budgetedMagnitude - txTotal)
+      : event.amt;
+  // Unresolved → actAmt = remAmt (the future expected impact).
+  // Resolved events from history have actAmt overwritten in the merge
+  // layer to the actual `history.amt`.
+  event.actAmt = event.remAmt;
 
   return event;
 }

@@ -13,9 +13,10 @@ import {
 } from '@ionic/react';
 import { useAppToast } from '@/core/hooks/useAppToast';
 import { useApiRequest, type ApiCallOptions } from '@/core/hooks/useApiRequest';
-import { addOutline, lockClosedOutline } from 'ionicons/icons';
+import { lockClosedOutline } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
 import { Pencil, Trash } from 'lucide-react';
+import { IconButton } from '@/core/components/IconButton';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import {
   ItemEvent,
@@ -36,6 +37,7 @@ import { DateUtils } from '@my-eb-app/shared';
 import { removeUndefined } from '@/core/utils/ObjectUtils';
 import { formatPeriodLong } from '@/utils/itemNameUtils';
 import ItemEventDeleteConfirmDialog from './ItemEventDeleteConfirmDialog';
+import InlineTransactionForm from './InlineTransactionForm';
 import './ItemEventEditModal.scss';
 import { useBudgetPermission } from '@/features/budget-tracker/hooks/useBudgetPermission';
 
@@ -157,6 +159,12 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
   const [editingTransactionId, setEditingTransactionId] = useState<
     string | null
   >(null);
+  // Tracks which row (if any) is currently showing the inline
+  // delete-confirmation prompt instead of its normal display. The
+  // actual delete only fires when the user confirms — Cancel clears
+  // this back to null and the row reappears unchanged.
+  const [pendingDeleteTransactionId, setPendingDeleteTransactionId] =
+    useState<string | null>(null);
   const [transactionFormData, setTransactionFormData] =
     useState<TransactionFormData>({
       amount: '',
@@ -184,6 +192,8 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
     if (isOpen) {
       isClosingRef.current = false;
       setIsSaving(false); // Reset saving state on open
+      // Clear any in-flight per-row UI states from a previous open.
+      setPendingDeleteTransactionId(null);
       if (itemEvent) {
         const formattedAmt = NumberUtils.formatCurrency(
           itemEvent.amt,
@@ -480,17 +490,24 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
         }
       }
 
-      // Handle transactions if tracking is enabled
-      // Note: We do NOT adjust the account balance here. The running totals in the planner
-      // already use max(budgetedAmount, transactionTotal) to show the projected impact.
-      // The actual account balance should only be updated when the item is resolved.
-      if (itemEvent.item.trk) {
-        if (transactions.length > 0) {
-          change.txs = transactions;
-        } else if (itemEvent.change?.txs && transactions.length === 0) {
-          // User deleted all transactions - remove txs from change
-          change.txs = [];
-        }
+      // Only include `change.txs` in the save when the user actually
+      // modified the transaction set. Without this guard the backend's
+      // updateTransactions would DELETE+INSERT the rows (with new
+      // auto-generated UUIDs) for every save — even saves that only
+      // changed nm/sts/sort/etc. — producing wasted DB ops, churn on the
+      // displayed tx IDs, and unnecessary contention on the change row's
+      // FOR UPDATE lock. balanceDelta would always be 0 in those cases,
+      // so balance and the account SSE were unaffected, but the row
+      // churn was still observable.
+      //
+      // Reuses hasTransactionChanges() so save behavior and the
+      // canDismiss "unsaved changes" warning stay consistent — both
+      // measure dirty in the same way.
+      //
+      // Account balance impact for the changed txs is applied server-side
+      // in updateTransactions via accountRepository.applyTransactionBalanceImpact.
+      if (itemEvent.item.trk && hasTransactionChanges()) {
+        change.txs = transactions;
       }
 
       // Update originalTransactions to match saved state so canDismiss doesn't warn
@@ -1221,281 +1238,139 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
               <>
                 <IonItem lines="full">
                   <div style={{ width: '100%' }}>
-                    <FieldLabel
-                      label="Transaction Tracking"
-                      required={false}
-                      info={
-                        <>
-                          <h4>Transaction Tracking</h4>
-                          <p>
-                            Add transactions manually to track actual amounts
-                            against this budgeted item.
-                          </p>
-                          <p>
-                            Transactions accumulate until the total meets or
-                            exceeds the budgeted amount.
-                          </p>
-                          <p>
-                            You can also use the AI transaction importer to
-                            automatically match bank transactions with this
-                            item.
-                          </p>
-                        </>
-                      }
-                      infoTriggerId="transaction-tracking-info"
-                    />
-
-                    {/* Progress bar */}
-                    <div className="ion-padding-vertical">
-                      <ProgressBar
-                        value={calculateProgress()}
-                        height={6}
-                        thresholds={progressThresholds}
+                    <div className="transactions-section-header">
+                      <FieldLabel
+                        label="Transactions"
+                        required={false}
+                        info={
+                          <>
+                            <h4>Transactions</h4>
+                            <p>
+                              Add transactions manually to track actual amounts
+                              against this budgeted item.
+                            </p>
+                            <p>
+                              Transactions accumulate until the total meets or
+                              exceeds the budgeted amount.
+                            </p>
+                            <p>
+                              You can also use the AI transaction importer to
+                              automatically match bank transactions with this
+                              item.
+                            </p>
+                          </>
+                        }
+                        infoTriggerId="transaction-tracking-info"
                       />
-                      <div
-                        className="ion-padding-top"
-                        style={{
-                          display: 'flex',
-                          justifyContent: 'space-between',
-                        }}
-                      >
-                        <IonText color="medium">
-                          <small>
-                            {NumberUtils.formatCurrency(
-                              calculateTransactionTotal(),
-                              currency,
-                            )}{' '}
-                            of{' '}
-                            {NumberUtils.formatCurrency(
-                              itemEvent.amt,
-                              currency,
-                            )}
-                            {calculateTransactionTotal() !== itemEvent.amt && (
-                              <span
-                                style={{
-                                  color: isIncomeItem
-                                    ? Math.abs(calculateTransactionTotal()) >=
-                                      Math.abs(itemEvent.amt)
-                                      ? 'var(--ion-color-success)' // Income: goal met = green
-                                      : 'var(--ion-color-warning)' // Income: under goal = yellow
-                                    : Math.abs(calculateTransactionTotal()) >
-                                        Math.abs(itemEvent.amt)
-                                      ? 'var(--ion-color-danger)' // Expense: over budget = red
-                                      : 'var(--ion-color-success)', // Expense: under budget = green
-                                }}
-                              >
-                                {' '}
-                                (
-                                {NumberUtils.formatCurrency(
-                                  Math.abs(
-                                    calculateTransactionTotal() - itemEvent.amt,
-                                  ),
-                                  currency,
-                                )}{' '}
-                                {Math.abs(calculateTransactionTotal()) >
-                                Math.abs(itemEvent.amt)
-                                  ? 'over'
-                                  : 'under'}
-                                )
-                              </span>
-                            )}
-                          </small>
-                        </IonText>
-                        <IonText
-                          color={
-                            isIncomeItem
-                              ? calculateProgress() >= 100
-                                ? 'success'
-                                : 'medium'
-                              : calculateProgress() > 100
-                                ? 'danger'
-                                : calculateProgress() === 100
-                                  ? 'warning'
-                                  : 'medium'
-                          }
+                      {/* Progress block (bar + spent/percent breakdown).
+                          On wider screens it sits inline between the
+                          label and the + button; on phones it wraps
+                          underneath them (see .transactions-progress-block
+                          in the SCSS). */}
+                      <div className="transactions-progress-block">
+                        <ProgressBar
+                          value={calculateProgress()}
+                          height={6}
+                          thresholds={progressThresholds}
+                        />
+                        <div
+                          style={{
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            gap: '8px',
+                            marginTop: '4px',
+                          }}
                         >
-                          <small>{Math.round(calculateProgress())}%</small>
-                        </IonText>
+                          <IonText color="medium">
+                            <small>
+                              {NumberUtils.formatCurrency(
+                                calculateTransactionTotal(),
+                                currency,
+                              )}{' '}
+                              of{' '}
+                              {NumberUtils.formatCurrency(
+                                itemEvent.amt,
+                                currency,
+                              )}
+                              {calculateTransactionTotal() !== itemEvent.amt && (
+                                <span
+                                  style={{
+                                    color: isIncomeItem
+                                      ? Math.abs(calculateTransactionTotal()) >=
+                                        Math.abs(itemEvent.amt)
+                                        ? 'var(--ion-color-success)' // Income: goal met = green
+                                        : 'var(--ion-color-warning)' // Income: under goal = yellow
+                                      : Math.abs(calculateTransactionTotal()) >
+                                          Math.abs(itemEvent.amt)
+                                        ? 'var(--ion-color-danger)' // Expense: over budget = red
+                                        : 'var(--ion-color-success)', // Expense: under budget = green
+                                  }}
+                                >
+                                  {' '}
+                                  (
+                                  {NumberUtils.formatCurrency(
+                                    Math.abs(
+                                      calculateTransactionTotal() -
+                                        itemEvent.amt,
+                                    ),
+                                    currency,
+                                  )}{' '}
+                                  {Math.abs(calculateTransactionTotal()) >
+                                  Math.abs(itemEvent.amt)
+                                    ? 'over'
+                                    : 'under'}
+                                  )
+                                </span>
+                              )}
+                            </small>
+                          </IonText>
+                          <IonText
+                            color={
+                              isIncomeItem
+                                ? calculateProgress() >= 100
+                                  ? 'success'
+                                  : 'medium'
+                                : calculateProgress() > 100
+                                  ? 'danger'
+                                  : calculateProgress() === 100
+                                    ? 'warning'
+                                    : 'medium'
+                            }
+                          >
+                            <small>{Math.round(calculateProgress())}%</small>
+                          </IonText>
+                        </div>
                       </div>
+                      {!isReadOnly && (
+                        <IconButton
+                          icon="Plus"
+                          ariaLabel="Add transaction"
+                          disabled={
+                            isSaving ||
+                            transactions.length >= 500 ||
+                            isAddingTransaction
+                          }
+                          onClick={handleAddTransaction}
+                          iconStyle={{ color: 'var(--ion-color-primary)' }}
+                        />
+                      )}
                     </div>
 
-                    {/* Add transaction section - only show when not read-only */}
-                    {!isReadOnly && (
+                    {/* Inline add-transaction form. The trigger that
+                        opens it is the + button in the section header
+                        above (transaction-add-button); this block only
+                        renders the form itself. */}
+                    {!isReadOnly && isAddingTransaction && (
                       <div style={{ marginTop: '12px', marginBottom: '8px' }}>
-                        {!isAddingTransaction ? (
-                          /* Add transaction button as outlined area */
-                          <div
-                            onClick={() => {
-                              if (!isSaving && transactions.length < 500) {
-                                handleAddTransaction();
-                              }
-                            }}
-                            style={{
-                              height: '44px',
-                              border: '2px dashed var(--ion-color-medium-tint)',
-                              borderRadius: '8px',
-                              marginBottom: '8px',
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              backgroundColor: 'var(--ion-color-light-tint)',
-                              opacity:
-                                isSaving || transactions.length >= 500
-                                  ? 0.3
-                                  : 0.6,
-                              cursor:
-                                isSaving || transactions.length >= 500
-                                  ? 'not-allowed'
-                                  : 'pointer',
-                              transition: 'opacity 0.2s ease',
-                              gap: '8px',
-                            }}
-                            onMouseEnter={(e) => {
-                              if (!isSaving && transactions.length < 500) {
-                                e.currentTarget.style.opacity = '0.8';
-                              }
-                            }}
-                            onMouseLeave={(e) => {
-                              if (!isSaving && transactions.length < 500) {
-                                e.currentTarget.style.opacity = '0.6';
-                              }
-                            }}
-                          >
-                            <Icon
-                              ionIcon={addOutline}
-                              style={{
-                                fontSize: '20px',
-                                color: 'var(--ion-color-medium)',
-                              }}
-                            />
-                            <IonText color="medium">
-                              <small>Add transaction</small>
-                            </IonText>
-                          </div>
-                        ) : (
-                          /* Inline add transaction form */
-                          <div
-                            style={{
-                              padding: '12px',
-                              border: '2px solid var(--ion-color-primary)',
-                              borderRadius: '8px',
-                              marginBottom: '8px',
-                              backgroundColor: 'var(--ion-background-color)',
-                            }}
-                          >
-                            <div
-                              style={{
-                                display: 'flex',
-                                gap: '12px',
-                                marginBottom: '12px',
-                              }}
-                            >
-                              <div style={{ flex: 1 }}>
-                                <FieldLabel label="Date" required={true} />
-                                <DatePicker
-                                  value={transactionFormData.date}
-                                  onChange={(value) => {
-                                    setTransactionFormData((prev) => ({
-                                      ...prev,
-                                      date: value || '',
-                                    }));
-                                    setTransactionTouched((prev) => ({
-                                      ...prev,
-                                      date: true,
-                                    }));
-                                  }}
-                                  onFocus={() =>
-                                    setTransactionTouched((prev) => ({
-                                      ...prev,
-                                      date: true,
-                                    }))
-                                  }
-                                  presentation="date"
-                                />
-                                <FormError
-                                  message="Required"
-                                  show={
-                                    transactionTouched.date &&
-                                    !transactionFormData.date
-                                  }
-                                />
-                              </div>
-
-                              <div style={{ flex: 1 }}>
-                                <FieldLabel label="Amount" required={true} />
-                                <CurrencyInput
-                                  value={transactionFormData.amount}
-                                  onIonChange={(
-                                    e: CustomEvent<{ value: string }>,
-                                  ) => {
-                                    setTransactionFormData((prev) => ({
-                                      ...prev,
-                                      amount: e.detail.value,
-                                    }));
-                                  }}
-                                  onIonBlur={() =>
-                                    setTransactionTouched((prev) => ({
-                                      ...prev,
-                                      amount: true,
-                                    }))
-                                  }
-                                  required={true}
-                                  disabled={false}
-                                  currency={currency}
-                                  touched={transactionTouched.amount}
-                                />
-                              </div>
-                            </div>
-
-                            <div style={{ marginBottom: '12px' }}>
-                              <FieldLabel
-                                label="Description (optional)"
-                                required={false}
-                              />
-                              <IonInput
-                                value={transactionFormData.description}
-                                onIonInput={(e) =>
-                                  setTransactionFormData((prev) => ({
-                                    ...prev,
-                                    description: e.detail.value!,
-                                  }))
-                                }
-                                placeholder="e.g., SuperMart grocery purchase"
-                                maxlength={100}
-                                className="no-underline"
-                                style={{
-                                  '--background': 'var(--ion-color-light)',
-                                  '--padding-start': '8px',
-                                  '--padding-end': '8px',
-                                  borderRadius: '4px',
-                                }}
-                              />
-                            </div>
-
-                            <div
-                              style={{
-                                display: 'flex',
-                                gap: '8px',
-                                justifyContent: 'flex-end',
-                              }}
-                            >
-                              <IonButton
-                                fill="clear"
-                                size="small"
-                                onClick={handleCancelTransaction}
-                              >
-                                Cancel
-                              </IonButton>
-                              <IonButton
-                                fill="solid"
-                                size="small"
-                                onClick={handleSaveTransaction}
-                              >
-                                OK
-                              </IonButton>
-                            </div>
-                          </div>
-                        )}
+                        <InlineTransactionForm
+                          formData={transactionFormData}
+                          onChange={setTransactionFormData}
+                          touched={transactionTouched}
+                          onTouched={setTransactionTouched}
+                          currency={currency}
+                          onCancel={handleCancelTransaction}
+                          onSave={handleSaveTransaction}
+                        />
                       </div>
                     )}
 
@@ -1505,147 +1380,76 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
                         {transactions.map((tx) => (
                           <div key={tx.id}>
                             {editingTransactionId === tx.id ? (
-                              /* Inline edit form for existing transaction */
+                              <InlineTransactionForm
+                                formData={transactionFormData}
+                                onChange={setTransactionFormData}
+                                touched={transactionTouched}
+                                onTouched={setTransactionTouched}
+                                currency={currency}
+                                onCancel={handleCancelTransaction}
+                                onSave={handleSaveTransaction}
+                              />
+                            ) : pendingDeleteTransactionId === tx.id ? (
+                              /* Inline delete confirmation. Replaces the
+                                 row content so the user can confirm or
+                                 back out without leaving the modal. No
+                                 leading Trash icon — re-showing the
+                                 same icon the user just tapped reads as
+                                 if the action didn't happen. The
+                                 danger-tinted background and the
+                                 explicit prompt carry the destructive
+                                 context on their own. */
                               <div
                                 style={{
-                                  padding: '12px',
-                                  border: '2px solid var(--ion-color-primary)',
-                                  borderRadius: '8px',
-                                  marginBottom: '8px',
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  gap: '12px',
+                                  padding: '8px 12px',
+                                  marginBottom: '6px',
                                   backgroundColor:
-                                    'var(--ion-background-color)',
+                                    'rgba(var(--ion-color-danger-rgb), 0.1)',
+                                  border:
+                                    '1px solid rgba(var(--ion-color-danger-rgb), 0.4)',
+                                  borderRadius: '8px',
                                 }}
                               >
+                                <IonText style={{ flex: 1, minWidth: 0 }}>
+                                  <small>
+                                    Delete{' '}
+                                    {NumberUtils.formatCurrency(
+                                      tx.amount,
+                                      currency,
+                                    )}{' '}
+                                    transaction?
+                                  </small>
+                                </IonText>
                                 <div
                                   style={{
                                     display: 'flex',
-                                    gap: '12px',
-                                    marginBottom: '12px',
-                                  }}
-                                >
-                                  <div style={{ flex: 1 }}>
-                                    <FieldLabel label="Date" required={true} />
-                                    <DatePicker
-                                      value={transactionFormData.date}
-                                      onChange={(value) => {
-                                        setTransactionFormData((prev) => ({
-                                          ...prev,
-                                          date: value || '',
-                                        }));
-                                        setTransactionTouched((prev) => ({
-                                          ...prev,
-                                          date: true,
-                                        }));
-                                      }}
-                                      onFocus={() =>
-                                        setTransactionTouched((prev) => ({
-                                          ...prev,
-                                          date: true,
-                                        }))
-                                      }
-                                      presentation="date"
-                                    />
-                                    <FormError
-                                      message="Required"
-                                      show={
-                                        transactionTouched.date &&
-                                        !transactionFormData.date
-                                      }
-                                    />
-                                  </div>
-
-                                  <div style={{ flex: 1 }}>
-                                    <FieldLabel
-                                      label="Amount"
-                                      required={true}
-                                    />
-                                    <CurrencyInput
-                                      value={transactionFormData.amount}
-                                      onIonChange={(
-                                        e: CustomEvent<{ value: string }>,
-                                      ) => {
-                                        setTransactionFormData((prev) => ({
-                                          ...prev,
-                                          amount: e.detail.value,
-                                        }));
-                                      }}
-                                      onIonBlur={() =>
-                                        setTransactionTouched((prev) => ({
-                                          ...prev,
-                                          amount: true,
-                                        }))
-                                      }
-                                      required={true}
-                                      disabled={false}
-                                      currency={currency}
-                                      touched={transactionTouched.amount}
-                                    />
-                                  </div>
-                                </div>
-
-                                <div style={{ marginBottom: '12px' }}>
-                                  <FieldLabel
-                                    label="Description (optional)"
-                                    required={false}
-                                  />
-                                  <IonInput
-                                    value={transactionFormData.description}
-                                    onIonInput={(e) =>
-                                      setTransactionFormData((prev) => ({
-                                        ...prev,
-                                        description: e.detail.value!,
-                                      }))
-                                    }
-                                    placeholder="e.g., SuperMart grocery purchase"
-                                    maxlength={100}
-                                    className="no-underline"
-                                    style={{
-                                      '--background': 'var(--ion-color-light)',
-                                      '--padding-start': '8px',
-                                      '--padding-end': '8px',
-                                      borderRadius: '4px',
-                                    }}
-                                  />
-                                </div>
-
-                                <div
-                                  style={{
-                                    display: 'flex',
-                                    gap: '8px',
-                                    justifyContent: 'space-between',
+                                    gap: '4px',
+                                    flexShrink: 0,
                                   }}
                                 >
                                   <IonButton
                                     fill="clear"
                                     size="small"
+                                    onClick={() =>
+                                      setPendingDeleteTransactionId(null)
+                                    }
+                                  >
+                                    Cancel
+                                  </IonButton>
+                                  <IonButton
+                                    fill="solid"
                                     color="danger"
+                                    size="small"
                                     onClick={() => {
                                       handleDeleteTransaction(tx.id);
-                                      handleCancelTransaction();
+                                      setPendingDeleteTransactionId(null);
                                     }}
                                   >
-                                    <Trash
-                                      size={16}
-                                      style={{ marginRight: '8px' }}
-                                    />
                                     Delete
                                   </IonButton>
-                                  <div style={{ display: 'flex', gap: '8px' }}>
-                                    <IonButton
-                                      fill="clear"
-                                      size="small"
-                                      onClick={handleCancelTransaction}
-                                    >
-                                      Cancel
-                                    </IonButton>
-                                    <IonButton
-                                      fill="solid"
-                                      size="small"
-                                      onClick={handleSaveTransaction}
-                                    >
-                                      OK
-                                    </IonButton>
-                                  </div>
                                 </div>
                               </div>
                             ) : (
@@ -1731,17 +1535,39 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
                                   </IonText>
                                 </div>
                                 {!isReadOnly && (
-                                  <span
-                                    className="transaction-edit-button"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      if (!isSaving) {
-                                        handleEditTransaction(tx);
-                                      }
-                                    }}
-                                  >
-                                    <Pencil size={20} />
-                                  </span>
+                                  <div className="transaction-row-actions">
+                                    <span
+                                      className="transaction-edit-button"
+                                      role="button"
+                                      aria-label="Edit transaction"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        if (!isSaving) {
+                                          handleEditTransaction(tx);
+                                        }
+                                      }}
+                                    >
+                                      <Pencil size={18} />
+                                    </span>
+                                    <span
+                                      className="transaction-delete-button"
+                                      role="button"
+                                      aria-label="Delete transaction"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        if (!isSaving) {
+                                          // Don't delete immediately —
+                                          // swap the row content for an
+                                          // inline confirmation prompt.
+                                          setPendingDeleteTransactionId(
+                                            tx.id,
+                                          );
+                                        }
+                                      }}
+                                    >
+                                      <Trash size={18} />
+                                    </span>
+                                  </div>
                                 )}
                               </div>
                             )}

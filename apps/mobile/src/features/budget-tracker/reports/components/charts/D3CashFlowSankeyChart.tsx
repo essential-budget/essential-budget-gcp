@@ -1412,7 +1412,7 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
             });
           }
           const itemData = subcategoryData.items.get(itemName)!;
-          itemData.total += event.amt || 0;
+          itemData.total += event.effAmt || 0;
           itemData.ids.push(event.id);
           itemData.events.push(event);
         } else {
@@ -1426,7 +1426,7 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
             });
           }
           const itemData = categoryData.items.get(itemName)!;
-          itemData.total += event.amt || 0;
+          itemData.total += event.effAmt || 0;
           itemData.ids.push(event.id);
           itemData.events.push(event);
         }
@@ -1508,7 +1508,7 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
                       name: itemsVisible
                         ? `${formatEventDate(event.payOn)}${isPaid ? ' ✓' : ''}`
                         : `${itemName}: ${formatEventDate(event.payOn)}${isPaid ? ' ✓' : ''}`,
-                      value: event.amt || 0,
+                      value: event.effAmt || 0,
                       color: categoryColor,
                       metadata: {
                         isEvent: true,

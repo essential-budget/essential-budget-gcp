@@ -43,8 +43,13 @@ accountsApp.get('/budgets/:budgetId/accounts', requireBudgetAccess(), async (c) 
       ? await accountRepository.findByPublicBudget(pgUserId, budgetId)
       : await accountRepository.findByBudgetId(pgUserId, budgetId);
 
-    // Mask account names for public budgets (legal requirement)
-    if (isPublic) {
+    // Mask account names ONLY for public viewers (subscribers without
+    // budget_access). Owners and editors with direct access see the real
+    // DB names so they can manage accounts (the masked label is read-only
+    // because it's a derived display name, not the real identifier — an
+    // owner who only ever saw masked names couldn't add a new account or
+    // edit an existing one).
+    if (usePublicPath) {
       return c.json({ accounts: maskAccountNames(accounts) });
     }
 

@@ -26,29 +26,60 @@ const HistoryUndoConfirmDialog: React.FC<HistoryUndoConfirmDialogProps> = ({
   onConfirm,
   historyItem,
 }) => {
-  const [reverseBalance, setReverseBalance] = useState(true);
-  const [isProcessing, setIsProcessing] = useState(false);
+  // Archived transactions on the change record mean balance was moved at
+  // insert time, not at resolve time — the resolve flow archived them
+  // (in_history = true) without touching balance, and the undo restores
+  // them as active so they retain their original impact. Suppress the
+  // toggle in that case; the backend ignores `reverseBalance` for it
+  // anyway (see history.repository.ts undoHistoryItem).
+  const hasArchivedTxs = (historyItem.chg?.txs?.length ?? 0) > 0;
   const isDeleted = historyItem.sts === 'D';
+  const showToggle = !isDeleted && !hasArchivedTxs;
 
-  // Reset state when modal opens
+  // The toggle defaults on for the no-tx mark-paid resolve (the only
+  // case where the resolve actually moved balance). Deleted and
+  // archived-tx records aren't reversible from the dialog and pass
+  // false unconditionally.
+  const [reverseBalance, setReverseBalance] = useState(showToggle);
+  const [isProcessing, setIsProcessing] = useState(false);
+
   useEffect(() => {
     if (isOpen) {
-      setReverseBalance(true);
+      setReverseBalance(showToggle);
       setIsProcessing(false);
     }
-  }, [isOpen]);
+  }, [isOpen, showToggle]);
 
   const handleUndo = async () => {
     setIsProcessing(true);
     try {
-      // For deleted events, never reverse balance (they never affected it)
-      await onConfirm(isDeleted ? false : reverseBalance);
-      // Parent will close us after success
+      await onConfirm(showToggle ? reverseBalance : false);
     } catch {
-      // Error handled by parent, just reset processing state
       setIsProcessing(false);
     }
   };
+
+  // One row per state describing what will happen to the account
+  // balance. Mutually exclusive: deleted | archived-txs | toggle.
+  const balanceRow: { strong: string; note: React.ReactNode } = isDeleted
+    ? {
+        strong: 'Account Balance',
+        note: 'Your account balance will not be modified',
+      }
+    : hasArchivedTxs
+      ? {
+          strong: 'Account Balance',
+          note:
+            'Your account balance will not be adjusted. The transactions on this event already moved the balance when they were added, and they will be restored as active when you undo, so the original balance change stays in place.',
+        }
+      : {
+          strong: 'Reverse Balance Change',
+          note: 'Adjust your account balance to reverse the transaction',
+        };
+
+  const toggleNote = reverseBalance
+    ? 'On by default because resolving this event posted its planned amount to your account balance.'
+    : 'Your account balance will not be adjusted. The original balance change from this event will remain.';
 
   return (
     <StandardModalLayout
@@ -80,48 +111,44 @@ const HistoryUndoConfirmDialog: React.FC<HistoryUndoConfirmDialogProps> = ({
               </IonLabel>
             </IonItem>
 
-            {!isDeleted && (
-              <IonItem
-                style={{
-                  '--background': 'transparent',
-                  '--padding-start': '0',
-                }}
-                lines="none"
-              >
-                <Icon ionIcon={walletOutline} color="var(--ion-color-medium)" slot="start" />
-                <IonLabel>
-                  <strong>Reverse Balance Change</strong>
-                  <br />
-                  <IonNote>
-                    Adjust your account balance to reverse the transaction
-                  </IonNote>
-                </IonLabel>
+            <IonItem
+              data-testid={hasArchivedTxs && !isDeleted ? 'tracked-txs-balance-note' : undefined}
+              style={{
+                '--background': 'transparent',
+                '--padding-start': '0',
+              }}
+              lines="none"
+            >
+              <Icon ionIcon={walletOutline} color="var(--ion-color-medium)" slot="start" />
+              <IonLabel>
+                <strong>{balanceRow.strong}</strong>
+                <br />
+                <IonNote>{balanceRow.note}</IonNote>
+              </IonLabel>
+              {showToggle && (
                 <EBToggle
                   slot="end"
                   checked={reverseBalance}
                   onIonChange={(e) => setReverseBalance(e.detail.checked)}
                   disabled={isProcessing}
                 />
-              </IonItem>
-            )}
+              )}
+            </IonItem>
 
-            {isDeleted && (
-              <IonItem
+            {showToggle && (
+              <div
+                data-testid="reverse-balance-note"
                 style={{
-                  '--background': 'transparent',
-                  '--padding-start': '0',
+                  padding: '0 16px 8px 56px',
+                  marginTop: '-4px',
                 }}
-                lines="none"
               >
-                <Icon ionIcon={walletOutline} color="var(--ion-color-medium)" slot="start" />
-                <IonLabel>
-                  <strong>Account Balance</strong>
-                  <br />
-                  <IonNote>
-                    Your account balance will not be modified
-                  </IonNote>
-                </IonLabel>
-              </IonItem>
+                <IonText color="medium">
+                  <p style={{ fontSize: '0.85em', fontStyle: 'italic', margin: 0 }}>
+                    {toggleNote}
+                  </p>
+                </IonText>
+              </div>
             )}
           </IonList>
         </div>

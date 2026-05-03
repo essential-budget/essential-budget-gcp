@@ -639,3 +639,159 @@ describe('ItemEventEditModal - canDismissModal combined logic', () => {
     ).toBe(true);
   });
 });
+
+/**
+ * Tests for the save-flow gate that decides whether to include `change.txs`
+ * in the saved-change payload. This guard exists for two reasons:
+ *
+ * 1) It avoids needless round-trips to `updateTransactions` when only a
+ *    non-tx field changed (e.g., the user just flipped sts to Paid).
+ * 2) Combined with the diff-based `updateTransactions` on the backend,
+ *    it preserves transaction UUIDs across saves whenever the tx set
+ *    didn't actually change.
+ *
+ * The gate mirrors the source: `itemEvent.item.trk && hasTransactionChanges()`.
+ * Non-tracking items never include `change.txs`. Tracking items include
+ * `change.txs` (potentially as an empty array when the user cleared all
+ * transactions) only when something actually differs from the original.
+ */
+const shouldIncludeTxsInSavePayload = (
+  itemIsTracking: boolean,
+  transactions: Transaction[],
+  originalTransactions: Transaction[],
+): boolean => {
+  if (!itemIsTracking) return false;
+  return hasTransactionChanges(transactions, originalTransactions);
+};
+
+describe('ItemEventEditModal - save-flow: change.txs gating', () => {
+  describe('non-tracking items', () => {
+    it('never includes txs even when transactions array is non-empty', () => {
+      // Non-tracking items don't surface a transactions UI in the modal,
+      // but the underlying state can still be non-empty in edge cases.
+      // The gate must filter these out unconditionally.
+      expect(
+        shouldIncludeTxsInSavePayload(false, [createTransaction()], []),
+      ).toBe(false);
+    });
+
+    it('never includes txs even when transactions changed', () => {
+      const original = createTransaction({ amount: 5000 });
+      const edited = createTransaction({ amount: 7500 });
+      expect(
+        shouldIncludeTxsInSavePayload(false, [edited], [original]),
+      ).toBe(false);
+    });
+
+    it('never includes txs for an empty event', () => {
+      expect(shouldIncludeTxsInSavePayload(false, [], [])).toBe(false);
+    });
+  });
+
+  describe('tracking items — no tx changes', () => {
+    it('does not include txs when both arrays are empty', () => {
+      // Saving a Paid-but-not-yet-cleared marker on a tracking event with
+      // no txs: backend should NOT call updateTransactions.
+      expect(shouldIncludeTxsInSavePayload(true, [], [])).toBe(false);
+    });
+
+    it('does not include txs when arrays contain identical entries', () => {
+      // Re-saving the same form (e.g., changing only nm) on a tracking
+      // event with existing txs must not churn the transactions table.
+      const tx = createTransaction();
+      expect(shouldIncludeTxsInSavePayload(true, [tx], [tx])).toBe(false);
+    });
+
+    it('does not include txs when arrays contain identical entries by value (same id)', () => {
+      // Even if the array reference differs, identical content with the
+      // same id must be treated as no-change. This is the common path
+      // when the user edits a non-tx field on a tracking event.
+      const baseDate = new Date('2025-01-10T12:00:00.000Z');
+      const a = {
+        id: 'tx-1',
+        amount: 5000,
+        date: baseDate,
+        description: 'Test',
+      } as Transaction;
+      const b = {
+        id: 'tx-1',
+        amount: 5000,
+        date: new Date('2025-01-10T12:00:00.000Z'),
+        description: 'Test',
+      } as Transaction;
+      expect(shouldIncludeTxsInSavePayload(true, [a], [b])).toBe(false);
+    });
+  });
+
+  describe('tracking items — tx changes', () => {
+    it('includes txs when a transaction is added', () => {
+      // First add: was empty, now has one. backend must run
+      // updateTransactions to insert the new row.
+      expect(
+        shouldIncludeTxsInSavePayload(true, [createTransaction()], []),
+      ).toBe(true);
+    });
+
+    it('includes txs (empty array) when all transactions are cleared', () => {
+      // The empty array signal is what tells the backend to delete the
+      // existing rows. Without including txs, the backend would think
+      // nothing changed.
+      expect(
+        shouldIncludeTxsInSavePayload(true, [], [createTransaction()]),
+      ).toBe(true);
+    });
+
+    it('includes txs when a transaction amount is edited', () => {
+      const original = createTransaction({ amount: 5000 });
+      const edited = { ...original, amount: 7500 };
+      expect(
+        shouldIncludeTxsInSavePayload(true, [edited], [original]),
+      ).toBe(true);
+    });
+
+    it('includes txs when a transaction date is edited', () => {
+      const original = createTransaction({
+        date: new Date('2025-01-10T12:00:00.000Z'),
+      });
+      const edited = {
+        ...original,
+        date: new Date('2025-01-15T12:00:00.000Z'),
+      };
+      expect(
+        shouldIncludeTxsInSavePayload(true, [edited], [original]),
+      ).toBe(true);
+    });
+
+    it('includes txs when a transaction description is edited', () => {
+      const original = createTransaction({ description: 'Original' });
+      const edited = { ...original, description: 'Edited' };
+      expect(
+        shouldIncludeTxsInSavePayload(true, [edited], [original]),
+      ).toBe(true);
+    });
+
+    it('includes txs when one of N transactions is deleted', () => {
+      const a = createTransaction({ id: 'tx-a', amount: 1000 });
+      const b = createTransaction({ id: 'tx-b', amount: 2000 });
+      const c = createTransaction({ id: 'tx-c', amount: 3000 });
+      // Delete b → the array sent to backend includes the 2 remaining,
+      // and the backend's diff will detect the missing UUID.
+      expect(shouldIncludeTxsInSavePayload(true, [a, c], [a, b, c])).toBe(
+        true,
+      );
+    });
+
+    it('includes txs when a new tx is added alongside unchanged existing txs', () => {
+      // The classic "add a single tx to a budget that already has some"
+      // scenario the user smoke-tested. Backend's diff identifies the
+      // unchanged ones (preserves UUIDs) and inserts only the new one.
+      const a = createTransaction({ id: 'tx-a', amount: 1000 });
+      const b = createTransaction({ id: 'tx-b', amount: 2000 });
+      const c = createTransaction({ id: 'tx-c', amount: 3000 });
+      const newTx = createTransaction({ id: 'tx_temp_new', amount: 500 });
+      expect(
+        shouldIncludeTxsInSavePayload(true, [a, b, c, newTx], [a, b, c]),
+      ).toBe(true);
+    });
+  });
+});

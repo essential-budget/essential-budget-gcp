@@ -575,14 +575,19 @@ export function useChartDataWithHistory(
           const currentAccount = accountMap.get(optimisticEvent.item.act);
           const currentCategory = categoryMap.get(optimisticEvent.item.cat);
 
-          // For transaction-tracked items, use budgeted amount for chart display
-          const historyAmt = historyItem?.trk && historyItem?.bgtAmt
-            ? historyItem.bgtAmt
-            : historyItem?.amt;
+          // Resolved → amount-field contract:
+          //   amt    = history.bgtAmt ?? history.amt (budget reference)
+          //   effAmt = history.amt (period-aggregation amount — already
+          //            stored as actuals or budget per the resolve flow)
+          //   remAmt = 0 (nothing left to project)
+          //   actAmt = history.amt (actual balance impact)
+          //   For resolved events, effAmt === actAmt by construction.
           return {
             ...optimisticEvent,
-            // Apply actual data from history if confirmed
-            amt: historyAmt ?? optimisticEvent.amt,
+            amt: historyItem?.bgtAmt ?? historyItem?.amt ?? optimisticEvent.amt,
+            effAmt: historyItem?.amt ?? optimisticEvent.effAmt,
+            remAmt: 0,
+            actAmt: historyItem?.amt ?? optimisticEvent.actAmt,
             // Use payOn from history if available, otherwise keep optimisticEvent.payOn
             // (ItemEventGenerator already coalesces change.payOn with schedule.dueOn)
             payOn: historyItem?.payOn
@@ -673,13 +678,14 @@ export function useChartDataWithHistory(
         const currentCategory = categoryMap.get(optimisticEvent.item.cat);
         const historyItem = historyByKey.get(eventKey);
 
-        // For transaction-tracked items, use budgeted amount for chart display
-        const historyAmt = historyItem?.trk && historyItem?.bgtAmt
-          ? historyItem.bgtAmt
-          : historyItem?.amt;
+        // Resolved → same amount-field contract as the matched-event path
+        // above: effAmt = actAmt = history.amt; remAmt = 0.
         const newEvent: ItemEvent = {
           ...optimisticEvent,
-          amt: historyAmt ?? optimisticEvent.amt,
+          amt: historyItem?.bgtAmt ?? historyItem?.amt ?? optimisticEvent.amt,
+          effAmt: historyItem?.amt ?? optimisticEvent.effAmt,
+          remAmt: 0,
+          actAmt: historyItem?.amt ?? optimisticEvent.actAmt,
           // Use payOn from history if available, otherwise keep optimisticEvent.payOn
           // (ItemEventGenerator already coalesces change.payOn with schedule.dueOn)
           payOn: historyItem?.payOn

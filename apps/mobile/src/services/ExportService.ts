@@ -1,6 +1,6 @@
 import { saveAs } from 'file-saver';
 import { format } from 'date-fns';
-import { DateUtils, DateFormatType, TimeUnit, getEffectiveAmount } from '@my-eb-app/shared';
+import { DateUtils, DateFormatType, TimeUnit } from '@my-eb-app/shared';
 import type { Cell, Row, Column } from 'exceljs';
 import {
   GridItemEvent,
@@ -779,7 +779,7 @@ export class ExportService {
           break;
         case 'amt':
           data[col.key] = NumberUtils.currencyToMajorUnits(
-            getEffectiveAmount(itemEvent),
+            itemEvent.effAmt,
             currency,
           );
           break;
