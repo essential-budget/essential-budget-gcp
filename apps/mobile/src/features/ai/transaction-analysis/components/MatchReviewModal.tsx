@@ -28,6 +28,7 @@ import { useApp } from '@/core/features/app/contexts/AppContext';
 import ProgressBar from '@/core/components/ProgressBar';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import { calculateTrackingGroupTotals } from '../utils/projectedBalance';
+import { logOrphanMatch } from '../utils/orphanMatchDiagnostic';
 import './MatchReviewModal.scss';
 
 // Match interface based on backend response
@@ -59,12 +60,23 @@ export interface TransactionMatch {
   itemEvent?: ItemEvent;
 }
 
+// Returned by onConfirm so the modal can show truthful, API-driven counts
+// instead of inferring from selectedMatches.length (which lies for tracking
+// items where N selected transactions resolve into < N events).
+export interface MatchConfirmResult {
+  transactionsAdded?: number;
+  eventsResolved?: number;
+  errorCount?: number;
+}
+
 interface MatchReviewModalProps {
   isOpen: boolean;
   matches: TransactionMatch[];
   transactions?: any[]; // Array of transactions from the API
   itemEvents: ItemEvent[];
-  onConfirm: (selectedMatches: TransactionMatch[]) => void | Promise<void>;
+  onConfirm: (
+    selectedMatches: TransactionMatch[],
+  ) => void | MatchConfirmResult | Promise<void | MatchConfirmResult>;
   onCancel: () => void;
 }
 
@@ -78,7 +90,11 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
   onCancel,
 }) => {
   const { currency } = useApp();
-  // Store original count using a ref so it doesn't change when matches array changes
+  // The denominator the user sees ("X of Y transactions resolved"). Captured
+  // from the raw AI match count at modal-open so users can see when the
+  // initial set was larger than what we're showing — e.g. matches whose
+  // event vanished get filtered out of enhancedMatches and would otherwise
+  // make Y silently shrink to match X.
   const originalMatchCountRef = useRef<number>(0);
 
   // Track remaining matches after batches are resolved
@@ -89,7 +105,13 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
   );
   const [isResolving, setIsResolving] = useState(false);
   const [batchesResolved, setBatchesResolved] = useState(0);
-  const [totalResolved, setTotalResolved] = useState(0);
+  // Cumulative API-driven counts across all batches in this modal session.
+  // transactionsResolvedTotal grows by the API's transactionsAddedCount;
+  // eventsResolvedTotal grows by the API's resolvedCount. Both fall back to
+  // selectedMatches.length when the caller doesn't return result data, to
+  // preserve old behavior for existing test mocks.
+  const [transactionsResolvedTotal, setTransactionsResolvedTotal] = useState(0);
+  const [eventsResolvedTotal, setEventsResolvedTotal] = useState(0);
 
   // Track expanded state for accounts and grouped tracking items
   const [expandedAccounts, setExpandedAccounts] = useState<Set<string>>(
@@ -130,11 +152,15 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
       // Modal just opened - reset state
       setRemainingMatches(matches);
       setBatchesResolved(0);
-      setTotalResolved(0);
+      setTransactionsResolvedTotal(0);
+      setEventsResolvedTotal(0);
       setSelectedMatchIds(new Set());
       processingRef.current = false;
       initialCountCaptured.current = false;
       awaitingSSERef.current = false;
+      // Clear orphan-log dedup so a fresh modal session re-logs each orphan
+      // (treats every open as an independent diagnostic window).
+      loggedOrphanKeysRef.current = new Set();
     }
 
     if (!isOpen) {
@@ -154,8 +180,13 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
     }
   }, [itemEvents]);
 
+  // Tracks orphan-match keys we've already logged this modal session, so
+  // a re-render doesn't fire the same diagnostic twice. Reset on open in
+  // the open-effect above.
+  const loggedOrphanKeysRef = useRef<Set<string>>(new Set());
+
   // Enhance matches with item event data and transaction data
-  const enhancedMatches = useMemo(() => {
+  const enhancedResult = useMemo(() => {
     try {
       // First, collect all existing transaction hashes from all items
       // This filters out transactions that have already been resolved/added
@@ -168,68 +199,111 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
         }
       }
 
-      return remainingMatches
-        .map((match, index) => {
-          const itemEvent = itemEvents.find(
-            (event) =>
-              event.item?.id === match.itemId && event.pos === match.eventPos,
-          );
+      const enriched = remainingMatches.map((match, index) => {
+        const itemEvent = itemEvents.find(
+          (event) =>
+            event.item?.id === match.itemId && event.pos === match.eventPos,
+        );
 
-          // Get transaction from the transactions array if not already on match
-          const transaction =
-            match.transaction || transactions[match.transactionIndex];
+        // Get transaction from the transactions array if not already on match
+        const transaction =
+          match.transaction || transactions[match.transactionIndex];
 
-          return {
-            ...match,
-            transaction, // Add the transaction object
-            itemEvent,
-            id: `${index}`,
-            isTracking: itemEvent?.item?.trk === true, // Add tracking indicator
-          };
-        })
-        .filter((match) => {
-          // Filter out transactions that have already been added to any item
-          // This happens when SSE event updates items with new txHsh after resolution
-          const txHash = match.transaction?.hash;
-          if (txHash && existingHashes.has(txHash)) {
-            return false;
-          }
+        return {
+          ...match,
+          transaction, // Add the transaction object
+          itemEvent,
+          id: `${index}`,
+          isTracking: itemEvent?.item?.trk === true, // Add tracking indicator
+        };
+      });
 
-          // Filter out matches outside the period for tracking items
-          if (!match.isTracking) return true; // Keep non-tracking items
+      const orphans: typeof enriched = [];
+      const enhanced = enriched.filter((match) => {
+        // A match is by definition (transaction, event). If we can't find
+        // the event in the current itemEvents list, the match isn't
+        // actionable: the event was resolved (and filtered out of the
+        // planner stream), the item was deleted, or the AI returned an id
+        // that never existed. In every case, leaving the row visible just
+        // produces a row the user can click but can never resolve — and
+        // useTransactionResolver would reject it with "Invalid UUID" once
+        // it tries to send an empty scheduleId. Drop them silently and
+        // emit a diagnostic so we can confirm the cause in production.
+        if (!match.itemEvent) {
+          orphans.push(match);
+          return false;
+        }
 
-          const period = getPeriodForTrackingItem(match.itemEvent);
-          if (!period) return true; // Keep if we can't determine the period
+        // Filter out transactions that have already been added to any item
+        // This happens when SSE event updates items with new txHsh after resolution
+        const txHash = match.transaction?.hash;
+        if (txHash && existingHashes.has(txHash)) {
+          return false;
+        }
 
-          const transactionDate = match.transaction?.date;
-          if (!transactionDate) return true; // Keep if no transaction date
+        // Filter out matches outside the period for tracking items
+        if (!match.isTracking) return true; // Keep non-tracking items
 
-          // Check if transaction date is within the period
-          const txDate = new Date(transactionDate);
-          const periodStart = new Date(period.start);
-          const periodEnd = new Date(period.end);
+        const period = getPeriodForTrackingItem(match.itemEvent);
+        if (!period) return true; // Keep if we can't determine the period
 
-          // Transaction must be within the period (inclusive)
-          return txDate >= periodStart && txDate <= periodEnd;
-        });
+        const transactionDate = match.transaction?.date;
+        if (!transactionDate) return true; // Keep if no transaction date
+
+        // Check if transaction date is within the period
+        const txDate = new Date(transactionDate);
+        const periodStart = new Date(period.start);
+        const periodEnd = new Date(period.end);
+
+        // Transaction must be within the period (inclusive)
+        return txDate >= periodStart && txDate <= periodEnd;
+      });
+
+      return { enhanced, orphans };
     } catch (error) {
       console.error('Error enhancing matches:', error);
       // Return basic matches if enhancement fails
-      return remainingMatches.map((match, index) => ({
+      const fallback = remainingMatches.map((match, index) => ({
         ...match,
         id: `${index}`,
         isTracking: false,
       }));
+      return { enhanced: fallback, orphans: [] as typeof fallback };
     }
   }, [remainingMatches, itemEvents, transactions]);
 
-  // Capture the displayed count once when modal opens
+  const enhancedMatches = enhancedResult.enhanced;
+  const droppedOrphans = enhancedResult.orphans;
+
+  // Emit a diagnostic for each unique orphan we drop. Dedupe by
+  // itemId|eventPos|hashPrefix so re-renders don't double-log; the ref is
+  // cleared when the modal opens. Runs in an effect (not the useMemo
+  // body) so the side effect is sequenced after the render commits.
   React.useEffect(() => {
-    if (isOpen && !initialCountCaptured.current && enhancedMatches.length > 0) {
-      originalMatchCountRef.current = enhancedMatches.length;
+    if (droppedOrphans.length === 0) return;
+    for (const orphan of droppedOrphans) {
+      const hashPrefix = orphan.transaction?.hash?.slice(0, 8) ?? '';
+      const key = `${orphan.itemId}|${orphan.eventPos}|${hashPrefix}`;
+      if (loggedOrphanKeysRef.current.has(key)) continue;
+      loggedOrphanKeysRef.current.add(key);
+      logOrphanMatch(orphan, itemEvents, {
+        source: 'enhance-matches',
+        batchesResolved,
+      });
+    }
+  }, [droppedOrphans, itemEvents, batchesResolved]);
+
+  // Capture the AI's original match count once when the modal opens. We use
+  // the raw matches prop (not enhancedMatches) so the denominator reflects
+  // what the AI returned, even if some entries get filtered out before
+  // render — otherwise the user would see "8 of 8" the moment the modal
+  // opens with stale matches and never learn that some were dropped.
+  React.useEffect(() => {
+    if (isOpen && !initialCountCaptured.current && matches.length > 0) {
+      originalMatchCountRef.current = matches.length;
       initialCountCaptured.current = true;
     }
-  }, [isOpen, enhancedMatches.length]);
+  }, [isOpen, matches.length]);
 
   // Drop selection ids that are no longer visible in enhancedMatches.
   // SSE updates can filter a leaf out (its tx hash arrived in txHsh) after the
@@ -463,8 +537,16 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
           scheduleId: itemEvent?.schId, // Add scheduleId from itemEvent
         }));
 
-      // Process the batch
-      await onConfirm(selectedMatches);
+      // Process the batch. Read the API-driven counts back so the summary
+      // reflects what actually happened on the backend, not how many rows
+      // the user clicked. For tracking items, N selected transactions can
+      // resolve into 0 events (under budget) or 1 event (crossed budget) —
+      // selectedMatches.length lies in both cases.
+      const result = (await onConfirm(selectedMatches)) || undefined;
+      const transactionsAddedThisBatch =
+        result?.transactionsAdded ?? selectedMatches.length;
+      const eventsResolvedThisBatch =
+        result?.eventsResolved ?? selectedMatches.length;
 
       // Build new remaining matches
       const newRemainingMatches: TransactionMatch[] = [];
@@ -484,7 +566,8 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
       // Update state for next batch
       setRemainingMatches(newRemainingMatches);
       setBatchesResolved((prev) => prev + 1);
-      setTotalResolved((prev) => prev + selectedMatches.length);
+      setTransactionsResolvedTotal((prev) => prev + transactionsAddedThisBatch);
+      setEventsResolvedTotal((prev) => prev + eventsResolvedThisBatch);
 
       // Clear selection for next batch
       setSelectedMatchIds(new Set());
@@ -997,7 +1080,13 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
     );
   };
 
-  const footerContent = remainingMatches.length > 0 ? (
+  // Footer/body decisions are driven by what the user can actually see and
+  // act on (enhancedMatches), not what's left in remainingMatches. The two
+  // diverge whenever a remaining match can't render (no itemEvent, hash
+  // already in txHsh, outside tracking period). Without this, orphan matches
+  // would keep the resolve footer up forever with nothing to click.
+  const visibleMatchCount = enhancedMatches.length;
+  const footerContent = visibleMatchCount > 0 ? (
     <IonFooter className="ion-no-border">
       <div style={{ padding: '12px 16px', paddingBottom: 'max(12px, env(safe-area-inset-bottom))' }}>
         <IonButton
@@ -1033,13 +1122,13 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
       footer={footerContent}
       useReadableFonts
     >
-      <div style={{ padding: '16px', paddingBottom: remainingMatches.length > 0 ? '80px' : '16px' }}>
+      <div style={{ padding: '16px', paddingBottom: visibleMatchCount > 0 ? '80px' : '16px' }}>
         {/* Summary */}
         <IonCard>
           <IonCardContent>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
               <h2 style={{ margin: 0 }}>Match Summary</h2>
-              {remainingMatches.length > 0 && (
+              {visibleMatchCount > 0 && (
                 <div style={{ display: 'flex', gap: '8px' }}>
                   <IonButton fill="outline" size="small" onClick={handleSelectAll}>
                     All
@@ -1053,7 +1142,7 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
             <IonText color="medium">
               <p style={{ margin: 0 }}>
                 {batchesResolved > 0
-                  ? `Resolved ${totalResolved} of ${originalMatchCountRef.current} • `
+                  ? `${transactionsResolvedTotal} of ${originalMatchCountRef.current} transactions resolved • ${eventsResolvedTotal} ${eventsResolvedTotal === 1 ? 'event' : 'events'} resolved • `
                   : ''}
                 {visibleSelectedCount} selected
               </p>
@@ -1062,7 +1151,7 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
         </IonCard>
 
         {/* Account Groups with all matches or completion message */}
-        {remainingMatches.length > 0
+        {visibleMatchCount > 0
           ? renderAccountGroups()
           : batchesResolved > 0 && (
               <IonCard>
@@ -1075,8 +1164,7 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
                     />
                     <h3 style={{ marginTop: '1rem' }}>All Matches Resolved</h3>
                     <p style={{ color: 'var(--ion-color-medium)' }}>
-                      All {originalMatchCountRef.current} transactions have been
-                      successfully resolved.
+                      {`${transactionsResolvedTotal} of ${originalMatchCountRef.current} transactions resolved • ${eventsResolvedTotal} ${eventsResolvedTotal === 1 ? 'event' : 'events'} resolved.`}
                     </p>
                     <IonButton
                       expand="block"

@@ -43,6 +43,13 @@ vi.mock('@/core/hooks/useAppToast', () => ({
   useAppToast: () => mockToast,
 }));
 
+const { mockLogOrphanMatch } = vi.hoisted(() => ({
+  mockLogOrphanMatch: vi.fn(),
+}));
+vi.mock('@/features/ai/transaction-analysis/utils/orphanMatchDiagnostic', () => ({
+  logOrphanMatch: mockLogOrphanMatch,
+}));
+
 import { useTransactionResolver } from './useTransactionResolver';
 
 describe('formatBulkResolveError', () => {
@@ -168,5 +175,55 @@ describe('useTransactionResolver.resolveItems — throw on full failure (P2.9)',
     });
 
     expect(mockToast.presentSuccess).toHaveBeenCalled();
+  });
+
+  it('throws (without sending) when a match cannot resolve a scheduleId', async () => {
+    // Reproduces the production "Invalid UUID" toast: a match references an
+    // event that's no longer in itemEvents (e.g., resolved by an earlier
+    // batch and filtered out of plannerEvents$). Previously the resolver
+    // sent scheduleId: '' and let Zod reject it, surfacing an unhelpful
+    // "Invalid UUID" message. Now it should throw before the API call.
+    const orphanMatch = {
+      ...makeMatch(),
+      scheduleId: undefined, // no scheduleId on the match itself
+      itemId: 'unknown-item', // and no matching event in itemEvents either
+    };
+
+    const { result } = renderHook(() => useTransactionResolver());
+
+    await act(async () => {
+      await expect(
+        result.current.resolveItems([orphanMatch], [makeItemEvent()]),
+      ).rejects.toThrow(/missing scheduleId/i);
+    });
+
+    // Never made the network call.
+    expect(mockFetchWithAuth).not.toHaveBeenCalled();
+    // Surfaced a user-friendly toast instead of "Invalid UUID".
+    expect(mockToast.presentError).toHaveBeenCalled();
+    const [message] = mockToast.presentError.mock.calls[0];
+    expect(message).not.toMatch(/invalid uuid/i);
+    expect(message).toMatch(/no longer available/i);
+  });
+
+  it('logs orphan diagnostic from the resolver guard with source=resolver-guard', async () => {
+    mockLogOrphanMatch.mockClear();
+    const orphanMatch = {
+      ...makeMatch(),
+      scheduleId: undefined,
+      itemId: 'unknown-item',
+    };
+
+    const { result } = renderHook(() => useTransactionResolver());
+
+    await act(async () => {
+      await expect(
+        result.current.resolveItems([orphanMatch], [makeItemEvent()]),
+      ).rejects.toThrow(/missing scheduleId/i);
+    });
+
+    expect(mockLogOrphanMatch).toHaveBeenCalledTimes(1);
+    const [, , ctx] = mockLogOrphanMatch.mock.calls[0];
+    expect(ctx.source).toBe('resolver-guard');
   });
 });

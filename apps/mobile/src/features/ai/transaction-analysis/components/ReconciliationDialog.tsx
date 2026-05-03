@@ -310,8 +310,18 @@ export const ReconciliationDialog: React.FC<ReconciliationDialogProps> = ({
   const handleConfirmMatches = async (selectedMatches: TransactionMatch[]) => {
     if (!onConfirm) return;
     const resolutions = selectedMatches.map((m) => ({
-      itemId: m.itemId, eventPos: m.eventPos, transactionIndex: m.transactionIndex,
-      confidence: m.confidence, matchReason: m.matchReason, isTracking: m.isTracking,
+      itemId: m.itemId,
+      // scheduleId was attached by MatchReviewModal at confirm time from the
+      // matched itemEvent. Forward it so useTransactionResolver doesn't have
+      // to re-resolve via itemEvents.find — that lookup fails for events the
+      // SSE has already filtered out (resolved tracking items), and is the
+      // path that produced the "Invalid UUID" toast in production.
+      scheduleId: (m as TransactionMatch & { scheduleId?: string }).scheduleId,
+      eventPos: m.eventPos,
+      transactionIndex: m.transactionIndex,
+      confidence: m.confidence,
+      matchReason: m.matchReason,
+      isTracking: m.isTracking,
       transaction: m.transaction,
     }));
     try {
@@ -324,6 +334,15 @@ export const ReconciliationDialog: React.FC<ReconciliationDialogProps> = ({
       );
       matching.setAiMatches(remaining);
       if (remaining.length === 0) { matching.closeMatchReview(); onClose(); }
+      // Hand the API counts back to the modal so it can show truthful
+      // "X of Y transactions resolved • Z events resolved" totals instead
+      // of incrementing by selectedMatches.length (which over-counts for
+      // tracking items where N transactions resolve into < N events).
+      return {
+        transactionsAdded: result?.transactionsAdded ?? 0,
+        eventsResolved: result?.successCount ?? 0,
+        errorCount: result?.errorCount ?? 0,
+      };
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to resolve transactions. Please try again.');
       // Re-throw so MatchReviewModal.handleConfirm's catch fires and the

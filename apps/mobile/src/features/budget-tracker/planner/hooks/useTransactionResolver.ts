@@ -6,6 +6,7 @@ import { fetchWithAuth } from '@/services/api/fetchWithAuth';
 
 import type { ItemEvent } from '@my-eb-app/shared/types/budget-tracker';
 import { BulkResolveTransactionsSchema, type BulkResolveResponse } from '@my-eb-app/shared';
+import { logOrphanMatch } from '@/features/ai/transaction-analysis/utils/orphanMatchDiagnostic';
 
 /**
  * Map a backend bulk-resolve error code (see apps/backend/src/services/AtomicOperations.ts
@@ -42,6 +43,11 @@ export function useTransactionResolver() {
 
     // Prepare request data with full transaction objects
     // Note: budgetId goes in URL path, not request body (matches REST pattern)
+    // Each resolution must resolve to a real scheduleId. We expect the caller
+    // (MatchReviewModal) to have already filtered out matches whose event no
+    // longer exists, so reaching here with a missing scheduleId is a caller
+    // bug. Fail fast with a clear message instead of sending an empty UUID
+    // and letting Zod reject it with the unhelpful "Invalid UUID" toast.
     const requestData = {
       matches: resolutions.map(resolution => {
         // Find the matching item event to get the effective due date and schedule ID
@@ -58,15 +64,31 @@ export function useTransactionResolver() {
         // Prefer scheduleId from resolution (set by MatchReviewModal), fallback to itemEvent lookup
         const scheduleId = resolution.scheduleId || itemEvent?.schId;
         if (!scheduleId) {
-          console.error('[useTransactionResolver] Missing scheduleId for event:', {
-            itemId: resolution.itemId,
-            eventPos: resolution.eventPos,
-          });
+          // Defense-in-depth: MatchReviewModal's enhancedMatches filter
+          // should prevent us from ever reaching here, so if this fires we
+          // want a high-fidelity diagnostic to figure out which path got
+          // through. Same diagnostic shape as the modal-side filter so all
+          // orphan-match traces aggregate under one prefix in production
+          // logs.
+          logOrphanMatch(
+            {
+              itemId: resolution.itemId,
+              eventPos: resolution.eventPos,
+              transaction: resolution.transaction,
+            },
+            itemEvents,
+            { source: 'resolver-guard', batchesResolved: -1 },
+          );
+          presentError(
+            "Couldn't resolve: this event is no longer available. Refresh and try again.",
+            'resolve transactions',
+          );
+          throw new Error('Cannot resolve match: missing scheduleId');
         }
 
         return {
           itemId: resolution.itemId,
-          scheduleId: scheduleId || '', // Schema requires it; validation will catch missing
+          scheduleId,
           eventPos: resolution.eventPos,
           eventDueDate, // Pass the effective due date (what user sees in grid) to backend
           isTracking: resolution.isTracking, // Must be included in resolution data

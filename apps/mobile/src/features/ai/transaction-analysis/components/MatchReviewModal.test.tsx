@@ -53,6 +53,16 @@ vi.mock('@/core/utils/NumberUtils', () => ({
   },
 }));
 
+// Mock the orphan diagnostic so existing tests don't fire ApiErrorRepository
+// network calls. The diagnostic-wiring tests below import the real module
+// reference via vi.mocked() and assert call args.
+const { mockLogOrphanMatch } = vi.hoisted(() => ({
+  mockLogOrphanMatch: vi.fn(),
+}));
+vi.mock('../utils/orphanMatchDiagnostic', () => ({
+  logOrphanMatch: mockLogOrphanMatch,
+}));
+
 import { MatchReviewModal, type TransactionMatch } from './MatchReviewModal';
 import type { ItemEvent } from '@my-eb-app/shared/types/budget-tracker';
 
@@ -447,5 +457,359 @@ describe('MatchReviewModal — ALL/NONE visibility (P2.5)', () => {
 
     expect(screen.queryByText('All')).toBeNull();
     expect(screen.queryByText('None')).toBeNull();
+  });
+});
+
+describe('MatchReviewModal — invalid-match filter (no itemEvent)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('drops matches whose itemEvent cannot be found and never renders "Item not found"', () => {
+    // Reproduces the production bug: AI returned a match for an event that
+    // got resolved by an earlier batch and was filtered out of the planner
+    // stream. The lookup `itemEvents.find(... === eventPos)` returns
+    // undefined; the modal must drop the row, not render it as a clickable
+    // "Unknown Account / Item not found" leaf that fails Zod validation
+    // when the user clicks Resolve.
+    const validMatch = buildMatch({ itemId: 'item-1', eventPos: 1 });
+    const orphanMatch = buildMatch({
+      itemId: 'item-gone',
+      eventPos: 9,
+      transaction: {
+        date: '2026-04-20',
+        description: 'Walmart',
+        amount: -8236,
+        hash: 'h-orphan',
+      },
+    });
+    const onlyValidEvent = buildEvent(); // matches item-1 / pos 1 only
+
+    render(
+      <MatchReviewModal
+        isOpen
+        matches={[validMatch, orphanMatch]}
+        transactions={[]}
+        itemEvents={[onlyValidEvent]}
+        onConfirm={vi.fn()}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    // Orphan must not appear in the dialog under any guise.
+    expect(screen.queryByText('Item not found')).toBeNull();
+    expect(screen.queryByText('Unknown Account')).toBeNull();
+    // Sanity: the valid match's account still renders.
+    expect(screen.getByText('Wells Fargo …7056')).toBeTruthy();
+  });
+
+  it('still keeps the AI count as the denominator after dropping invalid matches', async () => {
+    // 2 matches in, 1 has no event. The summary's "Y" should be 2 (the AI's
+    // original count), not 1 (post-filter). Otherwise the user wouldn't know
+    // any matches were dropped.
+    const validMatch = buildMatch({ itemId: 'item-1', eventPos: 1 });
+    const orphanMatch = buildMatch({
+      itemId: 'item-gone',
+      eventPos: 9,
+      transaction: {
+        date: '2026-04-20',
+        description: 'Walmart',
+        amount: -8236,
+        hash: 'h-orphan',
+      },
+    });
+    const onlyValidEvent = buildEvent();
+    const onConfirm = vi.fn().mockResolvedValue({
+      transactionsAdded: 1,
+      eventsResolved: 1,
+      errorCount: 0,
+    });
+
+    render(
+      <MatchReviewModal
+        isOpen
+        matches={[validMatch, orphanMatch]}
+        transactions={[]}
+        itemEvents={[onlyValidEvent]}
+        onConfirm={onConfirm}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    // Select the only visible leaf and resolve.
+    const checkboxes = screen.getAllByRole('checkbox');
+    fireEvent.click(checkboxes[checkboxes.length - 1]);
+    fireEvent.click(screen.getByText(/Resolve 1 Selected Match/));
+
+    // Wait for the success state, then assert counts. Both the summary card
+    // and the success card render the count text — assert via findAllByText
+    // and confirm at least one match (we don't care which).
+    await screen.findByText('All Matches Resolved');
+    expect(screen.getAllByText(/1 of 2 transactions resolved/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/1 event resolved/).length).toBeGreaterThan(0);
+  });
+});
+
+describe('MatchReviewModal — SSE cascade after batch resolve (production scenario)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('drops remaining matches when their event vanishes from itemEvents (resolved tracking item)', async () => {
+    // This is the exact production failure observed on 2026-05-02:
+    //   1. AI returns N matches all pointing at the same tracking event
+    //      (Walmart). Each match is one bank transaction.
+    //   2. User resolves a subset whose total crosses the budget. Backend
+    //      marks the event resolved (sts='R').
+    //   3. SSE arrives. plannerEvents$ filters out resolved events, so the
+    //      Walmart event is gone from the itemEvents prop.
+    //   4. The remaining matches still reference Walmart's itemId+pos.
+    //      Pre-fix they rendered as "Unknown Account / Item not found" and
+    //      crashed Zod with "Invalid UUID" on click. Post-fix they must
+    //      silently disappear and the modal must show the success card.
+    const groceriesEvent = {
+      item: {
+        id: 'item-walmart',
+        nm: 'Groceries',
+        trk: true,
+        account: { id: 'acc-1', nm: 'Wells Fargo …7056', bal: 100000 },
+        category: { id: 'cat-1', typ: 'E' },
+      },
+      pos: 5,
+      schId: 'sch-walmart',
+      nm: 'Groceries',
+      amt: 30000, // $300 budget
+      periodStart: '2026-04-19',
+      periodEnd: '2026-04-25',
+      change: { txs: [] },
+    } as unknown as ItemEvent;
+
+    // 4 transactions all matched to the same Walmart tracking event.
+    const buildWalmartMatch = (idx: number, amount: number, hash: string) => ({
+      itemId: 'item-walmart',
+      eventPos: 5,
+      transactionIndex: idx,
+      confidence: 90,
+      matchReason: 'exact_name' as const,
+      transaction: { date: '2026-04-20', description: `Walmart ${idx}`, amount, hash },
+    });
+    const matches = [
+      buildWalmartMatch(0, -10000, 'h-a'), // selected
+      buildWalmartMatch(1, -12000, 'h-b'), // selected
+      buildWalmartMatch(2, -8500, 'h-c'),  // NOT selected
+      buildWalmartMatch(3, -7300, 'h-d'),  // NOT selected
+    ];
+
+    // Backend response: 2 transactions added, 1 event resolved
+    // (the cumulative spend crossed the $300 budget).
+    const onConfirm = vi.fn().mockResolvedValue({
+      transactionsAdded: 2,
+      eventsResolved: 1,
+      errorCount: 0,
+    });
+
+    const { rerender } = render(
+      <MatchReviewModal
+        isOpen
+        matches={matches}
+        transactions={[]}
+        itemEvents={[groceriesEvent]}
+        onConfirm={onConfirm}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    // Step 1: Account starts collapsed; account-level checkbox toggles ALL
+    // four matches under it. To select only 2, expand and click 2 leaves.
+    const accountToggle = screen.getByText('Wells Fargo …7056');
+    fireEvent.click(accountToggle); // expand account
+    const groupToggle = screen.getByText('Groceries');
+    fireEvent.click(groupToggle); // expand tracking group
+
+    // After expansion, leaf checkboxes are at the end of the DOM order.
+    // Click the first 2 leaves to select transactions 0 and 1.
+    const allCheckboxes = screen.getAllByRole('checkbox');
+    // 1 account checkbox + 1 group checkbox + 4 leaf checkboxes
+    const leaves = allCheckboxes.slice(2);
+    fireEvent.click(leaves[0]);
+    fireEvent.click(leaves[1]);
+
+    // Step 2: Confirm — fires onConfirm(matches[0..1])
+    fireEvent.click(screen.getByText(/Resolve 2 Selected Matches/));
+
+    // Wait for handleConfirm to flush. After it runs, remainingMatches has
+    // matches[2] and matches[3] (the unselected pair).
+    await screen.findByText(/2 of 4 transactions resolved/);
+
+    // Step 3: Simulate SSE — the Walmart event is now resolved and filtered
+    // out of plannerEvents$. Re-render with an empty itemEvents array.
+    rerender(
+      <MatchReviewModal
+        isOpen
+        matches={matches}
+        transactions={[]}
+        itemEvents={[]} // <-- the event is gone
+        onConfirm={onConfirm}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    // Step 4: The remaining 2 matches must NOT render as "Item not found".
+    // They should be silently dropped, and the modal should show the
+    // success card with truthful counts.
+    expect(screen.queryByText('Item not found')).toBeNull();
+    expect(screen.queryByText('Unknown Account')).toBeNull();
+    await screen.findByText('All Matches Resolved');
+    expect(screen.getAllByText(/2 of 4 transactions resolved/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/1 event resolved/).length).toBeGreaterThan(0);
+  });
+});
+
+describe('MatchReviewModal — orphan diagnostic wiring', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('calls logOrphanMatch with source/batches context when an orphan is filtered', async () => {
+    const validMatch = buildMatch({ itemId: 'item-1', eventPos: 1 });
+    const orphanMatch = buildMatch({
+      itemId: 'item-gone',
+      eventPos: 9,
+      transaction: { date: '2026-04-20', description: 'Walmart', amount: -8236, hash: 'orphan-hash-x' },
+    });
+
+    render(
+      <MatchReviewModal
+        isOpen
+        matches={[validMatch, orphanMatch]}
+        transactions={[]}
+        itemEvents={[buildEvent()]}
+        onConfirm={vi.fn()}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    // The diagnostic effect runs after the render commits.
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(mockLogOrphanMatch).toHaveBeenCalledTimes(1);
+    const [match, events, ctx] = mockLogOrphanMatch.mock.calls[0];
+    expect(match.itemId).toBe('item-gone');
+    expect(match.eventPos).toBe(9);
+    expect(events.length).toBe(1); // current itemEvents snapshot
+    expect(ctx.source).toBe('enhance-matches');
+    expect(ctx.batchesResolved).toBe(0); // no batches resolved at modal open
+  });
+
+  it('does not re-log the same orphan on a re-render', async () => {
+    const orphanMatch = buildMatch({
+      itemId: 'item-gone',
+      eventPos: 9,
+      transaction: { date: '2026-04-20', description: 'Walmart', amount: -8236, hash: 'orphan-hash-y' },
+    });
+
+    const { rerender } = render(
+      <MatchReviewModal
+        isOpen
+        matches={[orphanMatch]}
+        transactions={[]}
+        itemEvents={[]}
+        onConfirm={vi.fn()}
+        onCancel={vi.fn()}
+      />,
+    );
+    await new Promise((r) => setTimeout(r, 0));
+    expect(mockLogOrphanMatch).toHaveBeenCalledTimes(1);
+
+    // Re-render with the same orphan still present (e.g., another SSE tick).
+    rerender(
+      <MatchReviewModal
+        isOpen
+        matches={[orphanMatch]}
+        transactions={[]}
+        itemEvents={[]}
+        onConfirm={vi.fn()}
+        onCancel={vi.fn()}
+      />,
+    );
+    await new Promise((r) => setTimeout(r, 0));
+    expect(mockLogOrphanMatch).toHaveBeenCalledTimes(1); // dedup held
+  });
+
+  it('does not log when every match has a valid itemEvent', async () => {
+    render(
+      <MatchReviewModal
+        isOpen
+        matches={[buildMatch()]}
+        transactions={[]}
+        itemEvents={[buildEvent()]}
+        onConfirm={vi.fn()}
+        onCancel={vi.fn()}
+      />,
+    );
+    await new Promise((r) => setTimeout(r, 0));
+    expect(mockLogOrphanMatch).not.toHaveBeenCalled();
+  });
+});
+
+describe('MatchReviewModal — counts use API result, not selection length', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('shows API-driven transactions/events counts after a batch confirm', async () => {
+    // Simulates the tracking-item case: user selects 3 transactions for one
+    // event; backend adds all 3 transactions but only 1 event resolves
+    // (the cumulative total crossed the budget). The summary must say
+    // "3 ... transactions resolved • 1 event resolved" — never "3 events".
+    const m1 = buildMatch({ transactionIndex: 0, transaction: { date: '2026-04-20', description: 'Walmart 1', amount: -1000, hash: 'h-a' } });
+    const m2 = buildMatch({ transactionIndex: 1, transaction: { date: '2026-04-20', description: 'Walmart 2', amount: -2000, hash: 'h-b' } });
+    const m3 = buildMatch({ transactionIndex: 2, transaction: { date: '2026-04-20', description: 'Walmart 3', amount: -3000, hash: 'h-c' } });
+    const trackingEvent = {
+      item: {
+        id: 'item-1',
+        nm: 'Groceries',
+        trk: true,
+        account: { id: 'acc-1', nm: 'Checking', bal: 100000 },
+        category: { id: 'cat-1', typ: 'E' },
+      },
+      pos: 1,
+      schId: 'sch-1',
+      nm: 'Groceries',
+      amt: 5000,
+      periodStart: '2026-04-19',
+      periodEnd: '2026-04-25',
+      change: { txs: [] },
+    } as unknown as ItemEvent;
+    const onConfirm = vi.fn().mockResolvedValue({
+      transactionsAdded: 3,
+      eventsResolved: 1,
+      errorCount: 0,
+    });
+
+    render(
+      <MatchReviewModal
+        isOpen
+        matches={[m1, m2, m3]}
+        transactions={[]}
+        itemEvents={[trackingEvent]}
+        onConfirm={onConfirm}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    // Account collapsed by default; the account-level checkbox toggles all.
+    const checkboxes = screen.getAllByRole('checkbox');
+    fireEvent.click(checkboxes[checkboxes.length - 1]);
+
+    fireEvent.click(screen.getByText(/Resolve 3 Selected Matches/));
+
+    // Wait for the success card, then assert counts via getAllByText (the
+    // count text appears in both the summary card and the success card).
+    await screen.findByText('All Matches Resolved');
+    expect(screen.getAllByText(/3 of 3 transactions resolved/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/1 event resolved/).length).toBeGreaterThan(0);
+    // Singular "event", not "events", when count is 1.
+    expect(screen.queryByText(/1 events resolved/)).toBeNull();
   });
 });
