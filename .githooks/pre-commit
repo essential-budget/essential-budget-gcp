@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Repo-tracked pre-commit hook. Enable once per clone with:
+#   git config core.hooksPath .githooks
+#
+# Currently runs: docs/user-documentation screenshot coverage check (only when
+# staged changes touch the docs or the check itself, so day-to-day commits are
+# untouched).
+
+set -euo pipefail
+
+cd "$(git rev-parse --show-toplevel)"
+
+if git diff --cached --name-only --diff-filter=ACMR \
+  | grep -qE '^(docs/user-documentation/.*\.md|scripts/docs/check-screenshot-coverage\.sh)$'; then
+  bash scripts/docs/check-screenshot-coverage.sh
+fi
