@@ -74,8 +74,8 @@ export const PREMIUM_FEATURES: PremiumFeature[] = [
   },
   {
     id: FEATURE_IDS.BANK_LINKING,
-    name: 'Bank Account Linking (Coming Soon)',
-    title: 'Bank Account Linking (Coming Soon)',
+    name: 'Bank Account Linking',
+    title: 'Bank Account Linking',
     description:
       'Connect your bank accounts to automatically import transactions and keep your budget in sync',
     icon: 'landmark', // Custom icon (Lucide Landmark component)
