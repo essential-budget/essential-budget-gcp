@@ -11,6 +11,15 @@
     flex-direction: column;
     text-align: center;
     background: var(--ion-background-color);
+    font-family: var(--eb-readable-font) !important;
+
+    // Force descendants to inherit the readable font, defeating the
+    // higher-specificity rules Ionic ships on h-tags, ion-button, etc.
+    *,
+    h1, h2, h3, h4, h5, h6,
+    ion-button {
+      font-family: inherit !important;
+    }
   }
 
   // Header

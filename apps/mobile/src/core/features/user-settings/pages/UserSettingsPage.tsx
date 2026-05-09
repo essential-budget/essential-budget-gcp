@@ -40,7 +40,14 @@ import AppHeader from '@/core/components/AppHeader/AppHeader';
 import { notificationApi } from '@/services/api/entities/NotificationApiService';
 import { StorageUtils } from '@/core/utils/StorageUtils';
 import type { BlockedUser } from '@my-eb-app/shared/schemas';
-import { ConnectedBanksSettings, usePlaidAccess } from '@/features/plaid';
+import {
+  ConnectedBanksSettings,
+  usePlaidAccess,
+  usePlaidAccounts,
+  usePlaidLink,
+} from '@/features/plaid';
+import { IconButton } from '@/core/components/IconButton/IconButton';
+import { addOutline } from 'ionicons/icons';
 import './UserSettingsPage.scss';
 
 // Max width for mobile phones (excludes tablets)
@@ -51,6 +58,16 @@ export const UserSettingsPage: React.FC = () => {
   const { user } = useAuth();
   const { refreshSettings, canAccessPremiumFeatures } = useApp();
   const { canUsePlaid: hasPlaidAccess } = usePlaidAccess({ requireBudgetPlaid: false });
+  const {
+    items: plaidItems,
+    loading: plaidLoading,
+    refresh: refreshPlaidAccounts,
+  } = usePlaidAccounts(hasPlaidAccess);
+  const { openLink: openPlaidLink, loading: plaidLinkLoading } = usePlaidLink({
+    onSuccess: () => {
+      void refreshPlaidAccounts();
+    },
+  });
 
   // Hide font scaling on mobile phones - larger fonts don't fit on small screens
   const [isMobilePhone, setIsMobilePhone] = useState(
@@ -306,9 +323,9 @@ export const UserSettingsPage: React.FC = () => {
     ...(canAccessPremiumFeatures
       ? [
           { id: 'premium', label: 'Premium Settings', icon: starOutline },
-          // Connected Banks requires both premium AND plaid beta feature
+          // Linked Accounts requires both premium AND plaid beta feature
           ...(hasPlaidAccess
-            ? [{ id: 'connected-banks', label: 'Connected Banks', lucideIcon: 'Building2' }]
+            ? [{ id: 'connected-banks', label: 'Linked Accounts', lucideIcon: 'Landmark' }]
             : []),
         ]
       : []),
@@ -652,19 +669,36 @@ export const UserSettingsPage: React.FC = () => {
               </IonCard>
             )}
 
-            {/* Connected Banks - only visible for premium users with plaid beta */}
+            {/* Linked Accounts - only visible for premium users with plaid beta */}
             {hasPlaidAccess && (
               <IonCard id="connected-banks">
                 <IonCardHeader>
-                  <IonCardTitle>
-                    <div className="section-header">
-                      <Icon icon="Building2" />
-                      <span>Connected Banks</span>
-                    </div>
-                  </IonCardTitle>
+                  <div className="card-header-with-action">
+                    <IonCardTitle>
+                      <div className="section-header">
+                        <Icon icon="Landmark" />
+                        <span>Linked Accounts</span>
+                      </div>
+                    </IonCardTitle>
+                    {plaidItems.length > 0 && (
+                      <IconButton
+                        ionIcon={addOutline}
+                        onClick={openPlaidLink}
+                        disabled={plaidLinkLoading}
+                        ariaLabel="Connect bank"
+                        className="connect-bank-button"
+                      />
+                    )}
+                  </div>
                 </IonCardHeader>
                 <IonCardContent>
-                  <ConnectedBanksSettings />
+                  <ConnectedBanksSettings
+                    items={plaidItems}
+                    loading={plaidLoading}
+                    refresh={refreshPlaidAccounts}
+                    onConnect={openPlaidLink}
+                    connectLoading={plaidLinkLoading}
+                  />
                 </IonCardContent>
               </IonCard>
             )}

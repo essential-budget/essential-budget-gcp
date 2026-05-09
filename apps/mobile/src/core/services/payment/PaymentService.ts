@@ -1,10 +1,9 @@
 /**
  * Payment Service Interface
  *
- * Abstraction layer for payment providers:
- * - Paddle (web/PWA)
- * - Play Store (Android via Cordova) - future
- * - App Store (iOS via Cordova) - future
+ * Paddle handles all checkout and subscription billing for the web/PWA app.
+ * The interface stays general-purpose so a future provider could be added
+ * without rippling through the call sites.
  */
 
 export type CheckoutEvent = {

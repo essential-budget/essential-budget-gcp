@@ -1,396 +1,456 @@
-import React from 'react';
+/**
+ * Subscription Management Component
+ * Handles Paddle subscriptions for the web/PWA app.
+ */
+
+import React, { useEffect, useState } from 'react';
 import {
   IonCard,
   IonCardContent,
   IonCardHeader,
   IonCardTitle,
-  IonButton,
   IonItem,
   IonLabel,
-  IonBadge,
   IonSpinner,
   IonText,
   IonList,
-  IonSkeletonText,
   IonAlert,
+  IonToast,
 } from '@ionic/react';
-import {
-  checkmarkCircleOutline,
-  closeCircleOutline,
-  warningOutline,
-  refreshOutline,
-  cardOutline,
-  mailOutline,
-  informationCircleOutline,
-} from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
-import { useSubscription } from '@/core/features/user-account/hooks/useSubscription';
+import {
+  closeCircleOutline,
+  cardOutline,
+  timeOutline,
+  barChartOutline,
+  peopleOutline,
+  globeOutline,
+  openOutline,
+  trendingUpOutline,
+  colorPaletteOutline,
+} from 'ionicons/icons';
+import { Landmark } from 'lucide-react';
+import { PREMIUM_FEATURES } from '@my-eb-app/shared';
+import { subscriptionService } from '../services/SubscriptionService';
+import { paymentService } from '@/core/services/payment';
+import type { SubscriptionTier } from '../types';
+import { SubscribeToPremiumModal } from './SubscribeToPremiumModal';
+import { CreditsDisplay } from './CreditsDisplay';
+import { PurchaseCreditsModal } from '@/features/credits';
 import { usePlaidAccounts } from '@/features/plaid';
 import { PlaidCancellationWarning } from './PlaidCancellationWarning';
-import {
-  SubscriptionStatus,
-  GOOGLE_PLAY_POLICY_TEXT,
-} from '@/core/features/user-account/services/SubscriptionService/types';
-import { format } from 'date-fns';
 import './SubscriptionManagement.scss';
-import { SubscriptionService } from '@/core/features/user-account/services/SubscriptionService/SubscriptionService';
-import { WebSubscriptionManagement } from './WebSubscriptionManagement';
 
-interface SubscriptionManagementProps {
-  compact?: boolean;
+interface SubscriptionStatus {
+  tier: SubscriptionTier;
+  status: string;
+  subscriptionId?: string;
+  currentPeriodEnd?: Date;
+  cancelAtPeriodEnd?: boolean;
+  features: {
+    aiAssistant: boolean;
+    advancedCharts: boolean;
+    priceIntelligence: boolean;
+    unlimitedBudgets: boolean;
+    receiptScanning: boolean;
+  };
+  billing?: {
+    nextBillingDate?: Date;
+    priceId?: string;
+  };
+  manualPremiumOverride?: boolean;
+  manualPremiumReason?: string;
 }
 
-export const SubscriptionManagement: React.FC<SubscriptionManagementProps> = ({
-  compact = false,
-}) => {
-  const {
-    subscriptionInfo,
-    products,
-    isLoading,
-    isPurchasing,
-    isRestoring,
-    hasActiveSubscription,
-    purchaseSubscription,
-    restorePurchases,
-    refreshSubscriptionStatus,
-    openSubscriptionManagement,
-    error,
-  } = useSubscription();
+/**
+ * Maps icon string identifiers to actual ionicon objects
+ */
+const getIconForFeature = (iconName: string): string | undefined => {
+  const iconMap: Record<string, string> = {
+    'time-outline': timeOutline,
+    'bar-chart-outline': barChartOutline,
+    'people-outline': peopleOutline,
+    'globe-outline': globeOutline,
+    'trending-up-outline': trendingUpOutline,
+    'color-palette-outline': colorPaletteOutline,
+  };
+  return iconMap[iconName];
+};
 
-  const [showPolicyAlert, setShowPolicyAlert] = React.useState(false);
-  const [showCancellationInfo, setShowCancellationInfo] = React.useState(false);
+export const SubscriptionManagement: React.FC = () => {
+  const [status, setStatus] = useState<SubscriptionStatus | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [showCancelAlert, setShowCancelAlert] = useState(false);
+  const [showErrorToast, setShowErrorToast] = useState(false);
+  const [errorMessage, setErrorMessage] = useState('');
+  const [showSubscribeModal, setShowSubscribeModal] = useState(false);
+  const [showPurchaseCreditsModal, setShowPurchaseCreditsModal] =
+    useState(false);
 
   const { hasConnectedAccounts } = usePlaidAccounts();
 
-  // For web users, show Stripe subscription management
-  if (!SubscriptionService.shouldShowSubscriptionManagement()) {
-    return <WebSubscriptionManagement />;
-  }
+  useEffect(() => {
+    // Subscribe to subscription status changes
+    const subscription = subscriptionService
+      .getSubscriptionStatus()
+      .subscribe((newStatus) => {
+        setStatus(newStatus);
+      });
 
-  const getStatusIcon = () => {
-    if (isLoading) return <IonSpinner name="dots" />;
+    // Subscribe to loading state
+    const loadingSubscription = subscriptionService
+      .isLoading()
+      .subscribe((isLoading) => {
+        setLoading(isLoading);
+      });
 
-    switch (subscriptionInfo?.status) {
-      case SubscriptionStatus.Active:
-        return <Icon ionIcon={checkmarkCircleOutline} color="var(--ion-color-success)" />;
-      case SubscriptionStatus.Expired:
-        return <Icon ionIcon={closeCircleOutline} color="var(--ion-color-danger)" />;
-      case SubscriptionStatus.Cancelled:
-        return <Icon ionIcon={warningOutline} color="var(--ion-color-warning)" />;
-      default:
-        return <Icon ionIcon={informationCircleOutline} color="var(--ion-color-medium)" />;
+    // Subscribe to error state
+    const errorSubscription = subscriptionService
+      .getError()
+      .subscribe((errorMessage) => {
+        setError(errorMessage);
+      });
+
+    // Initial fetch with error handling
+    // Note: refreshSubscriptionStatus doesn't actually fetch anything, it's using real-time updates
+    // The loading state is managed by the subscription service itself
+    subscriptionService.refreshSubscriptionStatus().catch((err) => {
+      console.error('Failed to fetch subscription status:', err);
+      setError(
+        `Failed to load subscription status: ${err.message || 'Unknown error'}`,
+      );
+    });
+
+    // Check URL params for cancel (redirect from external checkout)
+    const urlParams = new URLSearchParams(window.location.search);
+    if (urlParams.get('canceled') === 'true') {
+      setShowCancelAlert(true);
+    }
+
+    return () => {
+      subscription.unsubscribe();
+      loadingSubscription.unsubscribe();
+      errorSubscription.unsubscribe();
+    };
+  }, []);
+
+  const getPremiumFeatures = () => {
+    // Map the shared features to include runtime availability status
+    return PREMIUM_FEATURES.map((feature) => ({
+      ...feature,
+      available: status?.tier === 'premium' || false,
+    }));
+  };
+
+  const handleManageSubscription = async () => {
+    try {
+      await paymentService.openManagementPortal();
+    } catch (error) {
+      console.error('Error redirecting to portal:', error);
+      setErrorMessage(
+        'Failed to open subscription management. Please try again.',
+      );
+      setShowErrorToast(true);
     }
   };
 
-  const getStatusColor = () => {
-    switch (subscriptionInfo?.status) {
-      case SubscriptionStatus.Active:
-        return 'success';
-      case SubscriptionStatus.Expired:
-        return 'danger';
-      case SubscriptionStatus.Cancelled:
-        return 'warning';
-      case SubscriptionStatus.PendingVerification:
-        return 'tertiary';
-      default:
-        return 'medium';
-    }
-  };
+  const isPremium = status?.tier === 'premium';
 
-  const getStatusText = () => {
-    switch (subscriptionInfo?.status) {
-      case SubscriptionStatus.Active:
-        return 'Active';
-      case SubscriptionStatus.Expired:
-        return 'Expired';
-      case SubscriptionStatus.Cancelled:
-        return 'Cancelled';
-      case SubscriptionStatus.PendingVerification:
-        return 'Pending Verification';
-      default:
-        return 'No Subscription';
-    }
-  };
-
-  const formatDate = (timestamp: any) => {
-    if (!timestamp) return 'N/A';
-    const date = timestamp.toDate ? timestamp : new Date(timestamp);
-    return format(date, 'MMM dd, yyyy');
-  };
-
-  const handlePurchase = async (productId: string) => {
-    await purchaseSubscription(productId);
-  };
-
-  if (isLoading) {
-    return (
-      <IonCard>
-        <IonCardHeader>
-          <IonCardTitle>
-            <IonSkeletonText animated style={{ width: '60%' }} />
-          </IonCardTitle>
-        </IonCardHeader>
-        <IonCardContent>
-          <IonSkeletonText animated style={{ width: '80%' }} />
-          <IonSkeletonText animated style={{ width: '60%' }} />
-        </IonCardContent>
-      </IonCard>
-    );
-  }
-
-  if (compact) {
-    return (
-      <IonItem>
-        <IonLabel>
-          <h3>Subscription Status</h3>
-          <p>{getStatusText()}</p>
-        </IonLabel>
-        <IonBadge color={getStatusColor()} slot="end">
-          {getStatusText()}
-        </IonBadge>
-      </IonItem>
-    );
-  }
-
-  return (
-    <div className="subscription-management">
-      {/* Status Card */}
-      <IonCard className="status-card">
-        <IonCardHeader>
-          <IonCardTitle>
-            <div className="section-header">
-              {getStatusIcon()}
-              <span>Subscription Status</span>
-            </div>
-          </IonCardTitle>
-        </IonCardHeader>
-        <IonCardContent>
-          <IonList>
-            <IonItem>
-              <IonLabel>
-                <h3>Status</h3>
-                <p>{getStatusText()}</p>
-              </IonLabel>
-              <IonBadge color={getStatusColor()} slot="end">
-                {getStatusText()}
-              </IonBadge>
-            </IonItem>
-
-            {subscriptionInfo?.expiryDate && (
-              <IonItem>
-                <IonLabel>
-                  <h3>Expires</h3>
-                  <p>{formatDate(subscriptionInfo.expiryDate)}</p>
-                </IonLabel>
-              </IonItem>
-            )}
-
-            {subscriptionInfo?.startDate && (
-              <IonItem>
-                <IonLabel>
-                  <h3>Started</h3>
-                  <p>{formatDate(subscriptionInfo.startDate)}</p>
-                </IonLabel>
-              </IonItem>
-            )}
-
-            {subscriptionInfo?.autoRenewing !== undefined && (
-              <IonItem lines="none">
-                <IonLabel>
-                  <h3>Auto-Renewal</h3>
-                  <p>
-                    {subscriptionInfo.autoRenewing ? 'Enabled' : 'Disabled'}
-                  </p>
-                </IonLabel>
-              </IonItem>
-            )}
-          </IonList>
-
-          {error && (
-            <IonText color="danger">
-              <p>
-                <strong>Error:</strong> {error.userMessage}
-              </p>
+  // Render loading state inline to avoid unmounting modals
+  const renderMainContent = () => {
+    if (loading) {
+      return (
+        <IonCard>
+          <IonCardContent className="ion-text-center ion-padding">
+            <IonSpinner name="crescent" />
+            <IonText>
+              <p>Loading subscription status...</p>
             </IonText>
-          )}
-        </IonCardContent>
-      </IonCard>
+          </IonCardContent>
+        </IonCard>
+      );
+    }
 
-      {/* Purchase Card */}
-      {!hasActiveSubscription && (
-        <IonCard className="purchase-card">
+    return (
+      <>
+        {/* Status Card */}
+        <IonCard>
           <IonCardHeader>
-            <IonCardTitle>Essential Budget Premium</IonCardTitle>
+            <IonCardTitle>
+              <div
+                style={{ display: 'flex', alignItems: 'center', gap: '8px' }}
+              >
+                <Icon ionIcon={cardOutline} size="1.25rem" />
+                <span>Subscription Status</span>
+              </div>
+            </IonCardTitle>
           </IonCardHeader>
           <IonCardContent>
-            <IonText>
-              <p>Unlock all features with a monthly subscription</p>
-            </IonText>
-
-            {products.length > 0 ? (
-              products.map((product) => (
-                <IonButton
-                  key={product.productId}
-                  expand="block"
-                  color="primary"
-                  disabled={isPurchasing || isRestoring}
-                  onClick={() => handlePurchase(product.productId)}
-                  className={
-                    isPurchasing || isRestoring ? 'button-disabled' : ''
-                  }
-                >
-                  {isPurchasing ? (
-                    <>
-                      <IonSpinner name="dots" /> Purchasing...
-                    </>
-                  ) : (
-                    `Subscribe for ${product.price}/month`
+            <IonList>
+              <IonItem
+                lines={
+                  isPremium && status?.manualPremiumOverride !== true
+                    ? 'inset'
+                    : 'none'
+                }
+              >
+                <IonLabel>
+                  <h3>
+                    {isPremium
+                      ? status?.manualPremiumOverride === true
+                        ? 'Complimentary Premium'
+                        : 'Premium Plan'
+                      : 'Free Plan'}
+                  </h3>
+                  {isPremium && status?.manualPremiumOverride !== true && (
+                    <p>$11.99 per month</p>
                   )}
-                </IonButton>
-              ))
-            ) : (
+                  {isPremium &&
+                    status?.manualPremiumOverride === true &&
+                    status?.manualPremiumReason && (
+                      <p>{status.manualPremiumReason}</p>
+                    )}
+                </IonLabel>
+              </IonItem>
+
+              {isPremium && status?.manualPremiumOverride !== true && (
+                <IonItem lines="none">
+                  <IonLabel>
+                    <h3>Next Billing Date</h3>
+                    <p>
+                      {status?.billing?.nextBillingDate
+                        ? new Date(
+                            status.billing.nextBillingDate,
+                          ).toLocaleDateString()
+                        : 'Not available'}
+                    </p>
+                  </IonLabel>
+                </IonItem>
+              )}
+
+              {isPremium &&
+                status?.manualPremiumOverride !== true &&
+                status?.cancelAtPeriodEnd && (
+                  <IonItem>
+                    <IonLabel>
+                      <h3>Cancellation</h3>
+                      <p>Will cancel at period end</p>
+                    </IonLabel>
+                    <Icon
+                      ionIcon={closeCircleOutline}
+                      color="var(--ion-color-warning)"
+                      slot="end"
+                    />
+                  </IonItem>
+                )}
+            </IonList>
+            {error && (
+              <div
+                style={{
+                  marginTop: '16px',
+                  padding: '12px',
+                  backgroundColor: 'var(--ion-color-danger-tint)',
+                  borderRadius: '8px',
+                  border: '1px solid var(--ion-color-danger)',
+                  color: 'var(--ion-color-danger-shade)',
+                }}
+              >
+                <strong>Error:</strong> {error}
+              </div>
+            )}
+            {/* Credits Display */}
+
+            <CreditsDisplay
+              onSubscribeClick={() => setShowSubscribeModal(true)}
+              onPurchaseCreditsClick={() => setShowPurchaseCreditsModal(true)}
+              variant="card"
+              showIcons={true}
+            />
+
+            {/* Subscription Management Actions */}
+            <div
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '12px',
+              }}
+            >
+              {/* {!isPremium && (
               <IonButton
                 expand="block"
                 color="primary"
-                disabled={isPurchasing || isRestoring}
-                onClick={() => handlePurchase('easiest_budget_monthly')}
-                className={isPurchasing || isRestoring ? 'button-disabled' : ''}
+                onClick={() => setShowSubscribeModal(true)}
               >
-                {isPurchasing ? (
-                  <>
-                    <IonSpinner name="dots" /> Purchasing...
-                  </>
-                ) : (
-                  'Subscribe for $11.99/month'
-                )}
+                <Icon ionIcon={cartOutline} slot="start" />
+                Subscribe to Premium
               </IonButton>
-            )}
+            )} */}
+              {isPremium && status?.manualPremiumOverride !== true && (
+                <>
+                  {hasConnectedAccounts && (
+                    <PlaidCancellationWarning />
+                  )}
+                  <a
+                    onClick={handleManageSubscription}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '6px',
+                      color: 'var(--ion-color-primary)',
+                      cursor: 'pointer',
+                      fontSize: '0.95rem',
+                      padding: '8px 0',
+                    }}
+                  >
+                    Manage Subscription
+                    <Icon ionIcon={openOutline} size="1rem" />
+                  </a>
+                </>
+              )}
+            </div>
           </IonCardContent>
         </IonCard>
-      )}
 
-      {/* Actions Card */}
-      <IonCard className="actions-card">
-        <IonCardHeader>
-          <IonCardTitle>Manage Subscription</IonCardTitle>
-        </IonCardHeader>
-        <IonCardContent>
-          <div className="management-actions">
-            <div className="restore-section">
+        {/* Features Card */}
+        <IonCard>
+          <IonCardHeader>
+            <IonCardTitle>
+              {isPremium ? 'Your Premium Features' : 'Premium Features'}
+            </IonCardTitle>
+          </IonCardHeader>
+          <IonCardContent>
+            {!isPremium && (
               <IonText color="medium">
-                <p>
-                  <strong>Restore Purchases</strong>
-                </p>
-                <p>
-                  If you previously purchased a subscription on this device or
-                  another device with the same Google account, use this button
-                  to restore your access.
-                </p>
+                <p>Upgrade to Premium to unlock these powerful features:</p>
               </IonText>
-              <IonButton
-                fill="outline"
-                expand="block"
-                disabled={isRestoring}
-                onClick={restorePurchases}
-                className={isRestoring ? 'button-disabled' : ''}
-              >
-                {isRestoring ? (
-                  <>
-                    <IonSpinner name="dots" /> Restoring...
-                  </>
-                ) : (
-                  <>
-                    <Icon ionIcon={refreshOutline} slot="start" />
-                    Restore Purchases
-                  </>
-                )}
-              </IonButton>
-            </div>
-
-            <IonButton
-              fill="outline"
-              expand="block"
-              onClick={refreshSubscriptionStatus}
-              disabled={isRestoring}
-            >
-              <Icon ionIcon={refreshOutline} slot="start" />
-              Refresh Status
-            </IonButton>
-
-            {hasActiveSubscription && (
-              <>
-                {hasConnectedAccounts && (
-                  <PlaidCancellationWarning />
-                )}
-                <IonButton
-                  fill="outline"
-                  expand="block"
-                  onClick={openSubscriptionManagement}
-                  disabled={isRestoring}
-                >
-                  <Icon ionIcon={cardOutline} slot="start" />
-                  Manage Subscription
-                </IonButton>
-              </>
             )}
 
-            <IonItem>
-              <Icon ionIcon={mailOutline} slot="start" />
-              <IonLabel>
-                <h3>Contact Support</h3>
-                <p>team@eb.app</p>
-              </IonLabel>
-            </IonItem>
+            <div style={{ padding: 0 }}>
+              {getPremiumFeatures().map((feature) => {
+                const iconComponent = getIconForFeature(feature.icon);
+                const isCustomIcon =
+                  feature.icon === 'eb-pig' || feature.icon === 'landmark';
+                const iconColor = 'var(--ion-color-medium)';
 
-            <div className="policy-section">
-              <IonButton
-                fill="clear"
-                size="small"
-                onClick={() => setShowPolicyAlert(true)}
-              >
-                <Icon ionIcon={informationCircleOutline} slot="start" />
-                Cancellation Policy
-              </IonButton>
+                // Render custom icon based on type
+                let customIcon = null;
+                if (feature.icon === 'eb-pig') {
+                  customIcon = (
+                    <Icon src="/eb-pig.svg?v=1" size="2rem" color={iconColor} />
+                  );
+                } else if (feature.icon === 'landmark') {
+                  customIcon = (
+                    <Landmark
+                      style={{ width: '2rem', height: '2rem' }}
+                      color={iconColor}
+                      strokeWidth={1.5}
+                    />
+                  );
+                }
 
-              <IonButton
-                fill="clear"
-                size="small"
-                onClick={() => setShowCancellationInfo(true)}
-              >
-                <Icon ionIcon={informationCircleOutline} slot="start" />
-                How do I cancel my subscription?
-              </IonButton>
+                return (
+                  <div
+                    key={feature.id}
+                    style={{
+                      display: 'flex',
+                      gap: '1rem',
+                      marginTop: '1rem',
+                      alignItems: 'flex-start',
+                    }}
+                  >
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        width: '2rem',
+                        height: '2rem',
+                        flexShrink: 0,
+                      }}
+                    >
+                      {isCustomIcon ? (
+                        customIcon
+                      ) : iconComponent ? (
+                        <Icon
+                          ionIcon={iconComponent}
+                          color={iconColor}
+                          size="2rem"
+                        />
+                      ) : null}
+                    </div>
+                    <div style={{ flex: 1 }}>
+                      <IonText color={feature.available ? undefined : 'medium'}>
+                        <h3 style={{ margin: '0 0 4px 0', fontWeight: 600 }}>
+                          {feature.name}
+                          {/* {feature.available && (
+                          <IonIcon
+                            icon={checkmarkCircle}
+                            color="success"
+                            style={{
+                              marginLeft: '0.5em',
+                              position: 'relative',
+                              top: '-3px',
+                              fontSize: '1em',
+                              verticalAlign: 'middle',
+                            }}
+                          />
+                        )} */}
+                        </h3>
+                        <p style={{ margin: 0 }}>{feature.description}</p>
+                      </IonText>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
-          </div>
-        </IonCardContent>
-      </IonCard>
 
-      <IonAlert
-        isOpen={showPolicyAlert}
-        onDidDismiss={() => setShowPolicyAlert(false)}
-        header="Cancellation Policy"
-        message={GOOGLE_PLAY_POLICY_TEXT}
-        buttons={['OK']}
+            <IonText color="medium">
+              <p
+                style={{
+                  fontStyle: 'italic',
+                  textAlign: 'center',
+                  marginTop: '20px',
+                }}
+              ></p>
+            </IonText>
+          </IonCardContent>
+        </IonCard>
+      </>
+    );
+  };
+
+  return (
+    <div className="subscription-management">
+      {renderMainContent()}
+
+      {/* Modals rendered outside loading check to preserve state during refreshes */}
+      <SubscribeToPremiumModal
+        isOpen={showSubscribeModal}
+        onClose={() => setShowSubscribeModal(false)}
+      />
+
+      <PurchaseCreditsModal
+        isOpen={showPurchaseCreditsModal}
+        onClose={() => setShowPurchaseCreditsModal(false)}
       />
 
       <IonAlert
-        isOpen={showCancellationInfo}
-        onDidDismiss={() => setShowCancellationInfo(false)}
-        header="How to Cancel Your Subscription"
-        subHeader="Follow these steps to cancel:"
-        message="1. Tap 'Manage Subscription' below (or go to Google Play Store)<br/>2. Select 'Essential Budget' subscription<br/>3. Tap 'Cancel subscription'<br/><br/>Your subscription will remain active until the end of your current billing period."
-        buttons={[
-          {
-            text: 'OK',
-            role: 'cancel',
-          },
-          {
-            text: 'Manage Subscription',
-            handler: () => {
-              openSubscriptionManagement();
-            },
-          },
-        ]}
+        isOpen={showCancelAlert}
+        onDidDismiss={() => setShowCancelAlert(false)}
+        header="Checkout Cancelled"
+        message="Your checkout was cancelled. You can upgrade anytime to unlock premium features."
+        buttons={['OK']}
+      />
+
+      <IonToast
+        isOpen={showErrorToast}
+        onDidDismiss={() => setShowErrorToast(false)}
+        message={errorMessage}
+        duration={5000}
+        color="danger"
+        position="top"
       />
     </div>
   );

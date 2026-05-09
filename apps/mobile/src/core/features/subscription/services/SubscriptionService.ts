@@ -24,7 +24,6 @@ interface SubscriptionStatus {
   features: {
     aiAssistant: boolean;
     advancedCharts: boolean;
-    dataExport: boolean;
     priceIntelligence: boolean;
     unlimitedBudgets: boolean;
     receiptScanning: boolean;
@@ -108,7 +107,6 @@ export class SubscriptionService {
       features: {
         aiAssistant: isPremium,
         advancedCharts: isPremium,
-        dataExport: isPremium,
         priceIntelligence: isPremium,
         unlimitedBudgets: isPremium,
         receiptScanning: isPremium,
@@ -203,7 +201,6 @@ export class SubscriptionService {
         features: {
           aiAssistant: true,
           advancedCharts: true,
-          dataExport: true,
           priceIntelligence: true,
           unlimitedBudgets: true,
           receiptScanning: true,
@@ -250,7 +247,6 @@ export class SubscriptionService {
         features: {
           aiAssistant: isPremium,
           advancedCharts: isPremium,
-          dataExport: isPremium,
           priceIntelligence: isPremium,
           unlimitedBudgets: isPremium,
           receiptScanning: isPremium,
@@ -282,7 +278,6 @@ export class SubscriptionService {
         features: {
           aiAssistant: false,
           advancedCharts: false,
-          dataExport: false,
           priceIntelligence: false,
           unlimitedBudgets: false,
           receiptScanning: false,

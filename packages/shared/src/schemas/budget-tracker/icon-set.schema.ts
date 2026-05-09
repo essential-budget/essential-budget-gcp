@@ -457,6 +457,17 @@ export const FeaturedIconSchema = z.object({
 
 export type FeaturedIcon = z.infer<typeof FeaturedIconSchema>;
 
+/** A single preview icon attached to a featured icon set card */
+export const FeaturedIconSetPreviewIconSchema = z.object({
+  id: z.uuid(),
+  key: z.string(),
+  svg: z.string(),
+});
+
+export type FeaturedIconSetPreviewIcon = z.infer<
+  typeof FeaturedIconSetPreviewIconSchema
+>;
+
 /** Featured icon set for Discover page (top-liked icon sets) */
 export const FeaturedIconSetSchema = z.object({
   id: z.uuid(),
@@ -468,6 +479,7 @@ export const FeaturedIconSetSchema = z.object({
   periodLikes: z.number(),
   isLiked: z.boolean(),
   creatorUn: z.string().nullable(),
+  previewIcons: z.array(FeaturedIconSetPreviewIconSchema),
 });
 
 export type FeaturedIconSet = z.infer<typeof FeaturedIconSetSchema>;
@@ -482,6 +494,12 @@ export const FeaturedThemeSchema = z.object({
   periodLikes: z.number(),
   isLiked: z.boolean(),
   creatorUn: z.string().nullable(),
+  /** First 5 palette colors from the theme's light variant, hex or CSS color names */
+  palette: z.array(z.string()),
+  /** Heading font name (Google Font or system font); null if the theme has no typography. */
+  headingFont: z.string().nullable(),
+  /** Body font name (Google Font or system font); null if the theme has no typography. */
+  bodyFont: z.string().nullable(),
 });
 
 export type FeaturedTheme = z.infer<typeof FeaturedThemeSchema>;

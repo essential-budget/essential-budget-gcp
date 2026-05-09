@@ -16,9 +16,20 @@ interface PlaidTransactionError {
   institutionName?: string;
 }
 
+/**
+ * Discriminated result from a fetch attempt. The callback also keeps the
+ * matching `error` / `lastResponse` state in sync so consumers that render
+ * UI from those values keep working, but the discriminated return is what
+ * lets a caller branch synchronously on the awaited result without racing
+ * a setState.
+ */
+export type PlaidTransactionsResult =
+  | { kind: 'ok'; data: TransactionSyncResponse }
+  | { kind: 'error'; error: PlaidTransactionError };
+
 interface UsePlaidTransactionsReturn {
   /** Fetches transactions for selected accounts */
-  fetchTransactions: (options: FetchTransactionsOptions) => Promise<TransactionSyncResponse | null>;
+  fetchTransactions: (options: FetchTransactionsOptions) => Promise<PlaidTransactionsResult>;
   /** Whether transactions are being fetched */
   loading: boolean;
   /** Error from fetching */
@@ -55,21 +66,30 @@ export function usePlaidTransactions(): UsePlaidTransactionsReturn {
   const { presentSuccess, presentWarning, presentError, presentInfo } = useAppToast();
 
   const fetchTransactions = useCallback(
-    async (options: FetchTransactionsOptions): Promise<TransactionSyncResponse | null> => {
+    async (options: FetchTransactionsOptions): Promise<PlaidTransactionsResult> => {
       if (options.accountIds.length === 0) {
-        setError({
+        const err: PlaidTransactionError = {
           type: 'GENERIC',
           message: 'Please select at least one account',
-        });
-        return null;
+        };
+        setError(err);
+        return { kind: 'error', error: err };
       }
 
-      if (options.accountIds.length > 3) {
-        setError({
+      // Backend cap is 5 (FetchTransactionsRequestSchema in
+      // packages/shared/src/schemas/plaid/index.ts and BudgetCreateDialog's
+      // PlaidAccountSelector both allow up to five). The earlier limit of
+      // three was inherited from a previous PlaidAccountSelector default
+      // and produced a UI/backend mismatch where a budget linked to four
+      // or five Plaid accounts could not be synced. See the P2 finding in
+      // docs/code-reviews/2026-05-07-plaid-pending-changes-review.md.
+      if (options.accountIds.length > 5) {
+        const err: PlaidTransactionError = {
           type: 'GENERIC',
-          message: 'Maximum 3 accounts can be selected',
-        });
-        return null;
+          message: 'Maximum 5 accounts can be selected',
+        };
+        setError(err);
+        return { kind: 'error', error: err };
       }
 
       setLoading(true);
@@ -87,42 +107,53 @@ export function usePlaidTransactions(): UsePlaidTransactionsReturn {
         });
 
         if (!response.ok) {
-          const errorData = await response.json().catch(() => ({}));
+          const errorData = (await response.json().catch(() => ({}))) as {
+            error?: string;
+            message?: string;
+            code?: string;
+            itemId?: string;
+            institutionName?: string;
+          };
 
-          // Handle re-authentication required
-          if (response.status === 409) {
-            try {
-              const parsed = JSON.parse(errorData.message);
-              if (parsed.error === 'ITEM_LOGIN_REQUIRED') {
-                setError({
-                  type: 'ITEM_LOGIN_REQUIRED',
-                  message: `Your ${parsed.institutionName || 'bank'} connection needs to be updated`,
-                  itemId: parsed.itemId,
-                  institutionName: parsed.institutionName,
-                });
-                return null;
-              }
-            } catch {
-              // Not the expected format, fall through
-            }
+          // Handle re-authentication required.
+          //
+          // The backend's global onError handler (see apps/backend/src/index.ts)
+          // unwraps `HTTPException.cause` into the response body, so the route
+          // produces a flat shape:
+          //   { error: 'Bank connection requires re-authentication',
+          //     code: 'ITEM_LOGIN_REQUIRED', itemId, institutionName }
+          // Older callers expected a JSON-encoded `message` field; that
+          // contract was never produced by the route and the fall-through
+          // silently dropped the prompt. Read the flat shape directly.
+          if (response.status === 409 && errorData.code === 'ITEM_LOGIN_REQUIRED') {
+            const err: PlaidTransactionError = {
+              type: 'ITEM_LOGIN_REQUIRED',
+              message: `Your ${errorData.institutionName || 'bank'} connection needs to be updated`,
+              itemId: errorData.itemId,
+              institutionName: errorData.institutionName,
+            };
+            setError(err);
+            return { kind: 'error', error: err };
           }
 
           // Handle rate limit
           if (response.status === 429) {
-            setError({
+            const err: PlaidTransactionError = {
               type: 'RATE_LIMIT',
               message: 'Too many requests. Please try again in a few minutes.',
-            });
+            };
+            setError(err);
             presentWarning('Too many requests. Please try again later.');
-            return null;
+            return { kind: 'error', error: err };
           }
 
           // Generic error
-          setError({
+          const err: PlaidTransactionError = {
             type: 'GENERIC',
-            message: errorData.message || 'Failed to fetch transactions',
-          });
-          return null;
+            message: errorData.error || errorData.message || 'Failed to fetch transactions',
+          };
+          setError(err);
+          return { kind: 'error', error: err };
         }
 
         const data: TransactionSyncResponse = await response.json();
@@ -139,15 +170,16 @@ export function usePlaidTransactions(): UsePlaidTransactionsReturn {
           }
         }
 
-        return data;
-      } catch (err) {
-        const fetchError = err instanceof Error ? err : new Error('Unknown error');
-        setError({
+        return { kind: 'ok', data };
+      } catch (rawErr) {
+        const fetchError = rawErr instanceof Error ? rawErr : new Error('Unknown error');
+        const err: PlaidTransactionError = {
           type: 'GENERIC',
           message: fetchError.message,
-        });
+        };
+        setError(err);
         presentError('Network error. Please check your connection.');
-        return null;
+        return { kind: 'error', error: err };
       } finally {
         setLoading(false);
       }

@@ -9,7 +9,7 @@
  * All routes are mounted at /api/plaid/* via index.ts.
  */
 import { Hono } from 'hono';
-import { zValidator } from '@hono/zod-validator';
+import { jsonValidator } from '../utils/validation-helpers';
 import { HTTPException } from 'hono/http-exception';
 import { z } from 'zod';
 import { ExchangeTokenRequestSchema } from '@my-eb-app/shared/schemas';
@@ -20,6 +20,10 @@ import {
 import { createPlaidRepository } from '../repositories/plaid.repository';
 import { transaction } from '../db/config';
 import { getPlaidRateLimiter } from '../services/PlaidRateLimiter';
+import {
+  selectInstitutionsToBackfill,
+  backfillInstitutions,
+} from '../services/PlaidInstitutionBackfill';
 import { requirePremium } from '../middleware/auth';
 import type { AuthenticatedUser } from '../middleware/auth';
 import type { DecodedIdToken } from 'firebase-admin/auth';
@@ -51,7 +55,7 @@ const CreateLinkTokenRequestSchema = z.object({
 // ============================================
 // Creates a Plaid Link token for bank connection
 // Premium: REQUIRED (new connections need premium)
-app.post('/create-link-token', requirePremium, zValidator('json', CreateLinkTokenRequestSchema), async (c) => {
+app.post('/create-link-token', requirePremium, jsonValidator(CreateLinkTokenRequestSchema), async (c) => {
   const pgUserId = c.get('pgUserId')!;
   const { transactionMonths } = c.req.valid('json');
 
@@ -85,7 +89,7 @@ app.post('/create-link-token', requirePremium, zValidator('json', CreateLinkToke
 // ============================================
 // Exchanges public token for access token after Plaid Link success
 // Premium: REQUIRED (new connections need premium)
-app.post('/exchange-token', requirePremium, zValidator('json', ExchangeTokenRequestSchema), async (c) => {
+app.post('/exchange-token', requirePremium, jsonValidator(ExchangeTokenRequestSchema), async (c) => {
   const pgUserId = c.get('pgUserId')!;
   const { publicToken } = c.req.valid('json');
 
@@ -96,15 +100,28 @@ app.post('/exchange-token', requirePremium, zValidator('json', ExchangeTokenRequ
     // 1. Exchange public token for access token (Plaid API call - outside transaction)
     const { accessToken, itemId: plaidItemId } = await plaidService.exchangePublicToken(publicToken);
 
-    // 2. Fetch institution info (Plaid API call - outside transaction)
-    const { institutionId, institutionName } = await plaidService.getInstitution(accessToken);
+    // 2. Fetch institution info, including logo (Plaid API call - outside transaction)
+    const { institutionId, institutionName, institutionLogo } =
+      await plaidService.getInstitution(accessToken);
 
     // 3. Fetch accounts from Plaid (Plaid API call - outside transaction)
     const plaidAccounts = await plaidService.getAccounts(accessToken);
 
-    // 4. Store item and accounts in database atomically
+    // 4. Store item, accounts, and institution metadata in database atomically
     const { item, accounts } = await transaction(async (txClient) => {
       const plaidRepo = createPlaidRepository(txClient);
+
+      // Cache institution metadata (logo etc.) keyed by institution_id so
+      // every user that connects through the same bank shares one row.
+      if (institutionId) {
+        await plaidRepo.upsertInstitution({
+          institutionId,
+          name: institutionName,
+          logo: institutionLogo,
+          primaryColor: null,
+          url: null,
+        });
+      }
 
       // Store item (access token will be encrypted)
       const newItem = await plaidRepo.createItem(
@@ -179,16 +196,44 @@ app.get('/accounts', requirePremium, async (c) => {
     // Get all items for user
     const items = await plaidRepo.getItemsByUserId(pgUserId);
 
+    // Look up cached institution metadata (logo, etc.) for every distinct
+    // institution_id referenced by this user's items. The cache is shared
+    // across all users that connect through the same bank.
+    const distinctInstitutionIds = Array.from(
+      new Set(items.map((i) => i.institution_id).filter((id): id is string => !!id))
+    );
+    const cached = await plaidRepo.getInstitutionsByIds(distinctInstitutionIds);
+
+    // Lazy backfill: any institution we have NOT cached yet (or whose
+    // negative-cache marker has aged out of its 1-hour TTL) gets fetched
+    // from Plaid here. Bounded concurrency (3 simultaneous Plaid calls)
+    // and a per-request cap (5 institutions) prevent unbounded fan-out
+    // when a user has many un-cached items, and the negative-cache
+    // marker prevents a Plaid outage from forcing a re-fetch on every
+    // subsequent request. See `services/PlaidInstitutionBackfill.ts`.
+    const idsToBackfill = selectInstitutionsToBackfill(distinctInstitutionIds, cached);
+    if (idsToBackfill.length > 0) {
+      const rateLimiter = getPlaidRateLimiter();
+      const plaidService = new PlaidService(rateLimiter);
+      await backfillInstitutions(idsToBackfill, cached, plaidService, plaidRepo);
+    }
+
     // Get accounts for each item
     const itemsWithAccounts = await Promise.all(
       items.map(async (item) => {
         const accounts = await plaidRepo.getAccountsByItemId(pgUserId, item.id);
+        const institution = item.institution_id ? cached.get(item.institution_id) : undefined;
+        const logo = institution?.logo;
+        // Surface the logo only when we have a non-empty base64 string.
+        // Empty string ("we tried, none available") becomes null here.
+        const institutionLogo = logo && logo.length > 0 ? logo : null;
 
         return {
           id: item.id,
           plaidItemId: item.item_id,
           institutionId: item.institution_id,
           institutionName: item.institution_name,
+          institutionLogo,
           status: item.status,
           createdAt: item.created_at.toISOString(),
           updatedAt: item.updated_at.toISOString(),

@@ -1362,6 +1362,7 @@ export class IconSetRepository extends BaseRepository<IconSet> {
     periodLikes: number;
     isLiked: boolean;
     creatorUn: string | null;
+    previewIcons: Array<{ id: string; key: string; svg: string }>;
   }>> {
     // row-security-ignore: Public content query with user-specific isLiked flag
     const rows = await this.sqlClient<Array<{
@@ -1374,6 +1375,7 @@ export class IconSetRepository extends BaseRepository<IconSet> {
       period_likes: string;
       is_liked: boolean;
       creator_username: string | null;
+      preview_icons: Array<{ id: string; key: string; svg: string }> | null;
     }>>`
       SELECT * FROM fn_get_top_icon_sets(${userId}, ${period}, ${limit})
     `;
@@ -1388,6 +1390,7 @@ export class IconSetRepository extends BaseRepository<IconSet> {
       periodLikes: parseInt(row.period_likes, 10),
       isLiked: row.is_liked,
       creatorUn: row.creator_username,
+      previewIcons: row.preview_icons ?? [],
     }));
   }
 

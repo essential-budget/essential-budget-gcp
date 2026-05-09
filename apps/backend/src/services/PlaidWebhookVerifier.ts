@@ -7,7 +7,7 @@
  * @see https://plaid.com/docs/api/webhooks/webhook-verification/
  */
 import { PlaidApi, PlaidEnvironments, Configuration } from 'plaid';
-import { createHash } from 'crypto';
+import { createHash, timingSafeEqual } from 'crypto';
 
 // Web Crypto API JWK type (Bun provides the crypto global but TypeScript needs the type)
 interface JWK {
@@ -180,34 +180,73 @@ export async function verifyPlaidWebhook(
       Buffer.from(payloadB64.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString()
     );
 
-    // Check expiration (iat claim + 5 minutes max age)
-    const iat = payload.iat;
-    if (iat) {
-      const issuedAt = iat * 1000; // Convert to milliseconds
-      const fiveMinutesMs = 5 * 60 * 1000;
-      if (Date.now() - issuedAt > fiveMinutesMs) {
-        console.warn('[PlaidWebhookVerifier] Token expired (older than 5 minutes)');
-        return false;
-      }
-    }
-
-    // 6. Verify request body hash
-    const expectedHash = payload.request_body_sha256;
-    if (!expectedHash) {
-      console.warn('[PlaidWebhookVerifier] Missing request_body_sha256 claim');
-      return false;
-    }
-
-    const actualHash = createHash('sha256').update(rawBody).digest('hex');
-
-    if (actualHash !== expectedHash) {
-      console.warn('[PlaidWebhookVerifier] Body hash mismatch');
-      return false;
-    }
-
-    return true;
+    return verifyPlaidWebhookClaims(payload, rawBody);
   } catch (error) {
     console.error('[PlaidWebhookVerifier] Verification error:', error);
     return false;
   }
+}
+
+/**
+ * Verifies the post-signature claims of a Plaid webhook JWT payload.
+ *
+ * Extracted from `verifyPlaidWebhook` so the iat / body-hash branches can
+ * be unit-tested without exercising network JWK fetching or ECDSA crypto.
+ * Per https://plaid.com/docs/api/webhooks/webhook-verification/:
+ *
+ *   - `iat` must be present, numeric, and within the last 5 minutes.
+ *   - `request_body_sha256` must match the SHA-256 of the raw body.
+ *
+ * Hardening on top of the bare contract:
+ *   - We reject `iat` more than 60 seconds in the future (clock-skew
+ *     tolerance) so a forged future-dated token can't be defer-replayed
+ *     indefinitely.
+ *   - The body-hash check uses `crypto.timingSafeEqual` after a length
+ *     check; raw `!==` would leak prefix bytes via timing.
+ *
+ * Exported so unit tests can exercise each rejection path with crafted
+ * payloads. Keep this in sync with the inline call from verifyPlaidWebhook
+ * above; the test suite at PlaidWebhookVerifier.test.ts pins both the
+ * happy path and every rejection branch.
+ */
+export function verifyPlaidWebhookClaims(
+  payload: { iat?: unknown; request_body_sha256?: unknown },
+  rawBody: string,
+  now: number = Date.now()
+): boolean {
+  const iat = payload.iat;
+  if (typeof iat !== 'number') {
+    console.warn('[PlaidWebhookVerifier] Missing or non-numeric iat claim');
+    return false;
+  }
+  const issuedAt = iat * 1000; // seconds → milliseconds
+  const fiveMinutesMs = 5 * 60 * 1000;
+  const sixtySecondsMs = 60 * 1000;
+  if (now - issuedAt > fiveMinutesMs) {
+    console.warn('[PlaidWebhookVerifier] Token expired (older than 5 minutes)');
+    return false;
+  }
+  if (issuedAt - now > sixtySecondsMs) {
+    console.warn('[PlaidWebhookVerifier] Token iat in the future beyond clock-skew tolerance');
+    return false;
+  }
+
+  const expectedHash = payload.request_body_sha256;
+  if (typeof expectedHash !== 'string' || expectedHash.length === 0) {
+    console.warn('[PlaidWebhookVerifier] Missing request_body_sha256 claim');
+    return false;
+  }
+
+  const actualHash = createHash('sha256').update(rawBody).digest('hex');
+
+  if (actualHash.length !== expectedHash.length) {
+    console.warn('[PlaidWebhookVerifier] Body hash length mismatch');
+    return false;
+  }
+  if (!timingSafeEqual(Buffer.from(actualHash), Buffer.from(expectedHash))) {
+    console.warn('[PlaidWebhookVerifier] Body hash mismatch');
+    return false;
+  }
+
+  return true;
 }

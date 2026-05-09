@@ -16,11 +16,11 @@ import { logOrphanMatch } from '@/features/ai/transaction-analysis/utils/orphanM
 export function formatBulkResolveError(code: string | undefined): string {
   switch (code) {
     case 'already_resolved':
-      return 'Some transactions were already resolved — refreshing.';
+      return 'Some transactions were already resolved. Refreshing.';
     case 'reference_not_found':
       return "Some transactions referenced an item that's no longer there.";
     case 'concurrent_update':
-      return 'Another change happened first — please retry.';
+      return 'Another change happened first. Please retry.';
     case 'transaction_failed':
     default:
       return "We couldn't process those transactions.";

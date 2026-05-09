@@ -389,6 +389,7 @@ export class ThemeApiService {
       periodLikes: number;
       isLiked: boolean;
       creatorUn: string | null;
+      palette: string[];
     }>;
   }> {
     return this.apiClient.request('GET', `/api/themes/discover?period=${period}&limit=${limit}`);

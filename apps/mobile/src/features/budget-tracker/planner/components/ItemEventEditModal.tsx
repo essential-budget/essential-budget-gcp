@@ -1154,26 +1154,21 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
                     <>
                       <h4>Status Options</h4>
                       <p>
-                        <strong>Scheduled:</strong> A payment still needs to be
-                        made on the scheduled due date (or after the due date if
-                        it's a late payment).
+                        <strong>Scheduled:</strong> The event is upcoming, or
+                        already past its due date but not yet paid.
                       </p>
                       <p>
-                        <strong>Paid/Spent:</strong> A payment was made (or
-                        money was spent) but the amount has not yet been
-                        deducted from your actual account balance. When saved,
-                        this event will show a checkmark in the <em>Paid</em>{' '}
-                        column of the <em>Planner</em>, and the amount will
-                        continue to be included in the budget calculations.
+                        <strong>Paid/Spent:</strong> You've marked the event as
+                        paid, but the bank hasn't moved your account balance
+                        yet. The event stays on the <em>Planner</em> with a
+                        checkmark in the <em>Paid</em> column, and its amount
+                        keeps showing in your projection.
                       </p>
                       <p>
-                        <strong>Resolved:</strong> The amount for this item has
-                        been added or subtracted to/from your actual account
-                        balance. When saved, this event will be removed from the{' '}
-                        <em>Planner</em> so it is no longer included in the
-                        budget calculations, and then added to your history
-                        report. The amount will also be added or subtracted
-                        to/from your account balance in the accounts tab.
+                        <strong>Resolved:</strong> The event is closed. Saving
+                        with this status moves the event off the <em>Planner</em>{' '}
+                        and into your <em>History</em>, and applies its amount
+                        to your account balance.
                       </p>
                     </>
                   }

@@ -15,7 +15,7 @@ import {
 } from '../utils/chartDataMerger';
 import {
   getYearsForDateRange,
-  formatYearsForDisplay,
+  buildYearLoadingMessage,
 } from '../utils/yearRangeUtils';
 import { IBudgetTrackerService } from '@/features/budget-tracker/services/IBudgetTrackerService';
 import { DateUtils } from '@my-eb-app/shared';
@@ -196,7 +196,7 @@ export function useChartDataWithHistory(
   // Compute loading message synchronously for cache miss
   const cacheMissMessage = useMemo(() => {
     if (!isCacheMiss) return null;
-    return `Loading history for ${formatYearsForDisplay(yearsNeeded)}...`;
+    return buildYearLoadingMessage(yearsNeeded);
   }, [isCacheMiss, yearsNeeded]);
 
   // Subscribe to SSE history updates to immediately incorporate new resolved items
@@ -374,11 +374,10 @@ export function useChartDataWithHistory(
 
       // Show loading state while fetching years (skip for background reconnect refetches
       // so existing chart data stays visible without a spinner)
-      const yearsDisplay = formatYearsForDisplay(yearsNeeded);
       if (!isCancelled && !isReconnectRefetchRef.current) {
         setHistoryLoadingState({
           isLoading: true,
-          message: `Loading history for ${yearsDisplay}...`,
+          message: buildYearLoadingMessage(yearsNeeded),
           error: null,
         });
       }

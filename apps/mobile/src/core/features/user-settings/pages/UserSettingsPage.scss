@@ -239,6 +239,25 @@
   }
 }
 
+// Card header that hosts both the title and a trailing action (e.g. the
+// "+" Connect Bank button on the Linked Accounts card).
+.card-header-with-action {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+
+  ion-card-title {
+    flex: 1;
+    min-width: 0;
+  }
+
+  // Match toolbar icon-button color (theme-aware via --ion-color-primary)
+  .connect-bank-button {
+    color: var(--ion-color-primary);
+  }
+}
+
 // Count badge (e.g., blocked users count)
 .count-badge {
   font-family: var(--eb-readable-font) !important;

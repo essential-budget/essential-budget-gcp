@@ -22,10 +22,13 @@ import {
   brushOutline,
   megaphoneOutline,
   checkmarkDoneOutline,
+  checkmarkCircleOutline,
   timeOutline,
   banOutline,
   refreshOutline,
   exitOutline,
+  warningOutline,
+  hourglassOutline,
 } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
 import { useState } from 'react';
@@ -35,29 +38,47 @@ import type {
   NotificationType,
   BudgetInviteData,
   AppUpdateData,
+  OwnerDemotedData,
+  PlaidReauthRequiredData,
+  PlaidConsentExpiringData,
+  PlaidConnectionRestoredData,
 } from '@my-eb-app/shared/schemas';
 import { useNotifications } from '../contexts/NotificationContext';
 import LegalText from '@/core/components/LegalText';
 
 /**
  * Get icon for notification type
- * Returns either ionIcon (ionicons) or icon (Lucide) property
+ * Returns either ionIcon (ionicons) or icon (Lucide) property.
+ *
+ * The default branch holds a `_exhaustive: never = type` cast so the next
+ * NotificationType added to the schema fails to compile here unless a case
+ * is provided. The runtime fallback to mail/mailOpen is defense-in-depth.
  */
 export function getNotificationIcon(
   type: NotificationType,
   isRead: boolean,
 ): { ionIcon?: string; icon?: string } {
-  if (type === 'budget_invite') return { ionIcon: personAddOutline };
-  if (type === 'budget_updated') return { ionIcon: pencilOutline };
-  if (type === 'access_changed') return { ionIcon: shieldOutline };
-  if (type === 'access_revoked') return { ionIcon: personRemoveOutline };
-  if (type === 'budget_deleted') return { icon: 'Trash' };
-  if (type === 'user_left') return { ionIcon: exitOutline };
-  if (type === 'theme_published') return { ionIcon: colorPaletteOutline };
-  if (type === 'icon_set_published') return { ionIcon: brushOutline };
-  if (type === 'system') return { ionIcon: megaphoneOutline };
-  if (type === 'app_update') return { ionIcon: refreshOutline };
-  return { ionIcon: isRead ? mailOpenOutline : mailOutline };
+  switch (type) {
+    case 'budget_invite': return { ionIcon: personAddOutline };
+    case 'budget_updated': return { ionIcon: pencilOutline };
+    case 'access_changed': return { ionIcon: shieldOutline };
+    case 'access_revoked': return { ionIcon: personRemoveOutline };
+    case 'budget_deleted': return { icon: 'Trash' };
+    case 'user_left': return { ionIcon: exitOutline };
+    case 'owner_demoted': return { ionIcon: shieldOutline };
+    case 'plaid_reauth_required': return { ionIcon: warningOutline };
+    case 'plaid_consent_expiring': return { ionIcon: hourglassOutline };
+    case 'plaid_connection_restored': return { ionIcon: checkmarkCircleOutline };
+    case 'theme_published': return { ionIcon: colorPaletteOutline };
+    case 'icon_set_published': return { ionIcon: brushOutline };
+    case 'system': return { ionIcon: megaphoneOutline };
+    case 'app_update': return { ionIcon: refreshOutline };
+    default: {
+      const _exhaustive: never = type;
+      void _exhaustive;
+      return { ionIcon: isRead ? mailOpenOutline : mailOutline };
+    }
+  }
 }
 
 /**
@@ -79,6 +100,18 @@ export function getNotificationTitle(notification: Notification): string {
       return `Budget Deleted`;
     case 'user_left':
       return `User Left Budget`;
+    case 'owner_demoted':
+      return `Owner Access Ended`;
+    case 'plaid_reauth_required': {
+      const plaidData = data as Partial<PlaidReauthRequiredData>;
+      return plaidData.reason === 'permission_revoked'
+        ? `Bank Access Revoked`
+        : `Bank Reconnection Needed`;
+    }
+    case 'plaid_consent_expiring':
+      return `Bank Connection Expiring`;
+    case 'plaid_connection_restored':
+      return `Bank Connection Restored`;
     case 'theme_published':
       return `New Theme Available`;
     case 'icon_set_published':
@@ -87,8 +120,11 @@ export function getNotificationTitle(notification: Notification): string {
       return (data.title as string) || 'System Notification';
     case 'app_update':
       return `App Update Available`;
-    default:
+    default: {
+      const _exhaustive: never = notification.type;
+      void _exhaustive;
       return 'Notification';
+    }
   }
 }
 
@@ -135,6 +171,30 @@ export function getNotificationDescription(notification: Notification): string {
       const leftBy = (data.leftByUsername as string) || unknownUser;
       return `${leftBy} left "${budget}"`;
     }
+    case 'owner_demoted': {
+      const ownerData = data as Partial<OwnerDemotedData>;
+      const budget = ownerData.budgetName || unknownBudget;
+      const newPerm = ownerData.newPermission || 'edit';
+      return `Your access to "${budget}" changed from owner to ${newPerm} because Premium ended.`;
+    }
+    case 'plaid_reauth_required': {
+      const plaidData = data as Partial<PlaidReauthRequiredData>;
+      const institution = plaidData.institutionName || 'your bank';
+      if (plaidData.reason === 'permission_revoked') {
+        return `Access to ${institution} was revoked at your bank. Re-grant permission there, then reconnect to resume syncing.`;
+      }
+      return `${institution} needs to be reconnected to keep your transactions in sync.`;
+    }
+    case 'plaid_consent_expiring': {
+      const plaidData = data as Partial<PlaidConsentExpiringData>;
+      const institution = plaidData.institutionName || 'your bank';
+      return `Your connection to ${institution} is expiring soon. Reconnect to keep transactions syncing.`;
+    }
+    case 'plaid_connection_restored': {
+      const plaidData = data as Partial<PlaidConnectionRestoredData>;
+      const institution = plaidData.institutionName || 'your bank';
+      return `${institution} reconnected automatically. No action needed.`;
+    }
     case 'theme_published': {
       const theme = (data.themeName as string) || 'a theme';
       const publisher = (data.publisherUsername as string) || unknownUser;
@@ -152,8 +212,11 @@ export function getNotificationDescription(notification: Notification): string {
       const updateData = data as AppUpdateData;
       return `Version ${updateData.newVersion} is available (you're on ${updateData.currentVersion})`;
     }
-    default:
+    default: {
+      const _exhaustive: never = notification.type;
+      void _exhaustive;
       return '';
+    }
   }
 }
 

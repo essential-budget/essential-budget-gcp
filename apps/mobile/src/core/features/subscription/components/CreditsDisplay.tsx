@@ -124,7 +124,7 @@ export const CreditsDisplay: React.FC<CreditsDisplayProps> = ({
                 Icon Generation Credits
                 <InfoPopover
                   iconSize={16}
-                  content="Credits used to generate custom icons for your budgets. Each icon costs 1 credit (Fast), 2 (Standard), or 3 (High Quality). Purchase as needed — packs expire 90 days after purchase."
+                  content="Credits used to generate custom icons for your budgets. Each icon costs 1 credit (Fast), 2 (Standard), or 3 (High Quality). Purchase as needed. Packs expire 90 days after purchase."
                 />
               </span>
               <IonButton
@@ -142,7 +142,7 @@ export const CreditsDisplay: React.FC<CreditsDisplayProps> = ({
                   Icon Generation Credits
                   <InfoPopover
                     iconSize={16}
-                    content="Credits used to generate custom icons for your budgets. Each icon costs 1 credit (Fast), 2 (Standard), or 3 (High Quality). Purchase as needed — packs expire 90 days after purchase."
+                    content="Credits used to generate custom icons for your budgets. Each icon costs 1 credit (Fast), 2 (Standard), or 3 (High Quality). Purchase as needed. Packs expire 90 days after purchase."
                   />
                 </span>
                 <IonButton

@@ -15,17 +15,11 @@ export type SubscriptionTier = 'free' | 'premium';
 
 export interface SubscriptionData {
   status: SubscriptionStatus;
-  source: 'stripe' | 'apple' | 'google' | 'none';
+  source: 'paddle' | 'none';
   productId?: string;
   expiresAt?: Date;
   updatedAt: Date;
   tier: SubscriptionTier;
-}
-
-export interface StripeCustomer {
-  customerId: string;
-  email?: string;
-  created: Date;
 }
 
 export interface CheckoutSessionRequest {

@@ -4,7 +4,11 @@ import { auth } from '@/core/config/firebase-config';
 import { dataSyncSSE } from '@/services/DataSyncSSEService';
 import { ApiClient } from '@/services/api/ApiClient';
 import { EntityStateStore } from '@/services/api/EntityStateStore';
-import { SubscriptionInfo, SubscriptionStatus } from '@/core/features/user-account/services/SubscriptionService/types';
+import {
+  SubscriptionInfo,
+  SubscriptionStatus,
+  buildSubscriptionInfo,
+} from '@/core/features/user-account/types/subscription';
 import { UserBootstrapService } from '@/core/features/user-account/services/UserBootstrapService';
 import { subscriptionService } from '@/core/features/subscription/services/SubscriptionService';
 
@@ -29,7 +33,6 @@ interface AuthContextType {
   hasActiveSubscription: boolean;
   refreshUsername: () => Promise<void>;
   refreshAiQuota: () => Promise<void>;
-  refreshSubscriptionStatus: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType>({
@@ -41,7 +44,6 @@ const AuthContext = createContext<AuthContextType>({
   hasActiveSubscription: false,
   refreshUsername: async () => {},
   refreshAiQuota: async () => {},
-  refreshSubscriptionStatus: async () => {},
 });
 
 /**
@@ -133,39 +135,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     }
   }, [user?.uid]);
 
-  // Fetch subscription status from API (called once on login, updated via SSE)
-  const refreshSubscriptionStatus = useCallback(async () => {
-    try {
-      const apiClient = ApiClient.getInstance();
-      const response = await apiClient.request<{
-        isPremium: boolean;
-        subscriptionId?: string;
-        subscriptionPeriodEnd?: string;
-      }>('GET', '/api/subscription/status');
-
-      const info: SubscriptionInfo = {
-        status: response.isPremium ? SubscriptionStatus.Active : SubscriptionStatus.None,
-        platform: 'web' as any, // Default, will be overridden by actual platform
-        productId: response.subscriptionId,
-        lastVerified: new Date(),
-      };
-
-      if (response.subscriptionPeriodEnd) {
-        info.expiryDate = new Date(response.subscriptionPeriodEnd);
-      }
-
-      setSubscriptionInfo(info);
-      if (user?.uid) {
-        UserBootstrapService.updateCached(user.uid, (current) => current ? {
-          ...current,
-          subscriptionInfo: info,
-        } : current);
-      }
-    } catch (error) {
-      console.debug('[AuthContext] Failed to fetch subscription status:', error);
-    }
-  }, [user?.uid]);
-
   const loadBootstrap = useCallback(async (userId: string) => {
     try {
       const bootstrap = await UserBootstrapService.load(userId);
@@ -173,7 +142,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       setAiQuota(bootstrap.aiQuota);
       setSubscriptionInfo(bootstrap.subscriptionInfo);
       // Also hydrate the subscription singleton so the premium-feature gates
-      // (AISettings, WebSubscriptionManagement) don't fire a redundant
+      // (AISettings, SubscriptionManagement) don't fire a redundant
       // `/api/subscription/status` on login — bootstrap already has the same
       // fields.
       subscriptionService.hydrateFromBootstrap(bootstrap.subscription);
@@ -199,19 +168,36 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     };
   }, [refreshAiQuota]);
 
-  // Subscribe to SSE events for real-time subscription updates
+  // Mirror the canonical subscription state into the AuthContext handle.
+  // The web `subscriptionService` is hydrated from `/api/users/bootstrap` on
+  // sign-in and updated by SSE events thereafter, so subscribing to its
+  // BehaviorSubject keeps `subscriptionInfo` and `hasActiveSubscription`
+  // current within the session (no reload, no redundant
+  // `/api/subscription/status` round-trips).
   useEffect(() => {
     if (!user?.uid) return;
 
-    const unsubscribe = dataSyncSSE.subscribe('subscription', () => {
-      console.info('[AuthContext] SSE subscription update received, refreshing status');
-      refreshSubscriptionStatus();
-    });
+    const subscription = subscriptionService
+      .getSubscriptionStatus()
+      .subscribe((status) => {
+        const next = buildSubscriptionInfo(status);
+        if (next) {
+          setSubscriptionInfo(next);
+          UserBootstrapService.updateCached(user.uid, (current) =>
+            current
+              ? {
+                  ...current,
+                  subscriptionInfo: next,
+                }
+              : current,
+          );
+        }
+      });
 
     return () => {
-      unsubscribe();
+      subscription.unsubscribe();
     };
-  }, [user?.uid, refreshSubscriptionStatus]);
+  }, [user?.uid]);
 
   useEffect(() => {
     // Start recovery timeout - if auth doesn't initialize within the timeout,
@@ -296,7 +282,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       hasActiveSubscription,
       refreshUsername,
       refreshAiQuota,
-      refreshSubscriptionStatus,
     }}>
       {children}
     </AuthContext.Provider>

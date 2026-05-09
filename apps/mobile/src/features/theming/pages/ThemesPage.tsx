@@ -204,12 +204,16 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment: _initialSegment
     }
   }, [segment, loading, themes]);
 
-  // Handle initial theme selection from URL query param (e.g., from HomePage)
+  // Handle initial theme selection from URL query params:
+  //   ?selected=<id>          -> just select the theme and apply its preview
+  //   ?selected=<id>&view=1   -> also open the View/Edit modal for it
+  // HomePage uses the bare ?selected= form; Discover uses the &view=1 form.
   useEffect(() => {
     if (!themes || themes.length === 0) return;
 
     const params = new URLSearchParams(location.search);
     const selectedId = params.get('selected');
+    const shouldView = params.get('view') === '1';
     if (selectedId && !selectedTheme) {
       const themeToSelect = themes.find((t) => t.id === selectedId);
       if (themeToSelect) {
@@ -220,7 +224,10 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment: _initialSegment
             applyCustomTheme(themeToSelect.id, response.theme.data);
           }
         });
-        // Clear the query param from URL to avoid re-selecting on navigation
+        if (shouldView) {
+          setEditingThemeId(themeToSelect.id);
+        }
+        // Clear the query params from URL to avoid re-triggering on navigation
         replace(location.pathname);
       }
     }

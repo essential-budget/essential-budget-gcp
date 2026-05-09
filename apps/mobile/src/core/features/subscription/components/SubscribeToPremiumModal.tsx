@@ -4,7 +4,6 @@ import {
   IonIcon,
   IonSpinner,
   IonText,
-  isPlatform,
 } from '@ionic/react';
 import {
   checkmarkCircle,
@@ -25,23 +24,6 @@ import { ROUTES } from '@/core/features/app/Routes';
 import { subscriptionService } from '../services/SubscriptionService';
 import { PREMIUM_FEATURES, CREDIT_CONSTANTS } from '@my-eb-app/shared';
 import './SubscribeToPremiumModal.scss';
-
-// ============================================================================
-// HELPERS
-// ============================================================================
-
-/**
- * Get platform-aware cancellation text
- */
-function getCancellationText(): string {
-  if (isPlatform('ios')) {
-    return 'Cancel anytime from the App Store';
-  }
-  if (isPlatform('android')) {
-    return 'Cancel anytime from Google Play';
-  }
-  return 'Cancel anytime from the billing page';
-}
 
 // ============================================================================
 // TYPES
@@ -369,7 +351,7 @@ export function SubscribeToPremiumModal({
               <span>Secure payment by Paddle</span>
             </div>
             <div className="subscribe-modal__info">
-              <p>{getCancellationText()}.</p>
+              <p>Cancel anytime from the Billing page.</p>
               <p>Subscription renews monthly.</p>
             </div>
           </div>

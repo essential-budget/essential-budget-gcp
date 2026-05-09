@@ -97,29 +97,6 @@ export class HistoryApiService {
     }
   }
 
-  async getHistoryStatus(): Promise<{
-    count: number;
-    limit: number | null;
-    isPremium: boolean;
-    showWarning: boolean;
-    warningDismissed: boolean;
-  } | null> {
-    if (!this.stateManager.budgetId) return null;
-
-    try {
-      return await this.apiClient.request<{
-        count: number;
-        limit: number | null;
-        isPremium: boolean;
-        showWarning: boolean;
-        warningDismissed: boolean;
-      }>('GET', `/api/budgets/${this.stateManager.budgetId}/history/status`);
-    } catch (error) {
-      console.error('Failed to load history status:', error);
-      return null;
-    }
-  }
-
   async getResolvedHistoryForDateRange(startDate: Date, endDate: Date): Promise<HistoryItem[]> {
     if (!this.stateManager.budgetId) return [];
 

@@ -474,7 +474,7 @@ export const ReconciliationDialog: React.FC<ReconciliationDialogProps> = ({
                       The event resolves when the total reaches or exceeds the budgeted amount.
                     </p>
                     <p style={{ margin: 0, fontSize: '0.8125rem', fontStyle: 'italic' }}>
-                      AI matching is optional—you can always resolve events manually using the toolbar.
+                      AI matching is optional; you can always resolve events manually using the toolbar.
                     </p>
                   </HelpAccordion>
                 )}

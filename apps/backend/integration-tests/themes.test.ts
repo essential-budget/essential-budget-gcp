@@ -750,4 +750,94 @@ describe('Theme Management (/api/themes)', () => {
       expect(response.data).toHaveProperty('downloadCount');
     });
   });
+
+  describe('GET /api/themes/discover', () => {
+    type DiscoverTheme = {
+      id: string;
+      name: string;
+      palette: string[];
+    };
+
+    it('returns the full palette in original order and filters palette-less themes', async () => {
+      // Theme with a typical 8-color palette -> Discover returns all 8 in order.
+      const eightColors = [
+        '#ff0000',
+        '#ffa500',
+        '#ffff00',
+        '#008000',
+        '#0000ff',
+        '#4b0082',
+        '#ee82ee',
+        '#808080',
+      ];
+      const eightPaletteThemeId = await db.seedPublicThemeForDiscover(
+        owner.uid,
+        'Discover Palette Eight Test',
+        eightColors,
+      );
+      await db.likeThemeByFirebaseUid(otherUser.uid, eightPaletteThemeId);
+
+      // Theme with the schema's max of 12 colors -> Discover returns all 12.
+      const twelveColors = [
+        '#111111',
+        '#222222',
+        '#333333',
+        '#444444',
+        '#555555',
+        '#666666',
+        '#777777',
+        '#888888',
+        '#999999',
+        '#aaaaaa',
+        '#bbbbbb',
+        '#cccccc',
+      ];
+      const twelvePaletteThemeId = await db.seedPublicThemeForDiscover(
+        owner.uid,
+        'Discover Palette Twelve Test',
+        twelveColors,
+      );
+      await db.likeThemeByFirebaseUid(otherUser.uid, twelvePaletteThemeId);
+
+      // Theme with no palette -> Discover should EXCLUDE this entirely. The
+      // card visual is the palette swatch row; surfacing a theme with no
+      // palette would leave a blank-looking card.
+      const noPaletteThemeId = await db.seedPublicThemeForDiscover(
+        owner.uid,
+        'Discover No Palette Test',
+        [],
+      );
+      await db.likeThemeByFirebaseUid(otherUser.uid, noPaletteThemeId);
+
+      const response = await apiRequest<{ themes: DiscoverTheme[] }>({
+        method: 'GET',
+        path: '/api/themes/discover?period=year&limit=20',
+        user: otherUser,
+        testName: 'discover-themes-palette',
+      });
+
+      expect(response.status).toBe(200);
+      expect(Array.isArray(response.data.themes)).toBe(true);
+
+      const eightTheme = response.data.themes.find(
+        (t) => t.id === eightPaletteThemeId,
+      );
+      const twelveTheme = response.data.themes.find(
+        (t) => t.id === twelvePaletteThemeId,
+      );
+      const noPaletteTheme = response.data.themes.find(
+        (t) => t.id === noPaletteThemeId,
+      );
+
+      expect(eightTheme).toBeDefined();
+      expect(eightTheme!.palette).toEqual(eightColors);
+
+      expect(twelveTheme).toBeDefined();
+      expect(twelveTheme!.palette).toEqual(twelveColors);
+
+      // The palette-less theme is filtered out by fn_get_top_themes' new
+      // jsonb_array_length(...) > 0 guard.
+      expect(noPaletteTheme).toBeUndefined();
+    });
+  });
 });

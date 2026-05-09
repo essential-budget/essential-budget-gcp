@@ -58,6 +58,8 @@ export const PlaidItemSchema = z.object({
   plaidItemId: z.string(),
   institutionId: z.string().nullable(),
   institutionName: z.string().nullable(),
+  /** Base64-encoded PNG (152x152) from Plaid, or null when no logo is available. */
+  institutionLogo: z.string().nullable().optional(),
   status: z.enum(['active', 'requires_update', 'disabled']),
   accounts: z.array(PlaidAccountSchema),
   createdAt: z.string(),

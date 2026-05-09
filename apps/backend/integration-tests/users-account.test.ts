@@ -800,6 +800,185 @@ describe('User Account Management', () => {
 
       expect(response.status).toBe(401);
     });
+
+    it('should auto-clean a sole-owner budget when the owner deletes their account directly', async () => {
+      // Pins fn_cleanup_private_content_on_user_delete (migration 006): a
+      // sole-owner deleting their account triggers the BEFORE DELETE on
+      // users trigger, which deletes any budget where the user is the only
+      // owner before the user row is removed. The cascade then removes all
+      // child data (accounts, categories, items, history, budget_access,
+      // notifications). Without this trigger, the budget would be orphaned
+      // by the FK cascade leaving budget_access empty.
+      const soloOwner = await createTestUser({ displayName: 'Sole Owner Auto Cleanup' });
+      await setUsernameForTestUser(soloOwner);
+      await db.grantPremiumByFirebaseUid(soloOwner.uid);
+
+      await apiRequest({ method: 'POST', path: '/api/users/login', user: soloOwner, headers: { 'X-Client-Region': 'US' } });
+
+      const budgetResponse = await apiRequest<{ id: string }>({
+        method: 'POST',
+        path: '/api/budgets',
+        user: soloOwner,
+        body: { nm: 'Sole Owner Auto Cleanup Budget' },
+      });
+      const budgetId = budgetResponse.data.id;
+
+      expect(await db.budgetExists(budgetId)).toBe(true);
+      expect(await db.countBudgetOwners(budgetId)).toBe(1);
+
+      // Delete the account WITHOUT first deleting the budget. The trigger
+      // must auto-clean the budget; otherwise the cascade would leave the
+      // budget row alive with zero owner_access rows.
+      const deleteResponse = await apiRequest({
+        method: 'DELETE',
+        path: '/api/users/account',
+        user: soloOwner,
+      });
+      expect(deleteResponse.status).toBe(200);
+
+      expect(await db.budgetExists(budgetId)).toBe(false);
+      expect(await db.countBudgetOwners(budgetId)).toBe(0);
+    }, { timeout: 60000 });
+
+    it('should not orphan a multi-owner budget when both owners delete their accounts concurrently', async () => {
+      // Regression for migration 058: the AFTER DELETE trigger on budget_access
+      // (fn_delete_budget_when_last_owner_removed) had a NOT EXISTS check
+      // without FOR UPDATE, so two concurrent transactions could each see the
+      // other's owner row and both decline to delete the budget. The fix locks
+      // remaining owner rows during the check so the second transaction
+      // serializes behind the first and correctly identifies a zero-owner
+      // state.
+      const ownerA = await createTestUser({ displayName: 'Concurrent Owner A' });
+      const ownerB = await createTestUser({ displayName: 'Concurrent Owner B' });
+      await setUsernameForTestUser(ownerA);
+      await setUsernameForTestUser(ownerB);
+      await db.grantPremiumByFirebaseUid(ownerA.uid);
+      await db.grantPremiumByFirebaseUid(ownerB.uid);
+
+      await apiRequest({ method: 'POST', path: '/api/users/login', user: ownerA, headers: { 'X-Client-Region': 'US' } });
+      await apiRequest({ method: 'POST', path: '/api/users/login', user: ownerB, headers: { 'X-Client-Region': 'US' } });
+
+      const budgetResponse = await apiRequest<{ id: string }>({
+        method: 'POST',
+        path: '/api/budgets',
+        user: ownerA,
+        body: { nm: 'Concurrent Co-Owner Budget' },
+      });
+      const budgetId = budgetResponse.data.id;
+
+      await apiRequest({
+        method: 'POST',
+        path: `/api/budgets/${budgetId}/share`,
+        user: ownerA,
+        body: { email: ownerB.email, permission: 'owner' },
+      });
+      await acceptBudgetInvite(ownerB, budgetId);
+
+      // Confirm setup: two accepted owners
+      expect(await db.countBudgetOwners(budgetId)).toBe(2);
+      expect(await db.budgetExists(budgetId)).toBe(true);
+
+      // Both owners delete their accounts concurrently. Either order is fine,
+      // but neither outcome may leave the budget row alive with zero owners.
+      const [resultA, resultB] = await Promise.all([
+        apiRequest({ method: 'DELETE', path: '/api/users/account', user: ownerA }),
+        apiRequest({ method: 'DELETE', path: '/api/users/account', user: ownerB }),
+      ]);
+
+      expect([200, 401]).toContain(resultA.status);
+      expect([200, 401]).toContain(resultB.status);
+
+      // Critical invariant: the budget must be deleted. With the FOR UPDATE
+      // fix, the second transaction's AFTER DELETE trigger sees zero
+      // remaining owners and removes the budget. Without the fix, both
+      // transactions miss each other and the budget rows would survive
+      // with no owner_access rows pointing at them.
+      expect(await db.budgetExists(budgetId)).toBe(false);
+      expect(await db.countBudgetOwners(budgetId)).toBe(0);
+    }, { timeout: 60000 });
+
+    it('should skip the Paddle cancel call when the subscription is already cancelled', async () => {
+      // A user who cancelled Premium and then later deletes their account has
+      // a subscription row with status='canceled'. The delete handler must
+      // skip the Paddle cancel call (no point re-cancelling a cancelled
+      // subscription) and complete deletion cleanly.
+      const deleteUser = await createTestUser({ displayName: 'Already Canceled Delete User' });
+
+      await apiRequest({
+        method: 'POST',
+        path: '/api/users/login',
+        user: deleteUser,
+        headers: { 'X-Client-Region': 'US' },
+      });
+
+      await db.grantPaddleSubscriptionByFirebaseUid(
+        deleteUser.uid,
+        'sub_test_already_canceled',
+        'canceled',
+      );
+
+      const deleteResponse = await apiRequest<{ success: boolean }>({
+        method: 'DELETE',
+        path: '/api/users/account',
+        user: deleteUser,
+      });
+
+      expect(deleteResponse.status).toBe(200);
+      expect(deleteResponse.data.success).toBe(true);
+
+      const remainingUserId = await db.getPostgresUserId(deleteUser.uid);
+      expect(remainingUserId).toBeNull();
+    });
+
+    it('should block deletion with 503 PADDLE_CANCEL_FAILED when Paddle cancel fails', async () => {
+      // A user with an active Paddle subscription uses a synthetic
+      // subscription ID that Paddle will reject (it does not exist in the
+      // sandbox). The route must NOT proceed with deletion: a successful
+      // delete here would orphan the still-active Paddle subscription,
+      // since `fn_delete_user` cascades the local subscription row but
+      // can't reach Paddle. The user keeps getting billed with no
+      // automated recovery (BLOCKER 2 from the user-docs-refactor review).
+      //
+      // Required behavior: 503 + code PADDLE_CANCEL_FAILED, user row and
+      // subscription row both still present so the user can retry.
+      const deleteUser = await createTestUser({ displayName: 'Paddle Cancel Delete User' });
+
+      await apiRequest({
+        method: 'POST',
+        path: '/api/users/login',
+        user: deleteUser,
+        headers: { 'X-Client-Region': 'US' },
+      });
+
+      await db.grantPaddleSubscriptionByFirebaseUid(
+        deleteUser.uid,
+        'sub_test_synthetic_for_delete_test',
+      );
+
+      const deleteResponse = await apiRequest<{
+        success?: boolean;
+        error?: string;
+        code?: string;
+      }>({
+        method: 'DELETE',
+        path: '/api/users/account',
+        user: deleteUser,
+      });
+
+      expect(deleteResponse.status).toBe(503);
+      expect(deleteResponse.data.code).toBe('PADDLE_CANCEL_FAILED');
+      expect(deleteResponse.data.error).toBeTruthy();
+
+      // User record must still exist, so they can retry.
+      const remainingUserId = await db.getPostgresUserId(deleteUser.uid);
+      expect(remainingUserId).not.toBeNull();
+
+      // Final cleanup: with the subscription row still active, the cleanup
+      // pass would still see the synthetic subscription. Drop it directly so
+      // afterAll's cleanupTestUsers can remove the user.
+      await db.clearPaddleSubscriptionByFirebaseUid(deleteUser.uid);
+      await cleanupTestUsers([deleteUser]);
+    });
   });
 
   describe('User Isolation', () => {

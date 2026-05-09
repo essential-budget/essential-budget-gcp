@@ -3,122 +3,121 @@ import {
   IonButton,
   IonContent,
   IonIcon,
+  IonItem,
+  IonLabel,
+  IonList,
   IonText,
   IonSpinner,
-  IonCard,
-  IonCardHeader,
-  IonCardTitle,
-  IonCardContent,
-  useIonToast,
 } from '@ionic/react';
 import {
-  businessOutline,
-  checkmarkCircle,
   alertCircle,
   addOutline,
-  trashOutline,
 } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
+import { IconButton } from '@/core/components/IconButton/IconButton';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
-import { usePlaidAccounts } from '../hooks/usePlaidAccounts';
-import { usePlaidLink } from '../hooks/usePlaidLink';
 import { usePlaidReauth } from '../hooks/usePlaidReauth';
+import { formatPlaidAccountName } from '../utils/formatPlaidAccountName';
 import type { PlaidItem } from '@my-eb-app/shared/schemas/plaid';
 import { fetchWithAuth } from '@/services/api/fetchWithAuth';
+import { useApiRequest, type ApiCallOptions } from '@/core/hooks/useApiRequest';
 import './ConnectedBanksSettings.scss';
+
+/**
+ * Service-shaped wrapper around DELETE /api/plaid/items/:id so the
+ * delete handler below can flow through `useApiRequest`. Bank
+ * disconnect is not budget-scoped (Plaid items belong to the user,
+ * not a budget), so callers pass `sseRequiresBudget: false`.
+ */
+async function deletePlaidItem(itemId: string, opts: ApiCallOptions): Promise<void> {
+  const response = await fetchWithAuth(`/api/plaid/items/${itemId}`, {
+    method: 'DELETE',
+    correlationId: opts.correlationId,
+  });
+  if (!response.ok) {
+    throw new Error('Failed to disconnect bank');
+  }
+}
+
+interface ConnectedBanksSettingsProps {
+  items: PlaidItem[];
+  loading: boolean;
+  refresh: () => void | Promise<void>;
+  onConnect: () => void;
+  connectLoading: boolean;
+}
 
 /**
  * Settings page section for managing connected bank accounts.
  * Lists all connected Plaid items with status badges and provides
- * controls for connecting new banks, reconnecting, and disconnecting.
+ * controls for reconnecting, and disconnecting. The "+" Connect-Bank
+ * action lives in the parent card header (UserSettingsPage), which
+ * also owns the data hooks and forwards items / refresh / onConnect.
  */
-export function ConnectedBanksSettings() {
-  const { items, loading, refresh } = usePlaidAccounts();
-  const [presentToast] = useIonToast();
+export function ConnectedBanksSettings({
+  items,
+  loading,
+  refresh,
+  onConnect,
+  connectLoading,
+}: ConnectedBanksSettingsProps) {
   const [deleteConfirm, setDeleteConfirm] = useState<{
     isOpen: boolean;
     itemId: string | null;
     institutionName: string | null;
   }>({ isOpen: false, itemId: null, institutionName: null });
   const [deleting, setDeleting] = useState(false);
-
-  const { openLink, loading: connectLoading } = usePlaidLink({
-    onSuccess: () => {
-      refresh();
-    },
-  });
+  const { request } = useApiRequest();
 
   const handleDelete = async () => {
     if (!deleteConfirm.itemId) return;
+    const itemId = deleteConfirm.itemId;
+    const institutionName = deleteConfirm.institutionName;
 
     setDeleting(true);
-    try {
-      const response = await fetchWithAuth(
-        `/api/plaid/items/${deleteConfirm.itemId}`,
-        { method: 'DELETE' }
-      );
-
-      if (!response.ok) {
-        throw new Error('Failed to disconnect bank');
-      }
-
-      await presentToast({
-        message: `${deleteConfirm.institutionName || 'Bank'} disconnected`,
-        color: 'success',
-        duration: 3000,
-      });
-
-      await refresh();
-    } catch {
-      await presentToast({
-        message: 'Failed to disconnect bank',
-        color: 'danger',
-        duration: 4000,
-      });
-    } finally {
-      setDeleting(false);
-      setDeleteConfirm({ isOpen: false, itemId: null, institutionName: null });
-    }
+    await request(
+      (opts) => deletePlaidItem(itemId, opts),
+      {
+        context: 'disconnect bank',
+        successMessage: `${institutionName || 'Bank'} disconnected`,
+        awaitSSEConfirmation: true,
+        sseRequiresBudget: false,
+        onSuccess: () => {
+          void refresh();
+        },
+        onSettled: () => {
+          setDeleting(false);
+          setDeleteConfirm({ isOpen: false, itemId: null, institutionName: null });
+        },
+      },
+    );
   };
 
   if (loading) {
     return (
       <div className="connected-banks-loading">
         <IonSpinner />
-        <IonText>Loading connected banks...</IonText>
+        <IonText>Loading linked accounts...</IonText>
       </div>
     );
   }
 
   return (
     <div className="connected-banks-settings">
-      <div className="settings-header">
-        <h3>Connected Banks</h3>
-        <IonButton size="small" onClick={openLink} disabled={connectLoading}>
-          <IonIcon icon={addOutline} slot="start" />
-          Connect Bank
-        </IonButton>
-      </div>
-
       {items.length === 0 ? (
         <div className="empty-state">
-          <IonIcon icon={businessOutline} className="empty-icon" />
           <IonText>
             <h4>No banks connected</h4>
-            <p>
-              Connect your bank account to automatically import transactions and
-              view real-time balances.
-            </p>
           </IonText>
-          <IonButton onClick={openLink} disabled={connectLoading}>
+          <IonButton onClick={onConnect} disabled={connectLoading}>
             <IonIcon icon={addOutline} slot="start" />
             Connect Your First Bank
           </IonButton>
         </div>
       ) : (
-        <div className="banks-list">
+        <IonList lines="full" className="banks-list">
           {items.map((item) => (
-            <PlaidItemCard
+            <PlaidItemRow
               key={item.id}
               item={item}
               onDelete={() =>
@@ -132,7 +131,7 @@ export function ConnectedBanksSettings() {
               disabled={deleting}
             />
           ))}
-        </div>
+        </IonList>
       )}
 
       <StandardModalLayout
@@ -175,17 +174,22 @@ export function ConnectedBanksSettings() {
   );
 }
 
-// Subcomponent for individual bank item card
-interface PlaidItemCardProps {
+// Subcomponent for an individual bank row in the linked-accounts list
+interface PlaidItemRowProps {
   item: PlaidItem;
   onDelete: () => void;
   onRefresh: () => void;
   disabled?: boolean;
 }
 
-function PlaidItemCard({ item, onDelete, onRefresh, disabled }: PlaidItemCardProps) {
-  const isActive = item.status === 'active';
-  const needsReauth = item.status === 'requires_update';
+function PlaidItemRow({ item, onDelete, onRefresh, disabled }: PlaidItemRowProps) {
+  // Both requires_update (bank wants the user to log in again) and disabled
+  // (the user revoked permission at the bank) share the Reconnect entry
+  // point. usePlaidReauth attempts Plaid's update-mode flow first; if Plaid
+  // rejects update mode (the documented set of unrecoverable codes lives in
+  // apps/backend/src/utils/plaid-update-mode-recovery.ts), the hook surfaces
+  // an actionable disconnect-and-re-add toast instead of failing silently.
+  const needsReauth = item.status === 'requires_update' || item.status === 'disabled';
 
   const { startReauth, loading: reauthLoading } = usePlaidReauth({
     itemId: item.id,
@@ -201,32 +205,32 @@ function PlaidItemCard({ item, onDelete, onRefresh, disabled }: PlaidItemCardPro
   };
 
   return (
-    <IonCard className={`plaid-item-card ${item.status}`}>
-      <IonCardHeader>
-        <div className="card-header-content">
-          <div className="institution-info">
-            <IonIcon icon={businessOutline} className="institution-icon" />
-            <div>
-              <IonCardTitle>{item.institutionName || 'Bank'}</IonCardTitle>
-              <IonText color="medium" className="connected-date">
-                Connected {formatDate(item.createdAt)}
-              </IonText>
-            </div>
-          </div>
-
-          <div className={`status-badge ${item.status}`}>
-            <IonIcon icon={isActive ? checkmarkCircle : alertCircle} />
-            <span>
-              {isActive ? 'Active' : needsReauth ? 'Needs Update' : 'Disabled'}
-            </span>
-          </div>
-        </div>
-      </IonCardHeader>
-
-      <IonCardContent>
+    <IonItem className={`plaid-item-row ${item.status}`}>
+      {item.institutionLogo ? (
+        <img
+          slot="start"
+          src={`data:image/png;base64,${item.institutionLogo}`}
+          alt=""
+          aria-hidden="true"
+          className="institution-logo"
+        />
+      ) : (
+        <div
+          slot="start"
+          aria-hidden="true"
+          className="institution-logo institution-logo--placeholder"
+        />
+      )}
+      <IonLabel className="institution-info">
+        <h2>{item.institutionName || 'Bank'}</h2>
+        <p className="connected-date">Connected {formatDate(item.createdAt)}</p>
+        {item.accounts.map((account) => (
+          <p key={account.id} className="account-row">
+            {formatPlaidAccountName(account.name, account.mask)}
+          </p>
+        ))}
         {needsReauth && (
-          <div className="reauth-prompt">
-            <IonText color="warning">Your credentials need to be updated</IonText>
+          <div className="reauth-action reauth-action--narrow">
             <IonButton
               size="small"
               onClick={startReauth}
@@ -236,35 +240,33 @@ function PlaidItemCard({ item, onDelete, onRefresh, disabled }: PlaidItemCardPro
             </IonButton>
           </div>
         )}
+      </IonLabel>
 
-        <div className="accounts-list">
-          <IonText color="medium" className="accounts-header">
-            Linked Accounts
-          </IonText>
-          {item.accounts.map((account) => (
-            <div key={account.id} className="account-row">
-              <span className="account-name">
-                {account.name}
-                {account.mask && ` ....${account.mask}`}
-              </span>
-              <span className="account-type">{account.subtype || account.type}</span>
-            </div>
-          ))}
-        </div>
-
-        <div className="card-actions">
+      <div slot="end" className="row-actions">
+        {needsReauth && (
           <IonButton
-            fill="outline"
             size="small"
-            color="danger"
-            onClick={onDelete}
-            disabled={disabled}
+            className="reauth-action reauth-action--wide"
+            onClick={startReauth}
+            disabled={reauthLoading || disabled}
           >
-            <IonIcon icon={trashOutline} slot="start" />
-            Disconnect
+            {reauthLoading ? <IonSpinner name="crescent" /> : 'Reconnect'}
           </IonButton>
-        </div>
-      </IonCardContent>
-    </IonCard>
+        )}
+        {item.status === 'disabled' && (
+          <div className="status-badge disabled">
+            <IonIcon icon={alertCircle} />
+            <span>Disabled</span>
+          </div>
+        )}
+        <IconButton
+          icon="Trash"
+          onClick={onDelete}
+          disabled={disabled}
+          ariaLabel={`Disconnect ${item.institutionName || 'bank'}`}
+          className="disconnect-button"
+        />
+      </div>
+    </IonItem>
   );
 }

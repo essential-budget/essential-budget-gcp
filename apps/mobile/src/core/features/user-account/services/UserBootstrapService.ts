@@ -1,9 +1,7 @@
-import { PlatformService } from '@/core/features/platform/services/PlatformService';
 import {
   SubscriptionInfo,
-  SubscriptionPlatform,
   SubscriptionStatus,
-} from './SubscriptionService/types';
+} from '../types/subscription';
 import { ApiClient } from '@/services/api/ApiClient';
 import type { Settings } from '@my-eb-app/shared/types/budget-tracker';
 
@@ -50,15 +48,10 @@ export interface UserBootstrapData {
 function mapSubscriptionInfo(
   subscription: BootstrapSubscriptionResponse,
 ): SubscriptionInfo {
-  const platform = PlatformService.isNative()
-    ? SubscriptionPlatform.GooglePlay
-    : SubscriptionPlatform.Web;
-
   const info: SubscriptionInfo = {
     status: subscription.isPremium
       ? SubscriptionStatus.Active
       : SubscriptionStatus.None,
-    platform,
     productId: subscription.subscriptionId ?? undefined,
     lastVerified: new Date(),
   };

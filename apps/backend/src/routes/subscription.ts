@@ -226,6 +226,30 @@ app.post('/webhook', async (c) => {
           // Don't throw - subscription was created, bonus is secondary
         }
 
+        // Apply Premium activation defaults: hide the Picks tab by default.
+        //
+        // Migration 053 already sets `user_settings.hide_offers` column default
+        // to true, so any user_settings row inserted post-053 starts hidden.
+        // The only situation where this hook needs to act is the rare case
+        // where user_settings does NOT yet exist when subscription.created
+        // arrives -- in that case insert a row so the column default kicks in.
+        //
+        // Crucially, this must NOT touch existing rows. `subscription.created`
+        // also fires on resubscribe-after-cancel, and the previous
+        // unconditional UPDATE silently reverted a returning user's choice
+        // to show Picks. ON CONFLICT DO NOTHING preserves their preference.
+        try {
+          await sql`
+            INSERT INTO user_settings (user_id)
+            VALUES (${user.id}::uuid)
+            ON CONFLICT (user_id) DO NOTHING
+          `;
+          console.log(`[${requestId}] ✅ Premium activation defaults applied (existing user_settings rows preserved) for ${user.id}`);
+        } catch (error) {
+          console.error(`[${requestId}] ❌ Failed to apply Premium activation defaults:`, error);
+          // Don't throw - subscription was created, this is a non-critical default.
+        }
+
         break;
       }
 

@@ -678,6 +678,7 @@ export class IconSetApiService {
       periodLikes: number;
       isLiked: boolean;
       creatorUn: string | null;
+      previewIcons: Array<{ id: string; key: string; svg: string }>;
     }>;
   }> {
     return this.apiClient.request('GET', `/api/icon-sets/discover/sets?period=${period}&limit=${limit}`);

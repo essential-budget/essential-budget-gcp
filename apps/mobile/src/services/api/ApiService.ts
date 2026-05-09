@@ -310,16 +310,6 @@ export class ApiService {
     return this.historyService.getHistory(options);
   }
 
-  async getHistoryStatus(): Promise<{
-    count: number;
-    limit: number | null;
-    isPremium: boolean;
-    showWarning: boolean;
-    warningDismissed: boolean;
-  } | null> {
-    return this.historyService.getHistoryStatus();
-  }
-
   async getResolvedHistoryForDateRange(startDate: Date, endDate: Date): Promise<HistoryItem[]> {
     return this.historyService.getResolvedHistoryForDateRange(startDate, endDate);
   }

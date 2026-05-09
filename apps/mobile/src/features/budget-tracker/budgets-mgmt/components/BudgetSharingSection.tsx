@@ -254,7 +254,7 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
       presentAlert({
         header: 'Grant Owner Access',
         message:
-          'Owners have full control over this budget, including the ability to delete it, remove other users (except other owners), and make it public.\n\nOnce granted, you cannot revoke owner access — they would need to remove themselves.\n\nAre you sure you want to grant owner access?',
+          'Owners have full control over this budget, including the ability to delete it, remove other users (except other owners), and make it public.\n\nOnce granted, you cannot revoke owner access; they would need to remove themselves.\n\nAre you sure you want to grant owner access?',
         buttons: [
           {
             text: 'Cancel',
@@ -393,7 +393,7 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
     if (newPermission === 'owner') {
       presentAlert({
         header: 'Promote to Owner',
-        message: `Promoting ${share.shared_with_email} to Owner gives them full control over this budget, including the ability to delete it, remove other users (except other owners), and make it public.\n\nOnce promoted, you cannot revoke their owner access — they would need to remove themselves.\n\nAre you sure you want to promote them to Owner?`,
+        message: `Promoting ${share.shared_with_email} to Owner gives them full control over this budget, including the ability to delete it, remove other users (except other owners), and make it public.\n\nOnce promoted, you cannot revoke their owner access; they would need to remove themselves.\n\nAre you sure you want to promote them to Owner?`,
         buttons: [
           {
             text: 'Cancel',

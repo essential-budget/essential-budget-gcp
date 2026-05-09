@@ -1,7 +1,7 @@
 {
   "name": "@my-eb-app/mobile",
   "private": true,
-  "version": "1.6.7",
+  "version": "1.7.0",
   "type": "module",
   "scripts": {
     "web": "vite",
@@ -69,7 +69,6 @@
     "ag-grid-react": "^34.0.1",
     "classnames": "^2.5.1",
     "clsx": "^2.1.1",
-    "cordova-plugin-purchase": "^13.12.1",
     "d3-axis": "^3.0.0",
     "d3-hierarchy": "^3.1.2",
     "d3-interpolate": "^3.0.1",

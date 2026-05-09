@@ -23,6 +23,40 @@ function getClientCountry(c: Context): string {
 }
 
 /**
+ * Decide whether the current request represents a fresh login that should
+ * be recorded in users.last_login.
+ *
+ * Firebase's `auth_time` claim is the epoch seconds of the user's last
+ * sign-in event. It persists across token refreshes and only advances on a
+ * real re-auth (sign-in, sign-out + sign-in, password reset, sign-in on a
+ * new device). Recording last_login only when auth_time has advanced past
+ * the stored value keeps the column meaning what it says, instead of
+ * tracking "last API call".
+ *
+ * LOW 3 cleanup: compare at whole-second resolution by truncating the
+ * stored last_login to seconds before the comparison. Pre-cleanup the
+ * stored value carried sub-second drift from `NOW()`, so equal-at-the-
+ * second cases hinged on whether the millisecond fraction was above or
+ * below auth_time*1000. Truncating makes the comparison deterministic
+ * at the resolution Firebase actually provides.
+ *
+ * Known limitation: a sign-out + sign-in within the same wall-clock
+ * second is indistinguishable from a same-session token refresh from
+ * `auth_time` alone -- Firebase only emits second precision for this
+ * claim. This case remains undetected. last_login is not used for any
+ * security or audit decision (it's a "last seen" hint), so the cost
+ * of the miss is bounded.
+ */
+export function shouldRecordLogin(
+  authTimeSeconds: number,
+  existingLastLogin: Date | null | undefined,
+): boolean {
+  if (!existingLastLogin) return true;
+  const lastLoginSeconds = Math.floor(existingLastLogin.getTime() / 1000);
+  return authTimeSeconds > lastLoginSeconds;
+}
+
+/**
  * Helper function to get client's IP address
  */
 function getClientIP(c: Context): string {
@@ -171,9 +205,16 @@ async function authenticateAndGetUser(c: Context): Promise<{
   let pgUser: User;
 
   if (existingUser) {
-    // User exists - update login timestamp
     pgUser = existingUser;
-    await userRepository.updateLogin(pgUser.id, decodedToken.firebase?.sign_in_provider);
+    // Only record a login when Firebase reports a fresh authentication event;
+    // skipping otherwise keeps last_login meaningful and avoids per-request
+    // UPDATE traffic on the users table.
+    if (shouldRecordLogin(decodedToken.auth_time, existingUser.in)) {
+      await userRepository.updateLogin(
+        pgUser.id,
+        decodedToken.firebase?.sign_in_provider,
+      );
+    }
   } else {
     // New user - create with geo-blocking fields
     const attestationId = c.req.header('X-Attestation-ID');

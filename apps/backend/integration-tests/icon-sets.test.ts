@@ -498,4 +498,57 @@ describe('Icon Sets (/api/icon-sets)', () => {
       expect(response.status).toBe(200);
     });
   });
+
+  describe('GET /api/icon-sets/discover/sets', () => {
+    type DiscoverSet = {
+      id: string;
+      name: string;
+      previewIcons: Array<{ id: string; key: string; svg: string }>;
+    };
+
+    it('returns up to 5 preview icons per set, generated only', async () => {
+      // Set with 7 generated icons + 1 pending icon -> preview should be 5 generated.
+      const sevenSetId = await db.seedPublicIconSetForDiscover(
+        owner.uid,
+        'Discover Preview Cap Test',
+        7,
+      );
+      await db.addPendingIconToSet(sevenSetId, 'pending-icon');
+      await db.likeIconSetByFirebaseUid(otherUser.uid, sevenSetId);
+
+      // Set with 3 generated icons -> preview should be 3.
+      const threeSetId = await db.seedPublicIconSetForDiscover(
+        owner.uid,
+        'Discover Preview Under Cap Test',
+        3,
+      );
+      await db.likeIconSetByFirebaseUid(otherUser.uid, threeSetId);
+
+      const response = await apiRequest<{ iconSets: DiscoverSet[] }>({
+        method: 'GET',
+        path: '/api/icon-sets/discover/sets?period=year&limit=20',
+        user: otherUser,
+        testName: 'discover-sets-preview-icons',
+      });
+
+      expect(response.status).toBe(200);
+      expect(Array.isArray(response.data.iconSets)).toBe(true);
+
+      const seven = response.data.iconSets.find((s) => s.id === sevenSetId);
+      const three = response.data.iconSets.find((s) => s.id === threeSetId);
+
+      expect(seven).toBeDefined();
+      expect(seven!.previewIcons).toHaveLength(5);
+      for (const icon of seven!.previewIcons) {
+        expect(icon).toHaveProperty('id');
+        expect(icon).toHaveProperty('key');
+        expect(icon).toHaveProperty('svg');
+        expect(icon.svg.startsWith('<svg')).toBe(true);
+        expect(icon.key).not.toBe('pending-icon');
+      }
+
+      expect(three).toBeDefined();
+      expect(three!.previewIcons).toHaveLength(3);
+    });
+  });
 });

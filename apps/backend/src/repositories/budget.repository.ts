@@ -1472,11 +1472,16 @@ export class BudgetRepository extends BaseRepository<Budget> {
         );
       }
 
-      // Check if this is an update to an existing share
+      // Check if this is an update to an existing active share. Rejected
+      // rows must be treated as new for cap purposes -- the cap query below
+      // already excludes rejected_at IS NOT NULL rows, and skipping the cap
+      // check on a rejected row would let an inviter clear rejected_at via
+      // the ON CONFLICT path and push the budget over the limit.
       const [existingShare] = await this.sqlClient`
         SELECT id FROM budget_access
         WHERE budget_id = ${budgetId}::uuid
           AND LOWER(shared_with_email) = LOWER(${email})
+          AND rejected_at IS NULL
       `;
 
       // Only check share limit if this is a new share (not an update)
@@ -1486,24 +1491,14 @@ export class BudgetRepository extends BaseRepository<Budget> {
         const maxShares = BUDGET_SHARING_LIMITS.MAX_SHARED_USERS;
         // toctou-ignore: Budget row locked with FOR UPDATE above (line 1202) serializes all share
         // operations for this budget, so count is accurate and no concurrent insert can occur.
-        // Count logic for shares:
-        // - Count non-rejected shares (pending or accepted)
-        // - Count rejected shares ONLY if invitee also blocked the inviter (for privacy:
-        //   without this, inviters could detect when invitees block them)
+        // Rejected rows free the slot (matches getBudgetShares filtering). Decline & block
+        // routes through the same rejected_at path as a plain decline, so the inviter cannot
+        // distinguish the two outcomes from cap behavior.
         const [shareCount] = await this.sqlClient<Array<{ count: number }>>`
           SELECT COUNT(*)::int as count
           FROM budget_access ba
           WHERE ba.budget_id = ${budgetId}::uuid
-            AND (
-              -- Not rejected (pending or accepted)
-              ba.rejected_at IS NULL
-              -- Or rejected but invitee blocked the inviter (privacy protection)
-              OR EXISTS (
-                SELECT 1 FROM blocked_users bu
-                WHERE bu.user_id = ba.shared_with_user_id
-                  AND bu.blocked_user_id = ba.shared_by_user_id
-              )
-            )
+            AND ba.rejected_at IS NULL
         `;
 
         if (shareCount && shareCount.count >= maxShares) {

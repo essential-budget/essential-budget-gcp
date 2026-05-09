@@ -72,8 +72,11 @@ describe('PlaidUnlinkConfirmDialog', () => {
       screen.getByText(/New transactions will stop syncing/),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/Reconciliation will no longer be available/),
+      screen.getByText(/Match Transactions will not be able to pull/),
     ).toBeInTheDocument();
+    // The user-facing vocabulary must not leak the legacy "Reconciliation"
+    // term that the parent CLAUDE.md vocabulary table forbids.
+    expect(screen.queryByText(/Reconciliation/i)).toBeNull();
   });
 
   it('calls onConfirm when the unlink button is clicked', () => {

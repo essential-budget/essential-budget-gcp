@@ -13,6 +13,7 @@ import {
   informationCircleOutline,
   colorPaletteOutline,
   brushOutline,
+  compassOutline,
   calculatorOutline,
   walletOutline,
   notificationsOutline,
@@ -33,10 +34,8 @@ import { useNavigation } from '@/core/hooks/useNavigation';
 import { usePWAInstall } from '@/core/hooks/usePWAInstall';
 import { getCurrentVersion } from '@/core/utils/VersionUtils';
 import { PurchaseCreditsModal } from '@/features/credits';
-import { useSubscription } from '@/core/features/user-account/hooks/useSubscription';
 import { SubscribeToPremiumModal } from '@/core/features/subscription/components/SubscribeToPremiumModal';
 import { CreditsDisplay } from '@/core/features/subscription/components/CreditsDisplay';
-import { PlatformService } from '@/core/features/platform/services/PlatformService';
 import './HamburgerMenu.scss';
 
 interface HamburgerMenuProps {
@@ -57,9 +56,6 @@ const HamburgerMenu: React.FC<HamburgerMenuProps> = ({
   const [showInstallModal, setShowInstallModal] = useState(false);
   const [showPurchaseModal, setShowPurchaseModal] = useState(false);
   const [showSubscribeModal, setShowSubscribeModal] = useState(false);
-
-  // Subscription status
-  const { purchaseSubscription, products, isPurchasing } = useSubscription();
 
   const closeMenuAndNavigate = (route: string) => {
     if (onDismiss) {
@@ -111,9 +107,9 @@ const HamburgerMenu: React.FC<HamburgerMenuProps> = ({
     closeMenuAndNavigate(ROUTES.ICON_SETS);
   };
 
-  // const handleDiscoverClick = () => {
-  //   closeMenuAndNavigate(ROUTES.DISCOVER);
-  // };
+  const handleDiscoverClick = () => {
+    closeMenuAndNavigate(ROUTES.DISCOVER);
+  };
 
   const handleSearchClick = () => {
     if (onDismiss) {
@@ -130,15 +126,8 @@ const HamburgerMenu: React.FC<HamburgerMenuProps> = ({
     setShowInstallModal(true);
   };
 
-  const handleSubscribeClick = async () => {
-    if (PlatformService.isNative()) {
-      // Native: Use native IAP (Google Play / App Store)
-      const productId = products[0]?.productId || 'easiest_budget_monthly';
-      await purchaseSubscription(productId);
-    } else {
-      // Web/PWA: Show Paddle checkout modal
-      setShowSubscribeModal(true);
-    }
+  const handleSubscribeClick = () => {
+    setShowSubscribeModal(true);
   };
 
   return (
@@ -161,7 +150,6 @@ const HamburgerMenu: React.FC<HamburgerMenuProps> = ({
           <CreditsDisplay
             onSubscribeClick={handleSubscribeClick}
             onPurchaseCreditsClick={() => setShowPurchaseModal(true)}
-            isPurchasing={isPurchasing}
             variant="compact"
             showIcons={true}
           />
@@ -257,14 +245,13 @@ const HamburgerMenu: React.FC<HamburgerMenuProps> = ({
           </IonLabel>
         </IonItem>
 
-        {/* Discover Menu - hidden for now
         <IonItem
           button
           lines="inset"
           onClick={handleDiscoverClick}
           style={{ whiteSpace: 'nowrap', overflow: 'hidden' }}
         >
-          <Icon ionIcon={sparklesOutline} slot="start" />
+          <Icon ionIcon={compassOutline} slot="start" />
           <IonLabel
             style={{
               overflow: 'hidden',
@@ -275,7 +262,6 @@ const HamburgerMenu: React.FC<HamburgerMenuProps> = ({
             Discover
           </IonLabel>
         </IonItem>
-        */}
 
         {/* Search Menu - only visible on small phones where search button is hidden */}
         {onSearchClick && (

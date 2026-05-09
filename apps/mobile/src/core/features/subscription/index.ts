@@ -8,7 +8,6 @@ export { subscriptionService } from './services/SubscriptionService';
 // Components
 export { SubscriptionView } from './components/SubscriptionView';
 export { SubscriptionManagement } from './components/SubscriptionManagement';
-export { WebSubscriptionManagement } from './components/WebSubscriptionManagement';
 
 // Types
 export type {

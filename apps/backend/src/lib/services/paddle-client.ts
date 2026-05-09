@@ -142,3 +142,66 @@ export const getSubscriptionFromPaddle = async (
     return null;
   }
 };
+
+/**
+ * Result of a `cancelPaddleSubscription` call.
+ *
+ * `ok: true` means external billing has stopped (or was already stopped).
+ * `ok: false` means we could not confirm cancellation and the caller MUST
+ * NOT proceed with destructive local actions (e.g. account deletion) that
+ * would orphan the still-billing Paddle subscription.
+ */
+export type CancelPaddleSubscriptionResult =
+  | { ok: true; alreadyCanceled?: boolean }
+  | { ok: false; error: string; errorCode?: string };
+
+/**
+ * Cancel a Paddle subscription immediately.
+ *
+ * Used when a user deletes their account: external billing must stop the
+ * moment the account record goes away. If Paddle is unreachable or
+ * rejects the cancel, the caller should treat this as a hard failure and
+ * surface it back to the user, NOT proceed with local deletion. Deleting
+ * the local row while billing is still active would leave the user
+ * getting charged with no automated way to reconnect Paddle webhooks to
+ * a now-missing user record.
+ *
+ * The "already canceled" case (Paddle's
+ * `subscription_is_canceled_action_invalid`) is treated as success: the
+ * external state is exactly where we want it, regardless of whether the
+ * cancel was performed by this call or a prior one.
+ *
+ * @param subscriptionId - Paddle subscription ID (sub_...)
+ */
+export const cancelPaddleSubscription = async (
+  subscriptionId: string
+): Promise<CancelPaddleSubscriptionResult> => {
+  try {
+    const paddle = getPaddleClient();
+    await paddle.subscriptions.cancel(subscriptionId, {
+      effectiveFrom: 'immediately',
+    });
+    return { ok: true };
+  } catch (error) {
+    // Paddle's ApiError carries a `code` field. Duck-type rather than
+    // `instanceof` so the helper stays unit-testable without constructing
+    // the SDK error class.
+    const errorCode =
+      error && typeof error === 'object' && 'code' in error && typeof (error as { code: unknown }).code === 'string'
+        ? (error as { code: string }).code
+        : undefined;
+
+    if (errorCode === 'subscription_is_canceled_action_invalid') {
+      return { ok: true, alreadyCanceled: true };
+    }
+
+    const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+    // subscription_id only -- avoid logging the full Paddle response which
+    // may contain customer-identifying fields.
+    console.error('[Paddle] Cancel failed for subscription', subscriptionId, {
+      code: errorCode,
+      message: errorMessage,
+    });
+    return { ok: false, error: errorMessage, errorCode };
+  }
+};

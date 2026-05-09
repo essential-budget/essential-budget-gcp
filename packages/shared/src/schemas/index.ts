@@ -35,7 +35,7 @@ export const subscriptionSchema = z.object({
     .enum(['free', 'trial', 'active', 'canceled', 'past_due', 'paused'])
     .default('free'),
   tier: z.enum(['free', 'basic', 'premium', 'enterprise']).default('free'),
-  source: z.enum(['stripe', 'google_play', 'app_store']).nullable().optional(),
+  source: z.enum(['paddle']).nullable().optional(),
   current_period_start: z.date().nullable().optional(),
   current_period_end: z.date().nullable().optional(),
   cancel_at: z.date().nullable().optional(),

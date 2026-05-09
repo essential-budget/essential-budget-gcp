@@ -40,10 +40,6 @@
       --inner-border-width: 0;
       margin-bottom: 8px;
 
-      &.selected {
-        --background: var(--ion-color-primary-tint);
-      }
-
       h2 {
         font-weight: 600;
         margin-bottom: 4px;
@@ -56,6 +52,27 @@
       ion-note {
         font-size: 1rem;
         font-weight: 600;
+      }
+
+      &.selected {
+        --background: var(--ion-color-primary);
+        --color: var(--ion-color-primary-contrast);
+
+        ion-radio {
+          --color: var(--ion-color-primary-contrast);
+          --color-checked: var(--ion-color-primary-contrast);
+          color: var(--ion-color-primary-contrast);
+        }
+
+        ion-label,
+        ion-label h2,
+        ion-label p {
+          color: var(--ion-color-primary-contrast) !important;
+        }
+
+        ion-note {
+          color: var(--ion-color-primary-contrast) !important;
+        }
       }
     }
   }

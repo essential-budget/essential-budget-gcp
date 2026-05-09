@@ -734,4 +734,190 @@ describe('Plaid Budget Analysis', () => {
       expect(typeof response.data.manualPremiumOverride).toBe('boolean');
     });
   });
+
+  // ==========================================================================
+  // /api/plaid/transactions status gate
+  //
+  // Both `requires_update` (Plaid asked the user to log in again) and
+  // `disabled` (user revoked permission at the bank) must short-circuit with
+  // the same friendly 409 / ITEM_LOGIN_REQUIRED so the UI can surface the
+  // Reconnect CTA. Without the `disabled` branch, the route falls through to
+  // a real Plaid API call with a stale token and the user sees a generic
+  // 5xx instead of the recoverable prompt.
+  // ==========================================================================
+
+  describe('POST /api/plaid/transactions blocks broken statuses', () => {
+    // The route's status gate runs BEFORE PlaidService is constructed and
+    // BEFORE the access token is decrypted, so a fake encrypted token is
+    // fine: the gate fires first and returns 409 with a flat payload that
+    // the mobile client (usePlaidTransactions) keys on.
+    //
+    // Response shape (produced by the global onError handler in
+    // apps/backend/src/index.ts when an HTTPException carries a `cause`):
+    //   { error: '<message>', code: 'ITEM_LOGIN_REQUIRED', itemId, institutionName }
+
+    it('returns 409 ITEM_LOGIN_REQUIRED when item is requires_update', async () => {
+      const { plaidItemId, plaidAccountId } = await seedPlaidData(pgUserId);
+      const testDb = getTestDb();
+      await testDb`UPDATE plaid_items SET status = 'requires_update' WHERE id = ${plaidItemId}::uuid`;
+
+      const response = await apiCall({
+        method: 'POST',
+        path: '/api/plaid/transactions',
+        token: testUser.token,
+        body: { accountIds: [plaidAccountId] },
+      });
+
+      expect(response.status).toBe(409);
+      expect(response.data.code).toBe('ITEM_LOGIN_REQUIRED');
+      expect(response.data.itemId).toBe(plaidItemId);
+      expect(response.data.institutionName).toBe('Test Bank');
+    });
+
+    it('returns 409 ITEM_LOGIN_REQUIRED when item is disabled (permission revoked at bank)', async () => {
+      const { plaidItemId, plaidAccountId } = await seedPlaidData(pgUserId);
+      const testDb = getTestDb();
+      await testDb`UPDATE plaid_items SET status = 'disabled' WHERE id = ${plaidItemId}::uuid`;
+
+      const response = await apiCall({
+        method: 'POST',
+        path: '/api/plaid/transactions',
+        token: testUser.token,
+        body: { accountIds: [plaidAccountId] },
+      });
+
+      expect(response.status).toBe(409);
+      expect(response.data.code).toBe('ITEM_LOGIN_REQUIRED');
+      expect(response.data.itemId).toBe(plaidItemId);
+      expect(response.data.institutionName).toBe('Test Bank');
+    });
+  });
+
+  // ==========================================================================
+  // USER_ACCOUNT_REVOKED webhook path: deleteAccountByPlaidAccountId
+  //
+  // The webhook handler at apps/backend/src/routes/webhooks/plaid.webhook.ts
+  // can't be exercised end-to-end without Plaid-signed webhooks, but its
+  // data-cleanup branch goes through plaidRepo.deleteAccountByPlaidAccountId
+  // which we can test directly. The same method is used by the verify-update
+  // account-set reconciliation in plaid-manage.routes.ts, so coverage here
+  // protects both paths.
+  // ==========================================================================
+
+  describe('plaidRepo.deleteAccountByPlaidAccountId', () => {
+    it('removes a Plaid account scoped to (user, item, plaidAccountId) and cascades synced transactions', async () => {
+      const { createPlaidRepository } = await import('../src/repositories/plaid.repository');
+      const repo = createPlaidRepository();
+
+      const { plaidItemId, plaidAccountId } = await seedPlaidData(pgUserId);
+      const testDb = getTestDb();
+      // Look up the bank-side account_id (varchar) we seeded.
+      const [{ account_id: bankAccountId }] = await testDb<Array<{ account_id: string }>>`
+        SELECT account_id FROM plaid_accounts WHERE id = ${plaidAccountId}::uuid
+      `;
+
+      // Seed a synced transaction so we can assert CASCADE.
+      await testDb`
+        INSERT INTO plaid_synced_transactions
+          (plaid_account_id, plaid_transaction_id, date, description, amount, hash)
+        VALUES
+          (${plaidAccountId}::uuid, 'txn-test-1', '2026-05-01', 'Test', 1000, 'h1')
+      `;
+
+      const result = await repo.deleteAccountByPlaidAccountId(
+        pgUserId,
+        plaidItemId,
+        bankAccountId,
+      );
+
+      expect(result.deleted).toBe(true);
+      const [{ count: accountCount }] = await testDb<Array<{ count: number }>>`
+        SELECT COUNT(*)::int as count FROM plaid_accounts WHERE id = ${plaidAccountId}::uuid
+      `;
+      expect(accountCount).toBe(0);
+
+      const [{ count: txCount }] = await testDb<Array<{ count: number }>>`
+        SELECT COUNT(*)::int as count FROM plaid_synced_transactions WHERE plaid_account_id = ${plaidAccountId}::uuid
+      `;
+      expect(txCount).toBe(0);
+    });
+
+    it('returns deleted=false and does not touch other accounts when the plaidAccountId does not match', async () => {
+      const { createPlaidRepository } = await import('../src/repositories/plaid.repository');
+      const repo = createPlaidRepository();
+
+      const { plaidItemId, plaidAccountId } = await seedPlaidData(pgUserId);
+
+      const result = await repo.deleteAccountByPlaidAccountId(
+        pgUserId,
+        plaidItemId,
+        'unknown-bank-account-id',
+      );
+
+      expect(result.deleted).toBe(false);
+      const testDb = getTestDb();
+      const [{ count }] = await testDb<Array<{ count: number }>>`
+        SELECT COUNT(*)::int as count FROM plaid_accounts WHERE id = ${plaidAccountId}::uuid
+      `;
+      expect(count).toBe(1);
+    });
+
+    it('refuses to delete when the item belongs to a different user', async () => {
+      const { createPlaidRepository } = await import('../src/repositories/plaid.repository');
+      const repo = createPlaidRepository();
+
+      const { plaidItemId, plaidAccountId } = await seedPlaidData(pgUserId);
+      const testDb = getTestDb();
+      const [{ account_id: bankAccountId }] = await testDb<Array<{ account_id: string }>>`
+        SELECT account_id FROM plaid_accounts WHERE id = ${plaidAccountId}::uuid
+      `;
+
+      const otherUserId = '00000000-0000-4000-a000-000000000099';
+      const result = await repo.deleteAccountByPlaidAccountId(
+        otherUserId,
+        plaidItemId,
+        bankAccountId,
+      );
+
+      expect(result.deleted).toBe(false);
+      const [{ count }] = await testDb<Array<{ count: number }>>`
+        SELECT COUNT(*)::int as count FROM plaid_accounts WHERE id = ${plaidAccountId}::uuid
+      `;
+      expect(count).toBe(1);
+    });
+  });
+
+  describe('plaidRepo.createAccounts', () => {
+    it('is idempotent for duplicate newly authorized Plaid accounts', async () => {
+      const { createPlaidRepository } = await import('../src/repositories/plaid.repository');
+      const repo = createPlaidRepository();
+
+      const { plaidItemId } = await seedPlaidData(pgUserId);
+      const account = {
+        accountId: 'newly-authorized-race-account-id',
+        name: 'New Savings',
+        officialName: 'New Savings Official',
+        type: 'depository',
+        subtype: 'savings',
+        mask: '5678',
+      };
+
+      const [first, second] = await Promise.all([
+        repo.createAccounts(pgUserId, plaidItemId, [account]),
+        repo.createAccounts(pgUserId, plaidItemId, [account]),
+      ]);
+
+      expect(first).toHaveLength(1);
+      expect(second).toHaveLength(1);
+
+      const testDb = getTestDb();
+      const [{ count }] = await testDb<Array<{ count: number }>>`
+        SELECT COUNT(*)::int as count
+        FROM plaid_accounts
+        WHERE plaid_item_id = ${plaidItemId}::uuid
+          AND account_id = ${account.accountId}
+      `;
+      expect(count).toBe(1);
+    });
+  });
 });

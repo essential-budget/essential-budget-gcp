@@ -13,17 +13,32 @@ testing/
 
 ## Integration Tests
 
-### Run All Integration Tests
-```bash
-./scripts/testing/integration/run-all-tests.sh
-```
-Runs the complete integration test suite against local backend.
-
-### API Integration Tests
+### Single-instance: API Integration Tests
 ```bash
 ./scripts/testing/integration/test-api-integration.sh
 ```
-Tests API endpoints with authentication and authorization.
+Starts the Firebase Auth emulator, resets the test database, runs every migration in `apps/backend/migrations/` (which includes `059_extend_notifications_type_check.sql`), starts a single backend instance, and runs `bun test integration-tests/*.test.ts`. Use this for fast local iteration.
+
+Pass an optional file name to run a single test:
+```bash
+./scripts/testing/integration/test-api-integration.sh plaid-budget-sync.test.ts
+```
+
+### Multi-instance: Distributed Integration Tests
+```bash
+./scripts/testing/integration/test-distributed-integration.sh
+```
+Starts 3 backend instances behind nginx with Redis as the SSE backplane and a Pub/Sub emulator, then runs the full `integration-tests/*.test.ts` suite. This is the closest local approximation to production and is what CI runs.
+
+### Quick re-run against an already-running test server
+```bash
+./scripts/testing/integration/run-all-tests.sh           # every integration test
+./scripts/testing/integration/run-all-tests.sh plaid     # only plaid-*.test.ts
+./scripts/testing/integration/run-all-tests.sh budgets   # the budgets-crud suite
+./scripts/testing/integration/run-all-tests.sh notifications  # notifications.test.ts plus plaid-notification-idempotency.test.ts
+./scripts/testing/integration/run-all-tests.sh plaid-budget-sync.test.ts  # one specific file
+```
+Skips the start-up cost when iterating. Requires a backend on `${TEST_PORT:-3456}` (started by either of the two scripts above).
 
 ### Correlation ID Tests
 ```bash
@@ -32,11 +47,28 @@ Tests API endpoints with authentication and authorization.
 ```
 Verifies request correlation IDs for distributed tracing.
 
-### Distributed Integration Tests
-```bash
-./scripts/testing/integration/test-distributed-integration.sh
-```
-Tests multi-instance backend scenarios with load balancing.
+### Plaid integration coverage
+
+The Plaid surface is split across four backend integration tests plus a
+backend unit test plus six mobile unit tests. New writers should know which
+file to extend when adding Plaid coverage:
+
+| Layer | File | Covers |
+|---|---|---|
+| Backend integration | `apps/backend/integration-tests/plaid-budget-sync.test.ts` | Budget analysis with Plaid sources, link/unlink RLS, plaid_data_present one-way flag, subscription-cancel Plaid cleanup, the `requires_update` and `disabled` status gate at `POST /api/plaid/transactions`. |
+| Backend integration | `apps/backend/integration-tests/plaid-notification-idempotency.test.ts` | Idempotency guards on the three Plaid notification creators; pins that the `notifications_type_check` constraint allows the Plaid notification types (depends on migration 059). |
+| Backend integration | `apps/backend/integration-tests/plaid-webhook-signature.test.ts` | Webhook signature-verification 401 path under HTTP/1.1 and h2c. |
+| Backend unit | `apps/backend/src/utils/__tests__/plaid-update-mode-recovery.test.ts` | Pins the exact set of Plaid item-error codes that route to the `422 NEEDS_FRESH_LINK` fallback in `/api/plaid/refresh-link-token`. |
+| Mobile unit | `apps/mobile/src/features/plaid/hooks/usePlaidTransactions.test.ts` | Client-side parsing of the flat `409 ITEM_LOGIN_REQUIRED` payload, 429 rate limit, generic-error fallthrough. |
+| Mobile unit | `apps/mobile/src/features/plaid/hooks/usePlaidReauth.test.ts` | The `422 NEEDS_FRESH_LINK` actionable warning toast, the danger toast on 5xx, the happy path. |
+| Mobile unit | `apps/mobile/src/features/plaid/hooks/usePlaidEvents.test.ts` | SSE-driven warning toasts on `requires_update` and `disabled`. |
+| Mobile unit | `apps/mobile/src/features/plaid/components/ConnectedBanksSettings.test.tsx` | Reconnect button visibility per item status. |
+| Mobile unit | `apps/mobile/src/features/plaid/components/PlaidUnlinkConfirmDialog.test.tsx` | Match Transactions vocabulary in the unlink-confirm dialog. |
+| Mobile unit | `apps/mobile/src/features/plaid/components/AccountPlaidSection.test.tsx` | Existing AccountPlaidSection coverage, including the "linking only at budget creation" rule. |
+
+Background context for the Plaid coverage live in
+`docs/production-incidents/2026-05-07-plaid-notifications-silently-dropped.md`
+and `docs/production-incidents/2026-05-07-plaid-sync-gate-shadowed-by-env.md`.
 
 ## Performance Tests
 
@@ -112,10 +144,16 @@ Required secrets (stored in macOS Keychain):
 
 ### Pre-commit Testing
 ```bash
-# Run verification (includes all checks)
+# Run verification (lint + type-check + build, no tests)
 ./scripts/dev/verify.sh
 
-# Run integration tests
+# Run mobile unit tests (Vitest)
+cd apps/mobile && bun run test
+
+# Run backend integration tests (single-instance)
+./scripts/testing/integration/test-api-integration.sh
+
+# Or, if a test server is already running, re-run the suite without paying the startup cost
 ./scripts/testing/integration/run-all-tests.sh
 ```
 

@@ -8,23 +8,23 @@ interface BeforeInstallPromptEvent extends Event {
 type Platform = 'ios' | 'android' | 'desktop';
 
 interface PWAInstallState {
-  /** Whether the install option should be shown (mobile browser, not installed) */
+  /** Whether the install option should be shown (any supported browser, not already installed) */
   canShowInstall: boolean;
-  /** Whether we can trigger a native install prompt (Android only) */
+  /** Whether we can trigger a native install prompt (Chromium browsers on Android, desktop, or ChromeOS) */
   canPromptInstall: boolean;
   /** Detected platform */
   platform: Platform;
   /** Whether the app is already installed (standalone mode) */
   isInstalled: boolean;
-  /** Trigger the native install prompt (Android only) */
+  /** Trigger the native install prompt (Chromium browsers only) */
   promptInstall: () => Promise<boolean>;
 }
 
 /**
  * Hook for PWA installation detection and prompting.
  *
- * - Detects if we're on mobile browser (not desktop, not already installed as PWA)
- * - Captures the beforeinstallprompt event for Android
+ * - Detects whether the app is already installed (standalone mode)
+ * - Captures the beforeinstallprompt event for Chromium browsers (Android, desktop, ChromeOS)
  * - Provides platform detection for showing appropriate install instructions
  */
 export function usePWAInstall(): PWAInstallState {
@@ -98,9 +98,12 @@ export function usePWAInstall(): PWAInstallState {
     return false;
   }, [installPrompt]);
 
-  // Show install option on mobile browsers that aren't already installed
-  const isMobile = platform === 'ios' || platform === 'android';
-  const canShowInstall = isMobile && !isInstalled;
+  // Show the install option whenever the app isn't already running as a PWA.
+  // Mobile browsers always get the menu entry (instructions cover the manual
+  // path). Desktop browsers get it too: Chromium browsers can prompt
+  // directly via beforeinstallprompt, and other browsers show fallback
+  // instructions for the address-bar install icon or browser-specific paths.
+  const canShowInstall = !isInstalled;
 
   return {
     canShowInstall,

@@ -237,7 +237,10 @@ export function ThemeColorsEditor({
 }: ThemeColorsEditorProps) {
   const currentVariant = themeData[variantMode];
   const colors = currentVariant?.colors;
-  const typography = themeData.light.typography;
+  // Typography may be missing on partially-formed theme data (e.g., legacy or
+  // seed entries). Fall back to an empty object so getters degrade to defaults
+  // rather than crashing the whole editor.
+  const typography = themeData.light?.typography ?? {};
 
   // Track which font picker modal is open
   const [fontModalOpen, setFontModalOpen] = useState<FontType | null>(null);

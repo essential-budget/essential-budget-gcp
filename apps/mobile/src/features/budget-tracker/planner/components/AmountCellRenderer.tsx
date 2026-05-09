@@ -36,7 +36,7 @@ const AmountCellRenderer: React.FC<ICellRendererParams> = (params) => {
           alignItems: 'flex-end',
           lineHeight: '1.2',
         }}
-        title="Top: budgeted amount. Bottom: amount remaining to apply to running balance — actuals already moved from bank balance at insert time."
+        title="Top: budgeted amount. Bottom: amount remaining to apply to running balance. Actuals already moved from bank balance at insert time."
       >
         <IonText
           style={{

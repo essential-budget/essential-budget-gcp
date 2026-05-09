@@ -491,6 +491,9 @@ export class ThemeRepository extends BaseRepository<Theme> {
     periodLikes: number;
     isLiked: boolean;
     creatorUn: string | null;
+    palette: string[];
+    headingFont: string | null;
+    bodyFont: string | null;
   }>> {
     // row-security-ignore: fn_get_top_themes only returns public themes
     const rows = await this.sqlClient<Array<{
@@ -502,6 +505,9 @@ export class ThemeRepository extends BaseRepository<Theme> {
       period_likes: string;
       is_liked: boolean;
       creator_username: string | null;
+      palette: string[] | null;
+      heading_font: string | null;
+      body_font: string | null;
     }>>`
       SELECT * FROM fn_get_top_themes(${userId}, ${period}, ${limit})
     `;
@@ -515,6 +521,9 @@ export class ThemeRepository extends BaseRepository<Theme> {
       periodLikes: parseInt(row.period_likes, 10),
       isLiked: row.is_liked,
       creatorUn: row.creator_username,
+      palette: row.palette ?? [],
+      headingFont: row.heading_font,
+      bodyFont: row.body_font,
     }));
   }
 

@@ -119,6 +119,52 @@ export async function acceptBudgetInvite(
 }
 
 /**
+ * Decline a pending budget invite AND block the inviter for a test user.
+ * Mirrors the "Decline & block user" button on the budget-invite notification.
+ * Returns true if successful, false otherwise.
+ */
+export async function declineAndBlockBudgetInvite(
+  user: TestUser,
+  budgetId: string,
+): Promise<boolean> {
+  const invitesResponse = await apiRequest<{
+    invites: Array<{ inviteId: string; budgetId: string }>;
+  }>({
+    method: 'GET',
+    path: '/api/invites',
+    user,
+    testName: 'get-pending-invites-for-decline-and-block',
+  });
+
+  if (invitesResponse.status !== 200) {
+    console.error(`Failed to get pending invites: ${invitesResponse.status}`);
+    return false;
+  }
+
+  const invite = invitesResponse.data.invites?.find(
+    (inv) => inv.budgetId === budgetId,
+  );
+  if (!invite) {
+    console.error(`No pending invite found for budget ${budgetId}`);
+    return false;
+  }
+
+  const response = await apiRequest({
+    method: 'POST',
+    path: `/api/invites/${invite.inviteId}/respond`,
+    user,
+    body: { action: 'decline', blockUser: true },
+    testName: 'decline-and-block-invite',
+  });
+
+  if (response.status !== 200) {
+    console.error(`Failed to decline-and-block invite: ${response.status}`, response.data);
+    return false;
+  }
+  return true;
+}
+
+/**
  * Reject a pending budget invite for a test user
  *
  * Must be called after the budget is shared with the user.
@@ -551,6 +597,202 @@ export const db = {
         tier = 'premium',
         status = 'active'
     `;
+    // Mirror the subscription.created webhook side effect: ensure a
+    // user_settings row exists so the column default (hide_offers=true,
+    // migration 053) takes effect. ON CONFLICT DO NOTHING is intentional:
+    // the same webhook fires on resubscribe and must not silently flip a
+    // returning user's choice to show Picks. See KEEP 1 in the
+    // user-docs-refactor branch review.
+    await sql`
+      INSERT INTO user_settings (user_id)
+      SELECT id FROM users WHERE firebase_uid = ${firebaseUid}
+      ON CONFLICT (user_id) DO NOTHING
+    `;
+  },
+
+  /**
+   * Grant a Paddle-sourced premium subscription with a synthetic subscription ID.
+   * Used to exercise paths that branch on `source === 'paddle'` and
+   * `subscriptionId`, e.g. account-deletion's cancel-on-delete flow.
+   *
+   * @param status - Subscription status. Defaults to 'active'. Pass 'canceled'
+   *   to exercise the defensive guard that skips re-cancelling an already
+   *   cancelled subscription.
+   */
+  async grantPaddleSubscriptionByFirebaseUid(
+    firebaseUid: string,
+    subscriptionId: string,
+    status: 'active' | 'canceled' = 'active',
+  ): Promise<void> {
+    const sql = getTestDatabaseConnection();
+    await sql`
+      INSERT INTO subscriptions (user_id, tier, status, source, subscription_id)
+      SELECT id, 'premium', ${status}, 'paddle', ${subscriptionId}
+      FROM users
+      WHERE firebase_uid = ${firebaseUid}
+      ON CONFLICT (user_id) DO UPDATE SET
+        tier = 'premium',
+        status = ${status},
+        source = 'paddle',
+        subscription_id = ${subscriptionId}
+    `;
+  },
+
+  /**
+   * Drop a paddle-sourced subscription row for the given user. Used by tests
+   * that intentionally seed a synthetic subscription ID and then need to
+   * clean up before the user-row teardown can run.
+   */
+  async clearPaddleSubscriptionByFirebaseUid(firebaseUid: string): Promise<void> {
+    const sql = getTestDatabaseConnection();
+    await sql`
+      DELETE FROM subscriptions
+      WHERE user_id IN (
+        SELECT id FROM users WHERE firebase_uid = ${firebaseUid}
+      )
+    `;
+  },
+
+  /**
+   * Seed a public icon set owned by the given user with N generated icons.
+   * Returns the icon set ID. Each icon gets a deterministic key, name, and a
+   * placeholder SVG so `fn_get_top_icon_sets`'s preview-icons aggregator
+   * surfaces them. The icons are inserted with strictly increasing
+   * created_at timestamps so the "first 5 created" preview ordering is
+   * predictable.
+   */
+  async seedPublicIconSetForDiscover(
+    firebaseUid: string,
+    name: string,
+    iconCount: number,
+  ): Promise<string> {
+    const sql = getTestDatabaseConnection();
+    const rows = await sql<[{ id: string }]>`
+      INSERT INTO icon_sets (creator_id, name, is_public, icon_count)
+      SELECT id, ${name}, true, ${iconCount}
+      FROM users WHERE firebase_uid = ${firebaseUid}
+      RETURNING id
+    `;
+    const iconSetId = rows[0].id;
+    for (let i = 0; i < iconCount; i++) {
+      const key = `seed-icon-${i}`;
+      await sql`
+        INSERT INTO icon_set_items
+          (icon_set_id, key, name, description, svg, status, created_at)
+        VALUES (
+          ${iconSetId}::uuid,
+          ${key},
+          ${`Seed Icon ${i}`},
+          '',
+          ${`<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/></svg>`},
+          'generated',
+          NOW() + (interval '1 microsecond' * ${i})
+        )
+      `;
+    }
+    return iconSetId;
+  },
+
+  /**
+   * Add a non-generated (pending) icon to an icon set, used to verify the
+   * Discover preview excludes pending / failed icons.
+   */
+  async addPendingIconToSet(iconSetId: string, key: string): Promise<void> {
+    const sql = getTestDatabaseConnection();
+    await sql`
+      INSERT INTO icon_set_items (icon_set_id, key, name, description, status)
+      VALUES (${iconSetId}::uuid, ${key}, ${key}, '', 'pending')
+    `;
+  },
+
+  /**
+   * Insert an icon_set_likes row by Firebase UID. The trigger on
+   * icon_set_likes will bump the parent icon_sets.like_count, which is
+   * required by fn_get_top_icon_sets's `like_count > 0` filter.
+   */
+  async likeIconSetByFirebaseUid(
+    firebaseUid: string,
+    iconSetId: string,
+  ): Promise<void> {
+    const sql = getTestDatabaseConnection();
+    await sql`
+      INSERT INTO icon_set_likes (user_id, icon_set_id)
+      SELECT id, ${iconSetId}::uuid
+      FROM users WHERE firebase_uid = ${firebaseUid}
+      ON CONFLICT DO NOTHING
+    `;
+  },
+
+  /**
+   * Seed a public user_theme owned by the given Firebase user with a stub
+   * theme_data JSONB whose `light.colors.palette` is the given array of
+   * color strings. Used to verify the Discover page's palette preview.
+   */
+  async seedPublicThemeForDiscover(
+    firebaseUid: string,
+    name: string,
+    paletteColors: string[],
+  ): Promise<string> {
+    const sql = getTestDatabaseConnection();
+    const themeData = {
+      light: { colors: { palette: paletteColors } },
+      dark: { colors: { palette: paletteColors } },
+    };
+    const rows = await sql<[{ id: string }]>`
+      INSERT INTO user_themes (user_id, name, theme_data, is_public)
+      SELECT id, ${name}, ${sql.json(themeData)}, true
+      FROM users WHERE firebase_uid = ${firebaseUid}
+      RETURNING id
+    `;
+    return rows[0].id;
+  },
+
+  /**
+   * Insert a theme_likes row by Firebase UID. The trigger on theme_likes
+   * bumps the parent user_themes.like_count, which is required by
+   * fn_get_top_themes's `like_count > 0` filter.
+   */
+  async likeThemeByFirebaseUid(
+    firebaseUid: string,
+    themeId: string,
+  ): Promise<void> {
+    const sql = getTestDatabaseConnection();
+    await sql`
+      INSERT INTO theme_likes (user_id, theme_id)
+      SELECT id, ${themeId}::uuid
+      FROM users WHERE firebase_uid = ${firebaseUid}
+      ON CONFLICT DO NOTHING
+    `;
+  },
+
+  /**
+   * Check whether a budget row still exists in the database.
+   * Used to assert that the AFTER DELETE on budget_access trigger has cleaned
+   * up an orphaned budget after the last owner is removed.
+   */
+  async budgetExists(budgetId: string): Promise<boolean> {
+    const sql = getTestDatabaseConnection();
+    const rows = await sql<Array<{ exists: boolean }>>`
+      SELECT EXISTS(SELECT 1 FROM budgets WHERE id = ${budgetId}::uuid) AS exists
+    `;
+    return rows[0]?.exists ?? false;
+  },
+
+  /**
+   * Count the owner-permission rows on a budget. Used to assert the
+   * fn_delete_budget_when_last_owner_removed trigger correctly deletes the
+   * budget when the count would otherwise reach zero.
+   */
+  async countBudgetOwners(budgetId: string): Promise<number> {
+    const sql = getTestDatabaseConnection();
+    const rows = await sql<Array<{ count: number }>>`
+      SELECT COUNT(*)::int AS count
+      FROM budget_access
+      WHERE budget_id = ${budgetId}::uuid
+        AND permission = 'owner'
+        AND accepted_at IS NOT NULL
+    `;
+    return rows[0]?.count ?? 0;
   },
 
   /**

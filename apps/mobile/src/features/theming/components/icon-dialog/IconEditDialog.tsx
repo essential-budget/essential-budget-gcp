@@ -112,26 +112,11 @@ export function IconEditDialog({
     }
   }, [creditBalance, isLowBalance]);
 
-  // Track if we've checked initial balance when dialog opens
-  const hasCheckedInitialBalanceRef = useRef(false);
-
-  // Auto-open purchase modal when dialog opens with no credits
-  useEffect(() => {
-    if (
-      isOpen &&
-      creditBalance !== null &&
-      !hasCheckedInitialBalanceRef.current
-    ) {
-      hasCheckedInitialBalanceRef.current = true;
-      if (creditBalance.total <= 0) {
-        setShowPurchaseModal(true);
-      }
-    }
-    // Reset the flag when dialog closes
-    if (!isOpen) {
-      hasCheckedInitialBalanceRef.current = false;
-    }
-  }, [isOpen, creditBalance]);
+  // The purchase modal is opened explicitly via the credits banner button or
+  // when a generation attempt fails for lack of credits. We do not auto-open
+  // it on dialog open: a user editing a name/description/category should not
+  // be confronted with a buy-credits prompt unless they actually try to
+  // generate.
 
   // Initialize/reset form state when dialog opens
   useEffect(() => {
@@ -228,12 +213,13 @@ export function IconEditDialog({
   const handleGenerate = useCallback(async () => {
     if (!description.trim()) return;
 
-    // Check icon generation credits (UI check - backend enforces this too)
+    // Credit gating: only block (and prompt to buy) when the balance is
+    // truly zero. Any positive balance lets the user attempt a generation,
+    // even if it's smaller than the quality cost. The repository drains the
+    // available credits to zero in that case; it never goes negative.
     const qualityCost = quality === 'high' ? 3 : quality === 'standard' ? 2 : 1;
-    if (!creditBalance || creditBalance.total < qualityCost) {
-      setCreditsWarningMessage(
-        `You need ${qualityCost} credit${qualityCost !== 1 ? 's' : ''} for ${quality} quality. You have ${creditBalance?.total ?? 0}.`,
-      );
+    if (!creditBalance || creditBalance.total <= 0) {
+      setShowPurchaseModal(true);
       return;
     }
 
@@ -273,10 +259,12 @@ export function IconEditDialog({
       // Optimistically update local balance; triggers isLowBalance recomputation
       decrementCredits(qualityCost);
     } else if (lastError?.isInsufficientCredits) {
-      // Generation failed due to insufficient credits
-      setCreditsWarningMessage(
-        "You don't have enough credits to generate icons. Purchase more to continue.",
-      );
+      // The backend only returns INSUFFICIENT_CREDITS when the balance was
+      // zero (partial consumption is allowed otherwise). This generally
+      // means a concurrent generation drained the balance between the
+      // frontend check and the backend transaction. Open the purchase
+      // modal so the user has a one-tap path to recover.
+      setShowPurchaseModal(true);
     }
   }, [
     description,

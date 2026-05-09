@@ -36,7 +36,8 @@ const DeleteAccountConfirmDialog: React.FC<DeleteAccountConfirmDialogProps> = ({
           <IonText>
             <p style={{ marginBottom: '1rem' }}>
               Your account and all associated data will be permanently deleted
-              within 72 hours. Any active subscription will also be cancelled.
+              within 72 hours. If you have an active Premium subscription, it
+              will be cancelled immediately so you are not billed again.
             </p>
             <p style={{ marginBottom: '1rem' }}>
               <strong>The following WILL be deleted:</strong>

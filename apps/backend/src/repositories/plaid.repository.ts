@@ -26,6 +26,22 @@ export interface PlaidItemRow {
   updated_at: Date;
 }
 
+/**
+ * Shared institution metadata cache keyed by Plaid's institution_id.
+ * One row per institution_id, joined by plaid_items.institution_id.
+ * Logo is stored once and shared across every user that links the same bank.
+ */
+export interface PlaidInstitutionRow {
+  institution_id: string;
+  name: string | null;
+  /** Base64 PNG (152x152). Empty string means Plaid has no logo for this institution. */
+  logo: string | null;
+  primary_color: string | null;
+  url: string | null;
+  fetched_at: Date;
+  updated_at: Date;
+}
+
 export interface PlaidAccountRow {
   id: string;
   plaid_item_id: string;
@@ -238,6 +254,74 @@ export class PlaidRepository {
     return result.length > 0;
   }
 
+  /**
+   * Deletes a single Plaid account by its Plaid-side account_id, scoped to a
+   * known internal item id. Cascades to plaid_synced_transactions and
+   * plaid_recurring_streams; the linked budget account's plaid_account_id is
+   * set to NULL via ON DELETE SET NULL.
+   *
+   * Used by the ITEM:USER_ACCOUNT_REVOKED webhook path, where the user has
+   * revoked access to a specific account via their financial institution's
+   * portal. Per https://plaid.com/docs/api/items/, the integrating app
+   * should delete data associated with the revoked account.
+   *
+   * Returns the budget_account_id that was unlinked (if any) so callers can
+   * surface a notification or audit log.
+   */
+  async deleteAccountByPlaidAccountId(
+    pgUserId: string,
+    internalItemId: string,
+    plaidAccountId: string
+  ): Promise<{ deleted: boolean; budgetAccountId: string | null }> {
+    const rows = await this.sqlClient<Array<{ budget_account_id: string | null }>>`
+      DELETE FROM plaid_accounts pa
+      USING plaid_items pi
+      WHERE pa.plaid_item_id = pi.id
+        AND pi.id = ${internalItemId}::uuid
+        AND pi.user_id = ${pgUserId}::uuid
+        AND pa.account_id = ${plaidAccountId}
+      RETURNING pa.budget_account_id
+    `;
+
+    if (rows.length === 0) {
+      return { deleted: false, budgetAccountId: null };
+    }
+    return { deleted: true, budgetAccountId: rows[0].budget_account_id };
+  }
+
+  /**
+   * Batch-delete locally-stored Plaid accounts by Plaid account_id with the
+   * same ownership constraints as the single-delete variant. Used by the
+   * verify-update reconciliation path so the entire local mutation set
+   * (deletes + inserts + status flip + notification cleanup) can run in a
+   * single transaction. Returns the deleted account_ids and any
+   * budget_account_id forward links so callers can audit-log them.
+   */
+  async deleteAccountsByPlaidAccountIds(
+    pgUserId: string,
+    internalItemId: string,
+    plaidAccountIds: string[]
+  ): Promise<Array<{ plaidAccountId: string; budgetAccountId: string | null }>> {
+    if (plaidAccountIds.length === 0) {
+      return [];
+    }
+    const rows = await this.sqlClient<
+      Array<{ account_id: string; budget_account_id: string | null }>
+    >`
+      DELETE FROM plaid_accounts pa
+      USING plaid_items pi
+      WHERE pa.plaid_item_id = pi.id
+        AND pi.id = ${internalItemId}::uuid
+        AND pi.user_id = ${pgUserId}::uuid
+        AND pa.account_id = ANY(${plaidAccountIds})
+      RETURNING pa.account_id, pa.budget_account_id
+    `;
+    return rows.map((row) => ({
+      plaidAccountId: row.account_id,
+      budgetAccountId: row.budget_account_id,
+    }));
+  }
+
   // ============================================
   // Plaid Accounts
   // ============================================
@@ -245,6 +329,21 @@ export class PlaidRepository {
   /**
    * Creates Plaid accounts for an item with ownership verification.
    * Only inserts accounts if the plaid_item belongs to the user.
+   *
+   * Type/subtype guardrail
+   * ----------------------
+   * Plaid documents account_id, type, and subtype as stable for the life of
+   * an account. If a later upsert sends different type/subtype values for an
+   * existing row, that's a Plaid behavior shift we want to know about, not
+   * a silent overwrite that could mis-classify a checking account as
+   * something else mid-life.
+   *
+   * The ON CONFLICT path therefore preserves the existing type/subtype.
+   * Before the upsert, we look up the existing rows for the incoming
+   * account_ids and emit a structured warn log for any drift, including
+   * the prior and incoming values so monitoring can surface it. Display
+   * fields (name, official_name, mask) are still refreshed because banks
+   * legitimately rename accounts.
    */
   async createAccounts(
     pgUserId: string,
@@ -262,8 +361,46 @@ export class PlaidRepository {
       return [];
     }
 
-    // Batch insert with ownership verification via INSERT...SELECT + unnest
     const accountIds = accounts.map((a) => a.accountId);
+
+    // Pre-check: detect drift in type/subtype against existing rows.
+    // Cheap indexed lookup; for first-time-connect flows the result set
+    // is empty and the comparison loop is a no-op.
+    const existingRows = await this.sqlClient<
+      Array<{ account_id: string; type: string; subtype: string | null }>
+    >`
+      SELECT account_id, type, subtype
+      FROM plaid_accounts
+      WHERE plaid_item_id = ${plaidItemId}::uuid
+        AND account_id = ANY(${accountIds}::text[])
+    `;
+    const existingByAccountId = new Map(
+      existingRows.map((row) => [row.account_id, row]),
+    );
+    for (const incoming of accounts) {
+      const existing = existingByAccountId.get(incoming.accountId);
+      if (!existing) continue;
+      if (
+        existing.type !== incoming.type ||
+        existing.subtype !== incoming.subtype
+      ) {
+        console.warn(
+          '[PlaidRepository] Plaid sent different type/subtype for an existing account; preserving prior values',
+          {
+            plaidItemId,
+            plaidAccountId: incoming.accountId,
+            previous: { type: existing.type, subtype: existing.subtype },
+            incoming: { type: incoming.type, subtype: incoming.subtype },
+          },
+        );
+      }
+    }
+
+    // Batch upsert with ownership verification via INSERT...SELECT + unnest.
+    // The ON CONFLICT path makes update-mode account reconciliation safe when
+    // duplicate Link success / retry requests try to insert the same newly
+    // authorized Plaid account concurrently. Existing budget_account_id,
+    // balance cache, type, and subtype fields are intentionally preserved.
     const names = accounts.map((a) => a.name);
     const officialNames = accounts.map((a) => a.officialName);
     const types = accounts.map((a) => a.type);
@@ -286,6 +423,14 @@ export class PlaidRepository {
         WHERE id = ${plaidItemId}::uuid
           AND user_id = ${pgUserId}::uuid
       )
+      ON CONFLICT ON CONSTRAINT unique_plaid_account
+      DO UPDATE SET
+        name = EXCLUDED.name,
+        official_name = EXCLUDED.official_name,
+        -- type and subtype intentionally preserved on conflict. See guardrail
+        -- comment above; drift is logged before this statement runs.
+        mask = EXCLUDED.mask,
+        updated_at = NOW()
       RETURNING *
     `;
 
@@ -443,6 +588,98 @@ export class PlaidRepository {
       WHERE pa.id = ${plaidAccountId}::uuid
         AND pa.plaid_item_id = pi.id
         AND pi.user_id = ${pgUserId}::uuid
+    `;
+  }
+
+  // ============================================
+  // Plaid Institution Metadata Cache (shared across users)
+  // ============================================
+
+  /**
+   * Looks up cached institution metadata by Plaid institution_id.
+   * Returns null when there is no cached row yet (the caller is expected to
+   * fetch from Plaid and call upsertInstitution).
+   *
+   * No user_id check: this is global metadata shared by every user that
+   * connects through the same institution.
+   */
+  async getInstitutionById(institutionId: string): Promise<PlaidInstitutionRow | null> {
+    const [row] = await this.sqlClient<PlaidInstitutionRow[]>`
+      SELECT institution_id, name, logo, primary_color, url, fetched_at, updated_at
+      FROM plaid_institutions
+      WHERE institution_id = ${institutionId}
+    `;
+    return row || null;
+  }
+
+  /**
+   * Looks up cached institution metadata for a list of institution_ids in one
+   * round-trip. Returns a Map keyed by institution_id. IDs missing from the
+   * cache are simply absent from the map.
+   */
+  async getInstitutionsByIds(
+    institutionIds: string[]
+  ): Promise<Map<string, PlaidInstitutionRow>> {
+    if (institutionIds.length === 0) return new Map();
+
+    const rows = await this.sqlClient<PlaidInstitutionRow[]>`
+      SELECT institution_id, name, logo, primary_color, url, fetched_at, updated_at
+      FROM plaid_institutions
+      WHERE institution_id = ANY(${institutionIds}::text[])
+    `;
+
+    return new Map(rows.map((r) => [r.institution_id, r]));
+  }
+
+  /**
+   * Upserts a row into the shared institution metadata cache.
+   * Logo is stored as the empty string when Plaid had no logo for the
+   * institution; that distinguishes "we tried, none available" from "never
+   * fetched yet" (NULL in the row would only happen on a partial insert).
+   */
+  async upsertInstitution(metadata: {
+    institutionId: string;
+    name: string | null;
+    logo: string | null;
+    primaryColor: string | null;
+    url: string | null;
+  }): Promise<void> {
+    await this.sqlClient`
+      INSERT INTO plaid_institutions (institution_id, name, logo, primary_color, url, fetched_at, updated_at)
+      VALUES (
+        ${metadata.institutionId},
+        ${metadata.name},
+        ${metadata.logo ?? ''},
+        ${metadata.primaryColor},
+        ${metadata.url},
+        NOW(),
+        NOW()
+      )
+      ON CONFLICT (institution_id) DO UPDATE
+        SET name = EXCLUDED.name,
+            logo = EXCLUDED.logo,
+            primary_color = EXCLUDED.primary_color,
+            url = EXCLUDED.url,
+            updated_at = NOW()
+    `;
+  }
+
+  /**
+   * Negative-cache marker: writes a row with NULL logo and fetched_at=NOW()
+   * to record that the lazy-load fetch failed for this institution. Future
+   * lookups can use the row's age to gate retries (see
+   * `apps/backend/src/services/PlaidInstitutionBackfill.ts`). On conflict,
+   * only `fetched_at` is bumped: a prior successful row (logo not null)
+   * is never overwritten by a later transient failure.
+   */
+  async markInstitutionFetchFailed(institutionId: string): Promise<void> {
+    await this.sqlClient`
+      INSERT INTO plaid_institutions (institution_id, name, logo, primary_color, url, fetched_at, updated_at)
+      VALUES (${institutionId}, NULL, NULL, NULL, NULL, NOW(), NOW())
+      ON CONFLICT (institution_id) DO UPDATE
+        SET fetched_at = NOW(),
+            updated_at = NOW()
+        WHERE plaid_institutions.logo IS NULL
     `;
   }
 

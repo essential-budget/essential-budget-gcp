@@ -26,7 +26,7 @@
 
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'bun:test';
 import { createTestUser, cleanupTestUsers } from './utils/test-auth';
-import { apiRequest, setUsernameForTestUser, acceptBudgetInvite, db } from './utils/test-helpers';
+import { apiRequest, setUsernameForTestUser, acceptBudgetInvite, declineAndBlockBudgetInvite, rejectBudgetInvite, db } from './utils/test-helpers';
 import type { TestUser } from './utils/test-auth';
 
 describe('Budget Sharing Security Tests', () => {
@@ -631,6 +631,123 @@ describe('Budget Sharing Security Tests', () => {
       expect(response.status).toBe(400);
       expect((response.data as { error?: string }).error).toContain('sharing limit');
     });
+
+    it('should reject re-invite of a rejected user when budget is at the share cap (KEEP 2)', async () => {
+      // Regression test for the cap-bypass that surfaced in the
+      // user-docs-refactor review. Prior behavior: the existing-share
+      // lookup matched on (budget_id, email) regardless of rejected_at,
+      // so a rejected row "looked like" an update and skipped the cap
+      // check. The ON CONFLICT path then cleared rejected_at and pushed
+      // the budget over the limit.
+      //
+      // Setup: cap is 5 (includes owner row). Fill the cap with one
+      // rejected invite + four real invites, then re-invite the rejected
+      // user. The re-invite must fail with a sharing-limit error and
+      // the rejected row must remain rejected.
+
+      // 1. Invite editor, who declines (sets rejected_at).
+      await apiRequest({
+        method: 'POST',
+        path: `/api/budgets/${budgetId}/share`,
+        user: premiumOwner,
+        body: { email: editor.email, permission: 'view' },
+      });
+      const declined = await rejectBudgetInvite(editor, budgetId);
+      expect(declined).toBe(true);
+
+      // 2. Fill the remaining 4 slots so the cap is reached
+      // (1 owner + 4 active = 5; rejected editor row does not count).
+      for (let i = 0; i < 4; i++) {
+        const r = await apiRequest({
+          method: 'POST',
+          path: `/api/budgets/${budgetId}/share`,
+          user: premiumOwner,
+          body: { email: `keep2-cap-filler-${i}-${Date.now()}@example.com`, permission: 'view' },
+        });
+        expect(r.status).toBe(201);
+      }
+
+      // 3. Re-invite the previously-rejected editor. Bug: this used to
+      //    succeed because the existing-share lookup short-circuited the
+      //    cap check. Fix: rejected rows are treated as new, so the cap
+      //    check runs and refuses.
+      const reinvite = await apiRequest({
+        method: 'POST',
+        path: `/api/budgets/${budgetId}/share`,
+        user: premiumOwner,
+        body: { email: editor.email, permission: 'view' },
+      });
+
+      expect(reinvite.status).toBe(400);
+      expect((reinvite.data as { error?: string }).error).toContain('sharing limit');
+
+      // 4. Editor's rejected_at must NOT have been cleared. Confirm by
+      //    fetching pending invites for the editor: there should be no
+      //    new invite waiting (rejected_at preserved).
+      const pendingInvites = await apiRequest<{
+        invites: Array<{ budgetId: string }>;
+      }>({
+        method: 'GET',
+        path: '/api/invites',
+        user: editor,
+      });
+      expect(pendingInvites.status).toBe(200);
+      const stillPending = pendingInvites.data.invites?.find(
+        (inv) => inv.budgetId === budgetId,
+      );
+      expect(stillPending).toBeUndefined();
+    });
+
+    it('should re-invite a rejected user when budget is below the share cap and clear rejected_at (KEEP 2)', async () => {
+      // Below-cap counterpart to the test above: the cap check still runs
+      // (because the rejected row is treated as new for cap purposes) but
+      // since the active share count is below the limit, the INSERT...ON
+      // CONFLICT path clears rejected_at and the editor sees a fresh
+      // pending invite.
+
+      // 1. Invite editor, who declines.
+      await apiRequest({
+        method: 'POST',
+        path: `/api/budgets/${budgetId}/share`,
+        user: premiumOwner,
+        body: { email: editor.email, permission: 'view' },
+      });
+      const declined = await rejectBudgetInvite(editor, budgetId);
+      expect(declined).toBe(true);
+
+      // 2. Re-invite. Budget is well below cap (only owner + rejected row).
+      const reinvite = await apiRequest({
+        method: 'POST',
+        path: `/api/budgets/${budgetId}/share`,
+        user: premiumOwner,
+        body: { email: editor.email, permission: 'view' },
+      });
+      expect(reinvite.status).toBe(201);
+
+      // 3. The editor must now see a pending invite again (rejected_at
+      //    cleared by ON CONFLICT DO UPDATE).
+      const pendingInvites = await apiRequest<{
+        invites: Array<{ budgetId: string }>;
+      }>({
+        method: 'GET',
+        path: '/api/invites',
+        user: editor,
+      });
+      expect(pendingInvites.status).toBe(200);
+      const newlyPending = pendingInvites.data.invites?.find(
+        (inv) => inv.budgetId === budgetId,
+      );
+      expect(newlyPending).toBeDefined();
+
+      // 4. Active share count visible to the owner: owner + editor = 2.
+      const ownerShares = await apiRequest<Array<{ shared_with_email: string }>>({
+        method: 'GET',
+        path: `/api/budgets/${budgetId}/shares`,
+        user: premiumOwner,
+      });
+      expect(ownerShares.status).toBe(200);
+      expect(ownerShares.data.find((s) => s.shared_with_email === editor.email)).toBeDefined();
+    });
   });
 
   // ============================================================================
@@ -712,6 +829,85 @@ describe('Budget Sharing Security Tests', () => {
       if (failedResult.status === 400) {
         expect((failedResult.data as { code?: string }).code).toBe('LAST_OWNER_LEAVE');
       }
+    });
+  });
+
+  // ============================================================================
+  // DECLINE AND BLOCK TESTS
+  // ============================================================================
+
+  describe('Decline and block', () => {
+    beforeEach(async () => {
+      budgetId = await createTestBudget(premiumOwner);
+    });
+
+    it('should remove the invite from the inviter\'s share list and free up the slot', async () => {
+      // The owner invites someone, the recipient picks "Decline & block user"
+      // on the budget invite. The row must come off the inviter's share list
+      // (otherwise it counts toward the 5-of-5 cap forever) but the recipient
+      // must end up on the inviter's blocked list so any future re-invite
+      // skips notifications.
+      await apiRequest({
+        method: 'POST',
+        path: `/api/budgets/${budgetId}/share`,
+        user: premiumOwner,
+        body: { email: editor.email, permission: 'edit' },
+      });
+
+      const beforeShares = await apiRequest<Array<{ shared_with_email: string }>>({
+        method: 'GET',
+        path: `/api/budgets/${budgetId}/shares`,
+        user: premiumOwner,
+      });
+      expect(beforeShares.data.find((s) => s.shared_with_email === editor.email)).toBeDefined();
+
+      const blocked = await declineAndBlockBudgetInvite(editor, budgetId);
+      expect(blocked).toBe(true);
+
+      const afterShares = await apiRequest<Array<{ shared_with_email: string }>>({
+        method: 'GET',
+        path: `/api/budgets/${budgetId}/shares`,
+        user: premiumOwner,
+      });
+      expect(afterShares.data.find((s) => s.shared_with_email === editor.email)).toBeUndefined();
+    });
+
+    it('should let the inviter fill the share list back up to 5 after a Decline & block', async () => {
+      // Direct regression: before this fix, a blocked-decline invite stuck
+      // around in the share list pinning the inviter at "5 of 5" with no
+      // way to clean it up. After the fix, the slot frees automatically.
+      await apiRequest({
+        method: 'POST',
+        path: `/api/budgets/${budgetId}/share`,
+        user: premiumOwner,
+        body: { email: editor.email, permission: 'edit' },
+      });
+
+      const blocked = await declineAndBlockBudgetInvite(editor, budgetId);
+      expect(blocked).toBe(true);
+
+      // The inviter should now be able to add 5 fresh shares without hitting
+      // the cap (the blocked-and-declined row no longer counts).
+      const fillers = [premiumOwner2, viewer, freeUser, outsider];
+      for (const target of fillers) {
+        const r = await apiRequest({
+          method: 'POST',
+          path: `/api/budgets/${budgetId}/share`,
+          user: premiumOwner,
+          body: { email: target.email, permission: 'view' },
+        });
+        expect(r.status).toBe(201);
+      }
+
+      const sharesNow = await apiRequest<Array<{ shared_with_email: string }>>({
+        method: 'GET',
+        path: `/api/budgets/${budgetId}/shares`,
+        user: premiumOwner,
+      });
+      // Owner row + 4 fillers = 5 (matches UI "5 of 5" display).
+      // The rejected editor row is filtered out by `rejected_at IS NULL`.
+      expect(sharesNow.data.length).toBe(5);
+      expect(sharesNow.data.find((s) => s.shared_with_email === editor.email)).toBeUndefined();
     });
   });
 

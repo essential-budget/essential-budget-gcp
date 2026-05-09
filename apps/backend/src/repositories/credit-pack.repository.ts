@@ -262,34 +262,46 @@ export function createCreditPackRepository(options?: CreditPackRepositoryOptions
     },
 
     /**
-     * Consume credits using FIFO (oldest pack first)
+     * Consume credits using FIFO (oldest pack first).
+     *
+     * All-or-nothing: if the locked balance is less than the requested
+     * amount the call returns `{ consumed: 0, packIds: [] }` without
+     * mutating any pack rows. Only when the full requested amount can be
+     * served does any pack get decremented. The route layer is responsible
+     * for translating consumed = 0 into the correct user-facing 402 and
+     * for refunding `amount` on a downstream technical failure -- a
+     * partial-consumption path here would let a small balance plus a
+     * refund of the larger requested amount mint credits.
      *
      * SECURITY: This method should be called within a transaction for safety.
      * Uses FOR UPDATE to prevent TOCTOU race conditions.
      * All queries include user_id for RLS.
      */
     async consumeCredits(pgUserId: string, amount: number): Promise<ConsumeCreditsResult> {
-      let remaining = amount;
-      const packIds: string[] = [];
-
       // Get active packs with row locking - reuses findActiveByUserId filter logic
       // forUpdate=true locks rows to prevent TOCTOU race conditions
       const packs = await this.findActiveByUserId(pgUserId, true);
 
-      // Check if we have enough credits AFTER locking (prevents race condition)
+      // Sum available credits after locking (prevents race condition). If
+      // we can't serve the full request, refuse without mutating anything.
       const totalAvailable = packs.reduce((sum, p) => sum + p.creditsRemaining, 0);
       if (totalAvailable < amount) {
-        // Not enough credits - return failure without modifying anything
         return {
           consumed: 0,
           packIds: [],
         };
       }
 
+      let remaining = amount;
+      const packIds: string[] = [];
+
       for (const pack of packs) {
         if (remaining <= 0) break;
 
+        // Math.min caps at the pack's remaining credits so the loop spans
+        // multiple packs as needed for FIFO consumption.
         const toConsume = Math.min(remaining, pack.creditsRemaining);
+        if (toConsume <= 0) continue;
 
         // SECURITY: Include user_id in UPDATE for defense in depth
         await client`

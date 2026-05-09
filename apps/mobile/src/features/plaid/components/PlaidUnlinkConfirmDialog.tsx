@@ -55,8 +55,8 @@ const PlaidUnlinkConfirmDialog: React.FC<PlaidUnlinkConfirmDialogProps> = ({
             <ul style={{ marginBottom: '1rem' }}>
               <li>New transactions will stop syncing from your bank.</li>
               <li>
-                Reconciliation will no longer be available for this budget if no
-                other accounts remain linked.
+                Match Transactions will not be able to pull from your bank for
+                this budget if no other accounts remain linked.
               </li>
               <li>
                 Re-linking requires connecting through Plaid again from a new

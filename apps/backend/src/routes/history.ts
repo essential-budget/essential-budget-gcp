@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { createHistoryRepository, createUserRepository } from '../repositories';
+import { createHistoryRepository } from '../repositories';
 import { authMiddleware } from '../middleware/auth';
 import { requireBudgetAccess } from '../utils/access-control';
 import { jsonValidator } from '../utils/validation-helpers';
@@ -11,7 +11,6 @@ import {
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { ZodError } from 'zod';
 import { getRepositoryOptions } from '../utils/repository-helpers';
-import { createSubscriptionService } from '../lib/services/subscription.service';
 
 const historyApp = new Hono<{ Variables: { user: DecodedIdToken; pgUserId: string; budgetId: string } }>();
 
@@ -160,47 +159,6 @@ historyApp.get('/budgets/:budgetId/history/date-range', requireBudgetAccess(), a
   } catch (error) {
     console.error('Error fetching history date range:', error);
     return c.json({ error: 'Failed to fetch history date range' }, 500);
-  }
-});
-
-// GET /api/budgets/:budgetId/history/status - Get history status (count, limit, warning)
-historyApp.get('/budgets/:budgetId/history/status', requireBudgetAccess(), async (c) => {
-  const budgetId = c.get('budgetId')!;
-  const pgUserId = c.get('pgUserId')!;
-
-  try {
-    const options = getRepositoryOptions(c);
-    const historyRepository = createHistoryRepository(options);
-    const userRepository = createUserRepository(options);
-    const subscriptionService = createSubscriptionService(options);
-
-    // Get history count for this budget (RLS via pgUserId)
-    const count = await historyRepository.getHistoryCount(pgUserId, budgetId);
-
-    // Get user's subscription status
-    const subscription = await subscriptionService.getUserSubscription(pgUserId);
-    const isPremium = subscription.tier === 'premium';
-
-    // Determine limit based on premium status
-    const limit = isPremium ? null : 1000; // null means no limit (5 years for premium)
-
-    // Show warning if count is >= 95% of limit (non-premium only)
-    const showWarning = !isPremium && limit !== null && count >= limit * 0.95;
-
-    // Check if user has dismissed the warning
-    const settings = await userRepository.loadSettings(pgUserId);
-    const warningDismissed = settings?.dismissHistoryLimitWarning ?? false;
-
-    return c.json({
-      count,
-      limit,
-      isPremium,
-      showWarning,
-      warningDismissed,
-    });
-  } catch (error) {
-    console.error('Error fetching history status:', error);
-    return c.json({ error: 'Failed to fetch history status' }, 500);
   }
 });
 

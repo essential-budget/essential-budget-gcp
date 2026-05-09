@@ -9,7 +9,7 @@
  * All routes require Premium subscription + plaid beta feature.
  */
 import { Hono } from 'hono';
-import { zValidator } from '@hono/zod-validator';
+import { jsonValidator } from '../utils/validation-helpers';
 import { HTTPException } from 'hono/http-exception';
 import { FetchTransactionsRequestSchema, GetStoredTransactionsRequestSchema } from '@my-eb-app/shared/schemas';
 import {
@@ -40,7 +40,7 @@ const app = new Hono<{ Variables: PremiumVariables }>();
 // Returns all stored transactions from the database for given account IDs (no Plaid API call).
 // Used by budget creation to get previously synced transactions.
 // Premium: REQUIRED
-app.post('/transactions/stored', requirePremium, zValidator('json', GetStoredTransactionsRequestSchema), async (c) => {
+app.post('/transactions/stored', requirePremium, jsonValidator(GetStoredTransactionsRequestSchema), async (c) => {
   const pgUserId = c.get('pgUserId')!;
   const { accountIds, limit } = c.req.valid('json');
 
@@ -100,15 +100,24 @@ app.post('/transactions/stored', requirePremium, zValidator('json', GetStoredTra
 // Fetches transactions from Plaid for selected accounts
 // Uses cursor-based sync for incremental updates
 // Premium: REQUIRED
-app.post('/transactions', requirePremium, zValidator('json', FetchTransactionsRequestSchema), async (c) => {
+app.post('/transactions', requirePremium, jsonValidator(FetchTransactionsRequestSchema), async (c) => {
   const pgUserId = c.get('pgUserId')!;
   const { accountIds } = c.req.valid('json');
 
   try {
-    const rateLimiter = getPlaidRateLimiter();
-    const plaidService = new PlaidService(rateLimiter);
     const plaidRepo = createPlaidRepository();
     const plaidSyncRepo = createPlaidSyncRepository();
+
+    // PlaidService is constructed lazily on first use so a request that hits
+    // the requires_update / disabled status gate below never has to read the
+    // PLAID_* env vars (and never has to construct the SDK client). Keeps the
+    // gate fail-fast and avoids coupling the gate's behaviour to env state.
+    const rateLimiter = getPlaidRateLimiter();
+    let plaidService: PlaidService | null = null;
+    const getPlaidService = (): PlaidService => {
+      if (!plaidService) plaidService = new PlaidService(rateLimiter);
+      return plaidService;
+    };
 
     // 1. Verify user owns these accounts and get their items
     const accounts = await plaidRepo.getAccountsByIds(pgUserId, accountIds);
@@ -138,8 +147,14 @@ app.post('/transactions', requirePremium, zValidator('json', FetchTransactionsRe
       const item = await plaidRepo.getItemById(pgUserId, itemId);
       if (!item) continue;
 
-      // Check if item requires re-authentication
-      if (item.status === 'requires_update') {
+      // Check if item is in a state that blocks pulls. Both requires_update
+      // (bank wants the user to log in again) and disabled (user revoked
+      // permission at the bank) need the user's attention before any Plaid
+      // call can succeed, so surface them with the same friendly 409 the UI
+      // handles. Whether the recovery path that follows is update mode or a
+      // fresh re-link is decided in /refresh-link-token, which inspects the
+      // actual Plaid error code (see utils/plaid-update-mode-recovery.ts).
+      if (item.status === 'requires_update' || item.status === 'disabled') {
         throw new HTTPException(409, {
           message: 'Bank connection requires re-authentication',
           cause: {
@@ -156,7 +171,7 @@ app.post('/transactions', requirePremium, zValidator('json', FetchTransactionsRe
 
       try {
         // Sync transactions (handles pagination internally)
-        const syncResult = await plaidService.syncTransactions(
+        const syncResult = await getPlaidService().syncTransactions(
           accessToken,
           item.transactions_cursor,
           90 // days_requested for initial sync

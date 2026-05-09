@@ -52,6 +52,38 @@ export function formatYearsForDisplay(years: number[]): string {
 }
 
 /**
+ * Build the user-facing loading message for a set of years.
+ * The current year and earlier are treated as history (the current year
+ * typically already contains resolved events the chart needs to merge);
+ * years strictly after the current year are projections. Mixed ranges
+ * say "history and projections" so the label matches what the chart
+ * will actually display.
+ *
+ * @example
+ * // currentYear = 2026
+ * buildYearLoadingMessage([2024]);       // "Loading history for 2024..."
+ * buildYearLoadingMessage([2026]);       // "Loading history for 2026..."
+ * buildYearLoadingMessage([2027]);       // "Loading projections for 2027..."
+ * buildYearLoadingMessage([2026, 2027]); // "Loading history and projections for 2026-2027..."
+ */
+export function buildYearLoadingMessage(
+  years: number[],
+  currentYear: number = new Date().getFullYear(),
+): string {
+  const sorted = [...years].sort((a, b) => a - b);
+  const hasHistory = sorted.length > 0 && sorted[0] <= currentYear;
+  const hasProjections =
+    sorted.length > 0 && sorted[sorted.length - 1] > currentYear;
+  const label =
+    hasHistory && hasProjections
+      ? 'history and projections'
+      : hasProjections
+        ? 'projections'
+        : 'history';
+  return `Loading ${label} for ${formatYearsForDisplay(sorted)}...`;
+}
+
+/**
  * Check if a date falls within a date range.
  * Uses DateUtils.toDateAtNoon() to normalize all dates to local timezone noon
  * before comparison. This prevents timezone-related comparison issues.

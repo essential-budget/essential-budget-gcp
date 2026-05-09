@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   getYearsForDateRange,
   formatYearsForDisplay,
+  buildYearLoadingMessage,
   isDateInRange,
   getYearFromCreatedAt,
 } from './yearRangeUtils';
@@ -71,6 +72,56 @@ describe('yearRangeUtils', () => {
 
     it('should handle non-consecutive years by showing min-max', () => {
       expect(formatYearsForDisplay([2020, 2025])).toBe('2020-2025');
+    });
+  });
+
+  describe('buildYearLoadingMessage', () => {
+    it('says "history" for past years', () => {
+      expect(buildYearLoadingMessage([2024], 2026)).toBe(
+        'Loading history for 2024...',
+      );
+    });
+
+    it('says "history" for the current year', () => {
+      expect(buildYearLoadingMessage([2026], 2026)).toBe(
+        'Loading history for 2026...',
+      );
+    });
+
+    it('says "projections" when all years are strictly after the current year', () => {
+      expect(buildYearLoadingMessage([2027], 2026)).toBe(
+        'Loading projections for 2027...',
+      );
+      expect(buildYearLoadingMessage([2028, 2029], 2026)).toBe(
+        'Loading projections for 2028-2029...',
+      );
+    });
+
+    it('says "history and projections" for ranges that span past/current and future', () => {
+      expect(buildYearLoadingMessage([2026, 2027], 2026)).toBe(
+        'Loading history and projections for 2026-2027...',
+      );
+      expect(buildYearLoadingMessage([2025, 2027], 2026)).toBe(
+        'Loading history and projections for 2025-2027...',
+      );
+    });
+
+    it('says "history" for ranges entirely in the past or current year', () => {
+      expect(buildYearLoadingMessage([2024, 2025], 2026)).toBe(
+        'Loading history for 2024-2025...',
+      );
+      expect(buildYearLoadingMessage([2025, 2026], 2026)).toBe(
+        'Loading history for 2025-2026...',
+      );
+    });
+
+    it('sorts unsorted year arrays before deciding past vs future', () => {
+      expect(buildYearLoadingMessage([2028, 2027], 2026)).toBe(
+        'Loading projections for 2027-2028...',
+      );
+      expect(buildYearLoadingMessage([2027, 2025], 2026)).toBe(
+        'Loading history and projections for 2025-2027...',
+      );
     });
   });
 

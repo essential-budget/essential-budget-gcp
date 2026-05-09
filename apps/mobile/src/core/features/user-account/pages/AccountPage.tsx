@@ -22,6 +22,9 @@ export const AccountPage: React.FC = () => {
   const [showDeleteConfirm, setShowDeleteConfirm] = React.useState(false);
   const [showSuccessDialog, setShowSuccessDialog] = React.useState(false);
   const [showErrorToast, setShowErrorToast] = React.useState(false);
+  const [errorToastMessage, setErrorToastMessage] = React.useState(
+    'Failed to delete account. Please try again or contact support.',
+  );
   const [isDeleting, setIsDeleting] = React.useState(false);
 
   const userRepository = React.useMemo(() => new ApiUserRepository(), []);
@@ -56,7 +59,13 @@ export const AccountPage: React.FC = () => {
           window.location.href = 'https://eb.app';
         }
       }, 5000);
-    } catch {
+    } catch (error) {
+      const code = (error as { code?: string } | undefined)?.code;
+      setErrorToastMessage(
+        code === 'PADDLE_CANCEL_FAILED'
+          ? 'We could not cancel your subscription. Try again in a few minutes, or contact support.'
+          : 'Failed to delete account. Please try again or contact support.',
+      );
       setShowErrorToast(true);
     } finally {
       setIsDeleting(false);
@@ -114,7 +123,8 @@ export const AccountPage: React.FC = () => {
             <IonText>
               <p style={{ marginBottom: '1rem' }}>
                 Your account and all associated data will be permanently deleted
-                within 72 hours. Any active subscription will also be cancelled.
+                within 72 hours. If you had an active Premium subscription, it
+                has been cancelled.
               </p>
               <p>You will be redirected in 5 seconds.</p>
             </IonText>
@@ -126,7 +136,7 @@ export const AccountPage: React.FC = () => {
       <IonToast
         isOpen={showErrorToast}
         onDidDismiss={() => setShowErrorToast(false)}
-        message="Failed to delete account. Please try again or contact support."
+        message={errorToastMessage}
         duration={5000}
         color="danger"
         position="top"

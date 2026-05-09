@@ -126,41 +126,43 @@ budgetInviteRoutes.post('/:inviteId/respond', async (c) => {
         message: 'Invite accepted successfully',
       });
     } else {
-      // Block the inviter if requested
-      // IMPORTANT: When blocking, we do NOT decline the invite - it remains "pending"
-      // from the inviter's perspective. This is a privacy measure so the inviter
-      // doesn't know they were blocked.
+      // Decline the invite in both branches: setting rejected_at removes the
+      // row from the inviter's share list (via the rejected_at IS NULL filter
+      // in getBudgetShares) so it stops counting toward the 5-user sharing
+      // cap. Privacy is preserved because plain Decline ALSO removes the row;
+      // the inviter cannot distinguish "they declined" from "they blocked
+      // me" by watching their share list.
+      await budgetRepo.declineInvite(inviteId, pgUser.id);
+
+      const auditRepo = createBudgetAccessAuditRepository(options);
+      await auditRepo.logEvent({
+        budgetId: invite.budgetId,
+        affectedUserId: pgUser.id,
+        actorUserId: pgUser.id,
+        eventType: 'declined',
+        permissionLevel: invite.permission,
+        details: {
+          inviteId,
+          inviterUserId: invite.inviterUserId,
+          blocked: body.blockUser === true,
+        },
+      });
+
       if (body.blockUser && invite.inviterUserId) {
+        // Add the inviter to the recipient's block list. The block record
+        // is what suppresses notifications on any future re-invite from the
+        // same inviter (see budgets-sharing.routes.ts isBlockedByRecipient
+        // check); declining the invite alone does not block re-invites.
         await blockedUserRepo.block(
           pgUser.id,
           invite.inviterUserId,
           'declined_invite'
         );
-        // Only mark notification as actioned - don't decline the invite
         if (body.notificationId) {
           await notificationRepo.markAsActioned(pgUser.id, body.notificationId, 'declined_blocked');
         }
-      } else {
-        // Normal decline (no blocking) - actually reject the invite
-        await budgetRepo.declineInvite(inviteId, pgUser.id);
-
-        // Log audit event for declining invite
-        const auditRepo = createBudgetAccessAuditRepository(options);
-        await auditRepo.logEvent({
-          budgetId: invite.budgetId,
-          affectedUserId: pgUser.id,
-          actorUserId: pgUser.id,
-          eventType: 'declined',
-          permissionLevel: invite.permission,
-          details: {
-            inviteId,
-            inviterUserId: invite.inviterUserId,
-          },
-        });
-
-        if (body.notificationId) {
-          await notificationRepo.markAsActioned(pgUser.id, body.notificationId, 'declined');
-        }
+      } else if (body.notificationId) {
+        await notificationRepo.markAsActioned(pgUser.id, body.notificationId, 'declined');
       }
 
       return c.json({

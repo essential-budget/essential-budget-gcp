@@ -72,6 +72,12 @@ export function usePlaidEvents() {
           color: 'warning',
           duration: 5000,
         });
+      } else if (data.status === 'disabled') {
+        await presentToast({
+          message: 'A bank revoked access. Reconnect from Settings to resume syncing.',
+          color: 'warning',
+          duration: 5000,
+        });
       }
     },
     [presentToast]

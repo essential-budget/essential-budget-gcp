@@ -24,10 +24,8 @@ import HistoryToolbar, {
 } from '@/features/budget-tracker/history/components/HistoryToolbar';
 import HistoryViewModal from '@/features/budget-tracker/history/components/HistoryViewModal';
 import HistoryUndoConfirmDialog from '@/features/budget-tracker/history/components/HistoryUndoConfirmDialog';
-import { HistoryLimitWarningModal } from '@/features/budget-tracker/history/components/HistoryLimitWarningModal';
 import DelayedSpinner from '@/core/components/DelayedSpinner';
 import EmptyListMessage from '@/core/components/EmptyListMessage/EmptyListMessage';
-import { useHistoryLimitWarning } from '@/features/budget-tracker/history/hooks/useHistoryLimitWarning';
 import { DataGridColumn } from '@/core/components/DataGrid';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { useDateFormatContext } from '@/core/contexts/DateFormatContext';
@@ -48,7 +46,6 @@ const HistoryPage: React.FC = () => {
   const { dateFormat } = useDateFormatContext();
   const { setConfig } = useAppHeaderConfig();
   const toolbarRef = useRef<HistoryToolbarRef>(null);
-  const { historyStatus, showModal, dismissModal, dismissForever } = useHistoryLimitWarning();
 
   // History items state (like PlannerPage's itemEvents)
   const [_historyItems, setHistoryItems] = useState<HistoryItem[]>([]);
@@ -568,17 +565,6 @@ const HistoryPage: React.FC = () => {
           }}
           onConfirm={handleUndoConfirm}
           historyItem={selectedHistoryItem}
-        />
-      )}
-
-      {/* History Limit Warning Modal */}
-      {historyStatus && historyStatus.limit && (
-        <HistoryLimitWarningModal
-          isOpen={showModal}
-          historyCount={historyStatus.count}
-          historyLimit={historyStatus.limit}
-          onDismiss={dismissModal}
-          onDismissForever={dismissForever}
         />
       )}
     </>

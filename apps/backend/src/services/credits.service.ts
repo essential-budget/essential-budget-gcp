@@ -228,10 +228,13 @@ export function createCreditsService(): CreditsService {
       const consumeResult = await transaction(async (tx) => {
         const txCreditPackRepo = createCreditPackRepository({ transactionClient: tx });
 
-        // Consume credits atomically (includes balance check with row locking)
+        // Consume credits atomically (includes balance check with row locking).
+        // The repository is all-or-nothing: result.consumed is either
+        // params.amount (success) or 0 (no credits consumed, balance was
+        // insufficient).
         const result = await txCreditPackRepo.consumeCredits(params.pgUserId, params.amount);
 
-        // If consumption failed (not enough credits), return failure
+        // No credits consumed: balance was less than the requested amount.
         if (result.consumed === 0) {
           const balance = await txCreditPackRepo.getBalance(params.pgUserId);
           return {

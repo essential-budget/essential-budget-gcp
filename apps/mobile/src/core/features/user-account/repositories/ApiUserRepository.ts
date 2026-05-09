@@ -96,7 +96,13 @@ export class ApiUserRepository implements UserRepository {
 
       // Generic error
       const errorMessage = errorData?.error || errorText;
-      throw new Error(`API error: ${response.status} - ${errorMessage}`);
+      const err = new Error(`API error: ${response.status} - ${errorMessage}`) as Error & {
+        code?: string;
+      };
+      if (typeof errorData?.code === 'string') {
+        err.code = errorData.code;
+      }
+      throw err;
     }
 
     return response.json();

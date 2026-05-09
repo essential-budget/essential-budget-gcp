@@ -55,7 +55,7 @@ import { useTransactionResolver } from './useTransactionResolver';
 describe('formatBulkResolveError', () => {
   it('maps already_resolved to a "already resolved" message', () => {
     expect(formatBulkResolveError('already_resolved')).toBe(
-      'Some transactions were already resolved — refreshing.',
+      'Some transactions were already resolved. Refreshing.',
     );
   });
 
@@ -67,7 +67,7 @@ describe('formatBulkResolveError', () => {
 
   it('maps concurrent_update to a retry message', () => {
     expect(formatBulkResolveError('concurrent_update')).toBe(
-      'Another change happened first — please retry.',
+      'Another change happened first. Please retry.',
     );
   });
 

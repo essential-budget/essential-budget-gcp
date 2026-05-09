@@ -25,10 +25,10 @@ import { Budget, Settings } from '@my-eb-app/shared/types/budget-tracker';
 import {
   SubscriptionInfo,
   SubscriptionStatus,
-  SubscriptionManagerDelegate,
-} from '@/core/features/user-account/services/SubscriptionService/types';
-import { SubscriptionService } from '@/core/features/user-account/services/SubscriptionService/SubscriptionService';
+  buildSubscriptionInfo,
+} from '@/core/features/user-account/types/subscription';
 import { UserBootstrapService } from '@/core/features/user-account/services/UserBootstrapService';
+import { subscriptionService } from '@/core/features/subscription/services/SubscriptionService';
 import { dataSyncSSE } from '@/services/DataSyncSSEService';
 import { initializeSSESync } from '@/services/api/sse-handlers';
 
@@ -154,13 +154,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
     subscriptionInfo?.status === SubscriptionStatus.Active;
   const canAccessPremiumFeatures = hasActiveSubscription;
 
-  // Subscription delegate for handling subscription events
-  const subscriptionDelegate: SubscriptionManagerDelegate = {
-    onSubscriptionStatusChanged: (info: SubscriptionInfo) => {
-      setSubscriptionInfo(info);
-    },
-  };
-
   // Function to load user settings
   const refreshSettings = useCallback(async () => {
     if (!user) {
@@ -254,19 +247,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
               setSubscriptionInfo(null);
             }
 
-            // Initialize subscription service
-            try {
-              await SubscriptionService.initialize(
-                user.uid,
-                subscriptionDelegate,
-              );
-            } catch (error) {
-              console.error(
-                'Failed to initialize subscription service:',
-                error,
-              );
-            }
-
             // Connect to SSE after user login completes
             // This ensures the PostgreSQL user record exists before SSE connects
             // Note: connect() is fire-and-forget — it wraps fetchEventSource which
@@ -309,7 +289,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
     } else {
       // User logged out - clear user from service and reset all state
       budgetTrackerService.clearUser();
-      SubscriptionService.dispose();
       resetUserState();
     }
   }, [
@@ -317,8 +296,29 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
     presentToast,
     user,
     resetUserState,
-    subscriptionDelegate,
   ]);
+
+  // Keep subscriptionInfo in sync with the canonical subscription state.
+  // The web `subscriptionService` is hydrated from `/api/users/bootstrap`
+  // on sign-in and updated by SSE events thereafter, so subscribing to its
+  // BehaviorSubject means `canAccessPremiumFeatures` reflects cancellation,
+  // expiry, and resubscription within the same session without a reload.
+  useEffect(() => {
+    if (!user) return;
+
+    const subscription = subscriptionService
+      .getSubscriptionStatus()
+      .subscribe((status) => {
+        const next = buildSubscriptionInfo(status);
+        if (next) {
+          setSubscriptionInfo(next);
+        }
+      });
+
+    return () => {
+      subscription.unsubscribe();
+    };
+  }, [user]);
 
   // Platform detection
   useEffect(() => {

@@ -280,6 +280,11 @@ export class PlaidService {
     try {
       const redirectUri = process.env.PLAID_ENV === 'production' ? process.env.FRONTEND_URL : undefined;
 
+      // Match the initial-Link account filter so update mode's Account Select
+      // honors the same supported-type contract: only depository checking and
+      // savings. Plaid only allows account_filters in update mode when Account
+      // Select is explicitly enabled, so keep update.account_selection_enabled
+      // paired with the filter below.
       const response = await this.client.linkTokenCreate({
         user: {
           client_user_id: 'update-mode', // Required but not used in update mode
@@ -288,6 +293,14 @@ export class PlaidService {
         country_codes: [CountryCode.Us],
         language: 'en',
         access_token: accessToken,
+        update: {
+          account_selection_enabled: true,
+        },
+        account_filters: {
+          depository: {
+            account_subtypes: [DepositoryAccountSubtype.Checking, DepositoryAccountSubtype.Savings],
+          },
+        },
         ...(redirectUri ? { redirect_uri: redirectUri } : {}),
       });
 
@@ -353,11 +366,20 @@ export class PlaidService {
   }
 
   /**
-   * Fetches institution info for an item
+   * Fetches institution info for an item, including the optional logo.
+   *
+   * `/institutions/get_by_id` is not part of Plaid's billable products; the
+   * `include_optional_metadata` flag toggles whether `logo`, `primary_color`,
+   * and `url` are included in the response and does not change billing.
+   *
    * @param accessToken - The decrypted access token
-   * @returns Institution ID and name
+   * @returns Institution ID, name, and base64 PNG logo (null if Plaid has no logo)
    */
-  async getInstitution(accessToken: string): Promise<{ institutionId: string | null; institutionName: string | null }> {
+  async getInstitution(accessToken: string): Promise<{
+    institutionId: string | null;
+    institutionName: string | null;
+    institutionLogo: string | null;
+  }> {
     if (this.rateLimiter) {
       await this.rateLimiter.waitForRateLimit('/accounts/get');
     }
@@ -370,22 +392,59 @@ export class PlaidService {
       const institutionId = itemResponse.data.item.institution_id;
 
       if (!institutionId) {
-        return { institutionId: null, institutionName: null };
+        return { institutionId: null, institutionName: null, institutionLogo: null };
       }
 
       const institutionResponse = await this.client.institutionsGetById({
         institution_id: institutionId,
         country_codes: [CountryCode.Us],
+        options: { include_optional_metadata: true },
       });
+
+      const institution = institutionResponse.data.institution;
 
       return {
         institutionId,
-        institutionName: institutionResponse.data.institution.name,
+        institutionName: institution.name,
+        institutionLogo: institution.logo ?? null,
       };
     } catch (error) {
       // Institution info is optional, don't fail the whole operation
       console.error('[PlaidService] Failed to get institution info:', error);
-      return { institutionId: null, institutionName: null };
+      return { institutionId: null, institutionName: null, institutionLogo: null };
+    }
+  }
+
+  /**
+   * Fetches institution metadata by ID without needing an access token.
+   * Used by the lazy-backfill path on /api/plaid/accounts to fill in
+   * the logo for items that were connected before logo support shipped.
+   *
+   * Returns null if the lookup fails so the caller can simply skip persisting.
+   */
+  async getInstitutionMetadataById(institutionId: string): Promise<{
+    institutionLogo: string | null;
+  } | null> {
+    if (this.rateLimiter) {
+      await this.rateLimiter.waitForRateLimit('/institutions/get_by_id');
+    }
+
+    try {
+      const response = await this.client.institutionsGetById({
+        institution_id: institutionId,
+        country_codes: [CountryCode.Us],
+        options: { include_optional_metadata: true },
+      });
+
+      return {
+        institutionLogo: response.data.institution.logo ?? null,
+      };
+    } catch (error) {
+      console.error(
+        `[PlaidService] Failed to fetch metadata for institution ${institutionId}:`,
+        error,
+      );
+      return null;
     }
   }
 
@@ -401,85 +460,118 @@ export class PlaidService {
     cursor: string | null,
     _daysRequested: number = 90
   ): Promise<TransactionSyncResult> {
-    try {
-      const allAdded: PlaidTransactionInfo[] = [];
-      const allModified: PlaidTransactionInfo[] = [];
-      const allRemoved: Array<{ transactionId: string }> = [];
-      let nextCursor = cursor || '';
-      let hasMore = true;
+    // Plaid's /transactions/sync docs require restarting pagination from the
+    // first cursor of the current sync attempt if the response contains
+    // TRANSACTIONS_SYNC_MUTATION_DURING_PAGINATION (an underlying mutation
+    // invalidated the in-progress page set). Wrap the pagination loop in a
+    // bounded retry so high-churn items recover automatically; bail to a
+    // typed PlaidApiError if we exhaust the budget.
+    const MAX_PAGINATION_RETRIES = 3;
+    const startCursor = cursor || '';
 
-      // Paginate through all results
-      while (hasMore) {
-        if (this.rateLimiter) {
-          await this.rateLimiter.waitForRateLimit('/transactions/sync');
-        }
+    for (let attempt = 0; attempt <= MAX_PAGINATION_RETRIES; attempt++) {
+      try {
+        const allAdded: PlaidTransactionInfo[] = [];
+        const allModified: PlaidTransactionInfo[] = [];
+        const allRemoved: Array<{ transactionId: string }> = [];
+        let nextCursor = startCursor;
+        let hasMore = true;
 
-        const response = await this.client.transactionsSync({
-          access_token: accessToken,
-          cursor: nextCursor || undefined,
-        });
-
-        // Map added transactions
-        for (const tx of response.data.added) {
-          allAdded.push({
-            transactionId: tx.transaction_id,
-            accountId: tx.account_id,
-            date: tx.date,
-            name: tx.name,
-            merchantName: tx.merchant_name || null,
-            amount: tx.amount, // Plaid uses positive = expense
-            isoCurrencyCode: tx.iso_currency_code || null,
-            pending: tx.pending,
-            personalFinanceCategory: tx.personal_finance_category
-              ? {
-                  primary: tx.personal_finance_category.primary,
-                  detailed: tx.personal_finance_category.detailed,
-                }
-              : undefined,
-          });
-        }
-
-        // Map modified transactions
-        for (const tx of response.data.modified) {
-          allModified.push({
-            transactionId: tx.transaction_id,
-            accountId: tx.account_id,
-            date: tx.date,
-            name: tx.name,
-            merchantName: tx.merchant_name || null,
-            amount: tx.amount,
-            isoCurrencyCode: tx.iso_currency_code || null,
-            pending: tx.pending,
-            personalFinanceCategory: tx.personal_finance_category
-              ? {
-                  primary: tx.personal_finance_category.primary,
-                  detailed: tx.personal_finance_category.detailed,
-                }
-              : undefined,
-          });
-        }
-
-        // Map removed transactions
-        for (const tx of response.data.removed) {
-          if (tx.transaction_id) {
-            allRemoved.push({ transactionId: tx.transaction_id });
+        while (hasMore) {
+          if (this.rateLimiter) {
+            await this.rateLimiter.waitForRateLimit('/transactions/sync');
           }
+
+          const response = await this.client.transactionsSync({
+            access_token: accessToken,
+            cursor: nextCursor || undefined,
+          });
+
+          // Map added transactions
+          for (const tx of response.data.added) {
+            allAdded.push({
+              transactionId: tx.transaction_id,
+              accountId: tx.account_id,
+              date: tx.date,
+              name: tx.name,
+              merchantName: tx.merchant_name || null,
+              amount: tx.amount, // Plaid uses positive = expense
+              isoCurrencyCode: tx.iso_currency_code || null,
+              pending: tx.pending,
+              personalFinanceCategory: tx.personal_finance_category
+                ? {
+                    primary: tx.personal_finance_category.primary,
+                    detailed: tx.personal_finance_category.detailed,
+                  }
+                : undefined,
+            });
+          }
+
+          // Map modified transactions
+          for (const tx of response.data.modified) {
+            allModified.push({
+              transactionId: tx.transaction_id,
+              accountId: tx.account_id,
+              date: tx.date,
+              name: tx.name,
+              merchantName: tx.merchant_name || null,
+              amount: tx.amount,
+              isoCurrencyCode: tx.iso_currency_code || null,
+              pending: tx.pending,
+              personalFinanceCategory: tx.personal_finance_category
+                ? {
+                    primary: tx.personal_finance_category.primary,
+                    detailed: tx.personal_finance_category.detailed,
+                  }
+                : undefined,
+            });
+          }
+
+          // Map removed transactions
+          for (const tx of response.data.removed) {
+            if (tx.transaction_id) {
+              allRemoved.push({ transactionId: tx.transaction_id });
+            }
+          }
+
+          nextCursor = response.data.next_cursor;
+          hasMore = response.data.has_more;
         }
 
-        nextCursor = response.data.next_cursor;
-        hasMore = response.data.has_more;
-      }
+        return {
+          added: allAdded,
+          modified: allModified,
+          removed: allRemoved,
+          nextCursor,
+          hasMore: false, // We've paginated through everything
+        };
+      } catch (error) {
+        const errorCode =
+          error && typeof error === 'object' && 'response' in error
+            ? (error as { response?: { data?: { error_code?: string } } }).response?.data?.error_code
+            : undefined;
 
-      return {
-        added: allAdded,
-        modified: allModified,
-        removed: allRemoved,
-        nextCursor,
-        hasMore: false, // We've paginated through everything
-      };
-    } catch (error) {
-      this.handlePlaidError(error);
+        if (
+          errorCode === 'TRANSACTIONS_SYNC_MUTATION_DURING_PAGINATION' &&
+          attempt < MAX_PAGINATION_RETRIES
+        ) {
+          console.warn(
+            `[PlaidService] TRANSACTIONS_SYNC_MUTATION_DURING_PAGINATION on attempt ${attempt + 1}; restarting from initial cursor`
+          );
+          continue;
+        }
+
+        // Either a different error, or we have exhausted retries.
+        this.handlePlaidError(error);
+      }
     }
+
+    // Unreachable: handlePlaidError always throws. TypeScript can't infer that
+    // through the loop, so re-throw a typed error to satisfy the return type.
+    throw new PlaidApiError(
+      'TRANSACTIONS_SYNC_MUTATION_DURING_PAGINATION',
+      'Plaid /transactions/sync repeatedly returned TRANSACTIONS_SYNC_MUTATION_DURING_PAGINATION; pagination retries exhausted'
+    );
   }
 
   /**

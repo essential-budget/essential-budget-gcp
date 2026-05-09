@@ -276,7 +276,19 @@ export function useReconciliationHandlers(config: UseReconciliationHandlersConfi
       file.setError('');
       try {
         const result = await ai.fetchPlaidTransactions(linkedPlaidAccountIds, budgetAccounts, onLoadingChange);
-        if (!result) {
+        if (result?.kind === 'plaid_error') {
+          // Surface the Plaid error directly so the user sees actionable
+          // guidance (most importantly the Reconnect prompt for
+          // ITEM_LOGIN_REQUIRED) instead of the generic "No transactions
+          // found" empty-state message. The error.message is already
+          // user-shaped: e.g. "Your Chase connection needs to be updated".
+          // See docs/code-reviews/2026-05-07-plaid-pending-changes-review.md
+          // (P1) for the regression this fixes.
+          onLoadingChange?.(false);
+          workflow.setError(result.error.message);
+          return;
+        }
+        if (!result || result.kind === 'empty') {
           onLoadingChange?.(false);
           workflow.setError('No transactions found for linked accounts. Use the Upload File tab or link accounts in account settings.');
           return;

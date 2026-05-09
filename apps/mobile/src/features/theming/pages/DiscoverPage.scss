@@ -1,262 +1,314 @@
-.discover-page-content {
-  --padding-start: 0;
-  --padding-end: 0;
+// =============================================================================
+// DiscoverPage - featured community icons, icon sets, and themes.
+// One group per content type, each with a four-period segmented control and a
+// single horizontal scroller of cards. No full-width dividers; cards stand on
+// their own elevation. Same layout on mobile and desktop.
+// =============================================================================
+
+.discover-page {
+  --padding-start: 16px;
+  --padding-end: 16px;
+  --padding-top: 8px;
+  --padding-bottom: 24px;
 }
 
-.discover-section {
-  padding: 16px;
+.discover-group {
+  margin: 24px 0;
 
-  &:not(:last-child) {
-    border-bottom: 1px solid var(--ion-color-light-shade);
-  }
-}
-
-.discover-section-title {
-  font-size: 1.1rem;
-  font-weight: 600;
-  margin: 0 0 12px 0;
-  color: var(--ion-color-dark);
-}
-
-.discover-section-loading {
-  display: flex;
-  justify-content: center;
-  padding: 24px 0;
-}
-
-.discover-section-empty {
-  color: var(--ion-color-medium);
-  font-size: 0.9rem;
-  text-align: center;
-  padding: 16px 0;
-  margin: 0;
-}
-
-.discover-section-scroll {
-  display: flex;
-  gap: 12px;
-  overflow-x: auto;
-  padding-bottom: 8px;
-  -webkit-overflow-scrolling: touch;
-
-  // Hide scrollbar but keep functionality
-  scrollbar-width: none;
-  &::-webkit-scrollbar {
-    display: none;
-  }
-}
-
-// Icon cards (horizontal scroll)
-.discover-icon-card {
-  flex: 0 0 auto;
-  width: 140px;
-  margin: 0;
-  cursor: pointer;
-
-  ion-card-content {
-    padding: 12px;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-}
-
-.discover-icon-preview {
-  width: 100%;
-  aspect-ratio: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--ion-color-light);
-  border-radius: 8px;
-  overflow: hidden;
-}
-
-.discover-icon-svg {
-  width: 60%;
-  height: 60%;
-
-  svg {
-    width: 100%;
-    height: 100%;
-  }
-}
-
-.discover-icon-placeholder {
-  width: 40px;
-  height: 40px;
-  background: var(--ion-color-medium-tint);
-  border-radius: 4px;
-}
-
-.discover-icon-info {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-height: 48px;
-}
-
-.discover-icon-name {
-  font-weight: 600;
-  font-size: 0.85rem;
-  color: var(--ion-color-dark);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.discover-icon-set {
-  font-size: 0.75rem;
-  color: var(--ion-color-medium);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.discover-icon-creator {
-  font-size: 0.7rem;
-  color: var(--ion-color-medium-shade);
-}
-
-// Icon set cards (horizontal scroll)
-.discover-set-card {
-  flex: 0 0 auto;
-  width: 200px;
-  margin: 0;
-  cursor: pointer;
-
-  ion-card-content {
-    padding: 12px;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-}
-
-.discover-set-info {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-height: 60px;
-}
-
-.discover-set-name {
-  font-weight: 600;
-  font-size: 0.95rem;
-  color: var(--ion-color-dark);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.discover-set-desc {
-  font-size: 0.8rem;
-  color: var(--ion-color-medium);
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-
-.discover-set-meta {
-  font-size: 0.75rem;
-  color: var(--ion-color-medium-shade);
-  margin-top: auto;
-}
-
-// Theme cards (horizontal scroll)
-.discover-theme-card {
-  flex: 0 0 auto;
-  width: 200px;
-  margin: 0;
-  cursor: pointer;
-
-  ion-card-content {
-    padding: 12px;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-}
-
-.discover-theme-info {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-height: 60px;
-}
-
-.discover-theme-name {
-  font-weight: 600;
-  font-size: 0.95rem;
-  color: var(--ion-color-dark);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.discover-theme-desc {
-  font-size: 0.8rem;
-  color: var(--ion-color-medium);
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-
-.discover-theme-creator {
-  font-size: 0.75rem;
-  color: var(--ion-color-medium-shade);
-  margin-top: auto;
-}
-
-// Content group (Icons, Icon Sets, Themes)
-.discover-content-group {
-  &:not(:last-child) {
-    border-bottom: 2px solid var(--ion-color-light-shade);
-    margin-bottom: 8px;
+  &:first-of-type {
+    margin-top: 8px;
   }
 }
 
 .discover-group-title {
-  font-size: 1.3rem;
+  font-size: 1.25rem;
   font-weight: 700;
-  margin: 16px 16px 0 16px;
-  padding-bottom: 8px;
-  color: var(--ion-color-primary);
-  border-bottom: 1px solid var(--ion-color-light-shade);
+  margin: 0 0 12px 0;
+  color: var(--ion-text-color);
+  letter-spacing: -0.01em;
 }
 
-// Desktop: Show period sections in a horizontal grid
-@media (min-width: 768px) {
-  .discover-sections-container {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-    gap: 16px;
-    padding: 16px;
+.discover-period-segment {
+  --background: transparent;
+  margin-bottom: 16px;
+  max-width: 480px;
+
+  ion-segment-button {
+    --color: var(--ion-color-medium);
+    --color-checked: var(--ion-color-primary);
+    --indicator-color: var(--ion-color-primary);
+    min-height: 36px;
+    text-transform: none;
+    letter-spacing: 0;
+    font-size: 0.85rem;
+    font-weight: 500;
+  }
+}
+
+.discover-group-loading {
+  display: flex;
+  justify-content: center;
+  padding: 32px 0;
+  min-height: 180px;
+  align-items: center;
+}
+
+.discover-group-empty {
+  color: var(--ion-color-medium);
+  font-size: 0.9rem;
+  margin: 0;
+  padding: 24px 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+}
+
+.discover-group-scroll {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding: 4px 0 4px 0;
+}
+
+// =============================================================================
+// Cards (shared)
+// =============================================================================
+
+.discover-card {
+  flex: 0 0 auto;
+  margin: 0;
+  cursor: pointer;
+  border-radius: 12px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06), 0 2px 8px rgba(0, 0, 0, 0.04);
+  transition: transform 120ms ease, box-shadow 120ms ease;
+
+  &:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.08), 0 6px 16px rgba(0, 0, 0, 0.08);
   }
 
-  .discover-section {
-    padding: 12px;
-    border: 1px solid var(--ion-color-light-shade);
-    border-radius: 8px;
-    background: var(--ion-color-light);
+  ion-card-content {
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+  }
+}
 
-    &:not(:last-child) {
-      border-bottom: 1px solid var(--ion-color-light-shade);
+.discover-card__body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px 14px 14px;
+  flex: 1;
+}
+
+.discover-card__title {
+  font-weight: 600;
+  font-size: 0.95rem;
+  color: var(--ion-text-color);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 1.3;
+}
+
+.discover-card__subtitle {
+  font-size: 0.8rem;
+  color: var(--ion-color-medium);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  line-height: 1.4;
+}
+
+.discover-card__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 8px;
+}
+
+.discover-card__chip {
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--ion-color-primary);
+  background: rgba(var(--ion-color-primary-rgb), 0.1);
+  padding: 3px 10px;
+  border-radius: 999px;
+  text-transform: uppercase;
+}
+
+.discover-card__creator {
+  font-size: 0.75rem;
+  color: var(--ion-color-medium-shade);
+}
+
+// =============================================================================
+// Icon card variant (display-only; no click affordance)
+// =============================================================================
+
+.discover-card--icon {
+  width: 156px;
+  cursor: default;
+
+  &:hover {
+    transform: none;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06), 0 2px 8px rgba(0, 0, 0, 0.04);
+  }
+}
+
+.discover-card__preview--icon {
+  aspect-ratio: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(
+    135deg,
+    rgba(var(--ion-color-primary-rgb), 0.06),
+    rgba(var(--ion-color-primary-rgb), 0.02)
+  );
+  border-radius: 12px 12px 0 0;
+  overflow: hidden;
+}
+
+.discover-card__svg {
+  width: 60%;
+  height: 60%;
+  color: var(--ion-color-primary);
+
+  svg {
+    width: 100%;
+    height: 100%;
+    fill: currentColor;
+  }
+}
+
+.discover-card__placeholder {
+  width: 40px;
+  height: 40px;
+  background: var(--ion-color-medium-tint);
+  border-radius: 6px;
+}
+
+// =============================================================================
+// Icon set card variant
+// =============================================================================
+
+.discover-card--set {
+  width: 240px;
+}
+
+.discover-card__preview-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 0 14px 14px 14px;
+
+  .discover-card__preview-icon {
+    flex: 1 1 0;
+    aspect-ratio: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: linear-gradient(
+      135deg,
+      rgba(var(--ion-color-primary-rgb), 0.08),
+      rgba(var(--ion-color-primary-rgb), 0.03)
+    );
+    border-radius: 8px;
+    color: var(--ion-color-primary);
+    overflow: hidden;
+    padding: 6px;
+
+    svg {
+      width: 100%;
+      height: 100%;
+      fill: currentColor;
     }
   }
 
-  .discover-section-scroll {
-    flex-direction: column;
-    gap: 8px;
-    overflow-x: visible;
-    padding-bottom: 0;
+  // Empty filler slot when a set has fewer than 5 icons. Same dimensions as
+  // a real icon tile but with a dashed border and no background fill, so
+  // the row stays aligned without drawing the eye.
+  .discover-card__preview-icon--placeholder {
+    background: transparent;
+    border: 1px dashed rgba(var(--ion-color-primary-rgb), 0.35);
+  }
+}
+
+// =============================================================================
+// Theme card variant
+// =============================================================================
+
+.discover-card--theme {
+  width: 240px;
+}
+
+.discover-card__palette-row {
+  display: flex;
+  align-items: stretch;
+  gap: 3px;
+  padding: 0 14px 14px 14px;
+
+  .discover-card__palette-swatch {
+    flex: 1 1 0;
+    min-width: 0;
+    height: 28px;
+    border-radius: 4px;
+    border: 1px solid rgba(0, 0, 0, 0.06);
+  }
+}
+
+// =============================================================================
+// Responsive
+// =============================================================================
+
+// Small screens: stack cards in a single column so the full card is visible
+// without scrolling sideways. Wider screens get the multi-column wrap from
+// the base flex-wrap rule.
+@media (max-width: 600px) {
+  .discover-group-title {
+    font-size: 1.15rem;
   }
 
-  .discover-icon-card,
-  .discover-set-card,
-  .discover-theme-card {
+  .discover-group-scroll {
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .discover-card,
+  .discover-card--icon,
+  .discover-card--set,
+  .discover-card--theme {
     width: 100%;
+  }
+
+  // On a full-width card the preview tiles otherwise grow to ~65px each.
+  // Cap at 44px and align to the left so the row stays compact and tap-target
+  // friendly without sprawling across the card.
+  .discover-card__preview-row {
+    justify-content: flex-start;
+    gap: 8px;
+
+    .discover-card__preview-icon {
+      flex: 0 0 44px;
+      width: 44px;
+      height: 44px;
+      max-width: 44px;
+    }
+  }
+
+  // Same treatment for the theme palette row so the swatches don't stretch
+  // into oversized bars on a full-width card.
+  .discover-card__palette-row {
+    .discover-card__palette-swatch {
+      height: 22px;
+    }
   }
 }

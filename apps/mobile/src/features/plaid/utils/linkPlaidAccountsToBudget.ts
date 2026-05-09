@@ -1,5 +1,14 @@
 import { fetchWithAuth } from '@/services/api/fetchWithAuth';
-import type { PlaidAccountInfo } from '../components/PlaidConnectionUI';
+
+/**
+ * Identifies a Plaid account by its Plaid account ID and the user-facing names
+ * needed to match it back to a budget account once the budget exists.
+ */
+export interface PlaidAccountInfo {
+  plaidAccountId: string;
+  accountName: string;
+  institutionName: string | null;
+}
 
 /**
  * Links Plaid accounts to newly created budget accounts by matching names (case-insensitive).

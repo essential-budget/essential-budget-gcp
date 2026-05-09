@@ -288,7 +288,13 @@ export class NotificationRepository extends BaseRepository<Notification> {
 
   /**
    * Creates a notification for Plaid re-authentication required.
-   * Idempotent: won't create duplicate if unread notification exists for same item.
+   *
+   * Idempotency is enforced by the partial unique index
+   * `idx_notifications_unread_item_unique` (migration 060), keyed on
+   * (user_id, type, data->>'itemId') WHERE read_at IS NULL. The INSERT
+   * uses ON CONFLICT DO NOTHING so two concurrent Plaid webhook
+   * deliveries (Plaid retries are at-least-once) cannot produce duplicate
+   * unread rows even when both observe no existing row.
    *
    * @param pgUserId - PostgreSQL user ID
    * @param itemId - Our internal Plaid item UUID
@@ -304,31 +310,10 @@ export class NotificationRepository extends BaseRepository<Notification> {
     firebaseUid?: string
   ): Promise<void> {
     const bankName = institutionName || 'Your bank';
-
-    // Check for existing unread notification for this item
-    // row-security-ignore: Internal idempotency check by user_id
-    const existing = await this.sqlClient`
-      SELECT id FROM notifications
-      WHERE user_id = ${pgUserId}::uuid
-        AND type = 'plaid_reauth_required'
-        AND data->>'itemId' = ${itemId}
-        AND read_at IS NULL
-    `;
-
-    // Don't create duplicate notifications
-    if (existing.length > 0) {
-      return;
-    }
-
-    // Create the notification using the existing create method
-    await this.create(
+    await this.createPlaidNotificationIdempotent(
       pgUserId,
       'plaid_reauth_required',
-      {
-        itemId,
-        institutionName: bankName,
-        reason,
-      },
+      { itemId, institutionName: bankName, reason },
       firebaseUid
     );
   }
@@ -351,22 +336,7 @@ export class NotificationRepository extends BaseRepository<Notification> {
     firebaseUid?: string
   ): Promise<void> {
     const bankName = institutionName || 'Your bank';
-
-    // Check for existing unread notification for this item
-    // row-security-ignore: Internal idempotency check by user_id
-    const existing = await this.sqlClient`
-      SELECT id FROM notifications
-      WHERE user_id = ${pgUserId}::uuid
-        AND type = 'plaid_consent_expiring'
-        AND data->>'itemId' = ${itemId}
-        AND read_at IS NULL
-    `;
-
-    if (existing.length > 0) {
-      return;
-    }
-
-    await this.create(
+    await this.createPlaidNotificationIdempotent(
       pgUserId,
       'plaid_consent_expiring',
       {
@@ -423,16 +393,76 @@ export class NotificationRepository extends BaseRepository<Notification> {
     // since the connection is now working
     await this.markPlaidNotificationsActioned(pgUserId, itemId);
 
-    // Create the positive notification
-    await this.create(
+    // Race-safe idempotency via the partial unique index — see
+    // createPlaidNotificationIdempotent below for the details. Without
+    // this, two concurrent LOGIN_REPAIRED webhook deliveries could each
+    // observe no unread row and both insert.
+    await this.createPlaidNotificationIdempotent(
       pgUserId,
       'plaid_connection_restored',
-      {
-        itemId,
-        institutionName: bankName,
-      },
+      { itemId, institutionName: bankName },
       firebaseUid
     );
+  }
+
+  /**
+   * Insert a notification, suppressing duplicates against the partial
+   * unique index `idx_notifications_unread_item_unique` (migration 060).
+   * The index keys on (user_id, type, data->>'itemId') WHERE read_at IS
+   * NULL, so this method only enforces idempotency for notification types
+   * that carry an `itemId` in their data payload — which today is the
+   * three Plaid notification types and any future type that adopts the
+   * same shape.
+   *
+   * If a duplicate is suppressed (ON CONFLICT DO NOTHING fires), the
+   * RETURNING clause produces no row and the SSE fan-out is skipped: the
+   * consumer that won the race already published their event, so a second
+   * one would just be noise.
+   *
+   * **Hard precondition (LOW 4):** `data.itemId` MUST be a string. The
+   * partial unique index keys on `(data->>'itemId')`, and Postgres treats
+   * two NULLs as distinct -- so a future non-Plaid notification type
+   * calling this method without `itemId` would silently allow duplicate
+   * rows. The runtime assert below makes that misuse loud at the call
+   * site instead of letting it leak through into a quiet duplicate.
+   */
+  private async createPlaidNotificationIdempotent(
+    pgUserId: string,
+    type: NotificationType,
+    data: { itemId: string } & Record<string, unknown>,
+    firebaseUid?: string
+  ): Promise<void> {
+    if (typeof data?.itemId !== 'string' || data.itemId.length === 0) {
+      throw new Error(
+        'createPlaidNotificationIdempotent requires data.itemId (string). The partial unique index ' +
+          'idx_notifications_unread_item_unique keys on data->>itemId; without it, duplicates would not be deduped.',
+      );
+    }
+
+    // row-security-ignore: Insert with explicit user_id from authorized context
+    const rows = await this.sqlClient<NotificationRow[]>`
+      INSERT INTO notifications (user_id, type, data)
+      VALUES (${pgUserId}, ${type}, ${this.sqlClient.json(data as never)})
+      ON CONFLICT (user_id, type, (data->>'itemId')) WHERE read_at IS NULL
+      DO NOTHING
+      RETURNING id, user_id, type, data, read_at, actioned_at, response_action, created_at
+    `;
+
+    if (rows.length === 0) {
+      // Duplicate suppressed by the partial unique index. The
+      // race-winning insert (or an existing unread row) is the canonical
+      // notification for this user/item; nothing to publish here.
+      return;
+    }
+
+    const notification = this.toApiFormat(rows[0]);
+
+    if (firebaseUid) {
+      const event = createNotificationChangeEvent(firebaseUid, notification);
+      redisService.publish('data-changes', event).catch((error) => {
+        console.error('[NotificationRepository] Failed to publish SSE event:', error);
+      });
+    }
   }
 }
 

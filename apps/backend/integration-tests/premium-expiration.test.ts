@@ -375,6 +375,50 @@ describe('Premium Expiration Tests', () => {
       expect(editorAccess).toBeNull();
     });
 
+    it('should keep at least one owner when two co-owners lose Premium concurrently', async () => {
+      // Pins fn_prevent_owner_modification's FOR UPDATE serialization for the
+      // demote-via-Premium-expiration path. demoteOwnerToEditor sets
+      // app.user_id and runs an UPDATE inside a transaction; the BEFORE
+      // UPDATE trigger acquires FOR UPDATE on all owner rows for the budget,
+      // so two concurrent demote attempts on the same budget cannot both
+      // succeed. The second one fails with LAST_OWNER_DEMOTION and rolls
+      // back, leaving at least one owner intact.
+      await db.grantPremiumByFirebaseUid(premiumOwner.uid);
+      await db.grantPremiumByFirebaseUid(premiumOwner2.uid);
+
+      const sharedBudgetId = await createTestBudget(premiumOwner);
+      await apiRequest({
+        method: 'POST',
+        path: `/api/budgets/${sharedBudgetId}/share`,
+        user: premiumOwner,
+        body: { email: premiumOwner2.email, permission: 'owner' },
+      });
+      await acceptBudgetInvite(premiumOwner2, sharedBudgetId);
+
+      // Both lose premium at "the same time"
+      await db.revokePremiumByFirebaseUid(premiumOwner.uid);
+      await db.revokePremiumByFirebaseUid(premiumOwner2.uid);
+
+      // Fire both expiration handlers in parallel
+      await Promise.all([
+        db.triggerPremiumExpiration(premiumOwner.uid),
+        db.triggerPremiumExpiration(premiumOwner2.uid),
+      ]);
+
+      // Invariant: the budget must still have at least one owner. With the
+      // FOR UPDATE serialization, exactly one ends up demoted to editor and
+      // the other remains owner; without it, both could be demoted, leaving
+      // a budget with zero owners.
+      const access1 = await db.getBudgetAccess(sharedBudgetId, premiumOwner.uid);
+      const access2 = await db.getBudgetAccess(sharedBudgetId, premiumOwner2.uid);
+      expect(access1).not.toBeNull();
+      expect(access2).not.toBeNull();
+      const ownerCount =
+        (access1!.permission === 'owner' ? 1 : 0) +
+        (access2!.permission === 'owner' ? 1 : 0);
+      expect(ownerCount).toBeGreaterThanOrEqual(1);
+    });
+
     it('should handle user who is not an owner of any budget', async () => {
       // Create a budget and share with editor (editor is not owner anywhere)
       await db.grantPremiumByFirebaseUid(premiumOwner.uid);

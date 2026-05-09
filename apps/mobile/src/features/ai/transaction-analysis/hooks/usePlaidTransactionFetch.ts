@@ -5,6 +5,7 @@ import {
   convertPlaidTransactions,
   buildPlaidFileHandlingState,
   usePlaidTransactions,
+  type PlaidTransactionError,
 } from '@/features/plaid';
 
 export interface PlaidFileHandlingState {
@@ -17,13 +18,34 @@ export interface PlaidFileHandlingState {
   parsedTransactions: any[];
 }
 
+/**
+ * Discriminated result from `fetchAndConvert`:
+ *  - `'ok'`: transactions were fetched and grouped successfully.
+ *  - `'empty'`: the call succeeded but no usable transactions were returned
+ *    (e.g. all accounts had nothing new since the last sync).
+ *  - `'plaid_error'`: the Plaid call failed with a typed error the caller
+ *    needs to surface (most importantly `ITEM_LOGIN_REQUIRED`, where the
+ *    user needs the friendly Reconnect prompt rather than the generic
+ *    "No transactions found" empty-state message).
+ *
+ * Before this discriminator existed, the wrapper returned `null` for both
+ * the empty and error cases, and consumers (notably the Match flow in
+ * useReconciliationHandlers) treated everything as "no transactions found"
+ * which silently dropped the reauth prompt the gate was designed to
+ * surface. See docs/production-incidents/2026-05-07-plaid-sync-gate-shadowed-by-env.md.
+ */
+export type PlaidTransactionFetchResult =
+  | { kind: 'ok'; state: PlaidFileHandlingState; hadNewTransactions: boolean }
+  | { kind: 'empty' }
+  | { kind: 'plaid_error'; error: PlaidTransactionError };
+
 interface UsePlaidTransactionFetchReturn {
   /** Fetch Plaid transactions, group by account, convert to file handling state */
   fetchAndConvert: (
     plaidAccountIds: string[],
     budgetAccounts: any[],
     onLoadingChange?: (isLoading: boolean, stage?: string, message?: string) => void,
-  ) => Promise<{ state: PlaidFileHandlingState; hadNewTransactions: boolean } | null>;
+  ) => Promise<PlaidTransactionFetchResult>;
 }
 
 /**
@@ -39,15 +61,22 @@ export function usePlaidTransactionFetch(): UsePlaidTransactionFetchReturn {
     plaidAccountIds: string[],
     budgetAccounts: any[],
     onLoadingChange?: (isLoading: boolean, stage?: string, message?: string) => void,
-  ): Promise<{ state: PlaidFileHandlingState; hadNewTransactions: boolean } | null> => {
+  ): Promise<PlaidTransactionFetchResult> => {
     // Step 1: Fetch new transactions from bank
     onLoadingChange?.(true, 'analyzing', 'Fetching transactions from bank...');
-    const syncResponse = await fetchPlaidTransactions({ accountIds: plaidAccountIds, suppressToast: true });
+    const syncResult = await fetchPlaidTransactions({ accountIds: plaidAccountIds, suppressToast: true });
 
-    if (!syncResponse) {
+    if (syncResult.kind === 'error') {
       onLoadingChange?.(false);
-      return null;
+      // Surface ITEM_LOGIN_REQUIRED to the caller so the Match flow can
+      // render the friendly Reconnect prompt. Other typed errors
+      // (RATE_LIMIT, GENERIC) also propagate so callers can route on
+      // them. Before this discriminator, all failures collapsed to
+      // `null`, which the Match handler treated as "no transactions
+      // found" and the user never saw the Reconnect prompt.
+      return { kind: 'plaid_error', error: syncResult.error };
     }
+    const syncResponse = syncResult.data;
 
     // Step 2: Load ALL stored transactions grouped by account
     onLoadingChange?.(true, 'analyzing', 'Loading transactions...');
@@ -94,10 +123,11 @@ export function usePlaidTransactionFetch(): UsePlaidTransactionFetchReturn {
 
     if (!hasTransactions) {
       onLoadingChange?.(false);
-      return null;
+      return { kind: 'empty' };
     }
 
     return {
+      kind: 'ok',
       state: {
         fileNames: allFileNames,
         fileContents: allFileContents,

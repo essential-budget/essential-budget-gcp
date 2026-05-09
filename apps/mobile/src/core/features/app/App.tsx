@@ -419,15 +419,6 @@ const AppContent: React.FC = () => {
           />
           <PrivateRoute
             exact
-            path={ROUTES.USER_ACCOUNT}
-            render={() => (
-              <Suspense fallback={<DelayedSpinner delay={0} />}>
-                <AccountPage />
-              </Suspense>
-            )}
-          />
-          <PrivateRoute
-            exact
             path={ROUTES.USER_BILLING}
             render={() => (
               <Suspense fallback={<DelayedSpinner delay={0} />}>

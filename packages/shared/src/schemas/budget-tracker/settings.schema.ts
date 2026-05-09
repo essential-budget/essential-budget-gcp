@@ -14,22 +14,6 @@ export const LocalSettingsSchema = z.object({
   offline: z.boolean(),
 });
 
-// Onboarding checklist schema - tracks completion of key onboarding steps
-export const OnboardingChecklistSchema = z.object({
-  /** User has created their first budget */
-  createdBudget: z.boolean().optional(),
-  /** User has added at least one account */
-  addedAccount: z.boolean().optional(),
-  /** User has added at least one category */
-  addedCategory: z.boolean().optional(),
-  /** User has added at least one item (bill/income) */
-  addedItem: z.boolean().optional(),
-  /** User has viewed the planner */
-  viewedPlanner: z.boolean().optional(),
-});
-
-export type OnboardingChecklist = z.infer<typeof OnboardingChecklistSchema>;
-
 // Settings schema
 export const SettingsSchema = z.object({
   /** same as the user id */
@@ -49,14 +33,10 @@ export const SettingsSchema = z.object({
   aiReasoningLevel: z.enum(['minimal', 'low', 'medium', 'high']).optional(),
   /** Use integrated AI vs copy prompt (premium feature, default true) */
   useIntegratedAI: z.boolean().optional(),
-  /** Whether user has dismissed the history limit warning modal (free tier only) */
-  dismissHistoryLimitWarning: z.boolean().optional(),
   /** Whether user has consented to AI-enhanced offer detection (don't ask again) */
   dontAskAiOffers: z.boolean().optional(),
   /** Whether user has completed the welcome modal */
   welcomeComplete: z.boolean().optional(),
-  /** Onboarding checklist progress */
-  onboarding: OnboardingChecklistSchema.optional(),
   /** Hide the Offers/Picks tab (premium feature) */
   hideOffers: z.boolean().optional(),
 });

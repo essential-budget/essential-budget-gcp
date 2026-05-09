@@ -1,9 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { SubscriptionPlatform, SubscriptionStatus } from './SubscriptionService/types';
+import { SubscriptionStatus } from '../types/subscription';
 
-const { mockRequest, mockIsNative } = vi.hoisted(() => ({
+const { mockRequest } = vi.hoisted(() => ({
   mockRequest: vi.fn(),
-  mockIsNative: vi.fn(() => false),
 }));
 
 vi.mock('@/services/api/ApiClient', () => ({
@@ -14,22 +13,15 @@ vi.mock('@/services/api/ApiClient', () => ({
   },
 }));
 
-vi.mock('@/core/features/platform/services/PlatformService', () => ({
-  PlatformService: {
-    isNative: mockIsNative,
-  },
-}));
-
 import { UserBootstrapService } from './UserBootstrapService';
 
 describe('UserBootstrapService', () => {
   beforeEach(() => {
     UserBootstrapService.clear();
     vi.clearAllMocks();
-    mockIsNative.mockReturnValue(false);
   });
 
-  it('loads bootstrap data and maps subscription info for web', async () => {
+  it('loads bootstrap data and maps subscription info', async () => {
     mockRequest.mockResolvedValue({
       username: 'bootstrap-user',
       settings: { aiEnabled: false, maxEvtDay: 3 },
@@ -56,7 +48,6 @@ describe('UserBootstrapService', () => {
     expect(result.settings.aiEnabled).toBe(false);
     expect(result.aiQuota.remainingCents).toBe(225);
     expect(result.subscriptionInfo.status).toBe(SubscriptionStatus.Active);
-    expect(result.subscriptionInfo.platform).toBe(SubscriptionPlatform.Web);
     expect(result.subscriptionInfo.productId).toBe('sub_123');
     // Raw subscription payload is exposed verbatim so subscriptionService
     // can hydrate from it without a separate /api/subscription/status call.

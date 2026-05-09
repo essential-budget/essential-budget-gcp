@@ -8,9 +8,19 @@
  * Webhook types handled:
  * - ITEM:ERROR - Item has an error (includes ITEM_LOGIN_REQUIRED)
  * - ITEM:LOGIN_REPAIRED - Connection self-healed (bank resolved the issue)
- * - ITEM:PENDING_EXPIRATION - Consent expiring in 7 days
- * - ITEM:USER_PERMISSION_REVOKED - User revoked access at bank
+ * - ITEM:PENDING_DISCONNECT - 7-day disconnect warning (US/Canada)
+ * - ITEM:PENDING_EXPIRATION - Consent expiring in 7 days (UK/Europe)
+ * - ITEM:USER_PERMISSION_REVOKED - User revoked permission for the entire item
+ * - ITEM:USER_ACCOUNT_REVOKED - User revoked permission for a specific account
  * - TRANSACTIONS:SYNC_UPDATES_AVAILABLE - New transactions available (future)
+ *
+ * Per https://plaid.com/docs/api/items/, PENDING_DISCONNECT is the US/CA event
+ * and PENDING_EXPIRATION is the UK/EU event for the same 7-day warning. The
+ * app is currently configured as US-only (CountryCode.Us in PlaidService) but
+ * we keep both handlers wired so a future region expansion does not silently
+ * drop the warning. PENDING_DISCONNECT carries `disconnect_time` and `reason`
+ * fields; PENDING_EXPIRATION carries `consent_expiration_time`. Both surface
+ * the same `plaid_consent_expiring` user notification.
  */
 import { Hono } from 'hono';
 import { z } from 'zod';
@@ -25,13 +35,27 @@ import { transaction } from '../../db/config';
 /**
  * Minimal Zod schema for Plaid webhook payloads.
  * Validates required fields; unknown fields are passed through.
+ *
+ * Optional fields are listed for the webhooks we currently care about:
+ *   - error: present on ITEM:ERROR
+ *   - consent_expiration_time: present on ITEM:PENDING_EXPIRATION (UK/EU)
+ *   - disconnect_time: present on ITEM:PENDING_DISCONNECT (US/CA)
+ *   - reason: present on ITEM:PENDING_DISCONNECT (e.g. 'reauthorization_required')
+ *   - account_id: present on ITEM:USER_ACCOUNT_REVOKED (the specific account)
  */
 const PlaidWebhookSchema = z.object({
   webhook_type: z.string().min(1),
   webhook_code: z.string().min(1),
   item_id: z.string().min(1),
   error: z.any().optional(),
-  consent_expiration_time: z.string().optional(),
+  // Date fields validated as ISO 8601 at parse time. Plaid sends these in
+  // ISO 8601 per their docs; rejecting malformed strings here surfaces
+  // schema drift via the route-level Zod failure path rather than
+  // letting `new Date(str).toISOString()` throw RangeError downstream.
+  consent_expiration_time: z.string().datetime().optional(),
+  disconnect_time: z.string().datetime().optional(),
+  reason: z.string().optional(),
+  account_id: z.string().optional(),
 });
 
 const plaidWebhook = new Hono();
@@ -63,15 +87,46 @@ plaidWebhook.post('/', async (c) => {
     }
   }
 
-  // Parse and validate body after verification
+  // Parse and validate body after verification. We DO want Plaid to retry
+  // a signed-but-malformed payload (KEEP 7): the signature verified, so
+  // the request is authentic, and a schema mismatch is more likely
+  // schema drift on our side than a forged retry. Returning 422 lets Plaid
+  // retry; the structured log surfaces the drift in monitoring.
   let body: z.infer<typeof PlaidWebhookSchema>;
   try {
     const parsed = JSON.parse(rawBody);
     body = PlaidWebhookSchema.parse(parsed);
   } catch (err) {
-    console.warn('[Plaid Webhook] Invalid or malformed webhook payload:', err);
-    // Return 200 to prevent Plaid from retrying malformed payloads
-    return c.json({ received: true });
+    if (err instanceof z.ZodError) {
+      // Surface enough metadata to spot drift but no PII. webhook_type and
+      // webhook_code may or may not be present depending on which field
+      // failed; pull them defensively from the raw parsed body.
+      let webhookType: unknown;
+      let webhookCode: unknown;
+      try {
+        const parsed = JSON.parse(rawBody) as Record<string, unknown>;
+        webhookType = parsed?.webhook_type;
+        webhookCode = parsed?.webhook_code;
+      } catch {
+        // Already failed JSON.parse path; nothing to extract.
+      }
+      console.warn('[Plaid Webhook] Schema validation failed', {
+        webhookType: typeof webhookType === 'string' ? webhookType : null,
+        webhookCode: typeof webhookCode === 'string' ? webhookCode : null,
+        bodySize: rawBody.length,
+        issues: err.issues.map((issue) => ({
+          path: issue.path.join('.'),
+          code: issue.code,
+          message: issue.message,
+        })),
+      });
+    } else {
+      console.warn('[Plaid Webhook] Invalid JSON in webhook body', {
+        bodySize: rawBody.length,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+    return c.json({ error: 'Invalid webhook payload' }, 422);
   }
 
   const { webhook_type, webhook_code, item_id } = body;
@@ -124,48 +179,148 @@ plaidWebhook.post('/', async (c) => {
 });
 
 /**
- * Handle ITEM webhook events
+ * Mapping for ITEM:ERROR webhook `error_code` values (KEEP 8). Sourced
+ * from Plaid's documented item error codes:
+ * https://plaid.com/docs/errors/item/
+ *
+ * `requires_update` covers the user-recoverable codes whose remedy is a
+ * Link update-mode pass: bad password, expired credentials, MFA retry,
+ * etc. `disabled` covers terminal codes where the item cannot be fixed
+ * by re-auth (item locked at the bank, item unsupported, item not
+ * found, no eligible accounts of the requested type, etc.) -- the
+ * user must re-link a different account or contact support.
+ *
+ * Codes not in this map are not silently dropped: the handler logs a
+ * structured warn so monitoring can surface them and we can extend the
+ * mapping as Plaid evolves.
  */
-async function handleItemWebhook(
+const ITEM_ERROR_CODE_MAP: Record<string, 'requires_update' | 'disabled'> = {
+  // User-recoverable via Link update mode.
+  ITEM_LOGIN_REQUIRED: 'requires_update',
+  INVALID_CREDENTIALS: 'requires_update',
+  INSUFFICIENT_CREDENTIALS: 'requires_update',
+  INVALID_MFA: 'requires_update',
+  INVALID_OTP: 'requires_update',
+  INVALID_PHONE_NUMBER: 'requires_update',
+  PASSWORD_RESET_REQUIRED: 'requires_update',
+  USER_SETUP_REQUIRED: 'requires_update',
+  USER_INPUT_TIMEOUT: 'requires_update',
+  MANUAL_VERIFICATION_REQUIRED: 'requires_update',
+  PENDING_EXPIRATION: 'requires_update',
+
+  // Terminal: re-auth cannot recover. User must re-link or contact support.
+  ACCESS_NOT_GRANTED: 'disabled',
+  INVALID_UPDATED_USERNAME: 'disabled',
+  ITEM_LOCKED: 'disabled',
+  ITEM_NOT_FOUND: 'disabled',
+  ITEM_NOT_SUPPORTED: 'disabled',
+  ITEM_CONCURRENTLY_DELETED: 'disabled',
+  MFA_NOT_SUPPORTED: 'disabled',
+  NO_ACCOUNTS: 'disabled',
+  NO_AUTH_ACCOUNTS: 'disabled',
+  NO_INVESTMENT_ACCOUNTS: 'disabled',
+  NO_INVESTMENT_AUTH_ACCOUNTS: 'disabled',
+  NO_LIABILITY_ACCOUNTS: 'disabled',
+  PRODUCT_NOT_ENABLED: 'disabled',
+  PRODUCTS_NOT_SUPPORTED: 'disabled',
+  INVALID_SEND_METHOD: 'disabled',
+};
+
+/**
+ * Parse a Plaid-supplied date string and return undefined on anything
+ * that does not produce a valid Date. The route-level schema already
+ * rejects malformed strings, so this is a defense-in-depth check for
+ * cases where Plaid's format drifts or our schema is bypassed (e.g.
+ * call-paths from tests). Logs structured metadata so monitoring can
+ * surface drift instead of dropping the field silently.
+ */
+function parseWebhookDate(
+  value: string | undefined,
+  context: { webhookType: string; webhookCode: string; itemId: string; field: string },
+): Date | undefined {
+  if (!value) return undefined;
+  const parsed = new Date(value);
+  if (isNaN(parsed.getTime())) {
+    console.warn('[Plaid Webhook] Malformed date field, dropping', {
+      ...context,
+      received: value,
+    });
+    return undefined;
+  }
+  return parsed;
+}
+
+/**
+ * Handle ITEM webhook events
+ *
+ * Exported so unit tests can exercise individual webhook codes (e.g.
+ * PENDING_DISCONNECT field extraction, USER_ACCOUNT_REVOKED cleanup
+ * routing) without needing a Plaid-signed webhook body. Tests mock the
+ * repositories and assert the right calls happen for each code.
+ */
+export async function handleItemWebhook(
   webhookCode: string,
   item: PlaidItemInfo,
   body: z.infer<typeof PlaidWebhookSchema>,
   pgUserId: string,
   firebaseUid: string | null
 ): Promise<void> {
-  const { error, consent_expiration_time } = body;
+  const {
+    error,
+    consent_expiration_time,
+    disconnect_time,
+    reason,
+    account_id,
+  } = body;
 
   switch (webhookCode) {
-    case 'ERROR':
-      if (error?.error_code === 'ITEM_LOGIN_REQUIRED') {
-        // Atomically update status and create notification
-        await transaction(async (tx) => {
-          const plaidRepo = createPlaidRepository(tx);
-          const notificationRepo = createNotificationRepository({ transactionClient: tx });
+    case 'ERROR': {
+      const errorCode = typeof error?.error_code === 'string' ? error.error_code : undefined;
+      const errorType = typeof error?.error_type === 'string' ? error.error_type : undefined;
+      const targetStatus = errorCode ? ITEM_ERROR_CODE_MAP[errorCode] : undefined;
 
-          await plaidRepo.updateItemStatus(pgUserId, item.id, 'requires_update');
-          await notificationRepo.createPlaidReauthNotification(
-            pgUserId,
-            item.id,
-            item.institution_name,
-            'login_required',
-            firebaseUid ?? undefined
-          );
+      if (!targetStatus) {
+        // Unknown / unmapped error_code. Don't mutate item status or create
+        // a notification. Surface the metadata so we can extend the map.
+        console.warn('[Plaid Webhook] ITEM:ERROR with unmapped error_code', {
+          errorCode: errorCode ?? null,
+          errorType: errorType ?? null,
+          itemId: item.id,
         });
-
-        // Publish SSE event outside transaction (non-critical, fire-and-forget)
-        if (firebaseUid) {
-          try {
-            const event = createPlaidItemUpdatedEvent(firebaseUid, item.id, 'requires_update');
-            await publishPlaidEvent(event);
-          } catch (sseError) {
-            console.warn('[Plaid Webhook] Failed to publish SSE event:', sseError);
-          }
-        }
-
-        console.log(`[Plaid Webhook] Item ${item.id} requires re-auth, notification created`);
+        break;
       }
+
+      // Both targetStatus values surface the same user-facing notification:
+      // "your bank needs reconnection." The reason field discriminates so
+      // monitoring and the mobile renderer can tell recoverable from
+      // terminal cases. The map decides the item-level status.
+      await transaction(async (tx) => {
+        const plaidRepo = createPlaidRepository(tx);
+        const notificationRepo = createNotificationRepository({ transactionClient: tx });
+
+        await plaidRepo.updateItemStatus(pgUserId, item.id, targetStatus);
+        await notificationRepo.createPlaidReauthNotification(
+          pgUserId,
+          item.id,
+          item.institution_name,
+          targetStatus === 'requires_update' ? 'login_required' : 'permission_revoked',
+          firebaseUid ?? undefined,
+        );
+      });
+
+      // Publish SSE event outside transaction (non-critical, fire-and-forget)
+      if (firebaseUid) {
+        try {
+          const event = createPlaidItemUpdatedEvent(firebaseUid, item.id, targetStatus);
+          await publishPlaidEvent(event);
+        } catch (sseError) {
+          console.warn('[Plaid Webhook] Failed to publish SSE event:', sseError);
+        }
+      }
+
+      console.log(`[Plaid Webhook] Item ${item.id} ${targetStatus} (error_code: ${errorCode})`);
       break;
+    }
 
     case 'LOGIN_REPAIRED':
       // Atomically update status and create/clear notifications
@@ -196,11 +351,14 @@ async function handleItemWebhook(
       break;
 
     case 'PENDING_EXPIRATION': {
-      // Single DB operation - no transaction needed
+      // UK/EU 7-day warning. Plaid carries the cutoff in `consent_expiration_time`.
       const notificationRepo = createNotificationRepository();
-      const expirationDate = consent_expiration_time
-        ? new Date(consent_expiration_time)
-        : undefined;
+      const expirationDate = parseWebhookDate(consent_expiration_time, {
+        webhookType: 'ITEM',
+        webhookCode: 'PENDING_EXPIRATION',
+        itemId: item.id,
+        field: 'consent_expiration_time',
+      });
 
       await notificationRepo.createPlaidConsentExpiringNotification(
         pgUserId,
@@ -212,6 +370,36 @@ async function handleItemWebhook(
 
       console.log(
         `[Plaid Webhook] Item ${item.id} consent expiring${expirationDate ? ` on ${expirationDate.toISOString()}` : ''}, notification created`
+      );
+      break;
+    }
+
+    case 'PENDING_DISCONNECT': {
+      // US/CA 7-day warning (the equivalent of PENDING_EXPIRATION for UK/EU).
+      // Plaid carries the cutoff in `disconnect_time` and an optional `reason`.
+      // The app is currently US-only (see PlaidService country codes), so this
+      // is the production path that fires for US Items; PENDING_EXPIRATION is
+      // kept for future region expansion. Both surface the same user-facing
+      // notification because the user-side action is identical: reconnect
+      // through update mode before the cutoff.
+      const notificationRepo = createNotificationRepository();
+      const disconnectDate = parseWebhookDate(disconnect_time, {
+        webhookType: 'ITEM',
+        webhookCode: 'PENDING_DISCONNECT',
+        itemId: item.id,
+        field: 'disconnect_time',
+      });
+
+      await notificationRepo.createPlaidConsentExpiringNotification(
+        pgUserId,
+        item.id,
+        item.institution_name,
+        disconnectDate,
+        firebaseUid ?? undefined
+      );
+
+      console.log(
+        `[Plaid Webhook] Item ${item.id} pending disconnect${disconnectDate ? ` on ${disconnectDate.toISOString()}` : ''}${reason ? ` (reason: ${reason})` : ''}, notification created`
       );
       break;
     }
@@ -243,6 +431,64 @@ async function handleItemWebhook(
 
       console.log(`[Plaid Webhook] Item ${item.id} permission revoked`);
       break;
+
+    case 'USER_ACCOUNT_REVOKED': {
+      // The user revoked access to a single account at their bank's portal
+      // (not the whole item). Per https://plaid.com/docs/api/items/, the
+      // integrating app should delete data associated with the revoked
+      // account. Plaid sends `account_id` (the bank-side ID, mapped to our
+      // plaid_accounts.account_id column) so we can scope the cleanup.
+      //
+      // Cleanup cascade (via FK ON DELETE):
+      //   plaid_accounts row    -> deleted
+      //   plaid_synced_transactions for that account -> CASCADE deleted
+      //   plaid_recurring_streams for that account -> CASCADE deleted
+      //   accounts.plaid_account_id forward link  -> SET NULL (budget account
+      //                                                survives, just unlinked)
+      //
+      // No user notification is created today: the user knows they revoked
+      // (they took the action), and the budget account remains usable for
+      // manual transactions and file uploads. A future revision could surface
+      // a notification if support tickets indicate users miss the bank-side
+      // change.
+      if (!account_id) {
+        console.warn(
+          `[Plaid Webhook] USER_ACCOUNT_REVOKED for item ${item.id} missing account_id; skipping`
+        );
+        break;
+      }
+
+      const plaidRepo = createPlaidRepository();
+      const result = await plaidRepo.deleteAccountByPlaidAccountId(
+        pgUserId,
+        item.id,
+        account_id
+      );
+
+      if (!result.deleted) {
+        console.log(
+          `[Plaid Webhook] USER_ACCOUNT_REVOKED for item ${item.id}, account ${account_id}: account not found locally (already removed?)`
+        );
+        break;
+      }
+
+      // Publish SSE so the mobile client refreshes Linked Accounts and any
+      // budget that linked to this account gets the empty-state on the
+      // affected row.
+      if (firebaseUid) {
+        try {
+          const event = createPlaidItemUpdatedEvent(firebaseUid, item.id, 'active');
+          await publishPlaidEvent(event);
+        } catch (sseError) {
+          console.warn('[Plaid Webhook] Failed to publish SSE event:', sseError);
+        }
+      }
+
+      console.log(
+        `[Plaid Webhook] Item ${item.id} account ${account_id} revoked${result.budgetAccountId ? ` (unlinked budget account ${result.budgetAccountId})` : ''}`
+      );
+      break;
+    }
 
     default:
       console.log(`[Plaid Webhook] Unhandled ITEM code: ${webhookCode}`);

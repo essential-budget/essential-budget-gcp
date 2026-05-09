@@ -248,7 +248,6 @@ export function ProfileEditModal({
       }
 
       // Include visibility fields if changed
-      // Note: vis is derived from nested values but still sent for budget invite visibility
       const originalProfileVisible = (profile?.visBudgets ?? true) || (profile?.visThemes ?? true) || (profile?.visIconSets ?? true);
       if (profileVisible !== originalProfileVisible) {
         updates.vis = profileVisible;
@@ -337,7 +336,7 @@ export function ProfileEditModal({
               disabled={isSaving}
             />
             <IonNote slot="helper">
-              3-30 characters, letters, numbers, and underscores only
+              3-30 characters, letters, numbers, and hyphens only
             </IonNote>
           </IonItem>
           {(pendingValidation || checkingUsername) && (

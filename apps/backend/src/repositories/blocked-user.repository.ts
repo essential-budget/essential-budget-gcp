@@ -85,23 +85,30 @@ export class BlockedUserRepository extends BaseRepository<BlockedUser> {
     blockedUserId: string,
     reason?: BlockReason
   ): Promise<BlockedUser> {
+    // Idempotent: re-blocking an already-blocked user is a no-op that returns
+    // the existing block record. ON CONFLICT preserves the original reason
+    // and created_at; the user wanted them blocked, they remain blocked.
+    // This matters for the Decline & block flow where a recipient could
+    // re-block on a re-invite from the same inviter.
     // row-security-ignore: Insert with explicit user_id from authenticated context
     const [row] = await this.sqlClient<[BlockedUserRow]>`
-      WITH inserted AS (
+      WITH upserted AS (
         INSERT INTO blocked_users (user_id, blocked_user_id, reason)
         VALUES (${userId}, ${blockedUserId}, ${reason ?? null})
+        ON CONFLICT (user_id, blocked_user_id) DO UPDATE
+          SET reason = blocked_users.reason
         RETURNING id, user_id, blocked_user_id, reason, created_at
       )
       SELECT
-        i.id,
-        i.user_id,
-        i.blocked_user_id,
+        u_ins.id,
+        u_ins.user_id,
+        u_ins.blocked_user_id,
         u.username as blocked_username,
         u.email as blocked_email,
-        i.reason,
-        i.created_at
-      FROM inserted i
-      JOIN users u ON u.id = i.blocked_user_id
+        u_ins.reason,
+        u_ins.created_at
+      FROM upserted u_ins
+      JOIN users u ON u.id = u_ins.blocked_user_id
     `;
 
     const blockedUser = this.toApiFormat(row);

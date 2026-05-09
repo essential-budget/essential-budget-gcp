@@ -14,10 +14,10 @@
  * require Premium (users must be able to fix/remove connections regardless).
  */
 import { Hono } from 'hono';
-import { zValidator } from '@hono/zod-validator';
 import { HTTPException } from 'hono/http-exception';
 import { z } from 'zod';
 import { LinkBudgetAccountRequestSchema, RefreshLinkTokenRequestSchema } from '@my-eb-app/shared/schemas';
+import { jsonValidator } from '../utils/validation-helpers';
 import { isValidUuid } from '@my-eb-app/shared';
 import {
   PlaidService,
@@ -33,6 +33,7 @@ import { getPlaidRateLimiter } from '../services/PlaidRateLimiter';
 import { requirePremium, requireAuth } from '../middleware/auth';
 import type { AuthenticatedUser } from '../middleware/auth';
 import { publishPlaidEvent, createPlaidItemUpdatedEvent, createPlaidItemDeletedEvent } from '../services/PlaidEventPublisher';
+import { isUpdateModeUnrecoverable } from '../utils/plaid-update-mode-recovery';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 
 type PremiumVariables = {
@@ -52,7 +53,7 @@ const app = new Hono<{ Variables: PremiumVariables | AuthVariables }>();
 // ============================================
 // Links a Plaid account to a budget account
 // Premium: REQUIRED
-app.put('/accounts/:accountId/link', requirePremium, zValidator('json', LinkBudgetAccountRequestSchema), async (c) => {
+app.put('/accounts/:accountId/link', requirePremium, jsonValidator(LinkBudgetAccountRequestSchema), async (c) => {
   const pgUserId = c.get('pgUserId')!;
   const plaidAccountId = c.req.param('accountId');
   const { budgetAccountId } = c.req.valid('json');
@@ -198,7 +199,7 @@ app.delete('/accounts/:accountId/link', requirePremium, async (c) => {
 app.post(
   '/refresh-link-token',
   requireAuth,
-  zValidator('json', RefreshLinkTokenRequestSchema),
+  jsonValidator(RefreshLinkTokenRequestSchema),
   async (c) => {
     const pgUserId = c.get('pgUserId')!;
     const { itemId } = c.req.valid('json');
@@ -240,6 +241,17 @@ app.post(
       }
 
       if (error instanceof PlaidApiError) {
+        if (isUpdateModeUnrecoverable(error.code)) {
+          throw new HTTPException(422, {
+            message: 'This bank cannot be reconnected automatically',
+            cause: {
+              code: 'NEEDS_FRESH_LINK',
+              plaidCode: error.code,
+              itemId,
+            },
+          });
+        }
+
         throw new HTTPException(500, {
           message: 'Failed to initialize re-authentication',
         });
@@ -260,7 +272,7 @@ app.post(
 app.post(
   '/verify-update',
   requireAuth,
-  zValidator('json', z.object({ itemId: z.string().uuid() })),
+  jsonValidator(z.object({ itemId: z.string().uuid() })),
   async (c) => {
     const pgUserId = c.get('pgUserId')!;
     const user = c.get('user');
@@ -289,15 +301,116 @@ app.post(
       }
 
       try {
-        // Try to fetch accounts to verify the token works
-        await plaidService.getAccounts(accessToken);
+        // Fetch accounts both to verify the token works AND to reconcile our
+        // local plaid_accounts set with what Plaid currently authorises. Per
+        // https://plaid.com/docs/link/update-mode/, users can change which
+        // accounts are shared during the update-mode flow (Plaid's Account
+        // Select), AND for many US OAuth institutions Account Select is
+        // enabled in update mode regardless of `update.account_selection_enabled`.
+        // The reconciliation has to handle three deltas:
+        //
+        //   1. Local rows whose account_id is no longer in Plaid's authorised
+        //      set: deleted (cascade drops synced transactions and recurring
+        //      streams; budget-account forward link nulled). This is the
+        //      revocation half.
+        //   2. Plaid response accounts whose account_id is not present locally:
+        //      inserted as new plaid_accounts rows so they show up in Linked
+        //      Accounts and become available for budget linking. This handles
+        //      Account Select adding a previously un-authorised account, or a
+        //      re-grant where Plaid issues a fresh account_id.
+        //   3. Plaid response accounts that violate the app's supported-type
+        //      contract (anything other than depository checking/savings) are
+        //      filtered out before insert. account_filters on the update-mode
+        //      link token does the same enforcement on Plaid's side, but per
+        //      the Plaid docs OAuth institutions may not honour the filter,
+        //      so this is a backstop.
+        //
+        // Existing accounts with changed metadata (name/mask) are left alone
+        // for now; that change set is rare and would require an UPDATE path
+        // we do not yet need.
+        //
+        // The Plaid API call stays outside the local transaction. Once we
+        // have the authoritative response we open a single transaction so
+        // the deletes, inserts, item-status flip, and notification cleanup
+        // either all commit or all roll back (KEEP 3 in the user-docs-refactor
+        // review). Pre-fix, a mid-request failure could leave accounts
+        // partially reconciled with the item flipped to active anyway.
+        const plaidAccounts = await plaidService.getAccounts(accessToken);
+        const authorizedPlaidAccountIds = new Set(plaidAccounts.map((a) => a.accountId));
 
-        // Token works - update status to active
-        await plaidRepo.updateItemStatus(pgUserId, itemId, 'active');
+        const localAccounts = await plaidRepo.getAccountsByItemId(pgUserId, itemId);
+        const localPlaidAccountIds = new Set(localAccounts.map((a) => a.account_id));
 
-        // Clear any pending Plaid notifications for this item
-        const notificationRepo = createNotificationRepository();
-        await notificationRepo.markPlaidNotificationsActioned(pgUserId, itemId);
+        // Delta 1: collect locally-stored accounts that are no longer authorised.
+        const accountsToDelete = localAccounts
+          .filter((local) => !authorizedPlaidAccountIds.has(local.account_id))
+          .map((local) => local.account_id);
+
+        // Delta 2 + 3: collect Plaid-authorised accounts not yet in our DB.
+        // Split the unrecognised-by-us set out separately so we can both
+        // tell the mobile client about the filtered accounts (so the user
+        // is not silently shown a smaller list than they selected) and log
+        // the offending subtypes for product visibility.
+        const candidateNewAccounts = plaidAccounts.filter(
+          (a) => !localPlaidAccountIds.has(a.accountId),
+        );
+        const isSupportedSubtype = (a: { type: string; subtype: string | null }) =>
+          a.type === 'depository' &&
+          (a.subtype === 'checking' || a.subtype === 'savings');
+        const newPlaidAccounts = candidateNewAccounts.filter(isSupportedSubtype);
+        const unsupportedNewAccounts = candidateNewAccounts.filter(
+          (a) => !isSupportedSubtype(a),
+        );
+
+        if (unsupportedNewAccounts.length > 0) {
+          console.log(
+            `[Plaid] verify-update filtered ${unsupportedNewAccounts.length} unsupported-subtype account(s) for item ${itemId}`,
+            {
+              itemId,
+              unsupported: unsupportedNewAccounts.map((a) => ({
+                plaidAccountId: a.accountId,
+                type: a.type,
+                subtype: a.subtype,
+              })),
+            },
+          );
+        }
+
+        // Atomic local mutation set: deletes, inserts, status flip, and
+        // notification cleanup all share one transaction. Transaction-scoped
+        // repositories ensure each call sees the others' changes.
+        const { removedAccounts, addedAccountCount } = await transaction(async (tx) => {
+          const txPlaidRepo = createPlaidRepository(tx);
+          const txNotificationRepo = createNotificationRepository({ transactionClient: tx });
+
+          const removed = await txPlaidRepo.deleteAccountsByPlaidAccountIds(
+            pgUserId,
+            itemId,
+            accountsToDelete
+          );
+
+          let added = 0;
+          if (newPlaidAccounts.length > 0) {
+            const inserted = await txPlaidRepo.createAccounts(
+              pgUserId,
+              itemId,
+              newPlaidAccounts.map((a) => ({
+                accountId: a.accountId,
+                name: a.name,
+                officialName: a.officialName,
+                type: a.type,
+                subtype: a.subtype,
+                mask: a.mask,
+              }))
+            );
+            added = inserted.length;
+          }
+
+          await txPlaidRepo.updateItemStatus(pgUserId, itemId, 'active');
+          await txNotificationRepo.markPlaidNotificationsActioned(pgUserId, itemId);
+
+          return { removedAccounts: removed, addedAccountCount: added };
+        });
 
         // Publish SSE event for real-time sync (non-critical)
         try {
@@ -308,7 +421,30 @@ app.post(
           console.warn('[Plaid] Failed to publish SSE event:', sseError);
         }
 
-        return c.json({ success: true, status: 'active' });
+        if (removedAccounts.length > 0 || addedAccountCount > 0) {
+          console.log(
+            `[Plaid] verify-update reconciled item ${itemId}: removed ${removedAccounts.length} de-authorised account(s), added ${addedAccountCount} newly authorised account(s)`,
+            { removedAccounts, addedAccountCount }
+          );
+        }
+
+        return c.json({
+          success: true,
+          status: 'active',
+          removedAccountCount: removedAccounts.length,
+          addedAccountCount,
+          // KEEP 10: surface unsupported-subtype filtering so the mobile
+          // client can tell the user why their selected count and the
+          // newly-linked count don't match. The supported subtypes are
+          // depository:checking / depository:savings (see filter above);
+          // anything else is reported here.
+          unsupportedAccountCount: unsupportedNewAccounts.length,
+          unsupportedAccounts: unsupportedNewAccounts.map((a) => ({
+            plaidAccountId: a.accountId,
+            name: a.name,
+            subtype: a.subtype,
+          })),
+        });
       } catch (plaidError) {
         // Token still not working
         if (plaidError instanceof PlaidItemLoginRequiredError) {
@@ -514,15 +650,36 @@ app.delete('/items/:itemId', requireAuth, async (c) => {
       });
     }
 
-    // Try to remove from Plaid (best effort - may fail if already invalid)
+    // Try to remove from Plaid (best effort). Two distinct failure modes:
+    //   1. We can't decrypt our stored access token (corrupted/test data).
+    //      No Plaid call is made; the Plaid item state is unchanged.
+    //   2. The decrypted token is rejected by Plaid (network error, item
+    //      already removed upstream, etc.). The Plaid call ran but did
+    //      not confirm removal -- the only case with billing implications.
+    //
+    // Both paths are logged distinctly so triage doesn't have to guess.
+    // Either way we proceed with local deletion: a failed remove leaves
+    // an orphaned Plaid item, but blocking the user's disconnect because
+    // we can't decrypt OUR side is worse UX than that orphan.
+    let accessToken: string | null = null;
     try {
-      const accessToken = await plaidRepo.getAccessToken(pgUserId, itemId);
-      if (accessToken) {
+      accessToken = await plaidRepo.getAccessToken(pgUserId, itemId);
+    } catch (decryptError) {
+      console.warn(
+        '[Plaid] Failed to decrypt access token for disconnect; skipping /item/remove',
+        { itemId, error: decryptError instanceof Error ? decryptError.message : String(decryptError) },
+      );
+    }
+
+    if (accessToken) {
+      try {
         await plaidService.removeItem(accessToken);
+      } catch (removeError) {
+        console.warn(
+          '[Plaid] /item/remove failed during disconnect; proceeding with local deletion',
+          { itemId, error: removeError instanceof Error ? removeError.message : String(removeError) },
+        );
       }
-    } catch (plaidError) {
-      // Log but continue - we still want to delete from our database
-      console.warn('[Plaid] Failed to remove item from Plaid:', plaidError);
     }
 
     // Delete from database (cascades to plaid_accounts and plaid_synced_transactions)

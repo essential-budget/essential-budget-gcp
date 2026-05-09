@@ -11,6 +11,7 @@ import { SettingsSchema, UpdateUserSchema, UsernameSchema, UpdateProfileSchema, 
 import { verifyAuth } from '../lib/firebase-admin';
 import { getContentModerationProvider } from '../lib/ai-providers/content-moderation.provider';
 import { createSubscriptionService } from '../lib/services/subscription.service';
+import { cancelPaddleSubscription } from '../lib/services/paddle-client';
 import { MONTHLY_AI_BUDGET_CENTS } from '../lib/config/ai-pricing.config';
 
 const usersApp = new Hono<{
@@ -804,6 +805,38 @@ usersApp.delete('/account', async (c) => {
       userAgent: c.req.header('user-agent'),
       correlationId: getCorrelationId(c),
     };
+
+    // Cancel any active Paddle subscription before deleting the user record.
+    // The local subscription row will cascade-delete with the user, but the
+    // external Paddle subscription would keep billing if we proceed without
+    // a confirmed cancel. Block the deletion on Paddle failure rather than
+    // orphan a billing record we can no longer reach.
+    const subscriptionRepo = createSubscriptionRepository(options);
+    const subscription = await subscriptionRepo.findByUserId(pgUser.id);
+    if (
+      subscription?.subscriptionId &&
+      subscription.source === 'paddle' &&
+      subscription.status !== 'canceled'
+    ) {
+      const cancelResult = await cancelPaddleSubscription(subscription.subscriptionId);
+      if (!cancelResult.ok) {
+        console.error(
+          '[Account Deletion] Paddle cancel failed; refusing to delete user',
+          {
+            subscriptionId: subscription.subscriptionId,
+            errorCode: cancelResult.errorCode,
+          },
+        );
+        return c.json(
+          {
+            error:
+              'Could not cancel your subscription. Please try again in a few minutes, or contact support.',
+            code: 'PADDLE_CANCEL_FAILED',
+          },
+          503,
+        );
+      }
+    }
 
     // Delete all PostgreSQL data (cascades via fn_delete_user)
     await userRepository.delete(pgUser.id, auditContext);
