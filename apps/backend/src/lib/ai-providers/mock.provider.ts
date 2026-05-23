@@ -250,6 +250,7 @@ export class MockAIProvider extends AIProvider {
       tokens: {
         prompt: promptTokens,
         completion: completionTokens,
+        thinking: 0,
         total: promptTokens + completionTokens,
       },
       provider: 'mock',

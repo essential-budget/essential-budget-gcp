@@ -37,7 +37,7 @@ locals {
     ALLOWED_ORIGINS         = "https://${data.terraform_remote_state.persistent.outputs.frontend_hostname}"
     FIREBASE_PROJECT_ID     = local.staging_project
     FIREBASE_STORAGE_BUCKET = "${local.staging_project}.firebasestorage.app"
-    GCP_PROJECT_ID          = local.staging_project # Vertex AI calls bill the staging project
+    GCP_PROJECT_ID          = local.staging_project # Imagen (Vertex AI) bills the staging project; text gen bills the Gemini Developer API account via GEMINI_API_KEY
     DATABASE_URL            = local.database_url
     DB_POOL_SIZE            = "10"
     REDIS_HOST              = google_redis_instance.staging.host
@@ -50,10 +50,10 @@ locals {
     CLOUD_RUN_REGION        = local.region
     PLAID_ENV               = "sandbox"
     PADDLE_ENVIRONMENT      = "sandbox"
-    GEMINI_MODEL_MINIMAL    = "gemini-2.5-flash-lite"
-    GEMINI_MODEL_LOW        = "gemini-2.5-flash"
-    GEMINI_MODEL_MEDIUM     = "gemini-2.5-pro"
-    GEMINI_MODEL_HIGH       = "gemini-2.5-pro"
+    GEMINI_MODEL_MINIMAL    = "gemini-3.5-flash"
+    GEMINI_MODEL_LOW        = "gemini-3.5-flash"
+    GEMINI_MODEL_MEDIUM     = "gemini-3.5-flash"
+    GEMINI_MODEL_HIGH       = "gemini-3.5-flash"
     AI_LOG_LEVEL            = "info"
     AI_MONTHLY_TOKEN_LIMIT  = "1000000"
     ENABLE_TRACING          = "true"

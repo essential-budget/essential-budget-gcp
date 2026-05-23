@@ -1,10 +1,13 @@
 /**
  * Backend AI Configuration - Gemini Exclusive Strategy
  *
- * As of September 2025, all AI features use Gemini Pro 2.5 exclusively.
- * This is the source of truth for backend AI configuration.
+ * Text generation runs on Gemini 3.5 Flash via the Gemini Developer API
+ * (paid tier, API key auth). Image generation (Imagen 4) continues to run
+ * on Vertex AI in us-central1 because Imagen is Vertex-only.
  *
- * Decision Date: September 2025
+ * Per Google's Gemini API paid-tier terms, prompts and responses are NOT
+ * used to train models; they may be transiently cached in any country
+ * where Google maintains facilities.
  */
 
 export const AI_BACKEND_CONFIG = {
@@ -22,10 +25,11 @@ export const AI_BACKEND_CONFIG = {
     },
   },
 
-  // GCP Configuration (Vertex AI)
+  // GCP Configuration (Vertex AI) - used only by image generation (Imagen).
+  // Text generation uses the Gemini Developer API via GEMINI_API_KEY.
   gcp: {
     projectId: process.env.GCP_PROJECT_ID || process.env.FIREBASE_PROJECT_ID,
-    location: process.env.GCP_LOCATION || 'us-central1', // Use us-central1 as default, can be overridden to 'global' via env
+    location: process.env.GCP_LOCATION || 'us-central1',
   },
 
   // Rate limiting per user
@@ -44,7 +48,7 @@ export const AI_BACKEND_CONFIG = {
 
   // Token limits per request (reference values - actual limits come from ai-pricing.config.ts)
   tokenLimits: {
-    maxInputTokens: 1048576, // 1M tokens (Gemini 2.5 Flash/Lite), Pro supports 2M
+    maxInputTokens: 1048576, // 1M tokens (Gemini 3.5 Flash, 2.5 Flash/Lite); Pro families support 2M
     maxOutputTokens: 65535, // 64k tokens (API max is exclusive)
     maxTotalTokens: 1114112, // ~1M input + 64k output
   },

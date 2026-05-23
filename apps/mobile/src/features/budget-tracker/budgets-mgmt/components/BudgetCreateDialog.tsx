@@ -453,20 +453,28 @@ export const BudgetCreateDialog: React.FC<BudgetCreateDialogProps> = ({
             content: fileHandling.fileContents[fileName] || '',
           }));
 
-      await onCreateBudget(
-        formData.name.trim(),
-        formData.cur,
-        themeId,
-        iconSetId,
-        fileSections,
-        scheduleStartDate,
-        plaidAccountsToLink,
-        isPlaidPath ? selectedPlaidAccountIds : undefined,
-      );
+      try {
+        await onCreateBudget(
+          formData.name.trim(),
+          formData.cur,
+          themeId,
+          iconSetId,
+          fileSections,
+          scheduleStartDate,
+          plaidAccountsToLink,
+          isPlaidPath ? selectedPlaidAccountIds : undefined,
+        );
 
-      // Close dialog after AI processing completes
-      if (onClose) {
-        onClose();
+        // Close dialog after AI processing completes
+        if (onClose) {
+          onClose();
+        }
+      } catch (e) {
+        // Reset save flag so a subsequent cancel restores the original
+        // theme. Without this, handleClose would skip restoration and leave
+        // the preview palette stuck.
+        isSavingRef.current = false;
+        throw e;
       }
     }
   };
@@ -597,8 +605,13 @@ export const BudgetCreateDialog: React.FC<BudgetCreateDialogProps> = ({
 
   // Handle close with theme restoration
   const handleClose = () => {
-    // Restore original theme if user cancels
-    if (originalThemeRef.current) {
+    // Restore original theme only when the user cancels. On a successful
+    // save (isSavingRef set in handleCreateDialogSave / handleIntegratedAI),
+    // the new budget's useBudgetTheme has already applied the correct theme
+    // (or cleared it for default). Restoring the original here would
+    // overwrite that with the previously-selected budget's theme and cause
+    // a stale-palette flash that only a manual refresh clears.
+    if (originalThemeRef.current && !isSavingRef.current) {
       applyCustomTheme(
         originalThemeRef.current.id,
         originalThemeRef.current.data,

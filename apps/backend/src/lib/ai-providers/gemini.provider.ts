@@ -1,12 +1,19 @@
 /**
- * Gemini Provider (Vertex AI)
+ * Gemini Provider (Gemini Developer API)
  *
- * Implementation of AIProvider for Google's Gemini models via Vertex AI.
- * Supports regional endpoints for data residency compliance.
+ * Implementation of AIProvider for Google's Gemini models via the Gemini
+ * Developer API (paid tier). Authenticates with GEMINI_API_KEY.
+ *
+ * Per Google's Gemini API Terms (https://ai.google.dev/gemini-api/terms) and
+ * Data Governance (https://docs.cloud.google.com/gemini/docs/discover/data-governance),
+ * paid-tier prompts and responses are NOT used to train Google's models.
+ * Data may be transiently processed or cached in any country in which Google
+ * or its agents maintain facilities.
  */
 
 import { GoogleGenAI } from '@google/genai';
-import AI_BACKEND_CONFIG, { getGeminiModel } from '../config/ai.config';
+import { env } from '../config/env';
+import { getGeminiModel } from '../config/ai.config';
 import { getModelMaxOutputTokens } from '../config/ai-pricing.config';
 import {
   AIProvider,
@@ -16,6 +23,33 @@ import {
   type ReasoningLevel,
 } from './base.provider';
 import { withRetry } from './retry';
+
+/**
+ * Build a token-usage object from the SDK's `usageMetadata` payload.
+ *
+ * Exported as a pure helper so it can be unit-tested without spinning up a
+ * real `GoogleGenAI` client. The shape mirrors the relevant subset of
+ * `@google/genai` usageMetadata.
+ */
+export function buildTokensFromUsage(
+  usage:
+    | {
+        promptTokenCount?: number;
+        candidatesTokenCount?: number;
+        thoughtsTokenCount?: number;
+      }
+    | undefined,
+): { prompt: number; completion: number; thinking: number; total: number } {
+  const prompt = usage?.promptTokenCount || 0;
+  const completion = usage?.candidatesTokenCount || 0;
+  const thinking = usage?.thoughtsTokenCount || 0;
+  return {
+    prompt,
+    completion,
+    thinking,
+    total: prompt + completion + thinking,
+  };
+}
 
 export class GeminiProvider extends AIProvider {
   readonly providerId = 'gemini';
@@ -27,18 +61,16 @@ export class GeminiProvider extends AIProvider {
   }
 
   /**
-   * Initialize Vertex AI Client (Regional - us-central1 for data residency compliance)
+   * Initialize Gemini Developer API client (paid tier, API key auth).
    */
   private initializeClient(): void {
-    if (AI_BACKEND_CONFIG.gcp.projectId && AI_BACKEND_CONFIG.gcp.location) {
+    if (env.GEMINI_API_KEY) {
       this.client = new GoogleGenAI({
-        vertexai: true,
-        project: AI_BACKEND_CONFIG.gcp.projectId,
-        location: AI_BACKEND_CONFIG.gcp.location,
+        apiKey: env.GEMINI_API_KEY,
       });
     } else {
       console.warn(
-        '[GeminiProvider] GCP Project/Location not configured - AI features will not work',
+        '[GeminiProvider] GEMINI_API_KEY not configured - AI features will not work',
       );
     }
   }
@@ -51,7 +83,7 @@ export class GeminiProvider extends AIProvider {
   }
 
   /**
-   * Get completion from Gemini via Vertex AI
+   * Get completion from Gemini via the Gemini Developer API
    *
    * Includes automatic retry (once) for transient errors like rate limits or timeouts.
    * Permanent errors (auth, permissions) fail immediately without retry.
@@ -63,7 +95,7 @@ export class GeminiProvider extends AIProvider {
   ): Promise<AIResponse> {
     if (!this.client) {
       throw new Error(
-        '[GeminiProvider] Vertex AI Client not configured. Check GCP_PROJECT_ID and GCP_LOCATION.',
+        '[GeminiProvider] Gemini API client not configured. Check GEMINI_API_KEY.',
       );
     }
 
@@ -113,7 +145,7 @@ export class GeminiProvider extends AIProvider {
       console.log('[GeminiProvider] Using structured outputs with responseSchema');
     }
 
-    // Wrap the Vertex AI call with retry logic
+    // Wrap the Gemini API call with retry logic
     const startTime = Date.now();
     const retryResult = await withRetry(
       async () => {
@@ -146,25 +178,27 @@ export class GeminiProvider extends AIProvider {
       );
     }
 
-    // Extract usage metadata
-    const usage = result.usageMetadata;
+    // Extract usage metadata. Thinking-capable models (e.g. Gemini 3.5 Flash)
+    // report internal reasoning tokens via `thoughtsTokenCount`, billed at
+    // the output rate. See buildTokensFromUsage for details.
+    const tokens = buildTokensFromUsage(result.usageMetadata);
 
     // Log if response seems short relative to limit
-    const outputTokens = usage?.candidatesTokenCount || 0;
-    if (outputTokens > 0 && outputTokens < maxOutputTokens * 0.5) {
+    if (tokens.completion > 0 && tokens.completion < maxOutputTokens * 0.5) {
       console.log(
-        `[GeminiProvider] Output tokens (${outputTokens}) well below limit (${maxOutputTokens}), finishReason: ${finishReason || 'unknown'}`,
+        `[GeminiProvider] Output tokens (${tokens.completion}) well below limit (${maxOutputTokens}), finishReason: ${finishReason || 'unknown'}`,
+      );
+    }
+
+    if (tokens.thinking > 0) {
+      console.log(
+        `[GeminiProvider] Thinking tokens: ${tokens.thinking} (billed at output rate; included in total)`,
       );
     }
 
     return {
       content: result.text || '',
-      tokens: {
-        prompt: usage?.promptTokenCount || 0,
-        completion: usage?.candidatesTokenCount || 0,
-        total:
-          (usage?.promptTokenCount || 0) + (usage?.candidatesTokenCount || 0),
-      },
+      tokens,
       provider: this.providerId,
       model,
       temperature: effectiveTemperature,

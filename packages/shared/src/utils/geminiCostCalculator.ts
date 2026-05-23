@@ -16,14 +16,20 @@ export interface CostBreakdown {
   total: string;
 }
 
-// Pricing per 1 million tokens (as of January 2025)
+// Pricing per 1 million tokens
 const GEMINI_PRICING = {
-  flash: {
-    input: 0.075, // $0.075 per 1M input tokens
-    output: 0.3, // $0.30 per 1M output tokens
+  flash3_5: {
+    // Gemini 3.5 Flash — Global, paid tier. Flat rate, no >200k multiplier.
+    input: 1.5, // $1.50 per 1M input tokens
+    output: 9.0, // $9.00 per 1M output tokens
+  },
+  flash2_5: {
+    // Gemini 2.5 Flash — paid tier
+    input: 0.3, // $0.30 per 1M input tokens
+    output: 2.5, // $2.50 per 1M output tokens
   },
   pro: {
-    // Pricing varies based on prompt size
+    // Gemini Pro families — pricing varies based on prompt size
     standard: {
       // ≤200k tokens
       input: 1.25, // $1.25 per 1M input tokens
@@ -40,7 +46,7 @@ const GEMINI_PRICING = {
 /**
  * Calculate the cost of a Gemini API call based on token usage and model
  * @param tokens - Token usage from the API response
- * @param model - Model name (e.g., "gemini-2.5-pro", "gemini-2.5-flash")
+ * @param model - Model name (e.g., "gemini-3.5-flash", "gemini-2.5-pro")
  * @returns Cost breakdown with formatted strings
  */
 export function calculateGeminiCost(
@@ -50,10 +56,15 @@ export function calculateGeminiCost(
   let inputPricePerMillion: number;
   let outputPricePerMillion: number;
 
-  if (model.toLowerCase().includes('flash')) {
-    inputPricePerMillion = GEMINI_PRICING.flash.input;
-    outputPricePerMillion = GEMINI_PRICING.flash.output;
-  } else if (model.toLowerCase().includes('pro')) {
+  const lowerModel = model.toLowerCase();
+
+  if (lowerModel.includes('3.5-flash') || lowerModel.includes('3-5-flash')) {
+    inputPricePerMillion = GEMINI_PRICING.flash3_5.input;
+    outputPricePerMillion = GEMINI_PRICING.flash3_5.output;
+  } else if (lowerModel.includes('flash')) {
+    inputPricePerMillion = GEMINI_PRICING.flash2_5.input;
+    outputPricePerMillion = GEMINI_PRICING.flash2_5.output;
+  } else if (lowerModel.includes('pro')) {
     // Use different pricing based on prompt size
     const isLargePrompt = tokens.prompt > 200000;
     const pricing = isLargePrompt
@@ -62,9 +73,9 @@ export function calculateGeminiCost(
     inputPricePerMillion = pricing.input;
     outputPricePerMillion = pricing.output;
   } else {
-    // Default to Pro standard pricing if model unknown
-    inputPricePerMillion = GEMINI_PRICING.pro.standard.input;
-    outputPricePerMillion = GEMINI_PRICING.pro.standard.output;
+    // Default to 3.5 Flash pricing if model unknown (current default text model)
+    inputPricePerMillion = GEMINI_PRICING.flash3_5.input;
+    outputPricePerMillion = GEMINI_PRICING.flash3_5.output;
   }
 
   const inputCost = (tokens.prompt / 1000000) * inputPricePerMillion;
@@ -111,8 +122,13 @@ export function getModelPricing(
   model: string,
   promptTokens?: number,
 ): { input: number; output: number } {
-  if (model.toLowerCase().includes('flash')) {
-    return GEMINI_PRICING.flash;
+  const lowerModel = model.toLowerCase();
+
+  if (lowerModel.includes('3.5-flash') || lowerModel.includes('3-5-flash')) {
+    return GEMINI_PRICING.flash3_5;
+  }
+  if (lowerModel.includes('flash')) {
+    return GEMINI_PRICING.flash2_5;
   }
   // For Pro model, return pricing based on prompt size
   const isLargePrompt = promptTokens && promptTokens > 200000;

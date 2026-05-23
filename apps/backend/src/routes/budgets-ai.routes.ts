@@ -291,7 +291,7 @@ budgetAIRoutes.post('/create-with-ai', async (c) => {
       const outputTokens = aiResponse.tokens?.completion || 0;
       const totalTokens = aiResponse.tokens?.total || 0;
       const costs = calculateTokenCost(
-        aiResponse.model || 'gemini-2.5-pro',
+        aiResponse.model || 'gemini-3.5-flash',
         inputTokens,
         outputTokens,
       );
@@ -784,7 +784,7 @@ budgetAIRoutes.post('/match-transactions', async (c) => {
       const outputTokens = aiResponse.tokens?.completion || 0;
       const totalTokens = aiResponse.tokens?.total || 0;
       const costs = calculateTokenCost(
-        aiResponse.model || 'gemini-2.5-pro',
+        aiResponse.model || 'gemini-3.5-flash',
         inputTokens,
         outputTokens,
       );

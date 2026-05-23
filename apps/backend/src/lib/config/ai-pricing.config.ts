@@ -22,6 +22,15 @@ export interface ModelPricing {
 // Pricing in cents per 1M tokens (multiply USD price by 100 * 100)
 // Output token limits from: https://ai.google.dev/gemini-api/docs/models
 export const GEMINI_PRICING: Record<string, ModelPricing> = {
+  // Gemini 3.5 Flash (Standard Paid Tier, Global)
+  // Flat rate — no >200K input multiplier
+  'gemini-3.5-flash': {
+    promptCentsPerMillion: 150, // $1.50 per 1M tokens
+    completionCentsPerMillion: 900, // $9.00 per 1M tokens
+    contextWindow: 1048576, // 1M tokens
+    outputTokenLimit: 65535, // 64k output tokens (API max is exclusive)
+  },
+
   // Gemini 2.5 Pro (Standard Paid Tier)
   'gemini-2.5-pro': {
     promptCentsPerMillion: 125, // $1.25 per 1M tokens (≤200k), $2.50 (>200k)
@@ -121,8 +130,8 @@ export function calculateTokenCost(
 
   if (!pricing) {
     console.warn(`[Gemini Pricing] Unknown model: ${model}, using default pricing`);
-    // Default to Flash pricing if model not found
-    const defaultPricing = GEMINI_PRICING['gemini-2.5-flash'];
+    // Default to 3.5 Flash pricing if model not found (current default text model)
+    const defaultPricing = GEMINI_PRICING['gemini-3.5-flash'];
     return calculateTokenCostWithPricing(defaultPricing, promptTokens, completionTokens);
   }
 
@@ -178,8 +187,8 @@ export function calculateCachedTokenCost(
 
   if (!pricing) {
     console.warn(`[Gemini Pricing] Unknown model: ${model}, using default pricing`);
-    // Default to Flash pricing if model not found
-    const defaultPricing = GEMINI_PRICING['gemini-2.5-flash'];
+    // Default to 3.5 Flash pricing if model not found (current default text model)
+    const defaultPricing = GEMINI_PRICING['gemini-3.5-flash'];
     return calculateCachedTokenCostWithPricing(
       defaultPricing,
       promptTokens,
@@ -261,10 +270,10 @@ export function formatCost(cents: number): string {
  * Get monthly token limit from environment
  *
  * Default: 1M tokens per month
- * Cost at 60/40 split (60% input, 40% output):
- * - Input: 600K tokens @ $1.25/1M = $0.75
- * - Output: 400K tokens @ $10.00/1M = $4.00
- * - Total cost: $4.75 per 1M tokens
+ * Cost at 60/40 split (60% input, 40% output) with Gemini 3.5 Flash:
+ * - Input: 600K tokens @ $1.50/1M = $0.90
+ * - Output: 400K tokens @ $9.00/1M = $3.60
+ * - Total cost: $4.50 per 1M tokens
  */
 /** Monthly AI budget in cents for premium subscribers ($3.00) */
 export const MONTHLY_AI_BUDGET_CENTS = 300;

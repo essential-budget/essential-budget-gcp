@@ -11,9 +11,11 @@
  */
 
 import { describe, it, expect, beforeAll, afterAll } from 'bun:test';
+import postgres from 'postgres';
 import { createTestUser, cleanupTestUsers } from './utils/test-auth';
 import { apiRequest, setUsernameForTestUser, db } from './utils/test-helpers';
 import type { TestUser } from './utils/test-auth';
+import { createAIUsageRepository } from '../src/repositories/ai-usage.repository';
 
 describe('AI Features Integration Tests', () => {
 
@@ -203,6 +205,84 @@ describe('AI Features Integration Tests', () => {
 
       // Might be 200 or 404 if endpoint doesn't exist
       expect([200, 404]).toContain(response.status);
+    });
+  });
+
+  describe('AI Usage Repository — thinking tokens (migration 064)', () => {
+    // Verifies the migration-064 round-trip: writing a row with thinkingTokens
+    // via the repository produces a database row where:
+    //   - the new thinking_tokens column holds the value
+    //   - total_tokens = prompt + completion + thinking
+    //   - completion_cost_cents reflects (completion + thinking) billed at the
+    //     output rate (the rollup performed by TrackedAIProvider; this test
+    //     hits the repository directly with a pre-computed cost)
+    //
+    // Requires migration 064 to be applied to the test database. If this test
+    // fails with "column thinking_tokens does not exist", the migration has
+    // not run — fix with `bun run db:migrate:local` from apps/backend.
+    it('persists thinking_tokens and exposes them on SELECT', async () => {
+      const sql = postgres(
+        process.env.DATABASE_URL || 'postgresql://localhost:5432/my_eb_app_dev',
+        { max: 2, idle_timeout: 5, connect_timeout: 10 },
+      );
+
+      try {
+        // Look up the postgres user_id for the firebase-authenticated test user.
+        const userRows = await sql<
+          { id: string }[]
+        >`SELECT id FROM users WHERE firebase_uid = ${aiUser.uid}`;
+        expect(userRows.length).toBe(1);
+        const pgUserId = userRows[0]!.id;
+
+        const requestId = `req_thinking_test_${Date.now()}`;
+        const repo = createAIUsageRepository();
+        await repo.recordUsage({
+          userId: pgUserId,
+          endpoint: 'budget-create',
+          model: 'gemini-3.5-flash',
+          reasoningLevel: 'medium',
+          promptTokens: 1000,
+          completionTokens: 200,
+          thinkingTokens: 50,
+          totalTokens: 1250,
+          responseTimeMs: 1234,
+          // Pre-computed at the (completion + thinking) = 250 billed-output rate:
+          //   1000 * 150 / 1M = 0.150c, 250 * 900 / 1M = 0.225c, total = 0.375c
+          promptCostCents: 0.15,
+          completionCostCents: 0.225,
+          totalCostCents: 0.375,
+          requestId,
+          correlationId: `test-${requestId}`,
+        });
+
+        const rows = await sql<
+          {
+            thinking_tokens: number;
+            completion_tokens: number;
+            prompt_tokens: number;
+            total_tokens: number;
+            completion_cost_cents: string;
+          }[]
+        >`
+          SELECT thinking_tokens, completion_tokens, prompt_tokens, total_tokens, completion_cost_cents
+          FROM ai_usage
+          WHERE request_id = ${requestId}
+        `;
+
+        expect(rows.length).toBe(1);
+        const row = rows[0]!;
+        expect(row.thinking_tokens).toBe(50);
+        expect(row.completion_tokens).toBe(200);
+        expect(row.prompt_tokens).toBe(1000);
+        expect(row.total_tokens).toBe(1250);
+        // numeric(10,5) comes back as a string; parseFloat for comparison.
+        expect(parseFloat(row.completion_cost_cents)).toBeCloseTo(0.225, 5);
+
+        // Clean up the row so repeated test runs stay clean.
+        await sql`DELETE FROM ai_usage WHERE request_id = ${requestId}`;
+      } finally {
+        await sql.end({ timeout: 5 });
+      }
     });
   });
 

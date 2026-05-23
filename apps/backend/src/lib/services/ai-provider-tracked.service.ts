@@ -5,20 +5,22 @@
  * cost calculation, and monthly limit enforcement.
  */
 
-import { aiProvider as baseAIProvider } from '../ai-providers';
+import { aiProvider as defaultBaseAIProvider } from '../ai-providers';
 import { createAIUsageRepository, type AIUsageRepository } from '../../repositories/ai-usage.repository';
 import { calculateTokenCost, getMonthlyTokenLimit } from '../config/ai-pricing.config';
 import { redisService } from '../../services/redis';
 import { createAiQuotaChangeEvent } from '../../types/events';
 import { HTTPException } from 'hono/http-exception';
 import type { RepositoryOptions } from '../../repositories/base.repository';
-import type { AIMessage, AIResponse, ReasoningLevel } from '../ai-providers';
+import type { AIMessage, AIProvider, AIResponse, ReasoningLevel } from '../ai-providers';
 
 export class TrackedAIProvider {
   private repository: AIUsageRepository;
+  private provider: AIProvider;
 
-  constructor(repository?: AIUsageRepository) {
+  constructor(repository?: AIUsageRepository, provider?: AIProvider) {
     this.repository = repository || createAIUsageRepository();
+    this.provider = provider || defaultBaseAIProvider;
   }
 
   /**
@@ -70,17 +72,21 @@ export class TrackedAIProvider {
 
     try {
       // Get completion from base provider
-      const response = await baseAIProvider.getCompletion(messages, level, {
+      const response = await this.provider.getCompletion(messages, level, {
         temperature,
         responseSchema,
       });
       const responseTime = Date.now() - startTime;
 
-      // Calculate costs
+      // Calculate costs. Thinking tokens are billed at the same rate as
+      // visible output, so we fold them into the completion-cost calculation.
+      // The thinking_tokens column is recorded separately for analytics
+      // (see migration 064).
+      const billedOutputTokens = response.tokens.completion + response.tokens.thinking;
       const costs = calculateTokenCost(
         response.model,
         response.tokens.prompt,
-        response.tokens.completion
+        billedOutputTokens,
       );
 
       // Record usage
@@ -91,6 +97,7 @@ export class TrackedAIProvider {
         reasoningLevel: level,
         promptTokens: response.tokens.prompt,
         completionTokens: response.tokens.completion,
+        thinkingTokens: response.tokens.thinking,
         totalTokens: response.tokens.total,
         responseTimeMs: responseTime,
         promptCostCents: costs.promptCostCents,

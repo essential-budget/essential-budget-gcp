@@ -21,10 +21,17 @@ export interface AIResponse {
   tokens: {
     prompt: number;
     completion: number;
+    /**
+     * Internal reasoning tokens consumed by thinking-capable models on the way
+     * to producing the visible answer. Billed at the output rate. 0 when the
+     * model doesn't think or didn't produce thoughts for this request.
+     */
+    thinking: number;
+    /** prompt + completion + thinking */
     total: number;
   };
   provider: string; // Provider identifier (e.g., 'gemini', 'gemini-thinking')
-  model: string; // Model name (e.g., 'gemini-2.5-flash')
+  model: string; // Model name (e.g., 'gemini-3.5-flash')
   temperature?: number;
   finishReason?: string; // Why generation stopped (STOP, MAX_TOKENS, SAFETY, etc.)
 }

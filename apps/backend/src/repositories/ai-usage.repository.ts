@@ -42,6 +42,12 @@ export interface AIUsageEntry {
   reasoningLevel?: 'minimal' | 'low' | 'medium' | 'high';
   promptTokens: number;
   completionTokens: number;
+  /**
+   * Internal reasoning tokens consumed by thinking-capable models. Billed at
+   * the output rate (cost is included in `completionCostCents`). 0 when the
+   * model isn't a thinking model or didn't produce thoughts for this request.
+   */
+  thinkingTokens?: number;
   totalTokens: number;
   responseTimeMs: number;
   promptCostCents: number;
@@ -117,6 +123,7 @@ export class AIUsageRepository {
           reasoning_level,
           prompt_tokens,
           completion_tokens,
+          thinking_tokens,
           total_tokens,
           response_time_ms,
           prompt_cost_cents,
@@ -140,6 +147,7 @@ export class AIUsageRepository {
           ${usage.reasoningLevel ? AI_REASONING_LEVEL[usage.reasoningLevel] : null}::SMALLINT,
           ${usage.promptTokens},
           ${usage.completionTokens},
+          ${usage.thinkingTokens || 0},
           ${usage.totalTokens},
           ${usage.responseTimeMs},
           ${usage.promptCostCents},
@@ -160,7 +168,8 @@ export class AIUsageRepository {
 
       const formatCost = (cents: number) => `$${(cents / 100).toFixed(4)}`;
       const cacheInfo = usage.cacheHit ? ` - Cache HIT: ${usage.cachedTokens} tokens cached` : '';
-      console.log(`[AI Usage] [${usage.correlationId || 'unknown'}] Recorded: user=${usage.userId}, endpoint=${usage.endpoint}, model=${usage.model}, requestId=${usage.requestId || 'none'} - Input: ${usage.promptTokens} tokens (${formatCost(usage.promptCostCents)}), Output: ${usage.completionTokens} tokens (${formatCost(usage.completionCostCents)}), Total: ${usage.totalTokens} tokens (${formatCost(usage.totalCostCents)})${cacheInfo}`);
+      const thinkingInfo = (usage.thinkingTokens || 0) > 0 ? `, Thinking: ${usage.thinkingTokens} tokens (billed in Output)` : '';
+      console.log(`[AI Usage] [${usage.correlationId || 'unknown'}] Recorded: user=${usage.userId}, endpoint=${usage.endpoint}, model=${usage.model}, requestId=${usage.requestId || 'none'} - Input: ${usage.promptTokens} tokens (${formatCost(usage.promptCostCents)}), Output: ${usage.completionTokens} tokens (${formatCost(usage.completionCostCents)})${thinkingInfo}, Total: ${usage.totalTokens} tokens (${formatCost(usage.totalCostCents)})${cacheInfo}`);
     } catch (error) {
       console.error('[AI Usage] Failed to record usage:', error);
       // Don't throw - we don't want to break the AI request if logging fails
