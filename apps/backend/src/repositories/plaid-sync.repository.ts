@@ -246,6 +246,35 @@ export class PlaidSyncRepository {
     return transactions;
   }
 
+  /**
+   * Gets synced transactions for multiple accounts filtered by a date cutoff.
+   *
+   * Use this when you need a coverage-window guarantee (e.g., 90 days of history
+   * to safely detect inactive items). Unlike the LIMIT-based variant, this returns
+   * every transaction within the window — important for inactivity detection on
+   * accounts with high transaction volume where LIMIT 1000 might silently truncate.
+   */
+  async getSyncedTransactionsByAccountIdsSince(
+    pgUserId: string,
+    accountIds: string[],
+    sinceDate: Date,
+  ): Promise<PlaidSyncedTransactionRow[]> {
+    if (accountIds.length === 0) return [];
+
+    const transactions = await this.sqlClient<PlaidSyncedTransactionRow[]>`
+      SELECT pst.*
+      FROM plaid_synced_transactions pst
+      INNER JOIN plaid_accounts pa ON pa.id = pst.plaid_account_id
+      INNER JOIN plaid_items pi ON pi.id = pa.plaid_item_id
+      WHERE pst.plaid_account_id = ANY(${accountIds}::uuid[])
+        AND pi.user_id = ${pgUserId}::uuid
+        AND pst.date >= ${sinceDate}
+      ORDER BY pst.date DESC
+    `;
+
+    return transactions;
+  }
+
   // ============================================
   // Plaid Recurring Streams (Subscriptions)
   // ============================================

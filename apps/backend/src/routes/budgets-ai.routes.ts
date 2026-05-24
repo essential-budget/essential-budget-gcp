@@ -12,8 +12,6 @@ import {
   type FileSection,
   aiBudgetDataRawSchema,
   aiBudgetDataSchema,
-  aiTransactionMatchingResponseSchema,
-  aiTransactionMatchingRawSchema,
 } from '@my-eb-app/shared';
 import { z } from 'zod';
 import { getRepositoryOptions } from '../utils/repository-helpers';
@@ -575,14 +573,15 @@ const MatchTransactionsRequestSchema = z.object({
 
 /**
  * POST /api/budgets/match-transactions
- * Match bank transactions to budget items using AI
+ * Deterministic transaction → event matching.
  *
- * This endpoint:
- * 1. Accepts a prompt containing transactions and item events
- * 2. Sends to AI for matching analysis
- * 3. Returns matches for frontend to process
+ * Previously delegated to AI. Now uses deterministic date/amount/bnk
+ * tolerances — both the Plaid and file paths go through the same code since
+ * the data required (transaction date + amount + description, event date +
+ * amount + bnk) is present in both. See plan §4 Phase 3.
  *
- * Note: Transactions are parsed on frontend and included in the prompt
+ * Output shape is preserved so `usePlannerMode.processAIMatchResponse()`
+ * is unchanged on the frontend.
  */
 budgetAIRoutes.post('/match-transactions', async (c) => {
   const correlationId = c.req.header('X-Correlation-ID') || 'unknown';
@@ -595,11 +594,12 @@ budgetAIRoutes.post('/match-transactions', async (c) => {
       `[Match Transactions] [${correlationId}] Request received for user: ${userId} at ${new Date().toISOString()}`,
     );
 
-    // Get PostgreSQL user early - needed for AI usage tracking
+    // Get PostgreSQL user early
     const options = getRepositoryOptions(c);
     const pgUser = await ensurePostgresUser(userId, user.email, options);
 
-    // Rate limit: 50 AI transaction matches per day per user
+    // Rate limit: 50 per day per user (unchanged — deterministic is cheaper
+    // but the same endpoint should have the same limit for now)
     const matchRateLimitResult = await checkRateLimit(`ai-match-tx:${pgUser.id}`, RATE_LIMITS.AI_TRANSACTION_MATCH);
     if (!matchRateLimitResult.allowed) {
       throw new HTTPException(429, {
@@ -632,13 +632,6 @@ budgetAIRoutes.post('/match-transactions', async (c) => {
 
     await rejectPlaidBudgetIfNotAuthorized(budgetId, pgUser.id);
 
-    const promptChars = PromptGenerationService.generatePlannerMatchingPrompt(
-      accountSections,
-    ).length;
-    console.log(
-      `[Match Transactions] [${correlationId}] Account sections: ${accountSections.length}, prompt: ${promptChars} chars`,
-    );
-
     // Fetch existing transaction hashes from database for this budget
     // Atomic RLS: embed access check to avoid TOCTOU with the access check above
     const existingHashesResult = await sql`
@@ -655,54 +648,48 @@ budgetAIRoutes.post('/match-transactions', async (c) => {
     const existingHashSet = new Set(existingHashesResult.map((r) => (r as { hash: string }).hash));
     console.log(`[Match Transactions] [${correlationId}] Found ${existingHashSet.size} existing transaction hashes for budget`);
 
-    // Filter out duplicate transactions from each account section
-    let totalIncoming = 0;
+    // Parse CSV sections into structured transactions. Replaces the former
+    // regex-based hash extraction (`/,"([a-f0-9]{16})"$/`) with the
+    // structured `parseAutoResolveCsvSection` parser. Transactions without a
+    // valid hash are skipped — same skip-without-crashing posture as before.
+    const { parseAutoResolveCsvSection } = await import('../services/auto-resolve.deterministic');
+    const autoResolveAccounts: import('../services/auto-resolve.deterministic').AutoResolveAccount[] = [];
+    let totalTx = 0;
     let totalFiltered = 0;
-    const filteredAccountSections = accountSections.map((section) => {
-      const lines = (section.content || '').split('\n');
-      if (lines.length === 0) return section;
 
-      const header = lines[0]; // Keep header
-      const filteredDataLines: string[] = [];
+    for (const section of accountSections) {
+      const parsedTxs = parseAutoResolveCsvSection(section.content || '');
+      totalTx += parsedTxs.length;
+      const newTxs = parsedTxs.filter((t) => {
+        if (existingHashSet.has(t.hash)) { totalFiltered++; return false; }
+        return true;
+      });
 
-      for (let i = 1; i < lines.length; i++) {
-        const line = lines[i];
-        if (!line.trim()) continue;
+      const events: import('../services/auto-resolve.deterministic').AutoResolveEvent[] = (section.scheduledItemEvents || []).map((e: any) => ({
+        itemId: e.itemId || e.item?.id || e.id || '',
+        pos: e.pos ?? 0,
+        trk: !!(e.trk || e.item?.trk),
+        amount: e.amount || e.amt || 0,
+        date: new Date(e.date || ''),
+        bnk: e.bnk || e.item?.bnk || null,
+        frequency: e.frequency || 'monthly',
+        periodStart: e.periodStart ? new Date(e.periodStart) : undefined,
+        periodEnd: e.periodEnd ? new Date(e.periodEnd) : undefined,
+        itemName: e.itemName || e.nm || '',
+      }));
 
-        totalIncoming++;
+      autoResolveAccounts.push({
+        accountId: section.accountId || '',
+        accountName: section.accountName,
+        transactions: newTxs,
+        events,
+      });
+    }
 
-        // Extract hash from quoted CSV format: Date,Description,Amount,"hash"
-        // Hashes are 16 hex chars (truncated SHA-256, see TransactionHasher)
-        const hashMatch = line.match(/,"([a-f0-9]{16})"$/);
-        const hash = hashMatch ? hashMatch[1] : null;
-
-        if (hash && existingHashSet.has(hash)) {
-          // Skip this transaction - it's already been processed
-          totalFiltered++;
-          continue;
-        }
-
-        filteredDataLines.push(line);
-      }
-
-      return {
-        ...section,
-        content: filteredDataLines.length > 0
-          ? [header, ...filteredDataLines].join('\n')
-          : '', // Empty content if all transactions filtered
-      };
-    });
-
-    console.log(`[Match Transactions] [${correlationId}] Filtered ${totalFiltered}/${totalIncoming} duplicate transactions`);
+    console.log(`[Match Transactions] [${correlationId}] Parsed ${totalTx} txs, filtered ${totalFiltered} duplicates`);
 
     // Check if all transactions were filtered out (all duplicates)
-    const hasNewTransactions = filteredAccountSections.some(
-      (section: { content: string }) => {
-        const lines = (section.content || '').split('\n');
-        return lines.length > 1; // More than just header
-      }
-    );
-
+    const hasNewTransactions = autoResolveAccounts.some((a) => a.transactions.length > 0);
     if (!hasNewTransactions) {
       console.log(`[Match Transactions] [${correlationId}] All transactions already processed - returning early`);
       return c.json({
@@ -713,205 +700,31 @@ budgetAIRoutes.post('/match-transactions', async (c) => {
       });
     }
 
-    // Use filtered sections for the rest of the processing
-    const sectionsToProcess = filteredAccountSections;
+    // Deterministic match
+    const { computeAutoResolveMatches } = await import('../services/auto-resolve.deterministic');
+    const matchResult = computeAutoResolveMatches({
+      accounts: autoResolveAccounts,
+      existingHashes: existingHashSet,
+    });
 
-    // Convert Zod schema to JSON Schema for structured outputs (premium users)
-    // Use the RAW schema (no transforms) for JSON Schema generation
-    // The validation schema (with transforms) is used later for parsing
-    let responseSchema: Record<string, unknown>;
-    try {
-      responseSchema = z.toJSONSchema(aiTransactionMatchingRawSchema) as Record<string, unknown>;
-
-      // Debug: Log the generated schema
-      const schemaStr = JSON.stringify(responseSchema, null, 2);
-      console.log(
-        '[Match Transactions] Generated JSON Schema:',
-        schemaStr.substring(0, 500),
-      );
-    } catch (error) {
-      console.error('[Match Transactions] JSON Schema conversion failed:', error);
-      throw new Error(
-        `Failed to convert Zod schema to JSON Schema: ${
-          error instanceof Error ? error.message : 'Unknown error'
-        }`,
-      );
-    }
-
-    // Generate the prompt using PromptGenerationService with filtered sections
-    const prompt = PromptGenerationService.generatePlannerMatchingPrompt(
-      sectionsToProcess,
+    const matchCount = matchResult.reduce(
+      (sum, a) => sum + a.events.reduce((es, e) => es + e.matches.length, 0),
+      0,
     );
+    console.log(`[Match Transactions] [${correlationId}] Deterministic match: ${matchCount} matches across ${matchResult.length} accounts`);
 
-    // Build messages for AI with expert system context (shared with BYOAI path)
-    const systemMessage =
-      PromptGenerationService.getTransactionMatchingSystemContext();
-    const userMessage = prompt;
+    const { recordAutoResolveInvocation } = await import('../services/compare-budget.telemetry');
+    recordAutoResolveInvocation({
+      source: 'file',
+      tier: 'integrated',
+      path: 'deterministic',
+      matchCount,
+      correlationId,
+    });
 
-    const messages: AIMessage[] = [
-      {
-        role: 'system',
-        content: systemMessage,
-      },
-      {
-        role: 'user',
-        content: userMessage,
-      },
-    ];
-
-    const totalChars = systemMessage.length + userMessage.length;
-    const estimatedTokens = Math.ceil(totalChars / 4);
-    console.log(
-      `[Match Transactions] [${correlationId}] Calling AI provider (${totalChars} chars, ~${estimatedTokens} tokens)`,
-    );
-
-    let aiResponse;
-    try {
-      const trackedAIProvider = createTrackedAIProvider(options);
-      aiResponse = await trackedAIProvider.getCompletion(
-        pgUser.id,
-        'transaction-match',
-        messages,
-        'high',
-        undefined,
-        correlationId,
-        responseSchema as Record<string, unknown>, // Structured outputs for premium users
-        { firebaseUid: user.uid, limitCents: MONTHLY_AI_BUDGET_CENTS },
-      );
-
-      // Calculate and log cost breakdown
-      const inputTokens = aiResponse.tokens?.prompt || 0;
-      const outputTokens = aiResponse.tokens?.completion || 0;
-      const totalTokens = aiResponse.tokens?.total || 0;
-      const costs = calculateTokenCost(
-        aiResponse.model || 'gemini-3.5-flash',
-        inputTokens,
-        outputTokens,
-      );
-
-      console.log(
-        `[Match Transactions] [${correlationId}] AI response received - Input: ${inputTokens} tokens (${formatCost(
-          costs.promptCostCents,
-        )}), Output: ${outputTokens} tokens (${formatCost(
-          costs.completionCostCents,
-        )}), Total: ${totalTokens} tokens (${formatCost(
-          costs.totalCostCents,
-        )})`,
-      );
-    } catch (aiError) {
-      console.error(
-        `[Match Transactions] [${correlationId}] AI provider error:`,
-        aiError,
-      );
-      // Preserve HTTPException (e.g., rate limits) to maintain proper status codes
-      if (aiError instanceof HTTPException) {
-        throw aiError;
-      }
-      throw new Error(
-        `AI provider failed: ${
-          aiError instanceof Error ? aiError.message : 'Unknown error'
-        }`,
-      );
-    }
-
-    // Parse AI response
-    if (!aiResponse?.content) {
-      return c.json({ error: 'AI returned empty response', details: 'No content in AI response' }, 422);
-    }
-    let jsonResponse;
-    let cleanedContent = aiResponse.content.trim();
-
-    // Log raw response for debugging
-    console.log(
-      `[Match Transactions] [${correlationId}] Raw response: ${
-        cleanedContent.length
-      } chars, first 500: ${cleanedContent.substring(0, 500)}`,
-    );
-
-    // Remove markdown if present
-    if (cleanedContent.startsWith('```')) {
-      const endIndex = cleanedContent.lastIndexOf('```');
-      if (endIndex > 3) {
-        const startIndex = cleanedContent.indexOf('\n') + 1;
-        cleanedContent = cleanedContent.substring(startIndex, endIndex).trim();
-      }
-    }
-
-    try {
-      jsonResponse = JSON.parse(cleanedContent);
-    } catch (parseError) {
-      console.error(
-        `[Match Transactions] [${correlationId}] Failed to parse AI match response:`,
-        parseError,
-      );
-
-      // Try to extract JSON from response
-      const jsonMatch = cleanedContent.match(/\{[\s\S]*\}/);
-      if (jsonMatch) {
-        try {
-          jsonResponse = JSON.parse(jsonMatch[0]);
-        } catch {
-          return c.json(
-            {
-              error: 'Invalid AI response format',
-              details: 'The AI could not generate valid transaction matches',
-            },
-            422,
-          );
-        }
-      } else {
-        return c.json(
-          {
-            error: 'No matches found',
-            message: 'The AI could not identify any matching transactions',
-          },
-          422,
-        );
-      }
-    }
-
-    // Save raw AI response locally for debugging (development only)
-    await saveAIResponseLocally('match', jsonResponse, correlationId);
-
-    // Date normalization removed - the new schema only requires hash field
-    // The app looks up transaction details by hash from original parsed data
-    // Empty matches are filtered out by the schema's transform
-
-    // Save modified response after date normalization (development only)
-    await saveAIResponseLocally('match', jsonResponse, correlationId, 'modified');
-
-    // Validate AI response server-side using AI transaction matching schema
-    const validationResult =
-      aiTransactionMatchingResponseSchema.safeParse(jsonResponse);
-
-    if (!validationResult.success) {
-      const errors = validationResult.error.issues.map((issue) =>
-        `${issue.path.join('.')}: ${issue.message}`,
-      );
-      console.error(
-        `[Match Transactions] [${correlationId}] Validation failed:`,
-        errors,
-      );
-
-      return c.json(
-        {
-          error: 'AI generated invalid transaction matching structure',
-          details: errors,
-          tokens: aiResponse.tokens,
-          model: aiResponse.model,
-        },
-        422,
-      );
-    }
-
-    console.log(`[Match Transactions] [${correlationId}] Validation successful`);
-
-    // Return validated array data directly
     return c.json({
       success: true,
-      data: validationResult.data, // Array of { actId, events: [...] }
-      tokens: aiResponse.tokens,
-      model: aiResponse.model,
+      data: matchResult,
     });
   } catch (error) {
     console.error(`[Match Transactions] [${correlationId}] Error:`, error);

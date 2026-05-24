@@ -1,5 +1,9 @@
 import { useState, useCallback } from 'react';
-import { useBudgetAnalysis, type FileTransaction } from '@/features/plaid/hooks/useBudgetAnalysis';
+import {
+  useBudgetAnalysis,
+  type FileTransaction,
+  type CompareBudgetAnalysisPath,
+} from '@/features/plaid/hooks/useBudgetAnalysis';
 import type { BudgetAnalysisResponse } from '@my-eb-app/shared';
 
 export type ReconciliationMode = 'auto-resolve' | 'compare-budget';
@@ -26,6 +30,7 @@ interface UseReconciliationReturn {
   analysisLoading: boolean;
   analysisError: Error | null;
   dataUnchanged: boolean;
+  analysisPath: CompareBudgetAnalysisPath | null;
   startAnalysis: (fileTransactions?: FileTransaction[]) => Promise<BudgetAnalysisResponse | null>;
   forceAnalysis: (fileTransactions?: FileTransaction[]) => Promise<BudgetAnalysisResponse | null>;
   dismissUnchanged: () => void;
@@ -84,6 +89,7 @@ export function useReconciliation(config: UseReconciliationConfig): UseReconcili
     analysisLoading: budgetAnalysis.loading,
     analysisError: budgetAnalysis.error,
     dataUnchanged: budgetAnalysis.dataUnchanged,
+    analysisPath: budgetAnalysis.analysisPath,
     startAnalysis,
     forceAnalysis,
     dismissUnchanged: budgetAnalysis.dismissUnchanged,

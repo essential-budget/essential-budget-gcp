@@ -16,7 +16,22 @@ import { sql } from '../db/config';
 import {
   rejectPlaidBudgetIfNotAuthorized,
   syncPlaidDataForAnalysis,
+  getBudgetPlaidLinkState,
+  type PlaidAnalysisData,
 } from '../services/plaid-budget.helpers';
+import {
+  computeCompareBudgetForPlaid,
+  filterTransactionsForAIPrompt,
+  computeAmountChangesForFile,
+  computeInactiveForFile,
+  toCompareBudgetItem,
+  type CompareBudgetTransaction,
+  type CompareBudgetItem,
+} from '../services/compare-budget.deterministic';
+import {
+  recordCompareBudgetInvocation,
+  type CompareBudgetPath,
+} from '../services/compare-budget.telemetry';
 import { getCorrelationId } from '../middleware/correlationId';
 import { checkRateLimit, RATE_LIMITS } from '../utils/rate-limiter';
 
@@ -39,12 +54,13 @@ const AnalyzeTransactionSchema = z.object({
  * Budget Analyze Routes
  *
  * Extracted from budgets-ai.routes.ts for single responsibility.
- * Handles AI-powered budget analysis comparing actual spending against budget items.
+ * Plaid-linked budgets use the deterministic compute path; file uploads use a
+ * hybrid path (deterministic for amount-changes + inactive, AI for new-item
+ * periodicity on the post-suppression remainder). See plan §3e, §4 Phase 1.
  */
 export const budgetAnalyzeRoutes = new Hono<{ Variables: UserContext }>();
 
-// POST /api/budgets/:budgetId/analyze - AI-powered budget analysis
-// Compares actual spending (transactions) against budget items
+// POST /api/budgets/:budgetId/analyze - Compare Budget
 budgetAnalyzeRoutes.post('/:budgetId/analyze', async (c) => {
   const correlationId = getCorrelationId(c);
   const budgetId = c.req.param('budgetId');
@@ -100,35 +116,139 @@ budgetAnalyzeRoutes.post('/:budgetId/analyze', async (c) => {
       }
     }
 
-    // Determine whether to return just the prompt (for BYOAI flow)
+    // Determine routing: Plaid-deterministic if any active linked account AND
+    // no file upload override. File upload always wins when present.
+    const linkState = await getBudgetPlaidLinkState(budgetId, pgUser.id);
+    const useDeterministicPlaid = !fileTransactions && linkState.activeLinkedAccountCount > 0;
+
+    const hashOnly = c.req.query('hashOnly') === 'true';
     const promptOnly = c.req.query('promptOnly') === 'true';
 
+    // promptOnly only makes sense for paths that build an AI prompt. Plaid
+    // deterministic skips the AI entirely, so there's no prompt to return.
+    if (promptOnly && useDeterministicPlaid) {
+      return c.json(
+        {
+          error: 'Prompt not available on the deterministic path',
+          details:
+            "This budget's bank-linked accounts produce a deterministic comparison — no AI prompt is generated. Use the analyze endpoint without promptOnly.",
+        },
+        400,
+      );
+    }
+
+    // Load budget items / categories (shared by all paths)
+    const itemRepo = createItemRepository(options);
+    const budgetItemsRaw = await itemRepo.findByBudgetId(pgUser.id, budgetId);
+    const validBudgetItems = budgetItemsRaw.filter((item): item is Item => item !== null);
+    const categoryRepo = createCategoryRepository(options);
+    const categoryTree = await categoryRepo.findByBudgetId(pgUser.id, budgetId);
+
+    // Cache Plaid sync data across hash check + full call within the same
+    // request — `syncPlaidDataForAnalysis` triggers external Plaid API calls,
+    // running it twice per request is wasted work and double rate-limit cost.
+    let plaidDataCache: PlaidAnalysisData | null | undefined;
+    const getPlaidData = async (): Promise<PlaidAnalysisData | null> => {
+      if (plaidDataCache !== undefined) return plaidDataCache;
+      plaidDataCache = await syncPlaidDataForAnalysis(pgUser.id, budgetId, correlationId);
+      return plaidDataCache;
+    };
+
+    // ========================================================================
+    // PLAID DETERMINISTIC PATH
+    // ========================================================================
+    if (useDeterministicPlaid) {
+      const plaidData = await getPlaidData();
+      if (!plaidData) {
+        return c.json({
+          newItems: [], updates: [], removals: [],
+          summary: 'No bank accounts linked to this budget.',
+          analysisPath: 'plaid-deterministic' satisfies CompareBudgetPath,
+        });
+      }
+
+      // Hash deterministic inputs — item ids+versions+amounts, stream
+      // ids+lastAmounts, transaction-coverage window. This is what actually
+      // determines the output; hashing the AI prompt text would be a misleading
+      // proxy on the deterministic path.
+      const deterministicHashInput = JSON.stringify({
+        items: validBudgetItems
+          .map((i) => `${i.id}:${i.ver ?? 0}:${i.sch?.[0]?.amt ?? 0}:${i.bnk ?? ''}:${i.plaidStreamId ?? ''}:${i.trk ?? false}`)
+          .sort(),
+        streams: plaidData.analysisStreams
+          .map((s) => `${s.streamId}:${s.lastAmount}:${s.status}`)
+          .sort(),
+        coverage: `${plaidData.syncStatus.oldestTransactionDate?.toISOString() ?? 'none'}:${plaidData.syncStatus.newestTransactionDate?.toISOString() ?? 'none'}`,
+        syncOk: `${plaidData.syncStatus.recurringSyncSucceededForAllItems}:${plaidData.syncStatus.transactionSyncSucceededForAllItems}`,
+      });
+      const crypto = await import('crypto');
+      const dataHash = crypto.createHash('sha256').update(deterministicHashInput).digest('hex').substring(0, 16);
+
+      if (hashOnly) {
+        return c.json({
+          newItems: [], updates: [], removals: [], summary: '',
+          dataHash,
+          analysisPath: 'plaid-deterministic' satisfies CompareBudgetPath,
+        });
+      }
+
+      const items: CompareBudgetItem[] = validBudgetItems.map(toCompareBudgetItem);
+      const result = computeCompareBudgetForPlaid({
+        budgetItems: items,
+        streams: plaidData.analysisStreams,
+        recentTransactions: plaidData.recentTransactions.map((t) => ({
+          date: t.date,
+          description: t.description,
+          amount: t.amount,
+          budgetAccountId: t.budgetAccountId,
+        })),
+        accountMap: new Map(),
+        syncStatus: plaidData.syncStatus,
+      });
+
+      // Translate the stream's accountName (passed through from streams) on
+      // newItems back into the account-name string the frontend expects —
+      // already correct from computeNewItems, no remapping needed.
+
+      recordCompareBudgetInvocation({
+        source: 'plaid',
+        tier: 'integrated',
+        path: 'plaid-deterministic',
+        hasResults: result.newItems.length + result.updates.length + result.removals.length > 0,
+        findingCounts: {
+          new: result.newItems.length,
+          update: result.updates.length,
+          removal: result.removals.length,
+        },
+        correlationId,
+      });
+
+      console.log(
+        `[Budget Analyze] [${correlationId}] Deterministic Plaid: ${result.newItems.length} new, ${result.updates.length} updates, ${result.removals.length} removals`,
+      );
+
+      return c.json({
+        ...result,
+        dataHash,
+        analysisPath: 'plaid-deterministic' satisfies CompareBudgetPath,
+      });
+    }
+
+    // ========================================================================
+    // FILE / AI HYBRID PATH
+    // ========================================================================
+
+    // Build account context (file path builds from input; non-Plaid no-file
+    // path queries budget accounts directly).
     let accountSections: Array<{ accountName: string; transactions: string }>;
     let promptStreams: Array<{ streamId: string; merchant: string; frequency: string; amount: number; accountName: string }>;
     let accountIdToName: Map<string, string>;
+    let accountNameToId: Map<string, string>;
+    let fileTxByBudgetAccountId: CompareBudgetTransaction[] = [];
 
     if (fileTransactions) {
-      // --- File upload path: build account sections from provided transactions ---
       console.log(`[Budget Analyze] [${correlationId}] Using ${fileTransactions.length} file-uploaded transactions`);
 
-      // Build transaction CSV grouped by account name
-      const txByAccount = new Map<string, string[]>();
-      for (const tx of fileTransactions) {
-        const lines = txByAccount.get(tx.accountName) || [];
-        const amountDollars = (tx.amount / 100).toFixed(2);
-        lines.push(`${tx.date},${tx.description},${amountDollars}`);
-        txByAccount.set(tx.accountName, lines);
-      }
-
-      accountSections = Array.from(txByAccount.entries()).map(([accountName, lines]) => ({
-        accountName,
-        transactions: lines.join('\n'),
-      }));
-
-      // No recurring streams available from file uploads
-      promptStreams = [];
-
-      // Build accountIdToName from budget accounts
       const budgetAccounts = await sql<Array<{ id: string; name: string }>>`
         SELECT a.id, a.name FROM accounts a
         WHERE a.budget_id = ${budgetId}::uuid
@@ -140,32 +260,95 @@ budgetAnalyzeRoutes.post('/:budgetId/analyze', async (c) => {
           )
       `;
       accountIdToName = new Map(budgetAccounts.map((a) => [a.id, a.name]));
+      accountNameToId = new Map(budgetAccounts.map((a) => [a.name, a.id]));
 
-      if (accountSections.length === 0) {
-        return c.json({ newItems: [], updates: [], removals: [], summary: 'No transactions provided.' });
+      // Translate file transactions into the deterministic compute's shape.
+      // Skip transactions whose account name doesn't map to a budget account
+      // (caller error rather than ours to enforce, but we don't silently
+      // corrupt the suppression set).
+      for (const tx of fileTransactions) {
+        const budgetAccountId = accountNameToId.get(tx.accountName);
+        if (!budgetAccountId) continue;
+        fileTxByBudgetAccountId.push({
+          budgetAccountId,
+          date: new Date(tx.date),
+          description: tx.description,
+          amount: tx.amount,
+        });
       }
+
+      promptStreams = []; // no streams from file uploads
     } else {
-      // --- Plaid path: sync and load from database ---
-      const plaidData = await syncPlaidDataForAnalysis(pgUser.id, budgetId, correlationId);
-
+      // No Plaid and no file → check if non-Plaid budget paid path is wanted.
+      // Without transactions there's nothing to analyze.
+      const plaidData = await getPlaidData(); // may be null
       if (!plaidData) {
-        return c.json({ newItems: [], updates: [], removals: [], summary: 'No bank accounts linked to this budget.' });
+        return c.json({
+          newItems: [], updates: [], removals: [],
+          summary: 'No bank accounts linked to this budget.',
+          analysisPath: 'ai' satisfies CompareBudgetPath,
+        });
       }
-
       accountSections = plaidData.accountSections;
       promptStreams = plaidData.promptStreams;
       accountIdToName = plaidData.accountIdToName;
-
-      if (accountSections.length === 0) {
-        return c.json({ newItems: [], updates: [], removals: [], summary: 'No recent transactions found.' });
-      }
+      accountNameToId = new Map(Array.from(accountIdToName.entries()).map(([id, name]) => [name, id]));
+      fileTxByBudgetAccountId = plaidData.recentTransactions.map((t) => ({
+        budgetAccountId: t.budgetAccountId,
+        date: t.date,
+        description: t.description,
+        amount: t.amount,
+      }));
     }
 
-    // 5. Load budget items with schedules
-    const itemRepo = createItemRepository(options);
-    const budgetItems = await itemRepo.findByBudgetId(pgUser.id, budgetId);
+    // Deterministic suppression (file path): items that match transactions
+    // by bnk/nm in the same account must NOT be sent to the AI as "new
+    // candidates" — that's the v2.2 file-path bug.
+    const compareItems: CompareBudgetItem[] = validBudgetItems.map(toCompareBudgetItem);
+    const filteredFileTxs = filterTransactionsForAIPrompt(fileTxByBudgetAccountId, compareItems);
 
-    // 6. Format budget items for prompt
+    // Rebuild AI prompt input from the filtered transaction set.
+    if (fileTransactions) {
+      const txByAccountName = new Map<string, string[]>();
+      for (const tx of filteredFileTxs) {
+        const accountName = accountIdToName.get(tx.budgetAccountId);
+        if (!accountName) continue;
+        const lines = txByAccountName.get(accountName) || [];
+        const dateStr = tx.date.toISOString().split('T')[0];
+        const amountDollars = (tx.amount / 100).toFixed(2);
+        lines.push(`${dateStr},${tx.description},${amountDollars}`);
+        txByAccountName.set(accountName, lines);
+      }
+      accountSections = Array.from(txByAccountName.entries()).map(([accountName, lines]) => ({
+        accountName,
+        transactions: lines.join('\n'),
+      }));
+    } else {
+      const txByAccountName = new Map<string, string[]>();
+      for (const tx of filteredFileTxs) {
+        const accountName = accountIdToName.get(tx.budgetAccountId);
+        if (!accountName) continue;
+        const lines = txByAccountName.get(accountName) || [];
+        const dateStr = tx.date.toISOString().split('T')[0];
+        const amountDollars = (tx.amount / 100).toFixed(2);
+        lines.push(`${dateStr},${tx.description},${amountDollars}`);
+        txByAccountName.set(accountName, lines);
+      }
+      accountSections = Array.from(txByAccountName.entries()).map(([accountName, lines]) => ({
+        accountName,
+        transactions: lines.join('\n'),
+      }));
+    }
+
+    if (accountSections.length === 0 && fileTransactions) {
+      return c.json({
+        newItems: [], updates: [], removals: [],
+        summary: 'No new transactions to analyze.',
+        analysisPath: 'file-hybrid' satisfies CompareBudgetPath,
+      });
+    }
+
+    // 5. Format budget items for prompt
     const getFrequencyLabel = (item: Item): string => {
       if (!item.sch?.length) return 'unknown';
       const sch = item.sch[0];
@@ -179,7 +362,6 @@ budgetAnalyzeRoutes.post('/:budgetId/analyze', async (c) => {
       return 'monthly';
     };
 
-    const validBudgetItems = budgetItems.filter((item): item is Item => item !== null);
     const promptItems = validBudgetItems.map((item) => ({
       itemId: item.id,
       name: item.nm,
@@ -191,11 +373,7 @@ budgetAnalyzeRoutes.post('/:budgetId/analyze', async (c) => {
       plaidStreamId: item.plaidStreamId,
     }));
 
-    // Load categories so the AI can suggest a category name on newItems.
-    // Flatten the parent→children hierarchy that findByBudgetId returns into a
-    // flat list of {name, parentName, type} entries the prompt expects.
-    const categoryRepo = createCategoryRepository(options);
-    const categoryTree = await categoryRepo.findByBudgetId(pgUser.id, budgetId);
+    // Flatten category tree
     const promptCategories: Array<{ name: string; parentName?: string | null; type: 'I' | 'E' | 'T' }> = [];
     const collectCategories = (cats: Category[], parentName?: string) => {
       for (const cat of cats) {
@@ -205,7 +383,7 @@ budgetAnalyzeRoutes.post('/:budgetId/analyze', async (c) => {
     };
     collectCategories(categoryTree);
 
-    // 7. Generate prompt and call AI
+    // 6. Generate prompt and call AI
     const prompt = PromptGenerationService.generateBudgetAnalysisPrompt(
       promptItems,
       accountSections,
@@ -213,19 +391,17 @@ budgetAnalyzeRoutes.post('/:budgetId/analyze', async (c) => {
       promptCategories,
     );
 
-    // Compute data hash so frontend can detect unchanged data before calling AI
     const crypto = await import('crypto');
     const dataHash = crypto.createHash('sha256').update(prompt).digest('hex').substring(0, 16);
 
-    // If hashOnly=true, return just the hash (no AI call) for change detection
-    const hashOnly = c.req.query('hashOnly') === 'true';
+    const analysisPath: CompareBudgetPath = fileTransactions ? 'file-hybrid' : 'ai';
+
     if (hashOnly) {
-      return c.json({ newItems: [], updates: [], removals: [], summary: '', dataHash });
+      return c.json({ newItems: [], updates: [], removals: [], summary: '', dataHash, analysisPath });
     }
 
-    // If promptOnly=true, return the prompt text for BYOAI flow (no AI call)
     if (promptOnly) {
-      return c.json({ prompt, dataHash });
+      return c.json({ prompt, dataHash, analysisPath });
     }
 
     const trackedAIProvider = createTrackedAIProvider(options);
@@ -243,16 +419,11 @@ budgetAnalyzeRoutes.post('/:budgetId/analyze', async (c) => {
       { firebaseUid: user.uid, limitCents: MONTHLY_AI_BUDGET_CENTS },
     );
 
-    // 502 Bad Gateway is the right code for upstream-AI failures: the request was valid,
-    // but the AI provider returned a response we couldn't use. The frontend treats any
-    // non-2xx as an error and surfaces a "Try Again" affordance — distinct from a legitimate
-    // empty-suggestions result which is still a 200.
     if (!aiResponse?.content) {
       console.warn(`[Budget Analyze] [${correlationId}] AI returned empty content`);
       return c.json({ error: 'Analysis returned no results. Please try again.' }, 502);
     }
 
-    // 8. Parse and validate response
     let parsed: Record<string, unknown>;
     try {
       const cleaned = aiResponse.content.replace(/```json?\s*/g, '').replace(/```\s*/g, '').trim();
@@ -263,29 +434,51 @@ budgetAnalyzeRoutes.post('/:budgetId/analyze', async (c) => {
     }
 
     const validation = BudgetAnalysisAIResponseSchema.safeParse(parsed);
-
     if (!validation.success) {
       const issues = validation.error.issues.map((i) => `${i.path.join('.') || '<root>'}: ${i.message}`);
       console.warn(`[Budget Analyze] [${correlationId}] Validation failed: ${JSON.stringify(issues)}`);
       return c.json({ error: 'Analysis produced invalid results. Please try again.' }, 502);
     }
 
-    // 9. Validate referenced itemIds exist
     const validItemIds = new Set(validBudgetItems.map((i) => i.id));
     const result = validation.data;
     result.updates = result.updates.filter((u) => validItemIds.has(u.itemId));
     result.removals = result.removals.filter((r) => validItemIds.has(r.itemId));
 
-    // 10. Don't flag stream-linked items as inactive if the stream is still active
-    const activeStreamIds = new Set(promptStreams.map((s) => s.streamId));
-    const streamLinkedItemIds = new Set(
-      validBudgetItems.filter((i) => i.plaidStreamId && activeStreamIds.has(i.plaidStreamId)).map((i) => i.id),
-    );
-    result.removals = result.removals.filter((r) => !streamLinkedItemIds.has(r.itemId));
+    // File-hybrid: replace AI's amount-changes and removals with the
+    // deterministic versions. AI keeps responsibility ONLY for new-item
+    // periodicity detection on the post-suppression remainder.
+    if (fileTransactions) {
+      result.updates = computeAmountChangesForFile(compareItems, fileTxByBudgetAccountId);
+      result.removals = computeInactiveForFile(compareItems, fileTxByBudgetAccountId);
+    } else {
+      // Non-Plaid without file = pure AI path (legacy). Stream-active
+      // protection from §4 Phase 1 still applies.
+      const activeStreamIds = new Set(promptStreams.map((s) => s.streamId));
+      const streamLinkedItemIds = new Set(
+        validBudgetItems
+          .filter((i) => i.plaidStreamId && activeStreamIds.has(i.plaidStreamId))
+          .map((i) => i.id),
+      );
+      result.removals = result.removals.filter((r) => !streamLinkedItemIds.has(r.itemId));
+    }
 
-    console.log(`[Budget Analyze] [${correlationId}] Complete: ${result.newItems.length} new, ${result.updates.length} updates, ${result.removals.length} removals`);
+    console.log(`[Budget Analyze] [${correlationId}] ${analysisPath}: ${result.newItems.length} new, ${result.updates.length} updates, ${result.removals.length} removals`);
 
-    return c.json({ ...result, dataHash });
+    recordCompareBudgetInvocation({
+      source: fileTransactions ? 'file' : 'plaid',
+      tier: 'integrated',
+      path: analysisPath,
+      hasResults: result.newItems.length + result.updates.length + result.removals.length > 0,
+      findingCounts: {
+        new: result.newItems.length,
+        update: result.updates.length,
+        removal: result.removals.length,
+      },
+      correlationId,
+    });
+
+    return c.json({ ...result, dataHash, analysisPath });
   } catch (error) {
     console.error(`[Budget Analyze] [${correlationId}] Error:`, error);
     if (error instanceof HTTPException) throw error;

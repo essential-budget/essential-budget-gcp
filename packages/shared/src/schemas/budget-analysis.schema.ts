@@ -19,6 +19,15 @@ export const AnalysisFrequencySchema = z.enum([
   'annually',
 ]);
 
+// Soft hint surfaced when a Plaid stream matches an existing item via
+// tolerance only (same account + amount within ±10%). The row is still
+// surfaced as "new" — frontend may offer a "merge into existing?" affordance.
+// See plan §3a, hierarchy rule 3.
+export const AnalysisMergeCandidateSchema = z.object({
+  itemId: z.string().uuid(),
+  confidence: z.literal('tolerance'),
+});
+
 export const AnalysisNewItemSchema = z.object({
   nm: z.string().min(1).max(50),
   bnk: z.string().max(100).optional(),
@@ -30,6 +39,10 @@ export const AnalysisNewItemSchema = z.object({
   typ: z.enum(['I', 'E']),
   pld: z.string().max(100).optional(), // Plaid stream ID
   reason: z.string().max(200),
+  // Optional soft hint produced only by the deterministic Plaid path — the
+  // AI doesn't emit this (it's stripped out by the .preprocess wrapper if it
+  // ever does). See AnalysisMergeCandidateSchema above.
+  mergeCandidate: AnalysisMergeCandidateSchema.optional(),
 });
 
 export const AnalysisUpdateSchema = z.object({
@@ -74,6 +87,7 @@ export const BudgetAnalysisAIResponseSchema = z.preprocess(
 );
 
 export type AnalysisFrequency = z.infer<typeof AnalysisFrequencySchema>;
+export type AnalysisMergeCandidate = z.infer<typeof AnalysisMergeCandidateSchema>;
 export type AnalysisNewItem = z.infer<typeof AnalysisNewItemSchema>;
 export type AnalysisUpdate = z.infer<typeof AnalysisUpdateSchema>;
 export type AnalysisRemoval = z.infer<typeof AnalysisRemovalSchema>;

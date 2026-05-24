@@ -10,11 +10,24 @@
 }
 
 // Stack the Review/Update buttons vertically in Amount Changes rows so they
-// don't eat the full row width on mobile.
+// don't eat the full row width on mobile. IonItem applies ::slotted styling
+// to directly-slotted buttons, but this stack wraps two buttons in a <div
+// slot="end">, so ::slotted never reaches them — we restore parity with the
+// single Add button by setting explicit dimensions.
 .compare-budget-action-stack {
   display: flex;
   flex-direction: column;
   gap: 4px;
+
+  ion-button {
+    --padding-start: 8px;
+    --padding-end: 8px;
+    height: 28px;
+    min-height: 28px;
+    min-width: 72px;
+    font-size: 0.7rem;
+    margin: 0;
+  }
 }
 
 .compare-budget-empty {

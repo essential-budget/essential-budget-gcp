@@ -490,6 +490,7 @@ export const ReconciliationDialog: React.FC<ReconciliationDialogProps> = ({
                 analysisLoading={reconciliation.analysisLoading}
                 analysisError={reconciliation.analysisError}
                 dataUnchanged={reconciliation.dataUnchanged}
+                analysisPath={reconciliation.analysisPath}
                 onDismissUnchanged={reconciliation.dismissUnchanged}
                 onForceAnalysis={() => reconciliation.forceAnalysis()}
                 onClose={onClose}

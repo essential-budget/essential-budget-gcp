@@ -3,8 +3,20 @@ import { fetchWithAuth } from '@/services/api/fetchWithAuth';
 import { buildApiUrl } from '@/config/api';
 import type { BudgetAnalysisResponse } from '@my-eb-app/shared';
 
+/**
+ * Server-reported analysis path. Set by the /analyze route.
+ *   - 'plaid-deterministic': computed without an AI call from Plaid streams
+ *     + recent transactions. Re-running is free, so we drop the
+ *     "uses AI credits" copy from the unchanged-data warning.
+ *   - 'file-hybrid': deterministic for amount-changes + inactive, AI for
+ *     new-item periodicity on the filtered remainder.
+ *   - 'ai': legacy pure-AI path (no Plaid, no file uploaded).
+ */
+export type CompareBudgetAnalysisPath = 'plaid-deterministic' | 'file-hybrid' | 'ai';
+
 interface AnalysisResult extends BudgetAnalysisResponse {
   dataHash?: string;
+  analysisPath?: CompareBudgetAnalysisPath;
 }
 
 /** Transaction from file upload, passed to the analyze endpoint */
@@ -22,6 +34,8 @@ interface UseBudgetAnalysisReturn {
   error: Error | null;
   /** True if data hasn't changed since last analysis — UI should show warning */
   dataUnchanged: boolean;
+  /** Server-reported path; drives copy variation (e.g. "uses AI credits"). */
+  analysisPath: CompareBudgetAnalysisPath | null;
   /** Start analysis: syncs data, checks for changes, calls AI */
   analyze: (budgetId: string, fileTransactions?: FileTransaction[]) => Promise<BudgetAnalysisResponse | null>;
   /** Force re-analyze despite no changes (user confirmed) */
@@ -46,6 +60,7 @@ export function useBudgetAnalysis(): UseBudgetAnalysisReturn {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<Error | null>(null);
   const [dataUnchanged, setDataUnchanged] = useState(false);
+  const [analysisPath, setAnalysisPath] = useState<CompareBudgetAnalysisPath | null>(null);
   const lastDataHashRef = useRef<string | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
 
@@ -100,6 +115,8 @@ export function useBudgetAnalysis(): UseBudgetAnalysisReturn {
         return null;
       }
 
+      if (hashCheck.analysisPath) setAnalysisPath(hashCheck.analysisPath);
+
       // If data is identical to last analysis, warn instead of calling AI
       if (hashCheck.dataHash && hashCheck.dataHash === lastDataHashRef.current) {
         setDataUnchanged(true);
@@ -117,6 +134,7 @@ export function useBudgetAnalysis(): UseBudgetAnalysisReturn {
       if (data.dataHash) {
         lastDataHashRef.current = data.dataHash;
       }
+      if (data.analysisPath) setAnalysisPath(data.analysisPath);
 
       setAnalysis(data);
       return data;
@@ -143,6 +161,7 @@ export function useBudgetAnalysis(): UseBudgetAnalysisReturn {
       if (data.dataHash) {
         lastDataHashRef.current = data.dataHash;
       }
+      if (data.analysisPath) setAnalysisPath(data.analysisPath);
 
       setAnalysis(data);
       return data;
@@ -183,5 +202,5 @@ export function useBudgetAnalysis(): UseBudgetAnalysisReturn {
     }
   }, []);
 
-  return { analysis, loading, error, dataUnchanged, analyze, forceAnalyze, dismissUnchanged, generatePrompt };
+  return { analysis, loading, error, dataUnchanged, analysisPath, analyze, forceAnalyze, dismissUnchanged, generatePrompt };
 }

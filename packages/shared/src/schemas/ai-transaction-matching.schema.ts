@@ -30,7 +30,7 @@ import { z } from 'zod';
  * Raw transaction match - hash string (64 hex chars)
  */
 const rawTransactionMatchSchema = z.object({
-  hash: z.string().min(1).describe('SHA-256 hash of the transaction (64 hex characters)'),
+  hash: z.string().min(1).describe('Truncated SHA-256 hash of the transaction (16 hex characters)'),
 });
 
 /**

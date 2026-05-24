@@ -2,6 +2,7 @@ import React from 'react';
 import { IonButton, IonCard, IonCardContent, IonText } from '@ionic/react';
 import type { BudgetAnalysisResponse } from '@my-eb-app/shared';
 import type { Item, Account, Category } from '@my-eb-app/shared/types/budget-tracker';
+import type { CompareBudgetAnalysisPath } from '@/features/plaid/hooks/useBudgetAnalysis';
 import type { TransactionInputPanelProps } from './TransactionInputPanel';
 import { TransactionInputPanel } from './TransactionInputPanel';
 import { CompareBudgetResults } from './CompareBudgetResults';
@@ -14,6 +15,8 @@ interface CompareBudgetTabProps {
   analysisLoading: boolean;
   analysisError: Error | null;
   dataUnchanged: boolean;
+  /** Backend path used to compute the result; drives copy variation. */
+  analysisPath?: CompareBudgetAnalysisPath | null;
   onDismissUnchanged: () => void;
   onForceAnalysis: () => void;
   onClose: () => void;
@@ -45,6 +48,7 @@ export const CompareBudgetTab: React.FC<CompareBudgetTabProps> = ({
   analysisLoading,
   analysisError,
   dataUnchanged,
+  analysisPath,
   onDismissUnchanged,
   onForceAnalysis,
   onClose,
@@ -108,8 +112,9 @@ export const CompareBudgetTab: React.FC<CompareBudgetTabProps> = ({
           </IonText>
           <IonText color="medium">
             <p style={{ margin: '0 0 12px 0', fontSize: '0.85rem' }}>
-              Your bank data is the same. Re-analyzing will use AI credits for
-              identical results.
+              {analysisPath === 'plaid-deterministic'
+                ? 'Your bank data is the same as the last comparison.'
+                : 'Your bank data is the same. Re-analyzing will use AI credits for identical results.'}
             </p>
           </IonText>
           <div
@@ -127,7 +132,7 @@ export const CompareBudgetTab: React.FC<CompareBudgetTabProps> = ({
               Cancel
             </IonButton>
             <IonButton size="small" fill="outline" onClick={onForceAnalysis}>
-              Analyze Anyway
+              {analysisPath === 'plaid-deterministic' ? 'Compare Again' : 'Analyze Anyway'}
             </IonButton>
           </div>
         </div>
