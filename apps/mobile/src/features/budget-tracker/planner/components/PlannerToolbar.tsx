@@ -36,6 +36,7 @@ import {
   Account,
   Category,
   Item,
+  ItemEventStatus,
 } from '@my-eb-app/shared/types/budget-tracker';
 import ItemEventEditModal from './ItemEventEditModal';
 import ItemEditModal from '@/features/budget-tracker/items-mgmt/components/ItemEditModal';
@@ -299,47 +300,58 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
         disabled: !canEditContent,
       });
 
-      // Match (Premium feature; owners or premium editors).
+      // Match Transactions (Premium feature; owners or premium editors).
       // Internal id remains 'reconcile' for backwards-compat with any
       // analytics/preferences keyed on it; the user-visible label is
-      // "Match" because what this opens is the Match Transactions dialog.
+      // "Match Transactions" because it opens that dialog.
       if (onImportTransactions) {
         const canMatch = permission === 'owner' || (canEditContent && canAccessPremiumFeatures);
         items.push({
           id: 'reconcile',
           icon: shuffleOutline,
           label: canMatch
-            ? 'Match'
+            ? 'Match Transactions'
             : 'Requires premium or owner access',
           onClick: () => onImportTransactions('easiest'),
           disabled: !canEditContent || !hasRows || !canMatch,
         });
       }
 
-      // Pay Item
+      // Toggle Paid status
+      const payActionLabel =
+        selectedItemEvent?.sts === ItemEventStatus.Paid
+          ? 'Mark Event as Unpaid'
+          : 'Mark Event as Paid';
+
       items.push({
         id: 'pay',
         icon: checkmarkOutline,
-        label: 'Mark Event as Paid',
+        label: payActionLabel,
         onClick: async () => {
           if (selectedItemEvent) {
             budgetTrackerService.selectItemEvent(selectedItemEvent);
             await request(
               (opts) => budgetTrackerService.payItemEvent(opts),
-              { context: 'mark as paid', awaitSSEConfirmation: true }
+              {
+                context:
+                  selectedItemEvent.sts === ItemEventStatus.Paid
+                    ? 'mark as unpaid'
+                    : 'mark as paid',
+                awaitSSEConfirmation: true,
+              }
             );
           }
         },
         disabled: !selectedItemEvent || !canEditContent,
       });
 
-      // Resolve Item
+      // Resolve Event
       items.push({
         id: 'resolve',
         icon: '/assets/icons/circle-check-big.svg',
         label: !canEditContent
           ? 'Read-only access - cannot modify'
-          : 'Resolve item',
+          : 'Resolve Event',
         onClick: async () => {
           if (selectedItemEvent) {
             if (
@@ -396,11 +408,14 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
     }, [
       selectedItemEvent,
       canEditContent,
+      canAccessPremiumFeatures,
       handleAddItem,
       onImportTransactions,
       budgetTrackerService,
       handleEdit,
       itemEvents,
+      permission,
+      request,
     ]);
 
     return (

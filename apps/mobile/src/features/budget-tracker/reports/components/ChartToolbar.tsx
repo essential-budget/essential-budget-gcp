@@ -210,18 +210,18 @@ const ChartToolbar: React.FC<ChartToolbarProps> = ({
 
   const combinedRightItems = useMemo((): EBToolbarItem[] | undefined => {
     const items: EBToolbarItem[] = [];
-    // Add-item (+) comes first from rightItems, then reconcile
+    // Add-item (+) comes first from rightItems, then Match Transactions
     if (rightItems) {
       const addItem = rightItems.find((i) => i.id === 'add-item');
       if (addItem) items.push(addItem);
     }
     if (onReconcile) {
       // Internal id stays 'reconcile' for backwards-compat; user-visible
-      // label is "Match" (the button opens the Match Transactions dialog).
+      // label is "Match Transactions" because it opens that dialog.
       items.push({
         id: 'reconcile',
         icon: shuffleOutline,
-        label: 'Match',
+        label: 'Match Transactions',
         onClick: onReconcile,
       });
     }

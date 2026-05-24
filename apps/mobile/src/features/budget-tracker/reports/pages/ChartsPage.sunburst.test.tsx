@@ -360,8 +360,8 @@ describe('ChartsPage Sunburst Integration Logic', () => {
 
         return [
           { id: 'add', label: 'Add Item' },
-          { id: 'pay', label: 'Pay', disabled: !isEventSelected },
-          { id: 'resolve', label: 'Resolve', disabled: !isEventSelected },
+          { id: 'pay', label: 'Mark Event as Paid', disabled: !isEventSelected },
+          { id: 'resolve', label: 'Resolve Event', disabled: !isEventSelected },
           { id: 'edit', label: activeSelection ? `Edit ${activeSelection.type}` : 'Edit' },
           { id: 'delete', label: activeSelection ? `Delete ${activeSelection.type}` : 'Delete' },
         ];

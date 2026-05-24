@@ -22,6 +22,7 @@ import {
   Category,
   Budget,
   Item,
+  ItemEventStatus,
 } from '@my-eb-app/shared/types/budget-tracker';
 import { useAppHeaderConfig } from '@/core/components/AppHeader/AppHeaderContext';
 import { StorageUtils } from '@/core/utils/StorageUtils';
@@ -340,7 +341,7 @@ const ChartsPage: React.FC = () => {
             </p>
             <p style={{ margin: 0 }}>
               <strong>Tip:</strong> Click on any part of the chart to select it,
-              then use the toolbar to edit, pay, or resolve items.
+              then use the toolbar to edit, pay, or resolve events.
             </p>
           </>
         );
@@ -522,10 +523,17 @@ const ChartsPage: React.FC = () => {
     // History items (sunburst only) cannot be paid
     if ('fromHistory' in selection && selection.fromHistory) return;
     if (selection.type === 'itemEvent' || selection.type === 'event') {
-      budgetTrackerService.selectItemEvent(selection.entity as ItemEvent);
+      const itemEvent = selection.entity as ItemEvent;
+      budgetTrackerService.selectItemEvent(itemEvent);
       await request(
         (opts) => budgetTrackerService.payItemEvent(opts),
-        { context: 'mark as paid', awaitSSEConfirmation: true }
+        {
+          context:
+            itemEvent.sts === ItemEventStatus.Paid
+              ? 'mark as unpaid'
+              : 'mark as paid',
+          awaitSSEConfirmation: true,
+        }
       );
     }
   }, [
@@ -812,6 +820,11 @@ const ChartsPage: React.FC = () => {
     // Check if selected event is from history (resolved) - these cannot be modified
     const isFromHistory = selectedEvent?.fromHistory === true;
     const canResolve = isEventSelected && selectedEvent && !isFromHistory;
+    const payActionLabel = isFromHistory
+      ? 'Cannot modify resolved event'
+      : selectedEvent?.sts === ItemEventStatus.Paid
+        ? 'Mark Event as Unpaid'
+        : 'Mark Event as Paid';
 
     return [
       {
@@ -824,9 +837,7 @@ const ChartsPage: React.FC = () => {
       {
         id: 'pay',
         icon: checkmarkOutline,
-        label: isFromHistory
-          ? 'Cannot modify resolved event'
-          : 'Mark Event as Paid',
+        label: payActionLabel,
         onClick: handlePayEvent,
         disabled: !canEditContent || !isEventSelected || isFromHistory,
       },
