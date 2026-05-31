@@ -2,11 +2,17 @@
 // In production (Cloud Run), all env vars are set via backend.env.yaml and Dockerfile
 // In test (integration tests), env vars are set by the test runner script
 // The Dockerfile sets ENV NODE_ENV=production, so this block never runs in production
-if (process.env.NODE_ENV === 'development' || !process.env.NODE_ENV) {
+//
+// `isDevelopment()` is the single is-dev definition (strict === 'development').
+// The extra `!process.env.NODE_ENV` here is NOT a privilege gate — it only
+// loads the local `.env.local` convenience file when nothing is configured yet;
+// it grants no dev-only behavior on its own.
+if (isDevelopment() || !process.env.NODE_ENV) {
   const dotenv = await import('dotenv');
   dotenv.config({ path: '.env.local' });
 }
 
+import { isDevelopment } from './lib/config/environment';
 import { Hono } from 'hono';
 import { logger } from 'hono/logger';
 // Note: compress middleware disabled - CompressionStream not supported in Bun yet
