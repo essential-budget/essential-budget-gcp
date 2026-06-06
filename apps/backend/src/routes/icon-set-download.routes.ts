@@ -53,7 +53,7 @@ function escapeHtml(text: string): string {
 /**
  * Metadata for the icon set gallery
  */
-interface GalleryMetadata {
+export interface GalleryMetadata {
   name: string;
   desc?: string;
   style?: string;
@@ -67,7 +67,7 @@ interface GalleryMetadata {
 /**
  * Generates an HTML gallery page for the icon set
  */
-function generateGalleryHtml(metadata: GalleryMetadata, icons: IconItem[]): string {
+export function generateGalleryHtml(metadata: GalleryMetadata, icons: IconItem[]): string {
   const iconsWithSvg = icons.filter((icon) => icon.svg);
   const escapedName = escapeHtml(metadata.name);
   const escapedDesc = metadata.desc ? escapeHtml(metadata.desc) : '';
@@ -88,11 +88,14 @@ function generateGalleryHtml(metadata: GalleryMetadata, icons: IconItem[]): stri
     .map((icon) => {
       const escapedIconName = escapeHtml(icon.nm);
       const escapedIconDesc = escapeHtml(icon.desc);
+      // Escape the key too — it lands in HTML attributes and (for legacy rows)
+      // may not yet be charset-constrained (M4 — HTML-attribute injection).
+      const escapedIconKey = escapeHtml(icon.key);
       return `
-        <div class="icon-card group bg-white dark:bg-gray-800 rounded-xl shadow-sm hover:shadow-lg transition-all duration-300 overflow-hidden border border-gray-100 dark:border-gray-700 hover:border-blue-200 dark:hover:border-blue-600 cursor-pointer" data-icon-src="icons/${icon.key}.svg" data-icon-name="${escapedIconName}" data-icon-desc="${escapedIconDesc}">
+        <div class="icon-card group bg-white dark:bg-gray-800 rounded-xl shadow-sm hover:shadow-lg transition-all duration-300 overflow-hidden border border-gray-100 dark:border-gray-700 hover:border-blue-200 dark:hover:border-blue-600 cursor-pointer" data-icon-src="icons/${escapedIconKey}.svg" data-icon-name="${escapedIconName}" data-icon-desc="${escapedIconDesc}">
           <div class="p-6 flex items-center justify-center bg-gradient-to-br from-gray-50 to-gray-100 dark:from-gray-700 dark:to-gray-800 group-hover:from-blue-50 group-hover:to-blue-100 dark:group-hover:from-blue-900/30 dark:group-hover:to-blue-800/30 transition-colors duration-300">
             <div class="w-16 h-16 text-gray-700 dark:text-gray-300 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors duration-300">
-              <img src="icons/${icon.key}.svg" alt="${escapedIconName}" class="w-full h-full object-contain dark:invert" />
+              <img src="icons/${escapedIconKey}.svg" alt="${escapedIconName}" class="w-full h-full object-contain dark:invert" />
             </div>
           </div>
           <div class="p-4 border-t border-gray-100 dark:border-gray-700">

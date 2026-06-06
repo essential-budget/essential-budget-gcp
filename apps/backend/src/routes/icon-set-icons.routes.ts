@@ -221,6 +221,14 @@ iconSetIconsRoutes.post('/:setId/icons/:iconKey/ai-generated', jsonValidator(Sav
   const correlationId = getCorrelationId(c);
   const logger = TraceLogger.create(correlationId, 'iconSets.saveAIGenerated');
 
+  // Validate the route-param key against the same PascalCase charset as the
+  // normal create path. This upsert can CREATE a row with an arbitrary key, so
+  // the route param is the M4 attack surface the create schema already closes.
+  const keyCheck = CreateIconSchema.shape.key.safeParse(iconKey);
+  if (!keyCheck.success) {
+    return c.json({ error: 'Invalid icon key', code: 'INVALID_ICON_KEY' }, 400);
+  }
+
   try {
     const validated = c.req.valid('json');
     const timezone = c.req.header('X-Timezone');

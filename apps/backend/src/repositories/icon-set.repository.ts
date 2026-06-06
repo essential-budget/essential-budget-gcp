@@ -15,6 +15,7 @@ import type {
 } from '@my-eb-app/shared/schemas/budget-tracker';
 import { DEFAULT_CORNER_SMOOTHING, DEFAULT_TIME_PERIOD } from '@my-eb-app/shared/schemas/budget-tracker';
 import { createIconSetChangeEvent } from '../types/events';
+import { sanitizeSvg } from '../lib/svg-sanitizer';
 
 /**
  * Database row type for icon_sets table
@@ -745,7 +746,8 @@ export class IconSetRepository extends BaseRepository<IconSet> {
     if (updates.nm !== undefined) updateFields.name = updates.nm;
     if (updates.desc !== undefined) updateFields.description = updates.desc;
     if (updates.svg !== undefined) {
-      updateFields.svg = updates.svg;
+      // Sanitize untrusted SVG before persisting (M4 — stored XSS).
+      updateFields.svg = sanitizeSvg(updates.svg);
       updateFields.status = 'generated';
       useServerTimestamp = true; // Will add generated_at = NOW() directly in SQL
     }
@@ -790,52 +792,6 @@ export class IconSetRepository extends BaseRepository<IconSet> {
   }
 
   /**
-   * Upload SVG for an icon
-   */
-  async uploadIconSvg(
-    userId: string,
-    iconId: string,
-    svg: string,
-  ): Promise<IconItem | null> {
-    // Verify ownership through set
-    // toctou-ignore: Read operation within authorized transaction - ownership check follows
-    // row-security-ignore: Internal lookup to get parent set ID for authorization check
-    const [icon] = await this.sqlClient<[{ icon_set_id: string }]>`
-      SELECT icon_set_id FROM icon_set_items WHERE id = ${iconId}
-    `;
-
-    if (!icon) return null;
-
-    // row-security-ignore: This IS the authorization check - verifies user owns the parent icon set
-    const [set] = await this.sqlClient<[{ creator_id: string }]>`
-      SELECT creator_id FROM icon_sets WHERE id = ${icon.icon_set_id}
-    `;
-
-    if (!set || set.creator_id !== userId) {
-      throw new Error('Not authorized to update this icon');
-    }
-
-    // row-security-ignore: Ownership verified above via icon_set creator_id check
-    const [updated] = await this.sqlClient<IconItemRow[]>`
-      UPDATE icon_set_items
-      SET
-        svg = ${svg},
-        status = 'generated',
-        generated_at = NOW()
-      WHERE id = ${iconId}
-      RETURNING *
-    `;
-
-    if (updated) {
-      // Bump version and publish SSE event
-      await this.bumpIconSetVersion(icon.icon_set_id);
-      await this.publishIconSetChangeEvent(icon.icon_set_id, 'updated');
-    }
-
-    return updated ? this.transformIconToFrontend(updated) : null;
-  }
-
-  /**
    * Upsert an icon by key (for AI generation)
    */
   async upsertIcon(
@@ -864,6 +820,10 @@ export class IconSetRepository extends BaseRepository<IconSet> {
     // Set generated_at timestamp if status is 'generated'
     const generatedAt = data.status === 'generated' ? new Date() : null;
 
+    // Sanitize untrusted SVG before persisting (M4 — stored XSS). Sanitizing the
+    // inserted value also covers the ON CONFLICT path (it reuses EXCLUDED.svg).
+    const sanitizedSvg = sanitizeSvg(data.svg);
+
     // row-security-ignore: Internal method for AI generation pipeline - caller verifies ownership
     const [result] = await this.sqlClient<IconItemRow[]>`
       INSERT INTO icon_set_items (
@@ -874,7 +834,7 @@ export class IconSetRepository extends BaseRepository<IconSet> {
         ${data.key},
         ${data.nm},
         ${data.desc},
-        ${data.svg},
+        ${sanitizedSvg},
         ${data.status},
         ${data.errorMessage || null},
         ${generatedAt},
@@ -967,6 +927,10 @@ export class IconSetRepository extends BaseRepository<IconSet> {
       tags?: string[] | null;
     },
   ): Promise<IconOverride> {
+    // Sanitize untrusted SVG before persisting (M4 — stored XSS). Overrides flow
+    // back into effective icons, so this is an equally exploitable ingest sink.
+    const sanitizedSvg = data.svg ? sanitizeSvg(data.svg) : null;
+
     // row-security-ignore: User-scoped data - INSERT uses authenticated userId
     const [result] = await this.sqlClient<IconOverrideRow[]>`
       INSERT INTO user_icon_overrides (
@@ -975,7 +939,7 @@ export class IconSetRepository extends BaseRepository<IconSet> {
         is_hidden, is_addition, category, tags
       ) VALUES (
         ${userId}, ${iconSetId}, ${data.baseId || null}, ${data.key},
-        ${data.nm || null}, ${data.desc || null}, ${data.svg || null},
+        ${data.nm || null}, ${data.desc || null}, ${sanitizedSvg},
         ${data.isHid ?? false}, ${data.isAdd ?? false},
         ${data.cat || null}, ${data.tags || null}
       )

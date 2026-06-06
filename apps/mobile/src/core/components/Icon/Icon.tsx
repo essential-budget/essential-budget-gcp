@@ -9,25 +9,13 @@ import {
 } from '@/core/features/icons/generated/BudgetingIconMap';
 import { getLucideIcon } from '@/core/features/icons/generated/LucideIconMap';
 import { ScalableBadge } from '@/core/components/ScalableBadge';
+import { sanitizeSvg } from '@/core/utils/sanitizeSvg';
 import './Icon.scss';
 
 /**
  * Default icon size - 1.75rem = 28px at 100% font size (16px base)
  */
 const DEFAULT_ICON_SIZE = '1.75rem';
-
-/**
- * Basic SVG validation - ensures content is SVG and has no script tags.
- * SVG content comes from our backend AI generation, so this is a safety check.
- */
-function isValidSvg(content: string): boolean {
-  if (!content || typeof content !== 'string') return false;
-  const trimmed = content.trim().toLowerCase();
-  if (!trimmed.startsWith('<svg')) return false;
-  const hasScript = trimmed.includes('<script');
-  const hasJsUrl = /javascript\s*:/i.test(content);
-  return !hasScript && !hasJsUrl;
-}
 
 export interface IconProps {
   className?: string;
@@ -216,7 +204,10 @@ export const Icon: FC<IconProps> = ({
 
   // Render custom inline SVG
   if (svg) {
-    if (!isValidSvg(svg)) {
+    // Sanitize the untrusted SVG FIRST, then apply the trusted width/height edit
+    // to the clean string — never parse/edit attacker bytes after sanitizing.
+    const cleanSvg = sanitizeSvg(svg);
+    if (!cleanSvg || !cleanSvg.toLowerCase().includes('<svg')) {
       return wrapWithBadge(
         <div {...baseProps} style={containerStyle}>
           <HelpCircle style={{ width: '100%', height: '100%' }} />
@@ -224,10 +215,9 @@ export const Icon: FC<IconProps> = ({
       );
     }
 
-    let normalizedSvg = svg;
-    if (!svg.includes('width="100%"')) {
-      normalizedSvg = svg.replace('<svg', '<svg width="100%" height="100%"');
-    }
+    const normalizedSvg = cleanSvg.includes('width="100%"')
+      ? cleanSvg
+      : cleanSvg.replace('<svg', '<svg width="100%" height="100%"');
 
     return wrapWithBadge(
       <div

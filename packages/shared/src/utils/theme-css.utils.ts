@@ -6,6 +6,7 @@
  */
 
 import type { ThemeVariant, ColorPalette, Typography, GridColors } from '../schemas/budget-tracker/theme.schema';
+import { isSafeFontName } from './font-name.utils';
 
 /**
  * CSS variable prefix for theme properties
@@ -87,6 +88,12 @@ function getFontFamilyStack(fontName: string): string {
   // Check if it's a system font with a predefined stack
   if (fontName in SYSTEM_FONT_STACKS) {
     return SYSTEM_FONT_STACKS[fontName];
+  }
+  // Runtime backstop (M6): never interpolate a font name that could break out of
+  // the CSS string context into the injected theme CSS. Anything failing the
+  // charset falls back to the safe default stack instead.
+  if (!isSafeFontName(fontName)) {
+    return 'system-ui, sans-serif';
   }
   // For Google Fonts - quote the name and add system fallback
   return `"${fontName}", system-ui, sans-serif`;

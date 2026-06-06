@@ -44,6 +44,7 @@
         "google-play-scraper": "^10.0.1",
         "hono": "^4.10.2",
         "ioredis": "^5.8.1",
+        "jsdom": "^26.1.0",
         "jszip": "^3.10.1",
         "pino": "^10.1.0",
         "plaid": "^41.1.0",
@@ -74,7 +75,7 @@
     },
     "apps/mobile": {
       "name": "@my-eb-app/mobile",
-      "version": "1.7.0",
+      "version": "1.7.10",
       "dependencies": {
         "@capacitor-firebase/authentication": "^7.2.0",
         "@capacitor/android": "^7.4.1",
@@ -198,6 +199,7 @@
         "date-fns": "^4.1.0",
         "date-fns-tz": "^3.2.0",
         "decimal.js": "^10.6.0",
+        "dompurify": "^3.4.7",
         "firebase": "^11.1.0",
         "zod": "^4.1.11",
       },
@@ -1791,6 +1793,8 @@
     "domelementtype": ["domelementtype@2.3.0", "", {}, "sha512-OLETBj6w0OsagBwdXnPdN0cnMfF9opN69co+7ZrbfPGrdpPVNBUj02spi6B1N7wChLQiPn4CSH/zJvXw56gmHw=="],
 
     "domhandler": ["domhandler@5.0.3", "", { "dependencies": { "domelementtype": "^2.3.0" } }, "sha512-cgwlv/1iFQiFnU96XXgROh8xTeetsnJiDsTc7TYCLFd9+/WNkIqPTxiM/8pSd8VIrhXGTf1Ny1q1hquVqDJB5w=="],
+
+    "dompurify": ["dompurify@3.4.7", "", { "optionalDependencies": { "@types/trusted-types": "^2.0.7" } }, "sha512-2jBxDJY4RR06tQNy4w5FlFH7kfxsQZlufd0sbv+chfHCxeJwrFw2baUDsSwvBISD4K4RDbd0PTfy3uNXsR6siA=="],
 
     "domutils": ["domutils@3.2.2", "", { "dependencies": { "dom-serializer": "^2.0.0", "domelementtype": "^2.3.0", "domhandler": "^5.0.3" } }, "sha512-6kZKyUajlDuqlHKVX1w7gyslj9MPIXzIFiz/rGu35uC1wMi+kMhQwGhl4lt9unC9Vb9INnY9Z3/ZA3+FhASLaw=="],
 

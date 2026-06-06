@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { nameSchema, descriptionSchema } from '../validation-helpers';
 import { isValidHtmlColor } from '../../utils/ColorValidationUtils';
+import { FONT_NAME_REGEX } from '../../utils/font-name.utils';
 
 /**
  * Theme Schema - AI Theme Generation Feature
@@ -94,9 +95,21 @@ export type ColorPalette = z.infer<typeof ColorPaletteSchema>;
  * Both font families are required. Size/weight are optional (defaults applied).
  * AI uses VALID_FONTS list when generating themes.
  */
+// Font names are interpolated into CSS font-family values, so constrain them to
+// a CSS-injection-safe charset (see FONT_NAME_REGEX). This is the primary M6
+// control: it validates every theme on the trust boundary (sharing/import) AND
+// AI output, which is re-validated with this strict schema after generation
+// (theme-colors.service.ts). The Raw variant deliberately keeps z.string()
+// because it becomes Gemini's responseSchema and a pattern there can break
+// structured-output generation; the apply-time guard in getFontFamilyStack is
+// the runtime backstop for any path this schema doesn't cover.
+const FontNameSchema = z
+  .string()
+  .regex(FONT_NAME_REGEX, 'Font name contains unsupported characters');
+
 const TypographySchema = z.object({
-  heading: z.string(), // Display/heading font
-  body: z.string(), // Body text font (also used for data/numbers)
+  heading: FontNameSchema, // Display/heading font
+  body: FontNameSchema, // Body text font (also used for data/numbers)
   headingSize: z.number().min(75).max(125).optional(), // Percentage scale for heading font (default 100)
   headingWeight: z.number().min(100).max(900).optional(), // CSS font weight for headings (default 400)
   bodySize: z.number().min(75).max(125).optional(), // Percentage scale for body font (default 100)

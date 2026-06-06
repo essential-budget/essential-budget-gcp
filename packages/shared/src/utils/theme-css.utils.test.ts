@@ -8,8 +8,10 @@ import { describe, it, expect } from 'vitest';
 import {
   themeVariantToCssProperties,
   generateThemeCss,
+  getFontFamilyCss,
 } from './theme-css.utils';
 import type { ThemeVariant } from '../schemas/budget-tracker/theme.schema';
+import { ThemeVariantSchema } from '../schemas/budget-tracker/theme.schema';
 
 // Minimal valid theme variant for testing
 const createTestThemeVariant = (
@@ -183,6 +185,53 @@ describe('theme-css.utils', () => {
       expect(css).toContain('--eb-theme-font-heading');
       expect(css).toContain('--eb-theme-font-heading-size: 1.1');
       expect(css).toContain('--eb-theme-font-heading-weight: 500');
+    });
+  });
+
+  describe('font-name CSS-injection safety (M6)', () => {
+    const MALICIOUS = 'Arial"; } body { display: none } .x{ content:"';
+
+    it('getFontFamilyCss falls back to a safe stack for breakout names', () => {
+      const out = getFontFamilyCss(MALICIOUS);
+      expect(out).toBe('system-ui, sans-serif');
+      expect(out).not.toContain('"');
+      expect(out).not.toContain('}');
+    });
+
+    it('getFontFamilyCss preserves a legitimate font name', () => {
+      expect(getFontFamilyCss('Open Sans')).toBe(
+        '"Open Sans", system-ui, sans-serif',
+      );
+    });
+
+    it('themeVariantToCssProperties never emits breakout chars in font vars', () => {
+      const variant = createTestThemeVariant({
+        typography: { heading: MALICIOUS, body: 'Open Sans' },
+      });
+      const css = themeVariantToCssProperties(variant);
+      expect(css['--eb-theme-font-heading']).toBe('system-ui, sans-serif');
+      expect(css['--eb-theme-font-heading']).not.toContain('}');
+      expect(css['--eb-theme-font-body']).toBe(
+        '"Open Sans", system-ui, sans-serif',
+      );
+    });
+
+    it('ThemeVariantSchema rejects a malicious font name (primary M6 control)', () => {
+      const result = ThemeVariantSchema.safeParse(
+        createTestThemeVariant({
+          typography: { heading: MALICIOUS, body: 'system-ui' },
+        }),
+      );
+      expect(result.success).toBe(false);
+    });
+
+    it('ThemeVariantSchema accepts legitimate font names', () => {
+      const result = ThemeVariantSchema.safeParse(
+        createTestThemeVariant({
+          typography: { heading: 'Press Start 2P', body: 'Open Sans' },
+        }),
+      );
+      expect(result.success).toBe(true);
     });
   });
 });

@@ -7,6 +7,8 @@
  * Supports loading ANY Google Font by name - the AI can pick any font it likes.
  */
 
+import { isSafeFontName } from '@my-eb-app/shared';
+
 // Track which fonts have been loaded to avoid duplicate requests
 const loadedFonts = new Set<string>();
 
@@ -48,6 +50,13 @@ export function getFontFamily(fontName: string): string {
   }
   if (fontName === 'monospace') {
     return 'ui-monospace, "SF Mono", SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+  }
+
+  // Runtime backstop (M6): never interpolate a font name that could break out of
+  // the CSS string context. Anything failing the charset falls back to the safe
+  // default stack instead.
+  if (!isSafeFontName(fontName)) {
+    return 'system-ui, sans-serif';
   }
 
   // For Google Fonts - quote the name and add system fallback

@@ -13,6 +13,7 @@ import {
   expandOutline,
 } from 'ionicons/icons';
 import { IconButton } from '@/core/components/IconButton';
+import { SafeSvg } from '@/core/components/SafeSvg';
 import { Icon } from '@/core/components/Icon';
 import { useFullscreenOverlay } from '@/core/contexts/FullscreenOverlayContext';
 import {
@@ -131,12 +132,7 @@ export function IconPreviewSection({
   const defaultPreviewRef = useRef<HTMLDivElement>(null);
   const customPreviewRef = useRef<HTMLDivElement>(null);
 
-  const renderSvg = (svg: string) => {
-    const fullSizeSvg = svg.includes('width="100%"')
-      ? svg
-      : svg.replace('<svg', '<svg width="100%" height="100%"');
-    return <div dangerouslySetInnerHTML={{ __html: fullSizeSvg }} />;
-  };
+  const renderSvg = (svg: string) => <SafeSvg svg={svg} fitContainer />;
 
   return (
     <>

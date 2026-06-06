@@ -17,6 +17,7 @@
  */
 
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { SafeSvg } from '@/core/components/SafeSvg';
 import {
   IonContent,
   IonSpinner,
@@ -369,10 +370,7 @@ const DiscoverPage: React.FC = () => {
         <IonCardContent>
           <div className="discover-card__preview discover-card__preview--icon">
             {icon.svg ? (
-              <div
-                className="discover-card__svg"
-                dangerouslySetInnerHTML={{ __html: icon.svg }}
-              />
+              <SafeSvg className="discover-card__svg" svg={icon.svg} />
             ) : (
               <div className="discover-card__placeholder" />
             )}
@@ -414,10 +412,10 @@ const DiscoverPage: React.FC = () => {
           {iconSet.previewIcons && iconSet.previewIcons.length > 0 && (
             <div className="discover-card__preview-row">
               {iconSet.previewIcons.map((icon) => (
-                <div
+                <SafeSvg
                   key={icon.id}
                   className="discover-card__preview-icon"
-                  dangerouslySetInnerHTML={{ __html: icon.svg }}
+                  svg={icon.svg}
                 />
               ))}
               {/* Pad to a fixed 5 slots so cards line up regardless of how

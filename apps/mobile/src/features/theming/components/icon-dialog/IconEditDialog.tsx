@@ -9,6 +9,7 @@
  */
 
 import { useState, useCallback, useEffect, useRef } from 'react';
+import { SafeSvg } from '@/core/components/SafeSvg';
 import {
   IonButton,
   IonItem,
@@ -489,16 +490,7 @@ export function IconEditDialog({
                 <div className="icon-preview-box">
                   <span className="icon-preview-label">Icon</span>
                   <div className="icon-preview-frame">
-                    <div
-                      dangerouslySetInnerHTML={{
-                        __html: generatedSvg.includes('width="100%"')
-                          ? generatedSvg
-                          : generatedSvg.replace(
-                              '<svg',
-                              '<svg width="100%" height="100%"',
-                            ),
-                      }}
-                    />
+                    <SafeSvg svg={generatedSvg} fitContainer />
                   </div>
                 </div>
               </div>
