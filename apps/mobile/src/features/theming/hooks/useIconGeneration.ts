@@ -66,12 +66,6 @@ function sanitizeErrorMessage(err: unknown): string {
   return 'An unexpected error occurred. Please try again.';
 }
 
-/** Moderation data for AI-generated icons */
-interface IconModerationData {
-  textModeratedAt?: string;
-  moderatedAt?: string;
-  moderatedAiPrompt?: string;
-}
 
 /** AI-suggested metadata for icons */
 interface IconMetadata {
@@ -84,7 +78,8 @@ interface IconMetadata {
 interface GeneratedIcon {
   svg: string;
   png?: string;
-  moderation?: IconModerationData;
+  /** Token used to persist this exact generation server-side (no client SVG). */
+  generationId?: string;
   metadata?: IconMetadata | null;
 }
 
@@ -303,7 +298,7 @@ export function useIconGeneration(
           progressManagerRef.current.complete();
           return {
             svg: result.svg,
-            moderation: result.moderation,
+            generationId: result.generationId,
             metadata: result.metadata,
           };
         }

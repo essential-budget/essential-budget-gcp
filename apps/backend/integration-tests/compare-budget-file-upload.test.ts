@@ -699,7 +699,14 @@ describe('Compare Budget - File Upload Analysis', () => {
       path: `/api/budgets/${budgetId}/analyze?promptOnly=true`,
       token: testUser.token,
       body: {
-        transactions: [{ accountName: 'Checking', date: '2026-01-10', description: 'KROGER', amount: -8500 }],
+        transactions: [
+          // The KROGER tx matches the Groceries item by bnk in the same
+          // account, so the deterministic pre-filter suppresses it before the
+          // prompt is built. Include one unmatched tx so a prompt is still
+          // produced and we can assert the item's bnk renders into it.
+          { accountName: 'Checking', date: '2026-01-10', description: 'KROGER', amount: -8500 },
+          { accountName: 'Checking', date: '2026-01-11', description: 'UNKNOWN SHOP', amount: -2000 },
+        ],
       },
     });
 

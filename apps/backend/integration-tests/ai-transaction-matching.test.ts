@@ -349,7 +349,7 @@ describe('AI Transaction Matching (/api/budgets/match-transactions)', () => {
             {
               accountName: 'Test Account',
               content:
-                'Date,Description,Amount,Hash\n2025-01-15,"GROCERY STORE",-50.00,abc123def456789012345678901234567890123456789012345678901234',
+                'Date,Description,Amount,Hash\n2025-01-15,"GROCERY STORE",-50.00,"abc123def4567890"',
               scheduledItemEvents: [],
             },
           ],

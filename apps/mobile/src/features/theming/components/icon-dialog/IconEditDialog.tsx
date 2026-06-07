@@ -33,7 +33,7 @@ import {
 import { StorageUtils } from '@/core/utils/StorageUtils';
 import { IconPreviewSection } from './IconPreviewSection';
 import { IconMetadataSection } from './IconMetadataSection';
-import type { IconEditDialogProps, IconModerationData } from './types';
+import type { IconEditDialogProps } from './types';
 import type { IconRowData } from '../../utils/icon-row-utils';
 import '../AddIconDialog.scss';
 
@@ -65,8 +65,10 @@ export function IconEditDialog({
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [generatedSvg, setGeneratedSvg] = useState<string | null>(null);
-  const [generatedModeration, setGeneratedModeration] = useState<
-    IconModerationData | undefined
+  // Token for the most recent generation; sent on save so the server persists
+  // the SVG it produced (the client never uploads SVG).
+  const [generatedGenerationId, setGeneratedGenerationId] = useState<
+    string | undefined
   >(undefined);
   const [category, setCategory] = useState<string>('Uncategorized');
   const [tags, setTags] = useState<string[]>([]);
@@ -145,7 +147,7 @@ export function IconEditDialog({
         setExpandedDescription(null);
         setCornerSmoothingOverride(null);
       }
-      setGeneratedModeration(undefined);
+      setGeneratedGenerationId(undefined);
       setCreditsWarningMessage(null);
       StorageUtils.getImagenQuality().then(setQuality);
     } else {
@@ -243,7 +245,7 @@ export function IconEditDialog({
 
     if (result) {
       setGeneratedSvg(result.svg);
-      setGeneratedModeration(result.moderation);
+      setGeneratedGenerationId(result.generationId);
       if (result.metadata) {
         // Only use AI-suggested category for new icons or icons without an existing category.
         // When mapping a default BudgetIcon to a new visual, preserve the original category.
@@ -295,11 +297,9 @@ export function IconEditDialog({
         key: derivedKey,
         nm: name.trim(),
         desc: description.trim(),
-        svg: generatedSvg || undefined,
-        moderation: generatedModeration,
+        generationId: generatedGenerationId,
         category: category !== 'Uncategorized' ? category : undefined,
         tags: tags.length > 0 ? tags : undefined,
-        expandedDescription: expandedDescription || undefined,
         cornerSmoothing: cornerSmoothingOverride ?? undefined,
       });
 
@@ -315,11 +315,9 @@ export function IconEditDialog({
     name,
     derivedKey,
     description,
-    generatedSvg,
-    generatedModeration,
+    generatedGenerationId,
     category,
     tags,
-    expandedDescription,
     cornerSmoothingOverride,
     onSave,
     onClose,

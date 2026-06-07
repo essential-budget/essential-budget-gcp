@@ -5,10 +5,10 @@ import { jsonValidator } from '../utils/validation-helpers';
 import {
   CreateIconSchema,
   UpdateIconSchema,
-  UploadIconSvgSchema,
   SaveAIGeneratedIconSchema,
   CreateIconOverrideSchema,
 } from '@my-eb-app/shared/schemas/budget-tracker';
+import { consumeGeneratedIcon } from '../services/icon-generation-cache';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { TraceLogger } from '../utils/logger';
 import { getRepositoryOptions } from '../utils/repository-helpers';
@@ -151,7 +151,27 @@ iconSetIconsRoutes.put('/:setId/icons/:iconKey', jsonValidator(UpdateIconSchema)
       }, 403);
     }
 
-    const icon = await iconSetRepository.updateIconByKey(pgUser.id, setId, iconKey, validated);
+    // The SVG (if changing the image) is read from the server-side generation
+    // cache via generationId — never accepted from the request body.
+    let svg: string | undefined;
+    if (validated.generationId) {
+      const cached = await consumeGeneratedIcon(pgUser.id, validated.generationId);
+      if (!cached) {
+        return c.json(
+          { error: 'Generation expired, please regenerate', code: 'GENERATION_EXPIRED' },
+          410,
+        );
+      }
+      svg = cached.svg;
+    }
+
+    const icon = await iconSetRepository.updateIconByKey(pgUser.id, setId, iconKey, {
+      nm: validated.nm,
+      desc: validated.desc,
+      cat: validated.cat,
+      tags: validated.tags,
+      ...(svg !== undefined && { svg }),
+    });
 
     if (!icon) {
       return c.json({ error: 'Icon not found' }, 404);
@@ -164,49 +184,6 @@ iconSetIconsRoutes.put('/:setId/icons/:iconKey', jsonValidator(UpdateIconSchema)
       return c.json({ error: 'Icon set is revoked and cannot be modified', code: 'ICON_SET_REVOKED' }, 403);
     }
     return c.json({ error: 'Failed to update icon' }, 500);
-  }
-});
-
-// POST /api/icon-sets/:setId/icons/:iconKey/upload - Upload SVG for an icon by key
-iconSetIconsRoutes.post('/:setId/icons/:iconKey/upload', jsonValidator(UploadIconSvgSchema), async (c) => {
-  const user = c.get('user');
-  if (!user) return c.json({ error: 'Unauthorized' }, 401);
-
-  const setId = c.req.param('setId');
-  const iconKey = c.req.param('iconKey');
-  const options = getRepositoryOptions(c);
-
-  try {
-    const validated = c.req.valid('json');
-    const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
-
-    const iconSetRepository = createIconSetRepository(options);
-
-    // Check if icon set is revoked (can't upload icons to revoked sets)
-    const isRevoked = await iconSetRepository.isRevoked(setId);
-    if (isRevoked) {
-      return c.json({
-        error: 'Icon set is revoked and cannot be modified',
-        code: 'ICON_SET_REVOKED',
-      }, 403);
-    }
-
-    const icon = await iconSetRepository.updateIconByKey(pgUser.id, setId, iconKey, {
-      svg: validated.svg,
-    });
-
-    if (!icon) {
-      return c.json({ error: 'Icon not found' }, 404);
-    }
-
-    return c.json({ icon });
-  } catch (error) {
-    console.error('Error uploading SVG:', error);
-    if (isRevocationError(error)) {
-      return c.json({ error: 'Icon set is revoked and cannot be modified', code: 'ICON_SET_REVOKED' }, 403);
-    }
-    return c.json({ error: 'Failed to upload SVG' }, 500);
   }
 });
 
@@ -253,22 +230,32 @@ iconSetIconsRoutes.post('/:setId/icons/:iconKey/ai-generated', jsonValidator(Sav
       return c.json({ error: 'Icon set not found or not owned by user' }, 404);
     }
 
-    // Save using upsert with all moderation data
+    // The SVG and moderation result come from the server-side generation cache
+    // (keyed by generationId, scoped to this user) — never from the request body.
+    const cached = await consumeGeneratedIcon(pgUser.id, validated.generationId);
+    if (!cached) {
+      return c.json(
+        { error: 'Generation expired, please regenerate', code: 'GENERATION_EXPIRED' },
+        410,
+      );
+    }
+
+    // Save using upsert with server-held SVG + moderation and user-edited metadata
     const icon = await iconSetRepository.upsertIcon(setId, {
       key: iconKey,
       nm: validated.nm,
       desc: validated.desc,
-      svg: validated.svg,
+      svg: cached.svg,
       status: 'generated',
-      textModeratedAt: validated.textModeratedAt ? new Date(validated.textModeratedAt) : undefined,
-      moderatedAt: validated.moderatedAt ? new Date(validated.moderatedAt) : undefined,
-      moderatedAiPrompt: validated.moderatedAiPrompt,
+      textModeratedAt: cached.textModeratedAt ? new Date(cached.textModeratedAt) : undefined,
+      moderatedAt: cached.moderatedAt ? new Date(cached.moderatedAt) : undefined,
+      moderatedAiPrompt: cached.moderatedAiPrompt,
       category: validated.category,
       tags: validated.tags,
-      expandedDescription: validated.expandedDescription,
+      expandedDescription: cached.expandedDescription,
     });
 
-    logger.info('AI-generated icon saved', { setId, iconKey, hasModeration: !!validated.moderatedAt, category: validated.category });
+    logger.info('AI-generated icon saved', { setId, iconKey, hasModeration: !!cached.moderatedAt, category: validated.category });
 
     return c.json({ icon });
   } catch (error) {

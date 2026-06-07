@@ -3,4 +3,4 @@
  */
 
 export { IconEditDialog, AddIconDialog } from './icon-dialog';
-export type { IconEditDialogProps, IconModerationData, IconSaveData } from './icon-dialog';
+export type { IconEditDialogProps, IconSaveData } from './icon-dialog';

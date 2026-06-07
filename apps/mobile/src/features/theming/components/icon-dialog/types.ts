@@ -6,23 +6,19 @@ import type { IconRowData } from '../../utils/icon-row-utils';
 import type { ImagenQuality } from '@my-eb-app/shared/schemas/budget-tracker';
 import type { GenerationProgress, GenerationError } from '../../hooks/useIconGeneration';
 
-/** Moderation data for AI-generated icons */
-export interface IconModerationData {
-  textModeratedAt?: string;
-  moderatedAt?: string;
-  moderatedAiPrompt?: string;
-}
-
 /** Data passed when saving an icon */
 export interface IconSaveData {
   key: string;
   nm: string;
   desc: string;
-  svg?: string;
-  moderation?: IconModerationData;
+  /**
+   * Token for a freshly generated icon. When present, the server persists the
+   * SVG it generated for this token. Absent for metadata-only edits (the SVG is
+   * left unchanged). The client never sends raw SVG.
+   */
+  generationId?: string;
   category?: string;
   tags?: string[];
-  expandedDescription?: string;
   cornerSmoothing?: number;
 }
 

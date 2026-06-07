@@ -49,6 +49,23 @@ describe('ApiErrorHandler', () => {
       expect(result.message).toContain('not found');
     });
 
+    it('410 preserves a custom body code + message (e.g. expired token)', () => {
+      const result = handler.sanitize(
+        makeHttpError(410, {
+          code: 'GENERATION_EXPIRED',
+          error: 'Generation expired, please regenerate',
+        }),
+      );
+      expect(result.code).toBe('GENERATION_EXPIRED');
+      expect(result.message).toBe('Generation expired, please regenerate');
+    });
+
+    it('410 without a body code falls back to GONE', () => {
+      const result = handler.sanitize(makeHttpError(410));
+      expect(result.code).toBe('GONE');
+      expect(result.message).toContain('no longer available');
+    });
+
     it('409 returns CONFLICT', () => {
       const result = handler.sanitize(makeHttpError(409));
       expect(result.code).toBe('CONFLICT');

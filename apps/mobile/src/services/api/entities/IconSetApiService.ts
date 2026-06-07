@@ -53,13 +53,6 @@ interface IconSetVersionResponse {
   version: number;
 }
 
-/** Moderation data for AI-generated icons */
-interface IconModerationData {
-  textModeratedAt?: string;
-  moderatedAt?: string;
-  moderatedAiPrompt?: string;
-}
-
 /** AI-suggested metadata for icons */
 interface IconMetadata {
   category: string;
@@ -82,8 +75,8 @@ interface IconGenerationResponse {
   moderationRejection?: boolean;
   /** Detailed reason from the content filter (for debugging) */
   moderationDetails?: string;
-  /** Moderation data for saving preview icons with real keys */
-  moderation?: IconModerationData;
+  /** Token to save the generated icon server-side (preview generations only). */
+  generationId?: string;
   /** AI-suggested metadata (category and tags) */
   metadata?: IconMetadata | null;
 }
@@ -453,7 +446,16 @@ export class IconSetApiService {
   async updateIcon(
     iconSetId: string,
     iconKey: string,
-    updates: { nm?: string; desc?: string; sort?: number; svg?: string },
+    // To change the icon image, pass `generationId` from generateIcon (the
+    // server reads the SVG it produced). The client never sends raw SVG.
+    updates: {
+      nm?: string;
+      desc?: string;
+      sort?: number;
+      generationId?: string;
+      cat?: string | null;
+      tags?: Array<string> | null;
+    },
     opts?: ApiCallOptions,
   ): Promise<{ icon: IconItem }> {
     return this.apiClient.request<{ icon: IconItem }>(
@@ -474,32 +476,18 @@ export class IconSetApiService {
   }
 
   /**
-   * Upload SVG for an icon
-   */
-  async uploadIconSvg(iconSetId: string, iconKey: string, svg: string, opts?: ApiCallOptions): Promise<{ icon: IconItem }> {
-    return this.apiClient.request<{ icon: IconItem }>(
-      'POST',
-      `/api/icon-sets/${iconSetId}/icons/${iconKey}/upload`,
-      { svg },
-      { correlationId: opts?.correlationId },
-    );
-  }
-
-  /**
-   * Save an AI-generated icon with moderation data
+   * Save an AI-generated icon by its generation token
    * Used when saving preview icons with a real key
    */
   async saveAIGeneratedIcon(
     iconSetId: string,
     iconKey: string,
     data: {
-      svg: string;
+      generationId: string;
       nm: string;
       desc: string;
-      moderation: IconModerationData;
       category?: string;
       tags?: string[];
-      expandedDescription?: string;
     },
     opts?: ApiCallOptions,
   ): Promise<{ icon: IconItem }> {
@@ -507,13 +495,11 @@ export class IconSetApiService {
       'POST',
       `/api/icon-sets/${iconSetId}/icons/${iconKey}/ai-generated`,
       {
-        svg: data.svg,
+        generationId: data.generationId,
         nm: data.nm,
         desc: data.desc,
-        ...data.moderation,
         category: data.category,
         tags: data.tags,
-        expandedDescription: data.expandedDescription,
       },
       { correlationId: opts?.correlationId },
     );

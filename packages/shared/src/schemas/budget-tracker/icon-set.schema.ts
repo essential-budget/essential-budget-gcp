@@ -335,33 +335,29 @@ export type CreateIcon = z.infer<typeof CreateIconSchema>;
 export const UpdateIconSchema = z.object({
   nm: z.string().min(1).max(50).optional(),
   desc: z.string().min(3).max(300).optional(),
-  svg: z.string().min(1).max(32768).optional(), // Max 32KB for AI-generated SVGs
+  // SVG is never accepted from the client. To change an icon's image, pass the
+  // generationId returned by the generate endpoint; the server reads the SVG it
+  // itself produced from its generation cache. Omit to leave the SVG unchanged
+  // (metadata-only edit).
+  generationId: z.uuid().optional(),
   cat: z.string().max(50).nullable().optional(), // Icon category
   tags: z.array(z.string().max(30)).max(20).nullable().optional(), // Search tags
 });
 
 export type UpdateIcon = z.infer<typeof UpdateIconSchema>;
 
-export const UploadIconSvgSchema = z.object({
-  svg: z.string().min(1).max(10240), // Max 10KB
-});
-
-export type UploadIconSvg = z.infer<typeof UploadIconSvgSchema>;
-
 /**
- * Schema for saving AI-generated icons with moderation data
- * Used when saving preview icons with a real key
+ * Schema for saving AI-generated icons.
+ * The SVG and moderation results are NOT supplied by the client — they are read
+ * from the server-side generation cache via generationId. Only user-editable
+ * fields (name, description, category, tags) are accepted here.
  */
 export const SaveAIGeneratedIconSchema = z.object({
-  svg: z.string().min(1).max(32768), // Max 32KB for AI-generated SVGs
+  generationId: z.uuid(), // Server-side reference to the generated SVG + moderation
   nm: z.string().min(1).max(50), // User's name for the icon
   desc: z.string().max(300), // User's description
-  textModeratedAt: z.string().optional(), // ISO timestamp when text was moderated
-  moderatedAt: z.string().optional(), // ISO timestamp when image was moderated
-  moderatedAiPrompt: z.string().max(1000).optional(), // The moderated AI prompt (name + description)
   category: z.string().max(50).optional(), // AI-suggested or user-selected category
   tags: z.array(z.string().max(30)).max(20).optional(), // AI-suggested or user-edited tags
-  expandedDescription: z.string().max(500).optional(), // AI-expanded visual description
 });
 
 export type SaveAIGeneratedIcon = z.infer<typeof SaveAIGeneratedIconSchema>;
@@ -375,6 +371,10 @@ export const CreateIconOverrideSchema = z.object({
   key: z.string().min(1).max(50),
   nm: z.string().max(50).optional(),
   desc: z.string().max(300).optional(),
+  // NOTE: this path still accepts a client SVG, which is sanitized on ingest
+  // (DOMPurify in the repository). Migrating it to the generationId token is a
+  // follow-up gated on reconciling the override route path (frontend posts to
+  // /overrides/:key, backend route is /:id/overrides with the key in the body).
   svg: z.string().max(10240).optional(),
   isHid: z.boolean().optional(),
   isAdd: z.boolean().optional(),

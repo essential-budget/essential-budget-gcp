@@ -26,6 +26,7 @@ import { LINE_THICKNESS_VALUES, CornerSmoothingSchema, DEFAULT_CORNER_SMOOTHING 
 import { redisService } from '../services/redis';
 import { createIconGenerationProgressEvent } from '../types/events';
 import { createCreditsService } from '../services/credits.service';
+import { storeGeneratedIcon } from '../services/icon-generation-cache';
 import { MONTHLY_AI_BUDGET_CENTS } from '../lib/config/ai-pricing.config';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 
@@ -779,8 +780,11 @@ generationRoutes.post(
         // Non-fatal - continue without metadata
       }
 
-      // Skip database save for temporary preview icons (key starts with _)
+      // Skip database save for temporary preview icons (key starts with _).
+      // Instead, cache the server-generated SVG + moderation under a token so
+      // the client can save it later WITHOUT re-supplying the SVG.
       const isPreview = validated.key.startsWith('_');
+      let generationId: string | undefined;
 
       if (!isPreview) {
         // Save to icon set with all moderation data and AI metadata
@@ -803,7 +807,16 @@ generationRoutes.post(
           moderatedAt: result.moderatedAt?.toISOString(),
         });
       } else {
-        logger.info('Icon generated for preview (not saved)');
+        generationId = await storeGeneratedIcon(pgUser.id, {
+          svg: result.svg,
+          textModeratedAt: result.textModeratedAt?.toISOString(),
+          moderatedAt: result.moderatedAt?.toISOString(),
+          moderatedAiPrompt: result.moderatedAiPrompt,
+          expandedDescription: suggestedMetadata?.expandedDescription,
+        });
+        logger.info('Icon generated for preview (cached for save)', {
+          generationId,
+        });
       }
 
       logger.info('Returning icon generation response', {
@@ -814,6 +827,9 @@ generationRoutes.post(
 
       return c.json({
         success: true,
+        // Token the client passes to the save endpoints; the server reads the
+        // SVG + moderation it cached above. Present only for preview generations.
+        generationId,
         svg: result.svg,
         png: result.png,
         icon: {
@@ -821,13 +837,7 @@ generationRoutes.post(
           svg: result.svg,
           status: 'generated',
         },
-        // Include moderation data for saving later (preview icons with _temp key)
-        moderation: {
-          textModeratedAt: result.textModeratedAt?.toISOString(),
-          moderatedAt: result.moderatedAt?.toISOString(),
-          moderatedAiPrompt: result.moderatedAiPrompt,
-        },
-        // AI-suggested category and tags
+        // AI-suggested category and tags (user-editable in the dialog)
         metadata: suggestedMetadata,
       });
     } catch (error) {

@@ -619,15 +619,9 @@ const IconsPage: React.FC = () => {
       key: string;
       nm: string;
       desc: string;
-      svg?: string;
-      moderation?: {
-        textModeratedAt?: string;
-        moderatedAt?: string;
-        moderatedAiPrompt?: string;
-      };
+      generationId?: string;
       category?: string;
       tags?: string[];
-      expandedDescription?: string;
     }) => {
       if (!iconSetId) return;
 
@@ -635,60 +629,35 @@ const IconsPage: React.FC = () => {
         // Determine if this icon exists in the database
         const iconExistsInDb = editingIcon && !isDefaultIcon(editingIcon);
 
-        if (iconExistsInDb) {
-          // Editing existing icon - update description and SVG if provided
-          if (icon.svg && icon.moderation) {
-            // AI-generated icon with moderation data - use the specialized endpoint
-            await iconSetApi.saveAIGeneratedIcon(iconSetId, icon.key, {
-              svg: icon.svg,
-              nm: icon.nm,
-              desc: icon.desc,
-              moderation: icon.moderation,
-              category: icon.category,
-              tags: icon.tags,
-              expandedDescription: icon.expandedDescription,
-            });
-          } else {
-            await iconSetApi.updateIcon(iconSetId, icon.key, {
-              desc: icon.desc,
-              ...(icon.svg && { svg: icon.svg }),
-              ...(icon.category && { cat: icon.category }),
-              ...(icon.tags && { tags: icon.tags }),
-            });
-          }
-          presentSuccess('Icon updated successfully');
+        if (icon.generationId) {
+          // Freshly generated image: the server persists the SVG it produced for
+          // this token (upsert — creates or updates). The client never sends SVG.
+          await iconSetApi.saveAIGeneratedIcon(iconSetId, icon.key, {
+            generationId: icon.generationId,
+            nm: icon.nm,
+            desc: icon.desc,
+            category: icon.category,
+            tags: icon.tags,
+          });
+        } else if (iconExistsInDb) {
+          // Metadata-only edit of an existing icon (SVG left unchanged).
+          await iconSetApi.updateIcon(iconSetId, icon.key, {
+            desc: icon.desc,
+            ...(icon.category && { cat: icon.category }),
+            ...(icon.tags && { tags: icon.tags }),
+          });
         } else {
-          // Adding new icon or editing a default icon (not yet in DB)
-          if (icon.svg && icon.moderation) {
-            // AI-generated icon with moderation data - save directly with all data
-            await iconSetApi.saveAIGeneratedIcon(iconSetId, icon.key, {
-              svg: icon.svg,
-              nm: icon.nm,
-              desc: icon.desc,
-              moderation: icon.moderation,
-              category: icon.category,
-              tags: icon.tags,
-              expandedDescription: icon.expandedDescription,
-            });
-          } else {
-            // No moderation data - use the two-step process
-            // Step 1: Create the icon first
-            await iconSetApi.addIcon(iconSetId, {
-              key: icon.key,
-              nm: icon.nm,
-              desc: icon.desc,
-            });
-
-            // Step 2: If there's an SVG, update the icon with it
-            if (icon.svg) {
-              await iconSetApi.updateIcon(iconSetId, icon.key, {
-                svg: icon.svg,
-              });
-            }
-          }
-
-          presentSuccess('Icon added successfully');
+          // New icon with no generated image (e.g. a default/Lucide reference).
+          await iconSetApi.addIcon(iconSetId, {
+            key: icon.key,
+            nm: icon.nm,
+            desc: icon.desc,
+          });
         }
+
+        presentSuccess(
+          iconExistsInDb ? 'Icon updated successfully' : 'Icon added successfully',
+        );
 
         // Reload icons
         await fetchIconSet();

@@ -366,7 +366,7 @@ describe('Plaid Budget Analysis', () => {
     // promptOnly query parameter
     // ========================================================================
 
-    it('should return prompt text with promptOnly=true (Plaid path)', async () => {
+    it('rejects promptOnly=true on the deterministic Plaid path (no AI prompt generated)', async () => {
       const { plaidAccountId } = await seedPlaidData(pgUserId);
       const budgetId = await createPlaidLinkedBudget(pgUserId, testUser.token, plaidAccountId, 'Prompt Only Test');
 
@@ -376,12 +376,11 @@ describe('Plaid Budget Analysis', () => {
         token: testUser.token,
       });
 
-      expect(response.status).toBe(200);
-      expect(response.data).toHaveProperty('prompt');
-      expect(response.data).toHaveProperty('dataHash');
-      expect(typeof response.data.prompt).toBe('string');
-      expect(response.data.prompt.length).toBeGreaterThan(0);
-      // Should NOT have AI analysis results
+      // Plaid-linked budgets use the deterministic compute path, which never
+      // builds an AI prompt — so promptOnly has nothing to return.
+      expect(response.status).toBe(400);
+      expect(response.data).toHaveProperty('error');
+      expect(response.data).not.toHaveProperty('prompt');
       expect(response.data).not.toHaveProperty('newItems');
     });
 

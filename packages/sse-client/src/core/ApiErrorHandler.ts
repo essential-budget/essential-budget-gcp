@@ -38,6 +38,16 @@ export class ApiErrorHandler {
             message: 'The requested resource was not found.',
             code: 'NOT_FOUND',
           };
+        case 410:
+          // Gone: a resource that existed has expired or been removed (e.g. an
+          // expired one-time token). Preserve the server's code + message so
+          // callers can show specific guidance (like "please regenerate").
+          return {
+            message:
+              this.extractUserMessage(data) ||
+              'This item is no longer available. Please try again.',
+            code: (data as Record<string, unknown>)?.code as string || 'GONE',
+          };
         case 409:
           return {
             message: this.extractUserMessage(data) || 'This action conflicts with existing data.',
