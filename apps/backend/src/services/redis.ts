@@ -10,13 +10,11 @@
 
 import { RedisEventBus } from '@eb-app/sse-server';
 import type { DataChangeEvent } from '../types/events';
+import { buildRedisConfig } from './redis-config';
 
-const REDIS_CONFIG = {
-  host: process.env.REDIS_HOST || 'localhost',
-  port: parseInt(process.env.REDIS_PORT || '6379', 10),
-  password: process.env.REDIS_AUTH_TOKEN,
-  lazyConnect: process.env.NODE_ENV === 'development',
-};
+// REDIS_DISABLED=1 (DB-only admin jobs) makes the pub/sub and lifecycle
+// methods below no-ops; see redis-config.ts for the rationale.
+const { disabled: REDIS_DISABLED, ...REDIS_CONFIG } = buildRedisConfig();
 
 export class RedisService {
   private static instance: RedisService;
@@ -36,10 +34,12 @@ export class RedisService {
   // ── Lifecycle (delegated) ─────────────────────────────────────
 
   public async initialize(): Promise<void> {
+    if (REDIS_DISABLED) return;
     return this.eventBus.initialize();
   }
 
   public async isHealthy(): Promise<boolean> {
+    if (REDIS_DISABLED) return false;
     return this.eventBus.isHealthy();
   }
 
@@ -56,12 +56,14 @@ export class RedisService {
   }
 
   public async shutdown(): Promise<void> {
+    if (REDIS_DISABLED) return;
     return this.eventBus.shutdown();
   }
 
   // ── Pub/Sub (delegated) ───────────────────────────────────────
 
   public async publish(channel: string, event: DataChangeEvent): Promise<void> {
+    if (REDIS_DISABLED) return;
     return this.eventBus.publish(channel, event as unknown as import('@eb-app/sse-server').SSEEvent);
   }
 
@@ -69,6 +71,7 @@ export class RedisService {
     channel: string,
     handler: (event: DataChangeEvent) => void,
   ): Promise<void> {
+    if (REDIS_DISABLED) return;
     return this.eventBus.subscribe(
       channel,
       handler as unknown as (event: import('@eb-app/sse-server').SSEEvent) => void,
@@ -79,6 +82,7 @@ export class RedisService {
     channel: string,
     handler: (event: DataChangeEvent) => void,
   ): Promise<void> {
+    if (REDIS_DISABLED) return;
     return this.eventBus.unsubscribe(
       channel,
       handler as unknown as (event: import('@eb-app/sse-server').SSEEvent) => void,
@@ -92,6 +96,7 @@ export class RedisService {
     eventId: string,
     event: DataChangeEvent,
   ): Promise<void> {
+    if (REDIS_DISABLED) return;
     return this.eventBus.storePendingEvent(
       firebaseUid,
       eventId,
@@ -100,10 +105,12 @@ export class RedisService {
   }
 
   async ackEvents(firebaseUid: string, eventIds: string[]): Promise<void> {
+    if (REDIS_DISABLED) return;
     return this.eventBus.ackEvents(firebaseUid, eventIds);
   }
 
   async getPendingEvents(firebaseUid: string): Promise<DataChangeEvent[]> {
+    if (REDIS_DISABLED) return [];
     const events = await this.eventBus.getPendingEvents(firebaseUid);
     return events as unknown as DataChangeEvent[];
   }

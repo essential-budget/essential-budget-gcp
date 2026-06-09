@@ -32,35 +32,18 @@
  *   REDIS_HOST / REDIS_PORT / REDIS_AUTH_TOKEN  (optional) only used for the
  *                 best-effort SSE balance push. Safe to omit - the grant still
  *                 commits and the user's app refreshes balance on next load.
+ *   REDIS_DISABLED=1  (optional; the grant-credits Cloud Run Job sets it) skip
+ *                 Redis entirely so an unreachable Redis never delays the run
+ *                 or floods its logs with connection retries.
  */
 
 import { CREDIT_CONSTANTS } from '@my-eb-app/shared';
 import { closeConnection } from '../src/db/config';
+import { parseArgs } from '../src/lib/cli-args';
 import { createCreditsService } from '../src/services/credits.service';
 import { createUserRepository } from '../src/repositories/user.repository';
 import { createCreditPackRepository } from '../src/repositories/credit-pack.repository';
 import { redisService } from '../src/services/redis';
-
-interface ParsedArgs {
-  [key: string]: string | boolean;
-}
-
-function parseArgs(argv: string[]): ParsedArgs {
-  const out: ParsedArgs = {};
-  for (let i = 0; i < argv.length; i++) {
-    const token = argv[i];
-    if (!token.startsWith('--')) continue;
-    const key = token.slice(2);
-    const next = argv[i + 1];
-    if (next === undefined || next.startsWith('--')) {
-      out[key] = true; // boolean flag
-    } else {
-      out[key] = next;
-      i++;
-    }
-  }
-  return out;
-}
 
 const HELP = `Grant promotional icon credits to a user.
 

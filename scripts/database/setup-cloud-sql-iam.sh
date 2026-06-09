@@ -1,316 +1,183 @@
 #!/bin/bash
 
-# Cloud SQL IAM Authentication Setup Script
+# Cloud SQL IAM Authentication Bootstrap (one-time per environment)
 #
-# This script sets up IAM-based authentication for Cloud Run to Cloud SQL
-# Run this ONCE before deploying your backend
+# Configures passwordless IAM database authentication for an environment so
+# that the backend service, the db-migrate Cloud Run Job, and the backend-admin
+# Cloud Run Job can all reach Cloud SQL through the in-VPC auth socket. Run it
+# once when standing up a NEW environment (e.g. a future test/staging project);
+# production has already been bootstrapped.
+#
+# What it does:
+#   1. Grants roles/cloudsql.client to the runtime SA (backend + backend-admin
+#      job) and the migration SA (db-migrate job).
+#   2. Creates Cloud SQL IAM database users for both service accounts.
+#   3. Generates the role-model bootstrap SQL (db_owner / db_app, schema
+#      grants, role memberships) for you to run ONCE in Cloud SQL Studio as
+#      the postgres user.
+#
+# It never connects to the database itself: no public IP, no local proxy
+# (policy: the Cloud SQL public IP is never enabled). The SQL runs via Cloud
+# SQL Studio in the console, which works over the Admin API.
+#
+# After this bootstrap, deploying the backend applies all migrations via the
+# db-migrate job; the migrations carry their own GRANT ... TO db_app
+# statements, so no per-table grants belong here.
+#
+# Usage (production values are the defaults):
+#   ./scripts/database/setup-cloud-sql-iam.sh
+#
+#   # Future test/staging environment:
+#   PROJECT_ID=my-your-firebase-app-staging INSTANCE_ID=my-your-firebase-app-staging \
+#   DATABASE_NAME=my-eb-app REGION=us-central1 \
+#     ./scripts/database/setup-cloud-sql-iam.sh
+#
+# See scripts/database/README.md and docs/core-platform/deployment/cloud-sql-setup.md.
 
-set -e
+set -euo pipefail
 
-PROJECT_ID="your-firebase-app"
-INSTANCE_ID="your-app-prod"
-DATABASE_NAME="my-eb-app"
-REGION="us-central1"
-SERVICE_ACCOUNT="${PROJECT_ID}@appspot.gserviceaccount.com"
-# Database username for IAM auth (without .gserviceaccount.com suffix)
-DB_IAM_USER="${PROJECT_ID}@appspot"
+# ----- Environment configuration (override via env vars for new environments) -----
+PROJECT_ID="${PROJECT_ID:-your-firebase-app}"
+INSTANCE_ID="${INSTANCE_ID:-your-app-prod}"
+DATABASE_NAME="${DATABASE_NAME:-my-eb-app}"
+REGION="${REGION:-us-central1}"
+
+# The App Engine default SA (the backend service and backend-admin job run as it).
+RUNTIME_SA="${RUNTIME_SA:-${PROJECT_ID}@appspot.gserviceaccount.com}"
 
 # Colors
+RED='\033[0;31m'
 GREEN='\033[0;32m'
 BLUE='\033[0;34m'
 YELLOW='\033[1;33m'
 NC='\033[0m'
 
-echo -e "${BLUE}========================================${NC}"
-echo -e "${BLUE}  Cloud SQL IAM Authentication Setup  ${NC}"
-echo -e "${BLUE}========================================${NC}"
-echo ""
+print_error()   { echo -e "${RED}Error: $1${NC}" >&2; }
+print_success() { echo -e "${GREEN}✓ $1${NC}"; }
+print_info()    { echo -e "${YELLOW}ℹ $1${NC}"; }
+print_step()    { echo -e "${BLUE}$1${NC}"; }
 
-# Step 1: Grant Cloud SQL Client role
-echo -e "${BLUE}Step 1: Granting Cloud SQL Client role to service account...${NC}"
-echo "Service Account: ${SERVICE_ACCOUNT}"
-echo "Role: roles/cloudsql.client"
-echo ""
-
-gcloud projects add-iam-policy-binding ${PROJECT_ID} \
-  --member="serviceAccount:${SERVICE_ACCOUNT}" \
-  --role="roles/cloudsql.client" \
-  --condition=None
-
-echo ""
-echo -e "${GREEN}✓ Cloud SQL Client role granted${NC}"
-echo ""
-
-# Verify
-echo "Verifying IAM policy..."
-if gcloud projects get-iam-policy ${PROJECT_ID} \
-  --flatten="bindings[].members" \
-  --filter="bindings.members:${SERVICE_ACCOUNT} AND bindings.role:roles/cloudsql.client" \
-  --format="value(bindings.role)" | grep -q "roles/cloudsql.client"; then
-  echo -e "${GREEN}✓ Verified: Service account has cloudsql.client role${NC}"
-else
-  echo -e "${YELLOW}⚠ Warning: Could not verify role assignment${NC}"
+# The Compute Engine default SA (the db-migrate job runs as it). Its name
+# embeds the project NUMBER, so derive it unless overridden.
+if [ -z "${MIGRATION_SA:-}" ]; then
+    PROJECT_NUMBER=$(gcloud projects describe "$PROJECT_ID" --format="value(projectNumber)")
+    if [ -z "$PROJECT_NUMBER" ]; then
+        print_error "Could not resolve the project number for $PROJECT_ID"
+        exit 1
+    fi
+    MIGRATION_SA="${PROJECT_NUMBER}-compute@developer.gserviceaccount.com"
 fi
 
-echo ""
-echo "─────────────────────────────────────────"
-echo ""
+# IAM database usernames are the SA emails minus the .gserviceaccount.com suffix.
+RUNTIME_DB_USER="${RUNTIME_SA%.gserviceaccount.com}"
+MIGRATION_DB_USER="${MIGRATION_SA%.gserviceaccount.com}"
 
-# Step 2: Create IAM database user
-echo -e "${BLUE}Step 2: Creating IAM database user...${NC}"
-echo "Database Username: ${DB_IAM_USER}"
-echo "Service Account: ${SERVICE_ACCOUNT}"
-echo "Instance: ${INSTANCE_ID}"
-echo "Type: CLOUD_IAM_SERVICE_ACCOUNT"
 echo ""
-
-# Check if user already exists
-if gcloud sql users list \
-  --instance=${INSTANCE_ID} \
-  --format="value(name)" | grep -q "^${DB_IAM_USER}$"; then
-  echo -e "${YELLOW}⚠ IAM user already exists${NC}"
-else
-  gcloud sql users create "${DB_IAM_USER}" \
-    --instance=${INSTANCE_ID} \
-    --type=CLOUD_IAM_SERVICE_ACCOUNT
-
-  echo ""
-  echo -e "${GREEN}✓ IAM database user created${NC}"
+print_step "Cloud SQL IAM bootstrap for:"
+echo "  Project:       $PROJECT_ID"
+echo "  Instance:      $INSTANCE_ID ($REGION)"
+echo "  Database:      $DATABASE_NAME"
+echo "  Runtime SA:    $RUNTIME_SA  (db user: $RUNTIME_DB_USER)"
+echo "  Migration SA:  $MIGRATION_SA  (db user: $MIGRATION_DB_USER)"
+echo ""
+read -p "Proceed? (y/N) " -n 1 -r
+echo ""
+if [[ ! $REPLY =~ ^[Yy]$ ]]; then
+    print_info "Cancelled - nothing was changed."
+    exit 0
 fi
 
+# ----- Step 1: grant roles/cloudsql.client to both service accounts -----
 echo ""
+print_step "Step 1: Granting roles/cloudsql.client..."
+for sa in "$RUNTIME_SA" "$MIGRATION_SA"; do
+    gcloud projects add-iam-policy-binding "$PROJECT_ID" \
+        --member="serviceAccount:${sa}" \
+        --role="roles/cloudsql.client" \
+        --condition=None \
+        --quiet >/dev/null
+    print_success "roles/cloudsql.client -> $sa"
+done
 
-# Verify
-echo "Verifying database user..."
-gcloud sql users list --instance=${INSTANCE_ID}
-
+# ----- Step 2: create the IAM database users (idempotent) -----
 echo ""
-echo "─────────────────────────────────────────"
-echo ""
+print_step "Step 2: Creating Cloud SQL IAM database users..."
+EXISTING_USERS=$(gcloud sql users list \
+    --instance="$INSTANCE_ID" \
+    --project="$PROJECT_ID" \
+    --format="value(name)")
+for db_user in "$RUNTIME_DB_USER" "$MIGRATION_DB_USER"; do
+    if echo "$EXISTING_USERS" | grep -q "^${db_user}$"; then
+        print_info "IAM database user already exists: $db_user"
+    else
+        gcloud sql users create "$db_user" \
+            --instance="$INSTANCE_ID" \
+            --project="$PROJECT_ID" \
+            --type=CLOUD_IAM_SERVICE_ACCOUNT
+        print_success "Created IAM database user: $db_user"
+    fi
+done
+print_info "Human admins can be added the same way with --type=CLOUD_IAM_USER."
 
-# Step 3: Instructions for database permissions
-echo -e "${BLUE}Step 3: Grant Database Permissions${NC}"
-echo ""
-echo -e "${YELLOW}⚠ Manual step required!${NC}"
-echo ""
-echo "You need to connect to PostgreSQL and grant permissions."
-echo ""
-echo "Using Cloud SQL Proxy:"
-echo "─────────────────────────────────────────"
-echo "1. Start proxy in another terminal:"
-echo "   cloud-sql-proxy --port 5433 ${PROJECT_ID}:${REGION}:${INSTANCE_ID}"
-echo ""
-echo "2. Connect to database:"
-echo "   psql -h localhost -p 5433 -U postgres -d ${DATABASE_NAME}"
-echo ""
+# ----- Step 3: emit the role-model bootstrap SQL -----
+# db_owner owns all objects and runs DDL (migrations); db_app is the runtime
+# CRUD role. Per-object grants come from the migrations themselves, so this
+# only creates the roles, schema-level access, and the two memberships.
+SQL_FILE=$(mktemp -t "cloud-sql-iam-bootstrap-${PROJECT_ID}")
+cat > "$SQL_FILE" <<SQL
+-- Cloud SQL IAM bootstrap for ${PROJECT_ID} / ${DATABASE_NAME}
+-- Run ONCE as the postgres user, in database "${DATABASE_NAME}",
+-- via Cloud SQL Studio (console > SQL > ${INSTANCE_ID} > Cloud SQL Studio).
 
-echo "Then run these SQL commands:"
-echo "─────────────────────────────────────────"
-cat << SQL
+-- Role model (see apps/backend/migrations/CLAUDE.md):
+--   db_owner: owns objects, can CREATE/DROP/ALTER (migrations)
+--   db_app:   runtime CRUD only
+DO \$\$
+BEGIN
+  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'db_owner') THEN
+    CREATE ROLE db_owner NOLOGIN;
+  END IF;
+END \$\$;
 
--- Grant connection privileges
-GRANT CONNECT ON DATABASE "${DATABASE_NAME}" TO "${DB_IAM_USER}";
+DO \$\$
+BEGIN
+  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'db_app') THEN
+    CREATE ROLE db_app NOLOGIN;
+  END IF;
+END \$\$;
 
--- Grant schema usage
-GRANT USAGE ON SCHEMA public TO "${DB_IAM_USER}";
+-- Database and schema access (PostgreSQL 15+ no longer grants CREATE on
+-- schema public by default).
+GRANT CONNECT ON DATABASE "${DATABASE_NAME}" TO db_owner;
+GRANT CONNECT ON DATABASE "${DATABASE_NAME}" TO db_app;
+GRANT USAGE, CREATE ON SCHEMA public TO db_owner;
+GRANT USAGE ON SCHEMA public TO db_app;
 
--- Grant table permissions (all existing tables)
-GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public
-  TO "${DB_IAM_USER}";
+-- Memberships: the migration SA runs DDL as db_owner; the runtime SA gets
+-- CRUD via db_app. Never grant table permissions directly to a service
+-- account (migrations grant to db_app).
+GRANT db_owner TO "${MIGRATION_DB_USER}";
+GRANT db_app TO "${RUNTIME_DB_USER}";
 
--- Grant sequence permissions (for auto-increment IDs)
-GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public
-  TO "${DB_IAM_USER}";
-
--- Grant default privileges for future tables
-ALTER DEFAULT PRIVILEGES IN SCHEMA public
-  GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES
-  TO "${DB_IAM_USER}";
-
-ALTER DEFAULT PRIVILEGES IN SCHEMA public
-  GRANT USAGE, SELECT ON SEQUENCES
-  TO "${DB_IAM_USER}";
-
--- Verify permissions
-\\du "${DB_IAM_USER}"
-
+-- Verify
+\\du
 SQL
 
 echo ""
-echo "─────────────────────────────────────────"
+print_step "Step 3: Run the bootstrap SQL in Cloud SQL Studio"
 echo ""
-echo -e "${GREEN}Steps 1-2 Complete!${NC}"
+echo "Written to: $SQL_FILE"
+echo "────────────────────────────────────────"
+cat "$SQL_FILE"
+echo "────────────────────────────────────────"
 echo ""
-echo -e "${BLUE}Step 3: Grant Database Permissions${NC}"
+print_info "Open Cloud SQL Studio (console > SQL > ${INSTANCE_ID} > Cloud SQL Studio),"
+print_info "sign in as 'postgres' to database '${DATABASE_NAME}', and run the SQL above."
+print_info "No public IP and no local proxy are needed (or allowed)."
 echo ""
-read -p "Do you want to run the SQL commands now? (y/n): " -n 1 -r
+print_step "Next steps after the SQL has run:"
+echo "  1. Deploy the backend: the deploy workflow creates and executes the"
+echo "     db-migrate job, which applies all migrations (schema + db_app grants)."
+echo "  2. Verify: gcloud run jobs executions list --job db-migrate --region $REGION --project $PROJECT_ID"
 echo ""
-
-if [[ $REPLY =~ ^[Yy]$ ]]; then
-  echo ""
-  echo "Connecting to database via Cloud SQL Proxy..."
-  echo ""
-
-  # Check if cloud-sql-proxy is installed
-  if ! command -v cloud-sql-proxy &> /dev/null; then
-    echo -e "${YELLOW}cloud-sql-proxy not found. Installing...${NC}"
-    if [[ "$OSTYPE" == "darwin"* ]]; then
-      brew install cloud-sql-proxy
-    else
-      echo -e "${RED}Please install cloud-sql-proxy manually:${NC}"
-      echo "https://cloud.google.com/sql/docs/postgres/sql-proxy"
-      exit 1
-    fi
-  fi
-
-  # Ensure Application Default Credentials are fresh
-  echo "Checking Application Default Credentials..."
-  echo ""
-
-  # Try to use existing credentials, if they fail we'll reauthenticate
-  # This test will succeed silently if creds are valid
-  if ! gcloud auth application-default print-access-token > /dev/null 2>&1; then
-    echo -e "${YELLOW}Application Default Credentials need to be refreshed${NC}"
-    echo "Opening browser for authentication..."
-    echo ""
-    gcloud auth application-default login
-    echo ""
-    echo -e "${GREEN}✓ Credentials refreshed${NC}"
-    echo ""
-  else
-    echo -e "${GREEN}✓ Credentials are valid${NC}"
-    echo ""
-  fi
-
-  # Kill any existing proxy processes for this instance
-  pkill -f "cloud-sql-proxy.*${INSTANCE_ID}" 2>/dev/null || true
-  sleep 1
-
-  # Get connection name
-  CONNECTION_NAME="${PROJECT_ID}:${REGION}:${INSTANCE_ID}"
-
-  # Start Cloud SQL Proxy in background on port 5433
-  echo "Starting Cloud SQL Proxy on port 5433..."
-  echo "(Proxy output will be shown below)"
-  echo ""
-
-  cloud-sql-proxy --port 5433 "${CONNECTION_NAME}" &
-  PROXY_PID=$!
-
-  # Wait for proxy to be ready
-  echo ""
-  echo "Waiting for proxy to be ready..."
-  sleep 3  # Give proxy time to start
-
-  # Check if proxy is still running
-  if ! ps -p $PROXY_PID > /dev/null 2>&1; then
-    echo -e "${RED}✗ Cloud SQL Proxy crashed${NC}"
-    echo "Check if you have permission to connect to the instance"
-    exit 1
-  fi
-
-  # Check if port is listening
-  for i in {1..10}; do
-    if lsof -i:5433 > /dev/null 2>&1 || nc -z localhost 5433 2>/dev/null; then
-      echo -e "${GREEN}✓ Cloud SQL Proxy ready${NC}"
-      sleep 1
-      break
-    fi
-    sleep 1
-    if [ $i -eq 10 ]; then
-      echo -e "${RED}✗ Cloud SQL Proxy not listening on port 5433${NC}"
-      kill $PROXY_PID 2>/dev/null || true
-      exit 1
-    fi
-  done
-
-  # Create SQL file with all grant statements
-  SQL_FILE=$(mktemp)
-  cat > "$SQL_FILE" << SQL
--- Grant connection privileges
-GRANT CONNECT ON DATABASE "${DATABASE_NAME}" TO "${DB_IAM_USER}";
-
--- Grant schema usage
-GRANT USAGE ON SCHEMA public TO "${DB_IAM_USER}";
-
--- Grant table permissions (all existing tables)
-GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public
-  TO "${DB_IAM_USER}";
-
--- Grant sequence permissions (for auto-increment IDs)
-GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public
-  TO "${DB_IAM_USER}";
-
--- Grant default privileges for future tables
-ALTER DEFAULT PRIVILEGES IN SCHEMA public
-  GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES
-  TO "${DB_IAM_USER}";
-
-ALTER DEFAULT PRIVILEGES IN SCHEMA public
-  GRANT USAGE, SELECT ON SEQUENCES
-  TO "${DB_IAM_USER}";
-
--- Show user info to verify
-\du "${DB_IAM_USER}"
-SQL
-
-  # Execute SQL file via psql through proxy
-  echo ""
-  echo "Enter the postgres password when prompted..."
-  echo ""
-
-  if psql -h localhost -p 5433 -U postgres -d ${DATABASE_NAME} < "$SQL_FILE"; then
-    echo ""
-    echo -e "${GREEN}✓ Database permissions granted successfully!${NC}"
-  else
-    echo ""
-    echo -e "${YELLOW}⚠ Failed to grant permissions${NC}"
-    echo "SQL commands are in: $SQL_FILE"
-    echo ""
-    echo "Try running manually:"
-    echo "  psql -h localhost -p 5433 -U postgres -d ${DATABASE_NAME} < $SQL_FILE"
-
-    # Keep proxy running for manual attempt
-    echo ""
-    read -p "Keep proxy running for manual attempt? (y/n): " -n 1 -r
-    echo ""
-    if [[ ! $REPLY =~ ^[Yy]$ ]]; then
-      kill $PROXY_PID 2>/dev/null || true
-      rm -f "$SQL_FILE"
-    else
-      echo "Proxy still running (PID: $PROXY_PID)"
-      echo "Stop with: kill $PROXY_PID"
-    fi
-    exit 1
-  fi
-
-  # Clean up
-  kill $PROXY_PID 2>/dev/null || true
-  rm -f "$SQL_FILE"
-
-  echo ""
-  echo "─────────────────────────────────────────"
-  echo ""
-  echo -e "${GREEN}✅ All steps complete!${NC}"
-  echo ""
-  echo "Next steps:"
-  echo "1. Deploy your backend: git push origin main"
-  echo "2. Verify connection: gcloud run logs read --service=backend --region=us-central1 --limit=50"
-else
-  echo ""
-  echo "Skipped. You can grant permissions manually later."
-  echo ""
-  echo "To grant permissions manually:"
-  echo "1. Start proxy: cloud-sql-proxy --port 5433 ${PROJECT_ID}:${REGION}:${INSTANCE_ID}"
-  echo "2. Connect: psql -h localhost -p 5433 -U postgres -d ${DATABASE_NAME}"
-  echo "3. Run the SQL commands shown above"
-  echo ""
-  echo "Next steps:"
-  echo "1. Complete Step 3 (grant database permissions)"
-  echo "2. Deploy your backend: git push origin main"
-  echo "3. Verify connection: gcloud run logs read --service=backend --region=us-central1"
-fi
-
-echo ""
-echo "Full documentation: docs/deployment/CLOUD_SQL_IAM_SETUP.md"
-echo ""
+print_success "gcloud bootstrap complete."

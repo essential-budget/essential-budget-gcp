@@ -31,9 +31,8 @@ scripts/
 - `./scripts/deploy/rollback.sh` - Rollback Cloud Run deployment
 
 ### Database
-- `./scripts/database/local/migrate-local-db.sh` - Run local migrations
-- `./scripts/database/prod/migrate-prod-db.sh` - Run production migrations
-- `./scripts/database/list-premium.sh` - List premium users
+- `./scripts/database/local/migrate-local-db.sh` - Run local migrations (prod migrations run via the `db-migrate` Cloud Run Job in CI/CD)
+- `./scripts/database/prod/list-premium.sh` - List premium users
 
 ### Testing
 - `./scripts/testing/integration/run-all-tests.sh` - Run all integration tests
