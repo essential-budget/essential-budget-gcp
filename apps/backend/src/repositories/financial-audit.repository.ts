@@ -22,7 +22,8 @@ export type FinancialEventType =
   | 'credits_revoked_account_deleted'
   | 'credits_revoked_subscription_canceled'
   | 'credits_granted_premium_signup'
-  | 'credits_refunded_technical_failure';
+  | 'credits_refunded_technical_failure'
+  | 'credits_granted_promotion';
 
 export interface AuditLogParams {
   userId: string;                            // pgUserId (preserved even after deletion)
@@ -91,8 +92,12 @@ export function createFinancialAuditRepository(options?: FinancialAuditRepositor
           ${params.userId},
           ${params.userEmail},
           ${params.eventType},
-          ${params.amount ?? null},
-          ${params.currency ?? null},
+          -- Never store NULL for the money columns: an omitted amount means
+          -- "no money moved", recorded as 0 (in USD) rather than NULL. The
+          -- reference columns below stay nullable - there is no meaningful
+          -- non-null value for an absent transaction/subscription/pack id.
+          ${params.amount ?? 0},
+          ${params.currency ?? 'USD'},
           ${params.paddleTransactionId ?? null},
           ${params.paddleSubscriptionId ?? null},
           ${params.creditPackId ?? null},

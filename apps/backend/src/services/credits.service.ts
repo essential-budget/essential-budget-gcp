@@ -12,6 +12,8 @@ import { createPurchaseBlocklistRepository } from '../repositories/purchase-bloc
 import { CREDIT_CONSTANTS } from '@my-eb-app/shared';
 import { redisService } from './redis';
 import { createCreditBalanceChangeEvent } from '../types/events';
+import { buildPromotionalGrantPlan } from './promotional-grant';
+import type { GrantPromotionalCreditsParams } from './promotional-grant';
 
 // ============================================================================
 // TYPES
@@ -51,6 +53,9 @@ export interface CanPurchaseResult {
   reason?: string;
 }
 
+// Re-export so callers can keep importing the params type from the service.
+export type { GrantPromotionalCreditsParams } from './promotional-grant';
+
 // ============================================================================
 // SERVICE INTERFACE
 // ============================================================================
@@ -62,6 +67,12 @@ export interface CreditsService {
   consumeCredits(params: ConsumeCreditsParams): Promise<ConsumeCreditsResult>;
   /** Refund credits after a technical failure (not user-caused). Creates a small adjustment pack. */
   refundCredits(pgUserId: string, firebaseUid: string, amount: number, reason: string): Promise<void>;
+  /**
+   * Grant promotional credits to a user (manual/admin action: goodwill, support, marketing).
+   * Creates a `promotion` credit pack and a `credits_granted_promotion` audit entry atomically,
+   * then best-effort notifies the user's open sessions over SSE.
+   */
+  grantPromotionalCredits(params: GrantPromotionalCreditsParams): Promise<void>;
   grantPremiumSignupBonus(pgUserId: string, firebaseUid: string, userEmail: string): Promise<boolean>;
   revokeCreditsOnSubscriptionCancel(pgUserId: string, firebaseUid: string, userEmail: string): Promise<number>;
   revokeCreditsOnAccountDelete(pgUserId: string, firebaseUid: string, userEmail: string): Promise<number>;
@@ -317,6 +328,41 @@ export function createCreditsService(): CreditsService {
         await redisService.publish('data-changes', event);
       } catch (error) {
         console.error('[Credits] Failed to publish refund SSE event:', error);
+      }
+    },
+
+    /**
+     * Grant promotional credits to a user (manual/admin action)
+     *
+     * Used for goodwill gestures, support resolutions, and marketing grants.
+     * Mirrors processPurchase but with no payment: source = 'promotion',
+     * amountPaid = 0, and a dedicated `credits_granted_promotion` audit event.
+     *
+     * SECURITY: Pack creation and audit log are committed in a single
+     * transaction (all-or-nothing). The SSE notification is best-effort.
+     */
+    async grantPromotionalCredits(params: GrantPromotionalCreditsParams): Promise<void> {
+      // Validate + build the exact records to persist (pure decision logic).
+      const balance = await creditPackRepo.getBalance(params.pgUserId);
+      const plan = buildPromotionalGrantPlan(params, balance.total, Date.now());
+
+      // ATOMIC: Create credit pack and audit log in a single transaction
+      await transaction(async (tx) => {
+        const txCreditPackRepo = createCreditPackRepository({ transactionClient: tx });
+        const txAuditRepo = createFinancialAuditRepository({ transactionClient: tx });
+
+        const pack = await txCreditPackRepo.create(plan.pack);
+        await txAuditRepo.log({ ...plan.audit, creditPackId: pack.id });
+      });
+
+      // Emit SSE event to sync balance across user's devices/tabs (best-effort)
+      try {
+        const newBalance = await creditPackRepo.getBalance(params.pgUserId);
+        const event = createCreditBalanceChangeEvent(params.firebaseUid, newBalance);
+        await redisService.publish('data-changes', event);
+      } catch (error) {
+        console.error('[Credits] Failed to publish promotional grant SSE event:', error);
+        // Don't throw - SSE notification is best-effort
       }
     },
 
