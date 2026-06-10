@@ -19,7 +19,6 @@ import {
   checkmarkDoneOutline,
   checkmarkCircleOutline,
   closeCircleOutline,
-  settingsOutline,
 } from 'ionicons/icons';
 import { useState } from 'react';
 import { useNotifications } from '../contexts/NotificationContext';
@@ -82,17 +81,10 @@ const NotificationsPage: React.FC = () => {
               Mark all read
             </IonButton>
           )}
-          <IonButton
-            fill="clear"
-            size="small"
-            onClick={() => setIsSettingsOpen(true)}
-            className="notification-settings-button"
-            aria-label="Notification settings"
-          >
-            <Icon ionIcon={settingsOutline} slot="icon-only" />
-          </IonButton>
         </div>
 
+        {/* Settings live on the Settings page (Notifications card); this
+            modal mount serves the discovery card's shortcut only. */}
         <NotificationSettingsModal
           isOpen={isSettingsOpen}
           onClose={() => setIsSettingsOpen(false)}

@@ -25,6 +25,7 @@ import {
   accessibilityOutline,
   banOutline,
   calendarOutline,
+  notificationsOutline,
   sunny,
   moon,
   starOutline,
@@ -38,6 +39,7 @@ import { useDateFormatContext } from '@/core/contexts/DateFormatContext';
 import { DateFormatType } from '@my-eb-app/shared';
 import AppHeader from '@/core/components/AppHeader/AppHeader';
 import { notificationApi } from '@/services/api/entities/NotificationApiService';
+import NotificationSettingsModal from '@/core/features/notifications/components/NotificationSettingsModal';
 import { StorageUtils } from '@/core/utils/StorageUtils';
 import type { BlockedUser } from '@my-eb-app/shared/schemas';
 import {
@@ -106,6 +108,8 @@ export const UserSettingsPage: React.FC = () => {
   const [showClearDataAlert, setShowClearDataAlert] = React.useState(false);
   const [clearingData, setClearingData] = React.useState(false);
   const [hideOffers, setHideOffers] = React.useState(false);
+  const [isNotificationSettingsOpen, setIsNotificationSettingsOpen] =
+    React.useState(false);
   const [savingHideOffers, setSavingHideOffers] = React.useState(false);
 
   const fontSizeTimeoutRef = React.useRef<ReturnType<typeof setTimeout> | null>(
@@ -521,6 +525,34 @@ export const UserSettingsPage: React.FC = () => {
               </IonCardContent>
             </IonCard>
 
+            <IonCard id="notifications">
+              <IonCardHeader>
+                <IonCardTitle>
+                  <div className="section-header">
+                    <Icon ionIcon={notificationsOutline} />
+                    <span>Notifications</span>
+                  </div>
+                </IonCardTitle>
+              </IonCardHeader>
+              <IonCardContent>
+                <p
+                  style={{
+                    color: 'var(--ion-color-medium)',
+                    marginBottom: '16px',
+                  }}
+                >
+                  Choose how you are alerted: in-app messages, push
+                  notifications, and bill reminder timing.
+                </p>
+                <IonButton
+                  fill="outline"
+                  onClick={() => setIsNotificationSettingsOpen(true)}
+                >
+                  Notification Settings
+                </IonButton>
+              </IonCardContent>
+            </IonCard>
+
             <IonCard id="date-format">
               <IonCardHeader>
                 <IonCardTitle>
@@ -746,6 +778,11 @@ export const UserSettingsPage: React.FC = () => {
           </div>
         </div>
       </IonContent>
+
+      <NotificationSettingsModal
+        isOpen={isNotificationSettingsOpen}
+        onClose={() => setIsNotificationSettingsOpen(false)}
+      />
 
       {/* Error Toast */}
       <IonToast

@@ -4,7 +4,6 @@ import {
   IonLabel,
   IonList,
   IonListHeader,
-  IonNote,
   IonSelect,
   IonSelectOption,
 } from '@ionic/react';
@@ -153,12 +152,16 @@ const NotificationSettingsModal: React.FC<NotificationSettingsModalProps> = ({
       title="Notification Settings"
       onSave={handleSave}
     >
-      <IonNote className="ion-padding-horizontal">
-        These settings control how you are alerted. Every notification always
-        appears on the notifications page.
-      </IonNote>
-
       <IonList>
+        <IonItem lines="full">
+          <IonLabel className="ion-text-wrap">
+            <p>
+              These settings control how you are alerted. Every notification
+              always appears on the notifications page.
+            </p>
+          </IonLabel>
+        </IonItem>
+
         <IonListHeader>
           <IonLabel>Push notifications</IonLabel>
         </IonListHeader>
