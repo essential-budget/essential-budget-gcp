@@ -75,7 +75,7 @@
     },
     "apps/mobile": {
       "name": "@my-eb-app/mobile",
-      "version": "1.7.10",
+      "version": "1.7.12",
       "dependencies": {
         "@capacitor-firebase/authentication": "^7.2.0",
         "@capacitor/android": "^7.4.1",
@@ -189,6 +189,11 @@
         "vite": "^6.3.5",
         "vite-plugin-pwa": "^1.2.0",
         "vitest": "^4.0.18",
+        "workbox-core": "^7.4.0",
+        "workbox-expiration": "^7.4.0",
+        "workbox-precaching": "^7.4.0",
+        "workbox-routing": "^7.4.0",
+        "workbox-strategies": "^7.4.0",
         "workbox-window": "^7.4.0",
       },
     },

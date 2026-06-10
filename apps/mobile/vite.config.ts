@@ -220,55 +220,23 @@ export default defineConfig(({ mode }) => {
     plugins: [
       react(),
       // legacy(), // Disabled - not needed for mobile apps with modern WebViews
-      // PWA support - generates service worker for offline caching and PWA installation
+      // PWA support - builds the custom service worker (src/sw.ts) for
+      // offline caching and PWA installation. Caching strategies, the
+      // navigation fallback, and skipWaiting/clientsClaim now live in
+      // src/sw.ts + src/core/pwa/sw-cache-config.ts (injectManifest mode).
       VitePWA({
         registerType: 'autoUpdate',
         // Use existing manifest.json from public folder
         manifest: false,
         // Include assets for precaching
         includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'logo.png'],
-        workbox: {
-          // Cache strategies for STATIC assets only
-          // NOTE: We intentionally do NOT cache API responses (/api/*)
-          // because user data changes frequently and showing stale
-          // financial data is worse than showing an error.
-          runtimeCaching: [
-            {
-              // Cache static images with cache-first strategy
-              urlPattern: /\.(?:png|jpg|jpeg|svg|gif|webp|ico)$/,
-              handler: 'CacheFirst',
-              options: {
-                cacheName: 'image-cache',
-                expiration: {
-                  maxEntries: 50,
-                  maxAgeSeconds: 60 * 60 * 24 * 30, // 30 days
-                },
-              },
-            },
-            {
-              // Cache fonts with cache-first strategy
-              urlPattern: /\.(?:woff|woff2|ttf|eot)$/,
-              handler: 'CacheFirst',
-              options: {
-                cacheName: 'font-cache',
-                expiration: {
-                  maxEntries: 20,
-                  maxAgeSeconds: 60 * 60 * 24 * 365, // 1 year
-                },
-              },
-            },
-          ],
-          // Skip waiting and claim clients immediately for faster updates
-          skipWaiting: true,
-          clientsClaim: true,
-          // Precache navigations for app shell
-          navigateFallback: 'index.html',
-          navigateFallbackDenylist: [
-            // Don't cache API requests as navigations
-            /^\/api\/.*/,
-            // Don't cache Firebase auth handlers
-            /^\/__\/.*/,
-          ],
+        strategies: 'injectManifest',
+        srcDir: 'src',
+        filename: 'sw.ts',
+        injectManifest: {
+          // Explicitly pin workbox-build's default so the precache manifest
+          // matches what generateSW produced before the migration.
+          globPatterns: ['**/*.{js,css,html}'],
         },
         devOptions: {
           // Enable PWA in development for testing
