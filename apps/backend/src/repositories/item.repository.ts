@@ -902,15 +902,25 @@ export class ItemRepository extends BaseRepository<Item> {
   /**
    * Mark schedule position as resolved
    */
-  async markScheduleResolved(scheduleId: string, position: number) {
-    await this.addScheduleResolvedPosition(scheduleId, position);
+  async markScheduleResolved(
+    pgUserId: string,
+    budgetId: string,
+    scheduleId: string,
+    position: number,
+  ) {
+    await this.addScheduleResolvedPosition(pgUserId, budgetId, scheduleId, position);
   }
 
   /**
    * Mark schedule position as deleted
    */
-  async markScheduleDeleted(scheduleId: string, position: number) {
-    await this.addScheduleDeletedPosition(scheduleId, position);
+  async markScheduleDeleted(
+    pgUserId: string,
+    budgetId: string,
+    scheduleId: string,
+    position: number,
+  ) {
+    await this.addScheduleDeletedPosition(pgUserId, budgetId, scheduleId, position);
   }
 
   /**
@@ -1486,48 +1496,63 @@ export class ItemRepository extends BaseRepository<Item> {
   // =========================================================================
 
   /**
-   * Add a resolved position to a schedule
+   * Add a resolved position to a schedule.
+   *
+   * RLS is embedded in the statement: the row is only written when the caller
+   * holds an accepted edit/owner grant on the budget that owns the schedule.
+   * Mirrors history.repository.ts createHistoryEntry's position writes.
    */
-  async addScheduleResolvedPosition(scheduleId: string, position: number) {
-    // row-security-ignore: scheduleId comes from verified item/budget context at route level; schedules table is a child of items which are budget-scoped
+  async addScheduleResolvedPosition(
+    pgUserId: string,
+    budgetId: string,
+    scheduleId: string,
+    position: number,
+  ) {
+    // toctou-ignore: INSERT...SELECT is atomic; budget_access RLS check embedded in same statement
     await this.sqlClient`
       INSERT INTO schedule_resolved_positions (schedule_id, position)
-      VALUES (${scheduleId}, ${position})
-      ON CONFLICT DO NOTHING
+      SELECT ${scheduleId}::uuid, ${position}
+      WHERE EXISTS (
+        SELECT 1 FROM schedules s
+        INNER JOIN items i ON i.id = s.item_id
+        INNER JOIN budget_access ba ON ba.budget_id = i.budget_id
+        WHERE s.id = ${scheduleId}::uuid
+          AND i.budget_id = ${budgetId}::uuid
+          AND ba.shared_with_user_id = ${pgUserId}::uuid
+          AND ba.accepted_at IS NOT NULL
+          AND ba.permission IN ('edit', 'owner')
+      )
+      ON CONFLICT (schedule_id, position) DO NOTHING
     `;
   }
 
   /**
-   * Add a deleted position to a schedule
+   * Add a deleted position to a schedule.
+   *
+   * RLS is embedded in the statement: the row is only written when the caller
+   * holds an accepted edit/owner grant on the budget that owns the schedule.
    */
-  async addScheduleDeletedPosition(scheduleId: string, position: number) {
-    // row-security-ignore: Called after route-level authorization verifies budget access
+  async addScheduleDeletedPosition(
+    pgUserId: string,
+    budgetId: string,
+    scheduleId: string,
+    position: number,
+  ) {
+    // toctou-ignore: INSERT...SELECT is atomic; budget_access RLS check embedded in same statement
     await this.sqlClient`
       INSERT INTO schedule_deleted_positions (schedule_id, position)
-      VALUES (${scheduleId}, ${position})
-      ON CONFLICT DO NOTHING
-    `;
-  }
-
-  /**
-   * Remove a resolved position from a schedule (for undo)
-   */
-  async removeScheduleResolvedPosition(scheduleId: string, position: number) {
-    // row-security-ignore: Called after route-level authorization verifies budget access
-    await this.sqlClient`
-      DELETE FROM schedule_resolved_positions
-      WHERE schedule_id = ${scheduleId} AND position = ${position}
-    `;
-  }
-
-  /**
-   * Remove a deleted position from a schedule (for undo)
-   */
-  async removeScheduleDeletedPosition(scheduleId: string, position: number) {
-    // row-security-ignore: Called after route-level authorization verifies budget access
-    await this.sqlClient`
-      DELETE FROM schedule_deleted_positions
-      WHERE schedule_id = ${scheduleId} AND position = ${position}
+      SELECT ${scheduleId}::uuid, ${position}
+      WHERE EXISTS (
+        SELECT 1 FROM schedules s
+        INNER JOIN items i ON i.id = s.item_id
+        INNER JOIN budget_access ba ON ba.budget_id = i.budget_id
+        WHERE s.id = ${scheduleId}::uuid
+          AND i.budget_id = ${budgetId}::uuid
+          AND ba.shared_with_user_id = ${pgUserId}::uuid
+          AND ba.accepted_at IS NOT NULL
+          AND ba.permission IN ('edit', 'owner')
+      )
+      ON CONFLICT (schedule_id, position) DO NOTHING
     `;
   }
 

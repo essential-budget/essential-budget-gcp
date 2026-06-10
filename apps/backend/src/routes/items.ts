@@ -501,14 +501,21 @@ itemsApp.patch(
 itemsApp.post(
   '/budgets/:budgetId/items/:id/resolve',
   requireBudgetAccess('edit'),
-  jsonValidator(MarkPositionSchema.extend({ scheduleId: z.string() })),
+  jsonValidator(MarkPositionSchema.extend({ scheduleId: z.string().uuid() })),
   async (c) => {
+    const budgetId = c.req.param('budgetId');
+    const pgUserId = c.get('pgUserId');
     const validated = c.req.valid('json');
 
     try {
       const options = getRepositoryOptions(c);
       const itemRepository = createItemRepository(options);
-      await itemRepository.markScheduleResolved(validated.scheduleId, validated.position);
+      await itemRepository.markScheduleResolved(
+        pgUserId,
+        budgetId,
+        validated.scheduleId,
+        validated.position,
+      );
       return c.json({ success: true }, 201);
     } catch (error) {
       console.error('Error resolving item:', error);
@@ -576,14 +583,21 @@ itemsApp.post(
 itemsApp.post(
   '/budgets/:budgetId/items/:id/delete-position',
   requireBudgetAccess('edit'),
-  jsonValidator(MarkPositionSchema.extend({ scheduleId: z.string() })),
+  jsonValidator(MarkPositionSchema.extend({ scheduleId: z.string().uuid() })),
   async (c) => {
+    const budgetId = c.req.param('budgetId');
+    const pgUserId = c.get('pgUserId');
     const validated = c.req.valid('json');
 
     try {
       const options = getRepositoryOptions(c);
       const itemRepository = createItemRepository(options);
-      await itemRepository.markScheduleDeleted(validated.scheduleId, validated.position);
+      await itemRepository.markScheduleDeleted(
+        pgUserId,
+        budgetId,
+        validated.scheduleId,
+        validated.position,
+      );
       return c.json({ success: true });
     } catch (error) {
       console.error('Error marking item as deleted:', error);

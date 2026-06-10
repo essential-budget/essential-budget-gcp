@@ -738,31 +738,112 @@ describe('Item Repository RLS (ITM-R01 to ITM-W09)', () => {
 
   // ==========================================================================
   // ITM-W09: Schedule position methods (markScheduleResolved, markScheduleDeleted)
-  // Note: These methods operate on scheduleId which must already be verified
-  // via item access. The RLS protection comes from the item-level checks.
-  // Testing that schedule operations require item access.
+  // These write to schedule_resolved_positions / schedule_deleted_positions and
+  // MUST enforce RLS via schedule -> item -> budget_access in the statement
+  // itself, not rely on the caller having obtained the scheduleId through item
+  // access. A read-only collaborator can legitimately see schedule IDs, so the
+  // write must independently re-check edit/owner permission. See
+  // docs/code-reviews/2026-06-09-main-branch-security-review.md
   // ==========================================================================
 
   describe('ITM-W09: Schedule position operations', () => {
-    // Note: Schedule position methods (markScheduleResolved, markScheduleDeleted)
-    // don't have direct RLS checks because they operate on scheduleId.
-    // The security comes from: 1) scheduleId must be obtained via item access first,
-    // 2) schedules table is a child of items which are budget-scoped.
-    // These tests verify that unauthorized users cannot obtain schedule IDs
-    // through the normal item access path.
+    // Global unique position per test so persisted rows never collide across cases
+    let nextPosition = 6000;
 
-    describe('Denied access to schedule operations via item access', () => {
-      it.each(PERMISSION_MATRIX.readDenied)(
-        '%s cannot access schedules (cannot see items)',
+    // Read back the owner's view of a schedule's resolved/deleted positions
+    const readPositions = async (scheduleId: string) => {
+      const item = await itemRepo.findById(
+        fixture.owner.pgUserId,
+        fixture.items[0].id,
+        fixture.budget.id,
+      );
+      const schedule = item?.sch?.find((s) => s.id === scheduleId);
+      return { res: schedule?.res ?? [], del: schedule?.del ?? [] };
+    };
+
+    describe('markScheduleResolved', () => {
+      it.each(PERMISSION_MATRIX.writeAllowed)(
+        '%s can mark a schedule position resolved',
         async (role: PermissionLevel) => {
           const user = getUser(role);
+          const scheduleId = fixture.items[0].scheduleId;
+          expect(scheduleId).toBeDefined();
+          const position = nextPosition++;
 
-          // Unauthorized user cannot see items, therefore cannot get schedule IDs
-          const items = await itemRepo.findByBudgetId(user.pgUserId, fixture.budget.id);
-          expect(items).toHaveLength(0);
+          await itemRepo.markScheduleResolved(
+            user.pgUserId,
+            fixture.budget.id,
+            scheduleId!,
+            position,
+          );
 
-          // Without item access, user cannot obtain schedule IDs to call
-          // markScheduleResolved or markScheduleDeleted
+          const { res } = await readPositions(scheduleId!);
+          expect(res).toContain(position);
+        },
+      );
+
+      it.each(PERMISSION_MATRIX.writeDenied)(
+        '%s cannot mark a schedule position resolved (no RLS bypass via known scheduleId)',
+        async (role: PermissionLevel) => {
+          const user = getUser(role);
+          // Attacker supplies the owner's real scheduleId, which a read-only
+          // collaborator can legitimately observe. The embedded budget_access
+          // check must make this a silent no-op for non-edit users.
+          const scheduleId = fixture.items[0].scheduleId;
+          expect(scheduleId).toBeDefined();
+          const position = nextPosition++;
+
+          await itemRepo.markScheduleResolved(
+            user.pgUserId,
+            fixture.budget.id,
+            scheduleId!,
+            position,
+          );
+
+          const { res } = await readPositions(scheduleId!);
+          expect(res).not.toContain(position);
+        },
+      );
+    });
+
+    describe('markScheduleDeleted', () => {
+      it.each(PERMISSION_MATRIX.writeAllowed)(
+        '%s can mark a schedule position deleted',
+        async (role: PermissionLevel) => {
+          const user = getUser(role);
+          const scheduleId = fixture.items[0].scheduleId;
+          expect(scheduleId).toBeDefined();
+          const position = nextPosition++;
+
+          await itemRepo.markScheduleDeleted(
+            user.pgUserId,
+            fixture.budget.id,
+            scheduleId!,
+            position,
+          );
+
+          const { del } = await readPositions(scheduleId!);
+          expect(del).toContain(position);
+        },
+      );
+
+      it.each(PERMISSION_MATRIX.writeDenied)(
+        '%s cannot mark a schedule position deleted (no RLS bypass via known scheduleId)',
+        async (role: PermissionLevel) => {
+          const user = getUser(role);
+          const scheduleId = fixture.items[0].scheduleId;
+          expect(scheduleId).toBeDefined();
+          const position = nextPosition++;
+
+          await itemRepo.markScheduleDeleted(
+            user.pgUserId,
+            fixture.budget.id,
+            scheduleId!,
+            position,
+          );
+
+          const { del } = await readPositions(scheduleId!);
+          expect(del).not.toContain(position);
         },
       );
     });
