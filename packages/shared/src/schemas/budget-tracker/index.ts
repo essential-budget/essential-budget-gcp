@@ -17,6 +17,7 @@ export * from './transaction-matching.schema';
 export * from './theme.schema';
 export * from './icon-set.schema';
 export * from './notification.schema';
+export * from './notification-prefs.schema';
 export * from './blocked-user.schema';
 export * from './flag-budget.schema';
 export * from './budget-invite.schema';

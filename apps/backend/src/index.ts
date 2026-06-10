@@ -48,6 +48,7 @@ import generationApp from './routes/theme-generation.routes';
 import fontsApp from './routes/fonts';
 import profilesApp from './routes/profiles';
 import notificationsApp from './routes/notifications.routes';
+import pushApp from './routes/push.routes';
 import invitesApp from './routes/budget-invites.routes';
 import blockedUsersApp from './routes/blocked-users.routes';
 import onboardingApp from './routes/onboarding.routes';
@@ -171,6 +172,7 @@ app.route('/api/profiles', profilesApp); // Routes are /api/profiles/* (Public c
 
 // Mount notification and invite management routes
 app.route('/api/notifications', notificationsApp); // Routes are /api/notifications/*
+app.route('/api/push', pushApp); // Routes are /api/push/* (FCM token lifecycle)
 app.route('/api/invites', invitesApp); // Routes are /api/invites/*
 app.route('/api/blocked-users', blockedUsersApp); // Routes are /api/blocked-users/*
 app.route('/api/onboarding', onboardingApp); // Routes are /api/onboarding/*

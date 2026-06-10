@@ -38,8 +38,18 @@ import { useAuth } from '@/core/features/user-account/contexts/AuthContext';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { dataSyncSSE } from '@/services/DataSyncSSEService';
 import { notificationApi } from '@/services/api/entities/NotificationApiService';
+import { pushApi } from '@/services/api/entities/PushApiService';
 import { getCurrentVersion, applyUpdate } from '@/core/utils/VersionUtils';
-import type { Notification, InviteAction, NotificationResponseAction } from '@my-eb-app/shared/schemas';
+import { useAppToast } from '@/core/hooks/useAppToast';
+import { getNotificationToastMessage } from '../utils/notification-toast';
+import { resolveChannelPref } from '@my-eb-app/shared';
+import type {
+  Notification,
+  InviteAction,
+  NotificationResponseAction,
+  NotificationPrefs,
+  UpdateNotificationPrefs,
+} from '@my-eb-app/shared/schemas';
 
 interface NotificationContextType {
   /**
@@ -134,6 +144,18 @@ interface NotificationContextType {
    * This ensures the new cached assets are used after reload.
    */
   applyAppUpdate: () => Promise<void>;
+
+  /**
+   * Alert preferences (toast/push per type, digest settings). null until
+   * loaded; alerts fall back to the channel-matrix defaults meanwhile.
+   * Preferences control alerts only, never the page listing or badge.
+   */
+  prefs: NotificationPrefs | null;
+
+  /**
+   * Partially update alert preferences (settings screen).
+   */
+  updatePrefs: (updates: UpdateNotificationPrefs) => Promise<NotificationPrefs>;
 }
 
 const NotificationContext = createContext<NotificationContextType | undefined>(
@@ -152,6 +174,12 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
   const [shouldAnimateBadge, setShouldAnimateBadge] = useState(false);
   // isLoading only true for initial load, not background refreshes
   const [isLoading, setIsLoading] = useState(true);
+  // Alert preferences. The SSE handler reads them through a ref so the
+  // subscription callback never holds a stale closure.
+  const [prefs, setPrefs] = useState<NotificationPrefs | null>(null);
+  const prefsRef = useRef<NotificationPrefs | null>(null);
+  prefsRef.current = prefs;
+  const { presentInfo } = useAppToast();
 
   // Track if we've done initial load
   const initialLoadDone = useRef(false);
@@ -287,7 +315,14 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
 
     // Trigger badge animation (bell icon will ring)
     setShouldAnimateBadge(true);
-  }, []);
+
+    // In-app alert: a toast when the type's inApp channel is on (channel
+    // matrix defaults apply while prefs are loading or unset). The row and
+    // badge above are unconditional; the pref controls the toast only.
+    if (resolveChannelPref(notification.type, prefsRef.current?.types).inApp) {
+      presentInfo(getNotificationToastMessage(notification));
+    }
+  }, [presentInfo]);
 
   /**
    * Subscribe to SSE notifications when user logs in
@@ -298,6 +333,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
       // Reset state on logout
       setNotifications(null);
       setUnreadCount(0);
+      setPrefs(null);
       setIsLoading(true); // Reset to initial loading state
       initialLoadDone.current = false;
       lastSuccessfulRefreshAt.current = 0;
@@ -317,6 +353,15 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
     if (!initialLoadDone.current) {
       initialLoadDone.current = true;
       refreshNotifications(true);
+
+      // Load alert prefs once per login. Non-fatal: until they arrive (or
+      // if this fails) alerts use the channel-matrix defaults.
+      pushApi
+        .getPrefs()
+        .then(setPrefs)
+        .catch((error) => {
+          console.warn('[NotificationContext] Failed to load alert prefs:', error);
+        });
     }
 
     // Subscribe to notification events from SSE
@@ -637,6 +682,12 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
     clearBadgeAnimation,
     triggerBadgeAnimation,
     applyAppUpdate,
+    prefs,
+    updatePrefs: async (updates: UpdateNotificationPrefs) => {
+      const updated = await pushApi.updatePrefs(updates);
+      setPrefs(updated);
+      return updated;
+    },
   };
 
   return (

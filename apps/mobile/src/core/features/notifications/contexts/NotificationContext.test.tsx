@@ -24,6 +24,9 @@ const {
   mockGetCurrentVersion,
   mockApplyUpdate,
   mockUseRegisterSW,
+  mockGetPrefs,
+  mockUpdatePrefs,
+  mockPresentInfo,
 } = vi.hoisted(() => {
   const handlers: Record<string, SSEHandler[]> = {};
   return {
@@ -43,6 +46,9 @@ const {
       needRefresh: [false, vi.fn()],
       updateServiceWorker: vi.fn(),
     })),
+    mockGetPrefs: vi.fn(),
+    mockUpdatePrefs: vi.fn(),
+    mockPresentInfo: vi.fn(),
   };
 });
 
@@ -81,7 +87,26 @@ vi.mock('virtual:pwa-register/react', () => ({
   useRegisterSW: mockUseRegisterSW,
 }));
 
-import { NotificationProvider } from './NotificationContext';
+vi.mock('@/services/api/entities/PushApiService', () => ({
+  pushApi: {
+    getPrefs: mockGetPrefs,
+    updatePrefs: mockUpdatePrefs,
+    registerToken: vi.fn(),
+    deleteToken: vi.fn(),
+  },
+}));
+
+vi.mock('@/core/hooks/useAppToast', () => ({
+  useAppToast: () => ({
+    presentInfo: mockPresentInfo,
+    presentSuccess: vi.fn(),
+    presentError: vi.fn(),
+    presentApiError: vi.fn(),
+    guardOffline: vi.fn().mockReturnValue(false),
+  }),
+}));
+
+import { NotificationProvider, useNotifications } from './NotificationContext';
 
 function fireSse(event: string) {
   const handlers = sseHandlers[event] || [];
@@ -107,6 +132,12 @@ describe('NotificationContext time-guarded refetch', () => {
     vi.useFakeTimers();
     clearSseHandlers();
     mockGetNotifications.mockResolvedValue({ notifications: [], unreadCount: 0 });
+    mockGetPrefs.mockResolvedValue({
+      pushEnabled: false,
+      types: {},
+      billLeadDays: 3,
+      deliveryHour: 9,
+    });
   });
 
   afterEach(() => {
@@ -227,5 +258,113 @@ describe('NotificationContext time-guarded refetch', () => {
 
     // Still only ONE request — the duplicate was elided.
     expect(mockGetNotifications).toHaveBeenCalledTimes(1);
+  });
+});
+
+/**
+ * Toast-on-arrival (in-app alert channel). The toast is gated by the
+ * per-type inApp pref (channel-matrix defaults when unset); the row
+ * prepend and unread badge are unconditional either way.
+ */
+describe('NotificationContext toast on arrival', () => {
+  const UnreadProbe: React.FC = () => {
+    const { unreadCount } = useNotifications();
+    return <div data-testid="unread">{unreadCount}</div>;
+  };
+
+  function makeNotification(type: string, data: Record<string, unknown> = {}) {
+    return {
+      id: `n-${type}`,
+      type,
+      data,
+      readAt: null,
+      actionedAt: null,
+      responseAction: null,
+      createdAt: '2026-06-09T12:00:00.000Z',
+    };
+  }
+
+  async function renderAndSettle() {
+    const result = render(
+      <NotificationProvider>
+        <UnreadProbe />
+      </NotificationProvider>,
+    );
+    await act(async () => {
+      await flush();
+    });
+    return result;
+  }
+
+  function fireNotification(notification: unknown) {
+    const handlers = sseHandlers['notification'] || [];
+    return Promise.all(handlers.map((h) => h({ data: { notification } })));
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    clearSseHandlers();
+    mockGetNotifications.mockResolvedValue({ notifications: [], unreadCount: 0 });
+    mockGetPrefs.mockResolvedValue({
+      pushEnabled: false,
+      types: {},
+      billLeadDays: 3,
+      deliveryHour: 9,
+    });
+  });
+
+  it('shows a toast for a matrix type with default prefs', async () => {
+    const { getByTestId } = await renderAndSettle();
+
+    await act(async () => {
+      await fireNotification(
+        makeNotification('budget_invite', { inviterName: 'Sam' }),
+      );
+    });
+
+    expect(mockPresentInfo).toHaveBeenCalledWith('Sam invited you to a budget');
+    expect(getByTestId('unread').textContent).toBe('1');
+  });
+
+  it('suppresses the toast when the type inApp pref is off, but still updates the badge', async () => {
+    mockGetPrefs.mockResolvedValue({
+      pushEnabled: true,
+      types: { budget_invite: { inApp: false } },
+      billLeadDays: 3,
+      deliveryHour: 9,
+    });
+    const { getByTestId } = await renderAndSettle();
+
+    await act(async () => {
+      await fireNotification(makeNotification('budget_invite'));
+    });
+
+    expect(mockPresentInfo).not.toHaveBeenCalled();
+    expect(getByTestId('unread').textContent).toBe('1');
+  });
+
+  it('never toasts for types outside the channel matrix (badge-only v1 types)', async () => {
+    const { getByTestId } = await renderAndSettle();
+
+    await act(async () => {
+      await fireNotification(makeNotification('budget_updated'));
+    });
+
+    expect(mockPresentInfo).not.toHaveBeenCalled();
+    expect(getByTestId('unread').textContent).toBe('1');
+  });
+
+  it('falls back to channel-matrix defaults while prefs are still loading', async () => {
+    // Prefs request never resolves during the test.
+    mockGetPrefs.mockImplementation(() => new Promise(() => {}));
+    await renderAndSettle();
+
+    await act(async () => {
+      await fireNotification(
+        makeNotification('plaid_reauth_required', { institutionName: 'Test Bank' }),
+      );
+    });
+
+    expect(mockPresentInfo).toHaveBeenCalledWith('Test Bank needs to be reconnected');
   });
 });

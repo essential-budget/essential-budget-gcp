@@ -67,3 +67,6 @@ export * from './BudgetingIconDescriptions';
 
 // Export database enum mappings
 export * from './db-enums';
+
+// Notification alert channel matrix (toast/push defaults per type)
+export * from './notification-channels';

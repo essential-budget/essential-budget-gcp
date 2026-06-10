@@ -30,4 +30,4 @@ provider.setCustomParameters({
 // Initialize Storage
 const storage = getStorage(app);
 
-export { auth, provider, storage };
+export { app, auth, provider, storage };

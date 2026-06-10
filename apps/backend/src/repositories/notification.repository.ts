@@ -7,6 +7,7 @@ import type {
 } from '@my-eb-app/shared/schemas';
 import { redisService } from '../services/redis';
 import { createNotificationChangeEvent } from '../types/events';
+import { dispatchPushForNotification } from '../services/push-dispatch.service';
 
 /**
  * Database row type for notifications
@@ -167,6 +168,12 @@ export class NotificationRepository extends BaseRepository<Notification> {
     } else {
       console.log('[NotificationRepository] No firebaseUid provided, skipping SSE event');
     }
+
+    // Second delivery channel: web push. Fire-and-forget; a push failure
+    // must never fail the mutation that created this notification.
+    dispatchPushForNotification(pgUserId, notification).catch((error) => {
+      console.error('[NotificationRepository] Push dispatch failed (non-fatal):', error);
+    });
 
     return notification;
   }
@@ -463,6 +470,12 @@ export class NotificationRepository extends BaseRepository<Notification> {
         console.error('[NotificationRepository] Failed to publish SSE event:', error);
       });
     }
+
+    // Push only fires when a row was actually inserted (we returned above
+    // on conflict), so webhook retries cannot double-push. Fire-and-forget.
+    dispatchPushForNotification(pgUserId, notification).catch((error) => {
+      console.error('[NotificationRepository] Push dispatch failed (non-fatal):', error);
+    });
   }
 }
 

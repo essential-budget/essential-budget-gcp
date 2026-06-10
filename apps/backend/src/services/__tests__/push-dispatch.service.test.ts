@@ -1,0 +1,272 @@
+/**
+ * Unit Tests: Push Dispatch Service
+ *
+ * Pins the dispatch pipeline: type eligibility, pref gating, the daily
+ * cap, the data-only payload contract, and stale-token pruning. Uses the
+ * injectable-deps pattern (no module mocking, no DB, no FCM).
+ */
+
+import { describe, it, expect, mock } from 'bun:test';
+import {
+  dispatchPushForNotification,
+  PUSH_ELIGIBLE_TYPES,
+  PUSH_DAILY_CAP,
+  type PushDispatchDeps,
+  type MulticastSendResponse,
+} from '../push-dispatch.service';
+import { PUSH_CAPABLE_TYPES } from '@my-eb-app/shared';
+import type {
+  Notification,
+  NotificationType,
+} from '@my-eb-app/shared/schemas';
+
+function makeNotification(
+  type: NotificationType,
+  data: Record<string, unknown> = {},
+): Notification {
+  return {
+    id: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
+    type,
+    data,
+    readAt: null,
+    actionedAt: null,
+    responseAction: null,
+    createdAt: '2026-06-09T12:00:00.000Z',
+  };
+}
+
+function makeDeps(overrides: Partial<PushDispatchDeps> = {}): {
+  deps: PushDispatchDeps;
+  sent: Array<{ tokens: string[]; data: Record<string, string> }>;
+  deleted: string[][];
+  touched: string[][];
+} {
+  const sent: Array<{ tokens: string[]; data: Record<string, string> }> = [];
+  const deleted: string[][] = [];
+  const touched: string[][] = [];
+
+  const okResponse = (count: number): MulticastSendResponse => ({
+    failureCount: 0,
+    responses: Array.from({ length: count }, () => ({ success: true })),
+  });
+
+  const deps: PushDispatchDeps = {
+    getPrefs: mock(() =>
+      Promise.resolve({ pushEnabled: true, types: {} }),
+    ),
+    getTokens: mock(() => Promise.resolve([{ token: 'tok-1' }])),
+    deleteTokens: mock((_userId: string, tokens: string[]) => {
+      deleted.push(tokens);
+      return Promise.resolve(tokens.length);
+    }),
+    touchTokens: mock((_userId: string, tokens: string[]) => {
+      touched.push(tokens);
+      return Promise.resolve();
+    }),
+    checkCap: mock(() =>
+      Promise.resolve({ allowed: true, remaining: 2, resetInSeconds: 3600 }),
+    ),
+    send: mock((message: { tokens: string[]; data: Record<string, string> }) => {
+      sent.push(message);
+      return Promise.resolve(okResponse(message.tokens.length));
+    }),
+    ...overrides,
+  };
+
+  return { deps, sent, deleted, touched };
+}
+
+describe('PUSH_ELIGIBLE_TYPES', () => {
+  it('is a subset of the shared channel matrix push-capable types', () => {
+    for (const type of Object.keys(PUSH_ELIGIBLE_TYPES)) {
+      expect(PUSH_CAPABLE_TYPES).toContain(type as NotificationType);
+    }
+  });
+
+  it('never includes plaid_connection_restored (good news can wait)', () => {
+    expect(PUSH_ELIGIBLE_TYPES).not.toHaveProperty('plaid_connection_restored');
+  });
+});
+
+describe('dispatchPushForNotification', () => {
+  it('returns ineligible-type without touching prefs or tokens', async () => {
+    const { deps } = makeDeps();
+    const result = await dispatchPushForNotification(
+      'user-1',
+      makeNotification('budget_updated'),
+      deps,
+    );
+    expect(result.outcome).toBe('ineligible-type');
+    expect(deps.getPrefs).not.toHaveBeenCalled();
+    expect(deps.send).not.toHaveBeenCalled();
+  });
+
+  it('returns push-disabled when the master switch is off', async () => {
+    const { deps } = makeDeps({
+      getPrefs: mock(() =>
+        Promise.resolve({ pushEnabled: false, types: {} }),
+      ),
+    });
+    const result = await dispatchPushForNotification(
+      'user-1',
+      makeNotification('budget_invite'),
+      deps,
+    );
+    expect(result.outcome).toBe('push-disabled');
+    expect(deps.send).not.toHaveBeenCalled();
+  });
+
+  it('returns type-muted when the user disabled push for the type', async () => {
+    const { deps } = makeDeps({
+      getPrefs: mock(() =>
+        Promise.resolve({
+          pushEnabled: true,
+          types: { budget_invite: { push: false } },
+        }),
+      ),
+    });
+    const result = await dispatchPushForNotification(
+      'user-1',
+      makeNotification('budget_invite'),
+      deps,
+    );
+    expect(result.outcome).toBe('type-muted');
+    expect(deps.send).not.toHaveBeenCalled();
+  });
+
+  it('does not consume the daily cap when the user has no tokens', async () => {
+    const { deps } = makeDeps({
+      getTokens: mock(() => Promise.resolve([])),
+    });
+    const result = await dispatchPushForNotification(
+      'user-1',
+      makeNotification('budget_invite'),
+      deps,
+    );
+    expect(result.outcome).toBe('no-tokens');
+    expect(deps.checkCap).not.toHaveBeenCalled();
+    expect(deps.send).not.toHaveBeenCalled();
+  });
+
+  it('skips the send when the daily cap is reached', async () => {
+    const { deps } = makeDeps({
+      checkCap: mock(() =>
+        Promise.resolve({ allowed: false, remaining: 0, resetInSeconds: 60 }),
+      ),
+    });
+    const result = await dispatchPushForNotification(
+      'user-1',
+      makeNotification('budget_invite'),
+      deps,
+    );
+    expect(result.outcome).toBe('capped');
+    expect(deps.send).not.toHaveBeenCalled();
+  });
+
+  it('uses a per-user cap key and the 3/day backstop config', async () => {
+    const { deps } = makeDeps();
+    await dispatchPushForNotification(
+      'user-42',
+      makeNotification('budget_invite'),
+      deps,
+    );
+    expect(deps.checkCap).toHaveBeenCalledWith(
+      'push-daily:user-42',
+      PUSH_DAILY_CAP,
+    );
+    expect(PUSH_DAILY_CAP.maxRequests).toBe(3);
+    expect(PUSH_DAILY_CAP.windowSeconds).toBe(86400);
+  });
+
+  it('sends a data-only payload (no FCM notification key) to every token', async () => {
+    const { deps, sent } = makeDeps({
+      getTokens: mock(() =>
+        Promise.resolve([{ token: 'tok-1' }, { token: 'tok-2' }]),
+      ),
+    });
+    const notification = makeNotification('plaid_reauth_required', {
+      itemId: 'item-1',
+      institutionName: 'Test Bank',
+      reason: 'login_required',
+    });
+
+    const result = await dispatchPushForNotification('user-1', notification, deps);
+
+    expect(result).toEqual({ outcome: 'sent', sent: 2, pruned: 0 });
+    expect(sent).toHaveLength(1);
+    const message = sent[0] as Record<string, unknown>;
+    expect(message).not.toHaveProperty('notification');
+    expect(message.tokens).toEqual(['tok-1', 'tok-2']);
+    expect(sent[0].data).toEqual({
+      notificationId: notification.id,
+      type: 'plaid_reauth_required',
+      title: 'Bank connection needs attention',
+      body: 'Test Bank needs to be reconnected to keep your accounts in sync.',
+      tag: 'plaid-reauth',
+      url: '/notifications',
+    });
+    // Every value must be a string (FCM data message contract).
+    for (const value of Object.values(sent[0].data)) {
+      expect(typeof value).toBe('string');
+    }
+  });
+
+  it('prunes stale tokens and touches successful ones', async () => {
+    const { deps, deleted, touched } = makeDeps({
+      getTokens: mock(() =>
+        Promise.resolve([
+          { token: 'tok-live' },
+          { token: 'tok-stale' },
+          { token: 'tok-flaky' },
+        ]),
+      ),
+      send: mock(() =>
+        Promise.resolve({
+          failureCount: 2,
+          responses: [
+            { success: true },
+            {
+              success: false,
+              error: { code: 'messaging/registration-token-not-registered' },
+            },
+            { success: false, error: { code: 'messaging/internal-error' } },
+          ],
+        }),
+      ),
+    });
+
+    const result = await dispatchPushForNotification(
+      'user-1',
+      makeNotification('budget_invite', { inviterName: 'Sam', budgetName: 'Home' }),
+      deps,
+    );
+
+    expect(result).toEqual({ outcome: 'sent', sent: 1, pruned: 1 });
+    expect(deleted).toEqual([['tok-stale']]);
+    expect(touched).toEqual([['tok-live']]);
+  });
+
+  it('never throws when a dependency fails (fire-and-forget contract)', async () => {
+    const { deps } = makeDeps({
+      send: mock(() => Promise.reject(new Error('FCM is down'))),
+    });
+    const result = await dispatchPushForNotification(
+      'user-1',
+      makeNotification('budget_invite'),
+      deps,
+    );
+    expect(result.outcome).toBe('error');
+  });
+
+  it('falls back to generic copy when payload fields are missing', async () => {
+    const { deps, sent } = makeDeps();
+    await dispatchPushForNotification(
+      'user-1',
+      makeNotification('plaid_consent_expiring', { itemId: 'item-1' }),
+      deps,
+    );
+    expect(sent[0].data.body).toBe(
+      'Your connection to your bank is expiring. Renew it to keep syncing.',
+    );
+  });
+});

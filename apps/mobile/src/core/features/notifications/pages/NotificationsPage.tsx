@@ -19,14 +19,18 @@ import {
   checkmarkDoneOutline,
   checkmarkCircleOutline,
   closeCircleOutline,
+  settingsOutline,
 } from 'ionicons/icons';
+import { useState } from 'react';
 import { useNotifications } from '../contexts/NotificationContext';
 import { useBulkInviteActions } from '../hooks/useBulkInviteActions';
 import AppHeader from '@/core/components/AppHeader/AppHeader';
 import NotificationItem from '../components/NotificationItem';
+import NotificationSettingsModal from '../components/NotificationSettingsModal';
 import './NotificationsPage.scss';
 
 const NotificationsPage: React.FC = () => {
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const {
     notifications,
     unreadCount,
@@ -81,7 +85,21 @@ const NotificationsPage: React.FC = () => {
               Mark all read
             </IonButton>
           )}
+          <IonButton
+            fill="clear"
+            size="small"
+            onClick={() => setIsSettingsOpen(true)}
+            className="notification-settings-button"
+            aria-label="Notification settings"
+          >
+            <Icon ionIcon={settingsOutline} slot="icon-only" />
+          </IonButton>
         </div>
+
+        <NotificationSettingsModal
+          isOpen={isSettingsOpen}
+          onClose={() => setIsSettingsOpen(false)}
+        />
 
         {/* Loading state - shown only when notifications haven't loaded yet */}
         {notifications === null && (

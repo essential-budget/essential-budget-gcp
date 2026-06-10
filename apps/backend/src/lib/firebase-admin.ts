@@ -1,5 +1,6 @@
 import { initializeApp, getApps } from 'firebase-admin/app';
 import { getAuth, DecodedIdToken } from 'firebase-admin/auth';
+import { getMessaging, type Messaging } from 'firebase-admin/messaging';
 import { isDevelopment } from './config/environment';
 
 /**
@@ -51,6 +52,19 @@ if (!getApps().length) {
 }
 
 export const adminAuth = getAuth();
+
+/**
+ * FCM messaging instance for web push delivery (push-dispatch.service.ts).
+ * Lazy: created on first send so importing this module (e.g. in unit tests
+ * or auth-only code paths) never constructs the Messaging service.
+ */
+let messaging: Messaging | undefined;
+export function getAdminMessaging(): Messaging {
+  if (!messaging) {
+    messaging = getMessaging();
+  }
+  return messaging;
+}
 
 /**
  * Delete a Firebase user by UID

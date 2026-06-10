@@ -3,9 +3,11 @@ import type { DecodedIdToken } from 'firebase-admin/auth';
 import { authMiddleware } from '../middleware/auth';
 import { createNotificationRepository } from '../repositories/notification.repository';
 import { createAppUpdateRepository } from '../repositories/app-update.repository';
+import { createNotificationPrefsRepository } from '../repositories/notification-prefs.repository';
 import {
   MarkNotificationsReadRequestSchema,
   DismissAppUpdateRequestSchema,
+  UpdateNotificationPrefsSchema,
   type Notification,
 } from '@my-eb-app/shared/schemas';
 import { getRepositoryOptions } from '../utils/repository-helpers';
@@ -141,6 +143,50 @@ notificationRoutes.patch('/read', async (c) => {
       { error: 'Failed to mark notifications as read' },
       500
     );
+  }
+});
+
+/**
+ * GET /api/notifications/prefs
+ * Alert preferences (in-app toast + push per type, digest settings).
+ * Returns defaults when the user has never saved prefs.
+ */
+notificationRoutes.get('/prefs', async (c) => {
+  const user = c.get('user');
+  const options = getRepositoryOptions(c);
+
+  try {
+    const pgUser = await ensurePostgresUser(user.uid, user.email!, options);
+    const prefs = await createNotificationPrefsRepository(options).get(pgUser.id);
+    return c.json(prefs);
+  } catch (error) {
+    console.error('Error fetching notification prefs:', error);
+    return c.json({ error: 'Failed to fetch notification preferences' }, 500);
+  }
+});
+
+/**
+ * PUT /api/notifications/prefs
+ * Partial update of alert preferences. Preferences control alerts only;
+ * the notifications page listing and unread badge are unconditional.
+ */
+notificationRoutes.put('/prefs', async (c) => {
+  const user = c.get('user');
+  const options = getRepositoryOptions(c);
+
+  try {
+    const body = await validateRequestBody(c, UpdateNotificationPrefsSchema);
+    if (!body) return;
+
+    const pgUser = await ensurePostgresUser(user.uid, user.email!, options);
+    const prefs = await createNotificationPrefsRepository(options).update(
+      pgUser.id,
+      body,
+    );
+    return c.json(prefs);
+  } catch (error) {
+    console.error('Error updating notification prefs:', error);
+    return c.json({ error: 'Failed to update notification preferences' }, 500);
   }
 });
 

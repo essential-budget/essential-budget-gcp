@@ -1,0 +1,42 @@
+import type { Notification } from '@my-eb-app/shared/schemas';
+
+/**
+ * Short toast copy for notifications arriving over SSE while the app is
+ * open (the "in-app alert" channel). Whether the toast actually shows is
+ * decided by resolveChannelPref; this only supplies the words.
+ *
+ * Keep these in sync with the channel matrix in
+ * packages/shared/src/constants/notification-channels.ts.
+ */
+
+function asString(value: unknown): string | undefined {
+  return typeof value === 'string' && value.length > 0 ? value : undefined;
+}
+
+export function getNotificationToastMessage(notification: Notification): string {
+  const data = notification.data ?? {};
+
+  switch (notification.type) {
+    case 'budget_invite': {
+      const inviter = asString(data.inviterName);
+      return inviter
+        ? `${inviter} invited you to a budget`
+        : 'New budget invitation';
+    }
+    case 'plaid_reauth_required': {
+      const bank = asString(data.institutionName) ?? 'A bank connection';
+      return `${bank} needs to be reconnected`;
+    }
+    case 'plaid_consent_expiring': {
+      const bank = asString(data.institutionName) ?? 'a bank';
+      return `Your connection to ${bank} is expiring soon`;
+    }
+    case 'plaid_connection_restored': {
+      const bank = asString(data.institutionName) ?? 'Bank';
+      return `${bank} connection restored`;
+    }
+    // 'bill_due_digest' copy ships with the digest engine (plan section 7).
+    default:
+      return 'You have a new notification';
+  }
+}
