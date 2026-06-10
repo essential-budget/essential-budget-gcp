@@ -900,6 +900,13 @@ export function useChartDataWithHistory(
         if (
           prevEvent.id !== currEvent.id ||
           prevEvent.amt !== currEvent.amt ||
+          // Derived amount fields rendered by charts. Usually move together
+          // with amt/change.txs, but can change alone (e.g. item.trk toggled,
+          // or a resolved event's history.amt while bgtAmt keeps amt stable).
+          prevEvent.effAmt !== currEvent.effAmt ||
+          prevEvent.remAmt !== currEvent.remAmt ||
+          prevEvent.actAmt !== currEvent.actAmt ||
+          prevEvent.txTotal !== currEvent.txTotal ||
           prevEvent.sts !== currEvent.sts ||
           prevEvent.nm !== currEvent.nm || // Event name (can be overridden by change)
           prevEvent.des !== currEvent.des || // Description (can be overridden by change)

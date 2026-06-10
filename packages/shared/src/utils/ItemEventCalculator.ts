@@ -126,42 +126,6 @@ export const getEffectiveAmount = (event: ItemEvent): number => {
 };
 
 /**
- * Returns the remaining future balance impact for an ItemEvent — the amount
- * that has NOT yet been applied to `account.bal`.
- *
- * Why this is different from `getEffectiveAmount`:
- *   `transactions.amount` rows on a `change.txs` array have ALREADY been
- *   applied to `account.bal` at insert time (see
- *   accountRepository.applyTransactionBalanceImpact). Forward-projecting the
- *   full budgeted amount on top of `account.bal` would double-count the
- *   already-applied transactions. This function returns just the *unspent*
- *   portion of the budget — what the running balance still has to absorb.
- *
- * Rules (preserves sign of the original amount):
- *   - No transactions on the event → full budgeted amount (unchanged).
- *   - Transactions whose absolute total ≥ budget → 0 (nothing left to project).
- *   - Transactions whose absolute total < budget → budget − transaction_total.
- *
- * NOTE: Production code reads `event.remAmt` directly (populated once by
- * `createEvent`); this helper is exported only for unit tests. Don't
- * introduce new production callers — read the cached field instead.
- */
-export const getRemainingProjectionAmount = (event: ItemEvent): number => {
-  const amount = event.change?.amt ?? event.amt;
-  const txs = event.change?.txs;
-
-  if (!txs || txs.length === 0) return amount;
-
-  const transactionTotal = txs.reduce(
-    (sum: number, tx: { amount: number }) => sum + Math.abs(tx.amount),
-    0,
-  );
-  const budgetedAmount = Math.abs(amount);
-  const remaining = Math.max(0, budgetedAmount - transactionTotal);
-  return Math.sign(amount) * remaining;
-};
-
-/**
  * Main function to calculate item events based on schedules.
  * Returns ItemEvent[] without headers - use addPlannerHeaders() to add headers for display.
  * All monetary calculations are performed in lowest currency unit (cents, etc.) for precision.
@@ -621,10 +585,6 @@ function generateEventInfos(item: Item, endOfForecast: Date): ItemEventInfo[] {
       ? DateUtils.toDateAtNoon(schedule.end)
       : endOfForecast;
 
-    if (!endDate) {
-      return;
-    }
-
     if (schedule.weekly && schedule.dys?.length) {
       generateWeeklyEvents(
         itemEventInfos,
@@ -985,7 +945,10 @@ function calculatePeriodForTrackingEvent(
       const dayOfMonth = schedule.dts[0];
 
       // Calculate next occurrence date
+      // Fix: Set to day 1 before incrementing month to avoid JavaScript Date behavior
+      // where setting month on day 31 can skip months (e.g., Jan 31 -> Mar 2)
       let nextOccurrence = new Date(eventDate);
+      nextOccurrence.setDate(1);
       nextOccurrence.setMonth(nextOccurrence.getMonth() + evy);
 
       // Handle last day of month (32)
@@ -1016,8 +979,19 @@ function calculatePeriodForTrackingEvent(
         };
       } else {
         // Every N months - period extends N months minus 1 day
+        // Fix: Set to day 1 before incrementing month to avoid JavaScript Date
+        // behavior where setting month on day 31 can skip months, then clamp
+        // back to the original day for months with fewer days
+        const originalDay = eventDate.getDate();
         const nextOccurrence = new Date(eventDate);
+        nextOccurrence.setDate(1);
         nextOccurrence.setMonth(nextOccurrence.getMonth() + evy);
+        nextOccurrence.setDate(
+          Math.min(
+            originalDay,
+            DateUtils.getLastDayOfMonthNumber(nextOccurrence),
+          ),
+        );
         const periodEndDate = DateUtils.addTime(
           nextOccurrence,
           -1,
@@ -1033,121 +1007,3 @@ function calculatePeriodForTrackingEvent(
 
   return null;
 }
-
-/**
- * Utility functions for testing and validation
- */
-export const ItemEventCalculatorUtils = {
-  /**
-   * Validates a schedule configuration
-   */
-  validateSchedule(schedule: Schedule): string[] {
-    const errors: string[] = [];
-
-    if (schedule.rep) {
-      // Validate repeating schedule
-      if (schedule.weekly && (!schedule.dys || schedule.dys.length === 0)) {
-        errors.push('Weekly schedule must specify days');
-      }
-      if (!schedule.weekly && (!schedule.dts || schedule.dts.length === 0)) {
-        errors.push('Monthly schedule must specify dates');
-      }
-      if (schedule.evy !== undefined && schedule.evy < 1) {
-        errors.push('Schedule interval must be at least 1');
-      }
-    } else {
-      // Validate one-time schedule
-      if (!schedule.on) {
-        errors.push('One-time schedule must specify a date');
-      }
-    }
-
-    if (schedule.amt === undefined || schedule.amt === null) {
-      errors.push('Schedule must specify an amount');
-    }
-
-    return errors;
-  },
-
-  /**
-   * Gets the next occurrence date for a schedule
-   */
-  getNextOccurrence(
-    schedule: Schedule,
-    after: Date = DateUtils.toDateAtNoon(new Date()),
-  ): Date | null {
-    if (!schedule.rep) {
-      const onDate = schedule.on;
-      return onDate && onDate > after ? onDate : null;
-    }
-
-    // Normalize to noon UTC to avoid timezone issues
-    const startDate = DateUtils.toDateAtNoon(after);
-
-    if (schedule.weekly && schedule.dys?.length) {
-      const currentDay = startDate.getDay();
-      const weekDays = [...schedule.dys].sort((a, b) => a - b);
-
-      let nextDay = weekDays.find((d) => d - 1 > currentDay);
-      if (!nextDay) {
-        nextDay = weekDays[0];
-        startDate.setDate(
-          startDate.getDate() + (DAYS_IN_WEEK - currentDay) + (nextDay - 1),
-        );
-      } else {
-        startDate.setDate(startDate.getDate() + (nextDay - 1 - currentDay));
-      }
-
-      return startDate;
-    }
-
-    if (!schedule.weekly && schedule.dts?.length) {
-      const currentDate = startDate.getDate();
-      const monthDates = [...schedule.dts].sort((a, b) => a - b);
-
-      let nextDate = monthDates.find((d) => {
-        if (DateUtils.isLastDayIndicator(d)) {
-          // Special case: last day of month
-          const lastDay = DateUtils.getLastDayOfMonthNumber(startDate);
-          return lastDay > currentDate;
-        }
-        return d > currentDate;
-      });
-
-      if (!nextDate) {
-        nextDate = monthDates[0];
-        // Fix: Set to day 1 before incrementing month to avoid JavaScript Date behavior
-        // where setting month on day 31 can skip months (e.g., Jan 31 -> Mar 2)
-        startDate.setDate(1);
-        startDate.setMonth(startDate.getMonth() + 1);
-      }
-
-      // Use DateUtils to set the day properly
-      return DateUtils.setDayOfMonth(startDate, nextDate);
-    }
-
-    return null;
-  },
-
-  /**
-   * Summarizes events by category
-   */
-  summarizeEventsByCategory(
-    events: ItemEvent[],
-  ): Record<string, { amount: number; count: number }> {
-    return events.reduce(
-      (summary, event) => {
-        if (!event.item.category.id) return summary;
-
-        const categoryId = event.item.category.id;
-        if (!summary[categoryId]) {
-          summary[categoryId] = { amount: 0, count: 0 };
-        }
-        summary[categoryId].amount += event.amt;
-        summary[categoryId].count += 1;
-        return summary;
-      },
-      {} as Record<string, { amount: number; count: number }>,
-    );
-  },
-};

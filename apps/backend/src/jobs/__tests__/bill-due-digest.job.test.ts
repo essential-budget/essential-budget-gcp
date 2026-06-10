@@ -31,6 +31,7 @@ import type {
   Account,
   Category,
   Item,
+  ItemEventChange,
 } from '@my-eb-app/shared/types/budget-tracker';
 import type { BillDueDigestData } from '@my-eb-app/shared/schemas';
 
@@ -479,6 +480,87 @@ describe('bill-due-digest job', () => {
         3,
       );
       expect(bills).toEqual([]);
+    });
+
+    /**
+     * Builds calculator events for a single item due Jun 10 2026 (the 6th
+     * monthly occurrence, see the paid-occurrence test above) and returns
+     * the digest bills for the default window.
+     */
+    function billsFor(item: Item, change?: Partial<ItemEventChange>) {
+      const changes: ItemEventChange[] = change
+        ? [
+            {
+              id: 'chg-1',
+              budgetId: 'budget-1',
+              itemId: item.id,
+              schId: `sch-${item.id}`,
+              pos: 6,
+              upd: '2026-06-01T00:00:00.000Z',
+              ...change,
+            },
+          ]
+        : [];
+      const events = calculateItemEvents({
+        items: [item],
+        changes,
+        accounts: [account],
+        categories: [expenseCategory],
+        forecastMonths: 2,
+      });
+      return selectDueBills(
+        events,
+        { id: 'budget-1', name: 'Home' },
+        '2026-06-09',
+        3,
+      );
+    }
+
+    function makeTrackedItem(): Item {
+      return { ...makeItem('item-groc', 'Groceries', 10_000, 10), trk: true };
+    }
+
+    it('reports actual spend for tracked items whose transactions exceed budget', () => {
+      // txTotal sums ABSOLUTE tx amounts: 5600 + |-10000| = 15600 > 10000,
+      // so effAmt = max(budget, txTotal) = 15600.
+      const bills = billsFor(makeTrackedItem(), {
+        txs: [
+          { id: 'tx-1', amount: 5_600, date: noon('2026-06-05') },
+          { id: 'tx-2', amount: -10_000, date: noon('2026-06-07') },
+        ],
+      });
+
+      expect(bills).toHaveLength(1);
+      expect(bills[0].amount).toBe(15_600);
+    });
+
+    it('keeps the budgeted amount when tracked transactions total less than budget', () => {
+      const bills = billsFor(makeTrackedItem(), {
+        txs: [{ id: 'tx-1', amount: 4_000, date: noon('2026-06-05') }],
+      });
+
+      expect(bills).toHaveLength(1);
+      expect(bills[0].amount).toBe(10_000);
+    });
+
+    it('honors a change.amt override on a non-tracked item', () => {
+      const bills = billsFor(makeItem('item-gym', 'Gym', 5_000, 10), {
+        amt: 7_500,
+      });
+
+      expect(bills).toHaveLength(1);
+      expect(bills[0].amount).toBe(7_500);
+    });
+
+    it('reports the schedule amount for a plain item with no changes', () => {
+      const bills = billsFor(makeItem('item-rent', 'Rent', 120_000, 10));
+
+      expect(bills).toHaveLength(1);
+      expect(bills[0]).toMatchObject({
+        itemId: 'item-rent',
+        amount: 120_000,
+        dueDate: '2026-06-10',
+      });
     });
   });
 });

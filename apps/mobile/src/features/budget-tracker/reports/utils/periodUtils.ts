@@ -457,9 +457,12 @@ export function getPeriodDisplayName(
       if (isCurrentPeriod) {
         return 'this pay period';
       }
-      // Return the date range
-      // Subtract just a tiny bit to get the last moment of the previous day
-      const adjustedEndDate = new Date(endDate.getTime() - 1);
+      // Return the date range. endDate is exclusive (the start of the next
+      // period) under the noon convention, so subtract a full day to show
+      // the last day actually included (same rule as formatDateRange)
+      const adjustedEndDate = DateUtils.toDateAtNoon(
+        DateUtils.addTime(endDate, -1, TimeUnit.Day),
+      );
       const endDateFormatted = adjustedEndDate.toLocaleDateString('en-US', {
         month: 'short',
         day: 'numeric',
@@ -533,13 +536,6 @@ export function getUpcomingBills(
   );
 
   const today = DateUtils.toDateAtNoon(new Date());
-
-  if (period === 'payperiod' && offset === 0) {
-    const waterBill = itemEvents.find((e) => e.nm?.includes('Water'));
-    if (waterBill) {
-      // Water Bill event object for debugging if needed
-    }
-  }
 
   const bills = itemEvents
     .filter((event) => {

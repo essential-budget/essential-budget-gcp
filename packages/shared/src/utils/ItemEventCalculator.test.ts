@@ -1051,6 +1051,37 @@ describe('ItemEventCalculator', () => {
       expect(getAccountBalance(events[0], account.id)).toBe(92500);
     });
 
+    it('should apply status override from change and convert pdOn strings', () => {
+      const account = createAccount({ bal: 100000 });
+      const category = createCategory({ typ: 'E' });
+      const schedule = createSchedule({ id: 'sch-sts', amt: 5000 });
+      const item = createItem(account, category, [schedule]);
+
+      const change: ItemEventChange = {
+        id: 'change-1',
+        budgetId: 'budget-1',
+        itemId: item.id,
+        schId: schedule.id,
+        pos: 1,
+        sts: 'P',
+        pdOn: '2025-01-16T12:00:00.000Z' as unknown as Date,
+        upd: new Date().toISOString(),
+      };
+
+      const events = calculateItemEvents({
+        items: [item],
+        changes: [change],
+        accounts: [account],
+        categories: [category],
+        forecastMonths: 12,
+      });
+
+      expect(events).toHaveLength(1);
+      expect(events[0].sts).toBe('P');
+      expect(events[0].pdOn).toBeInstanceOf(Date);
+      expect(events[0].pdOn!.toISOString()).toBe('2025-01-16T12:00:00.000Z');
+    });
+
     it('should apply payOn date override from change', () => {
       const account = createAccount({ bal: 100000 });
       const category = createCategory({ typ: 'E' });
@@ -1548,6 +1579,44 @@ describe('ItemEventCalculator', () => {
   });
 
   describe('Empty and Edge Cases', () => {
+    it('should list available account IDs in the missing-account error', () => {
+      const account = createAccount({ id: 'other-account' });
+      const category = createCategory();
+      const schedule = createSchedule();
+      const item = createItem(account, category, [schedule], {
+        act: 'missing',
+      });
+
+      expect(() =>
+        calculateItemEvents({
+          items: [item],
+          changes: [],
+          accounts: [account],
+          categories: [category],
+          forecastMonths: 12,
+        }),
+      ).toThrow('Account with ID "missing" not found');
+    });
+
+    it('should list available category IDs in the missing-category error', () => {
+      const account = createAccount();
+      const category = createCategory({ id: 'other-category' });
+      const schedule = createSchedule();
+      const item = createItem(account, category, [schedule], {
+        cat: 'missing',
+      });
+
+      expect(() =>
+        calculateItemEvents({
+          items: [item],
+          changes: [],
+          accounts: [account],
+          categories: [category],
+          forecastMonths: 12,
+        }),
+      ).toThrow('Category with ID "missing" not found');
+    });
+
     it('should return empty array for empty items', () => {
       const events = calculateItemEvents({
         items: [],
@@ -3518,6 +3587,818 @@ describe('ItemEventCalculator', () => {
       expect(e.effAmt).toBe(20000);
       expect(e.remAmt).toBe(20000);
       expect(e.actAmt).toBe(20000);
+    });
+  });
+
+  describe('ItemEventChange account and category overrides', () => {
+    it('should move balance impact to the new account when change.act is set', () => {
+      const accountA = createAccount({
+        id: 'account-1',
+        nm: 'Checking',
+        bal: 100000,
+      });
+      const accountB = createAccount({
+        id: 'account-2',
+        nm: 'Savings',
+        bal: 50000,
+      });
+      const category = createCategory({ typ: 'E' });
+      const schedule = createSchedule({ id: 'sch-act', amt: 10000 });
+      const item = createItem(accountA, category, [schedule]);
+
+      const change: ItemEventChange = {
+        id: 'change-1',
+        budgetId: 'budget-1',
+        itemId: item.id,
+        schId: schedule.id,
+        pos: 1,
+        act: accountB.id,
+        upd: new Date().toISOString(),
+      };
+
+      const result = calculateEventsWithTotals({
+        items: [item],
+        changes: [change],
+        accounts: [accountA, accountB],
+        categories: [category],
+        forecastMonths: 12,
+      });
+
+      const events = getEvents(result);
+      expect(events).toHaveLength(1);
+      expect(events[0].item.account.id).toBe(accountB.id);
+      // Expense hits the overridden account, original account untouched
+      expect(getAccountBalance(events[0], accountB.id)).toBe(40000);
+      expect(getAccountBalance(events[0], accountA.id)).toBe(100000);
+    });
+
+    it('should keep the original account when change.act references an unknown account', () => {
+      const account = createAccount({ bal: 100000 });
+      const category = createCategory({ typ: 'E' });
+      const schedule = createSchedule({ id: 'sch-act-bad', amt: 10000 });
+      const item = createItem(account, category, [schedule]);
+
+      const change: ItemEventChange = {
+        id: 'change-1',
+        budgetId: 'budget-1',
+        itemId: item.id,
+        schId: schedule.id,
+        pos: 1,
+        act: 'missing-account',
+        upd: new Date().toISOString(),
+      };
+
+      const result = calculateEventsWithTotals({
+        items: [item],
+        changes: [change],
+        accounts: [account],
+        categories: [category],
+        forecastMonths: 12,
+      });
+
+      const events = getEvents(result);
+      expect(events[0].item.account.id).toBe(account.id);
+      expect(getAccountBalance(events[0], account.id)).toBe(90000);
+    });
+
+    it('should flip the balance direction when change.cat switches expense to income', () => {
+      const account = createAccount({ bal: 100000 });
+      const expenseCategory = createCategory({ id: 'cat-exp', typ: 'E' });
+      const incomeCategory = createCategory({
+        id: 'cat-inc',
+        typ: 'I',
+        nm: 'Salary',
+      });
+      const schedule = createSchedule({ id: 'sch-cat', amt: 10000 });
+      const item = createItem(account, expenseCategory, [schedule]);
+
+      const change: ItemEventChange = {
+        id: 'change-1',
+        budgetId: 'budget-1',
+        itemId: item.id,
+        schId: schedule.id,
+        pos: 1,
+        cat: incomeCategory.id,
+        upd: new Date().toISOString(),
+      };
+
+      const result = calculateEventsWithTotals({
+        items: [item],
+        changes: [change],
+        accounts: [account],
+        categories: [expenseCategory, incomeCategory],
+        forecastMonths: 12,
+      });
+
+      const events = getEvents(result);
+      expect(events[0].item.category.id).toBe(incomeCategory.id);
+      // Treated as income now: balance goes up instead of down
+      expect(getAccountBalance(events[0], account.id)).toBe(110000);
+    });
+
+    it('should keep the original category when change.cat references an unknown category', () => {
+      const account = createAccount({ bal: 100000 });
+      const category = createCategory({ typ: 'E' });
+      const schedule = createSchedule({ id: 'sch-cat-bad', amt: 10000 });
+      const item = createItem(account, category, [schedule]);
+
+      const change: ItemEventChange = {
+        id: 'change-1',
+        budgetId: 'budget-1',
+        itemId: item.id,
+        schId: schedule.id,
+        pos: 1,
+        cat: 'missing-category',
+        upd: new Date().toISOString(),
+      };
+
+      const result = calculateEventsWithTotals({
+        items: [item],
+        changes: [change],
+        accounts: [account],
+        categories: [category],
+        forecastMonths: 12,
+      });
+
+      const events = getEvents(result);
+      expect(events[0].item.category.id).toBe(category.id);
+      expect(getAccountBalance(events[0], account.id)).toBe(90000);
+    });
+  });
+
+  describe('Schedule generation first-occurrence handling', () => {
+    it('should wrap to the next week when the begin date is after all scheduled weekdays', () => {
+      const account = createAccount();
+      const category = createCategory({ typ: 'E' });
+      // Begin on Friday 2025-01-03; schedule is Mondays only (dys 1-based, 2 = Monday)
+      const schedule = createSchedule({
+        amt: 1000,
+        rep: true,
+        weekly: true,
+        dys: [2],
+        beg: DateUtils.toDateAtNoon('2025-01-03'),
+        end: DateUtils.toDateAtNoon('2025-01-31'),
+      });
+      const item = createItem(account, category, [schedule]);
+
+      const events = calculateItemEvents({
+        items: [item],
+        changes: [],
+        accounts: [account],
+        categories: [category],
+        forecastMonths: 12,
+      });
+
+      // Mondays in range after wrap: Jan 6, 13, 20, 27
+      expect(events).toHaveLength(4);
+      expect(events[0].dueOn.getTime()).toBe(
+        DateUtils.toDateAtNoon('2025-01-06').getTime(),
+      );
+      events.forEach((e) => expect(e.dueOn.getDay()).toBe(1));
+    });
+
+    it('should skip first-week days that fall before the begin date', () => {
+      const account = createAccount();
+      const category = createCategory({ typ: 'E' });
+      // Begin Wednesday 2025-01-08; schedule Mondays and Fridays (2 and 6)
+      const schedule = createSchedule({
+        amt: 1000,
+        rep: true,
+        weekly: true,
+        dys: [2, 6],
+        beg: DateUtils.toDateAtNoon('2025-01-08'),
+        end: DateUtils.toDateAtNoon('2025-01-18'),
+      });
+      const item = createItem(account, category, [schedule]);
+
+      const events = calculateItemEvents({
+        items: [item],
+        changes: [],
+        accounts: [account],
+        categories: [category],
+        forecastMonths: 12,
+      });
+
+      // Monday Jan 6 is before the begin date and must be skipped:
+      // Fri Jan 10, Mon Jan 13, Fri Jan 17
+      const dates = events.map((e) => e.dueOn.getTime());
+      expect(dates).toEqual([
+        DateUtils.toDateAtNoon('2025-01-10').getTime(),
+        DateUtils.toDateAtNoon('2025-01-13').getTime(),
+        DateUtils.toDateAtNoon('2025-01-17').getTime(),
+      ]);
+    });
+
+    it('should wrap to the next month when the begin date is after all scheduled dates', () => {
+      const account = createAccount();
+      const category = createCategory({ typ: 'E' });
+      // Begin Jan 20; schedule runs on the 5th only
+      const schedule = createSchedule({
+        amt: 1000,
+        rep: true,
+        weekly: false,
+        dts: [5],
+        beg: DateUtils.toDateAtNoon('2025-01-20'),
+        end: DateUtils.toDateAtNoon('2025-03-31'),
+      });
+      const item = createItem(account, category, [schedule]);
+
+      const events = calculateItemEvents({
+        items: [item],
+        changes: [],
+        accounts: [account],
+        categories: [category],
+        forecastMonths: 12,
+      });
+
+      const dates = events.map((e) => e.dueOn.getTime());
+      expect(dates).toEqual([
+        DateUtils.toDateAtNoon('2025-02-05').getTime(),
+        DateUtils.toDateAtNoon('2025-03-05').getTime(),
+      ]);
+    });
+
+    it('should skip first-month dates that fall before the begin date', () => {
+      const account = createAccount();
+      const category = createCategory({ typ: 'E' });
+      // Begin Jan 10; schedule runs on the 5th and 15th
+      const schedule = createSchedule({
+        amt: 1000,
+        rep: true,
+        weekly: false,
+        dts: [5, 15],
+        beg: DateUtils.toDateAtNoon('2025-01-10'),
+        end: DateUtils.toDateAtNoon('2025-02-28'),
+      });
+      const item = createItem(account, category, [schedule]);
+
+      const events = calculateItemEvents({
+        items: [item],
+        changes: [],
+        accounts: [account],
+        categories: [category],
+        forecastMonths: 12,
+      });
+
+      const dates = events.map((e) => e.dueOn.getTime());
+      expect(dates).toEqual([
+        DateUtils.toDateAtNoon('2025-01-15').getTime(),
+        DateUtils.toDateAtNoon('2025-02-05').getTime(),
+        DateUtils.toDateAtNoon('2025-02-15').getTime(),
+      ]);
+    });
+
+    it('should generate last-day-of-month events with the day 32 indicator', () => {
+      const account = createAccount();
+      const category = createCategory({ typ: 'E' });
+      const schedule = createSchedule({
+        amt: 1000,
+        rep: true,
+        weekly: false,
+        dts: [32],
+        beg: DateUtils.toDateAtNoon('2025-01-20'),
+        end: DateUtils.toDateAtNoon('2025-04-30'),
+      });
+      const item = createItem(account, category, [schedule]);
+
+      const events = calculateItemEvents({
+        items: [item],
+        changes: [],
+        accounts: [account],
+        categories: [category],
+        forecastMonths: 12,
+      });
+
+      const dates = events.map((e) => e.dueOn.getTime());
+      expect(dates).toEqual([
+        DateUtils.toDateAtNoon('2025-01-31').getTime(),
+        DateUtils.toDateAtNoon('2025-02-28').getTime(),
+        DateUtils.toDateAtNoon('2025-03-31').getTime(),
+        DateUtils.toDateAtNoon('2025-04-30').getTime(),
+      ]);
+    });
+
+    it('should not skip the day 32 indicator in the first month even when numerically smaller dates are skipped', () => {
+      const account = createAccount();
+      const category = createCategory({ typ: 'E' });
+      // Begin Jan 20: the 15th has passed (skipped) but month end must still fire
+      const schedule = createSchedule({
+        amt: 1000,
+        rep: true,
+        weekly: false,
+        dts: [15, 32],
+        beg: DateUtils.toDateAtNoon('2025-01-20'),
+        end: DateUtils.toDateAtNoon('2025-02-28'),
+      });
+      const item = createItem(account, category, [schedule]);
+
+      const events = calculateItemEvents({
+        items: [item],
+        changes: [],
+        accounts: [account],
+        categories: [category],
+        forecastMonths: 12,
+      });
+
+      const dates = events.map((e) => e.dueOn.getTime());
+      expect(dates).toEqual([
+        DateUtils.toDateAtNoon('2025-01-31').getTime(),
+        DateUtils.toDateAtNoon('2025-02-15').getTime(),
+        DateUtils.toDateAtNoon('2025-02-28').getTime(),
+      ]);
+    });
+  });
+
+  describe('Event sorting tie-breakers (same date)', () => {
+    const sameDay = '2025-03-10';
+
+    function buildTwoItems(
+      overridesA: Partial<Item>,
+      overridesB: Partial<Item>,
+      categoryA: Category,
+      categoryB: Category,
+      account: Account,
+    ): Item[] {
+      const schedA = createSchedule({
+        id: 'sch-a',
+        amt: 1000,
+        on: DateUtils.toDateAtNoon(sameDay),
+      });
+      const schedB = createSchedule({
+        id: 'sch-b',
+        amt: 2000,
+        on: DateUtils.toDateAtNoon(sameDay),
+      });
+      return [
+        createItem(account, categoryA, [schedA], {
+          id: 'item-a',
+          ...overridesA,
+        }),
+        createItem(account, categoryB, [schedB], {
+          id: 'item-b',
+          ...overridesB,
+        }),
+      ];
+    }
+
+    it('should order events by change.sort override before any other tie-breaker', () => {
+      const account = createAccount();
+      const category = createCategory({ typ: 'E' });
+      const items = buildTwoItems(
+        { nm: 'Alpha' },
+        { nm: 'Beta' },
+        category,
+        category,
+        account,
+      );
+
+      // Reverse alphabetical order via sort overrides
+      const changes: ItemEventChange[] = [
+        {
+          id: 'chg-a',
+          budgetId: 'budget-1',
+          itemId: 'item-a',
+          schId: 'sch-a',
+          pos: 1,
+          sort: 10,
+          upd: new Date().toISOString(),
+        },
+        {
+          id: 'chg-b',
+          budgetId: 'budget-1',
+          itemId: 'item-b',
+          schId: 'sch-b',
+          pos: 1,
+          sort: 5,
+          upd: new Date().toISOString(),
+        },
+      ];
+
+      const events = calculateItemEvents({
+        items,
+        changes,
+        accounts: [account],
+        categories: [category],
+        forecastMonths: 12,
+      });
+
+      expect(events.map((e) => e.nm)).toEqual(['Beta', 'Alpha']);
+    });
+
+    it('should fall back to category sort order when item sort ties', () => {
+      const account = createAccount();
+      const categoryLate = createCategory({
+        id: 'cat-late',
+        typ: 'E',
+        sort: 2,
+      });
+      const categoryEarly = createCategory({
+        id: 'cat-early',
+        typ: 'E',
+        sort: 1,
+        nm: 'Utilities',
+      });
+      const items = buildTwoItems(
+        { nm: 'Alpha' },
+        { nm: 'Beta' },
+        categoryLate,
+        categoryEarly,
+        account,
+      );
+
+      // Equalize item sort so the category sort decides
+      const changes: ItemEventChange[] = [
+        {
+          id: 'chg-a',
+          budgetId: 'budget-1',
+          itemId: 'item-a',
+          schId: 'sch-a',
+          pos: 1,
+          sort: 5,
+          upd: new Date().toISOString(),
+        },
+        {
+          id: 'chg-b',
+          budgetId: 'budget-1',
+          itemId: 'item-b',
+          schId: 'sch-b',
+          pos: 1,
+          sort: 5,
+          upd: new Date().toISOString(),
+        },
+      ];
+
+      const events = calculateItemEvents({
+        items,
+        changes,
+        accounts: [account],
+        categories: [categoryLate, categoryEarly],
+        forecastMonths: 12,
+      });
+
+      // Beta is in the category with the lower sort value
+      expect(events.map((e) => e.nm)).toEqual(['Beta', 'Alpha']);
+    });
+
+    it('should fall back to name comparison honoring change.nm when sorts tie', () => {
+      const account = createAccount();
+      const category = createCategory({ typ: 'E' });
+      const items = buildTwoItems(
+        { nm: 'Middle' },
+        { nm: 'Zebra' },
+        category,
+        category,
+        account,
+      );
+
+      const changes: ItemEventChange[] = [
+        {
+          id: 'chg-a',
+          budgetId: 'budget-1',
+          itemId: 'item-a',
+          schId: 'sch-a',
+          pos: 1,
+          sort: 5,
+          upd: new Date().toISOString(),
+        },
+        {
+          id: 'chg-b',
+          budgetId: 'budget-1',
+          itemId: 'item-b',
+          schId: 'sch-b',
+          pos: 1,
+          sort: 5,
+          // Renames Zebra so it now sorts first alphabetically
+          nm: 'Aardvark',
+          upd: new Date().toISOString(),
+        },
+      ];
+
+      const events = calculateItemEvents({
+        items,
+        changes,
+        accounts: [account],
+        categories: [category],
+        forecastMonths: 12,
+      });
+
+      expect(events.map((e) => e.nm)).toEqual(['Aardvark', 'Middle']);
+    });
+
+    it('should use position as the final tie-breaker for identical events', () => {
+      const account = createAccount();
+      const category = createCategory({ typ: 'E' });
+      // Two one-time schedules on the same item and day; startPos staggers the
+      // display positions so the comparator has a deterministic final order
+      const schedA = createSchedule({
+        id: 'sch-pos-2',
+        amt: 1000,
+        on: DateUtils.toDateAtNoon(sameDay),
+        startPos: 2,
+      });
+      const schedB = createSchedule({
+        id: 'sch-pos-1',
+        amt: 1000,
+        on: DateUtils.toDateAtNoon(sameDay),
+        startPos: 1,
+      });
+      const item = createItem(account, category, [schedA, schedB]);
+
+      const events = calculateItemEvents({
+        items: [item],
+        changes: [],
+        accounts: [account],
+        categories: [category],
+        forecastMonths: 12,
+      });
+
+      expect(events.map((e) => e.pos)).toEqual([1, 2]);
+    });
+  });
+
+  describe('addPlannerHeaders header types', () => {
+    function buildEventsOn(
+      dates: Array<{ on: string; typ: 'I' | 'E'; amt?: number }>,
+    ): ItemEvent[] {
+      const account = createAccount();
+      const income = createCategory({ id: 'cat-i', typ: 'I', nm: 'Income' });
+      const expense = createCategory({ id: 'cat-e', typ: 'E', nm: 'Expense' });
+      const items = dates.map((d, i) =>
+        createItem(
+          account,
+          d.typ === 'I' ? income : expense,
+          [
+            createSchedule({
+              id: `sch-${i}`,
+              amt: d.amt ?? 1000,
+              on: DateUtils.toDateAtNoon(d.on),
+            }),
+          ],
+          { id: `item-${i}`, nm: `Item ${i}` },
+        ),
+      );
+      return calculateItemEvents({
+        items,
+        changes: [],
+        accounts: [account],
+        categories: [income, expense],
+        forecastMonths: 12,
+      });
+    }
+
+    function getHeaders(
+      result: (ItemEvent | ItemEventHeader)[],
+    ): ItemEventHeader[] {
+      return result.filter((e): e is ItemEventHeader => e.header === true);
+    }
+
+    it('should create week headers for events in different weeks', () => {
+      const events = buildEventsOn([
+        { on: '2025-01-01', typ: 'E' },
+        { on: '2025-01-08', typ: 'E' },
+      ]);
+      const result = addPlannerHeaders(events, PlannerHeaderType.Week);
+      const headers = getHeaders(result);
+      expect(headers).toHaveLength(2);
+      headers.forEach((h) => expect(h.id.startsWith('week-')).toBe(true));
+    });
+
+    it('should create quarterly headers for events in different quarters', () => {
+      const events = buildEventsOn([
+        { on: '2025-01-15', typ: 'E' },
+        { on: '2025-04-15', typ: 'E' },
+      ]);
+      const result = addPlannerHeaders(events, PlannerHeaderType.Quarterly);
+      const headers = getHeaders(result);
+      expect(headers).toHaveLength(2);
+      headers.forEach((h) => expect(h.id.startsWith('quarter-')).toBe(true));
+    });
+
+    it('should create yearly headers for events in different years', () => {
+      const events = buildEventsOn([
+        { on: '2025-06-01', typ: 'E' },
+        { on: '2026-06-01', typ: 'E' },
+      ]);
+      const result = addPlannerHeaders(events, PlannerHeaderType.Yearly);
+      const headers = getHeaders(result);
+      expect(headers).toHaveLength(2);
+      headers.forEach((h) => expect(h.id.startsWith('year-')).toBe(true));
+    });
+
+    it('should start pay period headers on income dates and accumulate totals until the next income', () => {
+      const events = buildEventsOn([
+        { on: '2025-01-01', typ: 'I', amt: 100000 },
+        { on: '2025-01-01', typ: 'E', amt: 30000 },
+        { on: '2025-01-20', typ: 'E', amt: 20000 },
+        { on: '2025-02-01', typ: 'I', amt: 110000 },
+      ]);
+      const result = addPlannerHeaders(events, PlannerHeaderType.PayPeriod);
+      const headers = getHeaders(result);
+
+      expect(headers).toHaveLength(2);
+      headers.forEach((h) => expect(h.id.startsWith('pay-')).toBe(true));
+
+      // First pay period: income 100000, expenses 30000 + 20000
+      expect(headers[0].inc).toBe(100000);
+      expect(headers[0].exp).toBe(-50000);
+      expect(headers[0].diff).toBe(50000);
+
+      // Second pay period: income only
+      expect(headers[1].inc).toBe(110000);
+      expect(headers[1].exp).toBe(0);
+      expect(headers[1].diff).toBe(110000);
+    });
+
+    it('should leave events before the first income outside any pay period header', () => {
+      const events = buildEventsOn([
+        { on: '2025-01-05', typ: 'E', amt: 5000 },
+        { on: '2025-01-15', typ: 'I', amt: 100000 },
+      ]);
+      const result = addPlannerHeaders(events, PlannerHeaderType.PayPeriod);
+
+      // The expense comes first with no header above it
+      expect(result[0].header).toBe(false);
+      expect((result[0] as ItemEvent).item.category.typ).toBe('E');
+      expect(result[1].header).toBe(true);
+
+      const headers = getHeaders(result);
+      expect(headers).toHaveLength(1);
+      // The early expense is not counted in the pay period that starts later
+      expect(headers[0].inc).toBe(100000);
+      expect(headers[0].exp).toBe(0);
+    });
+
+    it('should return events unchanged for an unknown header type', () => {
+      const events = buildEventsOn([{ on: '2025-01-15', typ: 'E' }]);
+      const result = addPlannerHeaders(events, 999);
+      expect(result).toHaveLength(1);
+      expect(result[0].header).toBe(false);
+    });
+
+    it('should skip header creation for events with an invalid payOn date', () => {
+      const events = buildEventsOn([{ on: '2025-01-15', typ: 'E' }]);
+      events[0].payOn = new Date(NaN);
+
+      const result = addPlannerHeaders(events, PlannerHeaderType.Month);
+
+      // No header could be derived; the event itself is still present
+      expect(getHeaders(result)).toHaveLength(0);
+      expect(result).toHaveLength(1);
+      expect(result[0].header).toBe(false);
+    });
+  });
+
+  describe('Transaction Tracking Period Calculation (repeating schedules)', () => {
+    function trackedEvents(schedule: Schedule): ItemEvent[] {
+      const account = createAccount();
+      const category = createCategory({ typ: 'E' });
+      const item = createItem(account, category, [schedule], { trk: true });
+      return calculateItemEvents({
+        items: [item],
+        changes: [],
+        accounts: [account],
+        categories: [category],
+        forecastMonths: 12,
+      });
+    }
+
+    it('should span one week for weekly tracking schedules', () => {
+      const events = trackedEvents(
+        createSchedule({
+          amt: 5000,
+          rep: true,
+          weekly: true,
+          dys: [6], // Friday
+          beg: DateUtils.toDateAtNoon('2025-01-03'),
+          end: DateUtils.toDateAtNoon('2025-01-09'),
+        }),
+      );
+      expect(events).toHaveLength(1);
+      expect(events[0].periodStart).toBe('2025-01-03');
+      expect(events[0].periodEnd).toBe('2025-01-09');
+    });
+
+    it('should span N weeks for every-N-weeks tracking schedules', () => {
+      const events = trackedEvents(
+        createSchedule({
+          amt: 5000,
+          rep: true,
+          weekly: true,
+          evy: 2,
+          dys: [6],
+          beg: DateUtils.toDateAtNoon('2025-01-03'),
+          end: DateUtils.toDateAtNoon('2025-01-09'),
+        }),
+      );
+      expect(events).toHaveLength(1);
+      expect(events[0].periodStart).toBe('2025-01-03');
+      expect(events[0].periodEnd).toBe('2025-01-16');
+    });
+
+    it('should end the day before the next occurrence for single-day monthly schedules', () => {
+      const events = trackedEvents(
+        createSchedule({
+          amt: 5000,
+          rep: true,
+          weekly: false,
+          dts: [10],
+          beg: DateUtils.toDateAtNoon('2025-01-01'),
+          end: DateUtils.toDateAtNoon('2025-01-31'),
+        }),
+      );
+      expect(events).toHaveLength(1);
+      expect(events[0].periodStart).toBe('2025-01-10');
+      expect(events[0].periodEnd).toBe('2025-02-09');
+    });
+
+    it('should clamp the next occurrence for day-31 schedules into shorter months', () => {
+      const events = trackedEvents(
+        createSchedule({
+          amt: 5000,
+          rep: true,
+          weekly: false,
+          dts: [31],
+          beg: DateUtils.toDateAtNoon('2025-01-01'),
+          end: DateUtils.toDateAtNoon('2025-01-31'),
+        }),
+      );
+      expect(events).toHaveLength(1);
+      expect(events[0].periodStart).toBe('2025-01-31');
+      // Next occurrence clamps to Feb 28, so the period ends Feb 27.
+      // Regression: month arithmetic on day 31 used to overflow into March.
+      expect(events[0].periodEnd).toBe('2025-02-27');
+    });
+
+    it('should end the day before the next month-end for day-32 (last day) schedules', () => {
+      const events = trackedEvents(
+        createSchedule({
+          amt: 5000,
+          rep: true,
+          weekly: false,
+          dts: [32],
+          beg: DateUtils.toDateAtNoon('2025-01-01'),
+          end: DateUtils.toDateAtNoon('2025-01-31'),
+        }),
+      );
+      expect(events).toHaveLength(1);
+      expect(events[0].periodStart).toBe('2025-01-31');
+      // Next occurrence is the last day of February (Feb 28), so period ends Feb 27.
+      // Regression: month arithmetic on day 31 used to overflow into March.
+      expect(events[0].periodEnd).toBe('2025-02-27');
+    });
+
+    it('should use the calendar month for multi-day monthly schedules', () => {
+      const events = trackedEvents(
+        createSchedule({
+          amt: 5000,
+          rep: true,
+          weekly: false,
+          dts: [1, 15],
+          beg: DateUtils.toDateAtNoon('2025-01-01'),
+          end: DateUtils.toDateAtNoon('2025-01-31'),
+        }),
+      );
+      expect(events).toHaveLength(2);
+      events.forEach((e) => {
+        expect(e.periodStart).toBe('2025-01-01');
+        expect(e.periodEnd).toBe('2025-01-31');
+      });
+    });
+
+    it('should extend N months minus one day for every-N-months multi-day schedules', () => {
+      const events = trackedEvents(
+        createSchedule({
+          amt: 5000,
+          rep: true,
+          weekly: false,
+          evy: 3,
+          dts: [1, 15],
+          beg: DateUtils.toDateAtNoon('2025-01-01'),
+          end: DateUtils.toDateAtNoon('2025-01-15'),
+        }),
+      );
+      expect(events).toHaveLength(2);
+      expect(events[1].periodStart).toBe('2025-01-15');
+      expect(events[1].periodEnd).toBe('2025-04-14');
+    });
+
+    it('should clamp every-N-months periods that start on day 31', () => {
+      const events = trackedEvents(
+        createSchedule({
+          amt: 5000,
+          rep: true,
+          weekly: false,
+          evy: 2,
+          dts: [15, 31],
+          beg: DateUtils.toDateAtNoon('2025-12-16'),
+          end: DateUtils.toDateAtNoon('2025-12-31'),
+        }),
+      );
+      expect(events).toHaveLength(1);
+      expect(events[0].periodStart).toBe('2025-12-31');
+      // Dec 31 + 2 months clamps to Feb 28, so the period ends Feb 27.
+      // Regression: month arithmetic on day 31 used to overflow into March.
+      expect(events[0].periodEnd).toBe('2026-02-27');
     });
   });
 });

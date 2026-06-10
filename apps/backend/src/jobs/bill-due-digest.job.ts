@@ -181,7 +181,11 @@ export function selectDueBills(
       budgetName: budget.name,
       itemId: item.id,
       itemName: event.nm,
-      amount: Math.abs(event.amt),
+      // effAmt, not amt: for tracking items with inserted transactions the
+      // budgeted amount understates the bill — effAmt is the same
+      // period-aggregation amount the in-app Upcoming Bills surface shows
+      // (see ItemEventSchema field contract).
+      amount: Math.abs(event.effAmt),
       dueDate,
     });
   }
