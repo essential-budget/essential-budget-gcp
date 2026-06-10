@@ -120,7 +120,8 @@ app.post('/budget', async (c) => {
     console.error('Error importing budget:', error);
 
     // Check if this is a validation error with the errors array
-    const isValidationError = error instanceof Error && 'validationErrors' in error;
+    const isValidationError =
+      error instanceof Error && 'validationErrors' in error;
 
     if (isValidationError) {
       const validationError = error as Error & { validationErrors?: string[] };
@@ -130,7 +131,7 @@ app.post('/budget', async (c) => {
           error: 'Backup validation failed',
           validationErrors: validationError.validationErrors || [],
         },
-        400
+        400,
       );
     }
 

@@ -404,7 +404,9 @@ function buildSankeyData(
         if (showIndividualIncomeEvents) {
           // Show individual events as children of the item
           // Filter out quarterly/yearly events - they create too many nodes
-          const eligibleEvents = itemData.events.filter((e) => !isQuarterlyOrYearlyEvent(e));
+          const eligibleEvents = itemData.events.filter(
+            (e) => !isQuarterlyOrYearlyEvent(e),
+          );
           eligibleEvents.forEach((event) => {
             const eventNodeId = `income-event-${event.id}`;
             const eventDate = formatEventDate(event.payOn);
@@ -567,7 +569,9 @@ function buildSankeyData(
         if (showIndividualExpenseEvents) {
           // Show individual events as children of the item
           // Filter out quarterly/yearly events - they create too many nodes
-          const eligibleExpenseEvents = itemData.events.filter((e) => !isQuarterlyOrYearlyEvent(e));
+          const eligibleExpenseEvents = itemData.events.filter(
+            (e) => !isQuarterlyOrYearlyEvent(e),
+          );
           eligibleExpenseEvents.forEach((event) => {
             const eventNodeId = `expense-event-${event.id}`;
             const eventDate = formatEventDate(event.payOn);
@@ -866,7 +870,11 @@ export function renderSankeyChart(
     onBackgroundClick,
     hoveredEventId,
     selectedNodeId,
-    palette = { pal: DEFAULT_PALETTE, inc: DEFAULT_INCOME_COLOR, dis: DEFAULT_DISABLED_COLOR },
+    palette = {
+      pal: DEFAULT_PALETTE,
+      inc: DEFAULT_INCOME_COLOR,
+      dis: DEFAULT_DISABLED_COLOR,
+    },
     columnSpacing = 120,
     nodeWidth: nodeWidthOption = 20,
     nodePadding: nodePaddingOption = 30,
@@ -966,9 +974,7 @@ export function renderSankeyChart(
 
   // Worst-case percentage string based on decimal places (e.g., "<0.0001%" for 4 decimals)
   const worstCasePercent =
-    percentDecimals > 0
-      ? `<0.${'0'.repeat(percentDecimals - 1)}1%`
-      : '100%';
+    percentDecimals > 0 ? `<0.${'0'.repeat(percentDecimals - 1)}1%` : '100%';
 
   sankeyData.nodes.forEach((node) => {
     const nodeName = node.name || '';
@@ -1030,7 +1036,8 @@ export function renderSankeyChart(
   const maxNodesInColumn = Math.max(...nodesByDepth.values(), 1);
   const minNodeHeight = (labelFontSize + 4) * 0.5; // 50% smaller vertical height per node
   const minInnerHeight =
-    maxNodesInColumn * minNodeHeight + (maxNodesInColumn - 1) * nodePaddingOption;
+    maxNodesInColumn * minNodeHeight +
+    (maxNodesInColumn - 1) * nodePaddingOption;
   const minHeight = margins.top + margins.bottom + minInnerHeight;
 
   // Use desired width from column spacing, height uses max of provided or minimum
@@ -1107,7 +1114,9 @@ export function renderSankeyChart(
     .attr('fill', 'transparent');
 
   // Use white stripes for dark theme, dark stripes for light theme
-  const stripeColor = isDark ? 'rgba(255, 255, 255, 0.4)' : 'rgba(0, 0, 0, 0.15)';
+  const stripeColor = isDark
+    ? 'rgba(255, 255, 255, 0.4)'
+    : 'rgba(0, 0, 0, 0.15)';
   stripePattern
     .append('rect')
     .attr('width', 2)
@@ -1173,12 +1182,18 @@ export function renderSankeyChart(
     .on('click', (event, d) => {
       event.stopPropagation();
       const sourceNode = d.source as SankeyNode<SankeyDataNode, SankeyDataLink>;
-      onNodeClick?.(sourceNode.id || '', sourceNode as unknown as SankeyDataNode);
+      onNodeClick?.(
+        sourceNode.id || '',
+        sourceNode as unknown as SankeyDataNode,
+      );
     })
     .on('dblclick', (event, d) => {
       event.stopPropagation();
       const sourceNode = d.source as SankeyNode<SankeyDataNode, SankeyDataLink>;
-      onNodeDoubleClick?.(sourceNode.id || '', sourceNode as unknown as SankeyDataNode);
+      onNodeDoubleClick?.(
+        sourceNode.id || '',
+        sourceNode as unknown as SankeyDataNode,
+      );
     })
     .each(function () {
       // Touch support for mobile - iOS Safari doesn't fire click/dblclick reliably
@@ -1193,7 +1208,8 @@ export function renderSankeyChart(
 
         const currentTime = Date.now();
         const timeSinceLastTap = currentTime - lastTapTime;
-        const sourceNode = (d as SankeyLink<SankeyDataNode, SankeyDataLink>).source as SankeyNode<SankeyDataNode, SankeyDataLink>;
+        const sourceNode = (d as SankeyLink<SankeyDataNode, SankeyDataLink>)
+          .source as SankeyNode<SankeyDataNode, SankeyDataLink>;
 
         if (timeSinceLastTap < DOUBLE_TAP_THRESHOLD && timeSinceLastTap > 0) {
           // Double-tap detected - cancel pending single tap and fire double
@@ -1201,13 +1217,19 @@ export function renderSankeyChart(
             clearTimeout(singleTapTimeout);
             singleTapTimeout = null;
           }
-          onNodeDoubleClick?.(sourceNode.id || '', sourceNode as unknown as SankeyDataNode);
+          onNodeDoubleClick?.(
+            sourceNode.id || '',
+            sourceNode as unknown as SankeyDataNode,
+          );
           lastTapTime = 0;
         } else {
           // Potential single tap - wait to see if double-tap follows
           lastTapTime = currentTime;
           singleTapTimeout = setTimeout(() => {
-            onNodeClick?.(sourceNode.id || '', sourceNode as unknown as SankeyDataNode);
+            onNodeClick?.(
+              sourceNode.id || '',
+              sourceNode as unknown as SankeyDataNode,
+            );
             singleTapTimeout = null;
           }, DOUBLE_TAP_THRESHOLD);
         }
@@ -1248,7 +1270,10 @@ export function renderSankeyChart(
     .on('dblclick', (event, d) => {
       event.stopPropagation();
       const nodeData = d as SankeyNode<SankeyDataNode, SankeyDataLink>;
-      onNodeDoubleClick?.(nodeData.id || '', nodeData as unknown as SankeyDataNode);
+      onNodeDoubleClick?.(
+        nodeData.id || '',
+        nodeData as unknown as SankeyDataNode,
+      );
     })
     .each(function () {
       // Touch support for mobile - iOS Safari doesn't fire click/dblclick reliably
@@ -1271,13 +1296,19 @@ export function renderSankeyChart(
             clearTimeout(singleTapTimeout);
             singleTapTimeout = null;
           }
-          onNodeDoubleClick?.(nodeData.id || '', nodeData as unknown as SankeyDataNode);
+          onNodeDoubleClick?.(
+            nodeData.id || '',
+            nodeData as unknown as SankeyDataNode,
+          );
           lastTapTime = 0;
         } else {
           // Potential single tap - wait to see if double-tap follows
           lastTapTime = currentTime;
           singleTapTimeout = setTimeout(() => {
-            onNodeClick?.(nodeData.id || '', nodeData as unknown as SankeyDataNode);
+            onNodeClick?.(
+              nodeData.id || '',
+              nodeData as unknown as SankeyDataNode,
+            );
             singleTapTimeout = null;
           }, DOUBLE_TAP_THRESHOLD);
         }
@@ -1309,11 +1340,19 @@ export function renderSankeyChart(
   const depthTotals = getDepthTotals(graph.nodes);
 
   // Build sets of nodes that have incoming/outgoing links to identify root/leaf nodes
-  const nodesWithOutgoing = new Set<SankeyNode<SankeyDataNode, SankeyDataLink>>();
-  const nodesWithIncoming = new Set<SankeyNode<SankeyDataNode, SankeyDataLink>>();
+  const nodesWithOutgoing = new Set<
+    SankeyNode<SankeyDataNode, SankeyDataLink>
+  >();
+  const nodesWithIncoming = new Set<
+    SankeyNode<SankeyDataNode, SankeyDataLink>
+  >();
   graph.links.forEach((link) => {
-    nodesWithOutgoing.add(link.source as SankeyNode<SankeyDataNode, SankeyDataLink>);
-    nodesWithIncoming.add(link.target as SankeyNode<SankeyDataNode, SankeyDataLink>);
+    nodesWithOutgoing.add(
+      link.source as SankeyNode<SankeyDataNode, SankeyDataLink>,
+    );
+    nodesWithIncoming.add(
+      link.target as SankeyNode<SankeyDataNode, SankeyDataLink>,
+    );
   });
 
   graph.nodes.forEach((d) => {
@@ -1395,9 +1434,16 @@ export function renderSankeyChart(
       // Find links that connect income nodes
       const incomeLinks = new Set<any>();
       graph.links.forEach((link) => {
-        const source = (link.source as SankeyNode<SankeyDataNode, SankeyDataLink>).id;
-        const target = (link.target as SankeyNode<SankeyDataNode, SankeyDataLink>).id;
-        if (incomeNodeIds.has(source || '') || incomeNodeIds.has(target || '')) {
+        const source = (
+          link.source as SankeyNode<SankeyDataNode, SankeyDataLink>
+        ).id;
+        const target = (
+          link.target as SankeyNode<SankeyDataNode, SankeyDataLink>
+        ).id;
+        if (
+          incomeNodeIds.has(source || '') ||
+          incomeNodeIds.has(target || '')
+        ) {
           incomeLinks.add(link);
         }
       });
@@ -1413,8 +1459,10 @@ export function renderSankeyChart(
       graph.nodes.forEach((node) => {
         const nodeData = node as SankeyNode<SankeyDataNode, SankeyDataLink>;
         if (
-          (nodeData.id?.startsWith('category__') && !nodeData.id?.startsWith('income-category__')) ||
-          (nodeData.id?.startsWith('item__') && !nodeData.id?.startsWith('income-item__')) ||
+          (nodeData.id?.startsWith('category__') &&
+            !nodeData.id?.startsWith('income-category__')) ||
+          (nodeData.id?.startsWith('item__') &&
+            !nodeData.id?.startsWith('income-item__')) ||
           nodeData.id?.startsWith('expense-event-')
         ) {
           expenseNodeIds.add(nodeData.id);
@@ -1424,9 +1472,16 @@ export function renderSankeyChart(
       // Find links that connect expense nodes
       const expenseLinks = new Set<any>();
       graph.links.forEach((link) => {
-        const source = (link.source as SankeyNode<SankeyDataNode, SankeyDataLink>).id;
-        const target = (link.target as SankeyNode<SankeyDataNode, SankeyDataLink>).id;
-        if (expenseNodeIds.has(source || '') || expenseNodeIds.has(target || '')) {
+        const source = (
+          link.source as SankeyNode<SankeyDataNode, SankeyDataLink>
+        ).id;
+        const target = (
+          link.target as SankeyNode<SankeyDataNode, SankeyDataLink>
+        ).id;
+        if (
+          expenseNodeIds.has(source || '') ||
+          expenseNodeIds.has(target || '')
+        ) {
           expenseLinks.add(link);
         }
       });
@@ -1440,11 +1495,15 @@ export function renderSankeyChart(
       // Could be a node ID or comma-separated event IDs
       // First, check if it's a direct node ID match
       const matchingNode = graph.nodes.find(
-        (n) => (n as SankeyNode<SankeyDataNode, SankeyDataLink>).id === highlightId,
+        (n) =>
+          (n as SankeyNode<SankeyDataNode, SankeyDataLink>).id === highlightId,
       );
       if (matchingNode) {
         // Direct node selection - highlight this node and downstream flow only
-        const nodeData = matchingNode as SankeyNode<SankeyDataNode, SankeyDataLink>;
+        const nodeData = matchingNode as SankeyNode<
+          SankeyDataNode,
+          SankeyDataLink
+        >;
         const connectedLinks = new Set<any>();
         const connectedNodes = new Set<any>();
         connectedNodes.add(matchingNode);
@@ -1459,8 +1518,14 @@ export function renderSankeyChart(
         // (links where selected node is SOURCE, not target)
         const findDownstream = (nodeId: string) => {
           graph.links.forEach((link) => {
-            const source = link.source as SankeyNode<SankeyDataNode, SankeyDataLink>;
-            const target = link.target as SankeyNode<SankeyDataNode, SankeyDataLink>;
+            const source = link.source as SankeyNode<
+              SankeyDataNode,
+              SankeyDataLink
+            >;
+            const target = link.target as SankeyNode<
+              SankeyDataNode,
+              SankeyDataLink
+            >;
             // Only follow links where we are the SOURCE (downstream direction)
             if (source.id === nodeId && !connectedLinks.has(link)) {
               const isAccountNode = target.id?.startsWith('account-');

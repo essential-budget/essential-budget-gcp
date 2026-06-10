@@ -16,10 +16,7 @@ import {
   type MulticastSendResponse,
 } from '../push-dispatch.service';
 import { PUSH_CAPABLE_TYPES } from '@my-eb-app/shared';
-import type {
-  Notification,
-  NotificationType,
-} from '@my-eb-app/shared/schemas';
+import type { Notification, NotificationType } from '@my-eb-app/shared/schemas';
 
 function makeNotification(
   type: NotificationType,
@@ -52,9 +49,7 @@ function makeDeps(overrides: Partial<PushDispatchDeps> = {}): {
   });
 
   const deps: PushDispatchDeps = {
-    getPrefs: mock(() =>
-      Promise.resolve({ pushEnabled: true, types: {} }),
-    ),
+    getPrefs: mock(() => Promise.resolve({ pushEnabled: true, types: {} })),
     getTokens: mock(() => Promise.resolve([{ token: 'tok-1' }])),
     deleteTokens: mock((_userId: string, tokens: string[]) => {
       deleted.push(tokens);
@@ -67,10 +62,12 @@ function makeDeps(overrides: Partial<PushDispatchDeps> = {}): {
     checkCap: mock(() =>
       Promise.resolve({ allowed: true, remaining: 2, resetInSeconds: 3600 }),
     ),
-    send: mock((message: { tokens: string[]; data: Record<string, string> }) => {
-      sent.push(message);
-      return Promise.resolve(okResponse(message.tokens.length));
-    }),
+    send: mock(
+      (message: { tokens: string[]; data: Record<string, string> }) => {
+        sent.push(message);
+        return Promise.resolve(okResponse(message.tokens.length));
+      },
+    ),
     ...overrides,
   };
 
@@ -97,7 +94,12 @@ describe('buildBillDigestBody', () => {
       buildBillDigestBody({
         leadDays: 3,
         totalAmount: 124_000,
-        bills: [bill('Rent', 120_000), bill('Internet', 2_000), bill('Phone', 1_000), bill('Gym', 1_000)],
+        bills: [
+          bill('Rent', 120_000),
+          bill('Internet', 2_000),
+          bill('Phone', 1_000),
+          bill('Gym', 1_000),
+        ],
       }),
     ).toBe('Rent, Internet and 2 more due in the next 3 days ($1,240)');
   });
@@ -146,9 +148,7 @@ describe('dispatchPushForNotification', () => {
 
   it('returns push-disabled when the master switch is off', async () => {
     const { deps } = makeDeps({
-      getPrefs: mock(() =>
-        Promise.resolve({ pushEnabled: false, types: {} }),
-      ),
+      getPrefs: mock(() => Promise.resolve({ pushEnabled: false, types: {} })),
     });
     const result = await dispatchPushForNotification(
       'user-1',
@@ -233,7 +233,11 @@ describe('dispatchPushForNotification', () => {
       reason: 'login_required',
     });
 
-    const result = await dispatchPushForNotification('user-1', notification, deps);
+    const result = await dispatchPushForNotification(
+      'user-1',
+      notification,
+      deps,
+    );
 
     expect(result).toEqual({ outcome: 'sent', sent: 2, pruned: 0 });
     expect(sent).toHaveLength(1);
@@ -280,7 +284,10 @@ describe('dispatchPushForNotification', () => {
 
     const result = await dispatchPushForNotification(
       'user-1',
-      makeNotification('budget_invite', { inviterName: 'Sam', budgetName: 'Home' }),
+      makeNotification('budget_invite', {
+        inviterName: 'Sam',
+        budgetName: 'Home',
+      }),
       deps,
     );
 

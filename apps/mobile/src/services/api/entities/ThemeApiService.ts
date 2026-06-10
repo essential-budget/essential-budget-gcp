@@ -118,7 +118,12 @@ export class ThemeApiService {
       this.themesSubject.next(
         current.map((t) =>
           t.id === event.data!.id
-            ? { ...t, nm: event.data!.nm, desc: event.data!.desc, pub: event.data!.pub }
+            ? {
+                ...t,
+                nm: event.data!.nm,
+                desc: event.data!.desc,
+                pub: event.data!.pub,
+              }
             : t,
         ),
       );
@@ -160,7 +165,10 @@ export class ThemeApiService {
       return { themes: this.themesSubject.value };
     }
 
-    const response = await this.apiClient.request<ThemeListResponse>('GET', '/api/themes');
+    const response = await this.apiClient.request<ThemeListResponse>(
+      'GET',
+      '/api/themes',
+    );
     this.themesSubject.next(response.themes);
     return response;
   }
@@ -201,7 +209,10 @@ export class ThemeApiService {
    * Get a single theme by ID
    */
   async get(themeId: string): Promise<ThemeResponse> {
-    return this.apiClient.request<ThemeResponse>('GET', `/api/themes/${themeId}`);
+    return this.apiClient.request<ThemeResponse>(
+      'GET',
+      `/api/themes/${themeId}`,
+    );
   }
 
   /**
@@ -217,7 +228,9 @@ export class ThemeApiService {
   /**
    * Track a theme download (increments download counter)
    */
-  async trackDownload(themeId: string): Promise<{ success: boolean; downloadCount: number }> {
+  async trackDownload(
+    themeId: string,
+  ): Promise<{ success: boolean; downloadCount: number }> {
     return this.apiClient.request<{ success: boolean; downloadCount: number }>(
       'POST',
       `/api/themes/${themeId}/download`,
@@ -227,16 +240,29 @@ export class ThemeApiService {
   /**
    * Create a new theme
    */
-  async create(data: CreateTheme, opts?: ApiCallOptions): Promise<ThemeResponse> {
+  async create(
+    data: CreateTheme,
+    opts?: ApiCallOptions,
+  ): Promise<ThemeResponse> {
     const validationResult = CreateThemeSchema.safeParse(data);
     if (!validationResult.success) {
-      console.error('[ThemeApiService.create] Validation failed:', validationResult.error);
-      throw new Error('Invalid theme data. Please check all fields and try again.');
+      console.error(
+        '[ThemeApiService.create] Validation failed:',
+        validationResult.error,
+      );
+      throw new Error(
+        'Invalid theme data. Please check all fields and try again.',
+      );
     }
 
-    const response = await this.apiClient.request<ThemeResponse>('POST', '/api/themes', data, {
-      correlationId: opts?.correlationId,
-    });
+    const response = await this.apiClient.request<ThemeResponse>(
+      'POST',
+      '/api/themes',
+      data,
+      {
+        correlationId: opts?.correlationId,
+      },
+    );
 
     // Update cache with new theme
     const current = this.themesSubject.value;
@@ -262,11 +288,20 @@ export class ThemeApiService {
   /**
    * Update a theme
    */
-  async update(themeId: string, updates: UpdateTheme, opts?: ApiCallOptions): Promise<ThemeResponse> {
+  async update(
+    themeId: string,
+    updates: UpdateTheme,
+    opts?: ApiCallOptions,
+  ): Promise<ThemeResponse> {
     const validationResult = UpdateThemeSchema.safeParse(updates);
     if (!validationResult.success) {
-      console.error('[ThemeApiService.update] Validation failed:', validationResult.error);
-      throw new Error('Invalid theme data. Please check all fields and try again.');
+      console.error(
+        '[ThemeApiService.update] Validation failed:',
+        validationResult.error,
+      );
+      throw new Error(
+        'Invalid theme data. Please check all fields and try again.',
+      );
     }
 
     const response = await this.apiClient.request<ThemeResponse>(
@@ -282,7 +317,12 @@ export class ThemeApiService {
       this.themesSubject.next(
         current.map((t) =>
           t.id === themeId
-            ? { ...t, nm: response.theme.nm, desc: response.theme.desc, pub: response.theme.pub }
+            ? {
+                ...t,
+                nm: response.theme.nm,
+                desc: response.theme.desc,
+                pub: response.theme.pub,
+              }
             : t,
         ),
       );
@@ -298,9 +338,14 @@ export class ThemeApiService {
    * Delete a theme (will fail if theme is in use)
    */
   async delete(themeId: string, opts?: ApiCallOptions): Promise<void> {
-    await this.apiClient.request('DELETE', `/api/themes/${themeId}`, undefined, {
-      correlationId: opts?.correlationId,
-    });
+    await this.apiClient.request(
+      'DELETE',
+      `/api/themes/${themeId}`,
+      undefined,
+      {
+        correlationId: opts?.correlationId,
+      },
+    );
     this.removeFromCache(themeId);
   }
 
@@ -308,9 +353,14 @@ export class ThemeApiService {
    * Force delete a theme even if it's in use
    */
   async deleteForce(themeId: string, opts?: ApiCallOptions): Promise<void> {
-    await this.apiClient.request('DELETE', `/api/themes/${themeId}?force=true`, undefined, {
-      correlationId: opts?.correlationId,
-    });
+    await this.apiClient.request(
+      'DELETE',
+      `/api/themes/${themeId}?force=true`,
+      undefined,
+      {
+        correlationId: opts?.correlationId,
+      },
+    );
     this.removeFromCache(themeId);
   }
 
@@ -328,22 +378,33 @@ export class ThemeApiService {
    * Get usage information for a theme
    */
   async getUsage(themeId: string): Promise<ThemeUsageResponse> {
-    return this.apiClient.request<ThemeUsageResponse>('GET', `/api/themes/${themeId}/usage`);
+    return this.apiClient.request<ThemeUsageResponse>(
+      'GET',
+      `/api/themes/${themeId}/usage`,
+    );
   }
 
   /**
    * Revoke permissions on a theme (becomes read-only)
    */
   async revoke(themeId: string, opts?: ApiCallOptions): Promise<void> {
-    await this.apiClient.request('POST', `/api/themes/${themeId}/revoke`, undefined, {
-      correlationId: opts?.correlationId,
-    });
+    await this.apiClient.request(
+      'POST',
+      `/api/themes/${themeId}/revoke`,
+      undefined,
+      {
+        correlationId: opts?.correlationId,
+      },
+    );
   }
 
   /**
    * Toggle like on a theme
    */
-  async toggleLike(themeId: string, opts?: ApiCallOptions): Promise<ToggleLikeResponse> {
+  async toggleLike(
+    themeId: string,
+    opts?: ApiCallOptions,
+  ): Promise<ToggleLikeResponse> {
     return this.apiClient.request<ToggleLikeResponse>(
       'POST',
       `/api/themes/${themeId}/like`,
@@ -355,7 +416,10 @@ export class ThemeApiService {
   /**
    * Toggle bookmark on a theme
    */
-  async toggleBookmark(themeId: string, opts?: ApiCallOptions): Promise<ToggleBookmarkResponse> {
+  async toggleBookmark(
+    themeId: string,
+    opts?: ApiCallOptions,
+  ): Promise<ToggleBookmarkResponse> {
     return this.apiClient.request<ToggleBookmarkResponse>(
       'POST',
       `/api/themes/${themeId}/bookmark`,
@@ -367,7 +431,11 @@ export class ThemeApiService {
   /**
    * Publish/unpublish a theme
    */
-  async setPublished(themeId: string, published: boolean, opts?: ApiCallOptions): Promise<ThemeResponse> {
+  async setPublished(
+    themeId: string,
+    published: boolean,
+    opts?: ApiCallOptions,
+  ): Promise<ThemeResponse> {
     return this.update(themeId, { pub: published }, opts);
   }
 
@@ -379,7 +447,10 @@ export class ThemeApiService {
    * Get top-liked themes for Discover page
    * @param period - 'day', 'week', 'month', or 'year'
    */
-  async getTopThemes(period: TimePeriod = DEFAULT_TIME_PERIOD, limit = 10): Promise<{
+  async getTopThemes(
+    period: TimePeriod = DEFAULT_TIME_PERIOD,
+    limit = 10,
+  ): Promise<{
     themes: Array<{
       id: string;
       name: string;
@@ -392,13 +463,19 @@ export class ThemeApiService {
       palette: string[];
     }>;
   }> {
-    return this.apiClient.request('GET', `/api/themes/discover?period=${period}&limit=${limit}`);
+    return this.apiClient.request(
+      'GET',
+      `/api/themes/discover?period=${period}&limit=${limit}`,
+    );
   }
 
   /**
    * Generate theme colors using AI
    */
-  async generateColors(description: string, preset?: string): Promise<{
+  async generateColors(
+    description: string,
+    preset?: string,
+  ): Promise<{
     data?: Theme['data'];
     error?: string;
     /** True if error was due to content filter (not a system error) */
@@ -412,9 +489,14 @@ export class ThemeApiService {
     if (preset) {
       payload.preset = preset;
     }
-    return this.apiClient.request('POST', '/api/generate/theme-colors', payload, {
-      timeoutMs: 180000,
-      maxRetries: 1,
-    });
+    return this.apiClient.request(
+      'POST',
+      '/api/generate/theme-colors',
+      payload,
+      {
+        timeoutMs: 180000,
+        maxRetries: 1,
+      },
+    );
   }
 }

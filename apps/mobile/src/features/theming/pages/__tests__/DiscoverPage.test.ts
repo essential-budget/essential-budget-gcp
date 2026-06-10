@@ -60,7 +60,12 @@ describe('shouldHideGroup', () => {
   });
 
   it('does not hide when all four periods fetched but one has content', () => {
-    const data: PeriodMap<number> = { day: [], week: [], month: [], year: [42] };
+    const data: PeriodMap<number> = {
+      day: [],
+      week: [],
+      month: [],
+      year: [42],
+    };
     expect(shouldHideGroup(data, false)).toBe(false);
   });
 });
@@ -76,17 +81,28 @@ describe('shouldShowPageEmpty', () => {
     // page rendered nothing. The page-level gate now fires here too so
     // the user sees the EmptyListMessage instead of a blank IonContent.
     const empty: PeriodMap<unknown> = { week: [] };
-    expect(shouldShowPageEmpty(empty, false, empty, false, empty, false)).toBe(true);
+    expect(shouldShowPageEmpty(empty, false, empty, false, empty, false)).toBe(
+      true,
+    );
   });
 
   it('does not fire while any group is still loading', () => {
     const empty: PeriodMap<unknown> = { week: [] };
-    expect(shouldShowPageEmpty(empty, true, empty, false, empty, false)).toBe(false);
+    expect(shouldShowPageEmpty(empty, true, empty, false, empty, false)).toBe(
+      false,
+    );
   });
 
   it('fires when every group has been exhaustively explored and all periods are empty', () => {
     expect(
-      shouldShowPageEmpty(fullEmpty(), false, fullEmpty(), false, fullEmpty(), false),
+      shouldShowPageEmpty(
+        fullEmpty(),
+        false,
+        fullEmpty(),
+        false,
+        fullEmpty(),
+        false,
+      ),
     ).toBe(true);
   });
 
@@ -98,7 +114,14 @@ describe('shouldShowPageEmpty', () => {
       year: [],
     };
     expect(
-      shouldShowPageEmpty(fullEmpty(), false, withContent, false, fullEmpty(), false),
+      shouldShowPageEmpty(
+        fullEmpty(),
+        false,
+        withContent,
+        false,
+        fullEmpty(),
+        false,
+      ),
     ).toBe(false);
   });
 
@@ -109,7 +132,14 @@ describe('shouldShowPageEmpty', () => {
       day: [{ id: 'one' }],
     };
     expect(
-      shouldShowPageEmpty(fullEmpty(), false, partialContent, false, fullEmpty(), false),
+      shouldShowPageEmpty(
+        fullEmpty(),
+        false,
+        partialContent,
+        false,
+        fullEmpty(),
+        false,
+      ),
     ).toBe(false);
   });
 });

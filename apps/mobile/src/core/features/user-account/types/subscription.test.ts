@@ -1,8 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import {
-  SubscriptionStatus,
-  buildSubscriptionInfo,
-} from './subscription';
+import { SubscriptionStatus, buildSubscriptionInfo } from './subscription';
 
 describe('buildSubscriptionInfo', () => {
   beforeEach(() => {

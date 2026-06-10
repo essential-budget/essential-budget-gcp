@@ -3,7 +3,7 @@ import type { ItemEvent } from '@my-eb-app/shared/types/budget-tracker';
 import { buildOrphanDiagnostic } from './orphanMatchDiagnostic';
 
 const buildEvent = (itemId: string, pos: number): ItemEvent =>
-  ({ item: { id: itemId }, pos } as unknown as ItemEvent);
+  ({ item: { id: itemId }, pos }) as unknown as ItemEvent;
 
 const baseMatch = {
   itemId: 'item-1',
@@ -50,18 +50,22 @@ describe('buildOrphanDiagnostic', () => {
     // Only fires if the modal's `find` returned undefined despite a match
     // being present — would indicate an equality bug. We log it so we'd
     // notice if it ever happened.
-    const result = buildOrphanDiagnostic(
-      baseMatch,
-      [buildEvent('item-1', 5)],
-      { source: 'enhance-matches', batchesResolved: 0 },
+    const result = buildOrphanDiagnostic(baseMatch, [buildEvent('item-1', 5)], {
+      source: 'enhance-matches',
+      batchesResolved: 0,
+    });
+    expect(result.diagnosis).toBe(
+      'event_present_but_filter_returned_undefined',
     );
-    expect(result.diagnosis).toBe('event_present_but_filter_returned_undefined');
   });
 
   it('truncates transaction description to 80 chars to avoid logging full memos', () => {
     const longDesc = 'X'.repeat(200);
     const result = buildOrphanDiagnostic(
-      { ...baseMatch, transaction: { ...baseMatch.transaction, description: longDesc } },
+      {
+        ...baseMatch,
+        transaction: { ...baseMatch.transaction, description: longDesc },
+      },
       [],
       { source: 'enhance-matches', batchesResolved: 0 },
     );
@@ -69,16 +73,17 @@ describe('buildOrphanDiagnostic', () => {
   });
 
   it('truncates transaction hash to 8 chars (enough for correlation, no over-share)', () => {
-    const result = buildOrphanDiagnostic(
-      baseMatch,
-      [],
-      { source: 'enhance-matches', batchesResolved: 0 },
-    );
+    const result = buildOrphanDiagnostic(baseMatch, [], {
+      source: 'enhance-matches',
+      batchesResolved: 0,
+    });
     expect(result.txHashPrefix).toBe('abcdef12');
   });
 
   it('caps presentPositionsForItem to 20 entries for items with many events', () => {
-    const events = Array.from({ length: 50 }, (_, i) => buildEvent('item-1', i + 1));
+    const events = Array.from({ length: 50 }, (_, i) =>
+      buildEvent('item-1', i + 1),
+    );
     const result = buildOrphanDiagnostic(
       { ...baseMatch, eventPos: 999 },
       events,
@@ -89,11 +94,10 @@ describe('buildOrphanDiagnostic', () => {
   });
 
   it('forwards source and batchesResolved into the payload for filtering in production logs', () => {
-    const result = buildOrphanDiagnostic(
-      baseMatch,
-      [],
-      { source: 'resolver-guard', batchesResolved: 3 },
-    );
+    const result = buildOrphanDiagnostic(baseMatch, [], {
+      source: 'resolver-guard',
+      batchesResolved: 3,
+    });
     expect(result.src).toBe('resolver-guard');
     expect(result.batches).toBe(3);
   });

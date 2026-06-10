@@ -127,17 +127,31 @@ export const BudgetCreateDialog: React.FC<BudgetCreateDialogProps> = ({
   // Track when we're intentionally closing (saving) to skip discard confirmation
   const isSavingRef = useRef(false);
   const [themePickerOpen, setThemePickerOpen] = useState(false);
-  const [selectedThemeName, setSelectedThemeName] = useState<string | null>(null);
+  const [selectedThemeName, setSelectedThemeName] = useState<string | null>(
+    null,
+  );
   const [iconSetPickerOpen, setIconSetPickerOpen] = useState(false);
-  const [selectedIconSetName, setSelectedIconSetName] = useState<string | null>(null);
+  const [selectedIconSetName, setSelectedIconSetName] = useState<string | null>(
+    null,
+  );
 
   // Plaid state — requires beta + premium (no budget check since budget doesn't exist yet)
   const { canUsePlaid } = usePlaidAccess({ requireBudgetPlaid: false });
   type TransactionSource = 'file' | 'plaid';
-  const [transactionSource, setTransactionSource] = useState<TransactionSource>('file');
-  const [selectedPlaidAccountIds, setSelectedPlaidAccountIds] = useState<string[]>([]);
-  const { items: plaidItems, loading: plaidLoading, hasConnectedAccounts, refresh: refreshPlaidAccounts } = usePlaidAccounts();
-  const { openLink, loading: plaidLinkLoading } = usePlaidLink({ onSuccess: refreshPlaidAccounts });
+  const [transactionSource, setTransactionSource] =
+    useState<TransactionSource>('file');
+  const [selectedPlaidAccountIds, setSelectedPlaidAccountIds] = useState<
+    string[]
+  >([]);
+  const {
+    items: plaidItems,
+    loading: plaidLoading,
+    hasConnectedAccounts,
+    refresh: refreshPlaidAccounts,
+  } = usePlaidAccounts();
+  const { openLink, loading: plaidLinkLoading } = usePlaidLink({
+    onSuccess: refreshPlaidAccounts,
+  });
 
   // Default to 'plaid' tab when premium beta user has connected accounts
   useEffect(() => {
@@ -147,18 +161,29 @@ export const BudgetCreateDialog: React.FC<BudgetCreateDialogProps> = ({
   }, [canUsePlaid, hasConnectedAccounts]);
 
   // Flatten active Plaid accounts for the selector
-  const activePlaidAccounts: (PlaidAccount & { institutionName: string | null })[] = React.useMemo(() => {
+  const activePlaidAccounts: (PlaidAccount & {
+    institutionName: string | null;
+  })[] = React.useMemo(() => {
     return plaidItems
       .filter((item) => item.status === 'active')
-      .flatMap((item) => item.accounts.map((account) => ({ ...account, institutionName: item.institutionName })));
+      .flatMap((item) =>
+        item.accounts.map((account) => ({
+          ...account,
+          institutionName: item.institutionName,
+        })),
+      );
   }, [plaidItems]);
 
   // AI mode state - subscribe to subscription changes for real-time updates
-  const [userIsPremium, setUserIsPremium] = useState(subscriptionService.isPremium());
+  const [userIsPremium, setUserIsPremium] = useState(
+    subscriptionService.isPremium(),
+  );
   useEffect(() => {
-    const subscription = subscriptionService.getSubscriptionStatus().subscribe((status) => {
-      setUserIsPremium(status?.tier === 'premium');
-    });
+    const subscription = subscriptionService
+      .getSubscriptionStatus()
+      .subscribe((status) => {
+        setUserIsPremium(status?.tier === 'premium');
+      });
     return () => subscription.unsubscribe();
   }, []);
 
@@ -190,7 +215,9 @@ export const BudgetCreateDialog: React.FC<BudgetCreateDialogProps> = ({
   } = workflow;
 
   // Local state to track integrated AI toggle
-  const [localUseIntegratedAI, setLocalUseIntegratedAI] = useState<boolean | null>(null);
+  const [localUseIntegratedAI, setLocalUseIntegratedAI] = useState<
+    boolean | null
+  >(null);
   const useIntegratedAI = localUseIntegratedAI ?? hookUseIntegratedAI;
   const effectiveUseIntegratedAI = userIsPremium ? useIntegratedAI : false;
 
@@ -317,11 +344,14 @@ export const BudgetCreateDialog: React.FC<BudgetCreateDialogProps> = ({
     return accountName && accountName.trim().length > 0;
   });
 
-  const isManualFormValid =
-    !!formData.name.trim() && !isDuplicateName;
+  const isManualFormValid = !!formData.name.trim() && !isDuplicateName;
 
-  const isPlaidInputValid = transactionSource === 'plaid' && selectedPlaidAccountIds.length > 0;
-  const isFileInputValid = transactionSource === 'file' && !!fileHandling.transactionText.trim() && allFilesHaveAccountNames;
+  const isPlaidInputValid =
+    transactionSource === 'plaid' && selectedPlaidAccountIds.length > 0;
+  const isFileInputValid =
+    transactionSource === 'file' &&
+    !!fileHandling.transactionText.trim() &&
+    allFilesHaveAccountNames;
 
   const isAIFormValid =
     (step === 'input' &&
@@ -330,7 +360,8 @@ export const BudgetCreateDialog: React.FC<BudgetCreateDialogProps> = ({
       !isDuplicateName) ||
     (step === 'paste' && !!aiResponse.trim() && validationErrors.length === 0);
 
-  const isFormValid = creationMode === 'manual' ? isManualFormValid : isAIFormValid;
+  const isFormValid =
+    creationMode === 'manual' ? isManualFormValid : isAIFormValid;
 
   // Form validation highlight
   const shouldHighlight = useFormValidationHighlight(isFormValid, isOpen);
@@ -364,7 +395,9 @@ export const BudgetCreateDialog: React.FC<BudgetCreateDialogProps> = ({
         onSave(budgetData)
           .then(() => {
             // Track budget creation for onboarding analytics
-            OnboardingAnalytics.trackOnboardingStep('budget_created', { budgetName: budgetData.nm });
+            OnboardingAnalytics.trackOnboardingStep('budget_created', {
+              budgetName: budgetData.nm,
+            });
           })
           .catch((saveError) => {
             console.error('Background save budget failed:', saveError);
@@ -393,7 +426,8 @@ export const BudgetCreateDialog: React.FC<BudgetCreateDialogProps> = ({
 
     const fileSections = fileHandling.fileNames.map((fileName, index) => ({
       fileName,
-      accountName: fileHandling.accountNames[fileName] || `Account ${index + 1}`,
+      accountName:
+        fileHandling.accountNames[fileName] || `Account ${index + 1}`,
       content: fileHandling.fileContents[fileName] || '',
     }));
 
@@ -554,7 +588,8 @@ export const BudgetCreateDialog: React.FC<BudgetCreateDialogProps> = ({
   // Handle copy errors (BYOAI paste step)
   const handleCopyErrors = async () => {
     const allErrors = [...validationErrors, ...aiHandlers.validationErrors];
-    const errorText = PromptGenerationService.generateErrorCorrectionPrompt(allErrors);
+    const errorText =
+      PromptGenerationService.generateErrorCorrectionPrompt(allErrors);
 
     try {
       await navigator.clipboard.writeText(errorText);
@@ -579,9 +614,12 @@ export const BudgetCreateDialog: React.FC<BudgetCreateDialogProps> = ({
   };
 
   // Navigation for BYOAI flow
-  const showBackButton = creationMode === 'ai' && !effectiveUseIntegratedAI && step !== 'input';
-  const showNextButton = creationMode === 'ai' && !effectiveUseIntegratedAI && step !== 'paste';
-  const hideSaveButton = creationMode === 'ai' && !effectiveUseIntegratedAI && step !== 'paste';
+  const showBackButton =
+    creationMode === 'ai' && !effectiveUseIntegratedAI && step !== 'input';
+  const showNextButton =
+    creationMode === 'ai' && !effectiveUseIntegratedAI && step !== 'paste';
+  const hideSaveButton =
+    creationMode === 'ai' && !effectiveUseIntegratedAI && step !== 'paste';
 
   const handleNext = () => {
     if (step === 'input') {
@@ -627,31 +665,42 @@ export const BudgetCreateDialog: React.FC<BudgetCreateDialogProps> = ({
       return true;
     }
 
-    const hasDirtyManual = creationMode === 'manual' && formData.name.trim().length > 0;
-    const hasDirtyAI = creationMode === 'ai' && (
-      formData.name.trim().length > 0 ||
-      fileHandling.fileNames.length > 0 ||
-      aiResponse.trim().length > 0
-    );
+    const hasDirtyManual =
+      creationMode === 'manual' && formData.name.trim().length > 0;
+    const hasDirtyAI =
+      creationMode === 'ai' &&
+      (formData.name.trim().length > 0 ||
+        fileHandling.fileNames.length > 0 ||
+        aiResponse.trim().length > 0);
 
     if (!hasDirtyManual && !hasDirtyAI) return true;
 
     return new Promise((resolve) => {
       presentAlert({
         header: 'Discard Changes?',
-        message: 'You have unsaved changes. Are you sure you want to discard them?',
+        message:
+          'You have unsaved changes. Are you sure you want to discard them?',
         buttons: [
           { text: 'Cancel', role: 'cancel', handler: () => resolve(false) },
-          { text: 'Discard', role: 'destructive', handler: () => resolve(true) },
+          {
+            text: 'Discard',
+            role: 'destructive',
+            handler: () => resolve(true),
+          },
         ],
       });
     });
-  }, [creationMode, formData.name, fileHandling.fileNames, aiResponse, presentAlert]);
+  }, [
+    creationMode,
+    formData.name,
+    fileHandling.fileNames,
+    aiResponse,
+    presentAlert,
+  ]);
 
   // Calculate save disabled state
-  const isSaveDisabled = creationMode === 'manual'
-    ? isSaving || !isManualFormValid
-    : !isAIFormValid;
+  const isSaveDisabled =
+    creationMode === 'manual' ? isSaving || !isManualFormValid : !isAIFormValid;
 
   return (
     <StandardModalLayout
@@ -730,7 +779,9 @@ export const BudgetCreateDialog: React.FC<BudgetCreateDialogProps> = ({
                         ? `A budget named "${formData.name.trim()}" already exists`
                         : ''
                   }
-                  show={touched.name && (!formData.name.trim() || isDuplicateName)}
+                  show={
+                    touched.name && (!formData.name.trim() || isDuplicateName)
+                  }
                 />
               </div>
             </IonItem>
@@ -818,7 +869,7 @@ export const BudgetCreateDialog: React.FC<BudgetCreateDialogProps> = ({
             {/* Show content only if premium gate is not active */}
             {!(useIntegratedAI && !isPremium) && (
               <>
-                {(effectiveUseIntegratedAI || step === 'input') ? (
+                {effectiveUseIntegratedAI || step === 'input' ? (
                   <div>
                     <BudgetFormSection
                       mode="budget"
@@ -843,22 +894,30 @@ export const BudgetCreateDialog: React.FC<BudgetCreateDialogProps> = ({
                     />
 
                     {/* Transaction source toggle (Plaid or file upload) — Plaid tab requires beta + premium */}
-                    {step === 'input' && effectiveUseIntegratedAI && canUsePlaid && (
-                      <IonSegment
-                        value={transactionSource}
-                        onIonChange={(e) => setTransactionSource(e.detail.value as TransactionSource)}
-                        style={{ marginBottom: '1rem' }}
-                      >
-                        <IonSegmentButton value="plaid">
-                          <IonLabel>Connect Bank</IonLabel>
-                        </IonSegmentButton>
-                        <IonSegmentButton value="file">
-                          <IonLabel>Upload File</IonLabel>
-                        </IonSegmentButton>
-                      </IonSegment>
-                    )}
+                    {step === 'input' &&
+                      effectiveUseIntegratedAI &&
+                      canUsePlaid && (
+                        <IonSegment
+                          value={transactionSource}
+                          onIonChange={(e) =>
+                            setTransactionSource(
+                              e.detail.value as TransactionSource,
+                            )
+                          }
+                          style={{ marginBottom: '1rem' }}
+                        >
+                          <IonSegmentButton value="plaid">
+                            <IonLabel>Connect Bank</IonLabel>
+                          </IonSegmentButton>
+                          <IonSegmentButton value="file">
+                            <IonLabel>Upload File</IonLabel>
+                          </IonSegmentButton>
+                        </IonSegment>
+                      )}
 
-                    {transactionSource === 'plaid' && effectiveUseIntegratedAI && step === 'input' ? (
+                    {transactionSource === 'plaid' &&
+                    effectiveUseIntegratedAI &&
+                    step === 'input' ? (
                       <div className="plaid-account-selection">
                         {plaidLoading ? (
                           <IonSpinner />
@@ -878,7 +937,10 @@ export const BudgetCreateDialog: React.FC<BudgetCreateDialogProps> = ({
                             <IonText color="medium">
                               <p>No bank accounts connected yet.</p>
                             </IonText>
-                            <IonButton onClick={openLink} disabled={plaidLinkLoading}>
+                            <IonButton
+                              onClick={openLink}
+                              disabled={plaidLinkLoading}
+                            >
                               <IonIcon icon={addOutline} slot="start" />
                               Connect Bank
                             </IonButton>
@@ -897,7 +959,12 @@ export const BudgetCreateDialog: React.FC<BudgetCreateDialogProps> = ({
                         isDragging={fileHandling.isDragging}
                         error={fileHandling.error}
                         onFileSelect={(files, append) =>
-                          fileHandling.handleFileSelect(files, append, 'budget', undefined)
+                          fileHandling.handleFileSelect(
+                            files,
+                            append,
+                            'budget',
+                            undefined,
+                          )
                         }
                         onRemoveFile={fileHandling.handleRemoveFile}
                         onAccountNameChange={(fileName, value) =>

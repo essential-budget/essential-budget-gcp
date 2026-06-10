@@ -60,7 +60,9 @@ const TYPE_LABELS: Partial<
   },
 };
 
-const MATRIX_TYPES = Object.keys(NOTIFICATION_CHANNEL_DEFAULTS) as NotificationType[];
+const MATRIX_TYPES = Object.keys(
+  NOTIFICATION_CHANNEL_DEFAULTS,
+) as NotificationType[];
 
 const LEAD_DAY_CHOICES = Array.from({ length: 14 }, (_, i) => i + 1);
 const HOUR_CHOICES = Array.from({ length: 24 }, (_, i) => i);
@@ -167,8 +169,8 @@ const NotificationSettingsModal: React.FC<NotificationSettingsModalProps> = ({
               <h3>Add to Home Screen first</h3>
               <p>
                 On iPhone and iPad, push notifications require the app to be
-                installed: tap the Share button in Safari, then choose
-                &quot;Add to Home Screen&quot;.
+                installed: tap the Share button in Safari, then choose &quot;Add
+                to Home Screen&quot;.
               </p>
             </IonLabel>
           </IonItem>
@@ -211,7 +213,9 @@ const NotificationSettingsModal: React.FC<NotificationSettingsModalProps> = ({
                   slot="end"
                   aria-label={`${label.title}: in-app alert`}
                   checked={effective?.inApp ?? false}
-                  onIonChange={(e) => setTypeChannel(type, 'inApp', e.detail.checked)}
+                  onIonChange={(e) =>
+                    setTypeChannel(type, 'inApp', e.detail.checked)
+                  }
                 />
               </IonItem>
               {defaults?.push && (
@@ -223,7 +227,9 @@ const NotificationSettingsModal: React.FC<NotificationSettingsModalProps> = ({
                     slot="end"
                     aria-label={`${label.title}: push notification`}
                     checked={(effective?.push ?? false) && pushActive}
-                    onIonChange={(e) => setTypeChannel(type, 'push', e.detail.checked)}
+                    onIonChange={(e) =>
+                      setTypeChannel(type, 'push', e.detail.checked)
+                    }
                     disabled={!pushActive}
                   />
                 </IonItem>

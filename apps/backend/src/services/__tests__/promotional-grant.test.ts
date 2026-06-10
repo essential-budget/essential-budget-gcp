@@ -68,20 +68,30 @@ describe('buildPromotionalGrantPlan', () => {
     const credits = 100;
     const currentTotal = CREDIT_CONSTANTS.MAX_BALANCE - credits;
     expect(() =>
-      buildPromotionalGrantPlan({ ...baseParams, credits }, currentTotal, NOW)
+      buildPromotionalGrantPlan({ ...baseParams, credits }, currentTotal, NOW),
     ).not.toThrow();
   });
 
   it('rejects a grant that would exceed MAX_BALANCE', () => {
     const currentTotal = CREDIT_CONSTANTS.MAX_BALANCE - 50;
     expect(() =>
-      buildPromotionalGrantPlan({ ...baseParams, credits: 100 }, currentTotal, NOW)
+      buildPromotionalGrantPlan(
+        { ...baseParams, credits: 100 },
+        currentTotal,
+        NOW,
+      ),
     ).toThrow(/maximum balance/i);
   });
 
   it('rejects non-positive or non-integer amounts', () => {
-    expect(() => buildPromotionalGrantPlan({ ...baseParams, credits: 0 }, 0, NOW)).toThrow();
-    expect(() => buildPromotionalGrantPlan({ ...baseParams, credits: -5 }, 0, NOW)).toThrow();
-    expect(() => buildPromotionalGrantPlan({ ...baseParams, credits: 1.5 }, 0, NOW)).toThrow();
+    expect(() =>
+      buildPromotionalGrantPlan({ ...baseParams, credits: 0 }, 0, NOW),
+    ).toThrow();
+    expect(() =>
+      buildPromotionalGrantPlan({ ...baseParams, credits: -5 }, 0, NOW),
+    ).toThrow();
+    expect(() =>
+      buildPromotionalGrantPlan({ ...baseParams, credits: 1.5 }, 0, NOW),
+    ).toThrow();
   });
 });

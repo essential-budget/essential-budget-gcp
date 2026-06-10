@@ -373,7 +373,10 @@ export class ResolvedHistoryCache {
       };
     } catch (error) {
       const err = error instanceof Error ? error : new Error(String(error));
-      console.error(`[ResolvedHistoryCache] Failed to fetch year ${year}:`, err);
+      console.error(
+        `[ResolvedHistoryCache] Failed to fetch year ${year}:`,
+        err,
+      );
 
       return {
         success: false,

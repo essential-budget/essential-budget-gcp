@@ -66,7 +66,9 @@ const IconSetsPage = lazy(
   () => import('@/features/theming/pages/IconSetsPage'),
 );
 const IconsPage = lazy(() => import('@/features/theming/pages/IconsPage'));
-const DiscoverPage = lazy(() => import('@/features/theming/pages/DiscoverPage'));
+const DiscoverPage = lazy(
+  () => import('@/features/theming/pages/DiscoverPage'),
+);
 const ProfilePage = lazy(() => import('@/features/theming/pages/ProfilePage'));
 import {
   AppHeaderProvider,
@@ -858,15 +860,15 @@ const App: React.FC = () => {
             <AuthProvider>
               <CreditBalanceProvider>
                 <AppProvider>
-                    <NotificationProvider>
-                      <IonReactRouter>
-                        <NavigationBridge />
-                        <FullscreenOverlayProvider>
-                          <AppContent />
-                        </FullscreenOverlayProvider>
-                        <div id="portal-root" className={darkClasses.join(' ')} />
-                      </IonReactRouter>
-                    </NotificationProvider>
+                  <NotificationProvider>
+                    <IonReactRouter>
+                      <NavigationBridge />
+                      <FullscreenOverlayProvider>
+                        <AppContent />
+                      </FullscreenOverlayProvider>
+                      <div id="portal-root" className={darkClasses.join(' ')} />
+                    </IonReactRouter>
+                  </NotificationProvider>
                 </AppProvider>
               </CreditBalanceProvider>
             </AuthProvider>

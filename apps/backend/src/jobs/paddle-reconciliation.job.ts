@@ -59,17 +59,22 @@ export interface ReconciliationDependencies {
   appSettingsRepo: AppSettingsRepository;
 
   /** Function to fetch transactions from Paddle API (returns hasMore flag) */
-  fetchTransactionsSince: (since: Date, maxTransactions: number) => Promise<{
+  fetchTransactionsSince: (
+    since: Date,
+    maxTransactions: number,
+  ) => Promise<{
     transactions: PaddleTransaction[];
     hasMore: boolean;
   }>;
 
   /** Function to look up user by Firebase UID */
-  getUserByFirebaseUid: (firebaseUid: string) => Promise<{ id: string; email: string } | null>;
+  getUserByFirebaseUid: (
+    firebaseUid: string,
+  ) => Promise<{ id: string; email: string } | null>;
 
   /** Function to process a transaction (idempotent) */
   processTransaction: (
-    params: Parameters<typeof processTransactionCompleted>[0]
+    params: Parameters<typeof processTransactionCompleted>[0],
   ) => Promise<ProcessTransactionResult>;
 
   /** Generate a unique job ID */
@@ -90,7 +95,7 @@ export interface ReconciliationDependencies {
  */
 async function defaultFetchTransactionsSince(
   since: Date,
-  maxTransactions: number
+  maxTransactions: number,
 ): Promise<{ transactions: PaddleTransaction[]; hasMore: boolean }> {
   const paddle: Paddle = getPaddleClient();
   const transactions: PaddleTransaction[] = [];
@@ -134,7 +139,7 @@ async function defaultFetchTransactionsSince(
  * Look up PostgreSQL user by Firebase UID
  */
 async function defaultGetUserByFirebaseUid(
-  firebaseUid: string
+  firebaseUid: string,
 ): Promise<{ id: string; email: string } | null> {
   // row-security-ignore: Job - looking up user by firebase_uid, protected by CRON_AUTH_TOKEN
   const [user] = await sql`
@@ -169,7 +174,7 @@ export function createDefaultDependencies(): ReconciliationDependencies {
  * @param deps - Injectable dependencies (defaults to production implementations)
  */
 export async function runPaddleReconciliation(
-  deps: ReconciliationDependencies = createDefaultDependencies()
+  deps: ReconciliationDependencies = createDefaultDependencies(),
 ): Promise<ReconciliationResult> {
   const jobId = deps.generateJobId();
   console.log(`[${jobId}] Starting Paddle reconciliation job`);
@@ -183,21 +188,32 @@ export async function runPaddleReconciliation(
 
   try {
     // 1. Get last sync timestamp
-    const lastSyncedAtStr = await deps.appSettingsRepo.get('paddle_last_synced_at');
+    const lastSyncedAtStr = await deps.appSettingsRepo.get(
+      'paddle_last_synced_at',
+    );
     const syncFrom = lastSyncedAtStr
       ? new Date(lastSyncedAtStr)
       : new Date(Date.now() - 24 * 60 * 60 * 1000); // Default: 24h ago
 
-    console.log(`[${jobId}] Fetching transactions updated since ${syncFrom.toISOString()}`);
+    console.log(
+      `[${jobId}] Fetching transactions updated since ${syncFrom.toISOString()}`,
+    );
 
     // 2. Fetch transactions from Paddle (with limit to prevent runaway)
-    const { transactions, hasMore } = await deps.fetchTransactionsSince(syncFrom, MAX_TRANSACTIONS_PER_RUN);
+    const { transactions, hasMore } = await deps.fetchTransactionsSince(
+      syncFrom,
+      MAX_TRANSACTIONS_PER_RUN,
+    );
     result.hasMore = hasMore;
 
     if (hasMore) {
-      console.log(`[${jobId}] Found ${transactions.length}+ transactions (limit reached, more available)`);
+      console.log(
+        `[${jobId}] Found ${transactions.length}+ transactions (limit reached, more available)`,
+      );
     } else {
-      console.log(`[${jobId}] Found ${transactions.length} transactions to check`);
+      console.log(
+        `[${jobId}] Found ${transactions.length} transactions to check`,
+      );
     }
 
     // 3. Process each transaction
@@ -212,7 +228,9 @@ export async function runPaddleReconciliation(
         // Extract Firebase UID from custom data
         const customData = transaction.custom_data;
         if (!customData?.firebase_uid) {
-          console.warn(`[${jobId}] Transaction ${transaction.id} missing firebase_uid in custom_data`);
+          console.warn(
+            `[${jobId}] Transaction ${transaction.id} missing firebase_uid in custom_data`,
+          );
           result.skipped++;
           continue;
         }
@@ -220,7 +238,9 @@ export async function runPaddleReconciliation(
         // Look up PostgreSQL user ID from Firebase UID
         const pgUser = await deps.getUserByFirebaseUid(customData.firebase_uid);
         if (!pgUser) {
-          console.warn(`[${jobId}] User not found for Firebase UID: ${customData.firebase_uid}`);
+          console.warn(
+            `[${jobId}] User not found for Firebase UID: ${customData.firebase_uid}`,
+          );
           result.skipped++;
           continue;
         }
@@ -243,12 +263,18 @@ export async function runPaddleReconciliation(
         result.failed++;
         const errorMsg = `${transaction.id}: ${error instanceof Error ? error.message : 'Unknown error'}`;
         result.errors.push(errorMsg);
-        console.error(`[${jobId}] Failed to process transaction ${transaction.id}:`, error);
+        console.error(
+          `[${jobId}] Failed to process transaction ${transaction.id}:`,
+          error,
+        );
       }
     }
 
     // 4. Update last synced timestamp
-    await deps.appSettingsRepo.set('paddle_last_synced_at', new Date().toISOString());
+    await deps.appSettingsRepo.set(
+      'paddle_last_synced_at',
+      new Date().toISOString(),
+    );
 
     console.log(`[${jobId}] Reconciliation complete:`, result);
     return result;

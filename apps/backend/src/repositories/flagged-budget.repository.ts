@@ -1,5 +1,9 @@
 import { BaseRepository, RepositoryOptions } from './base.repository';
-import type { FlagReason, FlagStatus, FlagBudgetRecord } from '@my-eb-app/shared/schemas';
+import type {
+  FlagReason,
+  FlagStatus,
+  FlagBudgetRecord,
+} from '@my-eb-app/shared/schemas';
 
 /**
  * Database row type for flagged budgets
@@ -53,7 +57,7 @@ export class FlaggedBudgetRepository extends BaseRepository<FlagBudgetRecord> {
     budgetId: string,
     budgetOwnerUserId: string,
     reason: FlagReason,
-    comment?: string
+    comment?: string,
   ): Promise<FlagBudgetRecord> {
     // row-security-ignore: Creates record for authenticated reporter; route validates reporter is authenticated user
     const [row] = await this.sqlClient<[FlaggedBudgetRow]>`
@@ -90,7 +94,10 @@ export class FlaggedBudgetRepository extends BaseRepository<FlagBudgetRecord> {
   /**
    * Check if a user has already flagged a budget
    */
-  async existsForUser(reporterUserId: string, budgetId: string): Promise<boolean> {
+  async existsForUser(
+    reporterUserId: string,
+    budgetId: string,
+  ): Promise<boolean> {
     // row-security-ignore: Called after route-level authorization; checks if current user flagged budget
     const [result] = await this.sqlClient<[{ exists: boolean }]>`
       SELECT EXISTS(
@@ -125,7 +132,9 @@ export class FlaggedBudgetRepository extends BaseRepository<FlagBudgetRecord> {
    */
   async getBudgetOwnerId(budgetId: string): Promise<string | null> {
     // row-security-ignore: Read-only lookup to populate flag record; no user data exposed
-    const [result] = await this.sqlClient<[{ owner_user_id: string } | undefined]>`
+    const [result] = await this.sqlClient<
+      [{ owner_user_id: string } | undefined]
+    >`
       SELECT ba.shared_with_user_id as owner_user_id
       FROM budget_access ba
       WHERE ba.budget_id = ${budgetId}
@@ -164,7 +173,7 @@ export class FlaggedBudgetRepository extends BaseRepository<FlagBudgetRecord> {
     flagId: string,
     status: FlagStatus,
     reviewedBy: string,
-    adminNotes?: string
+    adminNotes?: string,
   ): Promise<FlagBudgetRecord | null> {
     // row-security-ignore: Admin operation - moderation status update
     const [row] = await this.sqlClient<[FlaggedBudgetRow | undefined]>`
@@ -204,7 +213,7 @@ export class FlaggedBudgetRepository extends BaseRepository<FlagBudgetRecord> {
  * Factory function to create a new FlaggedBudgetRepository instance
  */
 export function createFlaggedBudgetRepository(
-  options?: RepositoryOptions
+  options?: RepositoryOptions,
 ): FlaggedBudgetRepository {
   return new FlaggedBudgetRepository(options);
 }

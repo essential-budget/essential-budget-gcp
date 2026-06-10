@@ -8,7 +8,10 @@
  * Importers: sse.ts, stats.ts, auth.ts — zero import path changes.
  */
 
-import { SSEConnectionManager as LibSSEConnectionManager, type StreamWriter } from '@eb-app/sse-server';
+import {
+  SSEConnectionManager as LibSSEConnectionManager,
+  type StreamWriter,
+} from '@eb-app/sse-server';
 import type { SSEStreamingApi } from 'hono/streaming';
 import type { DataChangeEventWithMetadata } from '../types/events';
 import { redisService } from './redis';

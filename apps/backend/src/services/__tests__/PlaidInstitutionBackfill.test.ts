@@ -25,7 +25,9 @@ import {
 } from '../PlaidInstitutionBackfill';
 import type { PlaidInstitutionRow } from '../../repositories/plaid.repository';
 
-function row(overrides: Partial<PlaidInstitutionRow> & { institution_id: string }): PlaidInstitutionRow {
+function row(
+  overrides: Partial<PlaidInstitutionRow> & { institution_id: string },
+): PlaidInstitutionRow {
   // Note: callers pass `logo: null` to model the negative-cache marker;
   // we must preserve that explicit null and only fall back to '' when the
   // override is genuinely absent.
@@ -61,22 +63,34 @@ describe('selectInstitutionsToBackfill', () => {
     const cached = new Map<string, PlaidInstitutionRow>();
     cached.set('ins_1', row({ institution_id: 'ins_1', logo: 'BASE64' }));
     cached.set('ins_2', row({ institution_id: 'ins_2', logo: '' })); // success but no logo
-    const result = selectInstitutionsToBackfill(['ins_1', 'ins_2', 'ins_3'], cached);
+    const result = selectInstitutionsToBackfill(
+      ['ins_1', 'ins_2', 'ins_3'],
+      cached,
+    );
     expect(result).toEqual(['ins_3']);
   });
 
   it('skips negative-cache rows whose fetched_at is within the TTL', () => {
     const cached = new Map<string, PlaidInstitutionRow>();
     const recent = new Date(Date.now() - 60 * 1000); // 1 minute ago
-    cached.set('ins_failed', row({ institution_id: 'ins_failed', logo: null, fetched_at: recent }));
-    const result = selectInstitutionsToBackfill(['ins_failed', 'ins_new'], cached);
+    cached.set(
+      'ins_failed',
+      row({ institution_id: 'ins_failed', logo: null, fetched_at: recent }),
+    );
+    const result = selectInstitutionsToBackfill(
+      ['ins_failed', 'ins_new'],
+      cached,
+    );
     expect(result).toEqual(['ins_new']);
   });
 
   it('retries negative-cache rows after the TTL expires', () => {
     const cached = new Map<string, PlaidInstitutionRow>();
     const stale = new Date(Date.now() - RETRY_FAILED_AFTER_MS - 60 * 1000);
-    cached.set('ins_failed', row({ institution_id: 'ins_failed', logo: null, fetched_at: stale }));
+    cached.set(
+      'ins_failed',
+      row({ institution_id: 'ins_failed', logo: null, fetched_at: stale }),
+    );
     const result = selectInstitutionsToBackfill(['ins_failed'], cached);
     expect(result).toEqual(['ins_failed']);
   });
@@ -93,11 +107,18 @@ describe('backfillInstitutions', () => {
   it('upserts metadata and updates the cache map on success', async () => {
     const repo = makeMockRepo();
     const plaidService: PlaidServiceLike = {
-      getInstitutionMetadataById: mock(async (_id: string) => ({ institutionLogo: 'BASE64' })),
+      getInstitutionMetadataById: mock(async (_id: string) => ({
+        institutionLogo: 'BASE64',
+      })),
     };
     const cached = new Map<string, PlaidInstitutionRow>();
 
-    const result = await backfillInstitutions(['ins_1'], cached, plaidService, repo);
+    const result = await backfillInstitutions(
+      ['ins_1'],
+      cached,
+      plaidService,
+      repo,
+    );
 
     expect(result.succeeded).toBe(1);
     expect(result.failed).toBe(0);
@@ -115,7 +136,12 @@ describe('backfillInstitutions', () => {
     };
     const cached = new Map<string, PlaidInstitutionRow>();
 
-    const result = await backfillInstitutions(['ins_1'], cached, plaidService, repo);
+    const result = await backfillInstitutions(
+      ['ins_1'],
+      cached,
+      plaidService,
+      repo,
+    );
 
     expect(result.succeeded).toBe(0);
     expect(result.failed).toBe(1);
@@ -155,7 +181,12 @@ describe('backfillInstitutions', () => {
     };
     const cached = new Map<string, PlaidInstitutionRow>();
 
-    const result = await backfillInstitutions(['ins_1'], cached, plaidService, repo);
+    const result = await backfillInstitutions(
+      ['ins_1'],
+      cached,
+      plaidService,
+      repo,
+    );
 
     expect(result.skippedNoMetadata).toBe(1);
     expect(repo.markInstitutionFetchFailed).toHaveBeenCalledTimes(1);

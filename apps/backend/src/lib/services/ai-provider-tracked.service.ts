@@ -6,13 +6,24 @@
  */
 
 import { aiProvider as defaultBaseAIProvider } from '../ai-providers';
-import { createAIUsageRepository, type AIUsageRepository } from '../../repositories/ai-usage.repository';
-import { calculateTokenCost, getMonthlyTokenLimit } from '../config/ai-pricing.config';
+import {
+  createAIUsageRepository,
+  type AIUsageRepository,
+} from '../../repositories/ai-usage.repository';
+import {
+  calculateTokenCost,
+  getMonthlyTokenLimit,
+} from '../config/ai-pricing.config';
 import { redisService } from '../../services/redis';
 import { createAiQuotaChangeEvent } from '../../types/events';
 import { HTTPException } from 'hono/http-exception';
 import type { RepositoryOptions } from '../../repositories/base.repository';
-import type { AIMessage, AIProvider, AIResponse, ReasoningLevel } from '../ai-providers';
+import type {
+  AIMessage,
+  AIProvider,
+  AIResponse,
+  ReasoningLevel,
+} from '../ai-providers';
 
 export class TrackedAIProvider {
   private repository: AIUsageRepository;
@@ -39,14 +50,16 @@ export class TrackedAIProvider {
           used: usage.totalTokens,
           remaining: 0,
           resetDate: this.getMonthEndDate().toISOString(),
-        }
+        },
       });
     }
 
     // Warn if close to limit (90% used)
     const percentUsed = (usage.totalTokens / limit) * 100;
     if (percentUsed >= 90) {
-      console.warn(`[AI Usage] User ${userId} has used ${percentUsed.toFixed(1)}% of monthly token limit`);
+      console.warn(
+        `[AI Usage] User ${userId} has used ${percentUsed.toFixed(1)}% of monthly token limit`,
+      );
     }
   }
 
@@ -82,7 +95,8 @@ export class TrackedAIProvider {
       // visible output, so we fold them into the completion-cost calculation.
       // The thinking_tokens column is recorded separately for analytics
       // (see migration 064).
-      const billedOutputTokens = response.tokens.completion + response.tokens.thinking;
+      const billedOutputTokens =
+        response.tokens.completion + response.tokens.thinking;
       const costs = calculateTokenCost(
         response.model,
         response.tokens.prompt,
@@ -114,12 +128,19 @@ export class TrackedAIProvider {
       const postUsage = await this.repository.getUserMonthlyUsage(userId);
       const limit = getMonthlyTokenLimit();
       if (postUsage.totalTokens >= limit) {
-        console.warn(`[AI Usage] User ${userId} exceeded monthly limit with this request`);
+        console.warn(
+          `[AI Usage] User ${userId} exceeded monthly limit with this request`,
+        );
       }
 
       // Publish SSE quota event for real-time UI updates
       if (quotaEvent) {
-        await this.publishQuotaEvent(userId, quotaEvent.firebaseUid, quotaEvent.limitCents, correlationId);
+        await this.publishQuotaEvent(
+          userId,
+          quotaEvent.firebaseUid,
+          quotaEvent.limitCents,
+          correlationId,
+        );
       }
 
       return { ...response, requestId };
@@ -147,7 +168,6 @@ export class TrackedAIProvider {
       throw error;
     }
   }
-
 
   /**
    * Update error field for a completed request
@@ -203,8 +223,13 @@ export class TrackedAIProvider {
     correlationId?: string,
   ): Promise<void> {
     try {
-      const budget = await this.repository.checkMonthlyBudget(userId, limitCents);
-      const percentUsed = Math.ceil((budget.usedCents / budget.limitCents) * 100);
+      const budget = await this.repository.checkMonthlyBudget(
+        userId,
+        limitCents,
+      );
+      const percentUsed = Math.ceil(
+        (budget.usedCents / budget.limitCents) * 100,
+      );
 
       const event = createAiQuotaChangeEvent(
         firebaseUid,
@@ -218,7 +243,9 @@ export class TrackedAIProvider {
       );
 
       await redisService.publish('data-changes', event);
-      console.log(`[AI Usage] Published ai-quota SSE event for firebaseUid=${firebaseUid}, percentUsed=${percentUsed}%`);
+      console.log(
+        `[AI Usage] Published ai-quota SSE event for firebaseUid=${firebaseUid}, percentUsed=${percentUsed}%`,
+      );
     } catch (error) {
       console.error('[AI Usage] Failed to publish quota SSE event:', error);
     }
@@ -253,7 +280,9 @@ export class TrackedAIProvider {
 /**
  * Factory function to create TrackedAIProvider with proper repository context
  */
-export function createTrackedAIProvider(options?: RepositoryOptions): TrackedAIProvider {
+export function createTrackedAIProvider(
+  options?: RepositoryOptions,
+): TrackedAIProvider {
   const repository = createAIUsageRepository(options);
   return new TrackedAIProvider(repository);
 }

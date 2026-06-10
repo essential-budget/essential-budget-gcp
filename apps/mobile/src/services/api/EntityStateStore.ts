@@ -27,7 +27,12 @@ import {
 /**
  * Supported entity types for optimistic updates
  */
-export type OptimisticEntityType = 'budget' | 'account' | 'category' | 'item' | 'item-event';
+export type OptimisticEntityType =
+  | 'budget'
+  | 'account'
+  | 'category'
+  | 'item'
+  | 'item-event';
 
 /**
  * Pending optimistic update metadata
@@ -35,11 +40,11 @@ export type OptimisticEntityType = 'budget' | 'account' | 'category' | 'item' | 
 export interface PendingOptimistic {
   entityType: OptimisticEntityType;
   operation: 'create' | 'update' | 'delete';
-  tempId?: string;           // For creates - temporary ID to replace with real ID
-  entityId?: string;         // For updates/deletes - real entity ID
-  previousState?: unknown;   // For updates - state before optimistic change
-  rollback: () => void;      // Function to restore previous state
-  timestamp: number;         // When the optimistic update was applied
+  tempId?: string; // For creates - temporary ID to replace with real ID
+  entityId?: string; // For updates/deletes - real entity ID
+  previousState?: unknown; // For updates - state before optimistic change
+  rollback: () => void; // Function to restore previous state
+  timestamp: number; // When the optimistic update was applied
 }
 
 /**
@@ -62,7 +67,10 @@ export class EntityStateStore {
 
   // ============= BEHAVIOR SUBJECTS =============
 
-  private budgetCreationUsageSubject = new BehaviorSubject<{ used: number; limit: number } | null>(null);
+  private budgetCreationUsageSubject = new BehaviorSubject<{
+    used: number;
+    limit: number;
+  } | null>(null);
   private budgetsSubject = new BehaviorSubject<Budget[] | null>(null);
   private selectedBudgetSubject = new BehaviorSubject<Budget | null>(null);
   private accountsSubject = new BehaviorSubject<Account[] | null>(null);
@@ -72,12 +80,15 @@ export class EntityStateStore {
   private itemsSubject = new BehaviorSubject<Item[] | null>(null);
   private selectedItemSubject = new BehaviorSubject<Item | null>(null);
   private changesSubject = new BehaviorSubject<ItemEventChange[] | null>(null);
-  private selectedHistoryItemSubject = new BehaviorSubject<HistoryItem | null>(null);
+  private selectedHistoryItemSubject = new BehaviorSubject<HistoryItem | null>(
+    null,
+  );
   private historyRefreshTriggerSubject = new BehaviorSubject<number>(0);
   private historyItemsRemovedSubject = new Subject<string[]>();
   private historyItemsAddedSubject = new Subject<HistoryItem[]>();
   private aiQuotaRefreshSubject = new Subject<void>();
-  private iconGenerationProgressSubject = new Subject<IconGenerationProgressEvent>();
+  private iconGenerationProgressSubject =
+    new Subject<IconGenerationProgressEvent>();
   private budgetAccessRevokedSubject = new Subject<string>();
   private budgetRefreshRequiredSubject = new Subject<void>();
   private sseReconnectedSubject = new Subject<void>();
@@ -85,24 +96,33 @@ export class EntityStateStore {
 
   // ============= PUBLIC OBSERVABLES =============
 
-  public readonly budgetCreationUsage$ = this.budgetCreationUsageSubject.asObservable();
+  public readonly budgetCreationUsage$ =
+    this.budgetCreationUsageSubject.asObservable();
   public readonly budgets$ = this.budgetsSubject.asObservable();
   public readonly selectedBudget$ = this.selectedBudgetSubject.asObservable();
   public readonly accounts$ = this.accountsSubject.asObservable();
   public readonly selectedAccount$ = this.selectedAccountSubject.asObservable();
   public readonly categories$ = this.categoriesSubject.asObservable();
-  public readonly selectedCategory$ = this.selectedCategorySubject.asObservable();
+  public readonly selectedCategory$ =
+    this.selectedCategorySubject.asObservable();
   public readonly items$ = this.itemsSubject.asObservable();
   public readonly selectedItem$ = this.selectedItemSubject.asObservable();
   public readonly changes$ = this.changesSubject.asObservable();
-  public readonly selectedHistoryItem$ = this.selectedHistoryItemSubject.asObservable();
-  public readonly historyRefreshTrigger$ = this.historyRefreshTriggerSubject.asObservable();
-  public readonly historyItemsRemoved$ = this.historyItemsRemovedSubject.asObservable();
-  public readonly historyItemsAdded$ = this.historyItemsAddedSubject.asObservable();
+  public readonly selectedHistoryItem$ =
+    this.selectedHistoryItemSubject.asObservable();
+  public readonly historyRefreshTrigger$ =
+    this.historyRefreshTriggerSubject.asObservable();
+  public readonly historyItemsRemoved$ =
+    this.historyItemsRemovedSubject.asObservable();
+  public readonly historyItemsAdded$ =
+    this.historyItemsAddedSubject.asObservable();
   public readonly aiQuotaRefresh$ = this.aiQuotaRefreshSubject.asObservable();
-  public readonly iconGenerationProgress$ = this.iconGenerationProgressSubject.asObservable();
-  public readonly budgetAccessRevoked$ = this.budgetAccessRevokedSubject.asObservable();
-  public readonly budgetRefreshRequired$ = this.budgetRefreshRequiredSubject.asObservable();
+  public readonly iconGenerationProgress$ =
+    this.iconGenerationProgressSubject.asObservable();
+  public readonly budgetAccessRevoked$ =
+    this.budgetAccessRevokedSubject.asObservable();
+  public readonly budgetRefreshRequired$ =
+    this.budgetRefreshRequiredSubject.asObservable();
   /** Emits on ANY SSE reconnection - used by ResolvedHistoryCache to clear cache */
   public readonly sseReconnected$ = this.sseReconnectedSubject.asObservable();
   /** Emits item ID when an item is deleted - used to clear history cache for that item */
@@ -148,7 +168,11 @@ export class EntityStateStore {
   set budgetId(value: string | null) {
     if (value !== this._budgetId && this.pendingOptimistic.size > 0) {
       for (const [, pending] of this.pendingOptimistic) {
-        try { pending.rollback(); } catch { /* already cleaned */ }
+        try {
+          pending.rollback();
+        } catch {
+          /* already cleaned */
+        }
       }
       this.pendingOptimistic.clear();
     }
@@ -220,7 +244,10 @@ export class EntityStateStore {
     this.budgetCreationUsageSubject.next(usage);
   }
 
-  public get currentBudgetCreationUsage(): { used: number; limit: number } | null {
+  public get currentBudgetCreationUsage(): {
+    used: number;
+    limit: number;
+  } | null {
     return this.budgetCreationUsageSubject.value;
   }
 
@@ -319,12 +346,17 @@ export class EntityStateStore {
 
   // ============= OPTIMISTIC UPDATE METHODS =============
 
-  trackOptimistic(correlationId: string, pending: Omit<PendingOptimistic, 'timestamp'>): void {
+  trackOptimistic(
+    correlationId: string,
+    pending: Omit<PendingOptimistic, 'timestamp'>,
+  ): void {
     this.pendingOptimistic.set(correlationId, {
       ...pending,
       timestamp: Date.now(),
     });
-    console.debug(`[Optimistic] Tracking ${pending.operation} for ${pending.entityType}:${pending.tempId || pending.entityId} (${correlationId})`);
+    console.debug(
+      `[Optimistic] Tracking ${pending.operation} for ${pending.entityType}:${pending.tempId || pending.entityId} (${correlationId})`,
+    );
   }
 
   confirmOptimistic(correlationId: string, realData: unknown): boolean {
@@ -334,10 +366,16 @@ export class EntityStateStore {
     }
 
     const duration = Date.now() - pending.timestamp;
-    console.debug(`[Optimistic] Confirmed ${pending.operation} for ${pending.entityType}:${pending.tempId || pending.entityId} (${correlationId}, ${duration}ms)`);
+    console.debug(
+      `[Optimistic] Confirmed ${pending.operation} for ${pending.entityType}:${pending.tempId || pending.entityId} (${correlationId}, ${duration}ms)`,
+    );
 
     if (pending.operation === 'create' && pending.tempId) {
-      this.replaceOptimisticEntity(pending.entityType, pending.tempId, realData);
+      this.replaceOptimisticEntity(
+        pending.entityType,
+        pending.tempId,
+        realData,
+      );
     }
 
     this.pendingOptimistic.delete(correlationId);
@@ -350,12 +388,17 @@ export class EntityStateStore {
       return;
     }
 
-    console.debug(`[Optimistic] Rolling back ${pending.operation} for ${pending.entityType}:${pending.tempId || pending.entityId} (${correlationId})`);
+    console.debug(
+      `[Optimistic] Rolling back ${pending.operation} for ${pending.entityType}:${pending.tempId || pending.entityId} (${correlationId})`,
+    );
 
     try {
       pending.rollback();
     } catch (e) {
-      console.error(`[EntityStateStore] Rollback failed for ${correlationId}:`, e);
+      console.error(
+        `[EntityStateStore] Rollback failed for ${correlationId}:`,
+        e,
+      );
     }
     this.pendingOptimistic.delete(correlationId);
   }
@@ -364,7 +407,10 @@ export class EntityStateStore {
     return this.pendingOptimistic.has(correlationId);
   }
 
-  isStaleVersion(eventVersion: number | undefined, localVersion: number | undefined): boolean {
+  isStaleVersion(
+    eventVersion: number | undefined,
+    localVersion: number | undefined,
+  ): boolean {
     if (eventVersion === undefined || localVersion === undefined) {
       return false;
     }
@@ -379,7 +425,11 @@ export class EntityStateStore {
    * Replace an optimistic entity with the real data from SSE.
    * Used for create operations where we need to replace temp ID with real ID.
    */
-  private replaceOptimisticEntity(entityType: OptimisticEntityType, tempId: string, realData: unknown): void {
+  private replaceOptimisticEntity(
+    entityType: OptimisticEntityType,
+    tempId: string,
+    realData: unknown,
+  ): void {
     switch (entityType) {
       case 'item': {
         const items = this.currentItems;
@@ -398,7 +448,9 @@ export class EntityStateStore {
         const accounts = this.currentAccounts;
         if (accounts) {
           const realAccount = realData as Account;
-          const updated = accounts.map((a) => (a.id === tempId ? realAccount : a));
+          const updated = accounts.map((a) =>
+            a.id === tempId ? realAccount : a,
+          );
           this.accountsSubject.next(updated);
 
           if (this.selectedAccountSubject.value?.id === tempId) {
@@ -429,7 +481,9 @@ export class EntityStateStore {
         const budgets = this.currentBudgets;
         if (budgets) {
           const realBudget = realData as Budget;
-          const updated = budgets.map((b) => (b.id === tempId ? realBudget : b));
+          const updated = budgets.map((b) =>
+            b.id === tempId ? realBudget : b,
+          );
           this.budgetsSubject.next(updated);
 
           if (this.selectedBudgetSubject.value?.id === tempId) {
@@ -444,7 +498,7 @@ export class EntityStateStore {
           const realChange = normalizeChangeDates(realData as ItemEventChange);
           const [tempSchId, tempPos] = tempId.split('|');
           const updated = changes.map((c) =>
-            c.schId === tempSchId && c.pos === Number(tempPos) ? realChange : c
+            c.schId === tempSchId && c.pos === Number(tempPos) ? realChange : c,
           );
           this.changesSubject.next(updated);
         }
@@ -475,7 +529,9 @@ export class EntityStateStore {
   refetchCurrentBudget(): void {
     if (!this._budgetId) return;
 
-    console.info('[SSE] Out-of-order event detected, triggering background sync');
+    console.info(
+      '[SSE] Out-of-order event detected, triggering background sync',
+    );
     this._lastEventTimestamp = Date.now();
     this.budgetRefreshRequiredSubject.next();
   }

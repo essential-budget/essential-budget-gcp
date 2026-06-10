@@ -5,19 +5,25 @@ import React from 'react';
 vi.mock('firebase/app', () => ({ initializeApp: vi.fn(() => ({})) }));
 vi.mock('firebase/auth', () => ({
   getAuth: vi.fn(() => ({})),
-  GoogleAuthProvider: vi.fn().mockImplementation(() => ({ setCustomParameters: vi.fn() })),
+  GoogleAuthProvider: vi
+    .fn()
+    .mockImplementation(() => ({ setCustomParameters: vi.fn() })),
   connectAuthEmulator: vi.fn(),
 }));
 vi.mock('firebase/storage', () => ({ getStorage: vi.fn(() => ({})) }));
 
 vi.mock('./CompareBudgetResults', () => ({
-  CompareBudgetResults: () => <div data-testid="compare-budget-results">results</div>,
+  CompareBudgetResults: () => (
+    <div data-testid="compare-budget-results">results</div>
+  ),
 }));
 vi.mock('./TransactionInputPanel', () => ({
   TransactionInputPanel: () => <div data-testid="transaction-input-panel" />,
 }));
 vi.mock('./HelpAccordion', () => ({
-  HelpAccordion: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  HelpAccordion: ({ children }: { children: React.ReactNode }) => (
+    <div>{children}</div>
+  ),
 }));
 vi.mock('./ActionButtons', () => ({
   ActionButtons: () => <div data-testid="action-buttons" />,
@@ -25,7 +31,11 @@ vi.mock('./ActionButtons', () => ({
 
 import { CompareBudgetTab } from './CompareBudgetTab';
 import type { BudgetAnalysisResponse } from '@my-eb-app/shared';
-import type { Item, Account, Category } from '@my-eb-app/shared/types/budget-tracker';
+import type {
+  Item,
+  Account,
+  Category,
+} from '@my-eb-app/shared/types/budget-tracker';
 
 const baseProps = {
   accounts: [] as Account[],

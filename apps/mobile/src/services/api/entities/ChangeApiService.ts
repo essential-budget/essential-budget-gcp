@@ -17,7 +17,9 @@ import type { ApiCallOptions } from '@/core/hooks/useApiRequest';
  * Sanitizes an ItemEventChange for API submission.
  * Only includes fields that UpsertChangeSchema expects, preventing validation errors.
  */
-function sanitizeChangePayload(change: ItemEventChange): Record<string, unknown> {
+function sanitizeChangePayload(
+  change: ItemEventChange,
+): Record<string, unknown> {
   const payload: Record<string, unknown> = {
     itemId: change.itemId,
     schId: change.schId, // Required: schedule ID for schedule-level positions
@@ -106,7 +108,10 @@ export class ChangeApiService {
     }
   }
 
-  async getChangeByPosition(itemId: string, position: number): Promise<ItemEventChange | null> {
+  async getChangeByPosition(
+    itemId: string,
+    position: number,
+  ): Promise<ItemEventChange | null> {
     if (!this.stateManager.budgetId) return null;
 
     try {
@@ -120,7 +125,10 @@ export class ChangeApiService {
     }
   }
 
-  async upsertChange(change: ItemEventChange, opts?: ApiCallOptions): Promise<ItemEventChange> {
+  async upsertChange(
+    change: ItemEventChange,
+    opts?: ApiCallOptions,
+  ): Promise<ItemEventChange> {
     if (!this.stateManager.budgetId) throw new Error('No budget selected');
 
     const currentChanges = this.stateManager.currentChanges || [];
@@ -221,7 +229,11 @@ export class ChangeApiService {
     );
   }
 
-  async deleteChangeByPosition(itemId: string, position: number, opts?: ApiCallOptions): Promise<void> {
+  async deleteChangeByPosition(
+    itemId: string,
+    position: number,
+    opts?: ApiCallOptions,
+  ): Promise<void> {
     if (!this.stateManager.budgetId) throw new Error('No budget selected');
 
     const currentChanges = this.stateManager.currentChanges || [];
@@ -256,7 +268,10 @@ export class ChangeApiService {
     );
   }
 
-  async bulkUpsertChanges(changes: ItemEventChange[], opts?: ApiCallOptions): Promise<void> {
+  async bulkUpsertChanges(
+    changes: ItemEventChange[],
+    opts?: ApiCallOptions,
+  ): Promise<void> {
     if (!this.stateManager.budgetId) throw new Error('No budget selected');
     if (changes.length === 0) return;
 
@@ -264,7 +279,9 @@ export class ChangeApiService {
     const previousChanges = this.stateManager.currentChanges || [];
 
     // Optimistic update - key by schId + pos (schedule-level positions)
-    const changeMap = new Map(previousChanges.map((c) => [`${c.schId}_${c.pos}`, c]));
+    const changeMap = new Map(
+      previousChanges.map((c) => [`${c.schId}_${c.pos}`, c]),
+    );
 
     changes.forEach((change) => {
       changeMap.set(`${change.schId}_${change.pos}`, change);
@@ -296,7 +313,10 @@ export class ChangeApiService {
       );
     } catch (error) {
       // Rollback optimistic update on failure
-      console.error('[bulkUpsertChanges] API call failed, rolling back:', error);
+      console.error(
+        '[bulkUpsertChanges] API call failed, rolling back:',
+        error,
+      );
       this.stateManager.setChanges(previousChanges);
       if (opts?.correlationId) {
         this.stateManager.rollbackOptimistic(opts.correlationId);

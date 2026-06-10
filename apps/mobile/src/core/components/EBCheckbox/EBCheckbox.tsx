@@ -24,11 +24,13 @@ const EBCheckbox: React.FC<EBCheckboxProps> = ({ style, ...props }) => {
   return (
     <IonCheckbox
       {...props}
-      style={{
-        // 1.125rem = 18px at default 16px base (Ionic MD default), scales with font size
-        '--size': '1.125rem',
-        ...style,
-      } as React.CSSProperties}
+      style={
+        {
+          // 1.125rem = 18px at default 16px base (Ionic MD default), scales with font size
+          '--size': '1.125rem',
+          ...style,
+        } as React.CSSProperties
+      }
     />
   );
 };

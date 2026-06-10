@@ -7,7 +7,11 @@
 
 import { ApiErrorHandler } from '../core/ApiErrorHandler.js';
 import { VersionConflictError } from '../core/VersionConflictError.js';
-import type { HttpClientConfig, RequestOptions, AuthProvider } from '../types.js';
+import type {
+  HttpClientConfig,
+  RequestOptions,
+  AuthProvider,
+} from '../types.js';
 
 export class SanitizedApiError extends Error {
   constructor(
@@ -65,7 +69,8 @@ export class HttpClient {
     body?: unknown,
     options?: RequestOptions,
   ): Promise<T> {
-    const correlationId = options?.correlationId ?? this.generateCorrelationId();
+    const correlationId =
+      options?.correlationId ?? this.generateCorrelationId();
     const timeoutMs = options?.timeoutMs ?? this.config.timeoutMs ?? 30000;
     const maxRetries = options?.maxRetries ?? this.config.maxRetries ?? 3;
 
@@ -105,14 +110,16 @@ export class HttpClient {
             NEVER_RETRY_CODES.includes(
               error.code as (typeof NEVER_RETRY_CODES)[number],
             )
-          ) throw error;
+          )
+            throw error;
         }
         if ((error as Error).message === 'Session expired') throw error;
 
         // Retry with backoff
         if (attempt < maxRetries) {
-          const delay = (this.config.retryDelayMs ?? 1000) * Math.pow(2, attempt);
-          await new Promise(resolve => setTimeout(resolve, delay));
+          const delay =
+            (this.config.retryDelayMs ?? 1000) * Math.pow(2, attempt);
+          await new Promise((resolve) => setTimeout(resolve, delay));
         }
       }
     }
@@ -151,15 +158,27 @@ export class HttpClient {
       if (!response.ok) {
         const errorText = await response.text();
         let errorData: unknown = errorText;
-        try { errorData = JSON.parse(errorText); } catch { /* keep raw */ }
+        try {
+          errorData = JSON.parse(errorText);
+        } catch {
+          /* keep raw */
+        }
 
         // Handle version conflicts
-        if (response.status === 409 && typeof errorData === 'object' && errorData !== null) {
+        if (
+          response.status === 409 &&
+          typeof errorData === 'object' &&
+          errorData !== null
+        ) {
           const data = errorData as Record<string, unknown>;
-          if (data.code === 'VERSION_CONFLICT' && typeof data.currentVersion === 'number') {
+          if (
+            data.code === 'VERSION_CONFLICT' &&
+            typeof data.currentVersion === 'number'
+          ) {
             this.recordFailure('Version conflict');
             throw new VersionConflictError(
-              (data.error as string) || 'This record was modified by another user',
+              (data.error as string) ||
+                'This record was modified by another user',
               data.currentVersion,
               data.currentData,
             );
@@ -178,7 +197,10 @@ export class HttpClient {
       this.recordSuccess();
       return await response.json();
     } catch (error) {
-      if (error instanceof SanitizedApiError || error instanceof VersionConflictError) {
+      if (
+        error instanceof SanitizedApiError ||
+        error instanceof VersionConflictError
+      ) {
         throw error;
       }
 
@@ -207,12 +229,14 @@ export class HttpClient {
 
   private recordSuccess(): void {
     this.requestHistory.push({ timestamp: Date.now(), failed: false });
-    if (this.requestHistory.length > this.maxHistorySize) this.requestHistory.shift();
+    if (this.requestHistory.length > this.maxHistorySize)
+      this.requestHistory.shift();
   }
 
   private recordFailure(error: string): void {
     this.requestHistory.push({ timestamp: Date.now(), failed: true, error });
-    if (this.requestHistory.length > this.maxHistorySize) this.requestHistory.shift();
+    if (this.requestHistory.length > this.maxHistorySize)
+      this.requestHistory.shift();
   }
 
   private isLikelyRateLimit(error: unknown): boolean {

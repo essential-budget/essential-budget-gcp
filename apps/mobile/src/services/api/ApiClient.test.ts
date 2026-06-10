@@ -24,17 +24,19 @@ vi.mock('@/core/features/user-account/services/AuthService', () => ({
 
 // Mock withFetchTimeoutAndRetry to call the fetch function directly
 vi.mock('@/utils/asyncUtils', () => ({
-  withFetchTimeoutAndRetry: vi.fn(async (fetchFn: (signal: AbortSignal) => Promise<any>, options: any) => {
-    const controller = new AbortController();
-    try {
-      return await fetchFn(controller.signal);
-    } catch (error) {
-      if (options?.shouldRetry && !options.shouldRetry(error)) {
+  withFetchTimeoutAndRetry: vi.fn(
+    async (fetchFn: (signal: AbortSignal) => Promise<any>, options: any) => {
+      const controller = new AbortController();
+      try {
+        return await fetchFn(controller.signal);
+      } catch (error) {
+        if (options?.shouldRetry && !options.shouldRetry(error)) {
+          throw error;
+        }
         throw error;
       }
-      throw error;
-    }
-  }),
+    },
+  ),
   TimeoutError: class TimeoutError extends Error {
     constructor(message: string) {
       super(message);
@@ -92,8 +94,9 @@ describe('ApiClient', () => {
         text: async () => JSON.stringify(conflictBody),
       } as Response);
 
-      await expect(client.request('PUT', '/api/accounts/a1', { nm: 'My Name' }))
-        .rejects.toThrow(VersionConflictError);
+      await expect(
+        client.request('PUT', '/api/accounts/a1', { nm: 'My Name' }),
+      ).rejects.toThrow(VersionConflictError);
 
       try {
         await client.request('PUT', '/api/accounts/a1', { nm: 'My Name' });
@@ -101,7 +104,11 @@ describe('ApiClient', () => {
         expect(error).toBeInstanceOf(VersionConflictError);
         const vce = error as VersionConflictError;
         expect(vce.currentVersion).toBe(5);
-        expect(vce.currentData).toEqual({ id: 'a1', nm: 'Server Name', ver: 5 });
+        expect(vce.currentData).toEqual({
+          id: 'a1',
+          nm: 'Server Name',
+          ver: 5,
+        });
         expect(vce.message).toBe('Record was modified');
       }
     });
@@ -118,26 +125,30 @@ describe('ApiClient', () => {
         text: async () => JSON.stringify(body),
       } as Response);
 
-      await expect(client.request('PUT', '/api/test'))
-        .rejects.not.toThrow(VersionConflictError);
+      await expect(client.request('PUT', '/api/test')).rejects.not.toThrow(
+        VersionConflictError,
+      );
     });
 
     it('uses default error message when none provided in conflict', async () => {
       vi.spyOn(globalThis, 'fetch').mockResolvedValue({
         ok: false,
         status: 409,
-        text: async () => JSON.stringify({
-          code: 'VERSION_CONFLICT',
-          currentVersion: 3,
-          currentData: { id: 'x' },
-        }),
+        text: async () =>
+          JSON.stringify({
+            code: 'VERSION_CONFLICT',
+            currentVersion: 3,
+            currentData: { id: 'x' },
+          }),
       } as Response);
 
       try {
         await client.request('PUT', '/api/test');
       } catch (error) {
         expect(error).toBeInstanceOf(VersionConflictError);
-        expect((error as VersionConflictError).message).toBe('This record was modified by another user');
+        expect((error as VersionConflictError).message).toBe(
+          'This record was modified by another user',
+        );
       }
     });
   });
@@ -154,7 +165,10 @@ describe('ApiClient', () => {
       });
 
       const fetchCall = fetchSpy.mock.calls[0];
-      const headers = (fetchCall[1] as RequestInit).headers as Record<string, string>;
+      const headers = (fetchCall[1] as RequestInit).headers as Record<
+        string,
+        string
+      >;
       expect(headers['X-Correlation-ID']).toBe('corr-abc-123');
     });
 
@@ -167,7 +181,10 @@ describe('ApiClient', () => {
       await client.request('GET', '/api/test');
 
       const fetchCall = fetchSpy.mock.calls[0];
-      const headers = (fetchCall[1] as RequestInit).headers as Record<string, string>;
+      const headers = (fetchCall[1] as RequestInit).headers as Record<
+        string,
+        string
+      >;
       expect(headers['X-Correlation-ID']).toBeTruthy();
     });
   });
@@ -180,11 +197,12 @@ describe('ApiClient', () => {
       vi.spyOn(globalThis, 'fetch').mockResolvedValue({
         ok: false,
         status: 409,
-        text: async () => JSON.stringify({
-          code: 'VERSION_CONFLICT',
-          currentVersion: 2,
-          currentData: {},
-        }),
+        text: async () =>
+          JSON.stringify({
+            code: 'VERSION_CONFLICT',
+            currentVersion: 2,
+            currentData: {},
+          }),
       } as Response);
 
       await client.request('PUT', '/api/test').catch(() => {});
@@ -205,8 +223,9 @@ describe('ApiClient', () => {
         text: async () => 'Unauthorized',
       } as Response);
 
-      await expect(client.request('GET', '/api/test'))
-        .rejects.toThrow('Session expired');
+      await expect(client.request('GET', '/api/test')).rejects.toThrow(
+        'Session expired',
+      );
       expect(mockAuthLogout).toHaveBeenCalled();
     });
   });
@@ -218,7 +237,10 @@ describe('ApiClient', () => {
         json: async () => ({ items: [1, 2, 3] }),
       } as Response);
 
-      const result = await client.request<{ items: number[] }>('GET', '/api/items');
+      const result = await client.request<{ items: number[] }>(
+        'GET',
+        '/api/items',
+      );
       expect(result).toEqual({ items: [1, 2, 3] });
     });
 
@@ -230,7 +252,8 @@ describe('ApiClient', () => {
 
       await client.request('GET', '/api/test');
 
-      const headers = (fetchSpy.mock.calls[0][1] as RequestInit).headers as Record<string, string>;
+      const headers = (fetchSpy.mock.calls[0][1] as RequestInit)
+        .headers as Record<string, string>;
       expect(headers['Authorization']).toBe('Bearer test-token');
     });
 
@@ -266,17 +289,27 @@ describe('ApiClient', () => {
       } as Response);
       await client.request('GET', '/api/capture');
       const firstCallArgs = vi.mocked(withFetchTimeoutAndRetry).mock.calls[0];
-      return (firstCallArgs[1] as { shouldRetry: (e: unknown) => boolean }).shouldRetry;
+      return (firstCallArgs[1] as { shouldRetry: (e: unknown) => boolean })
+        .shouldRetry;
     }
 
     it('does NOT retry RATE_LIMITED (429) — prevents Cloud Armor cascade', async () => {
       const shouldRetry = await captureShouldRetry();
-      expect(shouldRetry(new SanitizedApiError('Too many requests', 'RATE_LIMITED'))).toBe(false);
+      expect(
+        shouldRetry(new SanitizedApiError('Too many requests', 'RATE_LIMITED')),
+      ).toBe(false);
     });
 
     it('does NOT retry BAD_REQUEST, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, CONFLICT, UNPROCESSABLE', async () => {
       const shouldRetry = await captureShouldRetry();
-      const nonRetryable = ['BAD_REQUEST', 'UNAUTHORIZED', 'FORBIDDEN', 'NOT_FOUND', 'CONFLICT', 'UNPROCESSABLE'];
+      const nonRetryable = [
+        'BAD_REQUEST',
+        'UNAUTHORIZED',
+        'FORBIDDEN',
+        'NOT_FOUND',
+        'CONFLICT',
+        'UNPROCESSABLE',
+      ];
       for (const code of nonRetryable) {
         expect(shouldRetry(new SanitizedApiError('err', code))).toBe(false);
       }
@@ -284,12 +317,19 @@ describe('ApiClient', () => {
 
     it('does NOT retry PREFLIGHT_FAILED', async () => {
       const shouldRetry = await captureShouldRetry();
-      expect(shouldRetry(new SanitizedApiError('err', 'PREFLIGHT_FAILED'))).toBe(false);
+      expect(
+        shouldRetry(new SanitizedApiError('err', 'PREFLIGHT_FAILED')),
+      ).toBe(false);
     });
 
     it('DOES retry SERVER_ERROR, NETWORK_ERROR, TIMEOUT, UNKNOWN_ERROR', async () => {
       const shouldRetry = await captureShouldRetry();
-      const retryable = ['SERVER_ERROR', 'NETWORK_ERROR', 'TIMEOUT', 'UNKNOWN_ERROR'];
+      const retryable = [
+        'SERVER_ERROR',
+        'NETWORK_ERROR',
+        'TIMEOUT',
+        'UNKNOWN_ERROR',
+      ];
       for (const code of retryable) {
         expect(shouldRetry(new SanitizedApiError('err', code))).toBe(true);
       }
@@ -297,7 +337,9 @@ describe('ApiClient', () => {
 
     it('does NOT retry VersionConflictError', async () => {
       const shouldRetry = await captureShouldRetry();
-      expect(shouldRetry(new VersionConflictError('conflict', 5, { id: 'x' }))).toBe(false);
+      expect(
+        shouldRetry(new VersionConflictError('conflict', 5, { id: 'x' })),
+      ).toBe(false);
     });
 
     it('does NOT retry "Session expired" errors', async () => {
@@ -308,9 +350,13 @@ describe('ApiClient', () => {
 
   describe('preflight failure handling', () => {
     it('maps browser fetch failures to PREFLIGHT_FAILED', async () => {
-      vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'));
+      vi.spyOn(globalThis, 'fetch').mockRejectedValue(
+        new TypeError('Failed to fetch'),
+      );
 
-      await expect(client.request('GET', '/api/subscription/status')).rejects.toMatchObject({
+      await expect(
+        client.request('GET', '/api/subscription/status'),
+      ).rejects.toMatchObject({
         name: 'SanitizedApiError',
         code: 'PREFLIGHT_FAILED',
       });

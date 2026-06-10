@@ -4,9 +4,12 @@ import { IntelligentTransactionParser } from './IntelligentTransactionParser';
 // Mock the TransactionHasher to avoid Web Crypto API issues in tests
 vi.mock('./TransactionHasher', () => ({
   TransactionHasher: {
-    hashNormalizedTransaction: vi.fn().mockImplementation((data: { date: string; description: string; amount: number }) =>
-      Promise.resolve(`mock-hash-${data.date}-${data.amount.toFixed(2)}`),
-    ),
+    hashNormalizedTransaction: vi
+      .fn()
+      .mockImplementation(
+        (data: { date: string; description: string; amount: number }) =>
+          Promise.resolve(`mock-hash-${data.date}-${data.amount.toFixed(2)}`),
+      ),
   },
 }));
 
@@ -475,7 +478,9 @@ INVALID,SKIP THIS,-50.00
 
       expect(result.success).toBe(true);
       expect(result.transactions).toHaveLength(2);
-      expect(result.transactions![0].description).toBe('STARBUCKS STORE #12345');
+      expect(result.transactions![0].description).toBe(
+        'STARBUCKS STORE #12345',
+      );
       expect(result.transactions![0].amount).toBe(-5.5);
     });
 
@@ -941,8 +946,8 @@ SALARY DEPOSIT,09/03/2025,2500.00`;
       // Parser should detect these as debit/credit based on mutual exclusivity
       expect(result.transactions).toHaveLength(3);
       expect(result.transactions![0].amount).toBe(-100.0); // Debit
-      expect(result.transactions![1].amount).toBe(500.0);  // Credit
-      expect(result.transactions![2].amount).toBe(-75.0);  // Debit
+      expect(result.transactions![1].amount).toBe(500.0); // Credit
+      expect(result.transactions![2].amount).toBe(-75.0); // Debit
     });
   });
 
@@ -971,7 +976,9 @@ SALARY DEPOSIT,09/03/2025,2500.00`;
       expect(result.success).toBe(true);
       expect(result.transactions).toHaveLength(2);
       expect(result.transactions![0].description).toBe('PAGO TARJETA');
-      expect(result.transactions![1].description).toBe('TRANSFERENCIA RECIBIDA');
+      expect(result.transactions![1].description).toBe(
+        'TRANSFERENCIA RECIBIDA',
+      );
     });
 
     it('should parse Spanish Cargo/Abono (Debit/Credit) columns', async () => {

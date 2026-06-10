@@ -36,7 +36,7 @@ const EditableTextCellRenderer: React.FC<EditableTextCellRendererProps> = (
   const inputRef = useRef<HTMLIonInputElement>(null);
 
   // Get current value (handle empty data case)
-  const currentValue = data && !data.header ? (data[textField] || '') : '';
+  const currentValue = data && !data.header ? data[textField] || '' : '';
 
   // Focus input when entering edit mode
   useEffect(() => {

@@ -63,7 +63,10 @@ export abstract class BaseRepository<T> extends EventEmitter {
     const eventId = randomUUID();
 
     // Check if this is a public budget (skip pending storage for scalability)
-    const budgetId = 'budgetId' in event ? (event as { budgetId?: string }).budgetId : undefined;
+    const budgetId =
+      'budgetId' in event
+        ? (event as { budgetId?: string }).budgetId
+        : undefined;
     const skipPendingStorage = await this.isPublicBudget(budgetId);
 
     // Add metadata for event acknowledgment system
@@ -110,7 +113,10 @@ export abstract class BaseRepository<T> extends EventEmitter {
       return budget?.access_type === 3; // ACCESS_TYPE.PUBLIC (1=PRIVATE, 2=SHARED, 3=PUBLIC)
     } catch (error) {
       // On error, default to storing pending events (safer)
-      console.error('[SSE] Failed to check budget type, defaulting to private:', error);
+      console.error(
+        '[SSE] Failed to check budget type, defaulting to private:',
+        error,
+      );
       return false;
     }
   }
@@ -152,9 +158,11 @@ export abstract class BaseRepository<T> extends EventEmitter {
   private validateIdentifier(identifier: string, identifierType: string): void {
     // Allow only alphanumeric characters, underscores, and dots (for schema.table)
     // This matches PostgreSQL's unquoted identifier rules
-    if (!/^[a-zA-Z_][a-zA-Z0-9_]*(\.[a-zA-Z_][a-zA-Z0-9_]*)*$/.test(identifier)) {
+    if (
+      !/^[a-zA-Z_][a-zA-Z0-9_]*(\.[a-zA-Z_][a-zA-Z0-9_]*)*$/.test(identifier)
+    ) {
       throw new Error(
-        `Invalid ${identifierType}: "${identifier}". Must contain only letters, numbers, and underscores.`
+        `Invalid ${identifierType}: "${identifier}". Must contain only letters, numbers, and underscores.`,
       );
     }
   }
@@ -204,7 +212,9 @@ export abstract class BaseRepository<T> extends EventEmitter {
       if (orderByParts.length > 1) {
         const direction = orderByParts[1].toUpperCase();
         if (direction !== 'ASC' && direction !== 'DESC') {
-          throw new Error(`Invalid ORDER BY direction: "${orderByParts[1]}". Must be ASC or DESC.`);
+          throw new Error(
+            `Invalid ORDER BY direction: "${orderByParts[1]}". Must be ASC or DESC.`,
+          );
         }
       }
       // sql-injection-ignore: orderBy validated above with validateIdentifier() and direction whitelist (ASC/DESC only)
@@ -237,7 +247,10 @@ export abstract class BaseRepository<T> extends EventEmitter {
     isFunction = false,
   ): Promise<TResult> {
     // Validate procedure/function name to prevent SQL injection
-    this.validateIdentifier(procedureName, isFunction ? 'function name' : 'procedure name');
+    this.validateIdentifier(
+      procedureName,
+      isFunction ? 'function name' : 'procedure name',
+    );
 
     const paramRecord = params as Record<string, unknown>;
     const paramNames = Object.keys(paramRecord);
@@ -364,7 +377,9 @@ export abstract class BaseRepository<T> extends EventEmitter {
    *   await this.sqlClient`UPDATE ...`;
    * });
    */
-  protected async executeInTransaction<R>(callback: () => Promise<R>): Promise<R> {
+  protected async executeInTransaction<R>(
+    callback: () => Promise<R>,
+  ): Promise<R> {
     // Already in transaction - just run callback
     if (this.transactionClient) {
       return callback();

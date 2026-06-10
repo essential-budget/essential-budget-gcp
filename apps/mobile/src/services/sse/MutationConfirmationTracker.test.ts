@@ -10,13 +10,22 @@
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
 
 // Use vi.hoisted to create mocks that are available before module imports
-const { mockIsConnected, mockConnect, mockDisconnect, mockSubscribe, mockBudgetId, capturedHandlers } = vi.hoisted(() => {
+const {
+  mockIsConnected,
+  mockConnect,
+  mockDisconnect,
+  mockSubscribe,
+  mockBudgetId,
+  capturedHandlers,
+} = vi.hoisted(() => {
   const handlers = new Map<string, Array<(event: unknown) => void>>();
-  const mockSubscribeFn = vi.fn((eventType: string, handler: (event: unknown) => void) => {
-    const list = handlers.get(eventType) || [];
-    list.push(handler);
-    handlers.set(eventType, list);
-  });
+  const mockSubscribeFn = vi.fn(
+    (eventType: string, handler: (event: unknown) => void) => {
+      const list = handlers.get(eventType) || [];
+      list.push(handler);
+      handlers.set(eventType, list);
+    },
+  );
   return {
     mockIsConnected: vi.fn().mockReturnValue(true),
     mockConnect: vi.fn(),
@@ -31,7 +40,9 @@ const { mockIsConnected, mockConnect, mockDisconnect, mockSubscribe, mockBudgetI
 function getHandler(eventType: string): ((event: unknown) => void) | undefined {
   const list = capturedHandlers.get(eventType);
   if (!list || list.length === 0) return undefined;
-  return (event: unknown) => { for (const h of list) h(event); };
+  return (event: unknown) => {
+    for (const h of list) h(event);
+  };
 }
 
 // Mock Firebase modules to prevent initialization errors
@@ -73,7 +84,10 @@ vi.mock('../api/EntityStateStore', () => ({
 }));
 
 // Import the tracker AFTER mocks are set up
-import { mutationConfirmationTracker, initializeMutationConfirmationTracker } from './MutationConfirmationTracker';
+import {
+  mutationConfirmationTracker,
+  initializeMutationConfirmationTracker,
+} from './MutationConfirmationTracker';
 
 // Helper to reset tracker state
 function resetTrackerState(): void {
@@ -223,7 +237,11 @@ describe('MutationConfirmationTracker - SSE Event Confirmation', () => {
 
     const itemHandler = getHandler('item');
     if (itemHandler) {
-      itemHandler({ correlationId: 'other-corr', operation: 'created', data: {} });
+      itemHandler({
+        correlationId: 'other-corr',
+        operation: 'created',
+        data: {},
+      });
     }
 
     expect(mutationConfirmationTracker.pendingCount).toBe(1);

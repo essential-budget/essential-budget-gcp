@@ -155,7 +155,11 @@ const COLOR_GROUPS = {
       },
       { key: 'info', label: 'Info', desc: 'Informational messages' },
       { key: 'infoContrast', label: 'Info Text', desc: 'Text on info color' },
-      { key: 'disabled', label: 'Disabled', desc: 'Disabled elements background' },
+      {
+        key: 'disabled',
+        label: 'Disabled',
+        desc: 'Disabled elements background',
+      },
       {
         key: 'disabledContrast',
         label: 'Disabled Text',

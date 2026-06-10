@@ -64,7 +64,10 @@ export class BlockedUserRepository extends BaseRepository<BlockedUser> {
    * @param potentialBlockerId - The user who might have blocked them
    * @returns true if potentialBlockerId has blocked userId
    */
-  async isBlocked(userId: string, potentialBlockerId: string): Promise<boolean> {
+  async isBlocked(
+    userId: string,
+    potentialBlockerId: string,
+  ): Promise<boolean> {
     // row-security-ignore: Internal check for blocking status
     const [result] = await this.sqlClient<[{ is_blocked: boolean }]>`
       SELECT fn_is_user_blocked(${userId}::uuid, ${potentialBlockerId}::uuid) as is_blocked
@@ -83,7 +86,7 @@ export class BlockedUserRepository extends BaseRepository<BlockedUser> {
   async block(
     userId: string,
     blockedUserId: string,
-    reason?: BlockReason
+    reason?: BlockReason,
   ): Promise<BlockedUser> {
     // Idempotent: re-blocking an already-blocked user is a no-op that returns
     // the existing block record. ON CONFLICT preserves the original reason
@@ -160,7 +163,7 @@ export class BlockedUserRepository extends BaseRepository<BlockedUser> {
  * Factory function to create a new BlockedUserRepository instance
  */
 export function createBlockedUserRepository(
-  options?: RepositoryOptions
+  options?: RepositoryOptions,
 ): BlockedUserRepository {
   return new BlockedUserRepository(options);
 }

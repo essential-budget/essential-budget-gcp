@@ -103,7 +103,8 @@ const ensureValidDate = (value: unknown): Date | null => {
 
   // Fallback: parse string/number if somehow not normalized
   try {
-    const date = value instanceof Date ? value : new Date(value as string | number);
+    const date =
+      value instanceof Date ? value : new Date(value as string | number);
     return isNaN(date.getTime()) ? null : DateUtils.toDateAtNoon(date);
   } catch {
     return null;

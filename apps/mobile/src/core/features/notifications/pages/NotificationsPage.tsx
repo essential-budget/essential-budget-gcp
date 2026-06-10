@@ -40,12 +40,8 @@ const NotificationsPage: React.FC = () => {
     respondToInvite,
   } = useNotifications();
 
-  const {
-    pendingInvites,
-    isBulkLoading,
-    handleAcceptAll,
-    handleDeclineAll,
-  } = useBulkInviteActions();
+  const { pendingInvites, isBulkLoading, handleAcceptAll, handleDeclineAll } =
+    useBulkInviteActions();
 
   const handleMarkAsRead = (notificationId: string) => {
     markAsRead([notificationId]);
@@ -55,7 +51,7 @@ const NotificationsPage: React.FC = () => {
     notificationId: string,
     inviteId: string,
     action: 'accept' | 'decline',
-    blockUser?: boolean
+    blockUser?: boolean,
   ) => {
     await respondToInvite(notificationId, inviteId, action, blockUser);
   };
@@ -131,7 +127,11 @@ const NotificationsPage: React.FC = () => {
               color="success"
               onClick={handleAcceptAll}
             >
-              <Icon ionIcon={checkmarkCircleOutline} slot="start" color="var(--ion-color-success-contrast)" />
+              <Icon
+                ionIcon={checkmarkCircleOutline}
+                slot="start"
+                color="var(--ion-color-success-contrast)"
+              />
               Accept All ({pendingInvites.length})
             </IonButton>
             <IonButton
@@ -140,7 +140,11 @@ const NotificationsPage: React.FC = () => {
               color="medium"
               onClick={handleDeclineAll}
             >
-              <Icon ionIcon={closeCircleOutline} slot="start" color="var(--ion-color-medium)" />
+              <Icon
+                ionIcon={closeCircleOutline}
+                slot="start"
+                color="var(--ion-color-medium)"
+              />
               Decline All
             </IonButton>
           </div>

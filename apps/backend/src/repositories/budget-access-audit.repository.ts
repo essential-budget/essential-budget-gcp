@@ -144,7 +144,7 @@ export class BudgetAccessAuditRepository extends BaseRepository<BudgetAccessAudi
   async findByBudgetId(
     budgetId: string,
     limit: number = 100,
-    offset: number = 0
+    offset: number = 0,
   ): Promise<BudgetAccessAuditEntry[]> {
     const rows = await this.sqlClient<BudgetAccessAuditRow[]>`
       SELECT *
@@ -164,7 +164,7 @@ export class BudgetAccessAuditRepository extends BaseRepository<BudgetAccessAudi
   async findByAffectedUserId(
     userId: string,
     limit: number = 100,
-    offset: number = 0
+    offset: number = 0,
   ): Promise<BudgetAccessAuditEntry[]> {
     const rows = await this.sqlClient<BudgetAccessAuditRow[]>`
       SELECT *
@@ -184,7 +184,7 @@ export class BudgetAccessAuditRepository extends BaseRepository<BudgetAccessAudi
   async findByActorUserId(
     userId: string,
     limit: number = 100,
-    offset: number = 0
+    offset: number = 0,
   ): Promise<BudgetAccessAuditEntry[]> {
     const rows = await this.sqlClient<BudgetAccessAuditRow[]>`
       SELECT *
@@ -204,7 +204,7 @@ export class BudgetAccessAuditRepository extends BaseRepository<BudgetAccessAudi
   async findByEventType(
     eventType: BudgetAccessEventType,
     limit: number = 100,
-    offset: number = 0
+    offset: number = 0,
   ): Promise<BudgetAccessAuditEntry[]> {
     const rows = await this.sqlClient<BudgetAccessAuditRow[]>`
       SELECT *
@@ -225,7 +225,7 @@ export class BudgetAccessAuditRepository extends BaseRepository<BudgetAccessAudi
     startDate: Date,
     endDate: Date,
     limit: number = 1000,
-    offset: number = 0
+    offset: number = 0,
   ): Promise<BudgetAccessAuditEntry[]> {
     const rows = await this.sqlClient<BudgetAccessAuditRow[]>`
       SELECT *
@@ -258,7 +258,7 @@ export class BudgetAccessAuditRepository extends BaseRepository<BudgetAccessAudi
  * Factory function to create BudgetAccessAuditRepository
  */
 export function createBudgetAccessAuditRepository(
-  options: RepositoryOptions
+  options: RepositoryOptions,
 ): BudgetAccessAuditRepository {
   return new BudgetAccessAuditRepository(options);
 }

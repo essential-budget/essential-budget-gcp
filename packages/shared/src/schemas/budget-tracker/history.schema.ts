@@ -10,25 +10,34 @@ export const ItemEventStatusSchema = z.enum(['S', 'P', 'R', 'D']); // Scheduled,
 // Base history schema (for backups - no ID)
 export const HistoryItemBaseSchema = z.object({
   sts: ItemEventStatusSchema,
-  dt: z.date().or(z.string().transform(val => new Date(val))),
+  dt: z.date().or(z.string().transform((val) => new Date(val))),
   // cre: created_at / resolution timestamp (when event was resolved)
   // Used by year cache to determine which year an item belongs to
   // Optional for backward compatibility with existing records
-  cre: z.date().or(z.string().transform(val => new Date(val))).optional(),
+  cre: z
+    .date()
+    .or(z.string().transform((val) => new Date(val)))
+    .optional(),
   // item
   bgtId: z.string().optional(),
   itmId: z.string().optional(), // Nullable: SET NULL when item is deleted
   schId: z.string().optional(), // Schedule ID (optional for backward compatibility with existing records)
   pos: z.number(),
-  due: z.date().or(z.string().transform(val => new Date(val))),
+  due: z.date().or(z.string().transform((val) => new Date(val))),
   // payOn: Effective/displayed date (user-adjusted via change record, or same as due if not moved)
   // Charts use this to show resolved items on the same date where they appeared on the planner
-  payOn: z.date().or(z.string().transform(val => new Date(val))).optional(),
+  payOn: z
+    .date()
+    .or(z.string().transform((val) => new Date(val)))
+    .optional(),
   // item's or change's data
   nm: z.string(),
   des: z.string().optional(),
   amt: z.number(), // Actual amount (from transactions for tracked items, or user-modified/original for non-tracked)
-  pd: z.date().or(z.string().transform(val => new Date(val))).optional(),
+  pd: z
+    .date()
+    .or(z.string().transform((val) => new Date(val)))
+    .optional(),
   // Original budgeted amount (from schedule, stored for all items)
   bgtAmt: z.number().optional(),
   // Transaction tracking flag (denormalized from item for chart display)
@@ -76,8 +85,14 @@ export const HistoryItemSchema = HistoryItemBaseSchema.extend({
 export const HistoryQuerySchema = z.object({
   status: ItemEventStatusSchema.or(z.array(ItemEventStatusSchema)).optional(),
   searchText: z.string().optional(),
-  startDate: z.date().or(z.string().transform(val => new Date(val))).optional(),
-  endDate: z.date().or(z.string().transform(val => new Date(val))).optional(),
+  startDate: z
+    .date()
+    .or(z.string().transform((val) => new Date(val)))
+    .optional(),
+  endDate: z
+    .date()
+    .or(z.string().transform((val) => new Date(val)))
+    .optional(),
   limit: z.coerce.number().int().positive().max(100).optional(),
   offset: z.coerce.number().int().min(0).optional(),
   lastDoc: z.string().optional(),
@@ -88,13 +103,21 @@ export const CreateHistoryEntrySchema = z.object({
   itemEvent: z.object({
     id: z.string(),
     schId: z.string(), // Schedule ID (required for schedule-level positions)
-    pos: z.number(),   // Schedule-local position
-    dueOn: z.date().or(z.string().transform(val => new Date(val))).optional(),
-    payOn: z.date().or(z.string().transform(val => new Date(val))).optional(), // Effective date (user-adjusted or same as dueOn)
+    pos: z.number(), // Schedule-local position
+    dueOn: z
+      .date()
+      .or(z.string().transform((val) => new Date(val)))
+      .optional(),
+    payOn: z
+      .date()
+      .or(z.string().transform((val) => new Date(val)))
+      .optional(), // Effective date (user-adjusted or same as dueOn)
     amt: z.number().optional(),
-    schedule: z.object({
-      amt: z.number().optional(),
-    }).optional(),
+    schedule: z
+      .object({
+        amt: z.number().optional(),
+      })
+      .optional(),
     item: z.object({
       id: z.string(),
       nm: z.string().optional(),
@@ -102,15 +125,20 @@ export const CreateHistoryEntrySchema = z.object({
       act: z.string().optional(),
       cat: z.string().optional(),
     }),
-    change: z.object({
-      id: z.string().optional(),
-      nm: z.string().optional(),
-      des: z.string().optional(),
-      amt: z.number().optional(),
-      act: z.string().optional(),
-      cat: z.string().optional(),
-      pdOn: z.date().or(z.string().transform(val => new Date(val))).optional(),
-    }).optional(),
+    change: z
+      .object({
+        id: z.string().optional(),
+        nm: z.string().optional(),
+        des: z.string().optional(),
+        amt: z.number().optional(),
+        act: z.string().optional(),
+        cat: z.string().optional(),
+        pdOn: z
+          .date()
+          .or(z.string().transform((val) => new Date(val)))
+          .optional(),
+      })
+      .optional(),
   }),
   status: z.enum(['R', 'D']), // Only Resolved or Deleted can be created
 });

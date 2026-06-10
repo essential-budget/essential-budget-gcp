@@ -17,6 +17,8 @@ export class VersionConflictError<T = unknown> extends Error {
   }
 }
 
-export function isVersionConflictError(error: unknown): error is VersionConflictError {
+export function isVersionConflictError(
+  error: unknown,
+): error is VersionConflictError {
   return error instanceof VersionConflictError;
 }

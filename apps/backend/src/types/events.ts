@@ -13,7 +13,11 @@ import type {
   Category,
   HistoryItem,
 } from '@my-eb-app/shared/types/budget-tracker';
-import type { Theme, IconSet, Notification } from '@my-eb-app/shared/schemas/budget-tracker';
+import type {
+  Theme,
+  IconSet,
+  Notification,
+} from '@my-eb-app/shared/schemas/budget-tracker';
 import type { CreditBalance } from '@my-eb-app/shared';
 
 // Import Subscription from backend repository
@@ -657,8 +661,8 @@ export function createAccountEvent(
     action === 'create'
       ? 'created'
       : action === 'update'
-      ? 'updated'
-      : 'deleted';
+        ? 'updated'
+        : 'deleted';
 
   return {
     ...createBaseEvent(
@@ -692,8 +696,8 @@ export function createCategoryEvent(
     action === 'create'
       ? 'created'
       : action === 'update'
-      ? 'updated'
-      : 'deleted';
+        ? 'updated'
+        : 'deleted';
 
   return {
     ...createBaseEvent(
@@ -757,8 +761,8 @@ export function createItemEvent(
     action === 'create'
       ? 'created'
       : action === 'update'
-      ? 'updated'
-      : 'deleted';
+        ? 'updated'
+        : 'deleted';
 
   return createItemChangeEvent(
     operation,
@@ -824,14 +828,14 @@ export function createCompositeEvent(
         entity.entityType === 'item'
           ? 'items'
           : entity.entityType === 'history'
-          ? 'history'
-          : entity.entityType === 'account'
-          ? 'accounts'
-          : entity.entityType === 'category'
-          ? 'categories'
-          : entity.entityType === 'item-event'
-          ? 'itemEvents'
-          : 'items';
+            ? 'history'
+            : entity.entityType === 'account'
+              ? 'accounts'
+              : entity.entityType === 'category'
+                ? 'categories'
+                : entity.entityType === 'item-event'
+                  ? 'itemEvents'
+                  : 'items';
       if (!formattedEntities[key]) {
         formattedEntities[key] = [];
       }
@@ -841,7 +845,11 @@ export function createCompositeEvent(
     Object.assign(formattedEntities, affectedEntities);
   }
 
-  const validOperation: CompositeChangeEvent['operation'] = ['created', 'updated', 'deleted'].includes(operation)
+  const validOperation: CompositeChangeEvent['operation'] = [
+    'created',
+    'updated',
+    'deleted',
+  ].includes(operation)
     ? (operation as CompositeChangeEvent['operation'])
     : 'updated';
 
@@ -851,10 +859,10 @@ export function createCompositeEvent(
       operation === 'itemResolved'
         ? 'resolve-event'
         : operation === 'itemDeleted'
-        ? 'delete-event'
-        : operation === 'historyUndone'
-        ? 'batch-resolve'
-        : 'batch-resolve',
+          ? 'delete-event'
+          : operation === 'historyUndone'
+            ? 'batch-resolve'
+            : 'batch-resolve',
     primaryEntityId: budgetId || '',
   };
 
@@ -989,7 +997,13 @@ export function createIconGenerationProgressEvent(
   status: 'complete' | 'retry' = 'complete',
 ): IconGenerationProgressEvent {
   return {
-    ...createBaseEvent('icon-generation-progress', 'progress', userId, undefined, correlationId),
+    ...createBaseEvent(
+      'icon-generation-progress',
+      'progress',
+      userId,
+      undefined,
+      correlationId,
+    ),
     eventType: 'icon-generation-progress',
     operation: 'progress',
     iconSetId,
@@ -1010,7 +1024,13 @@ export function createNotificationChangeEvent(
   correlationId?: string,
 ): NotificationChangeEvent {
   return {
-    ...createBaseEvent('notification', 'created', targetUserId, undefined, correlationId),
+    ...createBaseEvent(
+      'notification',
+      'created',
+      targetUserId,
+      undefined,
+      correlationId,
+    ),
     eventType: 'notification',
     operation: 'created',
     data: {
@@ -1030,7 +1050,13 @@ export function createAppUpdateChangeEvent(
   correlationId?: string,
 ): AppUpdateChangeEvent {
   return {
-    ...createBaseEvent('app-update', 'created', undefined, undefined, correlationId),
+    ...createBaseEvent(
+      'app-update',
+      'created',
+      undefined,
+      undefined,
+      correlationId,
+    ),
     eventType: 'app-update',
     operation: 'created',
     broadcastToAll: true,
@@ -1052,7 +1078,13 @@ export function createCreditBalanceChangeEvent(
   correlationId?: string,
 ): CreditBalanceChangeEvent {
   return {
-    ...createBaseEvent('credit-balance', 'updated', userId, undefined, correlationId),
+    ...createBaseEvent(
+      'credit-balance',
+      'updated',
+      userId,
+      undefined,
+      correlationId,
+    ),
     eventType: 'credit-balance',
     operation: 'updated',
     data: balance,

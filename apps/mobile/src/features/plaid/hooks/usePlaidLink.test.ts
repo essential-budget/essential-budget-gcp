@@ -92,7 +92,7 @@ describe('usePlaidLink', () => {
       });
 
       const { result } = renderHook(() =>
-        usePlaidLink({ transactionMonths: 12 })
+        usePlaidLink({ transactionMonths: 12 }),
       );
 
       await act(async () => {
@@ -107,7 +107,7 @@ describe('usePlaidLink', () => {
             'Content-Type': 'application/json',
           }),
           body: JSON.stringify({ transactionMonths: 12 }),
-        })
+        }),
       );
     });
 
@@ -131,7 +131,7 @@ describe('usePlaidLink', () => {
         '/api/plaid/create-link-token',
         expect.objectContaining({
           body: JSON.stringify({ transactionMonths: 6 }),
-        })
+        }),
       );
     });
 
@@ -187,7 +187,7 @@ describe('usePlaidLink', () => {
 
       expect(result.current.error).toBeInstanceOf(Error);
       expect(result.current.error?.message).toBe(
-        'Premium subscription required for bank connections'
+        'Premium subscription required for bank connections',
       );
     });
 
@@ -242,7 +242,7 @@ describe('usePlaidLink', () => {
       });
 
       const { result } = renderHook(() =>
-        usePlaidLink({ transactionMonths: 3 })
+        usePlaidLink({ transactionMonths: 3 }),
       );
 
       await act(async () => {
@@ -253,7 +253,7 @@ describe('usePlaidLink', () => {
         '/api/plaid/create-link-token',
         expect.objectContaining({
           body: JSON.stringify({ transactionMonths: 3 }),
-        })
+        }),
       );
     });
 
@@ -268,7 +268,7 @@ describe('usePlaidLink', () => {
       });
 
       const { result } = renderHook(() =>
-        usePlaidLink({ transactionMonths: 12 })
+        usePlaidLink({ transactionMonths: 12 }),
       );
 
       await act(async () => {
@@ -279,7 +279,7 @@ describe('usePlaidLink', () => {
         '/api/plaid/create-link-token',
         expect.objectContaining({
           body: JSON.stringify({ transactionMonths: 12 }),
-        })
+        }),
       );
     });
   });

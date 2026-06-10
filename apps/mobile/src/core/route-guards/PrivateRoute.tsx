@@ -24,7 +24,10 @@ const PrivateRoute: React.FC<PrivateRouteProps> = ({
       render={(props) => {
         if (!user) {
           // Add redirect URL as query parameter for visibility and bookmarkability
-          const redirectUrl = props.location.pathname + props.location.search + props.location.hash;
+          const redirectUrl =
+            props.location.pathname +
+            props.location.search +
+            props.location.hash;
           const loginUrl = `/login?redirect=${encodeURIComponent(redirectUrl)}`;
           return <Redirect to={loginUrl} />;
         }

@@ -87,7 +87,9 @@ describe('PlaidBalanceCache', () => {
 
       await cache.getBalance('test-account-id-123');
 
-      expect(mockRedis.get).toHaveBeenCalledWith('plaid:balance:test-account-id-123');
+      expect(mockRedis.get).toHaveBeenCalledWith(
+        'plaid:balance:test-account-id-123',
+      );
     });
   });
 
@@ -190,7 +192,7 @@ describe('PlaidBalanceCache', () => {
       expect(mockRedis.setex).toHaveBeenCalledWith(
         'plaid:balance:acc_123',
         3600, // 1 hour in seconds
-        JSON.stringify(balance)
+        JSON.stringify(balance),
       );
     });
 
@@ -284,7 +286,7 @@ describe('PlaidBalanceCache', () => {
       expect(mockRedis.del).toHaveBeenCalledWith(
         'plaid:balance:acc_1',
         'plaid:balance:acc_2',
-        'plaid:balance:acc_3'
+        'plaid:balance:acc_3',
       );
     });
 

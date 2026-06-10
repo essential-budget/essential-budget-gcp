@@ -66,7 +66,12 @@ export interface BudgetService extends Repository<Budget> {
    * @param select Whether to select the budget after saving
    * @param opts API call options (correlation ID for SSE tracking)
    */
-  saveBudget(budget: Budget, batch?: unknown, select?: boolean, opts?: ApiCallOptions): Promise<void>;
+  saveBudget(
+    budget: Budget,
+    batch?: unknown,
+    select?: boolean,
+    opts?: ApiCallOptions,
+  ): Promise<void>;
 
   /**
    * Changes the sort order of an budget
@@ -95,7 +100,11 @@ export interface BudgetService extends Repository<Budget> {
    * @param opts API call options (correlation ID for SSE tracking)
    * @deprecated Use hardDelete instead
    */
-  softDelete(budgetId: string, retentionDays?: number, opts?: ApiCallOptions): Promise<void>;
+  softDelete(
+    budgetId: string,
+    retentionDays?: number,
+    opts?: ApiCallOptions,
+  ): Promise<void>;
 
   /**
    * Gets the currently selected budget
@@ -123,7 +132,7 @@ export interface BudgetService extends Repository<Budget> {
   shareBudget(
     budgetId: string,
     email: string,
-    permission?: PermissionLevel
+    permission?: PermissionLevel,
   ): Promise<BudgetShareResponse>;
 
   /**
@@ -141,7 +150,7 @@ export interface BudgetService extends Repository<Budget> {
   updateSharePermission(
     budgetId: string,
     userFirebaseUid: string,
-    permission: PermissionLevel
+    permission: PermissionLevel,
   ): Promise<BudgetShareResponse>;
 
   /**

@@ -18,7 +18,11 @@ interface SafeSvgProps extends HTMLAttributes<HTMLDivElement> {
  * raw `dangerouslySetInnerHTML`, so no sink can be missed. All div props
  * (className, style, etc.) pass through.
  */
-export const SafeSvg: FC<SafeSvgProps> = ({ svg, fitContainer, ...divProps }) => {
+export const SafeSvg: FC<SafeSvgProps> = ({
+  svg,
+  fitContainer,
+  ...divProps
+}) => {
   let clean = sanitizeSvg(svg);
   if (fitContainer && clean && !clean.includes('width="100%"')) {
     clean = clean.replace('<svg', '<svg width="100%" height="100%"');

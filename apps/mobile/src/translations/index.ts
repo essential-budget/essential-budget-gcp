@@ -1,4 +1,3 @@
- 
 import { Translations } from './types';
 import enUS from './en-US.json'; // Import default locale statically
 

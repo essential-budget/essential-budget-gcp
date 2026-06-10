@@ -210,7 +210,11 @@ export class MockAIProvider extends AIProvider {
 
     // Budget analyze must be checked before transaction-match because
     // the analysis prompt also contains "match" and "transaction"
-    if (content.includes('analyze') && content.includes('budget') && content.includes('current budget items')) {
+    if (
+      content.includes('analyze') &&
+      content.includes('budget') &&
+      content.includes('current budget items')
+    ) {
       return 'budget-analyze';
     }
     if (

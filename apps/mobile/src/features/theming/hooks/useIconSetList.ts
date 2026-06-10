@@ -22,7 +22,9 @@ interface UseIconSetListResult {
   like: (iconSetId: string) => Promise<void>;
 }
 
-export function useIconSetList(options: UseIconSetListOptions = {}): UseIconSetListResult {
+export function useIconSetList(
+  options: UseIconSetListOptions = {},
+): UseIconSetListResult {
   const { segment = 'my', search, sortBy = 'popular' } = options;
   const [iconSets, setIconSets] = useState<IconSetListItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -55,7 +57,9 @@ export function useIconSetList(options: UseIconSetListOptions = {}): UseIconSetL
 
       setIconSets(result);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to fetch icon sets');
+      setError(
+        err instanceof Error ? err.message : 'Failed to fetch icon sets',
+      );
       setIconSets([]);
     } finally {
       setLoading(false);

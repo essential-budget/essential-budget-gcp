@@ -8,8 +8,14 @@
  */
 
 import { getPaddleClient } from '../lib/services/paddle-client';
-import { createCreditPackRepository, type CreditPackRepository } from '../repositories/credit-pack.repository';
-import { processTransactionCompleted, type PaddleTransaction } from './transaction-processor';
+import {
+  createCreditPackRepository,
+  type CreditPackRepository,
+} from '../repositories/credit-pack.repository';
+import {
+  processTransactionCompleted,
+  type PaddleTransaction,
+} from './transaction-processor';
 import type { Paddle } from '@paddle/paddle-node-sdk';
 
 // ============================================================================
@@ -40,7 +46,9 @@ export interface ReconcileResult {
 
 export interface ReconcileDependencies {
   creditPackRepo: CreditPackRepository;
-  fetchTransaction: (transactionId: string) => Promise<PaddleTransaction | null>;
+  fetchTransaction: (
+    transactionId: string,
+  ) => Promise<PaddleTransaction | null>;
   processTransaction: typeof processTransactionCompleted;
 }
 
@@ -48,7 +56,9 @@ export interface ReconcileDependencies {
 // DEFAULT DEPENDENCIES
 // ============================================================================
 
-async function defaultFetchTransaction(transactionId: string): Promise<PaddleTransaction | null> {
+async function defaultFetchTransaction(
+  transactionId: string,
+): Promise<PaddleTransaction | null> {
   const paddle: Paddle = getPaddleClient();
   const transaction = await paddle.transactions.get(transactionId);
 
@@ -58,7 +68,9 @@ async function defaultFetchTransaction(transactionId: string): Promise<PaddleTra
     customer_id: transaction.customerId ?? undefined,
     subscription_id: transaction.subscriptionId ?? undefined,
     currency_code: transaction.currencyCode ?? undefined,
-    custom_data: transaction.customData as { firebase_uid?: string } | undefined,
+    custom_data: transaction.customData as
+      | { firebase_uid?: string }
+      | undefined,
     items: transaction.items?.map((item) => ({
       price: item.price ? { id: item.price.id } : undefined,
     })),
@@ -91,10 +103,15 @@ export function createDefaultReconcileDependencies(): ReconcileDependencies {
 export async function checkPurchaseStatus(
   transactionId: string,
   pgUserId: string,
-  deps: Pick<ReconcileDependencies, 'creditPackRepo'> = { creditPackRepo: createCreditPackRepository() }
+  deps: Pick<ReconcileDependencies, 'creditPackRepo'> = {
+    creditPackRepo: createCreditPackRepository(),
+  },
 ): Promise<ReconcileResult> {
   // Single query: find pack AND verify ownership
-  const pack = await deps.creditPackRepo.findByTransactionIdForUser(transactionId, pgUserId);
+  const pack = await deps.creditPackRepo.findByTransactionIdForUser(
+    transactionId,
+    pgUserId,
+  );
 
   if (pack) {
     return {
@@ -113,12 +130,23 @@ export async function checkPurchaseStatus(
  */
 export async function reconcileTransaction(
   params: ReconcileParams,
-  deps: ReconcileDependencies = createDefaultReconcileDependencies()
+  deps: ReconcileDependencies = createDefaultReconcileDependencies(),
 ): Promise<ReconcileResult> {
-  const { transactionId, firebaseUid, pgUserId, userEmail, requestId, ipAddress, userAgent } = params;
+  const {
+    transactionId,
+    firebaseUid,
+    pgUserId,
+    userEmail,
+    requestId,
+    ipAddress,
+    userAgent,
+  } = params;
 
   // Check if already processed with ownership verification (single optimized query)
-  const existing = await deps.creditPackRepo.findByTransactionIdForUser(transactionId, pgUserId);
+  const existing = await deps.creditPackRepo.findByTransactionIdForUser(
+    transactionId,
+    pgUserId,
+  );
 
   if (existing) {
     return {
@@ -137,7 +165,9 @@ export async function reconcileTransaction(
   }
 
   // Fetch from Paddle API
-  console.log(`[${requestId}] Reconciling transaction ${transactionId} from Paddle API`);
+  console.log(
+    `[${requestId}] Reconciling transaction ${transactionId} from Paddle API`,
+  );
 
   const txnData = await deps.fetchTransaction(transactionId);
 
@@ -148,7 +178,9 @@ export async function reconcileTransaction(
   // Verify this transaction belongs to this user
   const customData = txnData.custom_data;
   if (customData?.firebase_uid !== firebaseUid) {
-    console.warn(`[${requestId}] Transaction ${transactionId} does not belong to user ${firebaseUid}`);
+    console.warn(
+      `[${requestId}] Transaction ${transactionId} does not belong to user ${firebaseUid}`,
+    );
     return { found: false, error: 'Transaction not found' };
   }
 

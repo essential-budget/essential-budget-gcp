@@ -22,12 +22,14 @@ export function LikeButton({ likeCount, isLiked, onClick }: LikeButtonProps) {
     <IonButton
       fill="clear"
       onClick={onClick}
-      style={{
-        width: '50px',
-        margin: 0,
-        '--padding-start': 0,
-        '--padding-end': 0,
-      } as React.CSSProperties}
+      style={
+        {
+          width: '50px',
+          margin: 0,
+          '--padding-start': 0,
+          '--padding-end': 0,
+        } as React.CSSProperties
+      }
     >
       <div
         style={{

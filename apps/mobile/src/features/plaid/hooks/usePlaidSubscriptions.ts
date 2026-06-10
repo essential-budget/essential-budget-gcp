@@ -1,6 +1,9 @@
 import { useState, useCallback, useEffect } from 'react';
 import { fetchWithAuth } from '@/services/api/fetchWithAuth';
-import type { GetSubscriptionsResponse, RecurringStream } from '@my-eb-app/shared/schemas/plaid';
+import type {
+  GetSubscriptionsResponse,
+  RecurringStream,
+} from '@my-eb-app/shared/schemas/plaid';
 
 interface UsePlaidSubscriptionsReturn {
   /** List of detected subscriptions/recurring charges */
@@ -45,7 +48,9 @@ interface UsePlaidSubscriptionsReturn {
 /**
  * @param enabled - When false, skips the initial fetch and returns empty results.
  */
-export function usePlaidSubscriptions(enabled = true): UsePlaidSubscriptionsReturn {
+export function usePlaidSubscriptions(
+  enabled = true,
+): UsePlaidSubscriptionsReturn {
   const [subscriptions, setSubscriptions] = useState<RecurringStream[]>([]);
   const [loading, setLoading] = useState(enabled);
   const [refreshing, setRefreshing] = useState(false);
@@ -80,7 +85,8 @@ export function usePlaidSubscriptions(enabled = true): UsePlaidSubscriptionsRetu
       setLastUpdated(data.lastUpdated ? new Date(data.lastUpdated) : null);
       setHasStaleData(data.hasStaleData);
     } catch (err) {
-      const fetchError = err instanceof Error ? err : new Error('Unknown error');
+      const fetchError =
+        err instanceof Error ? err : new Error('Unknown error');
       setError(fetchError);
     } finally {
       setLoading(false);
@@ -106,7 +112,8 @@ export function usePlaidSubscriptions(enabled = true): UsePlaidSubscriptionsRetu
       setLastUpdated(data.lastUpdated ? new Date(data.lastUpdated) : null);
       setHasStaleData(data.hasStaleData);
     } catch (err) {
-      const refreshError = err instanceof Error ? err : new Error('Unknown error');
+      const refreshError =
+        err instanceof Error ? err : new Error('Unknown error');
       setError(refreshError);
     } finally {
       setRefreshing(false);

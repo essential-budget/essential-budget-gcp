@@ -65,7 +65,10 @@ export type InMemoryCategory = {
  *
  * MUST be called by any endpoint that reads or writes Plaid budget data.
  */
-export async function rejectPlaidBudgetIfNotAuthorized(budgetId: string, pgUserId: string): Promise<void> {
+export async function rejectPlaidBudgetIfNotAuthorized(
+  budgetId: string,
+  pgUserId: string,
+): Promise<void> {
   const [row] = await sql<Array<{ plaid_data_present: boolean }>>`
     SELECT b.plaid_data_present FROM budgets b
     WHERE b.id = ${budgetId}::uuid
@@ -78,10 +81,12 @@ export async function rejectPlaidBudgetIfNotAuthorized(budgetId: string, pgUserI
   `;
   if (row?.plaid_data_present) {
     const subscriptionService = createSubscriptionService();
-    const { isPremium } = await subscriptionService.getSubscriptionStatus(pgUserId);
+    const { isPremium } =
+      await subscriptionService.getSubscriptionStatus(pgUserId);
     if (!isPremium) {
       throw new HTTPException(403, {
-        message: 'Premium subscription required for budgets with linked bank accounts',
+        message:
+          'Premium subscription required for budgets with linked bank accounts',
       });
     }
   }
@@ -98,14 +103,17 @@ export async function rejectPlaidBudgetIfNotAuthorized(budgetId: string, pgUserI
  *
  * Pure function — no database access, no side effects.
  */
-export function buildPlaidStreamItems(
-  fileSections: FileSection[],
-): { preCreatedItems: InMemoryItem[]; preCreatedCategories: Map<string, InMemoryCategory> } {
+export function buildPlaidStreamItems(fileSections: FileSection[]): {
+  preCreatedItems: InMemoryItem[];
+  preCreatedCategories: Map<string, InMemoryCategory>;
+} {
   const preCreatedItems: InMemoryItem[] = [];
   const preCreatedCategories = new Map<string, InMemoryCategory>();
   const usedItemNames = new Map<string, number>();
 
-  const hasPlaidStreams = fileSections.some((s) => s.recurringStreams?.some((r) => r.streamId));
+  const hasPlaidStreams = fileSections.some((s) =>
+    s.recurringStreams?.some((r) => r.streamId),
+  );
   if (!hasPlaidStreams) {
     return { preCreatedItems, preCreatedCategories };
   }
@@ -116,10 +124,17 @@ export function buildPlaidStreamItems(
       if (!stream.isActive || !stream.streamId) continue;
 
       const streamType = stream.streamType === 'inflow' ? 'inflow' : 'outflow';
-      const mapping = getPlaidCategoryMapping(stream.categoryPrimary || null, streamType);
+      const mapping = getPlaidCategoryMapping(
+        stream.categoryPrimary || null,
+        streamType,
+      );
 
       if (!preCreatedCategories.has(mapping.name)) {
-        preCreatedCategories.set(mapping.name, { nm: mapping.name, typ: mapping.type, icn: mapping.icon });
+        preCreatedCategories.set(mapping.name, {
+          nm: mapping.name,
+          typ: mapping.type,
+          icn: mapping.icon,
+        });
       }
 
       const rawName = (stream.merchantName || 'Unknown').substring(0, 50);
@@ -129,7 +144,11 @@ export function buildPlaidStreamItems(
       usedItemNames.set(nameKey, nameCount + 1);
       if (nameCount > 0) itemName = `${rawName} ${nameCount + 1}`;
 
-      const schedule = mapFrequencyToSchedule(stream.frequency, null, stream.lastAmount);
+      const schedule = mapFrequencyToSchedule(
+        stream.frequency,
+        null,
+        stream.lastAmount,
+      );
 
       preCreatedItems.push({
         nm: itemName,
@@ -152,7 +171,9 @@ export function buildPlaidStreamItems(
  *
  * Pure function — no database access, no side effects.
  */
-export function mergePlaidItemsIntoAIResponse<T extends { categories: Array<{ nm: string }>; items: unknown[] }>(
+export function mergePlaidItemsIntoAIResponse<
+  T extends { categories: Array<{ nm: string }>; items: unknown[] },
+>(
   aiData: T,
   preCreatedItems: InMemoryItem[],
   preCreatedCategories: Map<string, InMemoryCategory>,
@@ -160,7 +181,9 @@ export function mergePlaidItemsIntoAIResponse<T extends { categories: Array<{ nm
   if (preCreatedItems.length === 0) return aiData;
 
   // Merge categories: add any pre-created categories not already in AI response
-  const aiCategoryNames = new Set(aiData.categories.map((c) => c.nm.toLowerCase()));
+  const aiCategoryNames = new Set(
+    aiData.categories.map((c) => c.nm.toLowerCase()),
+  );
   const newCategories = [...aiData.categories];
   for (const [, cat] of preCreatedCategories) {
     if (!aiCategoryNames.has(cat.nm.toLowerCase())) {
@@ -169,7 +192,9 @@ export function mergePlaidItemsIntoAIResponse<T extends { categories: Array<{ nm
   }
 
   // Remap pre-created items to use AI categories where AI created a better match
-  const aiCategoryMap = new Map(newCategories.map((c) => [c.nm.toLowerCase(), c.nm]));
+  const aiCategoryMap = new Map(
+    newCategories.map((c) => [c.nm.toLowerCase(), c.nm]),
+  );
   const mergedItems = [
     ...preCreatedItems.map((item) => {
       const matchedCat = aiCategoryMap.get(item.cat.toLowerCase()) || item.cat;
@@ -190,7 +215,10 @@ export function mergePlaidItemsIntoAIResponse<T extends { categories: Array<{ nm
  * This is a one-way flag — once true, it cannot be set back to false
  * (enforced by migration 050 trigger).
  */
-export async function markBudgetPlaidPresent(budgetId: string, pgUserId: string): Promise<void> {
+export async function markBudgetPlaidPresent(
+  budgetId: string,
+  pgUserId: string,
+): Promise<void> {
   await sql`
     UPDATE budgets SET plaid_data_present = TRUE
     WHERE id = ${budgetId}::uuid
@@ -215,7 +243,9 @@ export async function linkPlaidAccountsAndSeedBalances(
   correlationId: string,
 ): Promise<void> {
   await transaction(async (tx) => {
-    const plaidLinkedAccounts = await tx<Array<{ id: string; name: string; plaid_account_id: string }>>`
+    const plaidLinkedAccounts = await tx<
+      Array<{ id: string; name: string; plaid_account_id: string }>
+    >`
       SELECT a.id, a.name, a.plaid_account_id FROM accounts a
       WHERE a.budget_id = ${budgetId}::uuid
         AND a.plaid_account_id IS NOT NULL
@@ -227,11 +257,15 @@ export async function linkPlaidAccountsAndSeedBalances(
         )
       FOR UPDATE OF a
     `;
-    console.log(`[AI Create Budget] [${correlationId}] Found ${plaidLinkedAccounts.length} Plaid-linked accounts`);
+    console.log(
+      `[AI Create Budget] [${correlationId}] Found ${plaidLinkedAccounts.length} Plaid-linked accounts`,
+    );
 
     for (const account of plaidLinkedAccounts) {
       // Set reverse link with ownership check (atomic RLS via plaid_items)
-      const [plaidAccount] = await tx<Array<{ last_fetched_balance: number | null }>>`
+      const [plaidAccount] = await tx<
+        Array<{ last_fetched_balance: number | null }>
+      >`
         UPDATE plaid_accounts pa
         SET budget_account_id = ${account.id}::uuid, updated_at = NOW()
         WHERE pa.id = ${account.plaid_account_id}::uuid
@@ -287,7 +321,9 @@ export async function getBudgetPlaidLinkState(
   budgetId: string,
   pgUserId: string,
 ): Promise<BudgetPlaidLinkState> {
-  const [row] = await sql<Array<{ plaid_data_present: boolean; active_count: number }>>`
+  const [row] = await sql<
+    Array<{ plaid_data_present: boolean; active_count: number }>
+  >`
     SELECT b.plaid_data_present,
       (
         SELECT COUNT(*)::int FROM accounts a
@@ -364,7 +400,13 @@ export interface PlaidAnalysisTransaction {
 /** Result of syncing and loading Plaid data for budget analysis */
 export interface PlaidAnalysisData {
   accountSections: Array<{ accountName: string; transactions: string }>;
-  promptStreams: Array<{ streamId: string; merchant: string; frequency: string; amount: number; accountName: string }>;
+  promptStreams: Array<{
+    streamId: string;
+    merchant: string;
+    frequency: string;
+    amount: number;
+    accountName: string;
+  }>;
   analysisStreams: PlaidAnalysisStream[];
   recentTransactions: PlaidAnalysisTransaction[];
   accountIdToName: Map<string, string>;
@@ -396,7 +438,13 @@ export async function syncPlaidDataForAnalysis(
   _correlationId: string,
 ): Promise<PlaidAnalysisData | null> {
   // 1. Find linked Plaid accounts
-  const accountLinks = await sql<Array<{ plaid_account_id: string; budget_account_id: string; account_name: string }>>`
+  const accountLinks = await sql<
+    Array<{
+      plaid_account_id: string;
+      budget_account_id: string;
+      account_name: string;
+    }>
+  >`
     SELECT pa.id AS plaid_account_id, a.id AS budget_account_id, a.name AS account_name
     FROM plaid_accounts pa
     INNER JOIN plaid_items pi ON pi.id = pa.plaid_item_id
@@ -424,8 +472,12 @@ export async function syncPlaidDataForAnalysis(
   try {
     const plaidRepo = createPlaidRepository();
     const plaidSyncRepo = createPlaidSyncRepository();
-    const rateLimiter = (await import('../services/PlaidRateLimiter')).getPlaidRateLimiter();
-    const plaidService = new (await import('../services/PlaidService')).PlaidService(rateLimiter);
+    const rateLimiter = (
+      await import('../services/PlaidRateLimiter')
+    ).getPlaidRateLimiter();
+    const plaidService = new (
+      await import('../services/PlaidService')
+    ).PlaidService(rateLimiter);
     const plaidItems = await plaidRepo.getItemsByUserId(pgUserId);
 
     for (const item of plaidItems) {
@@ -438,36 +490,69 @@ export async function syncPlaidDataForAnalysis(
         const cursor = item.transactions_cursor;
         let txSyncOk = true;
         try {
-          const syncResult = await plaidService.syncTransactions(accessToken, cursor);
+          const syncResult = await plaidService.syncTransactions(
+            accessToken,
+            cursor,
+          );
           if (syncResult.nextCursor !== cursor) {
-            await plaidRepo.updateItemCursor(pgUserId, item.id, syncResult.nextCursor);
+            await plaidRepo.updateItemCursor(
+              pgUserId,
+              item.id,
+              syncResult.nextCursor,
+            );
           }
 
           // Store new transactions
-          const accounts = await plaidRepo.getAccountsByItemId(pgUserId, item.id);
-          const plaidIdToDbId = new Map(accounts.map((a) => [a.account_id, a.id]));
-          const { TransactionNormalizer } = await import('../services/TransactionNormalizer');
+          const accounts = await plaidRepo.getAccountsByItemId(
+            pgUserId,
+            item.id,
+          );
+          const plaidIdToDbId = new Map(
+            accounts.map((a) => [a.account_id, a.id]),
+          );
+          const { TransactionNormalizer } = await import(
+            '../services/TransactionNormalizer'
+          );
 
           for (const tx of syncResult.added) {
             if (tx.pending) continue;
             const dbAccountId = plaidIdToDbId.get(tx.accountId);
-            if (!dbAccountId || !linkedPlaidAccountIds.includes(dbAccountId)) continue;
+            if (!dbAccountId || !linkedPlaidAccountIds.includes(dbAccountId))
+              continue;
 
-            const normalized = await TransactionNormalizer.normalizePlaidTransaction(
-              { transaction_id: tx.transactionId, account_id: tx.accountId, date: tx.date, name: tx.name, merchant_name: tx.merchantName, amount: tx.amount, iso_currency_code: tx.isoCurrencyCode, pending: false },
-              tx.isoCurrencyCode || 'USD',
-            );
+            const normalized =
+              await TransactionNormalizer.normalizePlaidTransaction(
+                {
+                  transaction_id: tx.transactionId,
+                  account_id: tx.accountId,
+                  date: tx.date,
+                  name: tx.name,
+                  merchant_name: tx.merchantName,
+                  amount: tx.amount,
+                  iso_currency_code: tx.isoCurrencyCode,
+                  pending: false,
+                },
+                tx.isoCurrencyCode || 'USD',
+              );
 
-            await plaidSyncRepo.storeSyncedTransactions(pgUserId, [{
-              plaidAccountId: dbAccountId, plaidTransactionId: normalized.plaidTransactionId,
-              date: normalized.date, description: normalized.description,
-              amount: normalized.amount, hash: normalized.hash,
-            }]);
+            await plaidSyncRepo.storeSyncedTransactions(pgUserId, [
+              {
+                plaidAccountId: dbAccountId,
+                plaidTransactionId: normalized.plaidTransactionId,
+                date: normalized.date,
+                description: normalized.description,
+                amount: normalized.amount,
+                hash: normalized.hash,
+              },
+            ]);
           }
         } catch (txError) {
           txSyncOk = false;
           transactionSyncSucceededForAllItems = false;
-          console.warn(`[Budget Analyze] Transaction sync failed for item ${item.id}:`, txError instanceof Error ? txError.message : txError);
+          console.warn(
+            `[Budget Analyze] Transaction sync failed for item ${item.id}:`,
+            txError instanceof Error ? txError.message : txError,
+          );
         }
 
         if (!txSyncOk) {
@@ -476,12 +561,24 @@ export async function syncPlaidDataForAnalysis(
 
         // Sync recurring streams
         try {
-          const accounts = await plaidRepo.getAccountsByItemId(pgUserId, item.id);
-          const plaidIdToDbId = new Map(accounts.map((a) => [a.account_id, a.id]));
-          const { inflowStreams, outflowStreams } = await plaidService.getRecurringTransactions(accessToken);
+          const accounts = await plaidRepo.getAccountsByItemId(
+            pgUserId,
+            item.id,
+          );
+          const plaidIdToDbId = new Map(
+            accounts.map((a) => [a.account_id, a.id]),
+          );
+          const { inflowStreams, outflowStreams } =
+            await plaidService.getRecurringTransactions(accessToken);
           const allStreams = [
-            ...inflowStreams.map((s) => ({ ...s, streamType: 'inflow' as const })),
-            ...outflowStreams.map((s) => ({ ...s, streamType: 'outflow' as const })),
+            ...inflowStreams.map((s) => ({
+              ...s,
+              streamType: 'inflow' as const,
+            })),
+            ...outflowStreams.map((s) => ({
+              ...s,
+              streamType: 'outflow' as const,
+            })),
           ];
           const streamsByAccount = new Map<string, typeof allStreams>();
           for (const stream of allStreams) {
@@ -491,54 +588,93 @@ export async function syncPlaidDataForAnalysis(
             streamsByAccount.get(dbId)!.push(stream);
           }
           for (const [dbId, accountStreams] of streamsByAccount) {
-            await plaidSyncRepo.upsertRecurringStreams(pgUserId, dbId,
+            await plaidSyncRepo.upsertRecurringStreams(
+              pgUserId,
+              dbId,
               accountStreams.map((s) => ({
-                streamId: s.streamId, streamType: s.streamType, merchantName: s.merchantName,
-                description: s.description, frequency: s.frequency, averageAmount: s.averageAmountCents,
-                lastAmount: s.lastAmountCents, firstDate: s.firstDate, lastDate: s.lastDate,
-                predictedNextDate: s.predictedNextDate, isActive: s.isActive, status: s.status,
-                categoryPrimary: s.categoryPrimary, categoryDetailed: s.categoryDetailed,
-                isoCurrencyCode: s.isoCurrencyCode, transactionIds: s.transactionIds,
+                streamId: s.streamId,
+                streamType: s.streamType,
+                merchantName: s.merchantName,
+                description: s.description,
+                frequency: s.frequency,
+                averageAmount: s.averageAmountCents,
+                lastAmount: s.lastAmountCents,
+                firstDate: s.firstDate,
+                lastDate: s.lastDate,
+                predictedNextDate: s.predictedNextDate,
+                isActive: s.isActive,
+                status: s.status,
+                categoryPrimary: s.categoryPrimary,
+                categoryDetailed: s.categoryDetailed,
+                isoCurrencyCode: s.isoCurrencyCode,
+                transactionIds: s.transactionIds,
               })),
             );
-            await plaidSyncRepo.deleteOrphanedStreams(pgUserId, dbId, accountStreams.map((s) => s.streamId));
+            await plaidSyncRepo.deleteOrphanedStreams(
+              pgUserId,
+              dbId,
+              accountStreams.map((s) => s.streamId),
+            );
           }
         } catch (streamError) {
           recurringSyncSucceededForAllItems = false;
-          console.warn(`[Budget Analyze] Recurring sync failed for item ${item.id}:`, streamError instanceof Error ? streamError.message : streamError);
+          console.warn(
+            `[Budget Analyze] Recurring sync failed for item ${item.id}:`,
+            streamError instanceof Error ? streamError.message : streamError,
+          );
         }
       } catch (itemError) {
         recurringSyncSucceededForAllItems = false;
         transactionSyncSucceededForAllItems = false;
-        console.warn(`[Budget Analyze] Sync failed for item ${item.id} (non-fatal):`, itemError instanceof Error ? itemError.message : itemError);
+        console.warn(
+          `[Budget Analyze] Sync failed for item ${item.id} (non-fatal):`,
+          itemError instanceof Error ? itemError.message : itemError,
+        );
       }
     }
   } catch (syncError) {
     recurringSyncSucceededForAllItems = false;
     transactionSyncSucceededForAllItems = false;
-    console.warn('[Budget Analyze] Plaid sync failed (non-fatal):', syncError instanceof Error ? syncError.message : syncError);
+    console.warn(
+      '[Budget Analyze] Plaid sync failed (non-fatal):',
+      syncError instanceof Error ? syncError.message : syncError,
+    );
   }
 
   // 3. Load stored transactions (within the 90-day coverage window) and
   //    streams in parallel via repository
   const readSyncRepo = createPlaidSyncRepository();
-  const sinceDate = new Date(Date.now() - ANALYSIS_LOOKBACK_DAYS * 24 * 60 * 60 * 1000);
+  const sinceDate = new Date(
+    Date.now() - ANALYSIS_LOOKBACK_DAYS * 24 * 60 * 60 * 1000,
+  );
   const [storedTxRows, streamRows] = await Promise.all([
-    readSyncRepo.getSyncedTransactionsByAccountIdsSince(pgUserId, linkedPlaidAccountIds, sinceDate),
+    readSyncRepo.getSyncedTransactionsByAccountIdsSince(
+      pgUserId,
+      linkedPlaidAccountIds,
+      sinceDate,
+    ),
     readSyncRepo.getActiveStreamsByAccountIds(pgUserId, linkedPlaidAccountIds),
   ]);
 
-  const plaidToAccountName = new Map(accountLinks.map((r) => [r.plaid_account_id, r.account_name]));
-  const plaidToBudgetAccountId = new Map(accountLinks.map((r) => [r.plaid_account_id, r.budget_account_id]));
-  const accountIdToName = new Map(accountLinks.map((r) => [r.budget_account_id, r.account_name]));
+  const plaidToAccountName = new Map(
+    accountLinks.map((r) => [r.plaid_account_id, r.account_name]),
+  );
+  const plaidToBudgetAccountId = new Map(
+    accountLinks.map((r) => [r.plaid_account_id, r.budget_account_id]),
+  );
+  const accountIdToName = new Map(
+    accountLinks.map((r) => [r.budget_account_id, r.account_name]),
+  );
 
   // Transaction coverage metadata — used by deterministic removal guards
   let oldestTransactionDate: Date | null = null;
   let newestTransactionDate: Date | null = null;
   for (const tx of storedTxRows) {
     const d = tx.date instanceof Date ? tx.date : new Date(tx.date);
-    if (!oldestTransactionDate || d < oldestTransactionDate) oldestTransactionDate = d;
-    if (!newestTransactionDate || d > newestTransactionDate) newestTransactionDate = d;
+    if (!oldestTransactionDate || d < oldestTransactionDate)
+      oldestTransactionDate = d;
+    if (!newestTransactionDate || d > newestTransactionDate)
+      newestTransactionDate = d;
   }
 
   const syncStatus: PlaidSyncStatus = {
@@ -581,10 +717,12 @@ export async function syncPlaidDataForAnalysis(
     });
   }
 
-  const accountSections = Array.from(txByAccount.entries()).map(([accountName, lines]) => ({
-    accountName,
-    transactions: lines.join('\n'),
-  }));
+  const accountSections = Array.from(txByAccount.entries()).map(
+    ([accountName, lines]) => ({
+      accountName,
+      transactions: lines.join('\n'),
+    }),
+  );
 
   const promptStreams = streamRows.map((s) => ({
     streamId: s.stream_id,
@@ -607,11 +745,18 @@ export async function syncPlaidDataForAnalysis(
       frequency: s.frequency,
       averageAmount: s.average_amount,
       lastAmount: s.last_amount,
-      firstDate: s.first_date instanceof Date ? s.first_date.toISOString().split('T')[0] : String(s.first_date),
-      lastDate: s.last_date instanceof Date ? s.last_date.toISOString().split('T')[0] : String(s.last_date),
-      predictedNextDate: s.predicted_next_date instanceof Date
-        ? s.predicted_next_date.toISOString().split('T')[0]
-        : (s.predicted_next_date as unknown as string | null),
+      firstDate:
+        s.first_date instanceof Date
+          ? s.first_date.toISOString().split('T')[0]
+          : String(s.first_date),
+      lastDate:
+        s.last_date instanceof Date
+          ? s.last_date.toISOString().split('T')[0]
+          : String(s.last_date),
+      predictedNextDate:
+        s.predicted_next_date instanceof Date
+          ? s.predicted_next_date.toISOString().split('T')[0]
+          : (s.predicted_next_date as unknown as string | null),
       categoryPrimary: s.category_primary,
       categoryDetailed: s.category_detailed,
       status: s.status,

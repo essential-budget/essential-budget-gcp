@@ -23,18 +23,24 @@ interface PlaidTransactionSummaryProps {
 /**
  * Displays a summary of fetched Plaid transactions.
  */
-export function PlaidTransactionSummary({ response }: PlaidTransactionSummaryProps) {
+export function PlaidTransactionSummary({
+  response,
+}: PlaidTransactionSummaryProps) {
   const { accounts, summary } = response;
 
   const hasNewTransactions = summary.newCount > 0;
 
   return (
     <div className="plaid-transaction-summary">
-      <IonCard className={`summary-card ${hasNewTransactions ? 'has-new' : ''}`}>
+      <IonCard
+        className={`summary-card ${hasNewTransactions ? 'has-new' : ''}`}
+      >
         <IonCardContent>
           <div className="summary-header">
             <IonIcon
-              icon={hasNewTransactions ? checkmarkCircleOutline : alertCircleOutline}
+              icon={
+                hasNewTransactions ? checkmarkCircleOutline : alertCircleOutline
+              }
               className={`summary-icon ${hasNewTransactions ? 'success' : 'neutral'}`}
             />
             <div className="summary-text">
@@ -65,7 +71,8 @@ export function PlaidTransactionSummary({ response }: PlaidTransactionSummaryPro
                   <h3>{account.accountName}</h3>
                   <p>
                     {account.newTransactions} new
-                    {account.alreadyMatched > 0 && ` / ${account.alreadyMatched} matched`}
+                    {account.alreadyMatched > 0 &&
+                      ` / ${account.alreadyMatched} matched`}
                   </p>
                 </IonLabel>
               </IonItem>

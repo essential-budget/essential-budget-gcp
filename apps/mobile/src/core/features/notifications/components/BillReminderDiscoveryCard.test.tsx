@@ -32,7 +32,9 @@ describe('BillReminderDiscoveryCard', () => {
     const { findByText } = render(
       <BillReminderDiscoveryCard onOpenSettings={vi.fn()} />,
     );
-    expect(await findByText('Get a reminder before bills are due')).toBeInTheDocument();
+    expect(
+      await findByText('Get a reminder before bills are due'),
+    ).toBeInTheDocument();
   });
 
   it('stays hidden when previously dismissed', async () => {
@@ -43,7 +45,9 @@ describe('BillReminderDiscoveryCard', () => {
     await waitFor(() => {
       expect(mockGet).toHaveBeenCalledWith(BILL_REMINDER_CARD_DISMISSED_KEY);
     });
-    expect(queryByText('Get a reminder before bills are due')).not.toBeInTheDocument();
+    expect(
+      queryByText('Get a reminder before bills are due'),
+    ).not.toBeInTheDocument();
   });
 
   it('stays hidden when push is already enabled', async () => {
@@ -56,7 +60,9 @@ describe('BillReminderDiscoveryCard', () => {
     await waitFor(() => {
       expect(mockGet).toHaveBeenCalled();
     });
-    expect(queryByText('Get a reminder before bills are due')).not.toBeInTheDocument();
+    expect(
+      queryByText('Get a reminder before bills are due'),
+    ).not.toBeInTheDocument();
   });
 
   it('opens settings and persists dismissal on the call-to-action tap', async () => {
@@ -68,7 +74,10 @@ describe('BillReminderDiscoveryCard', () => {
     fireEvent.click(await findByText('Set up reminders'));
 
     expect(onOpenSettings).toHaveBeenCalledTimes(1);
-    expect(mockSet).toHaveBeenCalledWith(BILL_REMINDER_CARD_DISMISSED_KEY, 'true');
+    expect(mockSet).toHaveBeenCalledWith(
+      BILL_REMINDER_CARD_DISMISSED_KEY,
+      'true',
+    );
   });
 
   it('dismisses without opening settings via the close button', async () => {
@@ -80,7 +89,12 @@ describe('BillReminderDiscoveryCard', () => {
     fireEvent.click(await findByLabelText('Dismiss'));
 
     expect(onOpenSettings).not.toHaveBeenCalled();
-    expect(mockSet).toHaveBeenCalledWith(BILL_REMINDER_CARD_DISMISSED_KEY, 'true');
-    expect(queryByText('Get a reminder before bills are due')).not.toBeInTheDocument();
+    expect(mockSet).toHaveBeenCalledWith(
+      BILL_REMINDER_CARD_DISMISSED_KEY,
+      'true',
+    );
+    expect(
+      queryByText('Get a reminder before bills are due'),
+    ).not.toBeInTheDocument();
   });
 });

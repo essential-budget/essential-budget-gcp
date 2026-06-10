@@ -6,7 +6,10 @@ import {
   formatDateRange,
   filterEventsByPeriod,
 } from './chartUtils';
-import type { ItemEvent, Category } from '@my-eb-app/shared/types/budget-tracker';
+import type {
+  ItemEvent,
+  Category,
+} from '@my-eb-app/shared/types/budget-tracker';
 import { ItemEventStatus } from '@my-eb-app/shared/types/budget-tracker';
 import { DateUtils } from '@my-eb-app/shared';
 
@@ -324,22 +327,18 @@ describe('chartUtils', () => {
         ];
 
         // Current synthetic period at offset 0
-        const { startDate: currentStart, endDate: currentEnd } = getDateRangeForPeriod(
-          'payperiod',
-          today,
-          events,
-          categories,
-          0,
-        );
+        const { startDate: currentStart, endDate: currentEnd } =
+          getDateRangeForPeriod('payperiod', today, events, categories, 0);
 
         // Try to go back from synthetic period (offset -1)
-        const { startDate: prevStart, endDate: prevEnd } = getDateRangeForPeriod(
-          'payperiod',
-          today,
-          events,
-          categories,
-          -1, // Try to go back
-        );
+        const { startDate: prevStart, endDate: prevEnd } =
+          getDateRangeForPeriod(
+            'payperiod',
+            today,
+            events,
+            categories,
+            -1, // Try to go back
+          );
 
         // Should stay in synthetic period (same as offset 0)
         expect(prevStart).toEqual(currentStart);
@@ -396,7 +395,9 @@ describe('chartUtils', () => {
         // Start: today (Jan 19), End: today + 30
         expect(startDate).toEqual(today);
         // End is approximately 30 days later
-        const diffDays = Math.round((endDate.getTime() - startDate.getTime()) / (24 * 60 * 60 * 1000));
+        const diffDays = Math.round(
+          (endDate.getTime() - startDate.getTime()) / (24 * 60 * 60 * 1000),
+        );
         expect(diffDays).toBe(30);
       });
 
@@ -419,7 +420,9 @@ describe('chartUtils', () => {
 
         // With single income, period starts at income and ends ~30 days later
         expect(startDate).toEqual(DateUtils.toDateAtNoon('2025-02-12'));
-        const diffDays = Math.round((endDate.getTime() - startDate.getTime()) / (24 * 60 * 60 * 1000));
+        const diffDays = Math.round(
+          (endDate.getTime() - startDate.getTime()) / (24 * 60 * 60 * 1000),
+        );
         expect(diffDays).toBe(30); // Default when only 1 income
       });
 
@@ -436,7 +439,9 @@ describe('chartUtils', () => {
 
         // Falls back to 30-day periods
         expect(startDate).toEqual(today);
-        const diffDays = Math.round((endDate.getTime() - startDate.getTime()) / (24 * 60 * 60 * 1000));
+        const diffDays = Math.round(
+          (endDate.getTime() - startDate.getTime()) / (24 * 60 * 60 * 1000),
+        );
         expect(diffDays).toBe(30);
       });
     });

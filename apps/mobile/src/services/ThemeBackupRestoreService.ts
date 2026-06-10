@@ -10,7 +10,11 @@
 import JSZip from 'jszip';
 import { saveFile } from '../utils/fileSaver';
 import { validateThemeBackup } from '@my-eb-app/shared';
-import type { Theme, ThemeBackup, ThemeBase } from '@my-eb-app/shared/schemas/budget-tracker';
+import type {
+  Theme,
+  ThemeBackup,
+  ThemeBase,
+} from '@my-eb-app/shared/schemas/budget-tracker';
 import { fetchWithAuth } from '@/services/api/fetchWithAuth';
 import { buildApiUrl } from '@/config/api';
 
@@ -32,12 +36,18 @@ export class ThemeBackupRestoreService {
    * @param theme - The theme to backup
    * @param options - Options including source ('community' includes license)
    */
-  async createBackup(theme: Theme, options?: ThemeBackupOptions): Promise<void> {
+  async createBackup(
+    theme: Theme,
+    options?: ThemeBackupOptions,
+  ): Promise<void> {
     // Download ZIP from backend
     const queryParams = options?.source ? `?source=${options.source}` : '';
-    const response = await fetchWithAuth(buildApiUrl(`/api/themes/${theme.id}/download${queryParams}`), {
-      method: 'GET',
-    });
+    const response = await fetchWithAuth(
+      buildApiUrl(`/api/themes/${theme.id}/download${queryParams}`),
+      {
+        method: 'GET',
+      },
+    );
 
     if (!response.ok) {
       throw new Error(`Failed to download theme: ${response.statusText}`);
@@ -65,7 +75,8 @@ export class ThemeBackupRestoreService {
    * Supports both JSON files (legacy) and ZIP files (new format with license).
    */
   async parseBackupFile(file: File): Promise<ThemeBackup> {
-    const isZip = file.name.toLowerCase().endsWith('.zip') ||
+    const isZip =
+      file.name.toLowerCase().endsWith('.zip') ||
       file.type === 'application/zip' ||
       file.type === 'application/x-zip-compressed';
 
@@ -124,7 +135,10 @@ export class ThemeBackupRestoreService {
     // Find the JSON file in the ZIP (should be *_theme_*.json)
     let jsonFileName: string | null = null;
     for (const fileName of Object.keys(zip.files)) {
-      if (fileName.toLowerCase().endsWith('.json') && !zip.files[fileName].dir) {
+      if (
+        fileName.toLowerCase().endsWith('.json') &&
+        !zip.files[fileName].dir
+      ) {
         jsonFileName = fileName;
         break;
       }

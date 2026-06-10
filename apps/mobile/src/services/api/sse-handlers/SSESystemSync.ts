@@ -15,7 +15,8 @@ import type { EntityStateStore } from '../EntityStateStore';
  * Shared by system and entity handlers.
  */
 export function acknowledgeEvent(event: unknown): void {
-  const eventId = (event as { metadata?: { eventId?: string } })?.metadata?.eventId;
+  const eventId = (event as { metadata?: { eventId?: string } })?.metadata
+    ?.eventId;
   if (eventId) {
     eventAckService.queueAck(eventId);
   }
@@ -34,9 +35,10 @@ export function handleReconnection(store: EntityStateStore): void {
 
 export function handleHeartbeat(store: EntityStateStore): void {
   const now = Date.now();
-  const timeSinceLastHeartbeat = store.lastHeartbeatTime > 0
-    ? Math.round((now - store.lastHeartbeatTime) / 1000)
-    : 0;
+  const timeSinceLastHeartbeat =
+    store.lastHeartbeatTime > 0
+      ? Math.round((now - store.lastHeartbeatTime) / 1000)
+      : 0;
 
   console.info(
     `[SSE] Heartbeat received${timeSinceLastHeartbeat > 0 ? ` (${timeSinceLastHeartbeat}s since last)` : ''}`,
@@ -61,7 +63,9 @@ export function handlePendingEventsFailed(store: EntityStateStore): void {
   console.warn('[ApiState] Server failed to retrieve pending events');
 
   if (refetchRateLimiter.canRefetch()) {
-    console.warn('[ApiState] Triggering rate-limited refetch after pending events failure');
+    console.warn(
+      '[ApiState] Triggering rate-limited refetch after pending events failure',
+    );
     store.refetchCurrentBudget();
     refetchRateLimiter.markRefetched();
   } else {

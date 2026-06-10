@@ -40,7 +40,10 @@ import { usePushToken } from './usePushToken';
 const fakeRegistration = { kind: 'sw-registration' };
 
 /** Install a stub Notification global with the given permission. */
-function stubNotification(permission: NotificationPermission, requestResult?: NotificationPermission) {
+function stubNotification(
+  permission: NotificationPermission,
+  requestResult?: NotificationPermission,
+) {
   const requestPermission = vi.fn(async () => requestResult ?? permission);
   vi.stubGlobal('Notification', {
     permission,

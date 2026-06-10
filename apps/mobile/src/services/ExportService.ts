@@ -468,7 +468,11 @@ export class ExportService {
         column.width = Math.min(Math.max(15, maxLength + 2), 40);
       } else if (column.key === 'amt') {
         column.width = Math.min(Math.max(12, maxLength + 1), 18);
-      } else if (column.key === 'due' || column.key === 'dt' || column.key === 'pd') {
+      } else if (
+        column.key === 'due' ||
+        column.key === 'dt' ||
+        column.key === 'pd'
+      ) {
         column.width = Math.min(Math.max(12, maxLength + 2), 20);
       } else if (column.key === 'sts') {
         column.width = Math.min(Math.max(10, maxLength + 1), 15);
@@ -535,7 +539,12 @@ export class ExportService {
     activeColumns.forEach((col) => {
       switch (col.key) {
         case 'sts':
-          data[col.key] = item.sts === 'R' ? 'Resolved' : item.sts === 'D' ? 'Deleted' : 'Unknown';
+          data[col.key] =
+            item.sts === 'R'
+              ? 'Resolved'
+              : item.sts === 'D'
+                ? 'Deleted'
+                : 'Unknown';
           break;
         case 'nm':
           data[col.key] = item.nm;
@@ -544,13 +553,19 @@ export class ExportService {
           data[col.key] = NumberUtils.currencyToMajorUnits(item.amt, currency);
           break;
         case 'due':
-          data[col.key] = item.due ? DateUtils.formatDate(item.due, dateFormat) : '';
+          data[col.key] = item.due
+            ? DateUtils.formatDate(item.due, dateFormat)
+            : '';
           break;
         case 'pd':
-          data[col.key] = item.pd ? DateUtils.formatDate(item.pd, dateFormat) : '';
+          data[col.key] = item.pd
+            ? DateUtils.formatDate(item.pd, dateFormat)
+            : '';
           break;
         case 'dt':
-          data[col.key] = item.dt ? DateUtils.formatDate(item.dt, dateFormat) : '';
+          data[col.key] = item.dt
+            ? DateUtils.formatDate(item.dt, dateFormat)
+            : '';
           break;
         case 'actNm':
           data[col.key] = item.actNm || '';
@@ -565,7 +580,8 @@ export class ExportService {
           // For any other columns, try to get the value from the item
           if (col.key in item) {
             const value = (item as Record<string, unknown>)[col.key];
-            data[col.key] = value !== null && value !== undefined ? String(value) : '';
+            data[col.key] =
+              value !== null && value !== undefined ? String(value) : '';
           }
           break;
       }
@@ -664,7 +680,8 @@ export class ExportService {
             const index = parseInt(parts[1]);
             if (index < itemEvent.totals.length) {
               const totalEntry = itemEvent.totals[index];
-              const isSourceAccount = totalEntry.nm === itemEvent.item?.account?.nm;
+              const isSourceAccount =
+                totalEntry.nm === itemEvent.item?.account?.nm;
               const isTransferDestination =
                 itemEvent.item?.category?.typ === 'T' &&
                 itemEvent.item?.xfr === totalEntry.id;
@@ -769,10 +786,7 @@ export class ExportService {
           break;
         }
         case 'pay':
-          data[col.key] = DateUtils.formatDate(
-            itemEvent.payOn,
-            dateFormat,
-          );
+          data[col.key] = DateUtils.formatDate(itemEvent.payOn, dateFormat);
           break;
         case 'auto':
           data[col.key] = itemEvent.item.auto ? 'Yes' : 'No';

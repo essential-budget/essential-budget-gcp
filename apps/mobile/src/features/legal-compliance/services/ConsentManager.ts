@@ -35,7 +35,7 @@ class ConsentManagerService {
     _userId: string,
     termsAccepted: boolean,
     privacyAccepted: boolean,
-    isOver18: boolean
+    isOver18: boolean,
   ): Promise<void> {
     try {
       const user = auth.currentUser;
@@ -157,18 +157,32 @@ class ConsentManagerService {
         userId: data.userId,
         termsAccepted: data.analyticsConsent || false,
         termsVersion: this.TERMS_VERSION,
-        termsAcceptedAt: data.createdAt ? new Date(data.createdAt).getTime() : Date.now(),
+        termsAcceptedAt: data.createdAt
+          ? new Date(data.createdAt).getTime()
+          : Date.now(),
         privacyAccepted: data.marketingConsent || false,
         privacyVersion: this.PRIVACY_VERSION,
-        privacyAcceptedAt: data.createdAt ? new Date(data.createdAt).getTime() : Date.now(),
+        privacyAcceptedAt: data.createdAt
+          ? new Date(data.createdAt).getTime()
+          : Date.now(),
         isOver18: data.dataSharingConsent || false,
-        ageVerifiedAt: data.createdAt ? new Date(data.createdAt).getTime() : Date.now(),
+        ageVerifiedAt: data.createdAt
+          ? new Date(data.createdAt).getTime()
+          : Date.now(),
         bankUploadConsent: data.dataSharingConsent,
-        bankUploadConsentAt: data.updatedAt ? new Date(data.updatedAt).getTime() : undefined,
+        bankUploadConsentAt: data.updatedAt
+          ? new Date(data.updatedAt).getTime()
+          : undefined,
         aiFeatureConsent: data.analyticsConsent,
-        aiFeatureConsentAt: data.updatedAt ? new Date(data.updatedAt).getTime() : undefined,
-        createdAt: data.createdAt ? new Date(data.createdAt).getTime() : Date.now(),
-        updatedAt: data.updatedAt ? new Date(data.updatedAt).getTime() : Date.now(),
+        aiFeatureConsentAt: data.updatedAt
+          ? new Date(data.updatedAt).getTime()
+          : undefined,
+        createdAt: data.createdAt
+          ? new Date(data.createdAt).getTime()
+          : Date.now(),
+        updatedAt: data.updatedAt
+          ? new Date(data.updatedAt).getTime()
+          : Date.now(),
       };
     } catch (error) {
       console.error('Error getting consent record:', error);

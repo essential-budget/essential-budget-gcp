@@ -93,7 +93,8 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
     },
     ref,
   ) => {
-    const { budgetTrackerService, currency, canAccessPremiumFeatures } = useApp();
+    const { budgetTrackerService, currency, canAccessPremiumFeatures } =
+      useApp();
     const { dateFormat } = useDateFormatContext();
     const { permission, canEditContent } = useBudgetPermission();
     const [isModalOpen, setIsModalOpen] = useState(false);
@@ -305,7 +306,9 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
       // analytics/preferences keyed on it; the user-visible label is
       // "Match Transactions" because it opens that dialog.
       if (onImportTransactions) {
-        const canMatch = permission === 'owner' || (canEditContent && canAccessPremiumFeatures);
+        const canMatch =
+          permission === 'owner' ||
+          (canEditContent && canAccessPremiumFeatures);
         items.push({
           id: 'reconcile',
           icon: shuffleOutline,
@@ -330,16 +333,13 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
         onClick: async () => {
           if (selectedItemEvent) {
             budgetTrackerService.selectItemEvent(selectedItemEvent);
-            await request(
-              (opts) => budgetTrackerService.payItemEvent(opts),
-              {
-                context:
-                  selectedItemEvent.sts === ItemEventStatus.Paid
-                    ? 'mark as unpaid'
-                    : 'mark as paid',
-                awaitSSEConfirmation: true,
-              }
-            );
+            await request((opts) => budgetTrackerService.payItemEvent(opts), {
+              context:
+                selectedItemEvent.sts === ItemEventStatus.Paid
+                  ? 'mark as unpaid'
+                  : 'mark as paid',
+              awaitSSEConfirmation: true,
+            });
           }
         },
         disabled: !selectedItemEvent || !canEditContent,
@@ -367,7 +367,7 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
                   context: 'resolve',
                   optimistic: true,
                   awaitSSEConfirmation: true,
-                }
+                },
               );
             }
           }
@@ -393,12 +393,13 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
         onClick: async () => {
           if (!selectedItemEvent) return;
           await request(
-            (opts) => budgetTrackerService.deleteItemEvent(selectedItemEvent, opts),
+            (opts) =>
+              budgetTrackerService.deleteItemEvent(selectedItemEvent, opts),
             {
               context: 'delete event',
               optimistic: true,
               awaitSSEConfirmation: true,
-            }
+            },
           );
         },
         disabled: !selectedItemEvent || !canEditContent,
@@ -529,7 +530,7 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
                         context: 'resolve',
                         optimistic: true,
                         awaitSSEConfirmation: true,
-                      }
+                      },
                     );
                   }
                 }}
@@ -606,7 +607,6 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
             </div>
           </IonPopover>
         )}
-
       </>
     );
   },

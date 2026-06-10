@@ -66,7 +66,7 @@ app.get('/consent', async (c) => {
         marketingConsent: false,
         dataSharingConsent: false,
         createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString()
+        updatedAt: new Date().toISOString(),
       });
     }
 
@@ -76,12 +76,12 @@ app.get('/consent', async (c) => {
       marketingConsent: consent.marketing_consent,
       dataSharingConsent: consent.data_sharing_consent,
       createdAt: consent.created_at,
-      updatedAt: consent.updated_at
+      updatedAt: consent.updated_at,
     });
   } catch (error) {
     console.error('Error fetching consent:', error);
     throw new HTTPException(500, {
-      message: 'Failed to fetch consent settings'
+      message: 'Failed to fetch consent settings',
     });
   }
 });
@@ -97,11 +97,8 @@ app.put('/consent', jsonValidator(UpdateConsentSchema), async (c) => {
   try {
     const pgUser = await ensurePostgresUser(user.uid, user.email, options);
 
-    const {
-      analyticsConsent,
-      marketingConsent,
-      dataSharingConsent
-    } = c.req.valid('json');
+    const { analyticsConsent, marketingConsent, dataSharingConsent } =
+      c.req.valid('json');
 
     // row-security-ignore: Insert/update scoped to authenticated user's pgUser.id via ensurePostgresUser()
     const [result] = await sql`
@@ -135,12 +132,12 @@ app.put('/consent', jsonValidator(UpdateConsentSchema), async (c) => {
       analyticsConsent: result.analytics_consent,
       marketingConsent: result.marketing_consent,
       dataSharingConsent: result.data_sharing_consent,
-      updatedAt: result.updated_at
+      updatedAt: result.updated_at,
     });
   } catch (error) {
     console.error('Error updating consent:', error);
     throw new HTTPException(500, {
-      message: 'Failed to update consent settings'
+      message: 'Failed to update consent settings',
     });
   }
 });
@@ -185,15 +182,18 @@ app.post('/audit', jsonValidator(CreateAuditLogSchema), async (c) => {
       RETURNING id, created_at
     `;
 
-    return c.json({
-      success: true,
-      auditId: audit.id,
-      createdAt: audit.created_at
-    }, 201);
+    return c.json(
+      {
+        success: true,
+        auditId: audit.id,
+        createdAt: audit.created_at,
+      },
+      201,
+    );
   } catch (error) {
     console.error('Error creating audit log:', error);
     throw new HTTPException(500, {
-      message: 'Failed to create audit log'
+      message: 'Failed to create audit log',
     });
   }
 });
@@ -243,12 +243,12 @@ app.get('/audit', async (c) => {
       logs,
       count: logs.length,
       limit: parseInt(limit),
-      offset: parseInt(offset)
+      offset: parseInt(offset),
     });
   } catch (error) {
     console.error('Error fetching audit logs:', error);
     throw new HTTPException(500, {
-      message: 'Failed to fetch audit logs'
+      message: 'Failed to fetch audit logs',
     });
   }
 });

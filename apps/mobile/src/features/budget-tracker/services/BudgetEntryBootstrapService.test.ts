@@ -130,7 +130,9 @@ describe('BudgetEntryBootstrapService', () => {
     expect(paths).toContain(
       '/api/budgets/budget-1/bootstrap?include=permission&include=accounts&include=categories&include=items&include=changes',
     );
-    expect(paths).toContain('/api/budgets/budget-1/bootstrap?include=permission');
+    expect(paths).toContain(
+      '/api/budgets/budget-1/bootstrap?include=permission',
+    );
   });
 
   it('serves a freshly-resolved result from cache for sequential callers within the TTL window', async () => {
@@ -144,8 +146,12 @@ describe('BudgetEntryBootstrapService', () => {
       budget: { id: 'budget-1', nm: 'Budget' },
     });
 
-    const first = await BudgetEntryBootstrapService.load({ budgetId: 'budget-1' });
-    const second = await BudgetEntryBootstrapService.load({ budgetId: 'budget-1' });
+    const first = await BudgetEntryBootstrapService.load({
+      budgetId: 'budget-1',
+    });
+    const second = await BudgetEntryBootstrapService.load({
+      budgetId: 'budget-1',
+    });
 
     expect(mockRequest).toHaveBeenCalledTimes(1);
     expect(second).toEqual(first);
@@ -168,7 +174,9 @@ describe('BudgetEntryBootstrapService', () => {
       mockRequest.mockResolvedValueOnce({
         budget: { id: 'budget-1', nm: 'Budget Refreshed' },
       });
-      const second = await BudgetEntryBootstrapService.load({ budgetId: 'budget-1' });
+      const second = await BudgetEntryBootstrapService.load({
+        budgetId: 'budget-1',
+      });
 
       expect(mockRequest).toHaveBeenCalledTimes(2);
       expect(second.budget.nm).toBe('Budget Refreshed');
@@ -209,7 +217,9 @@ describe('BudgetEntryBootstrapService', () => {
     mockRequest.mockResolvedValueOnce({
       budget: { id: 'budget-1', nm: 'Retry OK' },
     });
-    const retry = await BudgetEntryBootstrapService.load({ budgetId: 'budget-1' });
+    const retry = await BudgetEntryBootstrapService.load({
+      budgetId: 'budget-1',
+    });
 
     expect(retry.budget.nm).toBe('Retry OK');
   });

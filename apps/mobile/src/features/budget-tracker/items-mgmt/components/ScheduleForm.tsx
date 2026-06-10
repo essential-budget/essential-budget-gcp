@@ -850,7 +850,8 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
                 data-testid="schedule-timing-change-warning"
                 style={{
                   display: 'block',
-                  fontSize: 'calc(0.8125rem * var(--user-font-scale-factor, 1))',
+                  fontSize:
+                    'calc(0.8125rem * var(--user-font-scale-factor, 1))',
                   padding: '8px 12px',
                   margin: '8px 0',
                   border: '1px solid var(--ion-color-warning)',
@@ -866,10 +867,9 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
                       {activeTransactionsCount} active transaction
                       {plural(activeTransactionsCount)} will be removed,
                     </strong>{' '}
-                    but the balance change they already made to your
-                    account will stay in place. Update your account
-                    balance manually after saving if it matters for those
-                    transactions.
+                    but the balance change they already made to your account
+                    will stay in place. Update your account balance manually
+                    after saving if it matters for those transactions.
                   </span>
                 )}
               </IonNote>

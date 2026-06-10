@@ -10,8 +10,14 @@ import { Hono } from 'hono';
 import { authMiddleware } from '../middleware/auth';
 import { createBudgetRepository } from '../repositories/budget.repository';
 import { createDeterministicOffersRepository } from '../repositories/deterministic-offers.repository';
-import { createAmazonProductsRepository, type MatchedAmazonProduct } from '../repositories/amazon-products.repository';
-import { createAmazonCategoriesRepository, type MatchedAmazonCategory } from '../repositories/amazon-categories.repository';
+import {
+  createAmazonProductsRepository,
+  type MatchedAmazonProduct,
+} from '../repositories/amazon-products.repository';
+import {
+  createAmazonCategoriesRepository,
+  type MatchedAmazonCategory,
+} from '../repositories/amazon-categories.repository';
 import { AmazonSearchTermService } from '../services/amazon-search-term.service';
 import { createTrackedAIProvider } from '../lib/services/ai-provider-tracked.service';
 import { z } from 'zod';
@@ -100,7 +106,9 @@ router.post('/analyze', async (c) => {
 
     if (useAI) {
       // AI-enhanced: Generate search terms from spending patterns
-      console.log('[Offers] AI requested - generating search terms from budget data...');
+      console.log(
+        '[Offers] AI requested - generating search terms from budget data...',
+      );
 
       try {
         // Fetch budget data for AI analysis
@@ -129,11 +137,15 @@ router.post('/analyze', async (c) => {
         );
 
         if (items.length === 0) {
-          console.log('[Offers] No items found - falling back to category search');
+          console.log(
+            '[Offers] No items found - falling back to category search',
+          );
         } else {
           // Build spending summary for AI
           const summary = AmazonSearchTermService.buildSpendingSummary(
-            items.filter((item): item is NonNullable<typeof item> => item !== null),
+            items.filter(
+              (item): item is NonNullable<typeof item> => item !== null,
+            ),
             categories,
             accounts,
           );
@@ -164,7 +176,10 @@ router.post('/analyze', async (c) => {
             aiResponse.content,
           );
 
-          console.log(`[Offers] AI generated ${terms.length} search terms:`, terms);
+          console.log(
+            `[Offers] AI generated ${terms.length} search terms:`,
+            terms,
+          );
 
           if (terms.length > 0) {
             // Use AI-generated terms to find products and categories
@@ -175,7 +190,9 @@ router.post('/analyze', async (c) => {
             amazonProducts = products;
             amazonCategories = categories;
             usedAI = true;
-            console.log(`[Offers] Found ${amazonProducts.length} products, ${amazonCategories.length} categories from AI terms`);
+            console.log(
+              `[Offers] Found ${amazonProducts.length} products, ${amazonCategories.length} categories from AI terms`,
+            );
           }
         }
       } catch (error) {
@@ -187,29 +204,42 @@ router.post('/analyze', async (c) => {
     // Fallback: Deterministic category matching (if AI not used or failed)
     if (!usedAI) {
       console.log('[Offers] Using deterministic weighted matching...');
-      const weightedTerms = await deterministicRepo.getWeightedSearchTerms(pgUser.id, budgetId);
-      console.log(`[Offers] Found ${weightedTerms.length} weighted search terms`);
+      const weightedTerms = await deterministicRepo.getWeightedSearchTerms(
+        pgUser.id,
+        budgetId,
+      );
+      console.log(
+        `[Offers] Found ${weightedTerms.length} weighted search terms`,
+      );
 
       if (weightedTerms.length > 0) {
         // Log top terms for debugging
-        const topTerms = weightedTerms.slice(0, 10).map(t => `${t.term} (${t.weight})`);
+        const topTerms = weightedTerms
+          .slice(0, 10)
+          .map((t) => `${t.term} (${t.weight})`);
         console.log(`[Offers] Top terms: ${topTerms.join(', ')}`);
 
         // Use weighted matching for categories
         amazonCategories = await amazonCategoriesRepo.findByWeightedTerms(
-          weightedTerms.map(t => ({ term: t.term, weight: t.weight })),
+          weightedTerms.map((t) => ({ term: t.term, weight: t.weight })),
           6,
         );
 
         // Also fetch products using category names for backward compat
         const categoryNames = weightedTerms
-          .filter(t => t.source === 'category')
-          .map(t => t.term);
+          .filter((t) => t.source === 'category')
+          .map((t) => t.term);
         if (categoryNames.length > 0) {
-          amazonProducts = await amazonRepo.findByCategories(categoryNames, 3, 10);
+          amazonProducts = await amazonRepo.findByCategories(
+            categoryNames,
+            3,
+            10,
+          );
         }
 
-        console.log(`[Offers] Found ${amazonProducts.length} products, ${amazonCategories.length} categories`);
+        console.log(
+          `[Offers] Found ${amazonProducts.length} products, ${amazonCategories.length} categories`,
+        );
       }
     }
 

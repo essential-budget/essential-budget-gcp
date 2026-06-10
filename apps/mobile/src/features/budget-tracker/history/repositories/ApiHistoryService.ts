@@ -117,7 +117,10 @@ export class ApiHistoryService implements HistoryService {
     this.apiService.selectHistoryItem(item ?? null);
   }
 
-  async deleteHistoryItem(historyItemId: string, opts?: ApiCallOptions): Promise<void> {
+  async deleteHistoryItem(
+    historyItemId: string,
+    opts?: ApiCallOptions,
+  ): Promise<void> {
     await this.apiService.deleteHistoryEntry(historyItemId, opts);
   }
 

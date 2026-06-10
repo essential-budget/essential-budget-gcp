@@ -39,4 +39,7 @@ export { createThemeRepository } from './theme.repository';
 export { createIconSetRepository } from './icon-set.repository';
 export { createGoogleFontsRepository } from './google-fonts.repository';
 export { createAppUpdateRepository } from './app-update.repository';
-export { OnboardingAnalyticsRepository, createOnboardingAnalyticsRepository } from './onboarding-analytics.repository';
+export {
+  OnboardingAnalyticsRepository,
+  createOnboardingAnalyticsRepository,
+} from './onboarding-analytics.repository';

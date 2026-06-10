@@ -102,7 +102,8 @@ export async function backfillInstitutions(
     await Promise.all(
       chunk.map(async (institutionId) => {
         try {
-          const metadata = await plaidService.getInstitutionMetadataById(institutionId);
+          const metadata =
+            await plaidService.getInstitutionMetadataById(institutionId);
           if (!metadata) {
             // Plaid returned "no such institution" rather than an error; record
             // a negative-cache marker so we don't retry on every page load.
@@ -133,7 +134,10 @@ export async function backfillInstitutions(
           // partial backfill is preferable to a 500 on the whole list.
           console.warn(
             '[PlaidInstitutionBackfill] Plaid fetch failed; marking negative cache',
-            { institutionId, error: err instanceof Error ? err.message : String(err) },
+            {
+              institutionId,
+              error: err instanceof Error ? err.message : String(err),
+            },
           );
           await plaidRepo.markInstitutionFetchFailed(institutionId);
           failed++;

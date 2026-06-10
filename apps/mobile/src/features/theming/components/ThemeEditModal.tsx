@@ -35,7 +35,11 @@ interface ThemeEditModalProps {
   isOwner: boolean;
   onClose: () => void;
   /** Called when user saves - parent handles API call */
-  onSave: (data: { nm: string; desc?: string; data: ThemeData }) => Promise<void>;
+  onSave: (data: {
+    nm: string;
+    desc?: string;
+    data: ThemeData;
+  }) => Promise<void>;
 }
 
 type VariantMode = 'light' | 'dark';
@@ -125,7 +129,11 @@ export function ThemeEditModal({
   const handleSave = useCallback(async () => {
     if (!name.trim()) return;
     const dataToSave = themeData || getDefaultThemeData();
-    await onSave({ nm: name, desc: description || undefined, data: dataToSave });
+    await onSave({
+      nm: name,
+      desc: description || undefined,
+      data: dataToSave,
+    });
     onClose();
   }, [name, description, themeData, onClose, onSave]);
 

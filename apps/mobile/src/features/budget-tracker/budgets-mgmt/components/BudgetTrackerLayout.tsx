@@ -2,7 +2,10 @@ import React, { lazy, Suspense, useEffect, useState } from 'react';
 import { IonPage, IonContent } from '@ionic/react';
 import { Switch, Route, Redirect } from 'react-router-dom';
 import AppHeader from '@/core/components/AppHeader/AppHeader';
-import { AppHeaderProvider, useAppHeaderConfig } from '@/core/components/AppHeader/AppHeaderContext';
+import {
+  AppHeaderProvider,
+  useAppHeaderConfig,
+} from '@/core/components/AppHeader/AppHeaderContext';
 import { ROUTES } from '@/core/features/app/Routes';
 import DelayedSpinner from '@/core/components/DelayedSpinner';
 import TabsLayout from './TabsLayout';
@@ -31,7 +34,8 @@ const BudgetTrackerLayoutInner: React.FC = () => {
   useEffect(() => {
     const subscription = budgetTrackerService.selectedBudget$.subscribe({
       next: (budget) => setSelectedBudget(budget),
-      error: (error) => console.error('Selected budget subscription error:', error),
+      error: (error) =>
+        console.error('Selected budget subscription error:', error),
     });
     return () => subscription.unsubscribe();
   }, [budgetTrackerService]);
@@ -57,10 +61,7 @@ const BudgetTrackerLayoutInner: React.FC = () => {
               </Suspense>
             )}
           />
-          <Route
-            path={ROUTES.BUDGET_TRACKER_TABS}
-            component={TabsLayout}
-          />
+          <Route path={ROUTES.BUDGET_TRACKER_TABS} component={TabsLayout} />
           <Route exact path={ROUTES.BUDGET_TRACKER}>
             <Redirect to={ROUTES.BUDGET_TRACKER_BUDGETS} />
           </Route>

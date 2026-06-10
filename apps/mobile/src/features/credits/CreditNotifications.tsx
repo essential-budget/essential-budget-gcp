@@ -33,7 +33,11 @@ export function CreditNotifications() {
 
   // Show expiring soon warning (once per session)
   useEffect(() => {
-    if (isExpiringSoon && !hasShownExpiring.current && daysUntilExpiration !== null) {
+    if (
+      isExpiringSoon &&
+      !hasShownExpiring.current &&
+      daysUntilExpiration !== null
+    ) {
       hasShownExpiring.current = true;
 
       presentToast({

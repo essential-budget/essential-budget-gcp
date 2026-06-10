@@ -60,16 +60,16 @@ vi.mock('@ionic/react', () => ({
       data-testid="description-input"
       placeholder={placeholder}
       value={value || ''}
-      onChange={(e: any) =>
-        onIonInput?.({ detail: { value: e.target.value } })
-      }
+      onChange={(e: any) => onIonInput?.({ detail: { value: e.target.value } })}
     />
   ),
 }));
 
 import InlineTransactionForm from './InlineTransactionForm';
 
-function makeProps(overrides: Partial<Parameters<typeof InlineTransactionForm>[0]> = {}) {
+function makeProps(
+  overrides: Partial<Parameters<typeof InlineTransactionForm>[0]> = {},
+) {
   return {
     formData: {
       amount: '50.00',
@@ -93,9 +93,9 @@ describe('InlineTransactionForm — field rendering', () => {
 
   it('renders the date, amount, and description fields with the provided values', () => {
     render(<InlineTransactionForm {...makeProps()} />);
-    expect(
-      (screen.getByTestId('date-picker') as HTMLInputElement).value,
-    ).toBe('2026-05-02T12:00:00.000Z');
+    expect((screen.getByTestId('date-picker') as HTMLInputElement).value).toBe(
+      '2026-05-02T12:00:00.000Z',
+    );
     expect(
       (screen.getByTestId('currency-input') as HTMLInputElement).value,
     ).toBe('50.00');
@@ -152,9 +152,7 @@ describe('InlineTransactionForm — corner action buttons', () => {
   it('invokes onSave when the floppy-disk Save icon is clicked', () => {
     const onSave = vi.fn();
     render(<InlineTransactionForm {...makeProps({ onSave })} />);
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Save transaction' }),
-    );
+    fireEvent.click(screen.getByRole('button', { name: 'Save transaction' }));
     expect(onSave).toHaveBeenCalledTimes(1);
   });
 
@@ -195,7 +193,8 @@ describe('InlineTransactionForm — change propagation', () => {
     // onChange is a SetStateAction; call it with the current formData
     // to see the resulting state.
     const updater = onChange.mock.calls[0][0];
-    const next = typeof updater === 'function' ? updater(props.formData) : updater;
+    const next =
+      typeof updater === 'function' ? updater(props.formData) : updater;
     expect(next.description).toBe('New description');
     expect(next.amount).toBe('50.00'); // other fields preserved
     expect(next.date).toBe('2026-05-02T12:00:00.000Z');

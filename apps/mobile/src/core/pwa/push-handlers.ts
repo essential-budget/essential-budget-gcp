@@ -84,7 +84,7 @@ export function resolveClickUrl(data: unknown): string {
     typeof data === 'object' &&
     data !== null &&
     typeof (data as { url?: unknown }).url === 'string' &&
-    ((data as { url: string }).url.length > 0)
+    (data as { url: string }).url.length > 0
   ) {
     return (data as { url: string }).url;
   }

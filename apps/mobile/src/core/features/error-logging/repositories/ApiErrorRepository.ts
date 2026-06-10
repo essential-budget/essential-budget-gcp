@@ -38,7 +38,10 @@ export class ApiErrorRepository implements ErrorRepository {
     // Send to backend (don't await - fire and forget to avoid blocking)
     this.sendToBackend(error, context).catch((sendError) => {
       // If sending fails, just log it - don't throw or block user
-      console.warn('[ApiErrorRepository] Failed to send error to backend:', sendError);
+      console.warn(
+        '[ApiErrorRepository] Failed to send error to backend:',
+        sendError,
+      );
     });
   }
 
@@ -72,11 +75,16 @@ export class ApiErrorRepository implements ErrorRepository {
       });
 
       if (!response.ok) {
-        throw new Error(`Failed to log error: ${response.status} ${response.statusText}`);
+        throw new Error(
+          `Failed to log error: ${response.status} ${response.statusText}`,
+        );
       }
     } catch (sendError) {
       // Don't throw - just log and continue
-      console.error('[ApiErrorRepository] Error sending to backend:', sendError);
+      console.error(
+        '[ApiErrorRepository] Error sending to backend:',
+        sendError,
+      );
     }
   }
 

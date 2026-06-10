@@ -24,7 +24,9 @@ const navigationListeners = new Set<NavigationListener>();
 /**
  * Subscribe to navigation events globally
  */
-export const subscribeToNavigation = (listener: NavigationListener): (() => void) => {
+export const subscribeToNavigation = (
+  listener: NavigationListener,
+): (() => void) => {
   navigationListeners.add(listener);
   return () => navigationListeners.delete(listener);
 };
@@ -86,7 +88,8 @@ export const useNavigation = () => {
    */
   const navigate = useCallback(
     (to: string) => {
-      const from = location.pathname + (location.search || '') + (location.hash || '');
+      const from =
+        location.pathname + (location.search || '') + (location.hash || '');
 
       // Don't navigate if already on the same route (normalize to handle trailing slashes)
       if (normalizePath(to) === normalizePath(from)) {
@@ -115,7 +118,8 @@ export const useNavigation = () => {
    */
   const replace = useCallback(
     (to: string) => {
-      const from = location.pathname + (location.search || '') + (location.hash || '');
+      const from =
+        location.pathname + (location.search || '') + (location.hash || '');
 
       // Skip if already on the same route (normalize to handle trailing slashes)
       if (normalizePath(to) === normalizePath(from)) {
@@ -139,7 +143,8 @@ export const useNavigation = () => {
    * Go back in history
    */
   const goBack = useCallback(() => {
-    const from = location.pathname + (location.search || '') + (location.hash || '');
+    const from =
+      location.pathname + (location.search || '') + (location.hash || '');
 
     emitNavigationEvent({
       type: 'pop',

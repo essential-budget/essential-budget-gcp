@@ -57,7 +57,9 @@ export const UserSettingsPage: React.FC = () => {
   const { isDark, toggleTheme } = useTheme();
   const { user } = useAuth();
   const { refreshSettings, canAccessPremiumFeatures } = useApp();
-  const { canUsePlaid: hasPlaidAccess } = usePlaidAccess({ requireBudgetPlaid: false });
+  const { canUsePlaid: hasPlaidAccess } = usePlaidAccess({
+    requireBudgetPlaid: false,
+  });
   const {
     items: plaidItems,
     loading: plaidLoading,
@@ -325,7 +327,13 @@ export const UserSettingsPage: React.FC = () => {
           { id: 'premium', label: 'Premium Settings', icon: starOutline },
           // Linked Accounts requires both premium AND plaid beta feature
           ...(hasPlaidAccess
-            ? [{ id: 'connected-banks', label: 'Linked Accounts', lucideIcon: 'Landmark' }]
+            ? [
+                {
+                  id: 'connected-banks',
+                  label: 'Linked Accounts',
+                  lucideIcon: 'Landmark',
+                },
+              ]
             : []),
         ]
       : []),

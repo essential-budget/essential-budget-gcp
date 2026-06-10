@@ -526,13 +526,18 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         ...(h.icon_name && { icn: h.icon_name }),
         // Palette color fields for themed icons
         ...(h.palette_index != null && { palIdx: h.palette_index }),
-        ...(h.is_subcategory != null && { catPar: h.is_subcategory ? 'subcategory' : undefined }),
+        ...(h.is_subcategory != null && {
+          catPar: h.is_subcategory ? 'subcategory' : undefined,
+        }),
         ...(h.schedule_hash && { schHash: h.schedule_hash }),
         ...(h.account_hash && { actHash: h.account_hash }),
         ...(h.category_hash && { catHash: h.category_hash }),
         ...(h.transaction_hash && { txHsh: h.transaction_hash }),
         ...(chg && { chg }),
-        upd: (typeof h.created_at === 'string' ? new Date(h.created_at) : h.created_at).toISOString(),
+        upd: (typeof h.created_at === 'string'
+          ? new Date(h.created_at)
+          : h.created_at
+        ).toISOString(),
       };
 
       return item;
@@ -658,7 +663,10 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
    * Only hashes timing properties, excluding amounts.
    * This allows undo even when amounts or other non-timing properties change.
    */
-  private async generateScheduleHash(scheduleId: string, budgetId: string): Promise<string> {
+  private async generateScheduleHash(
+    scheduleId: string,
+    budgetId: string,
+  ): Promise<string> {
     // Fetch schedule with its timing data (verify budget ownership via items table)
     // row-security-ignore: JOINs through items table which has budget_id filter
     const [schedule] = await this.sqlClient`
@@ -706,8 +714,12 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       beg: this.normalizeDateToNoonUTC(schedule.start_date),
       end: this.normalizeDateToNoonUTC(schedule.end_date),
       hasEnd: schedule.has_end,
-      dts: (monthlyDates as unknown as Array<{ day_of_month: number }>).map((m) => m.day_of_month),
-      dys: (weekdays as unknown as Array<{ day_of_week: number }>).map((w) => w.day_of_week),
+      dts: (monthlyDates as unknown as Array<{ day_of_month: number }>).map(
+        (m) => m.day_of_month,
+      ),
+      dys: (weekdays as unknown as Array<{ day_of_week: number }>).map(
+        (w) => w.day_of_week,
+      ),
     };
 
     return await EntityHasher.hash(timingProps);
@@ -723,7 +735,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
     itemEvent: {
       id?: string; // Optional - not actually used, kept for compatibility
       schId: string; // Schedule ID (required for schedule-level positions)
-      pos: number;   // Schedule-local position
+      pos: number; // Schedule-local position
       dueOn?: Date;
       payOn?: Date; // Effective date (user-adjusted via change, or same as dueOn)
       amt?: number;
@@ -778,7 +790,9 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           )
       `;
       if (!budget) {
-        throw new Error('Access denied: insufficient permission to create history entry');
+        throw new Error(
+          'Access denied: insufficient permission to create history entry',
+        );
       }
       const currency = budget.currency || 'USD';
 
@@ -843,7 +857,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
 
         // Find the index of our top-level category
         paletteIndex = topLevelCategories.findIndex(
-          (c) => c.id === topLevelCategoryId
+          (c) => c.id === topLevelCategoryId,
         );
         if (paletteIndex === -1) {
           paletteIndex = 0; // Fallback to first palette color
@@ -866,17 +880,23 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           `;
           transferToAccount = toAccount;
           if (!toAccount) {
-            console.error('[HISTORY] Transfer destination account not found in database:', {
-              transferToAccountId,
-              budgetId,
-            });
+            console.error(
+              '[HISTORY] Transfer destination account not found in database:',
+              {
+                transferToAccountId,
+                budgetId,
+              },
+            );
           }
         } else {
-          console.error('[HISTORY] Transfer category but no xfr field on item or change:', {
-            itemId: item.id,
-            categoryId: category.id,
-            hasChange: !!change,
-          });
+          console.error(
+            '[HISTORY] Transfer category but no xfr field on item or change:',
+            {
+              itemId: item.id,
+              categoryId: category.id,
+              hasChange: !!change,
+            },
+          );
         }
       }
 
@@ -909,7 +929,8 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       const name = change?.nm || item.nm || 'Unknown Item';
       // For tracked spending, use actualAmount (sum of transactions) if provided
       // Otherwise fall back to change amount or scheduled amount
-      const amount = itemEvent.actualAmount ?? change?.amt ?? itemEvent.amt ?? 0;
+      const amount =
+        itemEvent.actualAmount ?? change?.amt ?? itemEvent.amt ?? 0;
 
       // Build searchable text with formatted values
       // Include multiple representations of amount for better searchability:
@@ -1022,7 +1043,9 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       `;
 
       if (!history) {
-        throw new Error('Access denied: insufficient permission to create history entry');
+        throw new Error(
+          'Access denied: insufficient permission to create history entry',
+        );
       }
 
       // Update schedule's resolved/deleted positions with RLS check via schedule→item→budget_access
@@ -1099,7 +1122,9 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
             const errorDetails = transferToAccountId
               ? `Destination account ${transferToAccountId} not found in budget ${budgetId}`
               : `No destination account (xfr) specified on item ${item.id}. Item xfr: ${item.xfr}, Change xfr: ${change?.xfr}`;
-            throw new Error(`Transfer items require a valid destination account. ${errorDetails}`);
+            throw new Error(
+              `Transfer items require a valid destination account. ${errorDetails}`,
+            );
           }
 
           const transferAmount = Math.abs(amount);
@@ -1135,12 +1160,10 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
                   AND ba.permission IN ('edit', 'owner')
               )
           `;
-
         } else {
           // INCOME/EXPENSE: Update ONE account with RLS check.
           // Sign comes from category.type — income adds, expense subtracts.
-          const balanceChange =
-            category?.type === 'I' ? amount : -amount;
+          const balanceChange = category?.type === 'I' ? amount : -amount;
           // toctou-ignore: UPDATE with atomic EXISTS check embedded
           await this.sqlClient`
             UPDATE accounts a
@@ -1213,7 +1236,11 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         eventQueue: this.eventQueue,
         suppressEvents: true, // Don't publish events for this read operation
       });
-      const updatedItem = await itemRepository.findById(pgUserId, item.id, budgetId);
+      const updatedItem = await itemRepository.findById(
+        pgUserId,
+        item.id,
+        budgetId,
+      );
 
       // Defense-in-depth: RLS via INNER JOIN budget_access
       const [historyRecord] = await this.sqlClient`
@@ -1251,35 +1278,47 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           AND ba.accepted_at IS NOT NULL
       `;
 
-      const historyItem = historyRecord ? {
-        id: historyRecord.id,
-        sts: historyRecord.sts,
-        dt: this.normalizeDateToNoonUTC(historyRecord.dt)!,
-        cre: this.normalizeDateToNoonUTC(historyRecord.created_at)!, // Resolution timestamp for year cache
-        ...(historyRecord.itmId && { itmId: historyRecord.itmId }),
-        ...(historyRecord.schId && { schId: historyRecord.schId }),
-        pos: historyRecord.pos,
-        due: this.normalizeDateToNoonUTC(historyRecord.due)!,
-        ...(historyRecord.payOn && { payOn: this.normalizeDateToNoonUTC(historyRecord.payOn)! }),
-        nm: historyRecord.nm,
-        ...(historyRecord.des && { des: historyRecord.des }),
-        amt: Number(historyRecord.amt),
-        ...(historyRecord.pd && { pd: this.normalizeDateToNoonUTC(historyRecord.pd) }),
-        ...(historyRecord.bgtAmt != null && { bgtAmt: Number(historyRecord.bgtAmt) }),
-        ...(historyRecord.trk && { trk: true }),
-        ...(historyRecord.actNm && { actNm: historyRecord.actNm }),
-        catId: historyRecord.catId || '',
-        catTyp: historyRecord.catTyp,
-        catNm: historyRecord.catNm,
-        // Item hash for undo validation
-        ...(historyRecord.schHash && { schHash: historyRecord.schHash }),
-        // Palette color fields for themed icons
-        ...(historyRecord.palIdx != null && { palIdx: historyRecord.palIdx }),
-        ...(historyRecord.isSub && { catPar: 'subcategory' }),
-        // Icon fields for frontend rendering
-        ...(historyRecord.icn && { icn: historyRecord.icn }),
-        upd: (historyRecord as { created_at: Date }).created_at.toISOString(),
-      } : null;
+      const historyItem = historyRecord
+        ? {
+            id: historyRecord.id,
+            sts: historyRecord.sts,
+            dt: this.normalizeDateToNoonUTC(historyRecord.dt)!,
+            cre: this.normalizeDateToNoonUTC(historyRecord.created_at)!, // Resolution timestamp for year cache
+            ...(historyRecord.itmId && { itmId: historyRecord.itmId }),
+            ...(historyRecord.schId && { schId: historyRecord.schId }),
+            pos: historyRecord.pos,
+            due: this.normalizeDateToNoonUTC(historyRecord.due)!,
+            ...(historyRecord.payOn && {
+              payOn: this.normalizeDateToNoonUTC(historyRecord.payOn)!,
+            }),
+            nm: historyRecord.nm,
+            ...(historyRecord.des && { des: historyRecord.des }),
+            amt: Number(historyRecord.amt),
+            ...(historyRecord.pd && {
+              pd: this.normalizeDateToNoonUTC(historyRecord.pd),
+            }),
+            ...(historyRecord.bgtAmt != null && {
+              bgtAmt: Number(historyRecord.bgtAmt),
+            }),
+            ...(historyRecord.trk && { trk: true }),
+            ...(historyRecord.actNm && { actNm: historyRecord.actNm }),
+            catId: historyRecord.catId || '',
+            catTyp: historyRecord.catTyp,
+            catNm: historyRecord.catNm,
+            // Item hash for undo validation
+            ...(historyRecord.schHash && { schHash: historyRecord.schHash }),
+            // Palette color fields for themed icons
+            ...(historyRecord.palIdx != null && {
+              palIdx: historyRecord.palIdx,
+            }),
+            ...(historyRecord.isSub && { catPar: 'subcategory' }),
+            // Icon fields for frontend rendering
+            ...(historyRecord.icn && { icn: historyRecord.icn }),
+            upd: (
+              historyRecord as { created_at: Date }
+            ).created_at.toISOString(),
+          }
+        : null;
 
       let updatedAccount = null;
       let updatedTransferToAccount = null;
@@ -1297,7 +1336,10 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
 
         // For transfers, also fetch the destination account
         if (category?.type === 'T' && transferToAccount) {
-          updatedTransferToAccount = await accountRepository.findById(pgUserId, transferToAccount.id);
+          updatedTransferToAccount = await accountRepository.findById(
+            pgUserId,
+            transferToAccount.id,
+          );
         }
       }
 
@@ -1312,11 +1354,16 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
 
         // Add destination account for transfers
         if (category?.type === 'T' && transferToAccount) {
-          entities.push({ entityType: 'account', entityId: transferToAccount.id });
+          entities.push({
+            entityType: 'account',
+            entityId: transferToAccount.id,
+          });
         }
       }
 
-      const accounts = [updatedAccount, updatedTransferToAccount].filter(Boolean);
+      const accounts = [updatedAccount, updatedTransferToAccount].filter(
+        Boolean,
+      );
 
       // Skip SSE when called from bulk operations (caller publishes consolidated event)
       if (!options?.skipSSE) {
@@ -1325,7 +1372,9 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
 
         await this.publishEvent(
           createCompositeEvent(
-            status === ItemEventStatus.Resolved ? 'itemResolved' : 'itemDeleted',
+            status === ItemEventStatus.Resolved
+              ? 'itemResolved'
+              : 'itemDeleted',
             entities,
             budgetId,
             this.firebaseUid,
@@ -1350,7 +1399,11 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
    * Use undoHistoryItem() for a full undo operation.
    * @param pgUserId - PostgreSQL user UUID for RLS verification
    */
-  async deleteHistoryEntry(pgUserId: string, historyId: string, budgetId: string): Promise<void> {
+  async deleteHistoryEntry(
+    pgUserId: string,
+    historyId: string,
+    budgetId: string,
+  ): Promise<void> {
     await this.executeInTransaction(async () => {
       // Lock the history record with RLS check
       const [history] = await this.sqlClient`
@@ -1510,7 +1563,9 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           FOR UPDATE OF a NOWAIT
         `;
         if (!accountExists) {
-          throw new Error('Cannot undo: The original account no longer exists.');
+          throw new Error(
+            'Cannot undo: The original account no longer exists.',
+          );
         }
       }
 
@@ -1526,7 +1581,9 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           FOR UPDATE OF c NOWAIT
         `;
         if (!categoryExists) {
-          throw new Error('Cannot undo: The original category no longer exists.');
+          throw new Error(
+            'Cannot undo: The original category no longer exists.',
+          );
         }
       }
 
@@ -1538,7 +1595,10 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       }
 
       // 7. Schedule hash must match (schedule timing hasn't been modified)
-      const currentScheduleHash = await this.generateScheduleHash(history.schedule_id, budgetId);
+      const currentScheduleHash = await this.generateScheduleHash(
+        history.schedule_id,
+        budgetId,
+      );
       if (history.schedule_hash !== currentScheduleHash) {
         throw new Error(
           `Cannot undo: The schedule's timing has been modified since this event was ${history.status === ItemEventStatus.Resolved ? 'resolved' : 'deleted'}.`,
@@ -1813,7 +1873,6 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       `;
 
       if (archivedTransactions.length > 0) {
-
         // Restore transactions by clearing in_history flag
         // IMPORTANT: Must clear history_id BEFORE deleting history record to avoid CASCADE delete
         // Defense-in-depth: RLS check embedded in WHERE clause
@@ -1894,7 +1953,11 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         eventQueue: this.eventQueue,
         suppressEvents: true,
       });
-      const updatedItem = await itemRepository.findById(pgUserId, history.item_id, budgetId);
+      const updatedItem = await itemRepository.findById(
+        pgUserId,
+        history.item_id,
+        budgetId,
+      );
 
       // Fetch updated Accounts only if we actually moved balance above —
       // skipping the fetch+broadcast for resolved-with-txs avoids an
@@ -1909,17 +1972,28 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           eventQueue: this.eventQueue,
           suppressEvents: true,
         });
-        updatedAccount = await accountRepository.findById(pgUserId, history.account_id);
+        updatedAccount = await accountRepository.findById(
+          pgUserId,
+          history.account_id,
+        );
 
         if (history.category_type === 'T' && history.transfer_to_account_id) {
-          updatedTransferToAccount = await accountRepository.findById(pgUserId, history.transfer_to_account_id);
+          updatedTransferToAccount = await accountRepository.findById(
+            pgUserId,
+            history.transfer_to_account_id,
+          );
         }
       }
 
-      const accounts = [updatedAccount, updatedTransferToAccount].filter(Boolean);
+      const accounts = [updatedAccount, updatedTransferToAccount].filter(
+        Boolean,
+      );
 
       // Get shared users for SSE event distribution
-      const sharedUsers = await this.getBudgetUserIds(pgUserId, history.budget_id);
+      const sharedUsers = await this.getBudgetUserIds(
+        pgUserId,
+        history.budget_id,
+      );
 
       // Publish composite event for undo with updated data
       // Include account(s) in the event only if balance was actually reversed
@@ -1928,10 +2002,16 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         { entityType: 'item', entityId: history.item_id },
       ];
       if (appliedBalanceReversal && history.account_id) {
-        undoEntities.push({ entityType: 'account', entityId: history.account_id });
+        undoEntities.push({
+          entityType: 'account',
+          entityId: history.account_id,
+        });
         // Add destination account for transfers
         if (history.category_type === 'T' && history.transfer_to_account_id) {
-          undoEntities.push({ entityType: 'account', entityId: history.transfer_to_account_id });
+          undoEntities.push({
+            entityType: 'account',
+            entityId: history.transfer_to_account_id,
+          });
         }
       }
 
@@ -1961,7 +2041,10 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
    * Defense-in-depth: Verifies caller has access before revealing shared users
    * @param pgUserId - PostgreSQL user ID for RLS verification
    */
-  private async getBudgetUserIds(pgUserId: string, budgetId: string): Promise<string[]> {
+  private async getBudgetUserIds(
+    pgUserId: string,
+    budgetId: string,
+  ): Promise<string[]> {
     // Check if budget is public (with RLS verification that caller has access)
     const [budget] = await this.sqlClient<Array<{ access_type: number }>>`
       SELECT b.access_type FROM budgets b
@@ -2026,7 +2109,11 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
    * Get history items for a specific item
    * Defense-in-depth: RLS via budget_access OR public_budget_users
    */
-  async findByItemId(pgUserId: string, itemId: string, budgetId: string): Promise<HistoryItem[]> {
+  async findByItemId(
+    pgUserId: string,
+    itemId: string,
+    budgetId: string,
+  ): Promise<HistoryItem[]> {
     // Defense-in-depth: RLS via budget_access OR public_budget_users
     const result = await this.sqlClient`
       SELECT

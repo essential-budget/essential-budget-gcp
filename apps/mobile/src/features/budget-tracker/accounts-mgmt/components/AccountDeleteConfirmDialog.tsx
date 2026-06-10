@@ -86,7 +86,10 @@ const AccountDeleteConfirmDialog: React.FC<AccountDeleteConfirmDialogProps> = ({
         useReadableFonts
       >
         <IonContent>
-          <div className="ion-padding" style={{ textAlign: 'center', paddingTop: '2rem' }}>
+          <div
+            className="ion-padding"
+            style={{ textAlign: 'center', paddingTop: '2rem' }}
+          >
             <IonSpinner name="crescent" />
             <IonText>
               <p style={{ marginTop: '1rem' }}>Analyzing impact...</p>
@@ -139,7 +142,11 @@ const AccountDeleteConfirmDialog: React.FC<AccountDeleteConfirmDialogProps> = ({
               {isDeleting ? (
                 <IonSpinner slot="start" name="crescent" />
               ) : (
-                <Icon slot="start" icon="Trash" color="var(--ion-color-danger)" />
+                <Icon
+                  slot="start"
+                  icon="Trash"
+                  color="var(--ion-color-danger)"
+                />
               )}
               {isDeleting ? 'Deleting...' : 'Delete Account'}
             </IonButton>

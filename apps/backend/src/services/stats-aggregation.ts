@@ -32,16 +32,32 @@ export class StatsAggregationService {
    * Aggregate the last hour's data from audit_logs to stats_aggregates
    * Should run every hour at :05
    */
-  public async aggregateHourly(): Promise<{ metrics: number; auditLogsDeleted: number }> {
+  public async aggregateHourly(): Promise<{
+    metrics: number;
+    auditLogsDeleted: number;
+  }> {
     console.log('[StatsAggregation] Starting hourly aggregation...');
 
     // Calculate the hour to aggregate (previous hour)
     const now = new Date();
-    const hourStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), now.getUTCHours() - 1, 0, 0, 0));
+    const hourStart = new Date(
+      Date.UTC(
+        now.getUTCFullYear(),
+        now.getUTCMonth(),
+        now.getUTCDate(),
+        now.getUTCHours() - 1,
+        0,
+        0,
+        0,
+      ),
+    );
     const hourEnd = new Date(hourStart.getTime() + 60 * 60 * 1000);
 
     // Aggregate each metric type from audit_logs
-    const metricsToAggregate: Array<{ action: string; metricType: MetricType }> = [
+    const metricsToAggregate: Array<{
+      action: string;
+      metricType: MetricType;
+    }> = [
       { action: 'user_login', metricType: 'user_login' },
       { action: 'user_signup', metricType: 'user_signup' },
       { action: 'budget_created', metricType: 'budget_created' },
@@ -83,9 +99,14 @@ export class StatsAggregationService {
     const cleanupResult = await sql<[{ fn_cleanup_old_audit_logs: string }]>`
       SELECT fn_cleanup_old_audit_logs(48)
     `;
-    const auditLogsDeleted = parseInt(cleanupResult[0]?.fn_cleanup_old_audit_logs || '0', 10);
+    const auditLogsDeleted = parseInt(
+      cleanupResult[0]?.fn_cleanup_old_audit_logs || '0',
+      10,
+    );
 
-    console.log(`[StatsAggregation] Hourly aggregation complete: ${metricsAggregated} metrics, ${auditLogsDeleted} old audit logs deleted`);
+    console.log(
+      `[StatsAggregation] Hourly aggregation complete: ${metricsAggregated} metrics, ${auditLogsDeleted} old audit logs deleted`,
+    );
 
     return { metrics: metricsAggregated, auditLogsDeleted };
   }
@@ -94,16 +115,44 @@ export class StatsAggregationService {
    * Aggregate hourly data into daily stats
    * Should run daily at 00:15 UTC
    */
-  public async aggregateDaily(): Promise<{ metrics: number; cleanedUp: number }> {
+  public async aggregateDaily(): Promise<{
+    metrics: number;
+    cleanedUp: number;
+  }> {
     console.log('[StatsAggregation] Starting daily aggregation...');
 
     // Calculate yesterday's date range
     const now = new Date();
-    const dayStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - 1, 0, 0, 0, 0));
-    const dayEnd = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 0, 0, 0, 0));
+    const dayStart = new Date(
+      Date.UTC(
+        now.getUTCFullYear(),
+        now.getUTCMonth(),
+        now.getUTCDate() - 1,
+        0,
+        0,
+        0,
+        0,
+      ),
+    );
+    const dayEnd = new Date(
+      Date.UTC(
+        now.getUTCFullYear(),
+        now.getUTCMonth(),
+        now.getUTCDate(),
+        0,
+        0,
+        0,
+        0,
+      ),
+    );
 
     // Aggregate hourly → daily for each metric type
-    const metricTypes: MetricType[] = ['user_login', 'user_signup', 'budget_created', 'budget_accessed'];
+    const metricTypes: MetricType[] = [
+      'user_login',
+      'user_signup',
+      'budget_created',
+      'budget_accessed',
+    ];
 
     let metricsAggregated = 0;
 
@@ -148,7 +197,9 @@ export class StatsAggregationService {
 
     const cleanedUp = parseInt(cleanupResult[0]?.count || '0', 10);
 
-    console.log(`[StatsAggregation] Daily aggregation complete: ${metricsAggregated} metrics, ${cleanedUp} hourly records cleaned`);
+    console.log(
+      `[StatsAggregation] Daily aggregation complete: ${metricsAggregated} metrics, ${cleanedUp} hourly records cleaned`,
+    );
 
     return { metrics: metricsAggregated, cleanedUp };
   }
@@ -157,17 +208,35 @@ export class StatsAggregationService {
    * Aggregate daily data into weekly stats
    * Should run Monday at 01:00 UTC
    */
-  public async aggregateWeekly(): Promise<{ metrics: number; cleanedUp: number }> {
+  public async aggregateWeekly(): Promise<{
+    metrics: number;
+    cleanedUp: number;
+  }> {
     console.log('[StatsAggregation] Starting weekly aggregation...');
 
     // Calculate last week's date range (Monday to Sunday)
     const now = new Date();
     const dayOfWeek = now.getUTCDay();
     const daysToLastMonday = dayOfWeek === 0 ? 6 : dayOfWeek - 1;
-    const lastMonday = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - daysToLastMonday - 7, 0, 0, 0, 0));
+    const lastMonday = new Date(
+      Date.UTC(
+        now.getUTCFullYear(),
+        now.getUTCMonth(),
+        now.getUTCDate() - daysToLastMonday - 7,
+        0,
+        0,
+        0,
+        0,
+      ),
+    );
     const thisSunday = new Date(lastMonday.getTime() + 7 * 24 * 60 * 60 * 1000);
 
-    const metricTypes: MetricType[] = ['user_login', 'user_signup', 'budget_created', 'budget_accessed'];
+    const metricTypes: MetricType[] = [
+      'user_login',
+      'user_signup',
+      'budget_created',
+      'budget_accessed',
+    ];
 
     let metricsAggregated = 0;
 
@@ -212,7 +281,9 @@ export class StatsAggregationService {
 
     const cleanedUp = parseInt(cleanupResult[0]?.count || '0', 10);
 
-    console.log(`[StatsAggregation] Weekly aggregation complete: ${metricsAggregated} metrics, ${cleanedUp} daily records cleaned`);
+    console.log(
+      `[StatsAggregation] Weekly aggregation complete: ${metricsAggregated} metrics, ${cleanedUp} daily records cleaned`,
+    );
 
     return { metrics: metricsAggregated, cleanedUp };
   }
@@ -221,15 +292,27 @@ export class StatsAggregationService {
    * Aggregate daily data into monthly stats and finalize MAU/MAB from Redis HLL
    * Should run on 1st of month at 02:00 UTC
    */
-  public async aggregateMonthly(): Promise<{ metrics: number; cleanedUp: number }> {
+  public async aggregateMonthly(): Promise<{
+    metrics: number;
+    cleanedUp: number;
+  }> {
     console.log('[StatsAggregation] Starting monthly aggregation...');
 
     // Calculate last month's date range
     const now = new Date();
-    const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1, 0, 0, 0, 0));
-    const monthEnd = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1, 0, 0, 0, 0));
+    const monthStart = new Date(
+      Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1, 0, 0, 0, 0),
+    );
+    const monthEnd = new Date(
+      Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1, 0, 0, 0, 0),
+    );
 
-    const metricTypes: MetricType[] = ['user_login', 'user_signup', 'budget_created', 'budget_accessed'];
+    const metricTypes: MetricType[] = [
+      'user_login',
+      'user_signup',
+      'budget_created',
+      'budget_accessed',
+    ];
 
     let metricsAggregated = 0;
 
@@ -297,7 +380,9 @@ export class StatsAggregationService {
 
     const cleanedUp = parseInt(cleanupResult[0]?.count || '0', 10);
 
-    console.log(`[StatsAggregation] Monthly aggregation complete: ${metricsAggregated} metrics (incl MAU=${mau}, MAB=${mab}), ${cleanedUp} weekly records cleaned`);
+    console.log(
+      `[StatsAggregation] Monthly aggregation complete: ${metricsAggregated} metrics (incl MAU=${mau}, MAB=${mab}), ${cleanedUp} weekly records cleaned`,
+    );
 
     return { metrics: metricsAggregated, cleanedUp };
   }
@@ -305,9 +390,7 @@ export class StatsAggregationService {
   /**
    * Get aggregated stats for a metric type and time ranges
    */
-  public async getAggregatedStats(
-    metricType: MetricType,
-  ): Promise<{
+  public async getAggregatedStats(metricType: MetricType): Promise<{
     lastHour: number;
     lastDay: number;
     lastWeek: number;
@@ -381,7 +464,10 @@ export class StatsAggregationService {
   /**
    * Get monthly active stats for the last N months
    */
-  public async getMonthlyStats(metricType: 'mau' | 'mab', months: number = 12): Promise<Array<{ year: number; month: number; count: number }>> {
+  public async getMonthlyStats(
+    metricType: 'mau' | 'mab',
+    months: number = 12,
+  ): Promise<Array<{ year: number; month: number; count: number }>> {
     // row-security-ignore: Internal service called by admin stats endpoint, reading aggregated data
     const result = await sql<Array<{ period_start: string; count: string }>>`
       SELECT period_start, count
@@ -405,7 +491,9 @@ export class StatsAggregationService {
   /**
    * Get weekly totals for errors (last N weeks)
    */
-  public async getWeeklyErrorTotals(weeks: number = 4): Promise<Array<{ weekStart: string; count: number }>> {
+  public async getWeeklyErrorTotals(
+    weeks: number = 4,
+  ): Promise<Array<{ weekStart: string; count: number }>> {
     // row-security-ignore: Internal service called by admin stats endpoint, reading aggregated data
     const result = await sql<Array<{ period_start: string; count: string }>>`
       SELECT period_start, count

@@ -170,7 +170,8 @@ export class TransactionAnalysisService {
       // Handle duplicate item names across accounts
       // Cast to ValidatedBackupData - the AI schema normalizes nulls to undefined,
       // making the data compatible with the backup schema structure
-      const backupCompatibleData = validatedData as unknown as ValidatedBackupData;
+      const backupCompatibleData =
+        validatedData as unknown as ValidatedBackupData;
       this.handleDuplicateItemNames(backupCompatibleData);
 
       return { data: backupCompatibleData };

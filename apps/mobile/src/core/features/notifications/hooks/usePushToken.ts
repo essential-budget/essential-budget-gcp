@@ -67,7 +67,8 @@ async function fetchToken(): Promise<string | null> {
 }
 
 export function usePushToken(): UsePushTokenResult {
-  const [permission, setPermission] = useState<PushPermissionState>(getPermission);
+  const [permission, setPermission] =
+    useState<PushPermissionState>(getPermission);
   const [isEnabling, setIsEnabling] = useState(false);
   const lastTokenRef = useRef<string | null>(null);
   const syncedRef = useRef(false);
@@ -118,7 +119,8 @@ export function usePushToken(): UsePushTokenResult {
   }, [syncToken]);
 
   const disablePushOnThisDevice = useCallback(async (): Promise<void> => {
-    const token = lastTokenRef.current ?? (await fetchToken().catch(() => null));
+    const token =
+      lastTokenRef.current ?? (await fetchToken().catch(() => null));
     if (token) {
       await pushApi.deleteToken(token);
       lastTokenRef.current = null;

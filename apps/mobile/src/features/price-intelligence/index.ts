@@ -36,5 +36,5 @@ export type {
   DataContribution,
   ValidationResult,
   SecurityViolation,
-  SubscriptionROI
+  SubscriptionROI,
 } from './types';

@@ -116,7 +116,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
     undefined,
   );
   const [budgets, setBudgets] = useState<Budget[] | null>(null);
-  const [budgetCreationUsage, setBudgetCreationUsage] = useState<{ used: number; limit: number } | null>(null);
+  const [budgetCreationUsage, setBudgetCreationUsage] = useState<{
+    used: number;
+    limit: number;
+  } | null>(null);
   const [subscriptionInfo, setSubscriptionInfo] =
     useState<SubscriptionInfo | null>(null);
   const [budgetCreationSuccess, setBudgetCreationSuccess] =
@@ -166,10 +169,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
       // Just load the settings directly
       const loadedSettings = await userRepository.loadSettings(user.uid);
       setSettings(loadedSettings);
-      UserBootstrapService.updateCached(user.uid, (current) => current ? {
-        ...current,
-        settings: loadedSettings ?? {},
-      } : current);
+      UserBootstrapService.updateCached(user.uid, (current) =>
+        current
+          ? {
+              ...current,
+              settings: loadedSettings ?? {},
+            }
+          : current,
+      );
     } catch (error) {
       console.error('Failed to load settings:', error);
       setSettings(null);
@@ -273,7 +280,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
           }
 
           // Don't show toast for session expired errors - auth flow handles redirect
-          if (!errorMessage.includes('Session expired') && !errorMessage.includes('AUTH_INVALID')) {
+          if (
+            !errorMessage.includes('Session expired') &&
+            !errorMessage.includes('AUTH_INVALID')
+          ) {
             presentToast({
               message: errorMessage,
               duration: 5000,
@@ -291,12 +301,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
       budgetTrackerService.clearUser();
       resetUserState();
     }
-  }, [
-    budgetTrackerService,
-    presentToast,
-    user,
-    resetUserState,
-  ]);
+  }, [budgetTrackerService, presentToast, user, resetUserState]);
 
   // Keep subscriptionInfo in sync with the canonical subscription state.
   // The web `subscriptionService` is hydrated from `/api/users/bootstrap`

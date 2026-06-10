@@ -23,11 +23,11 @@ const PLACEHOLDER_COLOR = '#888888';
 function sanitizeForPrompt(value: string | null | undefined): string {
   if (!value) return '';
   return value
-    .replace(/[\r\n]+/g, ' ')      // Collapse newlines to spaces
-    .replace(/["""]/g, "'")         // Replace double quotes with single
-    .replace(/[\\`]/g, '')          // Remove backslashes and backticks
+    .replace(/[\r\n]+/g, ' ') // Collapse newlines to spaces
+    .replace(/["""]/g, "'") // Replace double quotes with single
+    .replace(/[\\`]/g, '') // Remove backslashes and backticks
     .trim()
-    .substring(0, 200);             // Cap length
+    .substring(0, 200); // Cap length
 }
 
 /** Known recurring charge from Plaid's recurring transactions API */
@@ -269,7 +269,12 @@ ${jsonSchema}`;
     currency: string,
     fileSections: FileSection[],
     /** Pre-created items from Plaid recurring streams. AI should not duplicate these. */
-    preCreatedItems?: Array<{ nm: string; act: string; cat: string; bnk?: string }>,
+    preCreatedItems?: Array<{
+      nm: string;
+      act: string;
+      cat: string;
+      bnk?: string;
+    }>,
   ): string {
     const currentDate = new Date().toISOString().split('T')[0];
 
@@ -293,7 +298,9 @@ ${jsonSchema}`;
               section += `\n\n[KNOWN RECURRING CHARGES for "${accountName}"]\n`;
               section += activeStreams
                 .map((s) => {
-                  const streamIdPart = s.streamId ? ` [streamId: ${s.streamId}]` : '';
+                  const streamIdPart = s.streamId
+                    ? ` [streamId: ${s.streamId}]`
+                    : '';
                   return `${sanitizeForPrompt(s.merchantName)}: $${Math.abs(s.lastAmount / 100).toFixed(2)} ${s.frequency}${streamIdPart}`;
                 })
                 .join('\n');
@@ -308,14 +315,18 @@ ${jsonSchema}`;
     }
 
     // Add recurring streams instruction if any sections have them
-    const hasRecurringStreams = fileSections?.some((s) => s.recurringStreams?.length);
-    const hasStreamIds = fileSections?.some((s) => s.recurringStreams?.some((r) => r.streamId));
+    const hasRecurringStreams = fileSections?.some(
+      (s) => s.recurringStreams?.length,
+    );
+    const hasStreamIds = fileSections?.some((s) =>
+      s.recurringStreams?.some((r) => r.streamId),
+    );
     const recurringInstruction = hasRecurringStreams
       ? `\n- KNOWN RECURRING CHARGES are pre-detected subscriptions from the bank. Match them to transactions first by name, then by amount and timing if names differ (bank descriptions may not match merchant names). Use their frequency (e.g. ANNUALLY) even if only 1-2 transactions appear in the history. Do NOT create duplicate items — if a known recurring charge matches a transaction, create ONE item using the cleaner name.${
-        hasStreamIds
-          ? '\n- PLAID STREAM ID: If a known recurring charge has a [streamId: ...], include "pld": "..." on that item (pld = plaid stream ID). This links the item to bank data for automatic sync. Copy the streamId exactly — do not modify it. Items without a streamId should NOT have a pld field.'
-          : ''
-      }`
+          hasStreamIds
+            ? '\n- PLAID STREAM ID: If a known recurring charge has a [streamId: ...], include "pld": "..." on that item (pld = plaid stream ID). This links the item to bank data for automatic sync. Copy the streamId exactly — do not modify it. Items without a streamId should NOT have a pld field.'
+            : ''
+        }`
       : '';
 
     return `TASK: Analyze transactions and output a valid JSON budget with ONLY recurring transactions.
@@ -417,14 +428,17 @@ Common mistakes: Home→House, Gas→Fuel, Money→DollarSign, Utensils→Utensi
 11. BNK FIELD: Include "bnk" for all non-tracking items. Extract the merchant name from the transaction description, removing dates/amounts/refs. Omit for tracking items (trk: true).
 
 12. RECURRING ONLY: Include transactions appearing 3+ times. Group similar merchants into one tracking item.${recurringInstruction}
-${preCreatedItems?.length ? `
+${
+  preCreatedItems?.length
+    ? `
 13. PRE-CREATED ITEMS: The following items have already been created from bank-detected recurring charges. DO NOT create duplicate items for these. You MAY reuse their categories for new items, and you SHOULD create better category names/hierarchy that covers both these items and any new ones you discover. Do NOT include these items in your response — they will be merged automatically.
 ${preCreatedItems.map((item) => `   - "${sanitizeForPrompt(item.nm)}" (account: "${sanitizeForPrompt(item.act)}", category: "${sanitizeForPrompt(item.cat)}"${item.bnk ? `, bank: "${sanitizeForPrompt(item.bnk)}"` : ''})`).join('\n')}
 
-14. OUTPUT: Your ENTIRE response must be ONLY the JSON object. No analysis, no explanation, no "here is the JSON", no markdown, no code blocks, no backticks. Start with { and end with } - nothing before or after.` : `
-13. OUTPUT: Your ENTIRE response must be ONLY the JSON object. No analysis, no explanation, no "here is the JSON", no markdown, no code blocks, no backticks. Start with { and end with } - nothing before or after.`}`;
+14. OUTPUT: Your ENTIRE response must be ONLY the JSON object. No analysis, no explanation, no "here is the JSON", no markdown, no code blocks, no backticks. Start with { and end with } - nothing before or after.`
+    : `
+13. OUTPUT: Your ENTIRE response must be ONLY the JSON object. No analysis, no explanation, no "here is the JSON", no markdown, no code blocks, no backticks. Start with { and end with } - nothing before or after.`
+}`;
   }
-
 
   /**
    * Generate prompt for AI budget analysis.
@@ -476,20 +490,28 @@ ${preCreatedItems.map((item) => `   - "${sanitizeForPrompt(item.nm)}" (account: 
       .join('\n');
 
     const streamsList = recurringStreams
-      .map((s) => `- "${sanitizeForPrompt(s.merchant)}" | $${Math.abs(s.amount / 100).toFixed(2)} ${s.frequency} | account: "${sanitizeForPrompt(s.accountName)}" | streamId: ${s.streamId}`)
+      .map(
+        (s) =>
+          `- "${sanitizeForPrompt(s.merchant)}" | $${Math.abs(s.amount / 100).toFixed(2)} ${s.frequency} | account: "${sanitizeForPrompt(s.accountName)}" | streamId: ${s.streamId}`,
+      )
       .join('\n');
 
     const categoriesList = categories
       .map((c) => {
-        const typeLabel = c.type === 'I' ? 'income' : c.type === 'E' ? 'expense' : 'transfer';
-        const parent = c.parentName ? ` (under "${sanitizeForPrompt(c.parentName)}")` : ' (top-level)';
+        const typeLabel =
+          c.type === 'I' ? 'income' : c.type === 'E' ? 'expense' : 'transfer';
+        const parent = c.parentName
+          ? ` (under "${sanitizeForPrompt(c.parentName)}")`
+          : ' (top-level)';
         return `- "${sanitizeForPrompt(c.name)}" [${typeLabel}]${parent}`;
       })
       .join('\n');
 
     const transactionData = accountSections
-      .map(({ accountName, transactions }, i) =>
-        `[ACCOUNT ${i + 1}: "${accountName}"]\n${transactions}`)
+      .map(
+        ({ accountName, transactions }, i) =>
+          `[ACCOUNT ${i + 1}: "${accountName}"]\n${transactions}`,
+      )
       .join('\n\n');
 
     return `TASK: Analyze recent bank transactions against this budget and suggest improvements.

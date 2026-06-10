@@ -11,7 +11,7 @@ const tx = (
   date: string,
   description: string,
   amount: number,
-  balance?: number
+  balance?: number,
 ): NormalizableTransaction => ({ hash, date, description, amount, balance });
 
 describe('csvNormalization', () => {
@@ -51,9 +51,7 @@ describe('csvNormalization', () => {
 
     describe('Hash Column', () => {
       it('should include hash as first column in each row', () => {
-        const transactions = [
-          tx('abc123def456', '2025-09-15', 'TEST', -50),
-        ];
+        const transactions = [tx('abc123def456', '2025-09-15', 'TEST', -50)];
 
         const result = toNormalizedCSV(transactions);
         const lines = result.split('\n');
@@ -151,7 +149,7 @@ describe('csvNormalization', () => {
       });
 
       it('should preserve positive amounts', () => {
-        const transactions = [tx('h1', '2025-09-01', 'INCOME', 3245.00)];
+        const transactions = [tx('h1', '2025-09-01', 'INCOME', 3245.0)];
 
         const result = toNormalizedCSV(transactions);
 
@@ -167,7 +165,7 @@ describe('csvNormalization', () => {
       });
 
       it('should handle very large amounts', () => {
-        const transactions = [tx('h1', '2025-09-01', 'LARGE', 1000000.00)];
+        const transactions = [tx('h1', '2025-09-01', 'LARGE', 1000000.0)];
 
         const result = toNormalizedCSV(transactions);
 
@@ -185,7 +183,9 @@ describe('csvNormalization', () => {
       });
 
       it('should handle negative balances', () => {
-        const transactions = [tx('h1', '2025-09-01', 'OVERDRAFT', -50, -150.75)];
+        const transactions = [
+          tx('h1', '2025-09-01', 'OVERDRAFT', -50, -150.75),
+        ];
 
         const result = toNormalizedCSV(transactions);
 
@@ -215,7 +215,9 @@ describe('csvNormalization', () => {
 
     describe('Description Escaping', () => {
       it('should wrap descriptions with commas in quotes', () => {
-        const transactions = [tx('h1', '2025-09-01', 'WHOLE FOODS MARKET, INC', -123.45)];
+        const transactions = [
+          tx('h1', '2025-09-01', 'WHOLE FOODS MARKET, INC', -123.45),
+        ];
 
         const result = toNormalizedCSV(transactions);
 
@@ -223,7 +225,9 @@ describe('csvNormalization', () => {
       });
 
       it('should not wrap descriptions without commas', () => {
-        const transactions = [tx('h1', '2025-09-01', 'SIMPLE DESCRIPTION', -50)];
+        const transactions = [
+          tx('h1', '2025-09-01', 'SIMPLE DESCRIPTION', -50),
+        ];
 
         const result = toNormalizedCSV(transactions);
         const lines = result.split('\n');
@@ -232,7 +236,9 @@ describe('csvNormalization', () => {
       });
 
       it('should escape quotes within descriptions', () => {
-        const transactions = [tx('h1', '2025-09-01', 'STORE "A", PURCHASE', -50)];
+        const transactions = [
+          tx('h1', '2025-09-01', 'STORE "A", PURCHASE', -50),
+        ];
 
         const result = toNormalizedCSV(transactions);
 
@@ -248,7 +254,9 @@ describe('csvNormalization', () => {
       });
 
       it('should handle special characters', () => {
-        const transactions = [tx('h1', '2025-09-01', 'CAFÉ & RESTAURANT #123', -45)];
+        const transactions = [
+          tx('h1', '2025-09-01', 'CAFÉ & RESTAURANT #123', -45),
+        ];
 
         const result = toNormalizedCSV(transactions);
 
@@ -314,8 +322,8 @@ describe('csvNormalization', () => {
         const transactions = [
           tx('h1', '2025-09-01', 'BEGINNING BALANCE', 0, 8000),
           tx('h2', '2025-09-01', 'GEICO AUTO INSURANCE', -289.45, 7710.55),
-          tx('h3', '2025-09-05', 'DEPOSIT - PAYROLL', 3245.00, 9921.21),
-          tx('h4', '2025-09-15', 'MORTGAGE PAYMENT', -1852.00, 4538.52),
+          tx('h3', '2025-09-05', 'DEPOSIT - PAYROLL', 3245.0, 9921.21),
+          tx('h4', '2025-09-15', 'MORTGAGE PAYMENT', -1852.0, 4538.52),
         ];
 
         const result = toNormalizedCSV(transactions);
@@ -324,16 +332,22 @@ describe('csvNormalization', () => {
         expect(lines).toHaveLength(5);
         expect(lines[0]).toBe('Hash,Date,Description,Amount,Balance');
         expect(lines[1]).toBe('h1,2025-09-01,BEGINNING BALANCE,0.00,8000.00');
-        expect(lines[2]).toBe('h2,2025-09-01,GEICO AUTO INSURANCE,-289.45,7710.55');
-        expect(lines[3]).toBe('h3,2025-09-05,DEPOSIT - PAYROLL,3245.00,9921.21');
-        expect(lines[4]).toBe('h4,2025-09-15,MORTGAGE PAYMENT,-1852.00,4538.52');
+        expect(lines[2]).toBe(
+          'h2,2025-09-01,GEICO AUTO INSURANCE,-289.45,7710.55',
+        );
+        expect(lines[3]).toBe(
+          'h3,2025-09-05,DEPOSIT - PAYROLL,3245.00,9921.21',
+        );
+        expect(lines[4]).toBe(
+          'h4,2025-09-15,MORTGAGE PAYMENT,-1852.00,4538.52',
+        );
       });
 
       it('should handle credit card statement format (no balance)', () => {
         const transactions = [
-          tx('h1', '2025-09-01', 'STARBUCKS #12345', -5.50),
+          tx('h1', '2025-09-01', 'STARBUCKS #12345', -5.5),
           tx('h2', '2025-09-02', 'AMAZON.COM*123456', -89.99),
-          tx('h3', '2025-09-03', 'PAYMENT THANK YOU', 500.00),
+          tx('h3', '2025-09-03', 'PAYMENT THANK YOU', 500.0),
         ];
 
         const result = toNormalizedCSV(transactions);
@@ -348,9 +362,9 @@ describe('csvNormalization', () => {
 
       it('should handle descriptions with commas from various merchants', () => {
         const transactions = [
-          tx('h1', '2025-09-01', 'AMAZON.COM, LLC', -50.00),
+          tx('h1', '2025-09-01', 'AMAZON.COM, LLC', -50.0),
           tx('h2', '2025-09-02', 'WHOLE FOODS MARKET, INC', -123.45),
-          tx('h3', '2025-09-03', 'TARGET, CITY, ST', -89.00),
+          tx('h3', '2025-09-03', 'TARGET, CITY, ST', -89.0),
         ];
 
         const result = toNormalizedCSV(transactions);
@@ -362,8 +376,8 @@ describe('csvNormalization', () => {
 
       it('should produce CSV that can be parsed correctly', () => {
         const originalTransactions = [
-          tx('hash1', '2025-09-01', 'STORE, INC', -45.67, 1000.00),
-          tx('hash2', '2025-09-02', 'SIMPLE', 100.00, 1100.00),
+          tx('hash1', '2025-09-01', 'STORE, INC', -45.67, 1000.0),
+          tx('hash2', '2025-09-02', 'SIMPLE', 100.0, 1100.0),
         ];
 
         const csv = toNormalizedCSV(originalTransactions);

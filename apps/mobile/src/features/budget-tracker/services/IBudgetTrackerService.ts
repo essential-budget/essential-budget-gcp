@@ -35,7 +35,10 @@ export interface BudgetSelectionOptions {
 export interface IBudgetTrackerService {
   // Observable streams (including missing ones from data.service)
   readonly user$: Observable<User | null>;
-  readonly budgetCreationUsage$: Observable<{ used: number; limit: number } | null>;
+  readonly budgetCreationUsage$: Observable<{
+    used: number;
+    limit: number;
+  } | null>;
   readonly budgets$: Observable<Budget[] | null>;
   readonly selectedBudget$: Observable<Budget | null>;
   readonly accounts$: Observable<Account[] | null>;
@@ -89,7 +92,10 @@ export interface IBudgetTrackerService {
   updateUserProfile(user: User): Promise<void>;
 
   // Budget Operations
-  selectBudget(budgetId: string, options?: BudgetSelectionOptions): Promise<void>;
+  selectBudget(
+    budgetId: string,
+    options?: BudgetSelectionOptions,
+  ): Promise<void>;
   /**
    * Preview a budget without loading child data (accounts, categories, items, changes).
    * Sets the selectedBudget observable which triggers theme loading.
@@ -102,16 +108,28 @@ export interface IBudgetTrackerService {
    * Unlike selectBudget(), this always fetches fresh data even if already selected.
    */
   refreshCurrentBudget(): Promise<void>;
-  saveBudget(budget: Budget, select?: boolean, opts?: ApiCallOptions): Promise<void>;
+  saveBudget(
+    budget: Budget,
+    select?: boolean,
+    opts?: ApiCallOptions,
+  ): Promise<void>;
   loadBudgets(): Promise<void>;
   deleteBudget(budgetId: string, opts?: ApiCallOptions): Promise<void>;
   leaveBudget(budgetId: string, opts?: ApiCallOptions): Promise<void>;
   reorderBudgets(budgetId: string, newPosition: number): Promise<void>;
 
   // Budget Sharing Operations
-  shareBudget(budgetId: string, email: string, permission?: PermissionLevel): Promise<BudgetShareResponse>;
+  shareBudget(
+    budgetId: string,
+    email: string,
+    permission?: PermissionLevel,
+  ): Promise<BudgetShareResponse>;
   getBudgetShares(budgetId: string): Promise<BudgetShareResponse[]>;
-  updateSharePermission(budgetId: string, userFirebaseUid: string, permission: PermissionLevel): Promise<BudgetShareResponse>;
+  updateSharePermission(
+    budgetId: string,
+    userFirebaseUid: string,
+    permission: PermissionLevel,
+  ): Promise<BudgetShareResponse>;
   revokeShare(budgetId: string, userFirebaseUid: string): Promise<void>;
   makeBudgetPublic(budgetId: string): Promise<void>;
   makeBudgetPrivate(budgetId: string): Promise<void>;
@@ -125,7 +143,11 @@ export interface IBudgetTrackerService {
 
   // Account Operations
   selectAccount(accountId: string): void;
-  saveAccount(account: Account, select?: boolean, opts?: ApiCallOptions): Promise<void>;
+  saveAccount(
+    account: Account,
+    select?: boolean,
+    opts?: ApiCallOptions,
+  ): Promise<void>;
   deleteAccount(
     accountId: string,
     replacementAccountId?: string,
@@ -135,7 +157,11 @@ export interface IBudgetTrackerService {
 
   // Category Operations
   selectCategory(categoryId: string): void;
-  saveCategory(category: Category, select?: boolean, opts?: ApiCallOptions): Promise<void>;
+  saveCategory(
+    category: Category,
+    select?: boolean,
+    opts?: ApiCallOptions,
+  ): Promise<void>;
   deleteCategory(
     categoryId: string,
     replacementCategoryId?: string,
@@ -163,7 +189,11 @@ export interface IBudgetTrackerService {
    * change — e.g., the Compare Budget "Update" action that only sets the
    * first schedule's amount.
    */
-  updateItem(itemId: string, updates: Partial<Item>, opts?: ApiCallOptions): Promise<void>;
+  updateItem(
+    itemId: string,
+    updates: Partial<Item>,
+    opts?: ApiCallOptions,
+  ): Promise<void>;
   deleteItem(itemId: string, opts?: ApiCallOptions): Promise<void>;
   reorderItems(itemId: string, newPosition: number): Promise<void>;
   getChangesCountForItem(itemId: string): number;
@@ -193,7 +223,11 @@ export interface IBudgetTrackerService {
   ): Promise<void>;
   batchUpdateItemEventChanges(changes: Array<ItemEventChange>): Promise<void>;
 
-  deleteChangeForItemEvent(itemId: string, position: number, opts?: ApiCallOptions): Promise<void>;
+  deleteChangeForItemEvent(
+    itemId: string,
+    position: number,
+    opts?: ApiCallOptions,
+  ): Promise<void>;
   getChangeFromEvent(event: ItemEvent): Promise<ItemEventChange | null>;
 
   // History Operations
@@ -212,7 +246,10 @@ export interface IBudgetTrackerService {
   /** Clear the resolved history cache */
   clearResolvedHistoryCache(): void;
   /** Get the date range of history items (earliest and latest dates) */
-  getHistoryDateRange(): Promise<{ earliestDate: Date | null; latestDate: Date | null }>;
+  getHistoryDateRange(): Promise<{
+    earliestDate: Date | null;
+    latestDate: Date | null;
+  }>;
 
   recalculateItemEvents(
     headerType?: PlannerHeaderType,

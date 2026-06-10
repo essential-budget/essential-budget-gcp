@@ -130,12 +130,25 @@ export async function validateCanModifyShare(
   newPermission: BudgetPermission,
 ): Promise<void> {
   // Rule: Owners cannot modify other owners
-  if (isAttemptingToModifyAnotherOwner(ctx.actorUserId, targetUserId, targetCurrentPermission)) {
+  if (
+    isAttemptingToModifyAnotherOwner(
+      ctx.actorUserId,
+      targetUserId,
+      targetCurrentPermission,
+    )
+  ) {
     throw new CannotModifyOwnerError();
   }
 
   // Rule: Last owner cannot demote themselves
-  if (isSelfDemotion(ctx.actorUserId, targetUserId, targetCurrentPermission, newPermission)) {
+  if (
+    isSelfDemotion(
+      ctx.actorUserId,
+      targetUserId,
+      targetCurrentPermission,
+      newPermission,
+    )
+  ) {
     const budgetRepository = createBudgetRepository(ctx.options);
     const ownerCount = await budgetRepository.getOwnerCount(ctx.budgetId);
     if (isLastOwner(ownerCount)) {
@@ -160,12 +173,20 @@ export async function validateCanRemoveShare(
   targetCurrentPermission: BudgetPermission,
 ): Promise<void> {
   // Rule: Owners cannot remove other owners
-  if (isAttemptingToRemoveAnotherOwner(ctx.actorUserId, targetUserId, targetCurrentPermission)) {
+  if (
+    isAttemptingToRemoveAnotherOwner(
+      ctx.actorUserId,
+      targetUserId,
+      targetCurrentPermission,
+    )
+  ) {
     throw new CannotRemoveOwnerError();
   }
 
   // Rule: Last owner cannot leave
-  if (isSelfRemovalAsOwner(ctx.actorUserId, targetUserId, targetCurrentPermission)) {
+  if (
+    isSelfRemovalAsOwner(ctx.actorUserId, targetUserId, targetCurrentPermission)
+  ) {
     const budgetRepository = createBudgetRepository(ctx.options);
     const ownerCount = await budgetRepository.getOwnerCount(ctx.budgetId);
     if (isLastOwner(ownerCount)) {
@@ -173,4 +194,3 @@ export async function validateCanRemoveShare(
     }
   }
 }
-

@@ -40,11 +40,15 @@ describe('ValidationUtils', () => {
     });
 
     it('should return false for UUID with extra characters', () => {
-      expect(isValidUuid('550e8400-e29b-41d4-a716-446655440000-extra')).toBe(false);
+      expect(isValidUuid('550e8400-e29b-41d4-a716-446655440000-extra')).toBe(
+        false,
+      );
     });
 
     it('should return false for UUID with prefix', () => {
-      expect(isValidUuid('prefix-550e8400-e29b-41d4-a716-446655440000')).toBe(false);
+      expect(isValidUuid('prefix-550e8400-e29b-41d4-a716-446655440000')).toBe(
+        false,
+      );
     });
   });
 
@@ -54,17 +58,18 @@ describe('ValidationUtils', () => {
     });
 
     it('should return true for array of valid UUIDs', () => {
-      expect(areValidUuids([
-        '550e8400-e29b-41d4-a716-446655440000',
-        '6ba7b810-9dad-11d1-80b4-00c04fd430c8',
-      ])).toBe(true);
+      expect(
+        areValidUuids([
+          '550e8400-e29b-41d4-a716-446655440000',
+          '6ba7b810-9dad-11d1-80b4-00c04fd430c8',
+        ]),
+      ).toBe(true);
     });
 
     it('should return false if any UUID is invalid', () => {
-      expect(areValidUuids([
-        '550e8400-e29b-41d4-a716-446655440000',
-        'not-a-uuid',
-      ])).toBe(false);
+      expect(
+        areValidUuids(['550e8400-e29b-41d4-a716-446655440000', 'not-a-uuid']),
+      ).toBe(false);
     });
 
     it('should return false if all UUIDs are invalid', () => {
@@ -72,7 +77,9 @@ describe('ValidationUtils', () => {
     });
 
     it('should return true for single valid UUID', () => {
-      expect(areValidUuids(['550e8400-e29b-41d4-a716-446655440000'])).toBe(true);
+      expect(areValidUuids(['550e8400-e29b-41d4-a716-446655440000'])).toBe(
+        true,
+      );
     });
 
     it('should return false for single invalid UUID', () => {

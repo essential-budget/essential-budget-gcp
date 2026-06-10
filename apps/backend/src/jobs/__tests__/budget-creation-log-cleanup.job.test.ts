@@ -5,7 +5,10 @@
  */
 
 import { describe, it, expect, mock } from 'bun:test';
-import { runBudgetCreationLogCleanup, type CleanupJobDeps } from '../budget-creation-log-cleanup.job';
+import {
+  runBudgetCreationLogCleanup,
+  type CleanupJobDeps,
+} from '../budget-creation-log-cleanup.job';
 
 describe('Budget Creation Log Cleanup Job', () => {
   // Helper to create mock SQL client

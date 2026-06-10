@@ -12,7 +12,7 @@ export enum PremiumFeature {
   BULK_IMPORT = 'bulk_import',
   CUSTOM_CATEGORIES = 'custom_categories',
   MULTI_CURRENCY = 'multi_currency',
-  API_ACCESS = 'api_access'
+  API_ACCESS = 'api_access',
 }
 
 export enum FreeFeature {
@@ -20,7 +20,7 @@ export enum FreeFeature {
   BASIC_BUDGETS = 'basic_budgets',
   MANUAL_TRANSACTIONS = 'manual_transactions',
   BASIC_CATEGORIES = 'basic_categories',
-  BASIC_REPORTS = 'basic_reports'
+  BASIC_REPORTS = 'basic_reports',
 }
 
 interface FeatureLimits {
@@ -38,7 +38,7 @@ class FeatureGateService {
     PremiumFeature.BULK_IMPORT,
     PremiumFeature.CUSTOM_CATEGORIES,
     PremiumFeature.MULTI_CURRENCY,
-    PremiumFeature.API_ACCESS
+    PremiumFeature.API_ACCESS,
   ]);
 
   private readonly featureLimits: FeatureLimits = {
@@ -49,7 +49,7 @@ class FeatureGateService {
     [PremiumFeature.API_ACCESS]: 1000,
     [FreeFeature.COPY_PROMPT_AI]: 20,
     [FreeFeature.BASIC_BUDGETS]: 5,
-    [FreeFeature.MANUAL_TRANSACTIONS]: 100
+    [FreeFeature.MANUAL_TRANSACTIONS]: 100,
   };
 
   /**
@@ -74,8 +74,8 @@ class FeatureGateService {
       timestamp: Date.now(),
       metadata: {
         feature,
-        reason: 'not_premium'
-      }
+        reason: 'not_premium',
+      },
     });
 
     return false;
@@ -84,7 +84,10 @@ class FeatureGateService {
   /**
    * Enforce rate limits for a feature
    */
-  async enforceLimit(userId: string, feature: string): Promise<{ allowed: boolean; message?: string }> {
+  async enforceLimit(
+    userId: string,
+    feature: string,
+  ): Promise<{ allowed: boolean; message?: string }> {
     const limit = this.getLimitForFeature(feature);
 
     // Check rate limit
@@ -98,18 +101,22 @@ class FeatureGateService {
         timestamp: Date.now(),
         metadata: {
           feature,
-          limit
-        }
+          limit,
+        },
       });
 
       return {
         allowed: false,
-        message: `Daily limit of ${limit} reached for ${this.getFeatureDisplayName(feature)}`
+        message: `Daily limit of ${limit} reached for ${this.getFeatureDisplayName(feature)}`,
       };
     }
 
     // Log successful attempt
-    await auditLogger.logSuccess(userId, `${feature}_attempted` as AuditAction, { feature });
+    await auditLogger.logSuccess(
+      userId,
+      `${feature}_attempted` as AuditAction,
+      { feature },
+    );
 
     return { allowed: true };
   }
@@ -117,7 +124,10 @@ class FeatureGateService {
   /**
    * Check if user can access a feature and enforce limits
    */
-  async checkAccessWithLimits(userId: string, feature: string): Promise<{
+  async checkAccessWithLimits(
+    userId: string,
+    feature: string,
+  ): Promise<{
     allowed: boolean;
     message?: string;
     isPremiumFeature?: boolean;
@@ -129,7 +139,7 @@ class FeatureGateService {
       return {
         allowed: false,
         message: `${this.getFeatureDisplayName(feature)} is a premium feature. Upgrade to access.`,
-        isPremiumFeature: true
+        isPremiumFeature: true,
       };
     }
 
@@ -163,10 +173,13 @@ class FeatureGateService {
       [FreeFeature.BASIC_BUDGETS]: 'Basic Budgets',
       [FreeFeature.MANUAL_TRANSACTIONS]: 'Manual Transactions',
       [FreeFeature.BASIC_CATEGORIES]: 'Basic Categories',
-      [FreeFeature.BASIC_REPORTS]: 'Basic Reports'
+      [FreeFeature.BASIC_REPORTS]: 'Basic Reports',
     };
 
-    return displayNames[feature] || feature.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase());
+    return (
+      displayNames[feature] ||
+      feature.replace(/_/g, ' ').replace(/\b\w/g, (l) => l.toUpperCase())
+    );
   }
 
   /**

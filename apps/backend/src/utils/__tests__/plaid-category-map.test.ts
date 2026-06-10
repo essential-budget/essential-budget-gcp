@@ -83,10 +83,21 @@ describe('plaid-category-map', () => {
 
     it('should return a BudgetingIcons name (PascalCase) for every mapping', () => {
       const categories = [
-        'INCOME', 'BANK_FEES', 'ENTERTAINMENT', 'FOOD_AND_DRINK',
-        'GENERAL_MERCHANDISE', 'GENERAL_SERVICES', 'HOME_IMPROVEMENT',
-        'LOAN_PAYMENTS', 'MEDICAL', 'PERSONAL_CARE', 'RENT_AND_UTILITIES',
-        'TRANSPORTATION', 'TRAVEL', 'TRANSFER_IN', 'TRANSFER_OUT',
+        'INCOME',
+        'BANK_FEES',
+        'ENTERTAINMENT',
+        'FOOD_AND_DRINK',
+        'GENERAL_MERCHANDISE',
+        'GENERAL_SERVICES',
+        'HOME_IMPROVEMENT',
+        'LOAN_PAYMENTS',
+        'MEDICAL',
+        'PERSONAL_CARE',
+        'RENT_AND_UTILITIES',
+        'TRANSPORTATION',
+        'TRAVEL',
+        'TRANSFER_IN',
+        'TRANSFER_OUT',
       ];
       for (const cat of categories) {
         const result = getPlaidCategoryMapping(cat, 'outflow');
@@ -96,6 +107,5 @@ describe('plaid-category-map', () => {
         expect(result.icon).not.toContain('-');
       }
     });
-
   });
 });

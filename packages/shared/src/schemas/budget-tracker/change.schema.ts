@@ -23,7 +23,7 @@ import { ItemEventStatusSchema } from './history.schema';
 const TransactionSchema = z.object({
   id: z.string(),
   amount: z.number(),
-  date: z.date().or(z.string().transform(val => new Date(val))),
+  date: z.date().or(z.string().transform((val) => new Date(val))),
   description: z.string().optional(),
 });
 
@@ -48,9 +48,15 @@ export const ItemEventChangeBaseSchema = z.object({
   // and the pos added to the item's deleted array.
   sts: ItemEventStatusSchema.optional(),
   // Pay On Date - overrides the ItemEvent.dueOn date */
-  payOn: z.date().or(z.string().transform(val => new Date(val))).optional(),
+  payOn: z
+    .date()
+    .or(z.string().transform((val) => new Date(val)))
+    .optional(),
   // Paid Date
-  pdOn: z.date().or(z.string().transform(val => new Date(val))).optional(),
+  pdOn: z
+    .date()
+    .or(z.string().transform((val) => new Date(val)))
+    .optional(),
   // Transactions array for tracking actual spending against budgeted amount
   txs: z.array(TransactionSchema).optional(),
 });
@@ -66,21 +72,25 @@ export const ItemEventChangeSchema = ItemEventChangeBaseSchema.extend({
 });
 
 // Change creation/update schema (for API)
-export const UpsertChangeSchema = ItemEventChangeBaseSchema.partial().required({ itemId: true, schId: true, pos: true }).extend({
-  // Version for optimistic locking - if provided, update fails if version doesn't match
-  ver: z.number().int().positive().optional(),
-});
+export const UpsertChangeSchema = ItemEventChangeBaseSchema.partial()
+  .required({ itemId: true, schId: true, pos: true })
+  .extend({
+    // Version for optimistic locking - if provided, update fails if version doesn't match
+    ver: z.number().int().positive().optional(),
+  });
 
 // Change update schema (for API)
-export const UpdateChangeSchema = ItemEventChangeBaseSchema.partial().omit({ itemId: true, schId: true, pos: true }).extend({
-  // Version for optimistic locking - if provided, update fails if version doesn't match
-  ver: z.number().int().positive().optional(),
-});
+export const UpdateChangeSchema = ItemEventChangeBaseSchema.partial()
+  .omit({ itemId: true, schId: true, pos: true })
+  .extend({
+    // Version for optimistic locking - if provided, update fails if version doesn't match
+    ver: z.number().int().positive().optional(),
+  });
 
 // Add transaction schema (for API)
 export const AddTransactionSchema = z.object({
   amount: z.number(),
-  date: z.date().or(z.string().transform(val => new Date(val))),
+  date: z.date().or(z.string().transform((val) => new Date(val))),
   description: z.string().optional(),
 });
 

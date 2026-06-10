@@ -55,7 +55,12 @@ import { useChartZoom } from '../../hooks/useChartZoom';
 import { ZoomControls } from './ZoomControls';
 
 /** Selection type for Sunburst nodes */
-export type SunburstSelectionType = 'account' | 'category' | 'subcategory' | 'item' | 'event';
+export type SunburstSelectionType =
+  | 'account'
+  | 'category'
+  | 'subcategory'
+  | 'item'
+  | 'event';
 
 export interface SunburstSelection {
   type: SunburstSelectionType;
@@ -264,7 +269,12 @@ const CategoryBreakdown3LevelChart = forwardRef<
         hiddenAccountIds,
         displayLevels,
       });
-    }, [showIndividualEvents, hiddenAccountIds, displayLevels, isSettingsLoaded]);
+    }, [
+      showIndividualEvents,
+      hiddenAccountIds,
+      displayLevels,
+      isSettingsLoaded,
+    ]);
 
     // Subscribe to full items list (with schedules) for editing
     useEffect(() => {
@@ -308,7 +318,10 @@ const CategoryBreakdown3LevelChart = forwardRef<
 
     // Fetch history date range for navigation bounds (once per budget)
     // Also updates locally if historyItems contains an earlier date than what was fetched
-    const { earliestHistoryDate } = useHistoryDateRange(budgetTrackerService, historyItems);
+    const { earliestHistoryDate } = useHistoryDateRange(
+      budgetTrackerService,
+      historyItems,
+    );
 
     // Handle container resize for chart dimensions
     // NOTE: isLoadingYears is in dependencies so ResizeObserver re-attaches when loading completes.
@@ -381,7 +394,13 @@ const CategoryBreakdown3LevelChart = forwardRef<
         undefined, // payPeriodIncomeDates - not needed for expenses chart
         earliestHistoryDate,
       );
-    }, [mergedEvents, selectedPeriod, periodOffset, categories, earliestHistoryDate]);
+    }, [
+      mergedEvents,
+      selectedPeriod,
+      periodOffset,
+      categories,
+      earliestHistoryDate,
+    ]);
 
     const canNavigateNext = useMemo(() => {
       const nonHeaderEvents = mergedEvents.filter(
@@ -446,7 +465,8 @@ const CategoryBreakdown3LevelChart = forwardRef<
           const category =
             event.item?.category ||
             categories.find((c) => c.id === event.item?.cat);
-          const accountId = event.item?.account?.id || event.item?.act || 'unknown';
+          const accountId =
+            event.item?.account?.id || event.item?.act || 'unknown';
           return (
             event.sts !== ItemEventStatus.Deleted &&
             category?.typ === 'E' &&
@@ -467,10 +487,20 @@ const CategoryBreakdown3LevelChart = forwardRef<
         // amount per ItemEventSchema. effAmt = actuals for resolved
         // events, max(budget, actuals) for unresolved tracking with txs.
         const amountInMinorUnits = Math.abs(event.effAmt);
-        const accountId = event.item?.account?.id || event.item?.act || 'unknown';
-        const accountName = event.item?.account?.nm || accounts.find(a => a.id === accountId)?.nm || 'Unknown Account';
-        const currentItem = event.item?.id ? fullItems.find((i) => i.id === event.item?.id) : null;
-        const itemName = currentItem?.nm || event.item?.nm || event.displayName || 'Unknown Item';
+        const accountId =
+          event.item?.account?.id || event.item?.act || 'unknown';
+        const accountName =
+          event.item?.account?.nm ||
+          accounts.find((a) => a.id === accountId)?.nm ||
+          'Unknown Account';
+        const currentItem = event.item?.id
+          ? fullItems.find((i) => i.id === event.item?.id)
+          : null;
+        const itemName =
+          currentItem?.nm ||
+          event.item?.nm ||
+          event.displayName ||
+          'Unknown Item';
 
         // Get or create account
         if (!accountsMap.has(accountId)) {
@@ -530,14 +560,12 @@ const CategoryBreakdown3LevelChart = forwardRef<
           const eventKey = event.schId
             ? `${event.item?.id}_${event.schId}_${event.pos}`
             : `${event.item?.id}_${event.pos}`;
-          const isDuplicate = itemData.events.some(
-            (e) => {
-              const eKey = e.schId
-                ? `${e.item?.id}_${e.schId}_${e.pos}`
-                : `${e.item?.id}_${e.pos}`;
-              return eKey === eventKey;
-            },
-          );
+          const isDuplicate = itemData.events.some((e) => {
+            const eKey = e.schId
+              ? `${e.item?.id}_${e.schId}_${e.pos}`
+              : `${e.item?.id}_${e.pos}`;
+            return eKey === eventKey;
+          });
           if (!isDuplicate) {
             itemData.events.push(event);
           }
@@ -558,22 +586,22 @@ const CategoryBreakdown3LevelChart = forwardRef<
           const eventKey = event.schId
             ? `${event.item?.id}_${event.schId}_${event.pos}`
             : `${event.item?.id}_${event.pos}`;
-          const isDuplicate = itemData.events.some(
-            (e) => {
-              const eKey = e.schId
-                ? `${e.item?.id}_${e.schId}_${e.pos}`
-                : `${e.item?.id}_${e.pos}`;
-              return eKey === eventKey;
-            },
-          );
+          const isDuplicate = itemData.events.some((e) => {
+            const eKey = e.schId
+              ? `${e.item?.id}_${e.schId}_${e.pos}`
+              : `${e.item?.id}_${e.pos}`;
+            return eKey === eventKey;
+          });
           if (!isDuplicate) {
             itemData.events.push(event);
           }
         }
       });
 
-      const totalExpensesInMinorUnits = Array.from(accountsMap.values())
-        .reduce((sum, acc) => sum + acc.value, 0);
+      const totalExpensesInMinorUnits = Array.from(accountsMap.values()).reduce(
+        (sum, acc) => sum + acc.value,
+        0,
+      );
 
       // Build hierarchical tree structure: Account → Category → Subcategory → Item → Event
       // Use a global category color index so each category gets a unique color from the palette
@@ -593,7 +621,8 @@ const CategoryBreakdown3LevelChart = forwardRef<
             .map(([catId, categoryData]) => {
               const cat = categories.find((c) => c.id === catId);
               // Each category gets its own color from the full palette
-              const categoryColor = colors[globalCategoryColorIndex % colors.length];
+              const categoryColor =
+                colors[globalCategoryColorIndex % colors.length];
               globalCategoryColorIndex++;
 
               const categoryChildren: any[] = [];
@@ -607,10 +636,13 @@ const CategoryBreakdown3LevelChart = forwardRef<
                   const subcatIdPrefix = `${accountId}__${catId}__${subcatId}`;
 
                   // Build item children for subcategory
-                  const subcatItemChildren = Array.from(subcatData.items.entries())
+                  const subcatItemChildren = Array.from(
+                    subcatData.items.entries(),
+                  )
                     .sort((a, b) => b[1].value - a[1].value)
                     .map(([itemKey, itemData]) => {
-                      const itemEntity = itemData.events[0]?.item ||
+                      const itemEntity =
+                        itemData.events[0]?.item ||
                         fullItems.find((i) => i.id === itemData.itemId);
                       const itemColor = adjustColor(subcatColor, colorDir * 12);
                       const itemIdPrefix = `${subcatIdPrefix}__item__${itemKey}`;
@@ -618,7 +650,9 @@ const CategoryBreakdown3LevelChart = forwardRef<
                       const itemNode: any = {
                         id: itemIdPrefix,
                         name: itemData.itemName,
-                        value: showIndividualEvents ? undefined : itemData.value,
+                        value: showIndividualEvents
+                          ? undefined
+                          : itemData.value,
                         color: itemColor,
                         entityType: 'item' as const,
                         entity: itemEntity,
@@ -628,10 +662,16 @@ const CategoryBreakdown3LevelChart = forwardRef<
                         itemNode.children = itemData.events
                           .sort((a, b) => a.payOn.getTime() - b.payOn.getTime())
                           .map((event) => {
-                            const freshItem = fullItems.find((i) => i.id === event.item?.id);
-                            const updatedEvent = freshItem ? { ...event, item: freshItem } : event;
+                            const freshItem = fullItems.find(
+                              (i) => i.id === event.item?.id,
+                            );
+                            const updatedEvent = freshItem
+                              ? { ...event, item: freshItem }
+                              : event;
                             // When items are hidden, include item name: "ItemName: Date"
-                            const isPaid = event.sts === ItemEventStatus.Paid || event.sts === ItemEventStatus.Resolved;
+                            const isPaid =
+                              event.sts === ItemEventStatus.Paid ||
+                              event.sts === ItemEventStatus.Resolved;
                             const eventName = displayLevels.items
                               ? `${formatEventDate(event.payOn)}${isPaid ? ' ✓' : ''}`
                               : `${itemData.itemName}: ${formatEventDate(event.payOn)}${isPaid ? ' ✓' : ''}`;
@@ -656,7 +696,10 @@ const CategoryBreakdown3LevelChart = forwardRef<
                     color: subcatColor,
                     entityType: 'subcategory' as const,
                     entity: subcat,
-                    children: subcatItemChildren.length > 0 ? subcatItemChildren : undefined,
+                    children:
+                      subcatItemChildren.length > 0
+                        ? subcatItemChildren
+                        : undefined,
                   });
                 });
 
@@ -665,7 +708,8 @@ const CategoryBreakdown3LevelChart = forwardRef<
               Array.from(categoryData.items.entries())
                 .sort((a, b) => b[1].value - a[1].value)
                 .forEach(([itemKey, itemData]) => {
-                  const itemEntity = itemData.events[0]?.item ||
+                  const itemEntity =
+                    itemData.events[0]?.item ||
                     fullItems.find((i) => i.id === itemData.itemId);
                   const itemColor = adjustColor(categoryColor, colorDir * 15);
                   const itemIdPrefix = `${catIdPrefix}__item__${itemKey}`;
@@ -683,10 +727,16 @@ const CategoryBreakdown3LevelChart = forwardRef<
                     itemNode.children = itemData.events
                       .sort((a, b) => a.payOn.getTime() - b.payOn.getTime())
                       .map((event) => {
-                        const freshItem = fullItems.find((i) => i.id === event.item?.id);
-                        const updatedEvent = freshItem ? { ...event, item: freshItem } : event;
+                        const freshItem = fullItems.find(
+                          (i) => i.id === event.item?.id,
+                        );
+                        const updatedEvent = freshItem
+                          ? { ...event, item: freshItem }
+                          : event;
                         // When items are hidden, include item name: "ItemName: Date"
-                        const isPaid = event.sts === ItemEventStatus.Paid || event.sts === ItemEventStatus.Resolved;
+                        const isPaid =
+                          event.sts === ItemEventStatus.Paid ||
+                          event.sts === ItemEventStatus.Resolved;
                         const eventName = displayLevels.items
                           ? `${formatEventDate(event.payOn)}${isPaid ? ' ✓' : ''}`
                           : `${itemData.itemName}: ${formatEventDate(event.payOn)}${isPaid ? ' ✓' : ''}`;
@@ -711,7 +761,8 @@ const CategoryBreakdown3LevelChart = forwardRef<
                 color: categoryColor,
                 entityType: 'category' as const,
                 entity: cat,
-                children: categoryChildren.length > 0 ? categoryChildren : undefined,
+                children:
+                  categoryChildren.length > 0 ? categoryChildren : undefined,
               };
             });
 
@@ -721,7 +772,8 @@ const CategoryBreakdown3LevelChart = forwardRef<
             color: accountColor,
             entityType: 'account' as const,
             entity: account,
-            children: categoryChildren.length > 0 ? categoryChildren : undefined,
+            children:
+              categoryChildren.length > 0 ? categoryChildren : undefined,
           };
         });
 
@@ -748,7 +800,9 @@ const CategoryBreakdown3LevelChart = forwardRef<
 
       // If subcategories level is hidden, flatten subcategory children into their parent category
       if (!displayLevels.subcategories) {
-        const flattenSubcategoriesInCategory = (categoryChildren: any[]): any[] => {
+        const flattenSubcategoriesInCategory = (
+          categoryChildren: any[],
+        ): any[] => {
           return categoryChildren.flatMap((child) => {
             if (child.entityType === 'subcategory') {
               return child.children || [];
@@ -784,18 +838,22 @@ const CategoryBreakdown3LevelChart = forwardRef<
             }
             if (child.entityType === 'item') {
               // Item with no event children - convert to event-like leaf
-              return [{
-                ...child,
-                entityType: 'event' as const,
-                value: child.value || 0,
-              }];
+              return [
+                {
+                  ...child,
+                  entityType: 'event' as const,
+                  value: child.value || 0,
+                },
+              ];
             }
             // Recursively handle nested structures (categories, subcategories)
             if (child.children) {
-              return [{
-                ...child,
-                children: flattenItems(child.children),
-              }];
+              return [
+                {
+                  ...child,
+                  children: flattenItems(child.children),
+                },
+              ];
             }
             return [child];
           });
@@ -817,8 +875,7 @@ const CategoryBreakdown3LevelChart = forwardRef<
         accountEntries.length > 0
           ? totalExpensesInMinorUnits / accountEntries.length
           : 0;
-      const topCategory =
-        accountEntries.length > 0 ? accountEntries[0] : null;
+      const topCategory = accountEntries.length > 0 ? accountEntries[0] : null;
 
       return {
         sunburstData: sunburstRoot,
@@ -1123,14 +1180,23 @@ const CategoryBreakdown3LevelChart = forwardRef<
             />
 
             {/* Accounts Section */}
-            <IonListHeader style={{ fontSize: '1.125rem', fontWeight: 500, marginTop: '8px' }}>
+            <IonListHeader
+              style={{
+                fontSize: '1.125rem',
+                fontWeight: 500,
+                marginTop: '8px',
+              }}
+            >
               Accounts
             </IonListHeader>
             <IonItem
               button
               style={nestedItemStyle}
               onClick={() =>
-                setDisplayLevels((prev) => ({ ...prev, accounts: !prev.accounts }))
+                setDisplayLevels((prev) => ({
+                  ...prev,
+                  accounts: !prev.accounts,
+                }))
               }
             >
               <IonLabel style={{ fontSize: '1rem' }}>Show accounts</IonLabel>
@@ -1148,7 +1214,9 @@ const CategoryBreakdown3LevelChart = forwardRef<
                       style={deepNestedItemStyle}
                       onClick={() => toggleAccountVisibility(account.id)}
                     >
-                      <IonLabel style={{ fontSize: '1rem' }}>{account.nm}</IonLabel>
+                      <IonLabel style={{ fontSize: '1rem' }}>
+                        {account.nm}
+                      </IonLabel>
                       <EBToggle
                         slot="end"
                         checked={!hiddenAccountIds.includes(account.id)}
@@ -1160,7 +1228,11 @@ const CategoryBreakdown3LevelChart = forwardRef<
 
             {/* Expenses Section */}
             <IonListHeader
-              style={{ fontSize: '1.125rem', fontWeight: 500, marginTop: '8px' }}
+              style={{
+                fontSize: '1.125rem',
+                fontWeight: 500,
+                marginTop: '8px',
+              }}
             >
               Expenses
             </IonListHeader>
@@ -1168,7 +1240,10 @@ const CategoryBreakdown3LevelChart = forwardRef<
               button
               style={nestedItemStyle}
               onClick={() =>
-                setDisplayLevels((prev) => ({ ...prev, categories: !prev.categories }))
+                setDisplayLevels((prev) => ({
+                  ...prev,
+                  categories: !prev.categories,
+                }))
               }
             >
               <IonLabel style={{ fontSize: '1rem' }}>Show categories</IonLabel>
@@ -1184,7 +1259,9 @@ const CategoryBreakdown3LevelChart = forwardRef<
                 }))
               }
             >
-              <IonLabel style={{ fontSize: '1rem' }}>Show subcategories</IonLabel>
+              <IonLabel style={{ fontSize: '1rem' }}>
+                Show subcategories
+              </IonLabel>
               <EBToggle slot="end" checked={displayLevels.subcategories} />
             </IonItem>
             <IonItem
@@ -1405,7 +1482,9 @@ const CategoryBreakdown3LevelChart = forwardRef<
               data={sunburstData}
               formatValue={(value) => formatCurrency(value)}
               legendTitle="Total Expenses"
-              legendValue={formatCurrency(summaryStats.totalExpensesInMinorUnits)}
+              legendValue={formatCurrency(
+                summaryStats.totalExpensesInMinorUnits,
+              )}
               chartStyle={isMobile ? undefined : { paddingRight: '16px' }}
               legendHeader={legendHeader}
               onSegmentClick={handleSegmentClick}
@@ -1475,9 +1554,9 @@ const CategoryBreakdown3LevelChart = forwardRef<
               (h) => h.id === viewingHistoryEventId,
             );
             if (!historyItem) return undefined;
-            return fullItems.find(
-              (i) => i.id === historyItem.itmId,
-            ) as Item | undefined;
+            return fullItems.find((i) => i.id === historyItem.itmId) as
+              | Item
+              | undefined;
           })()}
           accounts={accounts}
           categories={categories}

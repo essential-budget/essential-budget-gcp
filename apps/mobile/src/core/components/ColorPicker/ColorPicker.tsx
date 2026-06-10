@@ -1,10 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import {
-  IonLabel,
-  IonList,
-  IonItem,
-  IonItemGroup,
-} from '@ionic/react';
+import { IonLabel, IonList, IonItem, IonItemGroup } from '@ionic/react';
 import { chevronDownOutline, chevronForwardOutline } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
 import './ColorPicker.scss';
@@ -86,8 +81,14 @@ const ColorPicker: React.FC<ColorPickerProps> = ({
       }
     }
     // If color not found in groups, return the color itself with a capitalized label
-    const label = selectedColor ? selectedColor.charAt(0).toUpperCase() + selectedColor.slice(1) : 'Black';
-    return { name: selectedColor || 'black', hex: selectedColor || '#000000', label };
+    const label = selectedColor
+      ? selectedColor.charAt(0).toUpperCase() + selectedColor.slice(1)
+      : 'Black';
+    return {
+      name: selectedColor || 'black',
+      hex: selectedColor || '#000000',
+      label,
+    };
   };
 
   const handleColorSelect = (e: React.MouseEvent, color: string) => {

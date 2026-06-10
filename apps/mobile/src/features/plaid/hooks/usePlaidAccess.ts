@@ -16,7 +16,9 @@ import { subscriptionService } from '@/core/features/subscription/services/Subsc
  * // Account edit, charts, planner (budget must have Plaid data)
  * const { canUsePlaid } = usePlaidAccess();
  */
-export function usePlaidAccess(options?: { requireBudgetPlaid?: boolean }): { canUsePlaid: boolean } {
+export function usePlaidAccess(options?: { requireBudgetPlaid?: boolean }): {
+  canUsePlaid: boolean;
+} {
   const { requireBudgetPlaid = true } = options ?? {};
   const { selectedBudget } = useApp();
   const budgetHasPlaid = selectedBudget?.plaid === true;

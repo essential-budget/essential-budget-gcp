@@ -29,12 +29,16 @@ interface UseToolbarOverflowResult {
 
 /** Read a CSS variable value in pixels */
 function getCSSVarPx(name: string, fallback: number): number {
-  const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  const value = getComputedStyle(document.documentElement)
+    .getPropertyValue(name)
+    .trim();
   if (!value) return fallback;
   // Convert rem to px if needed
   if (value.endsWith('rem')) {
     const rem = parseFloat(value);
-    const rootFontSize = parseFloat(getComputedStyle(document.documentElement).fontSize);
+    const rootFontSize = parseFloat(
+      getComputedStyle(document.documentElement).fontSize,
+    );
     return rem * rootFontSize;
   }
   return parseFloat(value) || fallback;
@@ -83,7 +87,8 @@ export function useToolbarOverflow({
 
     const toolbarStyle = getComputedStyle(toolbar);
     const toolbarPadding =
-      parseFloat(toolbarStyle.paddingLeft) + parseFloat(toolbarStyle.paddingRight);
+      parseFloat(toolbarStyle.paddingLeft) +
+      parseFloat(toolbarStyle.paddingRight);
     const toolbarWidth = toolbar.offsetWidth - toolbarPadding;
 
     // Skip if toolbar hasn't been laid out yet
@@ -108,19 +113,24 @@ export function useToolbarOverflow({
       const halfCenter = centerContentWidth / 2;
       const gapFromCenter = buttonGap;
 
-      availableForLeftButtons = halfToolbar - halfCenter - gapFromCenter - leftContentWidth;
-      availableForRightButtons = halfToolbar - halfCenter - gapFromCenter - rightContentWidth;
+      availableForLeftButtons =
+        halfToolbar - halfCenter - gapFromCenter - leftContentWidth;
+      availableForRightButtons =
+        halfToolbar - halfCenter - gapFromCenter - rightContentWidth;
 
       // Account for gaps between fixed content and buttons
       if (leftContentWidth > 0) availableForLeftButtons -= buttonGap;
       if (rightContentWidth > 0) availableForRightButtons -= buttonGap;
     } else {
       // Flow layout: all content shares the same space linearly
-      const sectionCount = [leftContentWidth, centerContentWidth, rightContentWidth].filter(
-        (w) => w > 0
-      ).length;
+      const sectionCount = [
+        leftContentWidth,
+        centerContentWidth,
+        rightContentWidth,
+      ].filter((w) => w > 0).length;
       const fixedGaps = sectionCount > 0 ? sectionCount * buttonGap : 0;
-      const fixedContentTotal = leftContentWidth + centerContentWidth + rightContentWidth + fixedGaps;
+      const fixedContentTotal =
+        leftContentWidth + centerContentWidth + rightContentWidth + fixedGaps;
       const availableForButtons = toolbarWidth - fixedContentTotal;
 
       // Split available space (will be refined below based on actual needs)
@@ -130,9 +140,13 @@ export function useToolbarOverflow({
 
     // Measure actual button widths from DOM
     // Measures all direct children to support custom render items
-    const measureButtonWidths = (container: HTMLDivElement | null): number[] => {
+    const measureButtonWidths = (
+      container: HTMLDivElement | null,
+    ): number[] => {
       if (!container) return [];
-      return Array.from(container.children).map((child) => (child as HTMLElement).offsetWidth);
+      return Array.from(container.children).map(
+        (child) => (child as HTMLElement).offsetWidth,
+      );
     };
 
     const leftWidths = measureButtonWidths(leftButtonsContainer);
@@ -153,10 +167,15 @@ export function useToolbarOverflow({
 
     if (isAbsoluteCenterMode) {
       // Each zone is independent
-      everythingFits = totalLeftWidth <= availableForLeftButtons && totalRightWidth <= availableForRightButtons;
+      everythingFits =
+        totalLeftWidth <= availableForLeftButtons &&
+        totalRightWidth <= availableForRightButtons;
     } else {
       // Flow layout: check combined total fits in shared space
-      const totalNeeded = totalLeftWidth + totalRightWidth + (totalLeftWidth > 0 && totalRightWidth > 0 ? buttonGap : 0);
+      const totalNeeded =
+        totalLeftWidth +
+        totalRightWidth +
+        (totalLeftWidth > 0 && totalRightWidth > 0 ? buttonGap : 0);
       everythingFits = totalNeeded <= availableForLeftButtons; // availableForLeftButtons === availableForRightButtons in flow mode
     }
 
@@ -165,8 +184,12 @@ export function useToolbarOverflow({
       const newLeftCount = leftItemsRef.current.length;
       const newRightCount = rightItemsRef.current.length;
       // Use functional updates to prevent unnecessary re-renders
-      setLeftVisibleCount(prev => prev === newLeftCount ? prev : newLeftCount);
-      setRightVisibleCount(prev => prev === newRightCount ? prev : newRightCount);
+      setLeftVisibleCount((prev) =>
+        prev === newLeftCount ? prev : newLeftCount,
+      );
+      setRightVisibleCount((prev) =>
+        prev === newRightCount ? prev : newRightCount,
+      );
       setMeasurementReady(true);
       return;
     }
@@ -198,48 +221,83 @@ export function useToolbarOverflow({
         : availableForRightButtons - overflowButtonSize - buttonGap;
 
       const leftFitting = countFitting(leftWidths, leftAvailableWithOverflow);
-      const rightFitting = countFitting(rightWidths, rightAvailableWithOverflow);
-      setLeftVisibleCount(prev => prev === leftFitting ? prev : leftFitting);
-      setRightVisibleCount(prev => prev === rightFitting ? prev : rightFitting);
+      const rightFitting = countFitting(
+        rightWidths,
+        rightAvailableWithOverflow,
+      );
+      setLeftVisibleCount((prev) =>
+        prev === leftFitting ? prev : leftFitting,
+      );
+      setRightVisibleCount((prev) =>
+        prev === rightFitting ? prev : rightFitting,
+      );
     } else {
       // Flow layout: shared space, one side gets priority
-      const availableWidth = availableForLeftButtons - overflowButtonSize - buttonGap;
+      const availableWidth =
+        availableForLeftButtons - overflowButtonSize - buttonGap;
 
       if (reverseOverflow) {
         // Reverse priority: right items stay visible, left items overflow first
         if (totalRightWidth <= availableWidth) {
           // All right items fit, see how many left items fit in remaining space
-          const remainingWidth = availableWidth - totalRightWidth - (totalRightWidth > 0 ? buttonGap : 0);
+          const remainingWidth =
+            availableWidth -
+            totalRightWidth -
+            (totalRightWidth > 0 ? buttonGap : 0);
           const leftFitting = countFitting(leftWidths, remainingWidth);
           const newRightCount = rightItemsRef.current.length;
-          setLeftVisibleCount(prev => prev === leftFitting ? prev : leftFitting);
-          setRightVisibleCount(prev => prev === newRightCount ? prev : newRightCount);
+          setLeftVisibleCount((prev) =>
+            prev === leftFitting ? prev : leftFitting,
+          );
+          setRightVisibleCount((prev) =>
+            prev === newRightCount ? prev : newRightCount,
+          );
         } else {
           // Not all right items fit - no left items, fit as many right as possible
           const rightFitting = countFitting(rightWidths, availableWidth);
-          setLeftVisibleCount(prev => prev === 0 ? prev : 0);
-          setRightVisibleCount(prev => prev === rightFitting ? prev : rightFitting);
+          setLeftVisibleCount((prev) => (prev === 0 ? prev : 0));
+          setRightVisibleCount((prev) =>
+            prev === rightFitting ? prev : rightFitting,
+          );
         }
       } else {
         // Default priority: left items stay visible, right items overflow first
         if (totalLeftWidth <= availableWidth) {
           // All left items fit, see how many right items fit in remaining space
-          const remainingWidth = availableWidth - totalLeftWidth - (totalLeftWidth > 0 ? buttonGap : 0);
+          const remainingWidth =
+            availableWidth -
+            totalLeftWidth -
+            (totalLeftWidth > 0 ? buttonGap : 0);
           const rightFitting = countFitting(rightWidths, remainingWidth);
           const newLeftCount = leftItemsRef.current.length;
-          setLeftVisibleCount(prev => prev === newLeftCount ? prev : newLeftCount);
-          setRightVisibleCount(prev => prev === rightFitting ? prev : rightFitting);
+          setLeftVisibleCount((prev) =>
+            prev === newLeftCount ? prev : newLeftCount,
+          );
+          setRightVisibleCount((prev) =>
+            prev === rightFitting ? prev : rightFitting,
+          );
         } else {
           // Not all left items fit - no right items, fit as many left as possible
           const leftFitting = countFitting(leftWidths, availableWidth);
-          setLeftVisibleCount(prev => prev === leftFitting ? prev : leftFitting);
-          setRightVisibleCount(prev => prev === 0 ? prev : 0);
+          setLeftVisibleCount((prev) =>
+            prev === leftFitting ? prev : leftFitting,
+          );
+          setRightVisibleCount((prev) => (prev === 0 ? prev : 0));
         }
       }
     }
 
-    setMeasurementReady(prev => prev ? prev : true);
-  }, [toolbarRef, leftButtonsRef, rightButtonsRef, leftContentRef, centerContentRef, rightContentRef, reverseOverflow, absoluteCenter]);
+    setMeasurementReady((prev) => (prev ? prev : true));
+  }, [
+    toolbarRef,
+    leftButtonsRef,
+    rightButtonsRef,
+    leftContentRef,
+    centerContentRef,
+    rightContentRef,
+    reverseOverflow,
+    absoluteCenter,
+  ]);
 
   // Set up ResizeObserver for responsive recalculation
   useEffect(() => {

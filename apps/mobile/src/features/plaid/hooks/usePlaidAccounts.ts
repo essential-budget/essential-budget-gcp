@@ -1,6 +1,9 @@
 import { useState, useCallback, useEffect } from 'react';
 import { fetchWithAuth } from '@/services/api/fetchWithAuth';
-import type { GetAccountsResponse, PlaidItem } from '@my-eb-app/shared/schemas/plaid';
+import type {
+  GetAccountsResponse,
+  PlaidItem,
+} from '@my-eb-app/shared/schemas/plaid';
 
 interface UsePlaidAccountsReturn {
   /** List of connected Plaid items with accounts */
@@ -45,13 +48,16 @@ export function usePlaidAccounts(enabled = true): UsePlaidAccountsReturn {
           return;
         }
 
-        throw new Error(errorData.message || 'Failed to fetch connected accounts');
+        throw new Error(
+          errorData.message || 'Failed to fetch connected accounts',
+        );
       }
 
       const data: GetAccountsResponse = await response.json();
       setItems(data.items);
     } catch (err) {
-      const fetchError = err instanceof Error ? err : new Error('Unknown error');
+      const fetchError =
+        err instanceof Error ? err : new Error('Unknown error');
       setError(fetchError);
     } finally {
       setLoading(false);
@@ -70,6 +76,7 @@ export function usePlaidAccounts(enabled = true): UsePlaidAccountsReturn {
     loading,
     error,
     refresh: fetchAccounts,
-    hasConnectedAccounts: items.length > 0 && items.some((item) => item.accounts.length > 0),
+    hasConnectedAccounts:
+      items.length > 0 && items.some((item) => item.accounts.length > 0),
   };
 }

@@ -7,6 +7,8 @@ import { useMemo } from 'react';
 import { MutationPipeline } from '../../core/MutationPipeline.js';
 import { ApiErrorHandler } from '../../core/ApiErrorHandler.js';
 
-export function useMutationPipeline(errorHandler?: ApiErrorHandler): MutationPipeline {
+export function useMutationPipeline(
+  errorHandler?: ApiErrorHandler,
+): MutationPipeline {
   return useMemo(() => new MutationPipeline(errorHandler), [errorHandler]);
 }

@@ -70,13 +70,10 @@ vi.mock('@/core/components/StandardModalLayout', () => ({
     ) : null,
 }));
 
-vi.mock(
-  '@/core/features/user-account/components/ProfileEditModal',
-  () => ({
-    ProfileEditModal: ({ isOpen }: any) =>
-      isOpen ? <div data-testid="profile-edit-modal">Profile Edit</div> : null,
-  }),
-);
+vi.mock('@/core/features/user-account/components/ProfileEditModal', () => ({
+  ProfileEditModal: ({ isOpen }: any) =>
+    isOpen ? <div data-testid="profile-edit-modal">Profile Edit</div> : null,
+}));
 
 vi.mock('@/core/features/user-account/hooks/useCurrentUserProfile', () => ({
   useCurrentUserProfile: vi.fn(() => ({
@@ -119,9 +116,7 @@ describe('PublishConfirmationModal', () => {
 
       expect(screen.getByText('More Icons Needed')).toBeInTheDocument();
       expect(screen.getByText('5 of 20 icons')).toBeInTheDocument();
-      expect(
-        screen.getByText(/Add 15 more icons to/),
-      ).toBeInTheDocument();
+      expect(screen.getByText(/Add 15 more icons to/)).toBeInTheDocument();
     });
 
     it('should show singular "icon" when only 1 more is needed', () => {
@@ -129,9 +124,7 @@ describe('PublishConfirmationModal', () => {
 
       expect(screen.getByText('More Icons Needed')).toBeInTheDocument();
       expect(screen.getByText('19 of 20 icons')).toBeInTheDocument();
-      expect(
-        screen.getByText(/Add 1 more icon to/),
-      ).toBeInTheDocument();
+      expect(screen.getByText(/Add 1 more icon to/)).toBeInTheDocument();
     });
 
     it('should show "More Icons Needed" when icon count is 0', () => {
@@ -139,9 +132,7 @@ describe('PublishConfirmationModal', () => {
 
       expect(screen.getByText('More Icons Needed')).toBeInTheDocument();
       expect(screen.getByText('0 of 20 icons')).toBeInTheDocument();
-      expect(
-        screen.getByText(/Add 20 more icons to/),
-      ).toBeInTheDocument();
+      expect(screen.getByText(/Add 20 more icons to/)).toBeInTheDocument();
     });
 
     it('should show normal publish confirmation when icon count is exactly 20', () => {

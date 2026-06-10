@@ -1,10 +1,5 @@
 import React, { useState, useRef, useEffect, useCallback, useId } from 'react';
-import {
-  IonPopover,
-  IonList,
-  IonItem,
-  IonLabel,
-} from '@ionic/react';
+import { IonPopover, IonList, IonItem, IonLabel } from '@ionic/react';
 import { Icon } from '@/core/components/Icon';
 import { IconButton } from '@/core/components/IconButton';
 import { ellipsisHorizontalOutline } from 'ionicons/icons';
@@ -132,7 +127,8 @@ const ToolbarOverflow: React.FC<ToolbarOverflowProps> = ({
   };
 
   const renderButton = (item: ToolbarItem) => {
-    const isIoniconOrSvg = item.icon.startsWith('/') || item.icon.includes('.svg');
+    const isIoniconOrSvg =
+      item.icon.startsWith('/') || item.icon.includes('.svg');
 
     return (
       <IconButton
@@ -179,7 +175,8 @@ const ToolbarOverflow: React.FC<ToolbarOverflowProps> = ({
           >
             <IonList>
               {overflowItems.map((item) => {
-                const isIoniconOrSvg = item.icon.startsWith('/') || item.icon.includes('.svg');
+                const isIoniconOrSvg =
+                  item.icon.startsWith('/') || item.icon.includes('.svg');
 
                 return (
                   <IonItem
@@ -187,7 +184,9 @@ const ToolbarOverflow: React.FC<ToolbarOverflowProps> = ({
                     button
                     onClick={() => handleItemClick(item)}
                     disabled={item.disabled}
-                    data-testid={item.testId ? `${item.testId}-overflow` : undefined}
+                    data-testid={
+                      item.testId ? `${item.testId}-overflow` : undefined
+                    }
                   >
                     <Icon
                       slot="start"

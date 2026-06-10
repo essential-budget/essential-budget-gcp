@@ -11,7 +11,12 @@ import {
   IonNote,
   IonButton,
 } from '@ionic/react';
-import { alertCircle, checkmarkCircle, colorPaletteOutline, lockClosedOutline } from 'ionicons/icons';
+import {
+  alertCircle,
+  checkmarkCircle,
+  colorPaletteOutline,
+  lockClosedOutline,
+} from 'ionicons/icons';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import { paymentService, type CheckoutEvent } from '@/core/services/payment';
 import { useAuth } from '@/core/features/user-account/contexts/AuthContext';
@@ -96,65 +101,77 @@ export function PurchaseCreditsModal({
   /**
    * Handle checkout events from payment service abstraction
    */
-  const handleCheckoutEvent = useCallback(async (event: CheckoutEvent) => {
-    switch (event.type) {
-      case 'completed': {
-        // Payment successful - wait for processing (webhook or reconciliation)
-        // Keep Paddle overlay open showing success while we confirm
-        console.log('[Payment] Checkout completed:', event.transactionId);
+  const handleCheckoutEvent = useCallback(
+    async (event: CheckoutEvent) => {
+      switch (event.type) {
+        case 'completed': {
+          // Payment successful - wait for processing (webhook or reconciliation)
+          // Keep Paddle overlay open showing success while we confirm
+          console.log('[Payment] Checkout completed:', event.transactionId);
 
-        if (!event.transactionId) {
-          // Should never happen, but handle gracefully
-          paymentService.closeCheckout();
-          setPurchaseComplete(true);
+          if (!event.transactionId) {
+            // Should never happen, but handle gracefully
+            paymentService.closeCheckout();
+            setPurchaseComplete(true);
+            setIsPurchasing(false);
+            await refresh();
+            break;
+          }
+
+          try {
+            // Wait for purchase to be processed (polls DB, then fetches from Paddle API)
+            const result = await paymentService.waitForPurchaseCompletion(
+              event.transactionId,
+            );
+
+            // Close Paddle overlay now that we've confirmed
+            paymentService.closeCheckout();
+
+            if (result.found) {
+              console.log('[Payment] Purchase confirmed:', result);
+              setPurchaseComplete(true);
+              await refresh(); // Refresh balance
+            } else {
+              // Rare edge case - show support message
+              console.warn(
+                '[Payment] Purchase not found after reconciliation:',
+                result,
+              );
+              presentWarning(
+                'Purchase processing. Credits will appear within 1 hour.',
+              );
+            }
+          } catch (err) {
+            console.error('[Payment] Error waiting for purchase:', err);
+            // Close overlay and show success since checkout completed - credits will arrive eventually
+            paymentService.closeCheckout();
+            setPurchaseComplete(true);
+            await refresh();
+          }
+
           setIsPurchasing(false);
-          await refresh();
           break;
         }
 
-        try {
-          // Wait for purchase to be processed (polls DB, then fetches from Paddle API)
-          const result = await paymentService.waitForPurchaseCompletion(event.transactionId);
+        case 'closed':
+          // User closed checkout without completing
+          console.log('[Payment] Checkout closed');
+          setIsPurchasing(false);
+          // Don't show error - user intentionally closed
+          break;
 
-          // Close Paddle overlay now that we've confirmed
-          paymentService.closeCheckout();
-
-          if (result.found) {
-            console.log('[Payment] Purchase confirmed:', result);
-            setPurchaseComplete(true);
-            await refresh(); // Refresh balance
-          } else {
-            // Rare edge case - show support message
-            console.warn('[Payment] Purchase not found after reconciliation:', result);
-            presentWarning('Purchase processing. Credits will appear within 1 hour.');
-          }
-        } catch (err) {
-          console.error('[Payment] Error waiting for purchase:', err);
-          // Close overlay and show success since checkout completed - credits will arrive eventually
-          paymentService.closeCheckout();
-          setPurchaseComplete(true);
-          await refresh();
-        }
-
-        setIsPurchasing(false);
-        break;
+        case 'error':
+          // Payment failed
+          console.error('[Payment] Checkout error:', event.error);
+          presentWarning(
+            'Payment failed. Please try again or use a different payment method.',
+          );
+          setIsPurchasing(false);
+          break;
       }
-
-      case 'closed':
-        // User closed checkout without completing
-        console.log('[Payment] Checkout closed');
-        setIsPurchasing(false);
-        // Don't show error - user intentionally closed
-        break;
-
-      case 'error':
-        // Payment failed
-        console.error('[Payment] Checkout error:', event.error);
-        presentWarning('Payment failed. Please try again or use a different payment method.');
-        setIsPurchasing(false);
-        break;
-    }
-  }, [refresh, presentApiError, presentWarning]);
+    },
+    [refresh, presentApiError, presentWarning],
+  );
 
   /**
    * Handle purchase button click
@@ -174,7 +191,7 @@ export function PurchaseCreditsModal({
     try {
       // Check if user can purchase (backend validation)
       const canPurchaseRes = await fetchWithAuth(
-        `/api/credits/can-purchase/${selectedTier.credits}`
+        `/api/credits/can-purchase/${selectedTier.credits}`,
       );
 
       if (!canPurchaseRes.ok) {
@@ -196,7 +213,7 @@ export function PurchaseCreditsModal({
         user.email || '',
         user.uid,
         handleCheckoutEvent,
-        { theme: isDark ? 'dark' : 'light' }
+        { theme: isDark ? 'dark' : 'light' },
       );
 
       // Note: isPurchasing stays true until we receive completed or closed event
@@ -218,7 +235,7 @@ export function PurchaseCreditsModal({
 
   // Render purchase complete state
   if (purchaseComplete) {
-    const purchasedTier = tiers.find(t => t.priceId === selectedPriceId);
+    const purchasedTier = tiers.find((t) => t.priceId === selectedPriceId);
     const expectedCredits = purchasedTier?.credits ?? 0;
 
     return (
@@ -231,11 +248,16 @@ export function PurchaseCreditsModal({
       >
         <div className="purchase-complete">
           <div className="purchase-complete__celebration">
-            <IonIcon icon={checkmarkCircle} color="success" className="purchase-complete__icon" />
+            <IonIcon
+              icon={checkmarkCircle}
+              color="success"
+              className="purchase-complete__icon"
+            />
             <IonText>
               <h2>Thank you for your purchase!</h2>
               <p className="purchase-complete__subtitle">
-                {expectedCredits.toLocaleString()} icon credits have been added to your account
+                {expectedCredits.toLocaleString()} icon credits have been added
+                to your account
               </p>
             </IonText>
           </div>
@@ -248,15 +270,21 @@ export function PurchaseCreditsModal({
             }}
           >
             <span>
-              Your balance: <strong>{balance?.total.toLocaleString() ?? expectedCredits.toLocaleString()}</strong> icon credits
+              Your balance:{' '}
+              <strong>
+                {balance?.total.toLocaleString() ??
+                  expectedCredits.toLocaleString()}
+              </strong>{' '}
+              icon credits
             </span>
           </div>
 
           <div className="purchase-complete__cta">
             <h3>Ready to Create?</h3>
             <p>
-              Use your icon credits to generate unique, AI-powered icons for your budget categories.
-              Each icon costs 1 credit (Fast), 2 (Standard), or 3 (High Quality).
+              Use your icon credits to generate unique, AI-powered icons for
+              your budget categories. Each icon costs 1 credit (Fast), 2
+              (Standard), or 3 (High Quality).
             </p>
             <IonButton
               onClick={() => {
@@ -299,7 +327,12 @@ export function PurchaseCreditsModal({
         {/* Current balance */}
         {balance && (
           <div className="current-balance">
-            <span>Current balance: <strong style={{ color: primaryColor }}>{balance.total.toLocaleString()} icon credits</strong></span>
+            <span>
+              Current balance:{' '}
+              <strong style={{ color: primaryColor }}>
+                {balance.total.toLocaleString()} icon credits
+              </strong>
+            </span>
           </div>
         )}
 
@@ -322,7 +355,11 @@ export function PurchaseCreditsModal({
                   disabled={isPurchasing}
                   className={`tier-item ${selectedPriceId === tier.priceId ? 'selected' : ''}`}
                 >
-                  <IonRadio slot="start" value={tier.priceId} labelPlacement="end">
+                  <IonRadio
+                    slot="start"
+                    value={tier.priceId}
+                    labelPlacement="end"
+                  >
                     <IonLabel>
                       <h2>{tier.credits.toLocaleString()} Icon Credits</h2>
                       <p>{tier.priceFmt} + tax</p>
@@ -340,8 +377,8 @@ export function PurchaseCreditsModal({
         )}
 
         {/* Purchase button or processing state */}
-        {!isLoadingTiers && (
-          isPurchasing ? (
+        {!isLoadingTiers &&
+          (isPurchasing ? (
             <div className="processing-container">
               <IonSpinner />
               <IonText color="medium">Confirming your purchase...</IonText>
@@ -361,8 +398,7 @@ export function PurchaseCreditsModal({
                 <span>Secure payment by Paddle</span>
               </div>
             </div>
-          )
-        )}
+          ))}
 
         {/* Info footer */}
         <div className="credits-info">

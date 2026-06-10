@@ -92,7 +92,11 @@ export function buildYearLoadingMessage(
  * @param startDate - Start of the period (inclusive)
  * @param endDate - End of the period (exclusive)
  */
-export function isDateInRange(date: Date, startDate: Date, endDate: Date): boolean {
+export function isDateInRange(
+  date: Date,
+  startDate: Date,
+  endDate: Date,
+): boolean {
   // Normalize all dates to local timezone noon for consistent comparison
   const normalizedDate = DateUtils.toDateAtNoon(date).getTime();
   const normalizedStart = DateUtils.toDateAtNoon(startDate).getTime();

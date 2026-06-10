@@ -39,10 +39,7 @@ import './SortableTree.scss';
 import { useTheme } from '@/core/contexts/ThemeContext';
 import { BudgetIcon } from '../BudgetIcon';
 import { BudgetingIcons } from '@/core/features/icons/generated/BudgetingIcons';
-import {
-  ensureIconContrast,
-  getDefaultIconColor,
-} from '@my-eb-app/shared';
+import { ensureIconContrast, getDefaultIconColor } from '@my-eb-app/shared';
 
 const measuring = {
   droppable: {
@@ -87,9 +84,11 @@ export function SortableTree({
   onChange,
 }: Props) {
   const { presentWarning, presentApiError } = useAppToast();
-  const [localSelectedId, setLocalSelectedId] = useState<UniqueIdentifier | null>(null);
+  const [localSelectedId, setLocalSelectedId] =
+    useState<UniqueIdentifier | null>(null);
   // Use controlled selectedId if provided, otherwise fall back to local state
-  const selectedId = controlledSelectedId !== undefined ? controlledSelectedId : localSelectedId;
+  const selectedId =
+    controlledSelectedId !== undefined ? controlledSelectedId : localSelectedId;
   const [activeId, setActiveId] = useState<UniqueIdentifier | null>(null);
   const [overId, setOverId] = useState<UniqueIdentifier | null>(null);
   const [offsetLeft, setOffsetLeft] = useState(0);
@@ -114,7 +113,9 @@ export function SortableTree({
 
   // Get background color from theme for contrast calculation
   const backgroundColor = useMemo(() => {
-    const variant = isDark ? customTheme?.themeData?.dark : customTheme?.themeData?.light;
+    const variant = isDark
+      ? customTheme?.themeData?.dark
+      : customTheme?.themeData?.light;
     return variant?.colors?.background ?? (isDark ? '#1F1F1F' : '#FFFFFF');
   }, [isDark, customTheme?.themeData]);
 
@@ -316,15 +317,7 @@ export function SortableTree({
           strategy={verticalListSortingStrategy}
         >
           {flattenedItems.map(
-            ({
-              id,
-              text,
-              children,
-              collapsed,
-              depth,
-              icon,
-              iconColor,
-            }) => {
+            ({ id, text, children, collapsed, depth, icon, iconColor }) => {
               // Ensure icon color has sufficient contrast against background
               const adjustedIconColor = iconColor
                 ? ensureIconContrast(iconColor, backgroundColor)
@@ -419,7 +412,9 @@ export function SortableTree({
       !projected ||
       (projected.depth === maxLevel - 1 && activeItem?.children?.length)
     ) {
-      presentWarning(maxLevelMessage?.trim() || `Cannot move beyond ${maxLevel} levels`);
+      presentWarning(
+        maxLevelMessage?.trim() || `Cannot move beyond ${maxLevel} levels`,
+      );
       return;
     }
 
@@ -428,7 +423,9 @@ export function SortableTree({
       activeItem?.children?.length &&
       projected.parentId !== activeItem.parentId
     ) {
-      presentWarning('Cannot move a category with subcategories to a different parent. Please move or delete subcategories first.');
+      presentWarning(
+        'Cannot move a category with subcategories to a different parent. Please move or delete subcategories first.',
+      );
       return;
     }
 

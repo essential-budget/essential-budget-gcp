@@ -7,27 +7,33 @@ import {
 describe('BudgetAnalysisResponseSchema', () => {
   it('should validate a complete response', () => {
     const data = {
-      newItems: [{
-        nm: 'Gym Membership',
-        bnk: 'PLANET FITNESS',
-        act: 'Checking',
-        amt: 2499,
-        freq: 'monthly',
-        trk: false,
-        typ: 'E',
-        pld: 'stream-gym-123',
-        reason: 'Detected 3 monthly charges of $24.99',
-      }],
-      updates: [{
-        itemId: 'a1b2c3d4-e5f6-4a7b-8c9d-e0f1a2b3c4d5',
-        currentAmt: 40000,
-        suggestedAmt: 62000,
-        reason: 'Grocery spending averaged $620/mo over last 3 months',
-      }],
-      removals: [{
-        itemId: 'b2c3d4e5-f6a7-4b8c-9d0e-f1a2b3c4d5e6',
-        reason: 'No matching transactions in last 90 days',
-      }],
+      newItems: [
+        {
+          nm: 'Gym Membership',
+          bnk: 'PLANET FITNESS',
+          act: 'Checking',
+          amt: 2499,
+          freq: 'monthly',
+          trk: false,
+          typ: 'E',
+          pld: 'stream-gym-123',
+          reason: 'Detected 3 monthly charges of $24.99',
+        },
+      ],
+      updates: [
+        {
+          itemId: 'a1b2c3d4-e5f6-4a7b-8c9d-e0f1a2b3c4d5',
+          currentAmt: 40000,
+          suggestedAmt: 62000,
+          reason: 'Grocery spending averaged $620/mo over last 3 months',
+        },
+      ],
+      removals: [
+        {
+          itemId: 'b2c3d4e5-f6a7-4b8c-9d0e-f1a2b3c4d5e6',
+          reason: 'No matching transactions in last 90 days',
+        },
+      ],
       summary: 'Found 1 new charge, 1 amount increase, 1 inactive item',
     };
 
@@ -48,11 +54,27 @@ describe('BudgetAnalysisResponseSchema', () => {
   });
 
   it('should accept all frequency types', () => {
-    const frequencies = ['weekly', 'biweekly', 'semi_monthly', 'monthly', 'quarterly', 'annually'];
+    const frequencies = [
+      'weekly',
+      'biweekly',
+      'semi_monthly',
+      'monthly',
+      'quarterly',
+      'annually',
+    ];
 
     for (const freq of frequencies) {
       const data = {
-        newItems: [{ nm: 'Test', act: 'Checking', amt: 1000, freq, typ: 'E', reason: 'Test' }],
+        newItems: [
+          {
+            nm: 'Test',
+            act: 'Checking',
+            amt: 1000,
+            freq,
+            typ: 'E',
+            reason: 'Test',
+          },
+        ],
         updates: [],
         removals: [],
         summary: 'Test',
@@ -64,7 +86,16 @@ describe('BudgetAnalysisResponseSchema', () => {
 
   it('should reject invalid frequency', () => {
     const data = {
-      newItems: [{ nm: 'Test', act: 'Checking', amt: 1000, freq: 'daily', typ: 'E', reason: 'Test' }],
+      newItems: [
+        {
+          nm: 'Test',
+          act: 'Checking',
+          amt: 1000,
+          freq: 'daily',
+          typ: 'E',
+          reason: 'Test',
+        },
+      ],
       updates: [],
       removals: [],
       summary: 'Test',
@@ -77,7 +108,16 @@ describe('BudgetAnalysisResponseSchema', () => {
   it('should accept income and expense types', () => {
     for (const typ of ['I', 'E']) {
       const data = {
-        newItems: [{ nm: 'Test', act: 'Checking', amt: 1000, freq: 'monthly', typ, reason: 'Test' }],
+        newItems: [
+          {
+            nm: 'Test',
+            act: 'Checking',
+            amt: 1000,
+            freq: 'monthly',
+            typ,
+            reason: 'Test',
+          },
+        ],
         updates: [],
         removals: [],
         summary: 'Test',
@@ -89,15 +129,17 @@ describe('BudgetAnalysisResponseSchema', () => {
 
   it('should allow optional fields on new items', () => {
     const data = {
-      newItems: [{
-        nm: 'Test',
-        act: 'Checking',
-        amt: 1000,
-        freq: 'monthly',
-        typ: 'E',
-        reason: 'Test',
-        // bnk, trk, pld, cat are all optional
-      }],
+      newItems: [
+        {
+          nm: 'Test',
+          act: 'Checking',
+          amt: 1000,
+          freq: 'monthly',
+          typ: 'E',
+          reason: 'Test',
+          // bnk, trk, pld, cat are all optional
+        },
+      ],
       updates: [],
       removals: [],
       summary: 'Test',
@@ -109,15 +151,17 @@ describe('BudgetAnalysisResponseSchema', () => {
 
   it('should accept an optional cat (category name) on new items', () => {
     const data = {
-      newItems: [{
-        nm: 'Netflix',
-        act: 'Checking',
-        cat: 'Streaming',
-        amt: 1599,
-        freq: 'monthly',
-        typ: 'E',
-        reason: 'Detected monthly subscription',
-      }],
+      newItems: [
+        {
+          nm: 'Netflix',
+          act: 'Checking',
+          cat: 'Streaming',
+          amt: 1599,
+          freq: 'monthly',
+          typ: 'E',
+          reason: 'Detected monthly subscription',
+        },
+      ],
       updates: [],
       removals: [],
       summary: 'Test',
@@ -132,15 +176,17 @@ describe('BudgetAnalysisResponseSchema', () => {
 
   it('should reject an empty cat string (cat is min 1 when present)', () => {
     const data = {
-      newItems: [{
-        nm: 'Netflix',
-        act: 'Checking',
-        cat: '',
-        amt: 1599,
-        freq: 'monthly',
-        typ: 'E',
-        reason: 'Test',
-      }],
+      newItems: [
+        {
+          nm: 'Netflix',
+          act: 'Checking',
+          cat: '',
+          amt: 1599,
+          freq: 'monthly',
+          typ: 'E',
+          reason: 'Test',
+        },
+      ],
       updates: [],
       removals: [],
       summary: 'Test',
@@ -152,7 +198,9 @@ describe('BudgetAnalysisResponseSchema', () => {
   it('should require reason on all suggestion types', () => {
     // Missing reason on new item
     const data1 = {
-      newItems: [{ nm: 'Test', act: 'Checking', amt: 1000, freq: 'monthly', typ: 'E' }],
+      newItems: [
+        { nm: 'Test', act: 'Checking', amt: 1000, freq: 'monthly', typ: 'E' },
+      ],
       updates: [],
       removals: [],
       summary: 'Test',
@@ -162,7 +210,13 @@ describe('BudgetAnalysisResponseSchema', () => {
     // Missing reason on update
     const data2 = {
       newItems: [],
-      updates: [{ itemId: 'c3d4e5f6-a7b8-4c9d-ae0f-1a2b3c4d5e6f', currentAmt: 100, suggestedAmt: 200 }],
+      updates: [
+        {
+          itemId: 'c3d4e5f6-a7b8-4c9d-ae0f-1a2b3c4d5e6f',
+          currentAmt: 100,
+          suggestedAmt: 200,
+        },
+      ],
       removals: [],
       summary: 'Test',
     };
@@ -193,15 +247,17 @@ describe('BudgetAnalysisResponseSchema', () => {
     // Demonstrates the underlying Gemini failure mode that BudgetAnalysisAIResponseSchema fixes:
     // the model returns `null` for optional fields rather than omitting them.
     const data = {
-      newItems: [{
-        nm: 'Heartland Dental Payroll',
-        bnk: null,
-        act: 'Checking',
-        amt: 385081,
-        freq: 'biweekly',
-        typ: 'I',
-        reason: 'Detected new payroll deposit',
-      }],
+      newItems: [
+        {
+          nm: 'Heartland Dental Payroll',
+          bnk: null,
+          act: 'Checking',
+          amt: 385081,
+          freq: 'biweekly',
+          typ: 'I',
+          reason: 'Detected new payroll deposit',
+        },
+      ],
       updates: [],
       removals: [],
       summary: 'Found 1 new charge',
@@ -214,15 +270,17 @@ describe('BudgetAnalysisResponseSchema', () => {
 describe('BudgetAnalysisAIResponseSchema', () => {
   it('should accept null on optional bnk by stripping it', () => {
     const data = {
-      newItems: [{
-        nm: 'Heartland Dental Payroll',
-        bnk: null,
-        act: 'Checking',
-        amt: 385081,
-        freq: 'biweekly',
-        typ: 'I',
-        reason: 'Detected new payroll deposit',
-      }],
+      newItems: [
+        {
+          nm: 'Heartland Dental Payroll',
+          bnk: null,
+          act: 'Checking',
+          amt: 385081,
+          freq: 'biweekly',
+          typ: 'I',
+          reason: 'Detected new payroll deposit',
+        },
+      ],
       updates: [],
       removals: [],
       summary: 'Found 1 new charge',
@@ -238,17 +296,19 @@ describe('BudgetAnalysisAIResponseSchema', () => {
 
   it('should strip null on optional pld and trk fields', () => {
     const data = {
-      newItems: [{
-        nm: 'Test',
-        bnk: 'MERCHANT',
-        act: 'Checking',
-        amt: 1000,
-        freq: 'monthly',
-        trk: null,
-        typ: 'E',
-        pld: null,
-        reason: 'Test',
-      }],
+      newItems: [
+        {
+          nm: 'Test',
+          bnk: 'MERCHANT',
+          act: 'Checking',
+          amt: 1000,
+          freq: 'monthly',
+          trk: null,
+          typ: 'E',
+          pld: null,
+          reason: 'Test',
+        },
+      ],
       updates: [],
       removals: [],
       summary: 'Test',
@@ -261,14 +321,16 @@ describe('BudgetAnalysisAIResponseSchema', () => {
   it('should still reject null on required fields', () => {
     // Required strings being null is a real error — the lenient schema should not paper over it.
     const data = {
-      newItems: [{
-        nm: 'Test',
-        act: 'Checking',
-        amt: 1000,
-        freq: 'monthly',
-        typ: 'E',
-        reason: null, // required
-      }],
+      newItems: [
+        {
+          nm: 'Test',
+          act: 'Checking',
+          amt: 1000,
+          freq: 'monthly',
+          typ: 'E',
+          reason: null, // required
+        },
+      ],
       updates: [],
       removals: [],
       summary: 'Test',
@@ -280,8 +342,24 @@ describe('BudgetAnalysisAIResponseSchema', () => {
   it('should strip nulls inside nested arrays', () => {
     const data = {
       newItems: [
-        { nm: 'A', bnk: null, act: 'Checking', amt: 100, freq: 'monthly', typ: 'E', reason: 'a' },
-        { nm: 'B', bnk: null, act: 'Checking', amt: 200, freq: 'monthly', typ: 'E', reason: 'b' },
+        {
+          nm: 'A',
+          bnk: null,
+          act: 'Checking',
+          amt: 100,
+          freq: 'monthly',
+          typ: 'E',
+          reason: 'a',
+        },
+        {
+          nm: 'B',
+          bnk: null,
+          act: 'Checking',
+          amt: 200,
+          freq: 'monthly',
+          typ: 'E',
+          reason: 'b',
+        },
       ],
       updates: [],
       removals: [],
@@ -294,17 +372,19 @@ describe('BudgetAnalysisAIResponseSchema', () => {
 
   it('should preserve valid values unchanged', () => {
     const data = {
-      newItems: [{
-        nm: 'Gym',
-        bnk: 'PLANET FITNESS',
-        act: 'Checking',
-        amt: 2499,
-        freq: 'monthly',
-        trk: false,
-        typ: 'E',
-        pld: 'stream-123',
-        reason: 'Detected 3 monthly charges',
-      }],
+      newItems: [
+        {
+          nm: 'Gym',
+          bnk: 'PLANET FITNESS',
+          act: 'Checking',
+          amt: 2499,
+          freq: 'monthly',
+          trk: false,
+          typ: 'E',
+          pld: 'stream-123',
+          reason: 'Detected 3 monthly charges',
+        },
+      ],
       updates: [],
       removals: [],
       summary: 'Found 1 new charge',

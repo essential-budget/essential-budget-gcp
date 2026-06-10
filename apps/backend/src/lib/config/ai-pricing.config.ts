@@ -54,7 +54,6 @@ export const GEMINI_PRICING: Record<string, ModelPricing> = {
     contextWindow: 1048576, // 1M tokens
     outputTokenLimit: 65535, // 64k output tokens (API max is exclusive)
   },
-
 };
 
 // ============================================================================
@@ -66,18 +65,23 @@ export const GEMINI_PRICING: Record<string, ModelPricing> = {
  * Source: https://cloud.google.com/vertex-ai/generative-ai/pricing
  */
 export const IMAGEN_PRICING: Record<string, number> = {
-  'imagen-4.0-fast-generate-001': 2,   // $0.02 per image
-  'imagen-4.0-generate-001': 4,        // $0.04 per image
-  'imagen-4.0-ultra-generate-001': 6,  // $0.06 per image
+  'imagen-4.0-fast-generate-001': 2, // $0.02 per image
+  'imagen-4.0-generate-001': 4, // $0.04 per image
+  'imagen-4.0-ultra-generate-001': 6, // $0.06 per image
 };
 
 /**
  * Get cost in cents for image generation
  */
-export function getImageGenerationCost(model: string, imageCount: number): number {
+export function getImageGenerationCost(
+  model: string,
+  imageCount: number,
+): number {
   const costPerImage = IMAGEN_PRICING[model];
   if (costPerImage === undefined) {
-    console.warn(`[AI Pricing] Unknown Imagen model: ${model}, using default pricing`);
+    console.warn(
+      `[AI Pricing] Unknown Imagen model: ${model}, using default pricing`,
+    );
     return imageCount * 4; // Default to standard quality pricing
   }
   return imageCount * costPerImage;
@@ -93,17 +97,22 @@ export function getImageGenerationCost(model: string, imageCount: number): numbe
  * Source: https://cloud.google.com/vision/pricing
  */
 export const VISION_PRICING: Record<string, number> = {
-  'vision-safesearch': 0.15,      // $0.0015 per image ($1.50 per 1000)
-  'vision-text-detection': 0.15,  // $0.0015 per image ($1.50 per 1000) - same as SafeSearch
+  'vision-safesearch': 0.15, // $0.0015 per image ($1.50 per 1000)
+  'vision-text-detection': 0.15, // $0.0015 per image ($1.50 per 1000) - same as SafeSearch
 };
 
 /**
  * Get cost in cents for content moderation
  */
-export function getContentModerationCost(model: string, imageCount: number): number {
+export function getContentModerationCost(
+  model: string,
+  imageCount: number,
+): number {
   const costPerImage = VISION_PRICING[model];
   if (costPerImage === undefined) {
-    console.warn(`[AI Pricing] Unknown Vision model: ${model}, using default pricing`);
+    console.warn(
+      `[AI Pricing] Unknown Vision model: ${model}, using default pricing`,
+    );
     return imageCount * 0.15; // Default to SafeSearch pricing
   }
   return imageCount * costPerImage;
@@ -120,7 +129,7 @@ export function getContentModerationCost(model: string, imageCount: number): num
 export function calculateTokenCost(
   model: string,
   promptTokens: number,
-  completionTokens: number
+  completionTokens: number,
 ): {
   promptCostCents: number;
   completionCostCents: number;
@@ -129,10 +138,16 @@ export function calculateTokenCost(
   const pricing = GEMINI_PRICING[model];
 
   if (!pricing) {
-    console.warn(`[Gemini Pricing] Unknown model: ${model}, using default pricing`);
+    console.warn(
+      `[Gemini Pricing] Unknown model: ${model}, using default pricing`,
+    );
     // Default to 3.5 Flash pricing if model not found (current default text model)
     const defaultPricing = GEMINI_PRICING['gemini-3.5-flash'];
-    return calculateTokenCostWithPricing(defaultPricing, promptTokens, completionTokens);
+    return calculateTokenCostWithPricing(
+      defaultPricing,
+      promptTokens,
+      completionTokens,
+    );
   }
 
   return calculateTokenCostWithPricing(pricing, promptTokens, completionTokens);
@@ -141,7 +156,7 @@ export function calculateTokenCost(
 function calculateTokenCostWithPricing(
   pricing: ModelPricing,
   promptTokens: number,
-  completionTokens: number
+  completionTokens: number,
 ): {
   promptCostCents: number;
   completionCostCents: number;
@@ -149,8 +164,10 @@ function calculateTokenCostWithPricing(
 } {
   // Convert from per-million to actual token count
   // Keep full precision for accurate cost tracking
-  const promptCostCents = (promptTokens * pricing.promptCentsPerMillion) / 1_000_000;
-  const completionCostCents = (completionTokens * pricing.completionCentsPerMillion) / 1_000_000;
+  const promptCostCents =
+    (promptTokens * pricing.promptCentsPerMillion) / 1_000_000;
+  const completionCostCents =
+    (completionTokens * pricing.completionCentsPerMillion) / 1_000_000;
 
   return {
     promptCostCents,
@@ -175,7 +192,7 @@ export function calculateCachedTokenCost(
   model: string,
   promptTokens: number,
   completionTokens: number,
-  cachedTokens: number
+  cachedTokens: number,
 ): {
   promptCostCents: number;
   completionCostCents: number;
@@ -186,14 +203,16 @@ export function calculateCachedTokenCost(
   const pricing = GEMINI_PRICING[model];
 
   if (!pricing) {
-    console.warn(`[Gemini Pricing] Unknown model: ${model}, using default pricing`);
+    console.warn(
+      `[Gemini Pricing] Unknown model: ${model}, using default pricing`,
+    );
     // Default to 3.5 Flash pricing if model not found (current default text model)
     const defaultPricing = GEMINI_PRICING['gemini-3.5-flash'];
     return calculateCachedTokenCostWithPricing(
       defaultPricing,
       promptTokens,
       completionTokens,
-      cachedTokens
+      cachedTokens,
     );
   }
 
@@ -201,7 +220,7 @@ export function calculateCachedTokenCost(
     pricing,
     promptTokens,
     completionTokens,
-    cachedTokens
+    cachedTokens,
   );
 }
 
@@ -209,7 +228,7 @@ function calculateCachedTokenCostWithPricing(
   pricing: ModelPricing,
   promptTokens: number,
   completionTokens: number,
-  cachedTokens: number
+  cachedTokens: number,
 ): {
   promptCostCents: number;
   completionCostCents: number;
@@ -218,16 +237,20 @@ function calculateCachedTokenCostWithPricing(
   cacheSavingsCents: number;
 } {
   // Non-cached prompt tokens at full price (keep full precision)
-  const promptCostCents = (promptTokens * pricing.promptCentsPerMillion) / 1_000_000;
+  const promptCostCents =
+    (promptTokens * pricing.promptCentsPerMillion) / 1_000_000;
 
   // Completion tokens at full price (keep full precision)
-  const completionCostCents = (completionTokens * pricing.completionCentsPerMillion) / 1_000_000;
+  const completionCostCents =
+    (completionTokens * pricing.completionCentsPerMillion) / 1_000_000;
 
   // Cached tokens at 25% of input price (75% discount, keep full precision)
-  const cachedCostCents = (cachedTokens * pricing.promptCentsPerMillion * 0.25) / 1_000_000;
+  const cachedCostCents =
+    (cachedTokens * pricing.promptCentsPerMillion * 0.25) / 1_000_000;
 
   // Calculate savings (what we would have paid without caching)
-  const fullPriceForCachedTokens = (cachedTokens * pricing.promptCentsPerMillion) / 1_000_000;
+  const fullPriceForCachedTokens =
+    (cachedTokens * pricing.promptCentsPerMillion) / 1_000_000;
   const cacheSavingsCents = fullPriceForCachedTokens - cachedCostCents;
 
   return {
@@ -253,7 +276,9 @@ export function getModelPricing(model: string): ModelPricing | undefined {
 export function getModelMaxOutputTokens(model: string): number {
   const pricing = GEMINI_PRICING[model];
   if (!pricing) {
-    console.warn(`[Gemini Config] Unknown model: ${model}, using default maxOutputTokens: 65535`);
+    console.warn(
+      `[Gemini Config] Unknown model: ${model}, using default maxOutputTokens: 65535`,
+    );
     return 65535;
   }
   return pricing.outputTokenLimit;
@@ -286,7 +311,9 @@ export function getMonthlyTokenLimit(): number {
   }
   const parsed = parseInt(limit, 10);
   if (isNaN(parsed) || parsed <= 0) {
-    console.warn(`[Gemini Pricing] Invalid AI_MONTHLY_TOKEN_LIMIT: ${limit}, using default`);
+    console.warn(
+      `[Gemini Pricing] Invalid AI_MONTHLY_TOKEN_LIMIT: ${limit}, using default`,
+    );
     return 1_000_000;
   }
   return parsed;

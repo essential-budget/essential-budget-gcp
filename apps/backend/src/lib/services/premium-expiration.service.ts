@@ -20,7 +20,10 @@ import { createBudgetRepository } from '../../repositories';
 import { createUserRepository } from '../../repositories/user.repository';
 import { createSubscriptionService } from './subscription.service';
 import { createNotificationRepository } from '../../repositories/notification.repository';
-import type { AccessRevokedData, OwnerDemotedData } from '@my-eb-app/shared/schemas';
+import type {
+  AccessRevokedData,
+  OwnerDemotedData,
+} from '@my-eb-app/shared/schemas';
 
 interface PremiumExpirationResult {
   budgetsProcessed: number;
@@ -68,7 +71,9 @@ export async function handlePremiumExpiration(
         let hasPremiumOwner = false;
 
         for (const owner of otherOwners) {
-          const subscription = await subscriptionService.getSubscriptionStatus(owner.userId);
+          const subscription = await subscriptionService.getSubscriptionStatus(
+            owner.userId,
+          );
           if (subscription.isPremium) {
             hasPremiumOwner = true;
             break;
@@ -100,7 +105,9 @@ export async function handlePremiumExpiration(
           );
         } else {
           // No premium owners remain - revoke all non-owner shares
-          const revokedShares = await budgetRepo.revokeAllNonOwnerShares(budget.id);
+          const revokedShares = await budgetRepo.revokeAllNonOwnerShares(
+            budget.id,
+          );
           result.sharesRevoked += revokedShares.length;
 
           // Send notifications to affected users
@@ -124,9 +131,13 @@ export async function handlePremiumExpiration(
           );
         }
       } catch (error) {
-        const message = error instanceof Error ? error.message : 'Unknown error';
+        const message =
+          error instanceof Error ? error.message : 'Unknown error';
         result.errors.push(`Budget ${budget.id}: ${message}`);
-        console.error(`[Premium Expiration] Error processing budget ${budget.id}:`, error);
+        console.error(
+          `[Premium Expiration] Error processing budget ${budget.id}:`,
+          error,
+        );
       }
     }
 

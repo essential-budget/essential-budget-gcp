@@ -1,6 +1,10 @@
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
-import { createThemeRepository, createGoogleFontsRepository, createAIUsageRepository } from '../repositories';
+import {
+  createThemeRepository,
+  createGoogleFontsRepository,
+  createAIUsageRepository,
+} from '../repositories';
 import { authMiddleware } from '../middleware/auth';
 import { jsonValidator } from '../utils/validation-helpers';
 import {
@@ -27,7 +31,9 @@ import themeDownloadRoutes from './theme-download.routes';
  * Check if an error is a revocation error (item is revoked and cannot be modified)
  */
 function isRevocationError(error: unknown): boolean {
-  return error instanceof Error && error.message.toLowerCase().includes('revoked');
+  return (
+    error instanceof Error && error.message.toLowerCase().includes('revoked')
+  );
 }
 
 /**
@@ -100,7 +106,12 @@ themeRoutes.get('/', async (c) => {
   try {
     logger.debug('Fetching themes for user', { userId: user.uid });
     const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
+    const pgUser = await ensurePostgresUser(
+      user.uid,
+      user.email,
+      options,
+      timezone,
+    );
 
     const themeRepository = createThemeRepository(options);
     const themes = await themeRepository.findByUserId(pgUser.id);
@@ -122,7 +133,12 @@ themeRoutes.get('/version', async (c) => {
 
   try {
     const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
+    const pgUser = await ensurePostgresUser(
+      user.uid,
+      user.email,
+      options,
+      timezone,
+    );
 
     const themeRepository = createThemeRepository(options);
     const version = await themeRepository.getListVersion(pgUser.id);
@@ -143,14 +159,20 @@ themeRoutes.get('/public', async (c) => {
 
   try {
     const query = c.req.query('q');
-    const sortBy = (c.req.query('sortBy') as 'popular' | 'likes' | 'recent') || 'popular';
+    const sortBy =
+      (c.req.query('sortBy') as 'popular' | 'likes' | 'recent') || 'popular';
     const limit = Math.min(parseInt(c.req.query('limit') || '20', 10), 100);
     const offset = parseInt(c.req.query('offset') || '0', 10);
     const bookmarkedOnly = c.req.query('bookmarkedOnly') === 'true';
 
     // Get the user's PostgreSQL ID for checking likes and bookmarks
     const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
+    const pgUser = await ensurePostgresUser(
+      user.uid,
+      user.email,
+      options,
+      timezone,
+    );
 
     const themeRepository = createThemeRepository(options);
     // Single optimized query returns both themes and total count
@@ -181,13 +203,20 @@ themeRoutes.get('/discover', async (c) => {
   if (!user) return c.json({ error: 'Unauthorized' }, 401);
 
   const periodResult = TimePeriodSchema.safeParse(c.req.query('period'));
-  const period: TimePeriod = periodResult.success ? periodResult.data : DEFAULT_TIME_PERIOD;
+  const period: TimePeriod = periodResult.success
+    ? periodResult.data
+    : DEFAULT_TIME_PERIOD;
   const limit = parseInt(c.req.query('limit') || '10', 10);
   const options = getRepositoryOptions(c);
 
   try {
     const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
+    const pgUser = await ensurePostgresUser(
+      user.uid,
+      user.email,
+      options,
+      timezone,
+    );
 
     const themeRepository = createThemeRepository(options);
     const themes = await themeRepository.getTopThemes(pgUser.id, period, limit);
@@ -209,7 +238,12 @@ themeRoutes.get('/:id', async (c) => {
 
   try {
     const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
+    const pgUser = await ensurePostgresUser(
+      user.uid,
+      user.email,
+      options,
+      timezone,
+    );
 
     const themeRepository = createThemeRepository(options);
     const theme = await themeRepository.findByIdForUser(pgUser.id, themeId);
@@ -235,7 +269,12 @@ themeRoutes.get('/:id/version', async (c) => {
 
   try {
     const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
+    const pgUser = await ensurePostgresUser(
+      user.uid,
+      user.email,
+      options,
+      timezone,
+    );
 
     const themeRepository = createThemeRepository(options);
     const version = await themeRepository.getVersion(pgUser.id, themeId);
@@ -281,51 +320,67 @@ themeRoutes.post('/:id/download', async (c) => {
 
 // POST /api/themes - Create a new theme
 // Limit body size to 10KB to prevent abuse
-themeRoutes.post('/', bodyLimit({ maxSize: 10 * 1024 }), jsonValidator(CreateThemeSchema), async (c) => {
-  const user = c.get('user');
-  if (!user) return c.json({ error: 'Unauthorized' }, 401);
+themeRoutes.post(
+  '/',
+  bodyLimit({ maxSize: 10 * 1024 }),
+  jsonValidator(CreateThemeSchema),
+  async (c) => {
+    const user = c.get('user');
+    if (!user) return c.json({ error: 'Unauthorized' }, 401);
 
-  const options = getRepositoryOptions(c);
-  const correlationId = getCorrelationId(c);
-  const logger = TraceLogger.create(correlationId, 'themes.create');
+    const options = getRepositoryOptions(c);
+    const correlationId = getCorrelationId(c);
+    const logger = TraceLogger.create(correlationId, 'themes.create');
 
-  try {
-    const validated = c.req.valid('json');
-    logger.debug('Creating theme', { name: validated.nm });
+    try {
+      const validated = c.req.valid('json');
+      logger.debug('Creating theme', { name: validated.nm });
 
-    // Validate font names against Google Fonts cache
-    const fontError = await validateThemeFonts(validated.data, options);
-    if (fontError) {
-      return c.json({ error: fontError, code: 'INVALID_FONT' }, 400);
+      // Validate font names against Google Fonts cache
+      const fontError = await validateThemeFonts(validated.data, options);
+      if (fontError) {
+        return c.json({ error: fontError, code: 'INVALID_FONT' }, 400);
+      }
+
+      const timezone = c.req.header('X-Timezone');
+      const pgUser = await ensurePostgresUser(
+        user.uid,
+        user.email,
+        options,
+        timezone,
+      );
+
+      const themeRepository = createThemeRepository(options);
+
+      // Check theme limit
+      const count = await themeRepository.countByUserId(pgUser.id);
+      const limit = THEME_LIMITS.premium; // TODO: Check user subscription
+      if (count >= limit) {
+        return c.json({ error: `Theme limit reached (${limit})` }, 400);
+      }
+
+      const theme = await themeRepository.create(pgUser.id, validated);
+
+      // Publish SSE event for real-time sync
+      const event = createThemeChangeEvent(
+        'created',
+        theme.id,
+        theme,
+        user.uid,
+        correlationId,
+      );
+      redisService.publish('data-changes', event).catch((err) => {
+        logger.error('Failed to publish theme created event', err);
+      });
+
+      logger.info('Theme created successfully', { themeId: theme.id });
+      return c.json({ theme }, 201);
+    } catch (error) {
+      logger.error('Failed to create theme', error);
+      return c.json({ error: 'Failed to create theme' }, 500);
     }
-
-    const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
-
-    const themeRepository = createThemeRepository(options);
-
-    // Check theme limit
-    const count = await themeRepository.countByUserId(pgUser.id);
-    const limit = THEME_LIMITS.premium; // TODO: Check user subscription
-    if (count >= limit) {
-      return c.json({ error: `Theme limit reached (${limit})` }, 400);
-    }
-
-    const theme = await themeRepository.create(pgUser.id, validated);
-
-    // Publish SSE event for real-time sync
-    const event = createThemeChangeEvent('created', theme.id, theme, user.uid, correlationId);
-    redisService.publish('data-changes', event).catch((err) => {
-      logger.error('Failed to publish theme created event', err);
-    });
-
-    logger.info('Theme created successfully', { themeId: theme.id });
-    return c.json({ theme }, 201);
-  } catch (error) {
-    logger.error('Failed to create theme', error);
-    return c.json({ error: 'Failed to create theme' }, 500);
-  }
-});
+  },
+);
 
 // Theme publish rate limiting
 // Rate limited: 10/min at Cloud Armor, 50/month per user at backend
@@ -352,7 +407,12 @@ themeRoutes.put('/:id', jsonValidator(UpdateThemeSchema), async (c) => {
     }
 
     const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
+    const pgUser = await ensurePostgresUser(
+      user.uid,
+      user.email,
+      options,
+      timezone,
+    );
 
     const themeRepository = createThemeRepository(options);
 
@@ -360,22 +420,29 @@ themeRoutes.put('/:id', jsonValidator(UpdateThemeSchema), async (c) => {
     const isRevoked = await themeRepository.isRevoked(themeId);
     if (isRevoked) {
       // Allow publishing a revoked theme (only pub field, nothing else)
-      const isPublishOnly = validated.pub === true &&
+      const isPublishOnly =
+        validated.pub === true &&
         validated.nm === undefined &&
         validated.desc === undefined &&
         validated.data === undefined;
 
       if (!isPublishOnly) {
-        return c.json({
-          error: 'Theme is revoked and cannot be edited',
-          code: 'THEME_REVOKED',
-        }, 403);
+        return c.json(
+          {
+            error: 'Theme is revoked and cannot be edited',
+            code: 'THEME_REVOKED',
+          },
+          403,
+        );
       }
     }
 
     // If publishing (setting pub to true), run content moderation
     if (validated.pub === true) {
-      const currentTheme = await themeRepository.findByIdForUser(pgUser.id, themeId);
+      const currentTheme = await themeRepository.findByIdForUser(
+        pgUser.id,
+        themeId,
+      );
       if (!currentTheme) {
         return c.json({ error: 'Theme not found' }, 404);
       }
@@ -395,10 +462,13 @@ themeRoutes.put('/:id', jsonValidator(UpdateThemeSchema), async (c) => {
             monthlyCount,
             limit: THEME_PUBLISH_MONTHLY_LIMIT,
           });
-          return c.json({
-            error: `You have reached the monthly limit of ${THEME_PUBLISH_MONTHLY_LIMIT} theme publications. Please try again next month.`,
-            code: 'THEME_PUBLISH_MONTHLY_LIMIT_EXCEEDED',
-          }, 429);
+          return c.json(
+            {
+              error: `You have reached the monthly limit of ${THEME_PUBLISH_MONTHLY_LIMIT} theme publications. Please try again next month.`,
+              code: 'THEME_PUBLISH_MONTHLY_LIMIT_EXCEEDED',
+            },
+            429,
+          );
         }
 
         const textParts: string[] = [];
@@ -411,7 +481,8 @@ themeRoutes.put('/:id', jsonValidator(UpdateThemeSchema), async (c) => {
 
         const combinedText = textParts.join('\n');
         const moderationProvider = getContentModerationProvider();
-        const moderationResult = await moderationProvider.moderateText(combinedText);
+        const moderationResult =
+          await moderationProvider.moderateText(combinedText);
 
         // Log moderation usage (free - does not count toward AI credits limit)
         if (moderationResult.usage) {
@@ -442,13 +513,16 @@ themeRoutes.put('/:id', jsonValidator(UpdateThemeSchema), async (c) => {
             reason: moderationResult.rejectionReason,
             categories: moderationResult.flaggedCategories,
           });
-          return c.json({
-            error: 'Content moderation failed',
-            code: 'MODERATION_FAILED',
-            rejectionReason: moderationResult.rejectionReason,
-            rejectionDetails: moderationResult.rejectionDetails,
-            flaggedCategories: moderationResult.flaggedCategories,
-          }, 400);
+          return c.json(
+            {
+              error: 'Content moderation failed',
+              code: 'MODERATION_FAILED',
+              rejectionReason: moderationResult.rejectionReason,
+              rejectionDetails: moderationResult.rejectionDetails,
+              flaggedCategories: moderationResult.flaggedCategories,
+            },
+            400,
+          );
         }
       }
     }
@@ -460,7 +534,13 @@ themeRoutes.put('/:id', jsonValidator(UpdateThemeSchema), async (c) => {
     }
 
     // Publish SSE event for real-time sync (owner only)
-    const event = createThemeChangeEvent('updated', theme.id, theme, user.uid, correlationId);
+    const event = createThemeChangeEvent(
+      'updated',
+      theme.id,
+      theme,
+      user.uid,
+      correlationId,
+    );
     redisService.publish('data-changes', event).catch((err) => {
       console.error('Failed to publish theme updated event:', err);
     });
@@ -469,7 +549,13 @@ themeRoutes.put('/:id', jsonValidator(UpdateThemeSchema), async (c) => {
   } catch (error) {
     console.error('Error updating theme:', error);
     if (isRevocationError(error)) {
-      return c.json({ error: 'Theme is revoked and cannot be edited', code: 'THEME_REVOKED' }, 403);
+      return c.json(
+        {
+          error: 'Theme is revoked and cannot be edited',
+          code: 'THEME_REVOKED',
+        },
+        403,
+      );
     }
     return c.json({ error: 'Failed to update theme' }, 500);
   }
@@ -496,7 +582,12 @@ themeRoutes.patch('/:id', jsonValidator(UpdateThemeSchema), async (c) => {
     }
 
     const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
+    const pgUser = await ensurePostgresUser(
+      user.uid,
+      user.email,
+      options,
+      timezone,
+    );
 
     const themeRepository = createThemeRepository(options);
 
@@ -504,22 +595,29 @@ themeRoutes.patch('/:id', jsonValidator(UpdateThemeSchema), async (c) => {
     const isRevoked = await themeRepository.isRevoked(themeId);
     if (isRevoked) {
       // Allow publishing a revoked theme (only pub field, nothing else)
-      const isPublishOnly = validated.pub === true &&
+      const isPublishOnly =
+        validated.pub === true &&
         validated.nm === undefined &&
         validated.desc === undefined &&
         validated.data === undefined;
 
       if (!isPublishOnly) {
-        return c.json({
-          error: 'Theme is revoked and cannot be edited',
-          code: 'THEME_REVOKED',
-        }, 403);
+        return c.json(
+          {
+            error: 'Theme is revoked and cannot be edited',
+            code: 'THEME_REVOKED',
+          },
+          403,
+        );
       }
     }
 
     // If publishing (setting pub to true), run content moderation
     if (validated.pub === true) {
-      const currentTheme = await themeRepository.findByIdForUser(pgUser.id, themeId);
+      const currentTheme = await themeRepository.findByIdForUser(
+        pgUser.id,
+        themeId,
+      );
       if (!currentTheme) {
         return c.json({ error: 'Theme not found' }, 404);
       }
@@ -539,10 +637,13 @@ themeRoutes.patch('/:id', jsonValidator(UpdateThemeSchema), async (c) => {
             monthlyCount,
             limit: THEME_PUBLISH_MONTHLY_LIMIT,
           });
-          return c.json({
-            error: `You have reached the monthly limit of ${THEME_PUBLISH_MONTHLY_LIMIT} theme publications. Please try again next month.`,
-            code: 'THEME_PUBLISH_MONTHLY_LIMIT_EXCEEDED',
-          }, 429);
+          return c.json(
+            {
+              error: `You have reached the monthly limit of ${THEME_PUBLISH_MONTHLY_LIMIT} theme publications. Please try again next month.`,
+              code: 'THEME_PUBLISH_MONTHLY_LIMIT_EXCEEDED',
+            },
+            429,
+          );
         }
 
         const textParts: string[] = [];
@@ -555,7 +656,8 @@ themeRoutes.patch('/:id', jsonValidator(UpdateThemeSchema), async (c) => {
 
         const combinedText = textParts.join('\n');
         const moderationProvider = getContentModerationProvider();
-        const moderationResult = await moderationProvider.moderateText(combinedText);
+        const moderationResult =
+          await moderationProvider.moderateText(combinedText);
 
         // Log moderation usage (free - does not count toward AI credits limit)
         if (moderationResult.usage) {
@@ -586,13 +688,16 @@ themeRoutes.patch('/:id', jsonValidator(UpdateThemeSchema), async (c) => {
             reason: moderationResult.rejectionReason,
             categories: moderationResult.flaggedCategories,
           });
-          return c.json({
-            error: 'Content moderation failed',
-            code: 'MODERATION_FAILED',
-            rejectionReason: moderationResult.rejectionReason,
-            rejectionDetails: moderationResult.rejectionDetails,
-            flaggedCategories: moderationResult.flaggedCategories,
-          }, 400);
+          return c.json(
+            {
+              error: 'Content moderation failed',
+              code: 'MODERATION_FAILED',
+              rejectionReason: moderationResult.rejectionReason,
+              rejectionDetails: moderationResult.rejectionDetails,
+              flaggedCategories: moderationResult.flaggedCategories,
+            },
+            400,
+          );
         }
       }
     }
@@ -604,7 +709,13 @@ themeRoutes.patch('/:id', jsonValidator(UpdateThemeSchema), async (c) => {
     }
 
     // Publish SSE event for real-time sync (owner only)
-    const event = createThemeChangeEvent('updated', theme.id, theme, user.uid, correlationId);
+    const event = createThemeChangeEvent(
+      'updated',
+      theme.id,
+      theme,
+      user.uid,
+      correlationId,
+    );
     redisService.publish('data-changes', event).catch((err) => {
       console.error('Failed to publish theme updated event:', err);
     });
@@ -613,7 +724,13 @@ themeRoutes.patch('/:id', jsonValidator(UpdateThemeSchema), async (c) => {
   } catch (error) {
     console.error('Error updating theme:', error);
     if (isRevocationError(error)) {
-      return c.json({ error: 'Theme is revoked and cannot be edited', code: 'THEME_REVOKED' }, 403);
+      return c.json(
+        {
+          error: 'Theme is revoked and cannot be edited',
+          code: 'THEME_REVOKED',
+        },
+        403,
+      );
     }
     return c.json({ error: 'Failed to update theme' }, 500);
   }
@@ -632,32 +749,43 @@ themeRoutes.delete('/:id', async (c) => {
 
   try {
     const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
+    const pgUser = await ensurePostgresUser(
+      user.uid,
+      user.email,
+      options,
+      timezone,
+    );
 
     const themeRepository = createThemeRepository(options);
 
     // Check if theme is revoked (can't delete revoked themes)
     const isRevoked = await themeRepository.isRevoked(themeId);
     if (isRevoked) {
-      return c.json({
-        error: 'Theme is revoked and cannot be deleted',
-        code: 'THEME_REVOKED',
-      }, 403);
+      return c.json(
+        {
+          error: 'Theme is revoked and cannot be deleted',
+          code: 'THEME_REVOKED',
+        },
+        403,
+      );
     }
 
     // If not forcing, check usage first
     if (!force) {
       const usage = await themeRepository.getUsage(pgUser.id, themeId);
       if (usage.totalBudgets > 0) {
-        return c.json({
-          error: 'Theme is in use by budgets',
-          code: 'THEME_IN_USE',
-          usage: {
-            totalBudgets: usage.totalBudgets,
-            accessibleBudgets: usage.accessibleBudgets,
-            inaccessibleCount: usage.inaccessibleCount,
+        return c.json(
+          {
+            error: 'Theme is in use by budgets',
+            code: 'THEME_IN_USE',
+            usage: {
+              totalBudgets: usage.totalBudgets,
+              accessibleBudgets: usage.accessibleBudgets,
+              inaccessibleCount: usage.inaccessibleCount,
+            },
           },
-        }, 409);
+          409,
+        );
       }
     }
 
@@ -668,7 +796,13 @@ themeRoutes.delete('/:id', async (c) => {
     }
 
     // Publish SSE event for real-time sync
-    const event = createThemeChangeEvent('deleted', themeId, null, user.uid, correlationId);
+    const event = createThemeChangeEvent(
+      'deleted',
+      themeId,
+      null,
+      user.uid,
+      correlationId,
+    );
     redisService.publish('data-changes', event).catch((err) => {
       console.error('Failed to publish theme deleted event:', err);
     });
@@ -677,7 +811,13 @@ themeRoutes.delete('/:id', async (c) => {
   } catch (error) {
     console.error('Error deleting theme:', error);
     if (isRevocationError(error)) {
-      return c.json({ error: 'Theme is revoked and cannot be deleted', code: 'THEME_REVOKED' }, 403);
+      return c.json(
+        {
+          error: 'Theme is revoked and cannot be deleted',
+          code: 'THEME_REVOKED',
+        },
+        403,
+      );
     }
     return c.json({ error: 'Failed to delete theme' }, 500);
   }
@@ -697,7 +837,12 @@ themeRoutes.post('/:id/like', async (c) => {
 
   try {
     const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
+    const pgUser = await ensurePostgresUser(
+      user.uid,
+      user.email,
+      options,
+      timezone,
+    );
 
     const themeRepository = createThemeRepository(options);
 
@@ -730,7 +875,12 @@ themeRoutes.delete('/:id/like', async (c) => {
 
   try {
     const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
+    const pgUser = await ensurePostgresUser(
+      user.uid,
+      user.email,
+      options,
+      timezone,
+    );
 
     const themeRepository = createThemeRepository(options);
     await themeRepository.unlikeTheme(pgUser.id, themeId);
@@ -752,7 +902,12 @@ themeRoutes.get('/:id/liked', async (c) => {
 
   try {
     const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
+    const pgUser = await ensurePostgresUser(
+      user.uid,
+      user.email,
+      options,
+      timezone,
+    );
 
     const themeRepository = createThemeRepository(options);
     const liked = await themeRepository.hasLiked(pgUser.id, themeId);
@@ -778,12 +933,20 @@ themeRoutes.post('/:id/bookmark', async (c) => {
 
   try {
     const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
+    const pgUser = await ensurePostgresUser(
+      user.uid,
+      user.email,
+      options,
+      timezone,
+    );
 
     const themeRepository = createThemeRepository(options);
 
     // Check current bookmark status and toggle
-    const isCurrentlyBookmarked = await themeRepository.hasBookmarked(pgUser.id, themeId);
+    const isCurrentlyBookmarked = await themeRepository.hasBookmarked(
+      pgUser.id,
+      themeId,
+    );
     if (isCurrentlyBookmarked) {
       await themeRepository.unbookmarkTheme(pgUser.id, themeId);
     } else {
@@ -807,7 +970,12 @@ themeRoutes.delete('/:id/bookmark', async (c) => {
 
   try {
     const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
+    const pgUser = await ensurePostgresUser(
+      user.uid,
+      user.email,
+      options,
+      timezone,
+    );
 
     const themeRepository = createThemeRepository(options);
     await themeRepository.unbookmarkTheme(pgUser.id, themeId);
@@ -829,7 +997,12 @@ themeRoutes.get('/:id/bookmarked', async (c) => {
 
   try {
     const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
+    const pgUser = await ensurePostgresUser(
+      user.uid,
+      user.email,
+      options,
+      timezone,
+    );
 
     const themeRepository = createThemeRepository(options);
     const bookmarked = await themeRepository.hasBookmarked(pgUser.id, themeId);
@@ -855,7 +1028,12 @@ themeRoutes.get('/:id/usage', async (c) => {
 
   try {
     const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
+    const pgUser = await ensurePostgresUser(
+      user.uid,
+      user.email,
+      options,
+      timezone,
+    );
 
     const themeRepository = createThemeRepository(options);
     const usage = await themeRepository.getUsage(pgUser.id, themeId);
@@ -879,7 +1057,12 @@ themeRoutes.post('/:id/revoke', async (c) => {
 
   try {
     const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
+    const pgUser = await ensurePostgresUser(
+      user.uid,
+      user.email,
+      options,
+      timezone,
+    );
 
     logger.debug('Revoking theme', { themeId, userId: pgUser.id });
 
@@ -888,10 +1071,13 @@ themeRoutes.post('/:id/revoke', async (c) => {
     // Check if already revoked
     const isAlreadyRevoked = await themeRepository.isRevoked(themeId);
     if (isAlreadyRevoked) {
-      return c.json({
-        error: 'Theme is already revoked',
-        code: 'ALREADY_REVOKED',
-      }, 400);
+      return c.json(
+        {
+          error: 'Theme is already revoked',
+          code: 'ALREADY_REVOKED',
+        },
+        400,
+      );
     }
 
     const success = await themeRepository.revoke(pgUser.id, themeId);

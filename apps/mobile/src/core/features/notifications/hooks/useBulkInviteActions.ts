@@ -32,7 +32,7 @@ export function useBulkInviteActions(): UseBulkInviteActionsResult {
   const pendingInvites = useMemo(() => {
     if (!notifications) return [];
     return notifications.filter(
-      (n) => n.type === 'budget_invite' && !n.actionedAt
+      (n) => n.type === 'budget_invite' && !n.actionedAt,
     );
   }, [notifications]);
 
@@ -44,7 +44,9 @@ export function useBulkInviteActions(): UseBulkInviteActionsResult {
         inviteId: (n.data as BudgetInviteData).inviteId,
       }));
       const result = await bulkRespondToInvites('accept', invites);
-      presentSuccess(`Accepted ${result.succeeded} invite${result.succeeded !== 1 ? 's' : ''}`);
+      presentSuccess(
+        `Accepted ${result.succeeded} invite${result.succeeded !== 1 ? 's' : ''}`,
+      );
     } catch (error) {
       console.error('Failed to accept all invites:', error);
       presentApiError(error, 'accept invites');
@@ -73,7 +75,9 @@ export function useBulkInviteActions(): UseBulkInviteActionsResult {
                 inviteId: (n.data as BudgetInviteData).inviteId,
               }));
               const result = await bulkRespondToInvites('decline', invites);
-              presentSuccess(`Declined ${result.succeeded} invite${result.succeeded !== 1 ? 's' : ''}`);
+              presentSuccess(
+                `Declined ${result.succeeded} invite${result.succeeded !== 1 ? 's' : ''}`,
+              );
             } catch (error) {
               console.error('Failed to decline all invites:', error);
               presentApiError(error, 'decline invites');
@@ -84,7 +88,13 @@ export function useBulkInviteActions(): UseBulkInviteActionsResult {
         },
       ],
     });
-  }, [pendingInvites, bulkRespondToInvites, presentAlert, presentSuccess, presentApiError]);
+  }, [
+    pendingInvites,
+    bulkRespondToInvites,
+    presentAlert,
+    presentSuccess,
+    presentApiError,
+  ]);
 
   return {
     pendingInvites,

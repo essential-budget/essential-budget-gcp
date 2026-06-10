@@ -29,7 +29,6 @@ export interface Props extends Omit<HTMLAttributes<HTMLLIElement>, 'id'> {
   grabHandle?: ReactNode;
 }
 
- 
 export const TreeItem = forwardRef<HTMLDivElement, Props>(
   (
     {
@@ -82,7 +81,11 @@ export const TreeItem = forwardRef<HTMLDivElement, Props>(
           onClick={onSelect}
           onDoubleClick={onDoubleClick}
         >
-          <Handle {...handleProps} grabHandle={grabHandle} disableDragging={disableDragging} />
+          <Handle
+            {...handleProps}
+            grabHandle={grabHandle}
+            disableDragging={disableDragging}
+          />
           {onCollapse && (
             <Action
               onClick={onCollapse}

@@ -24,7 +24,7 @@ interface BankUploadConsentProps {
 export const BankUploadConsent: React.FC<BankUploadConsentProps> = ({
   isOpen,
   onAccept,
-  onDecline
+  onDecline,
 }) => {
   const [agreed, setAgreed] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -39,7 +39,7 @@ export const BankUploadConsent: React.FC<BankUploadConsentProps> = ({
         }
       }
     };
-    
+
     if (isOpen) {
       checkExistingConsent();
     }
@@ -67,24 +67,30 @@ export const BankUploadConsent: React.FC<BankUploadConsentProps> = ({
     }
   };
 
-  const rightItems = useMemo((): EBToolbarItem[] => [
-    {
-      id: 'cancel',
-      icon: closeOutline,
-      label: 'Cancel',
-      onClick: onDecline,
-    },
-  ], [onDecline]);
+  const rightItems = useMemo(
+    (): EBToolbarItem[] => [
+      {
+        id: 'cancel',
+        icon: closeOutline,
+        label: 'Cancel',
+        onClick: onDecline,
+      },
+    ],
+    [onDecline],
+  );
 
   return (
     <IonModal isOpen={isOpen}>
       <EBToolbar title="Bank Data Upload Agreement" rightItems={rightItems} />
-      
+
       <IonContent className="ion-padding">
         <div className="ion-padding-bottom">
           <IonText>
             <h3>Important Information</h3>
-            <p>Before uploading bank statements or transaction data, please review and accept the following:</p>
+            <p>
+              Before uploading bank statements or transaction data, please
+              review and accept the following:
+            </p>
           </IonText>
         </div>
 
@@ -93,27 +99,31 @@ export const BankUploadConsent: React.FC<BankUploadConsentProps> = ({
             <LegalText>
               <ul style={{ paddingLeft: '20px' }}>
                 <li style={{ marginBottom: '10px' }}>
-                  <strong>AI Analysis:</strong> Your data will be analyzed using AI technology
-                  which may contain errors. Always verify AI-generated suggestions before making
-                  financial decisions.
+                  <strong>AI Analysis:</strong> Your data will be analyzed using
+                  AI technology which may contain errors. Always verify
+                  AI-generated suggestions before making financial decisions.
                 </li>
                 <li style={{ marginBottom: '10px' }}>
-                  <strong>Data Processing:</strong> Your uploaded data is processed temporarily
-                  for analysis and is immediately deleted after processing. We do not store your
-                  bank statements or raw transaction data.
+                  <strong>Data Processing:</strong> Your uploaded data is
+                  processed temporarily for analysis and is immediately deleted
+                  after processing. We do not store your bank statements or raw
+                  transaction data.
                 </li>
                 <li style={{ marginBottom: '10px' }}>
-                  <strong>Data Ownership:</strong> You confirm that you are uploading your own
-                  financial data and have the right to use it in this application.
+                  <strong>Data Ownership:</strong> You confirm that you are
+                  uploading your own financial data and have the right to use it
+                  in this application.
                 </li>
                 <li style={{ marginBottom: '10px' }}>
-                  <strong>Not Financial Advice:</strong> The analysis and suggestions provided
-                  are for informational purposes only and should not be considered as financial,
-                  investment, or professional advice.
+                  <strong>Not Financial Advice:</strong> The analysis and
+                  suggestions provided are for informational purposes only and
+                  should not be considered as financial, investment, or
+                  professional advice.
                 </li>
                 <li style={{ marginBottom: '10px' }}>
-                  <strong>Security:</strong> While we use industry-standard security measures,
-                  you acknowledge the inherent risks of uploading financial data online.
+                  <strong>Security:</strong> While we use industry-standard
+                  security measures, you acknowledge the inherent risks of
+                  uploading financial data online.
                 </li>
               </ul>
             </LegalText>
@@ -125,13 +135,14 @@ export const BankUploadConsent: React.FC<BankUploadConsentProps> = ({
             <EBCheckbox
               slot="start"
               checked={agreed}
-              onIonChange={e => setAgreed(e.detail.checked)}
+              onIonChange={(e) => setAgreed(e.detail.checked)}
             />
             <IonLabel className="ion-text-wrap">
               <LegalText>
                 <strong>
-                  I understand and accept these terms. I confirm that I am uploading
-                  my own financial data and understand that AI analysis may contain errors.
+                  I understand and accept these terms. I confirm that I am
+                  uploading my own financial data and understand that AI
+                  analysis may contain errors.
                 </strong>
               </LegalText>
             </IonLabel>
@@ -146,7 +157,7 @@ export const BankUploadConsent: React.FC<BankUploadConsentProps> = ({
           >
             {loading ? 'Recording Consent...' : 'Continue with Upload'}
           </IonButton>
-          
+
           <IonButton
             expand="block"
             fill="clear"
@@ -160,7 +171,7 @@ export const BankUploadConsent: React.FC<BankUploadConsentProps> = ({
         <div className="ion-padding-horizontal">
           <IonText color="medium">
             <small>
-              This consent will be recorded in your account. You can review your 
+              This consent will be recorded in your account. You can review your
               consent history in your account settings.
             </small>
           </IonText>

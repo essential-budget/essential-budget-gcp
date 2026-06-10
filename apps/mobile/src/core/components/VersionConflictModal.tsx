@@ -1,6 +1,10 @@
 import React from 'react';
 import { IonContent, IonText, IonButton, IonIcon } from '@ionic/react';
-import { alertCircleOutline, refreshOutline, checkmarkOutline } from 'ionicons/icons';
+import {
+  alertCircleOutline,
+  refreshOutline,
+  checkmarkOutline,
+} from 'ionicons/icons';
 import StandardModalLayout from './StandardModalLayout';
 import './VersionConflictModal.scss';
 

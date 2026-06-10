@@ -296,7 +296,12 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
   const handleDeleteConfirm = async (replacementCategoryId?: string) => {
     const categoryName = category!.nm;
     await request(
-      (opts) => budgetTrackerService.deleteCategory(category!.id, replacementCategoryId, opts),
+      (opts) =>
+        budgetTrackerService.deleteCategory(
+          category!.id,
+          replacementCategoryId,
+          opts,
+        ),
       {
         context: 'delete category',
         optimistic: true,
@@ -307,7 +312,7 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
           markAsClosing();
           onClose();
         },
-      }
+      },
     );
   };
 

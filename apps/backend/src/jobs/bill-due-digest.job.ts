@@ -25,10 +25,7 @@
 
 import { sql as defaultSql } from '../db/config';
 import type { Sql } from 'postgres';
-import {
-  calculateItemEvents,
-  resolveChannelPref,
-} from '@my-eb-app/shared';
+import { calculateItemEvents, resolveChannelPref } from '@my-eb-app/shared';
 import type {
   Account,
   Category,
@@ -299,7 +296,12 @@ export async function runBillDueDigestJob(
             forecastMonths: FORECAST_MONTHS,
           });
           bills.push(
-            ...selectDueBills(events, budget, digestDate, candidate.bill_lead_days),
+            ...selectDueBills(
+              events,
+              budget,
+              digestDate,
+              candidate.bill_lead_days,
+            ),
           );
         }
 

@@ -57,7 +57,10 @@ const ROUTE_INCLUDE_PROFILES: Array<{
     include: CORE_BUDGET_ENTRY_INCLUDES,
   },
   {
-    matches: (entryPath) => entryPath.includes('/accounts') || entryPath.includes('/categories') || entryPath.includes('/items'),
+    matches: (entryPath) =>
+      entryPath.includes('/accounts') ||
+      entryPath.includes('/categories') ||
+      entryPath.includes('/items'),
     include: CORE_BUDGET_ENTRY_INCLUDES,
   },
 ];
@@ -79,7 +82,10 @@ interface ResolvedEntry {
 }
 
 export class BudgetEntryBootstrapService {
-  private static inFlight = new Map<string, Promise<BudgetEntryBootstrapData>>();
+  private static inFlight = new Map<
+    string,
+    Promise<BudgetEntryBootstrapData>
+  >();
   private static resolvedCache = new Map<string, ResolvedEntry>();
 
   static resolveIncludesForPath(_entryPath?: string): BudgetBootstrapInclude[] {
@@ -98,7 +104,8 @@ export class BudgetEntryBootstrapService {
   static async load(
     options: BudgetEntryBootstrapOptions,
   ): Promise<BudgetEntryBootstrapData> {
-    const include = options.include ?? this.resolveIncludesForPath(options.entryPath);
+    const include =
+      options.include ?? this.resolveIncludesForPath(options.entryPath);
     const key = this.buildKey(options.budgetId, include);
 
     const existing = this.inFlight.get(key);

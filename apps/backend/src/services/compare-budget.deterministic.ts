@@ -36,7 +36,7 @@ import type { PlaidSyncedTransactionRow } from '../repositories/plaid-sync.repos
  * "amount changes" feels noisy. See plan §3d.
  */
 export const AMOUNT_DRIFT_MIN_ABSOLUTE_CENTS = 1000; // $10
-export const AMOUNT_DRIFT_MIN_PERCENT = 0.10;       // 10%
+export const AMOUNT_DRIFT_MIN_PERCENT = 0.1; // 10%
 
 /**
  * Minimum observations before we trust the median as a signal.
@@ -68,7 +68,7 @@ export const MIN_NORMALIZED_SIGNAL_LENGTH = 3;
  * auto-suppress. Asymmetry is deliberate: false negatives (hidden new charges)
  * are worse than false positives (extra row a user dismisses).
  */
-export const STREAM_TOLERANCE_AMOUNT_PERCENT = 0.10; // ±10%
+export const STREAM_TOLERANCE_AMOUNT_PERCENT = 0.1; // ±10%
 
 // ============================================================================
 // Types
@@ -93,9 +93,9 @@ export interface PlaidAnalysisStream {
   description: string;
   frequency: string;
   averageAmount: number; // cents
-  lastAmount: number;    // cents
-  firstDate: string;     // ISO YYYY-MM-DD
-  lastDate: string;      // ISO YYYY-MM-DD
+  lastAmount: number; // cents
+  firstDate: string; // ISO YYYY-MM-DD
+  lastDate: string; // ISO YYYY-MM-DD
   predictedNextDate: string | null;
   categoryPrimary: string | null;
   categoryDetailed: string | null;
@@ -143,12 +143,11 @@ export interface CompareBudgetInput {
  * normalized signal is compared. Uppercase + whitespace-collapse keeps casing
  * and trailing/leading space variations from causing false negatives.
  */
-export function normalizeMerchantString(value: string | null | undefined): string {
+export function normalizeMerchantString(
+  value: string | null | undefined,
+): string {
   if (!value) return '';
-  return value
-    .toUpperCase()
-    .replace(/\s+/g, ' ')
-    .trim();
+  return value.toUpperCase().replace(/\s+/g, ' ').trim();
 }
 
 /**
@@ -203,7 +202,9 @@ export function matchesByNormalizedMerchant(
   if (item.act !== stream.budgetAccountId) return false;
   const signal = itemSignal(item);
   if (!meetsMinimumSignalLength(signal)) return false;
-  const merchant = normalizeMerchantString(stream.merchantName ?? stream.description);
+  const merchant = normalizeMerchantString(
+    stream.merchantName ?? stream.description,
+  );
   if (!meetsMinimumSignalLength(merchant)) return false;
   return signal.includes(merchant) || merchant.includes(signal);
 }
@@ -248,13 +249,16 @@ export function findExistingItemForStream(
   items: CompareBudgetItem[],
 ): StreamMatchResult {
   for (const item of items) {
-    if (matchesByPlaidStreamId(item, stream)) return { match: item, confidence: 'exact' };
+    if (matchesByPlaidStreamId(item, stream))
+      return { match: item, confidence: 'exact' };
   }
   for (const item of items) {
-    if (matchesByNormalizedMerchant(item, stream)) return { match: item, confidence: 'semantic' };
+    if (matchesByNormalizedMerchant(item, stream))
+      return { match: item, confidence: 'semantic' };
   }
   for (const item of items) {
-    if (matchesByToleranceCandidate(item, stream)) return { candidate: item, confidence: 'tolerance' };
+    if (matchesByToleranceCandidate(item, stream))
+      return { candidate: item, confidence: 'tolerance' };
   }
   return null;
 }
@@ -305,7 +309,12 @@ export function hasStableHistory(
   transactions: CompareBudgetTransaction[],
   now: Date = new Date(),
 ): boolean {
-  const matches = filterTransactionsByItemSignal(item, transactions, now, STABILITY_LOOKBACK_DAYS);
+  const matches = filterTransactionsByItemSignal(
+    item,
+    transactions,
+    now,
+    STABILITY_LOOKBACK_DAYS,
+  );
   return matches.length >= STABILITY_MIN_OBSERVATIONS;
 }
 
@@ -316,9 +325,12 @@ export function hasStableHistory(
  */
 export function medianAmount(transactions: CompareBudgetTransaction[]): number {
   if (transactions.length === 0) return 0;
-  const sorted = transactions.map((t) => Math.abs(t.amount)).sort((a, b) => a - b);
+  const sorted = transactions
+    .map((t) => Math.abs(t.amount))
+    .sort((a, b) => a - b);
   const mid = Math.floor(sorted.length / 2);
-  if (sorted.length % 2 === 0) return Math.round((sorted[mid - 1] + sorted[mid]) / 2);
+  if (sorted.length % 2 === 0)
+    return Math.round((sorted[mid - 1] + sorted[mid]) / 2);
   return sorted[mid];
 }
 
@@ -328,7 +340,10 @@ export function medianAmount(transactions: CompareBudgetTransaction[]): number {
  * (10%). The dual gate keeps both small-amount noise and large-amount
  * percentage noise from triggering suggestions.
  */
-export function driftExceedsThreshold(currentAmt: number, suggestedAmt: number): boolean {
+export function driftExceedsThreshold(
+  currentAmt: number,
+  suggestedAmt: number,
+): boolean {
   if (currentAmt <= 0) return false;
   const diff = Math.abs(suggestedAmt - currentAmt);
   if (diff < AMOUNT_DRIFT_MIN_ABSOLUTE_CENTS) return false;
@@ -344,11 +359,16 @@ function daysBetween(a: Date, b: Date): number {
 }
 
 /** Coverage check for removals — fail-safe when sync is incomplete. */
-export function syncCoversRemovalWindow(syncStatus: PlaidSyncStatus, now: Date = new Date()): boolean {
+export function syncCoversRemovalWindow(
+  syncStatus: PlaidSyncStatus,
+  now: Date = new Date(),
+): boolean {
   if (!syncStatus.recurringSyncSucceededForAllItems) return false;
   if (!syncStatus.transactionSyncSucceededForAllItems) return false;
   if (!syncStatus.oldestTransactionDate) return false;
-  return daysBetween(now, syncStatus.oldestTransactionDate) >= REMOVAL_LOOKBACK_DAYS;
+  return (
+    daysBetween(now, syncStatus.oldestTransactionDate) >= REMOVAL_LOOKBACK_DAYS
+  );
 }
 
 function filterTransactionsByItemSignal(
@@ -370,12 +390,18 @@ function filterTransactionsByItemSignal(
 
 function plaidFrequencyToAnalysisFrequency(freq: string): AnalysisFrequency {
   switch (freq.toUpperCase()) {
-    case 'WEEKLY': return 'weekly';
-    case 'BIWEEKLY': return 'biweekly';
-    case 'SEMI_MONTHLY': return 'semi_monthly';
-    case 'MONTHLY': return 'monthly';
-    case 'ANNUALLY': return 'annually';
-    default: return 'monthly';
+    case 'WEEKLY':
+      return 'weekly';
+    case 'BIWEEKLY':
+      return 'biweekly';
+    case 'SEMI_MONTHLY':
+      return 'semi_monthly';
+    case 'MONTHLY':
+      return 'monthly';
+    case 'ANNUALLY':
+      return 'annually';
+    default:
+      return 'monthly';
   }
 }
 
@@ -418,7 +444,10 @@ export function computeNewItems(
         : `Detected as a recurring ${stream.frequency.toLowerCase()} charge from Plaid`,
     };
     if (result && 'candidate' in result) {
-      newItem.mergeCandidate = { itemId: result.candidate.id, confidence: result.confidence };
+      newItem.mergeCandidate = {
+        itemId: result.candidate.id,
+        confidence: result.confidence,
+      };
     }
     newItems.push(newItem);
   }
@@ -455,7 +484,12 @@ export function computeAmountChanges(
     const stream = streamById.get(item.plaidStreamId);
     if (!stream) continue;
 
-    const matches = filterTransactionsByItemSignal(item, transactions, now, STABILITY_LOOKBACK_DAYS);
+    const matches = filterTransactionsByItemSignal(
+      item,
+      transactions,
+      now,
+      STABILITY_LOOKBACK_DAYS,
+    );
     if (matches.length < STABILITY_MIN_OBSERVATIONS) continue;
 
     const median = medianAmount(matches);
@@ -507,7 +541,12 @@ export function computeInactive(
     const signal = itemSignal(item);
     if (!meetsMinimumSignalLength(signal)) continue;
 
-    const matches = filterTransactionsByItemSignal(item, transactions, now, REMOVAL_LOOKBACK_DAYS);
+    const matches = filterTransactionsByItemSignal(
+      item,
+      transactions,
+      now,
+      REMOVAL_LOOKBACK_DAYS,
+    );
     if (matches.length > 0) continue;
 
     removals.push({
@@ -528,9 +567,12 @@ export function buildSummary(
   removalCount: number,
 ): string {
   const parts: string[] = [];
-  if (newCount > 0) parts.push(`${newCount} new charge${newCount === 1 ? '' : 's'}`);
-  if (updateCount > 0) parts.push(`${updateCount} budget update${updateCount === 1 ? '' : 's'}`);
-  if (removalCount > 0) parts.push(`${removalCount} inactive item${removalCount === 1 ? '' : 's'}`);
+  if (newCount > 0)
+    parts.push(`${newCount} new charge${newCount === 1 ? '' : 's'}`);
+  if (updateCount > 0)
+    parts.push(`${updateCount} budget update${updateCount === 1 ? '' : 's'}`);
+  if (removalCount > 0)
+    parts.push(`${removalCount} inactive item${removalCount === 1 ? '' : 's'}`);
   if (parts.length === 0) return '';
   if (parts.length === 1) return `Found ${parts[0]}.`;
   if (parts.length === 2) return `Found ${parts[0]} and ${parts[1]}.`;
@@ -550,9 +592,24 @@ export function computeCompareBudgetForPlaid(
   now: Date = new Date(),
 ): BudgetAnalysisResponse {
   const newItems = computeNewItems(input.streams, input.budgetItems);
-  const updates = computeAmountChanges(input.budgetItems, input.streams, input.recentTransactions, now);
-  const removals = computeInactive(input.budgetItems, input.streams, input.recentTransactions, input.syncStatus, now);
-  const summary = buildSummary(newItems.length, updates.length, removals.length);
+  const updates = computeAmountChanges(
+    input.budgetItems,
+    input.streams,
+    input.recentTransactions,
+    now,
+  );
+  const removals = computeInactive(
+    input.budgetItems,
+    input.streams,
+    input.recentTransactions,
+    input.syncStatus,
+    now,
+  );
+  const summary = buildSummary(
+    newItems.length,
+    updates.length,
+    removals.length,
+  );
   return { newItems, updates, removals, summary };
 }
 
@@ -571,7 +628,9 @@ export function filterTransactionsForAIPrompt(
   transactions: CompareBudgetTransaction[],
   items: CompareBudgetItem[],
 ): CompareBudgetTransaction[] {
-  return transactions.filter((tx) => findExistingItemForTransaction(tx, items) === null);
+  return transactions.filter(
+    (tx) => findExistingItemForTransaction(tx, items) === null,
+  );
 }
 
 /**
@@ -588,7 +647,12 @@ export function computeAmountChangesForFile(
   const updates: AnalysisUpdate[] = [];
   for (const item of items) {
     if (item.trk) continue;
-    const matches = filterTransactionsByItemSignal(item, transactions, now, STABILITY_LOOKBACK_DAYS);
+    const matches = filterTransactionsByItemSignal(
+      item,
+      transactions,
+      now,
+      STABILITY_LOOKBACK_DAYS,
+    );
     if (matches.length < STABILITY_MIN_OBSERVATIONS) continue;
     const median = medianAmount(matches);
     if (!driftExceedsThreshold(item.amt, median)) continue;
@@ -613,7 +677,10 @@ export function computeInactiveForFile(
   now: Date = new Date(),
 ): AnalysisRemoval[] {
   if (transactions.length === 0) return [];
-  const oldest = transactions.reduce((acc, t) => (acc < t.date ? acc : t.date), transactions[0].date);
+  const oldest = transactions.reduce(
+    (acc, t) => (acc < t.date ? acc : t.date),
+    transactions[0].date,
+  );
   if (daysBetween(now, oldest) < REMOVAL_LOOKBACK_DAYS) return [];
 
   const removals: AnalysisRemoval[] = [];
@@ -621,7 +688,12 @@ export function computeInactiveForFile(
     if (item.trk) continue;
     const signal = itemSignal(item);
     if (!meetsMinimumSignalLength(signal)) continue;
-    const matches = filterTransactionsByItemSignal(item, transactions, now, REMOVAL_LOOKBACK_DAYS);
+    const matches = filterTransactionsByItemSignal(
+      item,
+      transactions,
+      now,
+      REMOVAL_LOOKBACK_DAYS,
+    );
     if (matches.length > 0) continue;
     removals.push({
       itemId: item.id,

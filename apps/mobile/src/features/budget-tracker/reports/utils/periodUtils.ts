@@ -584,7 +584,10 @@ export function getUpcomingBills(
         name: event.nm,
         // Upcoming bills surface = period-aggregation amount per the
         // ItemEventSchema contract.
-        amount: NumberUtils.currencyToMajorUnits(Math.abs(event.effAmt), currency),
+        amount: NumberUtils.currencyToMajorUnits(
+          Math.abs(event.effAmt),
+          currency,
+        ),
         daysUntil: displayDays,
         eventDate: eventDate,
         dueDate: eventDate.toLocaleDateString('en-US', {

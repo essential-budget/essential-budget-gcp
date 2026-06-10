@@ -35,14 +35,31 @@ describe('Credit Reconciliation Service', () => {
         findByTransactionId: mock(() => Promise.resolve(mockCreditPack)),
         findByTransactionIdForUser: mock(() => Promise.resolve(mockCreditPack)),
         findByUserId: mock(() => Promise.resolve([mockCreditPack])),
-        getBalance: mock(() => Promise.resolve({ total: 100, activePacks: 1, nextExp: null, packs: [] })),
+        getBalance: mock(() =>
+          Promise.resolve({
+            total: 100,
+            activePacks: 1,
+            nextExp: null,
+            packs: [],
+          }),
+        ),
         findActiveByUserId: mock(() => Promise.resolve([])),
         create: mock(() => Promise.resolve(mockCreditPack)),
-        consumeCredits: mock(() => Promise.resolve({ consumed: 0, packIds: [] })),
-        revokeByTransactionId: mock(() => Promise.resolve({ creditsRevoked: 0, pgUserId: null, userEmail: null })),
+        consumeCredits: mock(() =>
+          Promise.resolve({ consumed: 0, packIds: [] }),
+        ),
+        revokeByTransactionId: mock(() =>
+          Promise.resolve({
+            creditsRevoked: 0,
+            pgUserId: null,
+            userEmail: null,
+          }),
+        ),
         revokeAllForUser: mock(() => Promise.resolve(0)),
         revokeBonusCreditsForUser: mock(() => Promise.resolve(0)),
-        markExpiredPacks: mock(() => Promise.resolve({ count: 0, userIds: [] })),
+        markExpiredPacks: mock(() =>
+          Promise.resolve({ count: 0, userIds: [] }),
+        ),
       };
 
       const result = await checkPurchaseStatus('txn_abc123', 'user-123', {
@@ -59,14 +76,31 @@ describe('Credit Reconciliation Service', () => {
         findByTransactionId: mock(() => Promise.resolve(null)),
         findByTransactionIdForUser: mock(() => Promise.resolve(null)),
         findByUserId: mock(() => Promise.resolve([])),
-        getBalance: mock(() => Promise.resolve({ total: 0, activePacks: 0, nextExp: null, packs: [] })),
+        getBalance: mock(() =>
+          Promise.resolve({
+            total: 0,
+            activePacks: 0,
+            nextExp: null,
+            packs: [],
+          }),
+        ),
         findActiveByUserId: mock(() => Promise.resolve([])),
         create: mock(() => Promise.resolve(mockCreditPack)),
-        consumeCredits: mock(() => Promise.resolve({ consumed: 0, packIds: [] })),
-        revokeByTransactionId: mock(() => Promise.resolve({ creditsRevoked: 0, pgUserId: null, userEmail: null })),
+        consumeCredits: mock(() =>
+          Promise.resolve({ consumed: 0, packIds: [] }),
+        ),
+        revokeByTransactionId: mock(() =>
+          Promise.resolve({
+            creditsRevoked: 0,
+            pgUserId: null,
+            userEmail: null,
+          }),
+        ),
         revokeAllForUser: mock(() => Promise.resolve(0)),
         revokeBonusCreditsForUser: mock(() => Promise.resolve(0)),
-        markExpiredPacks: mock(() => Promise.resolve({ count: 0, userIds: [] })),
+        markExpiredPacks: mock(() =>
+          Promise.resolve({ count: 0, userIds: [] }),
+        ),
       };
 
       const result = await checkPurchaseStatus('txn_notfound', 'user-123', {
@@ -81,14 +115,31 @@ describe('Credit Reconciliation Service', () => {
         findByTransactionId: mock(() => Promise.resolve(mockCreditPack)),
         findByTransactionIdForUser: mock(() => Promise.resolve(null)), // User doesn't own it
         findByUserId: mock(() => Promise.resolve([])), // User has no packs
-        getBalance: mock(() => Promise.resolve({ total: 0, activePacks: 0, nextExp: null, packs: [] })),
+        getBalance: mock(() =>
+          Promise.resolve({
+            total: 0,
+            activePacks: 0,
+            nextExp: null,
+            packs: [],
+          }),
+        ),
         findActiveByUserId: mock(() => Promise.resolve([])),
         create: mock(() => Promise.resolve(mockCreditPack)),
-        consumeCredits: mock(() => Promise.resolve({ consumed: 0, packIds: [] })),
-        revokeByTransactionId: mock(() => Promise.resolve({ creditsRevoked: 0, pgUserId: null, userEmail: null })),
+        consumeCredits: mock(() =>
+          Promise.resolve({ consumed: 0, packIds: [] }),
+        ),
+        revokeByTransactionId: mock(() =>
+          Promise.resolve({
+            creditsRevoked: 0,
+            pgUserId: null,
+            userEmail: null,
+          }),
+        ),
         revokeAllForUser: mock(() => Promise.resolve(0)),
         revokeBonusCreditsForUser: mock(() => Promise.resolve(0)),
-        markExpiredPacks: mock(() => Promise.resolve({ count: 0, userIds: [] })),
+        markExpiredPacks: mock(() =>
+          Promise.resolve({ count: 0, userIds: [] }),
+        ),
       };
 
       const result = await checkPurchaseStatus('txn_abc123', 'other-user', {
@@ -99,21 +150,40 @@ describe('Credit Reconciliation Service', () => {
     });
 
     it('should use single optimized query for ownership check', async () => {
-      const mockFindByTransactionIdForUser = mock(() => Promise.resolve(mockCreditPack));
+      const mockFindByTransactionIdForUser = mock(() =>
+        Promise.resolve(mockCreditPack),
+      );
       const mockFindByUserId = mock(() => Promise.resolve([mockCreditPack]));
 
       const mockRepo = {
         findByTransactionId: mock(() => Promise.resolve(mockCreditPack)),
         findByTransactionIdForUser: mockFindByTransactionIdForUser,
         findByUserId: mockFindByUserId,
-        getBalance: mock(() => Promise.resolve({ total: 100, activePacks: 1, nextExp: null, packs: [] })),
+        getBalance: mock(() =>
+          Promise.resolve({
+            total: 100,
+            activePacks: 1,
+            nextExp: null,
+            packs: [],
+          }),
+        ),
         findActiveByUserId: mock(() => Promise.resolve([])),
         create: mock(() => Promise.resolve(mockCreditPack)),
-        consumeCredits: mock(() => Promise.resolve({ consumed: 0, packIds: [] })),
-        revokeByTransactionId: mock(() => Promise.resolve({ creditsRevoked: 0, pgUserId: null, userEmail: null })),
+        consumeCredits: mock(() =>
+          Promise.resolve({ consumed: 0, packIds: [] }),
+        ),
+        revokeByTransactionId: mock(() =>
+          Promise.resolve({
+            creditsRevoked: 0,
+            pgUserId: null,
+            userEmail: null,
+          }),
+        ),
         revokeAllForUser: mock(() => Promise.resolve(0)),
         revokeBonusCreditsForUser: mock(() => Promise.resolve(0)),
-        markExpiredPacks: mock(() => Promise.resolve({ count: 0, userIds: [] })),
+        markExpiredPacks: mock(() =>
+          Promise.resolve({ count: 0, userIds: [] }),
+        ),
       };
 
       await checkPurchaseStatus('txn_abc123', 'user-123', {
@@ -122,7 +192,10 @@ describe('Credit Reconciliation Service', () => {
 
       // Optimized path: uses findByTransactionIdForUser (single query)
       expect(mockFindByTransactionIdForUser).toHaveBeenCalledTimes(1);
-      expect(mockFindByTransactionIdForUser).toHaveBeenCalledWith('txn_abc123', 'user-123');
+      expect(mockFindByTransactionIdForUser).toHaveBeenCalledWith(
+        'txn_abc123',
+        'user-123',
+      );
       // Old path (findByUserId) should NOT be called
       expect(mockFindByUserId).not.toHaveBeenCalled();
     });
@@ -141,24 +214,45 @@ describe('Credit Reconciliation Service', () => {
       const mockDeps: ReconcileDependencies = {
         creditPackRepo: {
           findByTransactionId: mock(() => Promise.resolve(mockCreditPack)),
-          findByTransactionIdForUser: mock(() => Promise.resolve(mockCreditPack)),
+          findByTransactionIdForUser: mock(() =>
+            Promise.resolve(mockCreditPack),
+          ),
           findByUserId: mock(() => Promise.resolve([mockCreditPack])),
-          getBalance: mock(() => Promise.resolve({ total: 100, activePacks: 1, nextExp: null, packs: [] })),
+          getBalance: mock(() =>
+            Promise.resolve({
+              total: 100,
+              activePacks: 1,
+              nextExp: null,
+              packs: [],
+            }),
+          ),
           findActiveByUserId: mock(() => Promise.resolve([])),
           create: mock(() => Promise.resolve(mockCreditPack)),
-          consumeCredits: mock(() => Promise.resolve({ consumed: 0, packIds: [] })),
-          revokeByTransactionId: mock(() => Promise.resolve({ creditsRevoked: 0, pgUserId: null, userEmail: null })),
+          consumeCredits: mock(() =>
+            Promise.resolve({ consumed: 0, packIds: [] }),
+          ),
+          revokeByTransactionId: mock(() =>
+            Promise.resolve({
+              creditsRevoked: 0,
+              pgUserId: null,
+              userEmail: null,
+            }),
+          ),
           revokeAllForUser: mock(() => Promise.resolve(0)),
           revokeBonusCreditsForUser: mock(() => Promise.resolve(0)),
-          markExpiredPacks: mock(() => Promise.resolve({ count: 0, userIds: [] })),
+          markExpiredPacks: mock(() =>
+            Promise.resolve({ count: 0, userIds: [] }),
+          ),
         },
         fetchTransaction: mock(() => Promise.resolve(null)),
-        processTransaction: mock(() => Promise.resolve({ type: 'credits' as const, credits: 100 })),
+        processTransaction: mock(() =>
+          Promise.resolve({ type: 'credits' as const, credits: 100 }),
+        ),
       };
 
       const result = await reconcileTransaction(
         { ...baseParams, transactionId: 'txn_abc123' },
-        mockDeps
+        mockDeps,
       );
 
       expect(result.found).toBe(true);
@@ -173,14 +267,31 @@ describe('Credit Reconciliation Service', () => {
           findByTransactionId: mock(() => Promise.resolve(null)),
           findByTransactionIdForUser: mock(() => Promise.resolve(null)),
           findByUserId: mock(() => Promise.resolve([])),
-          getBalance: mock(() => Promise.resolve({ total: 0, activePacks: 0, nextExp: null, packs: [] })),
+          getBalance: mock(() =>
+            Promise.resolve({
+              total: 0,
+              activePacks: 0,
+              nextExp: null,
+              packs: [],
+            }),
+          ),
           findActiveByUserId: mock(() => Promise.resolve([])),
           create: mock(() => Promise.resolve(mockCreditPack)),
-          consumeCredits: mock(() => Promise.resolve({ consumed: 0, packIds: [] })),
-          revokeByTransactionId: mock(() => Promise.resolve({ creditsRevoked: 0, pgUserId: null, userEmail: null })),
+          consumeCredits: mock(() =>
+            Promise.resolve({ consumed: 0, packIds: [] }),
+          ),
+          revokeByTransactionId: mock(() =>
+            Promise.resolve({
+              creditsRevoked: 0,
+              pgUserId: null,
+              userEmail: null,
+            }),
+          ),
           revokeAllForUser: mock(() => Promise.resolve(0)),
           revokeBonusCreditsForUser: mock(() => Promise.resolve(0)),
-          markExpiredPacks: mock(() => Promise.resolve({ count: 0, userIds: [] })),
+          markExpiredPacks: mock(() =>
+            Promise.resolve({ count: 0, userIds: [] }),
+          ),
         },
         fetchTransaction: mock(() =>
           Promise.resolve({
@@ -190,9 +301,11 @@ describe('Credit Reconciliation Service', () => {
             items: [{ price: { id: 'pri_100' } }],
             details: { totals: { total: '999' } },
             currency_code: 'USD',
-          })
+          }),
         ),
-        processTransaction: mock(() => Promise.resolve({ type: 'credits' as const, credits: 100 })),
+        processTransaction: mock(() =>
+          Promise.resolve({ type: 'credits' as const, credits: 100 }),
+        ),
       };
 
       const result = await reconcileTransaction(baseParams, mockDeps);
@@ -210,14 +323,31 @@ describe('Credit Reconciliation Service', () => {
           findByTransactionId: mock(() => Promise.resolve(null)),
           findByTransactionIdForUser: mock(() => Promise.resolve(null)),
           findByUserId: mock(() => Promise.resolve([])),
-          getBalance: mock(() => Promise.resolve({ total: 0, activePacks: 0, nextExp: null, packs: [] })),
+          getBalance: mock(() =>
+            Promise.resolve({
+              total: 0,
+              activePacks: 0,
+              nextExp: null,
+              packs: [],
+            }),
+          ),
           findActiveByUserId: mock(() => Promise.resolve([])),
           create: mock(() => Promise.resolve(mockCreditPack)),
-          consumeCredits: mock(() => Promise.resolve({ consumed: 0, packIds: [] })),
-          revokeByTransactionId: mock(() => Promise.resolve({ creditsRevoked: 0, pgUserId: null, userEmail: null })),
+          consumeCredits: mock(() =>
+            Promise.resolve({ consumed: 0, packIds: [] }),
+          ),
+          revokeByTransactionId: mock(() =>
+            Promise.resolve({
+              creditsRevoked: 0,
+              pgUserId: null,
+              userEmail: null,
+            }),
+          ),
           revokeAllForUser: mock(() => Promise.resolve(0)),
           revokeBonusCreditsForUser: mock(() => Promise.resolve(0)),
-          markExpiredPacks: mock(() => Promise.resolve({ count: 0, userIds: [] })),
+          markExpiredPacks: mock(() =>
+            Promise.resolve({ count: 0, userIds: [] }),
+          ),
         },
         fetchTransaction: mock(() =>
           Promise.resolve({
@@ -225,9 +355,11 @@ describe('Credit Reconciliation Service', () => {
             status: 'completed',
             custom_data: { firebase_uid: 'other-firebase-uid' }, // Different user
             items: [{ price: { id: 'pri_100' } }],
-          })
+          }),
         ),
-        processTransaction: mock(() => Promise.resolve({ type: 'credits' as const, credits: 100 })),
+        processTransaction: mock(() =>
+          Promise.resolve({ type: 'credits' as const, credits: 100 }),
+        ),
       };
 
       const result = await reconcileTransaction(baseParams, mockDeps);
@@ -243,23 +375,42 @@ describe('Credit Reconciliation Service', () => {
           findByTransactionId: mock(() => Promise.resolve(null)),
           findByTransactionIdForUser: mock(() => Promise.resolve(null)),
           findByUserId: mock(() => Promise.resolve([])),
-          getBalance: mock(() => Promise.resolve({ total: 0, activePacks: 0, nextExp: null, packs: [] })),
+          getBalance: mock(() =>
+            Promise.resolve({
+              total: 0,
+              activePacks: 0,
+              nextExp: null,
+              packs: [],
+            }),
+          ),
           findActiveByUserId: mock(() => Promise.resolve([])),
           create: mock(() => Promise.resolve(mockCreditPack)),
-          consumeCredits: mock(() => Promise.resolve({ consumed: 0, packIds: [] })),
-          revokeByTransactionId: mock(() => Promise.resolve({ creditsRevoked: 0, pgUserId: null, userEmail: null })),
+          consumeCredits: mock(() =>
+            Promise.resolve({ consumed: 0, packIds: [] }),
+          ),
+          revokeByTransactionId: mock(() =>
+            Promise.resolve({
+              creditsRevoked: 0,
+              pgUserId: null,
+              userEmail: null,
+            }),
+          ),
           revokeAllForUser: mock(() => Promise.resolve(0)),
           revokeBonusCreditsForUser: mock(() => Promise.resolve(0)),
-          markExpiredPacks: mock(() => Promise.resolve({ count: 0, userIds: [] })),
+          markExpiredPacks: mock(() =>
+            Promise.resolve({ count: 0, userIds: [] }),
+          ),
         },
         fetchTransaction: mock(() =>
           Promise.resolve({
             id: 'txn_new123',
             status: 'pending', // Not completed yet
             custom_data: { firebase_uid: 'firebase-123' },
-          })
+          }),
         ),
-        processTransaction: mock(() => Promise.resolve({ type: 'credits' as const, credits: 100 })),
+        processTransaction: mock(() =>
+          Promise.resolve({ type: 'credits' as const, credits: 100 }),
+        ),
       };
 
       const result = await reconcileTransaction(baseParams, mockDeps);
@@ -276,14 +427,31 @@ describe('Credit Reconciliation Service', () => {
           findByTransactionId: mock(() => Promise.resolve(null)),
           findByTransactionIdForUser: mock(() => Promise.resolve(null)),
           findByUserId: mock(() => Promise.resolve([])),
-          getBalance: mock(() => Promise.resolve({ total: 0, activePacks: 0, nextExp: null, packs: [] })),
+          getBalance: mock(() =>
+            Promise.resolve({
+              total: 0,
+              activePacks: 0,
+              nextExp: null,
+              packs: [],
+            }),
+          ),
           findActiveByUserId: mock(() => Promise.resolve([])),
           create: mock(() => Promise.resolve(mockCreditPack)),
-          consumeCredits: mock(() => Promise.resolve({ consumed: 0, packIds: [] })),
-          revokeByTransactionId: mock(() => Promise.resolve({ creditsRevoked: 0, pgUserId: null, userEmail: null })),
+          consumeCredits: mock(() =>
+            Promise.resolve({ consumed: 0, packIds: [] }),
+          ),
+          revokeByTransactionId: mock(() =>
+            Promise.resolve({
+              creditsRevoked: 0,
+              pgUserId: null,
+              userEmail: null,
+            }),
+          ),
           revokeAllForUser: mock(() => Promise.resolve(0)),
           revokeBonusCreditsForUser: mock(() => Promise.resolve(0)),
-          markExpiredPacks: mock(() => Promise.resolve({ count: 0, userIds: [] })),
+          markExpiredPacks: mock(() =>
+            Promise.resolve({ count: 0, userIds: [] }),
+          ),
         },
         fetchTransaction: mock(() =>
           Promise.resolve({
@@ -291,9 +459,11 @@ describe('Credit Reconciliation Service', () => {
             status: 'completed',
             subscription_id: 'sub_123',
             custom_data: { firebase_uid: 'firebase-123' },
-          })
+          }),
         ),
-        processTransaction: mock(() => Promise.resolve({ type: 'subscription' as const })),
+        processTransaction: mock(() =>
+          Promise.resolve({ type: 'subscription' as const }),
+        ),
       };
 
       const result = await reconcileTransaction(baseParams, mockDeps);
@@ -309,17 +479,36 @@ describe('Credit Reconciliation Service', () => {
           findByTransactionId: mock(() => Promise.resolve(null)),
           findByTransactionIdForUser: mock(() => Promise.resolve(null)),
           findByUserId: mock(() => Promise.resolve([])),
-          getBalance: mock(() => Promise.resolve({ total: 0, activePacks: 0, nextExp: null, packs: [] })),
+          getBalance: mock(() =>
+            Promise.resolve({
+              total: 0,
+              activePacks: 0,
+              nextExp: null,
+              packs: [],
+            }),
+          ),
           findActiveByUserId: mock(() => Promise.resolve([])),
           create: mock(() => Promise.resolve(mockCreditPack)),
-          consumeCredits: mock(() => Promise.resolve({ consumed: 0, packIds: [] })),
-          revokeByTransactionId: mock(() => Promise.resolve({ creditsRevoked: 0, pgUserId: null, userEmail: null })),
+          consumeCredits: mock(() =>
+            Promise.resolve({ consumed: 0, packIds: [] }),
+          ),
+          revokeByTransactionId: mock(() =>
+            Promise.resolve({
+              creditsRevoked: 0,
+              pgUserId: null,
+              userEmail: null,
+            }),
+          ),
           revokeAllForUser: mock(() => Promise.resolve(0)),
           revokeBonusCreditsForUser: mock(() => Promise.resolve(0)),
-          markExpiredPacks: mock(() => Promise.resolve({ count: 0, userIds: [] })),
+          markExpiredPacks: mock(() =>
+            Promise.resolve({ count: 0, userIds: [] }),
+          ),
         },
         fetchTransaction: mock(() => Promise.resolve(null)),
-        processTransaction: mock(() => Promise.resolve({ type: 'credits' as const, credits: 100 })),
+        processTransaction: mock(() =>
+          Promise.resolve({ type: 'credits' as const, credits: 100 }),
+        ),
       };
 
       const result = await reconcileTransaction(baseParams, mockDeps);

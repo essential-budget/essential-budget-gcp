@@ -3,12 +3,17 @@ import { mapBulkResolveError } from './bulk-resolve-error';
 
 describe('mapBulkResolveError', () => {
   it('maps unique violations (23505) to already_resolved', () => {
-    const err = Object.assign(new Error('duplicate key value violates unique constraint "..."'), { code: '23505' });
+    const err = Object.assign(
+      new Error('duplicate key value violates unique constraint "..."'),
+      { code: '23505' },
+    );
     expect(mapBulkResolveError(err)).toBe('already_resolved');
   });
 
   it('maps foreign key violations (23503) to reference_not_found', () => {
-    expect(mapBulkResolveError({ code: '23503', message: 'fkey violation' })).toBe('reference_not_found');
+    expect(
+      mapBulkResolveError({ code: '23503', message: 'fkey violation' }),
+    ).toBe('reference_not_found');
   });
 
   it('maps serialization failures and deadlocks to concurrent_update', () => {
@@ -21,7 +26,9 @@ describe('mapBulkResolveError', () => {
   });
 
   it('falls back to transaction_failed for plain Error objects with no code', () => {
-    expect(mapBulkResolveError(new Error('something broke'))).toBe('transaction_failed');
+    expect(mapBulkResolveError(new Error('something broke'))).toBe(
+      'transaction_failed',
+    );
   });
 
   it('falls back to transaction_failed for non-error values', () => {

@@ -14,7 +14,10 @@ interface HelpAccordionProps {
 }
 
 /** Collapsible help section used in reconciliation tabs. */
-export const HelpAccordion: React.FC<HelpAccordionProps> = ({ title, children }) => (
+export const HelpAccordion: React.FC<HelpAccordionProps> = ({
+  title,
+  children,
+}) => (
   <IonAccordionGroup style={{ margin: '0 0 16px 0' }}>
     <IonAccordion value="help">
       <IonItem slot="header" color="light">

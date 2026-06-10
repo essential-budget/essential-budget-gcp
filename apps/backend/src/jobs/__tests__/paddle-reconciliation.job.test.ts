@@ -6,7 +6,15 @@
  * Note: Test environment is set up by test-preload.ts (DATABASE_URL, PADDLE_* env vars)
  */
 
-import { describe, it, expect, mock, spyOn, beforeEach, afterEach } from 'bun:test';
+import {
+  describe,
+  it,
+  expect,
+  mock,
+  spyOn,
+  beforeEach,
+  afterEach,
+} from 'bun:test';
 import {
   runPaddleReconciliation,
   type ReconciliationDependencies,
@@ -32,15 +40,23 @@ afterEach(() => {
 
 describe('Paddle Reconciliation Job', () => {
   // Helper to create mock dependencies
-  function createMockDeps(overrides: Partial<ReconciliationDependencies> = {}): ReconciliationDependencies {
+  function createMockDeps(
+    overrides: Partial<ReconciliationDependencies> = {},
+  ): ReconciliationDependencies {
     return {
       appSettingsRepo: {
         get: mock(() => Promise.resolve(null)),
         set: mock(() => Promise.resolve()),
       },
-      fetchTransactionsSince: mock(() => Promise.resolve({ transactions: [], hasMore: false })),
-      getUserByFirebaseUid: mock(() => Promise.resolve({ id: 'user-123', email: 'test@example.com' })),
-      processTransaction: mock(() => Promise.resolve({ type: 'credits' as const, credits: 100 })),
+      fetchTransactionsSince: mock(() =>
+        Promise.resolve({ transactions: [], hasMore: false }),
+      ),
+      getUserByFirebaseUid: mock(() =>
+        Promise.resolve({ id: 'user-123', email: 'test@example.com' }),
+      ),
+      processTransaction: mock(() =>
+        Promise.resolve({ type: 'credits' as const, credits: 100 }),
+      ),
       generateJobId: mock(() => 'test-job-123'),
       ...overrides,
     };
@@ -76,7 +92,9 @@ describe('Paddle Reconciliation Job', () => {
       ];
 
       const deps = createMockDeps({
-        fetchTransactionsSince: mock(() => Promise.resolve({ transactions, hasMore: false })),
+        fetchTransactionsSince: mock(() =>
+          Promise.resolve({ transactions, hasMore: false }),
+        ),
       });
 
       const result = await runPaddleReconciliation(deps);
@@ -103,7 +121,9 @@ describe('Paddle Reconciliation Job', () => {
       ];
 
       const deps = createMockDeps({
-        fetchTransactionsSince: mock(() => Promise.resolve({ transactions, hasMore: false })),
+        fetchTransactionsSince: mock(() =>
+          Promise.resolve({ transactions, hasMore: false }),
+        ),
       });
 
       const result = await runPaddleReconciliation(deps);
@@ -129,7 +149,9 @@ describe('Paddle Reconciliation Job', () => {
       ];
 
       const deps = createMockDeps({
-        fetchTransactionsSince: mock(() => Promise.resolve({ transactions, hasMore: false })),
+        fetchTransactionsSince: mock(() =>
+          Promise.resolve({ transactions, hasMore: false }),
+        ),
       });
 
       const result = await runPaddleReconciliation(deps);
@@ -148,7 +170,9 @@ describe('Paddle Reconciliation Job', () => {
       ];
 
       const deps = createMockDeps({
-        fetchTransactionsSince: mock(() => Promise.resolve({ transactions, hasMore: false })),
+        fetchTransactionsSince: mock(() =>
+          Promise.resolve({ transactions, hasMore: false }),
+        ),
         getUserByFirebaseUid: mock(() => Promise.resolve(null)), // User not found
       });
 
@@ -170,8 +194,15 @@ describe('Paddle Reconciliation Job', () => {
       ];
 
       const deps = createMockDeps({
-        fetchTransactionsSince: mock(() => Promise.resolve({ transactions, hasMore: false })),
-        processTransaction: mock(() => Promise.resolve({ type: 'skipped' as const, reason: 'unknown_price_id' })),
+        fetchTransactionsSince: mock(() =>
+          Promise.resolve({ transactions, hasMore: false }),
+        ),
+        processTransaction: mock(() =>
+          Promise.resolve({
+            type: 'skipped' as const,
+            reason: 'unknown_price_id',
+          }),
+        ),
       });
 
       const result = await runPaddleReconciliation(deps);
@@ -198,7 +229,9 @@ describe('Paddle Reconciliation Job', () => {
 
       let callCount = 0;
       const deps = createMockDeps({
-        fetchTransactionsSince: mock(() => Promise.resolve({ transactions, hasMore: false })),
+        fetchTransactionsSince: mock(() =>
+          Promise.resolve({ transactions, hasMore: false }),
+        ),
         processTransaction: mock(() => {
           callCount++;
           if (callCount === 1) {
@@ -221,7 +254,9 @@ describe('Paddle Reconciliation Job', () => {
       const lastSyncTime = new Date(Date.now() - 60 * 60 * 1000).toISOString(); // 1 hour ago
 
       const mockGet = mock(() => Promise.resolve(lastSyncTime));
-      const mockFetch = mock(() => Promise.resolve({ transactions: [], hasMore: false }));
+      const mockFetch = mock(() =>
+        Promise.resolve({ transactions: [], hasMore: false }),
+      );
 
       const deps = createMockDeps({
         appSettingsRepo: {
@@ -240,7 +275,9 @@ describe('Paddle Reconciliation Job', () => {
 
     it('should default to 24h ago when no last sync timestamp', async () => {
       const mockGet = mock(() => Promise.resolve(null)); // No last sync
-      const mockFetch = mock(() => Promise.resolve({ transactions: [], hasMore: false }));
+      const mockFetch = mock(() =>
+        Promise.resolve({ transactions: [], hasMore: false }),
+      );
 
       const deps = createMockDeps({
         appSettingsRepo: {
@@ -268,7 +305,10 @@ describe('Paddle Reconciliation Job', () => {
 
       await runPaddleReconciliation(deps);
 
-      expect(mockSet).toHaveBeenCalledWith('paddle_last_synced_at', expect.any(String));
+      expect(mockSet).toHaveBeenCalledWith(
+        'paddle_last_synced_at',
+        expect.any(String),
+      );
     });
 
     it('should throw on fatal error', async () => {
@@ -278,7 +318,9 @@ describe('Paddle Reconciliation Job', () => {
         }),
       });
 
-      await expect(runPaddleReconciliation(deps)).rejects.toThrow('Paddle API unavailable');
+      await expect(runPaddleReconciliation(deps)).rejects.toThrow(
+        'Paddle API unavailable',
+      );
     });
 
     it('should set hasMore flag when pagination limit is reached', async () => {
@@ -292,7 +334,9 @@ describe('Paddle Reconciliation Job', () => {
       ];
 
       const deps = createMockDeps({
-        fetchTransactionsSince: mock(() => Promise.resolve({ transactions, hasMore: true })),
+        fetchTransactionsSince: mock(() =>
+          Promise.resolve({ transactions, hasMore: true }),
+        ),
       });
 
       const result = await runPaddleReconciliation(deps);
@@ -312,7 +356,9 @@ describe('Paddle Reconciliation Job', () => {
       ];
 
       const deps = createMockDeps({
-        fetchTransactionsSince: mock(() => Promise.resolve({ transactions, hasMore: false })),
+        fetchTransactionsSince: mock(() =>
+          Promise.resolve({ transactions, hasMore: false }),
+        ),
       });
 
       const result = await runPaddleReconciliation(deps);

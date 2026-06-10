@@ -43,7 +43,9 @@ describe('buildTokensFromUsage', () => {
       thoughtsTokenCount: 90,
     });
 
-    expect(tokens.total).toBe(tokens.prompt + tokens.completion + tokens.thinking);
+    expect(tokens.total).toBe(
+      tokens.prompt + tokens.completion + tokens.thinking,
+    );
   });
 
   it('coerces missing fields to zero', () => {

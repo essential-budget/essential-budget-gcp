@@ -2,11 +2,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { firstValueFrom } from 'rxjs';
 
 // Hoisted mocks for modules the service imports at load time.
-const { mockOnAuthStateChanged, mockFetchWithAuth, mockSubscribe } = vi.hoisted(() => ({
-  mockOnAuthStateChanged: vi.fn(),
-  mockFetchWithAuth: vi.fn(),
-  mockSubscribe: vi.fn(() => () => {}),
-}));
+const { mockOnAuthStateChanged, mockFetchWithAuth, mockSubscribe } = vi.hoisted(
+  () => ({
+    mockOnAuthStateChanged: vi.fn(),
+    mockFetchWithAuth: vi.fn(),
+    mockSubscribe: vi.fn(() => () => {}),
+  }),
+);
 
 vi.mock('@/core/config/firebase-config', () => ({
   auth: {
@@ -39,7 +41,8 @@ vi.mock('@/services/EventAckService', () => ({
 import { subscriptionService } from './SubscriptionService';
 
 // Cast helper: module exports a singleton, so we exercise that directly.
-const getStatus = () => firstValueFrom(subscriptionService.getSubscriptionStatus());
+const getStatus = () =>
+  firstValueFrom(subscriptionService.getSubscriptionStatus());
 
 describe('subscriptionService', () => {
   beforeEach(() => {

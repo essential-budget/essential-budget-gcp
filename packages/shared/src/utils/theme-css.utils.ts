@@ -5,7 +5,12 @@
  * Maps schema field names to semantic CSS variable names.
  */
 
-import type { ThemeVariant, ColorPalette, Typography, GridColors } from '../schemas/budget-tracker/theme.schema';
+import type {
+  ThemeVariant,
+  ColorPalette,
+  Typography,
+  GridColors,
+} from '../schemas/budget-tracker/theme.schema';
 import { isSafeFontName } from './font-name.utils';
 
 /**
@@ -74,9 +79,11 @@ const COLOR_CSS_MAP: Record<keyof ColorPalette, string> = {
  * These don't need loading - they're built into the OS.
  */
 const SYSTEM_FONT_STACKS: Record<string, string> = {
-  'system-ui': 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
-  'Georgia': 'Georgia, "Times New Roman", serif',
-  'monospace': 'ui-monospace, "SF Mono", SFMono-Regular, Menlo, Monaco, Consolas, monospace',
+  'system-ui':
+    'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+  Georgia: 'Georgia, "Times New Roman", serif',
+  monospace:
+    'ui-monospace, "SF Mono", SFMono-Regular, Menlo, Monaco, Consolas, monospace',
 };
 
 /**
@@ -98,7 +105,6 @@ function getFontFamilyStack(fontName: string): string {
   // For Google Fonts - quote the name and add system fallback
   return `"${fontName}", system-ui, sans-serif`;
 }
-
 
 /**
  * Convert a color palette to CSS custom properties
@@ -160,7 +166,9 @@ function typographyToCss(typography: Typography): Record<string, string> {
     [`${CSS_PREFIX}-font-heading-size`]: String(headingSize),
     [`${CSS_PREFIX}-font-body-size`]: String(bodySize),
     // Font weights (100-900)
-    [`${CSS_PREFIX}-font-heading-weight`]: String(typography.headingWeight ?? 400),
+    [`${CSS_PREFIX}-font-heading-weight`]: String(
+      typography.headingWeight ?? 400,
+    ),
     [`${CSS_PREFIX}-font-body-weight`]: String(typography.bodyWeight ?? 400),
   };
 }
@@ -174,18 +182,24 @@ function gridColorsToCss(grid: GridColors): Record<string, string> {
     // Row colors
     ...(grid.row && { [`${CSS_PREFIX}-grid-row`]: grid.row }),
     [`${CSS_PREFIX}-grid-row-alt`]: grid.rowAlt,
-    ...(grid.rowBorder && { [`${CSS_PREFIX}-grid-row-border`]: grid.rowBorder }),
+    ...(grid.rowBorder && {
+      [`${CSS_PREFIX}-grid-row-border`]: grid.rowBorder,
+    }),
     // Column colors
     ...(grid.col && { [`${CSS_PREFIX}-grid-col`]: grid.col }),
     [`${CSS_PREFIX}-grid-col-alt`]: grid.colAlt,
-    ...(grid.colBorder && { [`${CSS_PREFIX}-grid-col-border`]: grid.colBorder }),
+    ...(grid.colBorder && {
+      [`${CSS_PREFIX}-grid-col-border`]: grid.colBorder,
+    }),
   };
 }
 
 /**
  * Convert a complete theme variant to CSS custom properties object
  */
-export function themeVariantToCssProperties(variant: ThemeVariant): Record<string, string> {
+export function themeVariantToCssProperties(
+  variant: ThemeVariant,
+): Record<string, string> {
   return {
     ...colorsToCss(variant.colors),
     ...typographyToCss(variant.typography),
@@ -196,7 +210,9 @@ export function themeVariantToCssProperties(variant: ThemeVariant): Record<strin
 /**
  * Convert CSS properties object to a CSS string
  */
-export function cssPropertiesToString(properties: Record<string, string>): string {
+export function cssPropertiesToString(
+  properties: Record<string, string>,
+): string {
   return Object.entries(properties)
     .map(([key, value]) => `${key}: ${value};`)
     .join('\n');
@@ -233,7 +249,9 @@ export function getFontFamilyCss(fontName: string): string {
  * Generate Ionic framework font overrides from theme typography
  * Maps theme fonts to Ionic's CSS variables
  */
-export function generateIonicFontOverrides(typography: Typography): Record<string, string> {
+export function generateIonicFontOverrides(
+  typography: Typography,
+): Record<string, string> {
   return {
     // --ion-font-family is used by Ionic for all default text
     // We set it to the body font for general UI text
@@ -241,7 +259,9 @@ export function generateIonicFontOverrides(typography: Typography): Record<strin
   };
 }
 
-export function generateIonicColorOverrides(colors: ColorPalette): Record<string, string> {
+export function generateIonicColorOverrides(
+  colors: ColorPalette,
+): Record<string, string> {
   // Calculate RGB values for colors that need them (for rgba() usage)
   const primaryRgb = hexToRgb(colors.primary);
   const secondaryRgb = hexToRgb(colors.secondary);
@@ -296,7 +316,10 @@ export function generateIonicColorOverrides(colors: ColorPalette): Record<string
     // Medium color (for secondary text, icons)
     '--ion-color-medium': colors.textSecondary,
     '--ion-color-medium-contrast': colors.background,
-    '--ion-color-medium-shade': adjustColorBrightness(colors.textSecondary, -15),
+    '--ion-color-medium-shade': adjustColorBrightness(
+      colors.textSecondary,
+      -15,
+    ),
     '--ion-color-medium-tint': adjustColorBrightness(colors.textSecondary, 15),
 
     // Background/Surface

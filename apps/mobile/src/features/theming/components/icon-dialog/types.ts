@@ -4,7 +4,10 @@
 
 import type { IconRowData } from '../../utils/icon-row-utils';
 import type { ImagenQuality } from '@my-eb-app/shared/schemas/budget-tracker';
-import type { GenerationProgress, GenerationError } from '../../hooks/useIconGeneration';
+import type {
+  GenerationProgress,
+  GenerationError,
+} from '../../hooks/useIconGeneration';
 
 /** Data passed when saving an icon */
 export interface IconSaveData {

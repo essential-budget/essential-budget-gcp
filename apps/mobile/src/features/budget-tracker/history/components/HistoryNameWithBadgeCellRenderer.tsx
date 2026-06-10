@@ -2,7 +2,9 @@ import React from 'react';
 import { ICellRendererParams } from 'ag-grid-community';
 import PositionBadge from '@/features/budget-tracker/components/PositionBadge';
 
-const HistoryNameWithBadgeCellRenderer: React.FC<ICellRendererParams> = (params) => {
+const HistoryNameWithBadgeCellRenderer: React.FC<ICellRendererParams> = (
+  params,
+) => {
   const name = params.value || '';
   const position = params.data?.pos || '';
 

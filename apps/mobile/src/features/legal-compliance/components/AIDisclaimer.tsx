@@ -8,17 +8,24 @@ interface AIDisclaimerProps {
   compact?: boolean;
 }
 
-export const AIDisclaimer: React.FC<AIDisclaimerProps> = ({ 
+export const AIDisclaimer: React.FC<AIDisclaimerProps> = ({
   type = 'warning',
-  compact = false 
+  compact = false,
 }) => {
-  const icon = type === 'warning' ? alertCircleOutline : informationCircleOutline;
+  const icon =
+    type === 'warning' ? alertCircleOutline : informationCircleOutline;
   const color = type === 'warning' ? 'warning' : 'medium';
 
   if (compact) {
     return (
-      <IonNote color={color} className="ion-padding-horizontal ion-margin-vertical">
-        <Icon ionIcon={icon} style={{ marginRight: '8px', verticalAlign: 'middle' }} />
+      <IonNote
+        color={color}
+        className="ion-padding-horizontal ion-margin-vertical"
+      >
+        <Icon
+          ionIcon={icon}
+          style={{ marginRight: '8px', verticalAlign: 'middle' }}
+        />
         <LegalText>
           AI suggestions may contain errors. This is not financial advice.
         </LegalText>
@@ -35,16 +42,24 @@ export const AIDisclaimer: React.FC<AIDisclaimerProps> = ({
             fontSize: '24px',
             marginRight: '12px',
             marginTop: '2px',
-            flexShrink: 0
+            flexShrink: 0,
           }}
         />
         <div>
           <LegalText>
             <strong>Important Notice:</strong>
             <ul style={{ margin: '8px 0', paddingLeft: '20px' }}>
-              <li>AI-generated suggestions may contain errors or inaccuracies</li>
-              <li>Always verify AI recommendations before making financial decisions</li>
-              <li>This service does not provide financial, investment, or professional advice</li>
+              <li>
+                AI-generated suggestions may contain errors or inaccuracies
+              </li>
+              <li>
+                Always verify AI recommendations before making financial
+                decisions
+              </li>
+              <li>
+                This service does not provide financial, investment, or
+                professional advice
+              </li>
               <li>You are responsible for all financial decisions you make</li>
             </ul>
           </LegalText>

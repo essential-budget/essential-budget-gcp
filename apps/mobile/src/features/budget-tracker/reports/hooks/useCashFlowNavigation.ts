@@ -78,7 +78,13 @@ export function useCashFlowNavigation({
       { dataType: 'all', checkFutureData: true },
       selectedPeriod === 'payperiod' ? payPeriodIncomeDates : undefined,
     );
-  }, [itemEvents, selectedPeriod, periodOffset, categories, payPeriodIncomeDates]);
+  }, [
+    itemEvents,
+    selectedPeriod,
+    periodOffset,
+    categories,
+    payPeriodIncomeDates,
+  ]);
 
   // Notify parent of navigation state changes
   useEffect(() => {

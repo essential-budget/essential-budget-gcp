@@ -1,7 +1,6 @@
 import { buildApiUrl } from '@/config/api';
 import { fetchWithAuth } from '@/services/api/fetchWithAuth';
 
-
 interface RateLimitConfig {
   bankUpload: number;
   aiChat: number;
@@ -20,7 +19,7 @@ class RateLimiterService {
     aiChat: 100,
     statementAnalysis: 10,
     budgetCreation: 20,
-    export: 10
+    export: 10,
   };
 
   /**
@@ -30,7 +29,11 @@ class RateLimiterService {
    * @param customLimit Optional custom limit, otherwise uses default
    * @returns true if action is allowed, false if rate limited
    */
-  async canAttempt(userId: string, action: string, customLimit?: number): Promise<boolean> {
+  async canAttempt(
+    userId: string,
+    action: string,
+    customLimit?: number,
+  ): Promise<boolean> {
     const limit = customLimit || this.getLimitForAction(action);
 
     try {
@@ -63,7 +66,11 @@ class RateLimiterService {
   /**
    * Local fallback for rate limiting (in case backend is unavailable)
    */
-  private canAttemptLocal(userId: string, action: string, limit: number): boolean {
+  private canAttemptLocal(
+    userId: string,
+    action: string,
+    limit: number,
+  ): boolean {
     const today = new Date().toDateString();
     const key = `${userId}:${action}:${today}`;
     const now = Date.now();
@@ -123,19 +130,22 @@ class RateLimiterService {
   /**
    * Check if user is rate limited and return a user-friendly message
    */
-  async checkAndGetMessage(userId: string, action: string): Promise<{ allowed: boolean; message?: string }> {
+  async checkAndGetMessage(
+    userId: string,
+    action: string,
+  ): Promise<{ allowed: boolean; message?: string }> {
     const canProceed = await this.canAttempt(userId, action);
-    
+
     if (!canProceed) {
       const remaining = await this.getRemainingAttempts(userId, action);
       const resetTime = this.getResetTime();
-      
+
       return {
         allowed: false,
-        message: `Daily limit reached for this action. You have ${remaining} attempts remaining. Limits reset at ${resetTime}.`
+        message: `Daily limit reached for this action. You have ${remaining} attempts remaining. Limits reset at ${resetTime}.`,
       };
     }
-    
+
     return { allowed: true };
   }
 
@@ -147,12 +157,12 @@ class RateLimiterService {
     const tomorrow = new Date(now);
     tomorrow.setDate(tomorrow.getDate() + 1);
     tomorrow.setHours(0, 0, 0, 0);
-    
+
     const hours = tomorrow.getHours();
     const minutes = tomorrow.getMinutes();
     const ampm = hours >= 12 ? 'PM' : 'AM';
     const displayHours = hours % 12 || 12;
-    
+
     return `${displayHours}:${minutes.toString().padStart(2, '0')} ${ampm}`;
   }
 }

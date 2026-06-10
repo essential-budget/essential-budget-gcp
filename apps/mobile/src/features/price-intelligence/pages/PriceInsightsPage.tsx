@@ -11,14 +11,14 @@ import {
   IonFabButton,
   IonSegment,
   IonSegmentButton,
-  IonLabel
+  IonLabel,
 } from '@ionic/react';
 import {
   settingsOutline,
   addOutline,
   pricetagOutline,
   cartOutline,
-  trendingUpOutline
+  trendingUpOutline,
 } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
 import { EBToolbar, type EBToolbarItem } from '@/core/components/EBToolbar';
@@ -29,7 +29,9 @@ import { OptimizedRoute, PrivacySettings } from '../types';
 export const PriceInsightsPage: React.FC = () => {
   const [segment, setSegment] = useState<'list' | 'trends' | 'savings'>('list');
   const [showPrivacyModal, setShowPrivacyModal] = useState(false);
-  const [optimizedRoute, setOptimizedRoute] = useState<OptimizedRoute | null>(null);
+  const [optimizedRoute, setOptimizedRoute] = useState<OptimizedRoute | null>(
+    null,
+  );
   const setPrivacySettings = useState<PrivacySettings | null>(null)[1];
 
   const handleOptimizationComplete = (route: OptimizedRoute) => {
@@ -41,17 +43,25 @@ export const PriceInsightsPage: React.FC = () => {
     setPrivacySettings(settings);
   };
 
-  const rightItems = useMemo((): EBToolbarItem[] => [
-    {
-      id: 'settings',
-      icon: settingsOutline,
-      label: 'Privacy Settings',
-      onClick: () => setShowPrivacyModal(true),
-    },
-  ], []);
+  const rightItems = useMemo(
+    (): EBToolbarItem[] => [
+      {
+        id: 'settings',
+        icon: settingsOutline,
+        label: 'Privacy Settings',
+        onClick: () => setShowPrivacyModal(true),
+      },
+    ],
+    [],
+  );
 
   const segmentContent = (
-    <IonSegment value={segment} onIonChange={e => setSegment(e.detail.value as 'list' | 'trends' | 'savings')}>
+    <IonSegment
+      value={segment}
+      onIonChange={(e) =>
+        setSegment(e.detail.value as 'list' | 'trends' | 'savings')
+      }
+    >
       <IonSegmentButton value="list">
         <IonLabel>
           <Icon ionIcon={cartOutline} />
@@ -80,7 +90,9 @@ export const PriceInsightsPage: React.FC = () => {
 
       <IonContent>
         {segment === 'list' && (
-          <GroceryListOptimizer onOptimizationComplete={handleOptimizationComplete} />
+          <GroceryListOptimizer
+            onOptimizationComplete={handleOptimizationComplete}
+          />
         )}
 
         {segment === 'trends' && (
@@ -96,9 +108,15 @@ export const PriceInsightsPage: React.FC = () => {
             {optimizedRoute ? (
               <div>
                 <p>Total Savings: ${optimizedRoute.totalSavings.toFixed(2)}</p>
-                <p>Savings Percentage: {optimizedRoute.savingsPercent.toFixed(1)}%</p>
+                <p>
+                  Savings Percentage: {optimizedRoute.savingsPercent.toFixed(1)}
+                  %
+                </p>
                 <p>Optimal Stores: {optimizedRoute.stores.length}</p>
-                <p>Total Distance: {optimizedRoute.totalDistance.toFixed(1)} miles</p>
+                <p>
+                  Total Distance: {optimizedRoute.totalDistance.toFixed(1)}{' '}
+                  miles
+                </p>
                 <p>Estimated Time: {optimizedRoute.totalTime} minutes</p>
               </div>
             ) : (

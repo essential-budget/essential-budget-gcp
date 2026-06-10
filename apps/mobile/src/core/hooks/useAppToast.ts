@@ -58,7 +58,11 @@ export function useAppToast() {
   const [presentIonToast, dismissIonToast] = useIonToast();
 
   const present = useCallback(
-    (options: Omit<ToastOptions, 'position' | 'cssClass'> & { cssClass?: string }) => {
+    (
+      options: Omit<ToastOptions, 'position' | 'cssClass'> & {
+        cssClass?: string;
+      },
+    ) => {
       const { cssClass, buttons, ...rest } = options;
       // Add X close button if no buttons provided, or append to existing buttons
       const closeButton = { text: '✕', role: 'cancel' };
@@ -72,7 +76,7 @@ export function useAppToast() {
         duration: options.duration ?? 3000,
       });
     },
-    [presentIonToast]
+    [presentIonToast],
   );
 
   const presentSuccess = useCallback(
@@ -83,7 +87,7 @@ export function useAppToast() {
         duration: duration ?? 3000,
       });
     },
-    [present]
+    [present],
   );
 
   /**
@@ -104,14 +108,17 @@ export function useAppToast() {
    */
   const presentError = useCallback(
     (errorOrMessage: unknown, context?: string) => {
-      const message = formatErrorMessage(extractMessage(errorOrMessage), context);
+      const message = formatErrorMessage(
+        extractMessage(errorOrMessage),
+        context,
+      );
       return present({
         message,
         color: 'danger',
         duration: 5000,
       });
     },
-    [present]
+    [present],
   );
 
   const presentWarning = useCallback(
@@ -122,7 +129,7 @@ export function useAppToast() {
         duration: duration ?? 4000,
       });
     },
-    [present]
+    [present],
   );
 
   const presentInfo = useCallback(
@@ -133,7 +140,7 @@ export function useAppToast() {
         duration: duration ?? 3000,
       });
     },
-    [present]
+    [present],
   );
 
   /**
@@ -148,20 +155,17 @@ export function useAppToast() {
    * };
    * ```
    */
-  const guardOffline = useCallback(
-    (): boolean => {
-      if (!navigator.onLine) {
-        present({
-          message: 'You are offline. Please check your internet connection.',
-          color: 'warning',
-          duration: 4000,
-        });
-        return true;
-      }
-      return false;
-    },
-    [present]
-  );
+  const guardOffline = useCallback((): boolean => {
+    if (!navigator.onLine) {
+      present({
+        message: 'You are offline. Please check your internet connection.',
+        color: 'warning',
+        duration: 4000,
+      });
+      return true;
+    }
+    return false;
+  }, [present]);
 
   /**
    * Present a sanitized API error. Use this in catch blocks after API calls.
@@ -199,7 +203,7 @@ export function useAppToast() {
         duration: 5000,
       });
     },
-    [present]
+    [present],
   );
 
   /**
@@ -228,7 +232,7 @@ export function useAppToast() {
         duration: 6000,
       });
     },
-    [present]
+    [present],
   );
 
   return {

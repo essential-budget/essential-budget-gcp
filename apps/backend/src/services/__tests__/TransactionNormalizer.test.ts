@@ -29,7 +29,8 @@ describe('TransactionNormalizer', () => {
         pending: false,
       };
 
-      const normalized = await TransactionNormalizer.normalizePlaidTransaction(tx);
+      const normalized =
+        await TransactionNormalizer.normalizePlaidTransaction(tx);
 
       expect(normalized.description).toBe('Uber');
     });
@@ -46,7 +47,8 @@ describe('TransactionNormalizer', () => {
         pending: false,
       };
 
-      const normalized = await TransactionNormalizer.normalizePlaidTransaction(tx);
+      const normalized =
+        await TransactionNormalizer.normalizePlaidTransaction(tx);
 
       // #1234 should be cleaned to just "CHECK 1234"
       expect(normalized.description).toBe('CHECK');
@@ -77,8 +79,10 @@ describe('TransactionNormalizer', () => {
         pending: false,
       };
 
-      const normalizedExpense = await TransactionNormalizer.normalizePlaidTransaction(expense);
-      const normalizedIncome = await TransactionNormalizer.normalizePlaidTransaction(income);
+      const normalizedExpense =
+        await TransactionNormalizer.normalizePlaidTransaction(expense);
+      const normalizedIncome =
+        await TransactionNormalizer.normalizePlaidTransaction(income);
 
       expect(normalizedExpense.amount).toBe(-550); // Minor units, negative (expense)
       expect(normalizedIncome.amount).toBe(250000); // Minor units, positive (income)
@@ -96,7 +100,10 @@ describe('TransactionNormalizer', () => {
         pending: false,
       };
 
-      const normalized = await TransactionNormalizer.normalizePlaidTransaction(tx, 'JPY');
+      const normalized = await TransactionNormalizer.normalizePlaidTransaction(
+        tx,
+        'JPY',
+      );
 
       expect(normalized.amount).toBe(-500); // No decimal conversion
     });
@@ -113,7 +120,8 @@ describe('TransactionNormalizer', () => {
         pending: false,
       };
 
-      const normalizedKRW = await TransactionNormalizer.normalizePlaidTransaction(krwTx, 'KRW');
+      const normalizedKRW =
+        await TransactionNormalizer.normalizePlaidTransaction(krwTx, 'KRW');
       expect(normalizedKRW.amount).toBe(-5000);
     });
 
@@ -129,7 +137,8 @@ describe('TransactionNormalizer', () => {
         pending: false,
       };
 
-      const normalized = await TransactionNormalizer.normalizePlaidTransaction(tx);
+      const normalized =
+        await TransactionNormalizer.normalizePlaidTransaction(tx);
 
       expect(normalized.description).toBe('UBER TRIP SF');
     });
@@ -146,7 +155,8 @@ describe('TransactionNormalizer', () => {
         pending: false,
       };
 
-      const normalized = await TransactionNormalizer.normalizePlaidTransaction(tx);
+      const normalized =
+        await TransactionNormalizer.normalizePlaidTransaction(tx);
 
       expect(normalized.description).toBe('STORE REF');
     });
@@ -174,8 +184,10 @@ describe('TransactionNormalizer', () => {
         pending: false,
       };
 
-      const normalized1 = await TransactionNormalizer.normalizePlaidTransaction(tx1);
-      const normalized2 = await TransactionNormalizer.normalizePlaidTransaction(tx2);
+      const normalized1 =
+        await TransactionNormalizer.normalizePlaidTransaction(tx1);
+      const normalized2 =
+        await TransactionNormalizer.normalizePlaidTransaction(tx2);
 
       expect(normalized1.hash).toBe(normalized2.hash);
     });
@@ -203,8 +215,10 @@ describe('TransactionNormalizer', () => {
         pending: false,
       };
 
-      const normalized1 = await TransactionNormalizer.normalizePlaidTransaction(tx1);
-      const normalized2 = await TransactionNormalizer.normalizePlaidTransaction(tx2);
+      const normalized1 =
+        await TransactionNormalizer.normalizePlaidTransaction(tx1);
+      const normalized2 =
+        await TransactionNormalizer.normalizePlaidTransaction(tx2);
 
       expect(normalized1.hash).not.toBe(normalized2.hash);
     });
@@ -232,8 +246,10 @@ describe('TransactionNormalizer', () => {
         pending: false,
       };
 
-      const normalized1 = await TransactionNormalizer.normalizePlaidTransaction(tx1);
-      const normalized2 = await TransactionNormalizer.normalizePlaidTransaction(tx2);
+      const normalized1 =
+        await TransactionNormalizer.normalizePlaidTransaction(tx1);
+      const normalized2 =
+        await TransactionNormalizer.normalizePlaidTransaction(tx2);
 
       expect(normalized1.hash).not.toBe(normalized2.hash);
     });
@@ -250,7 +266,8 @@ describe('TransactionNormalizer', () => {
         pending: false,
       };
 
-      const normalized = await TransactionNormalizer.normalizePlaidTransaction(tx);
+      const normalized =
+        await TransactionNormalizer.normalizePlaidTransaction(tx);
 
       expect(normalized.plaidTransactionId).toBe('plaid_tx_abc123xyz');
     });
@@ -267,7 +284,8 @@ describe('TransactionNormalizer', () => {
         pending: false,
       };
 
-      const normalized = await TransactionNormalizer.normalizePlaidTransaction(tx);
+      const normalized =
+        await TransactionNormalizer.normalizePlaidTransaction(tx);
 
       expect(normalized.date).toBe('2025-01-15');
     });
@@ -284,7 +302,8 @@ describe('TransactionNormalizer', () => {
         pending: false,
       };
 
-      const normalized = await TransactionNormalizer.normalizePlaidTransaction(tx);
+      const normalized =
+        await TransactionNormalizer.normalizePlaidTransaction(tx);
 
       expect(normalized.hash).toMatch(/^[a-f0-9]{16}$/);
     });
@@ -302,7 +321,8 @@ describe('TransactionNormalizer', () => {
         pending: false,
       };
 
-      const normalized = await TransactionNormalizer.normalizePlaidTransaction(tx);
+      const normalized =
+        await TransactionNormalizer.normalizePlaidTransaction(tx);
 
       expect(normalized.description.length).toBe(200);
     });
@@ -333,7 +353,8 @@ describe('TransactionNormalizer', () => {
         },
       ];
 
-      const normalized = await TransactionNormalizer.normalizeTransactions(transactions);
+      const normalized =
+        await TransactionNormalizer.normalizeTransactions(transactions);
 
       expect(normalized.length).toBe(1);
       expect(normalized[0].plaidTransactionId).toBe('tx_1');
@@ -373,7 +394,8 @@ describe('TransactionNormalizer', () => {
         },
       ];
 
-      const normalized = await TransactionNormalizer.normalizeTransactions(transactions);
+      const normalized =
+        await TransactionNormalizer.normalizeTransactions(transactions);
 
       expect(normalized.length).toBe(3);
       expect(normalized[0].amount).toBe(-1000); // 10.00 -> -1000 cents
@@ -410,7 +432,8 @@ describe('TransactionNormalizer', () => {
         },
       ];
 
-      const normalized = await TransactionNormalizer.normalizeTransactions(transactions);
+      const normalized =
+        await TransactionNormalizer.normalizeTransactions(transactions);
       expect(normalized).toEqual([]);
     });
 
@@ -438,7 +461,10 @@ describe('TransactionNormalizer', () => {
         },
       ];
 
-      const normalized = await TransactionNormalizer.normalizeTransactions(transactions, 'JPY');
+      const normalized = await TransactionNormalizer.normalizeTransactions(
+        transactions,
+        'JPY',
+      );
 
       // JPY is zero-decimal, so amounts should NOT be multiplied by 100
       expect(normalized[0].amount).toBe(-100);

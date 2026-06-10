@@ -20,7 +20,13 @@ export interface TransactionMatchingResult {
   infoModalOpen: boolean;
   openMatchReview: (matches: TransactionMatch[], txns: any[]) => void;
   closeMatchReview: () => void;
-  showInfo: (title: string, message: string, type?: 'info' | 'success' | 'warning', actionLabel?: string, onAction?: () => void) => void;
+  showInfo: (
+    title: string,
+    message: string,
+    type?: 'info' | 'success' | 'warning',
+    actionLabel?: string,
+    onAction?: () => void,
+  ) => void;
   closeInfo: () => void;
 }
 

@@ -51,7 +51,9 @@ export const PUSH_CAPABLE_TYPES: NotificationType[] = (
  */
 export function resolveChannelPref(
   type: NotificationType,
-  typePrefs?: Partial<Record<string, NotificationChannelPref>> | NotificationPrefs['types'],
+  typePrefs?:
+    | Partial<Record<string, NotificationChannelPref>>
+    | NotificationPrefs['types'],
 ): NotificationChannelDefaults {
   const defaults = NOTIFICATION_CHANNEL_DEFAULTS[type];
   if (!defaults) {

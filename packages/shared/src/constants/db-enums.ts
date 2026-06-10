@@ -29,7 +29,8 @@ export const AI_BILLING_SOURCE = {
 } as const;
 
 export type AIBillingSourceLabel = keyof typeof AI_BILLING_SOURCE;
-export type AIBillingSourceId = (typeof AI_BILLING_SOURCE)[AIBillingSourceLabel];
+export type AIBillingSourceId =
+  (typeof AI_BILLING_SOURCE)[AIBillingSourceLabel];
 
 export const AI_BILLING_SOURCE_BY_ID = Object.fromEntries(
   Object.entries(AI_BILLING_SOURCE).map(([k, v]) => [v, k]),
@@ -45,7 +46,8 @@ export const AI_REASONING_LEVEL = {
 } as const;
 
 export type AIReasoningLevelLabel = keyof typeof AI_REASONING_LEVEL;
-export type AIReasoningLevelId = (typeof AI_REASONING_LEVEL)[AIReasoningLevelLabel];
+export type AIReasoningLevelId =
+  (typeof AI_REASONING_LEVEL)[AIReasoningLevelLabel];
 
 export const AI_REASONING_LEVEL_BY_ID = Object.fromEntries(
   Object.entries(AI_REASONING_LEVEL).map(([k, v]) => [v, k]),

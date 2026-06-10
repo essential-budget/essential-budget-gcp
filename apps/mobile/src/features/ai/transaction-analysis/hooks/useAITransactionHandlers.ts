@@ -28,7 +28,7 @@ export function useAITransactionHandlers(config: AIHandlerConfig) {
       const result = await backupService.restoreAIGeneratedBudget(
         backup,
         config.budgetTrackerService,
-        false // Copy-paste AI workflow - not integrated
+        false, // Copy-paste AI workflow - not integrated
       );
 
       if (!result.success) {
@@ -41,7 +41,10 @@ export function useAITransactionHandlers(config: AIHandlerConfig) {
 
       // Link Plaid accounts to budget accounts if available
       if (config.plaidAccountsToLink && config.plaidAccountsToLink.length > 0) {
-        await linkPlaidAccountsToBudget(result.budgetId, config.plaidAccountsToLink);
+        await linkPlaidAccountsToBudget(
+          result.budgetId,
+          config.plaidAccountsToLink,
+        );
       }
 
       const successData = {

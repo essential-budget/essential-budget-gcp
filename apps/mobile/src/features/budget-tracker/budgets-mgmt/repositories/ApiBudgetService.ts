@@ -37,7 +37,10 @@ export class ApiBudgetService implements BudgetService {
 
   // ============= OBSERVABLES =============
 
-  get budgetCreationUsage$(): Observable<{ used: number; limit: number } | null> {
+  get budgetCreationUsage$(): Observable<{
+    used: number;
+    limit: number;
+  } | null> {
     return this.apiService.budgetCreationUsage$;
   }
 
@@ -91,7 +94,12 @@ export class ApiBudgetService implements BudgetService {
     return updates;
   }
 
-  async saveBudget(budget: Budget, batch?: any, select?: boolean, opts?: ApiCallOptions): Promise<void> {
+  async saveBudget(
+    budget: Budget,
+    batch?: any,
+    select?: boolean,
+    opts?: ApiCallOptions,
+  ): Promise<void> {
     if (!budget.id) {
       // Create new budget (sort order automatically created by database trigger)
       const created = await this.apiService.createBudget(budget, opts);
@@ -117,7 +125,9 @@ export class ApiBudgetService implements BudgetService {
     if (!allBudgets) return;
 
     // Helper to determine budget group (personal, shared, public)
-    const getBudgetGroup = (budget: Budget): 'personal' | 'shared' | 'public' => {
+    const getBudgetGroup = (
+      budget: Budget,
+    ): 'personal' | 'shared' | 'public' => {
       if (budget.acc === ACCESS_TYPE.PUBLIC) return 'public';
       if (budget.acc === ACCESS_TYPE.SHARED) return 'shared';
       return 'personal';
@@ -127,7 +137,11 @@ export class ApiBudgetService implements BudgetService {
     // Budgets without sort values are treated as having sort = 0
     // IMPORTANT: Convert sort to number (it may be a string from the API)
     const allSortedBudgets = [...allBudgets]
-      .map((b) => ({ ...b, sort: typeof b.sort === 'number' ? b.sort : parseFloat(String(b.sort)) || 0 }))
+      .map((b) => ({
+        ...b,
+        sort:
+          typeof b.sort === 'number' ? b.sort : parseFloat(String(b.sort)) || 0,
+      }))
       .sort((a, b) => a.sort - b.sort);
 
     const draggedBudget = allSortedBudgets.find((b) => b.id === budgetId);
@@ -135,7 +149,9 @@ export class ApiBudgetService implements BudgetService {
 
     // Filter to only budgets in the same group (personal, shared, or public)
     const draggedGroup = getBudgetGroup(draggedBudget);
-    const sortedBudgets = allSortedBudgets.filter((b) => getBudgetGroup(b) === draggedGroup);
+    const sortedBudgets = allSortedBudgets.filter(
+      (b) => getBudgetGroup(b) === draggedGroup,
+    );
 
     const oldPosition = sortedBudgets.findIndex((b) => b.id === budgetId);
     if (oldPosition === newPosition) return;
@@ -165,11 +181,9 @@ export class ApiBudgetService implements BudgetService {
 
     // Update user's sort preference using new endpoint
     // This only requires view access, not edit permission
-    await this.apiService.request(
-      'PATCH',
-      `/api/budgets/${budgetId}/my-sort`,
-      { sort: newSort }
-    );
+    await this.apiService.request('PATCH', `/api/budgets/${budgetId}/my-sort`, {
+      sort: newSort,
+    });
 
     // Manually update sort order in local state for immediate UI feedback
     // SSE will eventually sync this, but we update immediately for responsiveness
@@ -198,7 +212,9 @@ export class ApiBudgetService implements BudgetService {
     if (!budget) {
       budget = await this.getById(budgetId);
       if (!budget) {
-        throw new Error(`Budget ${budgetId} not found. You may not have access to this budget.`);
+        throw new Error(
+          `Budget ${budgetId} not found. You may not have access to this budget.`,
+        );
       }
     }
 
@@ -210,7 +226,11 @@ export class ApiBudgetService implements BudgetService {
   }
 
   // Legacy method name for backward compatibility
-  async softDelete(budgetId: string, _retentionDays?: number, opts?: ApiCallOptions): Promise<void> {
+  async softDelete(
+    budgetId: string,
+    _retentionDays?: number,
+    opts?: ApiCallOptions,
+  ): Promise<void> {
     await this.hardDelete(budgetId, opts);
   }
 
@@ -245,7 +265,7 @@ export class ApiBudgetService implements BudgetService {
       // Fetch directly from API endpoint
       const budget = await this.apiService.request<Budget>(
         'GET',
-        `/api/budgets/${id}`
+        `/api/budgets/${id}`,
       );
       return budget;
     } catch (error) {
@@ -277,7 +297,7 @@ export class ApiBudgetService implements BudgetService {
   async shareBudget(
     budgetId: string,
     email: string,
-    permission: PermissionLevel = 'view'
+    permission: PermissionLevel = 'view',
   ): Promise<BudgetShareResponse> {
     const request: ShareBudgetRequest = { email, permission };
 
@@ -287,11 +307,10 @@ export class ApiBudgetService implements BudgetService {
       throw new Error(`Invalid share data: ${validation.error.message}`);
     }
 
-    const response = await this.apiService.request<{ success: boolean; share: BudgetShareResponse }>(
-      'POST',
-      `/api/budgets/${budgetId}/share`,
-      validation.data
-    );
+    const response = await this.apiService.request<{
+      success: boolean;
+      share: BudgetShareResponse;
+    }>('POST', `/api/budgets/${budgetId}/share`, validation.data);
     return response.share;
   }
 
@@ -302,7 +321,7 @@ export class ApiBudgetService implements BudgetService {
   async getBudgetShares(budgetId: string): Promise<BudgetShareResponse[]> {
     return this.apiService.request<BudgetShareResponse[]>(
       'GET',
-      `/api/budgets/${budgetId}/shares`
+      `/api/budgets/${budgetId}/shares`,
     );
   }
 
@@ -315,7 +334,7 @@ export class ApiBudgetService implements BudgetService {
   async updateSharePermission(
     budgetId: string,
     userFirebaseUid: string,
-    permission: PermissionLevel
+    permission: PermissionLevel,
   ): Promise<BudgetShareResponse> {
     const request: UpdateSharePermissionRequest = { permission };
 
@@ -325,10 +344,13 @@ export class ApiBudgetService implements BudgetService {
       throw new Error(`Invalid permission data: ${validation.error.message}`);
     }
 
-    const response = await this.apiService.request<{ success: boolean; share: BudgetShareResponse }>(
+    const response = await this.apiService.request<{
+      success: boolean;
+      share: BudgetShareResponse;
+    }>(
       'PATCH',
       `/api/budgets/${budgetId}/share/${userFirebaseUid}`,
-      validation.data
+      validation.data,
     );
     return response.share;
   }
@@ -341,7 +363,7 @@ export class ApiBudgetService implements BudgetService {
   async revokeShare(budgetId: string, userIdentifier: string): Promise<void> {
     await this.apiService.request<{ success: boolean; message: string }>(
       'DELETE',
-      `/api/budgets/${budgetId}/share/${userIdentifier}`
+      `/api/budgets/${budgetId}/share/${userIdentifier}`,
     );
   }
 
@@ -351,10 +373,9 @@ export class ApiBudgetService implements BudgetService {
    * @returns Permission level ('view', 'edit', or 'owner')
    */
   async getBudgetPermission(budgetId: string): Promise<BudgetPermission> {
-    const response = await this.apiService.request<{ permission: BudgetPermission }>(
-      'GET',
-      `/api/budgets/${budgetId}/permission`
-    );
+    const response = await this.apiService.request<{
+      permission: BudgetPermission;
+    }>('GET', `/api/budgets/${budgetId}/permission`);
     return response.permission;
   }
 
@@ -366,10 +387,7 @@ export class ApiBudgetService implements BudgetService {
     await this.apiService.request<{
       success: boolean;
       message: string;
-    }>(
-      'POST',
-      `/api/budgets/${budgetId}/make-public`
-    );
+    }>('POST', `/api/budgets/${budgetId}/make-public`);
   }
 
   /**
@@ -379,7 +397,7 @@ export class ApiBudgetService implements BudgetService {
   async makeBudgetPrivate(budgetId: string): Promise<void> {
     await this.apiService.request<{ success: boolean; message: string }>(
       'POST',
-      `/api/budgets/${budgetId}/make-private`
+      `/api/budgets/${budgetId}/make-private`,
     );
   }
 
@@ -390,7 +408,7 @@ export class ApiBudgetService implements BudgetService {
   async makeBudgetShared(budgetId: string): Promise<void> {
     await this.apiService.request<{ success: boolean; message: string }>(
       'POST',
-      `/api/budgets/${budgetId}/make-shared`
+      `/api/budgets/${budgetId}/make-shared`,
     );
   }
 
@@ -403,7 +421,7 @@ export class ApiBudgetService implements BudgetService {
     try {
       return await this.apiService.request<PublicBudgetDetails>(
         'GET',
-        `/api/budgets/${budgetId}/public`
+        `/api/budgets/${budgetId}/public`,
       );
     } catch (error) {
       console.error('Error fetching public budget:', error);
@@ -416,10 +434,11 @@ export class ApiBudgetService implements BudgetService {
    * @param budgetId Budget ID
    */
   async addPublicBudget(budgetId: string): Promise<void> {
-    await this.apiService.request<{ success: boolean; message: string; id: string }>(
-      'POST',
-      `/api/budgets/${budgetId}/add-public`
-    );
+    await this.apiService.request<{
+      success: boolean;
+      message: string;
+      id: string;
+    }>('POST', `/api/budgets/${budgetId}/add-public`);
   }
 
   /**
@@ -427,12 +446,15 @@ export class ApiBudgetService implements BudgetService {
    * @param budgetId Budget ID
    * @param opts API call options (for correlation ID tracking)
    */
-  async removePublicBudget(budgetId: string, opts?: ApiCallOptions): Promise<void> {
+  async removePublicBudget(
+    budgetId: string,
+    opts?: ApiCallOptions,
+  ): Promise<void> {
     await this.apiService.request<{ success: boolean; message: string }>(
       'DELETE',
       `/api/budgets/${budgetId}/remove-public`,
       undefined,
-      opts
+      opts,
     );
   }
 
@@ -444,7 +466,7 @@ export class ApiBudgetService implements BudgetService {
   async hasAddedPublicBudget(budgetId: string): Promise<boolean> {
     const response = await this.apiService.request<{ hasAdded: boolean }>(
       'GET',
-      `/api/budgets/${budgetId}/has-added`
+      `/api/budgets/${budgetId}/has-added`,
     );
     return response.hasAdded;
   }
@@ -458,10 +480,10 @@ export class ApiBudgetService implements BudgetService {
    * @returns Count of accepted owners
    */
   async getOwnerCount(budgetId: string): Promise<number> {
-    const response = await this.apiService.request<{ budgetId: string; ownerCount: number }>(
-      'GET',
-      `/api/budgets/${budgetId}/owner-count`
-    );
+    const response = await this.apiService.request<{
+      budgetId: string;
+      ownerCount: number;
+    }>('GET', `/api/budgets/${budgetId}/owner-count`);
     return response.ownerCount;
   }
 
@@ -476,7 +498,7 @@ export class ApiBudgetService implements BudgetService {
       'POST',
       `/api/budgets/${budgetId}/leave`,
       undefined,
-      opts
+      opts,
     );
   }
 

@@ -31,7 +31,10 @@ function makeMockSql(tables: Tables) {
       .slice(0, limit)
       .map((r) => ({ id: r.id, svg: r.svg }));
 
-  const sql = (strings: TemplateStringsArray | string, ...values: unknown[]) => {
+  const sql = (
+    strings: TemplateStringsArray | string,
+    ...values: unknown[]
+  ) => {
     if (typeof strings === 'string') return { __ident: strings };
     const q = strings.join(' ').replace(/\s+/g, ' ').trim();
 
@@ -134,7 +137,9 @@ describe('normalizeThemeData (pure)', () => {
       'system-ui',
     );
     expect((data.light!.typography as { body: string }).body).toBe('Open Sans');
-    expect((data.dark!.typography as { heading: string }).heading).toBe('Roboto');
+    expect((data.dark!.typography as { heading: string }).heading).toBe(
+      'Roboto',
+    );
   });
 
   test('returns changed=false for an all-safe theme', () => {
@@ -157,7 +162,10 @@ describe('sanitizeStoredContent (mock SQL)', () => {
     expect(updateLog).toContainEqual({ table: 'icon_set_items', id: 'a' });
     expect(updateLog).not.toContainEqual({ table: 'icon_set_items', id: 'b' });
     expect(updateLog).toContainEqual({ table: 'user_icon_overrides', id: 'c' });
-    expect(updateLog).not.toContainEqual({ table: 'user_icon_overrides', id: 'd' });
+    expect(updateLog).not.toContainEqual({
+      table: 'user_icon_overrides',
+      id: 'd',
+    });
     expect(updateLog).toContainEqual({ table: 'user_themes', id: 't1' });
     expect(updateLog).not.toContainEqual({ table: 'user_themes', id: 't2' });
 
@@ -168,9 +176,11 @@ describe('sanitizeStoredContent (mock SQL)', () => {
     // Stored values are actually sanitized.
     expect(tables.icon_set_items[0].svg!.toLowerCase()).not.toContain('onload');
     expect(
-      (tables.user_themes[0].theme_data as {
-        light: { typography: { heading: string } };
-      }).light.typography.heading,
+      (
+        tables.user_themes[0].theme_data as {
+          light: { typography: { heading: string } };
+        }
+      ).light.typography.heading,
     ).toBe('system-ui');
 
     // Invalid icon key reported, not rewritten.

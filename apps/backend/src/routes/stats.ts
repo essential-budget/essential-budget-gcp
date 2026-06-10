@@ -9,7 +9,11 @@
 
 import { Hono } from 'hono';
 import { sql } from '../db/config';
-import { statsRedisService, type StatsResponse, type DatabaseHealth } from '../services/stats-redis';
+import {
+  statsRedisService,
+  type StatsResponse,
+  type DatabaseHealth,
+} from '../services/stats-redis';
 import { statsAggregationService } from '../services/stats-aggregation';
 import { gcloudLogsService } from '../services/gcloud-logs';
 import { requireSysCheckKey } from '../middleware/auth';
@@ -118,14 +122,18 @@ async function getSignupStats(): Promise<StatsResponse['users']['signups']> {
   `;
 
   // For week/month/year, use stats_aggregates
-  const aggregates = await statsAggregationService.getAggregatedStats('user_signup');
+  const aggregates =
+    await statsAggregationService.getAggregatedStats('user_signup');
 
   return {
     lastHour: parseInt(hourResult[0]?.count || '0', 10),
     lastDay: parseInt(dayResult[0]?.count || '0', 10),
-    lastWeek: aggregates.lastWeek || parseInt(dayResult[0]?.count || '0', 10) * 7,
-    lastMonth: aggregates.lastMonth || parseInt(dayResult[0]?.count || '0', 10) * 30,
-    lastYear: aggregates.lastYear || parseInt(dayResult[0]?.count || '0', 10) * 365,
+    lastWeek:
+      aggregates.lastWeek || parseInt(dayResult[0]?.count || '0', 10) * 7,
+    lastMonth:
+      aggregates.lastMonth || parseInt(dayResult[0]?.count || '0', 10) * 30,
+    lastYear:
+      aggregates.lastYear || parseInt(dayResult[0]?.count || '0', 10) * 365,
   };
 }
 
@@ -137,7 +145,8 @@ async function getLoginStats(): Promise<StatsResponse['users']['logins']> {
   const lastHour = await statsRedisService.getRealtimeCount('user_login', 60);
 
   // Get historical from aggregates
-  const aggregates = await statsAggregationService.getAggregatedStats('user_login');
+  const aggregates =
+    await statsAggregationService.getAggregatedStats('user_login');
 
   return {
     lastHour: lastHour || aggregates.lastHour,
@@ -215,7 +224,9 @@ async function getBudgetStats(): Promise<StatsResponse['budgets']> {
 /**
  * Get budget created stats
  */
-async function getBudgetCreatedStats(): Promise<StatsResponse['budgets']['created']> {
+async function getBudgetCreatedStats(): Promise<
+  StatsResponse['budgets']['created']
+> {
   const now = new Date();
 
   // Last hour - direct query from budgets table
@@ -235,26 +246,36 @@ async function getBudgetCreatedStats(): Promise<StatsResponse['budgets']['create
   `;
 
   // For week/month/year, use stats_aggregates
-  const aggregates = await statsAggregationService.getAggregatedStats('budget_created');
+  const aggregates =
+    await statsAggregationService.getAggregatedStats('budget_created');
 
   return {
     lastHour: parseInt(hourResult[0]?.count || '0', 10),
     lastDay: parseInt(dayResult[0]?.count || '0', 10),
-    lastWeek: aggregates.lastWeek || parseInt(dayResult[0]?.count || '0', 10) * 7,
-    lastMonth: aggregates.lastMonth || parseInt(dayResult[0]?.count || '0', 10) * 30,
-    lastYear: aggregates.lastYear || parseInt(dayResult[0]?.count || '0', 10) * 365,
+    lastWeek:
+      aggregates.lastWeek || parseInt(dayResult[0]?.count || '0', 10) * 7,
+    lastMonth:
+      aggregates.lastMonth || parseInt(dayResult[0]?.count || '0', 10) * 30,
+    lastYear:
+      aggregates.lastYear || parseInt(dayResult[0]?.count || '0', 10) * 365,
   };
 }
 
 /**
  * Get budget accessed stats
  */
-async function getBudgetAccessedStats(): Promise<StatsResponse['budgets']['accessed']> {
+async function getBudgetAccessedStats(): Promise<
+  StatsResponse['budgets']['accessed']
+> {
   // Get real-time count from Redis minute buckets
-  const lastHour = await statsRedisService.getRealtimeCount('budget_accessed', 60);
+  const lastHour = await statsRedisService.getRealtimeCount(
+    'budget_accessed',
+    60,
+  );
 
   // Get historical from aggregates
-  const aggregates = await statsAggregationService.getAggregatedStats('budget_accessed');
+  const aggregates =
+    await statsAggregationService.getAggregatedStats('budget_accessed');
 
   return {
     lastHour: lastHour || aggregates.lastHour,
@@ -268,7 +289,9 @@ async function getBudgetAccessedStats(): Promise<StatsResponse['budgets']['acces
 /**
  * Get MAB stats for last 12 months
  */
-async function getMABStats(): Promise<StatsResponse['budgets']['monthlyActive']> {
+async function getMABStats(): Promise<
+  StatsResponse['budgets']['monthlyActive']
+> {
   // Get current month from Redis HLL
   const redisMAB = await statsRedisService.getMonthlyUniqueCounts('mab', 1);
 
@@ -322,7 +345,8 @@ async function getErrorStats(): Promise<StatsResponse['errors']> {
   const realtimeCounts = await gcloudLogsService.getErrorCounts();
 
   // Get historical from aggregates
-  const aggregates = await statsAggregationService.getAggregatedStats('backend_error');
+  const aggregates =
+    await statsAggregationService.getAggregatedStats('backend_error');
 
   // Get weekly and monthly totals from aggregates
   const weeklyTotals = await statsAggregationService.getWeeklyErrorTotals(4);
@@ -356,7 +380,9 @@ async function getErrorStats(): Promise<StatsResponse['errors']> {
 /**
  * Get monthly error totals
  */
-async function getMonthlyErrorTotals(): Promise<Array<{ year: number; month: number; count: number }>> {
+async function getMonthlyErrorTotals(): Promise<
+  Array<{ year: number; month: number; count: number }>
+> {
   // row-security-ignore: Admin stats endpoint, protected by requireSysCheckKey middleware
   const result = await sql<Array<{ period_start: string; count: string }>>`
     SELECT period_start, count
@@ -389,11 +415,19 @@ async function getMonthlyErrorTotals(): Promise<Array<{ year: number; month: num
  *
  * @param skipStorage - If true, skip slow storage queries (pg_database_size, pg_total_relation_size)
  */
-async function getDatabaseHealth(skipStorage: boolean = false): Promise<DatabaseHealth> {
+async function getDatabaseHealth(
+  skipStorage: boolean = false,
+): Promise<DatabaseHealth> {
   try {
     // Run fast queries in parallel, slow queries sequentially
     // row-security-ignore: Admin stats endpoint querying pg_catalog views, protected by requireSysCheckKey middleware
-    const [connectionStats, maxConnectionsResult, cacheStats, vacuumStats, longQueries] = await Promise.all([
+    const [
+      connectionStats,
+      maxConnectionsResult,
+      cacheStats,
+      vacuumStats,
+      longQueries,
+    ] = await Promise.all([
       // Fast: Connection stats from in-memory view
       sql<Array<{ state: string; count: string }>>`
         SELECT state, COUNT(*) as count
@@ -429,7 +463,9 @@ async function getDatabaseHealth(skipStorage: boolean = false): Promise<Database
         LIMIT 5
       `,
       // Fast: In-memory view
-      sql<Array<{ pid: number; duration: string; state: string; query: string }>>`
+      sql<
+        Array<{ pid: number; duration: string; state: string; query: string }>
+      >`
         SELECT
           pid,
           EXTRACT(EPOCH FROM (now() - query_start))::integer as duration,
@@ -445,20 +481,30 @@ async function getDatabaseHealth(skipStorage: boolean = false): Promise<Database
       `,
     ]);
 
-    const maxConnections = parseInt(maxConnectionsResult[0]?.setting || '100', 10);
-    const currentConnections = connectionStats.reduce((sum, row) => sum + parseInt(row.count, 10), 0);
+    const maxConnections = parseInt(
+      maxConnectionsResult[0]?.setting || '100',
+      10,
+    );
+    const currentConnections = connectionStats.reduce(
+      (sum, row) => sum + parseInt(row.count, 10),
+      0,
+    );
     const byState: Record<string, number> = {};
     for (const row of connectionStats) {
       byState[row.state || 'null'] = parseInt(row.count, 10);
     }
 
     // Process results from parallel queries
-    const totalDeadTuples = vacuumStats.reduce((sum, row) => sum + parseInt(row.dead_tuples, 10), 0);
+    const totalDeadTuples = vacuumStats.reduce(
+      (sum, row) => sum + parseInt(row.dead_tuples, 10),
+      0,
+    );
     const tablesNeedingVacuum = vacuumStats.map((row) => row.table);
 
     // Storage stats - either fetch (slow) or return zeros
     let databaseSizeBytes = 0;
-    let largestTables: Array<{ table: string; size: string; rows: string }> = [];
+    let largestTables: Array<{ table: string; size: string; rows: string }> =
+      [];
 
     if (!skipStorage) {
       // Slow queries: These scan the filesystem and can take 50-500ms on large databases
@@ -472,7 +518,9 @@ async function getDatabaseHealth(skipStorage: boolean = false): Promise<Database
 
       // Get largest tables (slow - filesystem scan per table)
       // row-security-ignore: Admin stats endpoint querying pg_catalog views, protected by requireSysCheckKey middleware
-      largestTables = await sql<Array<{ table: string; size: string; rows: string }>>`
+      largestTables = await sql<
+        Array<{ table: string; size: string; rows: string }>
+      >`
         SELECT
           schemaname || '.' || relname as table,
           pg_total_relation_size(relid) as size,
@@ -487,24 +535,29 @@ async function getDatabaseHealth(skipStorage: boolean = false): Promise<Database
       connections: {
         current: currentConnections,
         max: maxConnections,
-        percentUsed: Math.round((currentConnections / maxConnections) * 100 * 100) / 100,
+        percentUsed:
+          Math.round((currentConnections / maxConnections) * 100 * 100) / 100,
         byState,
       },
       storage: {
         databaseSizeBytes,
-        databaseSizeMB: Math.round((databaseSizeBytes / 1024 / 1024) * 100) / 100,
+        databaseSizeMB:
+          Math.round((databaseSizeBytes / 1024 / 1024) * 100) / 100,
         largestTables: largestTables.map((t) => ({
           table: t.table,
           sizeBytes: parseInt(t.size, 10),
           sizeMB: Math.round((parseInt(t.size, 10) / 1024 / 1024) * 100) / 100,
           rowEstimate: parseInt(t.rows, 10),
         })),
-        skipped: skipStorage,  // Indicate if storage stats were skipped
+        skipped: skipStorage, // Indicate if storage stats were skipped
       },
       performance: {
         cacheHitRatio: parseFloat(cacheStats[0]?.hit_ratio || '0'),
         transactionsCommitted: parseInt(cacheStats[0]?.xact_commit || '0', 10),
-        transactionsRolledBack: parseInt(cacheStats[0]?.xact_rollback || '0', 10),
+        transactionsRolledBack: parseInt(
+          cacheStats[0]?.xact_rollback || '0',
+          10,
+        ),
         deadTuples: totalDeadTuples,
         tablesNeedingVacuum,
       },

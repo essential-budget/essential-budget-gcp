@@ -14,11 +14,11 @@ import type { AuditLogParams } from '../repositories/financial-audit.repository'
 
 export interface GrantPromotionalCreditsParams {
   pgUserId: string;
-  firebaseUid: string;  // Required for SSE routing
+  firebaseUid: string; // Required for SSE routing
   userEmail: string;
   credits: number;
-  reason: string;       // Audit trail: why these credits were granted
-  grantedBy?: string;   // Who ran the grant (admin/operator identifier) for the audit trail
+  reason: string; // Audit trail: why these credits were granted
+  grantedBy?: string; // Who ran the grant (admin/operator identifier) for the audit trail
 }
 
 export interface PromotionalGrantPlan {
@@ -50,7 +50,7 @@ export function buildPromotionalGrantPlan(
   if (currentTotal + params.credits > CREDIT_CONSTANTS.MAX_BALANCE) {
     throw new Error(
       `Grant would exceed maximum balance of ${CREDIT_CONSTANTS.MAX_BALANCE.toLocaleString()} credits. ` +
-        `User currently holds ${currentTotal.toLocaleString()}.`
+        `User currently holds ${currentTotal.toLocaleString()}.`,
     );
   }
 

@@ -35,7 +35,10 @@ import DelayedSpinner from '@/core/components/DelayedSpinner';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import { useSearch } from '@/core/hooks/useSearch';
 import { ThemeApiService } from '@/services/api/entities/ThemeApiService';
-import { dataSyncSSE, type DataChangeEvent } from '@/services/DataSyncSSEService';
+import {
+  dataSyncSSE,
+  type DataChangeEvent,
+} from '@/services/DataSyncSSEService';
 import { ThemeEditModal } from '../components/ThemeEditModal';
 import { ThemeCreateDialog } from '../components/ThemeCreateDialog';
 import ThemesToolbar from '../components/ThemesToolbar';
@@ -44,24 +47,37 @@ import ThemeDeleteConfirmDialog from '../components/ThemeDeleteConfirmDialog';
 import { ThemeRestoreModal } from '../components/ThemeRestoreModal';
 import { RevokeConfirmationModal } from '../components/RevokeConfirmationModal';
 import { PublishConfirmationModal } from '../components/PublishConfirmationModal';
-import UsageWarningModal, { type UsageData } from '@/core/components/UsageWarningModal';
+import UsageWarningModal, {
+  type UsageData,
+} from '@/core/components/UsageWarningModal';
 import { ThemeBackupRestoreService } from '@/services/ThemeBackupRestoreService';
 import { ApiUserRepository } from '@/core/features/user-account/repositories/ApiUserRepository';
 import { useAuth } from '@/core/features/user-account/contexts/AuthContext';
 import { UGCConsentInline } from '@/core/components/UGCConsentInline';
 import { ugcConsentApi } from '@/services/api/entities/UGCConsentApiService';
-import type { ThemeListItem, ThemeData } from '@my-eb-app/shared/schemas/budget-tracker';
+import type {
+  ThemeListItem,
+  ThemeData,
+} from '@my-eb-app/shared/schemas/budget-tracker';
 import './ThemesPage.scss';
 
 type ThemeSegment = 'my' | 'community';
 
-type SortOption = 'all' | 'popular' | 'likes' | 'recent' | 'downloads' | 'bookmarked';
+type SortOption =
+  | 'all'
+  | 'popular'
+  | 'likes'
+  | 'recent'
+  | 'downloads'
+  | 'bookmarked';
 
 interface ThemesPageProps {
   initialSegment?: ThemeSegment;
 }
 
-const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment: _initialSegment = 'my' }) => {
+const ThemesPage: React.FC<ThemesPageProps> = ({
+  initialSegment: _initialSegment = 'my',
+}) => {
   const { setConfig } = useAppHeaderConfig();
   const { budgets: appBudgets, budgetTrackerService } = useApp();
   const themeApi = ThemeApiService.getInstance();
@@ -73,12 +89,16 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment: _initialSegment
   const { applyCustomTheme, clearCustomTheme } = useTheme();
 
   // Derive segment from URL for proper history support (Ionic caches pages)
-  const segment: ThemeSegment = location.pathname.includes('/community') ? 'community' : 'my';
+  const segment: ThemeSegment = location.pathname.includes('/community')
+    ? 'community'
+    : 'my';
   const [username, setUsername] = useState<string | null>(null);
   const [themes, setThemes] = useState<ThemeListItem[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [selectedTheme, setSelectedTheme] = useState<ThemeListItem | null>(null);
+  const [selectedTheme, setSelectedTheme] = useState<ThemeListItem | null>(
+    null,
+  );
   const [editingThemeId, setEditingThemeId] = useState<string | null>(null);
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
   const [sortBy, setSortBy] = useState<SortOption>('all');
@@ -108,8 +128,13 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment: _initialSegment
   // AI Loading modal state
 
   // Success modal state
-  const [successInfo, setSuccessInfo] = useState<{ themeId: string; themeName: string } | null>(null);
-  const [selectedBudgetIds, setSelectedBudgetIds] = useState<Set<string>>(new Set());
+  const [successInfo, setSuccessInfo] = useState<{
+    themeId: string;
+    themeName: string;
+  } | null>(null);
+  const [selectedBudgetIds, setSelectedBudgetIds] = useState<Set<string>>(
+    new Set(),
+  );
   const [applyingTheme, setApplyingTheme] = useState(false);
 
   // UGC consent state (for community content)
@@ -117,53 +142,59 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment: _initialSegment
   const [hasUGCConsent, setHasUGCConsent] = useState<boolean | null>(null);
 
   // Grid settings state
-  const [openGridSettings, setOpenGridSettings] = useState<(() => void) | null>(null);
+  const [openGridSettings, setOpenGridSettings] = useState<(() => void) | null>(
+    null,
+  );
 
   // Track if we've checked for auto-open (prevents re-triggering)
   const autoOpenCheckedRef = useRef(false);
 
   // Fetch themes based on segment
-  const fetchThemes = useCallback(async (searchQuery?: string) => {
-    setLoading(true);
-    setError(null);
+  const fetchThemes = useCallback(
+    async (searchQuery?: string) => {
+      setLoading(true);
+      setError(null);
 
-    try {
-      let result: ThemeListItem[];
+      try {
+        let result: ThemeListItem[];
 
-      switch (segment) {
-        case 'my': {
-          const myResponse = await themeApi.list();
-          // Filter out published themes - they only appear in Community tab
-          result = myResponse.themes.filter((theme) => !theme.pub);
-          break;
+        switch (segment) {
+          case 'my': {
+            const myResponse = await themeApi.list();
+            // Filter out published themes - they only appear in Community tab
+            result = myResponse.themes.filter((theme) => !theme.pub);
+            break;
+          }
+          case 'community': {
+            // Backend returns totalCount (total public themes) efficiently
+            // 'all' and 'bookmarked' use 'popular' as the actual sort
+            const isBookmarkedFilter = sortBy === 'bookmarked';
+            const effectiveSortBy =
+              sortBy === 'all' || sortBy === 'bookmarked' ? 'popular' : sortBy;
+            const communityResponse = await themeApi.community({
+              sortBy: effectiveSortBy,
+              bookmarkedOnly: isBookmarkedFilter,
+              search: searchQuery || undefined,
+            });
+            result = communityResponse.themes;
+            setTotalCommunityCount(communityResponse.totalCount);
+            break;
+          }
+          default:
+            result = [];
         }
-        case 'community': {
-          // Backend returns totalCount (total public themes) efficiently
-          // 'all' and 'bookmarked' use 'popular' as the actual sort
-          const isBookmarkedFilter = sortBy === 'bookmarked';
-          const effectiveSortBy = (sortBy === 'all' || sortBy === 'bookmarked') ? 'popular' : sortBy;
-          const communityResponse = await themeApi.community({
-            sortBy: effectiveSortBy,
-            bookmarkedOnly: isBookmarkedFilter,
-            search: searchQuery || undefined,
-          });
-          result = communityResponse.themes;
-          setTotalCommunityCount(communityResponse.totalCount);
-          break;
-        }
-        default:
-          result = [];
+
+        setThemes(result);
+      } catch (err) {
+        console.error('Error fetching themes:', err);
+        setError(err instanceof Error ? err.message : 'Failed to load themes');
+        setThemes([]);
+      } finally {
+        setLoading(false);
       }
-
-      setThemes(result);
-    } catch (err) {
-      console.error('Error fetching themes:', err);
-      setError(err instanceof Error ? err.message : 'Failed to load themes');
-      setThemes([]);
-    } finally {
-      setLoading(false);
-    }
-  }, [segment, sortBy, themeApi]);
+    },
+    [segment, sortBy, themeApi],
+  );
 
   // Check UGC consent when on community segment (must happen before loading content)
   useEffect(() => {
@@ -231,7 +262,15 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment: _initialSegment
         replace(location.pathname);
       }
     }
-  }, [themes, location.search, location.pathname, selectedTheme, themeApi, applyCustomTheme, replace]);
+  }, [
+    themes,
+    location.search,
+    location.pathname,
+    selectedTheme,
+    themeApi,
+    applyCustomTheme,
+    replace,
+  ]);
 
   // Fetch username for publish modal
   useEffect(() => {
@@ -265,7 +304,10 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment: _initialSegment
       // Only handle theme events when on "my" tab (user's themes)
       if (segmentRef.current !== 'my') return;
 
-      const themeEvent = event as DataChangeEvent & { entityId: string; data: ThemeListItem | null };
+      const themeEvent = event as DataChangeEvent & {
+        entityId: string;
+        data: ThemeListItem | null;
+      };
 
       switch (event.operation) {
         case 'created':
@@ -283,10 +325,11 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment: _initialSegment
         case 'updated':
           // Update theme in list
           if (themeEvent.data) {
-            setThemes((prev) =>
-              prev?.map((theme) =>
-                theme.id === themeEvent.entityId ? themeEvent.data! : theme,
-              ) ?? null,
+            setThemes(
+              (prev) =>
+                prev?.map((theme) =>
+                  theme.id === themeEvent.entityId ? themeEvent.data! : theme,
+                ) ?? null,
             );
             // Update selected theme if it was updated
             if (selectedThemeRef.current?.id === themeEvent.entityId) {
@@ -297,8 +340,9 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment: _initialSegment
 
         case 'deleted':
           // Remove theme from list
-          setThemes((prev) =>
-            prev?.filter((theme) => theme.id !== themeEvent.entityId) ?? null,
+          setThemes(
+            (prev) =>
+              prev?.filter((theme) => theme.id !== themeEvent.entityId) ?? null,
           );
           // Clear selection if deleted theme was selected
           if (selectedThemeRef.current?.id === themeEvent.entityId) {
@@ -317,7 +361,12 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment: _initialSegment
   }, []);
 
   // Client-side search for "my" themes
-  const { searchQuery: mySearchQuery, handleSearch: handleMySearch, itemsToDisplay: myItemsToDisplay, filteredCount: myFilteredCount } = useSearch({
+  const {
+    searchQuery: mySearchQuery,
+    handleSearch: handleMySearch,
+    itemsToDisplay: myItemsToDisplay,
+    filteredCount: myFilteredCount,
+  } = useSearch({
     items: themes || [],
     searchFields: [{ field: 'nm' }, { field: 'desc' }],
   });
@@ -345,25 +394,36 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment: _initialSegment
   }, []);
 
   // Determine which search to use based on segment
-  const searchQuery = segment === 'community' ? communitySearchQuery : mySearchQuery;
-  const handleSearch = segment === 'community' ? handleCommunitySearch : handleMySearch;
-  const itemsToDisplay = segment === 'community' ? (themes || []) : myItemsToDisplay;
-  const filteredCount = segment === 'community'
-    ? (communitySearchQuery.trim() ? (themes?.length ?? 0) : 0)
-    : myFilteredCount;
+  const searchQuery =
+    segment === 'community' ? communitySearchQuery : mySearchQuery;
+  const handleSearch =
+    segment === 'community' ? handleCommunitySearch : handleMySearch;
+  const itemsToDisplay =
+    segment === 'community' ? themes || [] : myItemsToDisplay;
+  const filteredCount =
+    segment === 'community'
+      ? communitySearchQuery.trim()
+        ? (themes?.length ?? 0)
+        : 0
+      : myFilteredCount;
 
   // Handle segment change - navigate to new URL (useEffect will sync segment from route)
-  const handleSegmentChange = useCallback((newSegment: ThemeSegment) => {
-    // Clear selection when switching tabs - theme from other tab shouldn't remain selected
-    // Note: Don't call clearCustomTheme() here - we want to preserve any applied theme preview
-    setSelectedTheme(null);
-    const newPath = newSegment === 'community' ? ROUTES.THEMES_COMMUNITY : ROUTES.THEMES;
-    navigate(newPath);
-  }, [navigate]);
+  const handleSegmentChange = useCallback(
+    (newSegment: ThemeSegment) => {
+      // Clear selection when switching tabs - theme from other tab shouldn't remain selected
+      // Note: Don't call clearCustomTheme() here - we want to preserve any applied theme preview
+      setSelectedTheme(null);
+      const newPath =
+        newSegment === 'community' ? ROUTES.THEMES_COMMUNITY : ROUTES.THEMES;
+      navigate(newPath);
+    },
+    [navigate],
+  );
 
   // Configure AppHeader with search and feature name
   useEffect(() => {
-    const featureName = segment === 'community' ? 'Community Themes' : 'My Themes';
+    const featureName =
+      segment === 'community' ? 'Community Themes' : 'My Themes';
     setConfig({
       featureName,
       onSearch: handleSearch,
@@ -371,7 +431,14 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment: _initialSegment
       filteredCount,
       contextName: selectedTheme?.nm || 'Themes',
     });
-  }, [handleSearch, searchQuery, filteredCount, setConfig, selectedTheme, segment]);
+  }, [
+    handleSearch,
+    searchQuery,
+    filteredCount,
+    setConfig,
+    selectedTheme,
+    segment,
+  ]);
 
   // Clear config on unmount
   useEffect(() => {
@@ -381,22 +448,25 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment: _initialSegment
   }, [setConfig]);
 
   // Handlers
-  const handleRowClick = useCallback(async (theme: ThemeListItem | null) => {
-    setSelectedTheme(theme);
+  const handleRowClick = useCallback(
+    async (theme: ThemeListItem | null) => {
+      setSelectedTheme(theme);
 
-    // Apply theme preview when selecting, clear when deselecting
-    if (theme) {
-      try {
-        const response = await themeApi.get(theme.id);
-        applyCustomTheme(theme.id, response.theme.data);
-      } catch (err) {
-        console.error('Error loading theme preview:', err);
-        // Don't show toast - just silently fail the preview
+      // Apply theme preview when selecting, clear when deselecting
+      if (theme) {
+        try {
+          const response = await themeApi.get(theme.id);
+          applyCustomTheme(theme.id, response.theme.data);
+        } catch (err) {
+          console.error('Error loading theme preview:', err);
+          // Don't show toast - just silently fail the preview
+        }
+      } else {
+        clearCustomTheme();
       }
-    } else {
-      clearCustomTheme();
-    }
-  }, [themeApi, applyCustomTheme, clearCustomTheme]);
+    },
+    [themeApi, applyCustomTheme, clearCustomTheme],
+  );
 
   const handleRowDoubleClick = useCallback((theme: ThemeListItem) => {
     setEditingThemeId(theme.id);
@@ -423,72 +493,81 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment: _initialSegment
   }, []);
 
   // Handle save - await API call (modal closes itself on success via onClose)
-  const handleSave = useCallback(async (data: { nm: string; desc?: string; data: ThemeData }) => {
-    const currentThemeId = editingThemeId;
-    const wasCreateDialog = isCreateDialogOpen;
+  const handleSave = useCallback(
+    async (data: { nm: string; desc?: string; data: ThemeData }) => {
+      const currentThemeId = editingThemeId;
+      const wasCreateDialog = isCreateDialogOpen;
 
-    if (wasCreateDialog || !currentThemeId) {
-      // Creating new theme - add to list on success
-      const result = await themeApi.create({
-        nm: data.nm,
-        desc: data.desc,
-        data: data.data,
-        ai: false,
-      });
-      // Add new theme to list
-      const newThemeListItem: ThemeListItem = {
-        id: result.theme.id,
-        nm: result.theme.nm,
-        desc: result.theme.desc,
-        ai: result.theme.ai,
-        pub: result.theme.pub,
-        likeCnt: result.theme.likeCnt,
-        ver: result.theme.ver,
-        crt: result.theme.crt,
-        upd: result.theme.upd,
-      };
-      setThemes((prev) => prev ? [newThemeListItem, ...prev] : [newThemeListItem]);
-      // Don't clear modal state here - let onClose handle it after animation
-    } else {
-      // Updating existing - optimistic update with rollback
-      const previousThemes = themes;
-      const previousSelected = selectedTheme;
-
-      // Optimistic update
-      setThemes((prev) =>
-        prev?.map((theme) =>
-          theme.id === currentThemeId
-            ? { ...theme, nm: data.nm, desc: data.desc }
-            : theme,
-        ) ?? null,
-      );
-      setSelectedTheme((prev) =>
-        prev?.id === currentThemeId
-          ? { ...prev, nm: data.nm, desc: data.desc }
-          : prev,
-      );
-
-      try {
-        await themeApi.update(currentThemeId, {
+      if (wasCreateDialog || !currentThemeId) {
+        // Creating new theme - add to list on success
+        const result = await themeApi.create({
           nm: data.nm,
           desc: data.desc,
           data: data.data,
+          ai: false,
         });
-        // Success - SSE will confirm, don't clear modal state here
-      } catch (error) {
-        // Revert optimistic update on error
-        setThemes(previousThemes);
-        setSelectedTheme(previousSelected);
-        throw error; // Re-throw so StandardModalLayout shows error toast
+        // Add new theme to list
+        const newThemeListItem: ThemeListItem = {
+          id: result.theme.id,
+          nm: result.theme.nm,
+          desc: result.theme.desc,
+          ai: result.theme.ai,
+          pub: result.theme.pub,
+          likeCnt: result.theme.likeCnt,
+          ver: result.theme.ver,
+          crt: result.theme.crt,
+          upd: result.theme.upd,
+        };
+        setThemes((prev) =>
+          prev ? [newThemeListItem, ...prev] : [newThemeListItem],
+        );
+        // Don't clear modal state here - let onClose handle it after animation
+      } else {
+        // Updating existing - optimistic update with rollback
+        const previousThemes = themes;
+        const previousSelected = selectedTheme;
+
+        // Optimistic update
+        setThemes(
+          (prev) =>
+            prev?.map((theme) =>
+              theme.id === currentThemeId
+                ? { ...theme, nm: data.nm, desc: data.desc }
+                : theme,
+            ) ?? null,
+        );
+        setSelectedTheme((prev) =>
+          prev?.id === currentThemeId
+            ? { ...prev, nm: data.nm, desc: data.desc }
+            : prev,
+        );
+
+        try {
+          await themeApi.update(currentThemeId, {
+            nm: data.nm,
+            desc: data.desc,
+            data: data.data,
+          });
+          // Success - SSE will confirm, don't clear modal state here
+        } catch (error) {
+          // Revert optimistic update on error
+          setThemes(previousThemes);
+          setSelectedTheme(previousSelected);
+          throw error; // Re-throw so StandardModalLayout shows error toast
+        }
       }
-    }
-  }, [editingThemeId, isCreateDialogOpen, themes, selectedTheme, themeApi]);
+    },
+    [editingThemeId, isCreateDialogOpen, themes, selectedTheme, themeApi],
+  );
 
   // AI success handler
-  const handleAISuccess = useCallback((themeId: string, themeName: string) => {
-    setSuccessInfo({ themeId, themeName });
-    fetchThemes();
-  }, [fetchThemes]);
+  const handleAISuccess = useCallback(
+    (themeId: string, themeName: string) => {
+      setSuccessInfo({ themeId, themeName });
+      fetchThemes();
+    },
+    [fetchThemes],
+  );
 
   // Backup/restore handlers
   const handleBackup = useCallback(async () => {
@@ -499,16 +578,17 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment: _initialSegment
       // Pass source='community' for community downloads to include CC license
       await backupService.createBackup(
         response.theme,
-        segment === 'community' ? { source: 'community' } : undefined
+        segment === 'community' ? { source: 'community' } : undefined,
       );
       // Track download for community themes with optimistic update
       if (segment === 'community') {
         const themeId = selectedTheme.id;
         // Optimistic update - increment count immediately
-        setThemes((prev) =>
-          prev?.map((t) =>
-            t.id === themeId ? { ...t, dlCnt: (t.dlCnt ?? 0) + 1 } : t,
-          ) ?? null,
+        setThemes(
+          (prev) =>
+            prev?.map((t) =>
+              t.id === themeId ? { ...t, dlCnt: (t.dlCnt ?? 0) + 1 } : t,
+            ) ?? null,
         );
         setSelectedTheme((prev) =>
           prev && prev.id === themeId
@@ -563,47 +643,41 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment: _initialSegment
   const handleDeleteConfirm = useCallback(async () => {
     if (!selectedTheme) return;
 
-    await request(
-      (opts) => themeApi.delete(selectedTheme.id, opts),
-      {
-        context: 'delete theme',
-        successMessage: 'Theme deleted successfully',
-        awaitSSEConfirmation: true,
-        sseRequiresBudget: false,
-        onSuccess: async () => {
-          setSelectedTheme(null);
-          // Refresh themes list
-          fetchThemes();
-          // Refresh budgets to clear theme_id (backend nulls it on delete)
-          // This triggers useBudgetTheme to clear the custom theme
-          await budgetTrackerService.loadBudgets();
-        },
-      }
-    );
+    await request((opts) => themeApi.delete(selectedTheme.id, opts), {
+      context: 'delete theme',
+      successMessage: 'Theme deleted successfully',
+      awaitSSEConfirmation: true,
+      sseRequiresBudget: false,
+      onSuccess: async () => {
+        setSelectedTheme(null);
+        // Refresh themes list
+        fetchThemes();
+        // Refresh budgets to clear theme_id (backend nulls it on delete)
+        // This triggers useBudgetTheme to clear the custom theme
+        await budgetTrackerService.loadBudgets();
+      },
+    });
     // Dialog handles closing itself after success
   }, [selectedTheme, themeApi, request, fetchThemes, budgetTrackerService]);
 
   const handleForceDelete = useCallback(async () => {
     if (!selectedTheme) return;
 
-    await request(
-      (opts) => themeApi.deleteForce(selectedTheme.id, opts),
-      {
-        context: 'delete theme',
-        successMessage: 'Theme deleted successfully',
-        awaitSSEConfirmation: true,
-        sseRequiresBudget: false,
-        onSuccess: async () => {
-          setShowUsageWarning(false);
-          setUsageData(null);
-          setSelectedTheme(null);
-          // Refresh themes list
-          fetchThemes();
-          // Refresh budgets to clear theme_id
-          await budgetTrackerService.loadBudgets();
-        },
-      }
-    );
+    await request((opts) => themeApi.deleteForce(selectedTheme.id, opts), {
+      context: 'delete theme',
+      successMessage: 'Theme deleted successfully',
+      awaitSSEConfirmation: true,
+      sseRequiresBudget: false,
+      onSuccess: async () => {
+        setShowUsageWarning(false);
+        setUsageData(null);
+        setSelectedTheme(null);
+        // Refresh themes list
+        fetchThemes();
+        // Refresh budgets to clear theme_id
+        await budgetTrackerService.loadBudgets();
+      },
+    });
   }, [selectedTheme, themeApi, request, fetchThemes, budgetTrackerService]);
 
   const handleDeleteCancel = useCallback(() => {
@@ -641,16 +715,13 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment: _initialSegment
 
   const handleRevokeConfirm = useCallback(async () => {
     if (!selectedTheme) return;
-    await request(
-      (opts) => themeApi.revoke(selectedTheme.id, opts),
-      {
-        context: 'revoke theme',
-        successMessage: 'Theme permissions revoked',
-        awaitSSEConfirmation: true,
-        sseRequiresBudget: false,
-        onSuccess: () => fetchThemes(),
-      }
-    );
+    await request((opts) => themeApi.revoke(selectedTheme.id, opts), {
+      context: 'revoke theme',
+      successMessage: 'Theme permissions revoked',
+      awaitSSEConfirmation: true,
+      sseRequiresBudget: false,
+      onSuccess: () => fetchThemes(),
+    });
   }, [selectedTheme, themeApi, request, fetchThemes]);
 
   // Publish handler - shows modal (publishing is one-way only)
@@ -673,76 +744,90 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment: _initialSegment
           await fetchThemes();
           setSelectedTheme(null);
         },
-      }
+      },
     );
   }, [selectedTheme, themeApi, request, fetchThemes]);
 
   // Bookmark toggle handler - called from grid with the specific theme
-  const handleToggleBookmark = useCallback(async (theme: ThemeListItem) => {
-    const themeId = theme.id;
-    const isCurrentlyBookmarked = theme.isBookmarked ?? false;
+  const handleToggleBookmark = useCallback(
+    async (theme: ThemeListItem) => {
+      const themeId = theme.id;
+      const isCurrentlyBookmarked = theme.isBookmarked ?? false;
 
-    try {
-      const result = await themeApi.toggleBookmark(themeId);
-      // Update bookmark status in the list
-      setThemes((prev) =>
-        prev?.map((t) =>
-          t.id === themeId
-            ? { ...t, isBookmarked: result.isBookmarked }
-            : t,
-        ) ?? null,
-      );
-      // Update selected theme if this was the selected one
-      setSelectedTheme((prev) =>
-        prev && prev.id === themeId
-          ? { ...prev, isBookmarked: result.isBookmarked }
-          : prev,
-      );
-    } catch (err) {
-      console.error('Error toggling bookmark on theme:', err);
-      presentApiError(err, isCurrentlyBookmarked ? 'remove bookmark' : 'add bookmark');
-    }
-  }, [themeApi, presentApiError]);
+      try {
+        const result = await themeApi.toggleBookmark(themeId);
+        // Update bookmark status in the list
+        setThemes(
+          (prev) =>
+            prev?.map((t) =>
+              t.id === themeId
+                ? { ...t, isBookmarked: result.isBookmarked }
+                : t,
+            ) ?? null,
+        );
+        // Update selected theme if this was the selected one
+        setSelectedTheme((prev) =>
+          prev && prev.id === themeId
+            ? { ...prev, isBookmarked: result.isBookmarked }
+            : prev,
+        );
+      } catch (err) {
+        console.error('Error toggling bookmark on theme:', err);
+        presentApiError(
+          err,
+          isCurrentlyBookmarked ? 'remove bookmark' : 'add bookmark',
+        );
+      }
+    },
+    [themeApi, presentApiError],
+  );
 
   // Like toggle handler - called from grid with the specific theme
-  const handleToggleLike = useCallback(async (theme: ThemeListItem) => {
-    const themeId = theme.id;
-    const isCurrentlyLiked = theme.isLiked ?? false;
+  const handleToggleLike = useCallback(
+    async (theme: ThemeListItem) => {
+      const themeId = theme.id;
+      const isCurrentlyLiked = theme.isLiked ?? false;
 
-    try {
-      const result = await themeApi.toggleLike(themeId);
-      // Update like status and count in the list
-      setThemes((prev) =>
-        prev?.map((t) =>
-          t.id === themeId
-            ? { ...t, isLiked: result.isLiked, likeCnt: result.likeCount }
-            : t,
-        ) ?? null,
-      );
-      // Update selected theme if this was the selected one
-      setSelectedTheme((prev) =>
-        prev && prev.id === themeId
-          ? { ...prev, isLiked: result.isLiked, likeCnt: result.likeCount }
-          : prev,
-      );
-    } catch (err) {
-      console.error('Error toggling like on theme:', err);
-      presentApiError(err, isCurrentlyLiked ? 'unlike theme' : 'like theme');
-    }
-  }, [themeApi, presentApiError]);
+      try {
+        const result = await themeApi.toggleLike(themeId);
+        // Update like status and count in the list
+        setThemes(
+          (prev) =>
+            prev?.map((t) =>
+              t.id === themeId
+                ? { ...t, isLiked: result.isLiked, likeCnt: result.likeCount }
+                : t,
+            ) ?? null,
+        );
+        // Update selected theme if this was the selected one
+        setSelectedTheme((prev) =>
+          prev && prev.id === themeId
+            ? { ...prev, isLiked: result.isLiked, likeCnt: result.likeCount }
+            : prev,
+        );
+      } catch (err) {
+        console.error('Error toggling like on theme:', err);
+        presentApiError(err, isCurrentlyLiked ? 'unlike theme' : 'like theme');
+      }
+    },
+    [themeApi, presentApiError],
+  );
 
   // Success modal handlers
-  const handleToggleBudget = useCallback((budgetId: string, checked: boolean) => {
-    setSelectedBudgetIds((prev) => {
-      const next = new Set(prev);
-      if (checked) {
-        next.add(budgetId);
-      } else {
-        next.delete(budgetId);
-      }
-      return next;
-    });
-  }, []);
+  const handleToggleBudget = useCallback(
+    (budgetId: string, checked: boolean) => {
+      setSelectedBudgetIds((prev) => {
+        const next = new Set(prev);
+        if (checked) {
+          next.add(budgetId);
+        } else {
+          next.delete(budgetId);
+        }
+        return next;
+      });
+    },
+    [],
+  );
 
   const handleApplyTheme = useCallback(async () => {
     if (!successInfo || selectedBudgetIds.size === 0) return;
@@ -751,7 +836,8 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment: _initialSegment
     setApplyingTheme(true);
     try {
       // Get the budgets that need to be updated
-      const budgetsToUpdate = appBudgets?.filter((b) => selectedBudgetIds.has(b.id)) ?? [];
+      const budgetsToUpdate =
+        appBudgets?.filter((b) => selectedBudgetIds.has(b.id)) ?? [];
 
       // Update each selected budget with the new theme
       for (const budget of budgetsToUpdate) {
@@ -761,7 +847,9 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment: _initialSegment
         });
       }
 
-      presentSuccess(`Theme applied to ${budgetsToUpdate.length} budget${budgetsToUpdate.length === 1 ? '' : 's'}`);
+      presentSuccess(
+        `Theme applied to ${budgetsToUpdate.length} budget${budgetsToUpdate.length === 1 ? '' : 's'}`,
+      );
 
       // Close modal and reset state
       setSuccessInfo(null);
@@ -772,7 +860,15 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment: _initialSegment
     } finally {
       setApplyingTheme(false);
     }
-  }, [successInfo, selectedBudgetIds, appBudgets, budgetTrackerService, guardOffline, presentSuccess, presentApiError]);
+  }, [
+    successInfo,
+    selectedBudgetIds,
+    appBudgets,
+    budgetTrackerService,
+    guardOffline,
+    presentSuccess,
+    presentApiError,
+  ]);
 
   const handleCloseSuccessModal = useCallback(() => {
     setSuccessInfo(null);
@@ -809,11 +905,19 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment: _initialSegment
         </IonContent>
         <IonFooter>
           <IonTabBar slot="bottom" selectedTab={segment}>
-            <IonTabButton tab="my" selected={segment === 'my'} onClick={() => handleSegmentChange('my')}>
+            <IonTabButton
+              tab="my"
+              selected={segment === 'my'}
+              onClick={() => handleSegmentChange('my')}
+            >
               <Icon ionIcon={personOutline} />
               <IonLabel>My Themes</IonLabel>
             </IonTabButton>
-            <IonTabButton tab="community" selected={segment === 'community'} onClick={() => handleSegmentChange('community')}>
+            <IonTabButton
+              tab="community"
+              selected={segment === 'community'}
+              onClick={() => handleSegmentChange('community')}
+            >
               <Icon ionIcon={peopleOutline} />
               <IonLabel>Community</IonLabel>
             </IonTabButton>
@@ -845,8 +949,14 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment: _initialSegment
           onRevoke={handleRevoke}
           onView={handleEdit}
           onOpenGridSettings={openGridSettings ?? undefined}
-          onToggleLike={selectedTheme ? () => handleToggleLike(selectedTheme) : undefined}
-          onToggleBookmark={selectedTheme ? () => handleToggleBookmark(selectedTheme) : undefined}
+          onToggleLike={
+            selectedTheme ? () => handleToggleLike(selectedTheme) : undefined
+          }
+          onToggleBookmark={
+            selectedTheme
+              ? () => handleToggleBookmark(selectedTheme)
+              : undefined
+          }
           rowCount={itemsToDisplay.length}
         />
 
@@ -854,7 +964,10 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment: _initialSegment
           /* UGC Consent required for community content */
           hasUGCConsent === null ? (
             /* Still checking consent status */
-            <div className="ion-padding ion-text-center" style={{ marginTop: '40px' }}>
+            <div
+              className="ion-padding ion-text-center"
+              style={{ marginTop: '40px' }}
+            >
               <DelayedSpinner delay={300} />
             </div>
           ) : (
@@ -863,14 +976,18 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment: _initialSegment
           )
         ) : loading ? (
           /* Loading state */
-          <div className="ion-padding ion-text-center" style={{ marginTop: '40px' }}>
+          <div
+            className="ion-padding ion-text-center"
+            style={{ marginTop: '40px' }}
+          >
             <DelayedSpinner delay={300} />
           </div>
         ) : itemsToDisplay.length === 0 ? (
           /* Empty state with filter counts */
           (() => {
             const hasSearchFilter = searchQuery.trim().length > 0;
-            const hasBookmarkFilter = sortBy === 'bookmarked' && segment === 'community';
+            const hasBookmarkFilter =
+              sortBy === 'bookmarked' && segment === 'community';
             const themesBeforeSearch = themes?.length ?? 0;
 
             if (hasSearchFilter && hasBookmarkFilter) {
@@ -922,7 +1039,10 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment: _initialSegment
             }
           })()
         ) : (
-          <div className="grid-container" style={{ flex: 1, overflow: 'hidden' }}>
+          <div
+            className="grid-container"
+            style={{ flex: 1, overflow: 'hidden' }}
+          >
             <ThemesGrid
               themes={itemsToDisplay}
               selectedTheme={selectedTheme}
@@ -940,11 +1060,19 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment: _initialSegment
 
       <IonFooter>
         <IonTabBar slot="bottom" selectedTab={segment}>
-          <IonTabButton tab="my" selected={segment === 'my'} onClick={() => handleSegmentChange('my')}>
+          <IonTabButton
+            tab="my"
+            selected={segment === 'my'}
+            onClick={() => handleSegmentChange('my')}
+          >
             <Icon ionIcon={personOutline} />
             <IonLabel>My Themes</IonLabel>
           </IonTabButton>
-          <IonTabButton tab="community" selected={segment === 'community'} onClick={() => handleSegmentChange('community')}>
+          <IonTabButton
+            tab="community"
+            selected={segment === 'community'}
+            onClick={() => handleSegmentChange('community')}
+          >
             <Icon ionIcon={peopleOutline} />
             <IonLabel>Community</IonLabel>
           </IonTabButton>
@@ -979,12 +1107,20 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment: _initialSegment
         <IonContent>
           <div className="ion-padding">
             <p style={{ fontSize: '16px', lineHeight: '1.5', marginTop: 0 }}>
-              <strong>{successInfo?.themeName}</strong> has been created and is ready to use!
+              <strong>{successInfo?.themeName}</strong> has been created and is
+              ready to use!
             </p>
 
             {appBudgets && appBudgets.length > 0 && (
               <>
-                <p style={{ fontSize: '14px', lineHeight: '1.5', color: 'var(--ion-color-medium)', marginBottom: '8px' }}>
+                <p
+                  style={{
+                    fontSize: '14px',
+                    lineHeight: '1.5',
+                    color: 'var(--ion-color-medium)',
+                    marginBottom: '8px',
+                  }}
+                >
                   Which budgets would you like to apply this theme to?
                 </p>
                 <IonList style={{ marginBottom: '16px' }}>
@@ -993,7 +1129,12 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment: _initialSegment
                       key={budget.id}
                       lines="none"
                       button
-                      onClick={() => handleToggleBudget(budget.id, !selectedBudgetIds.has(budget.id))}
+                      onClick={() =>
+                        handleToggleBudget(
+                          budget.id,
+                          !selectedBudgetIds.has(budget.id),
+                        )
+                      }
                     >
                       <EBCheckbox
                         slot="start"
@@ -1015,7 +1156,9 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment: _initialSegment
                 onClick={handleApplyTheme}
                 disabled={applyingTheme}
               >
-                {applyingTheme ? 'Applying...' : `Apply to ${selectedBudgetIds.size} Budget${selectedBudgetIds.size === 1 ? '' : 's'}`}
+                {applyingTheme
+                  ? 'Applying...'
+                  : `Apply to ${selectedBudgetIds.size} Budget${selectedBudgetIds.size === 1 ? '' : 's'}`}
               </IonButton>
             </div>
           )}
@@ -1096,7 +1239,6 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment: _initialSegment
           <DelayedSpinner delay={0} />
         </div>
       )}
-
     </>
   );
 };

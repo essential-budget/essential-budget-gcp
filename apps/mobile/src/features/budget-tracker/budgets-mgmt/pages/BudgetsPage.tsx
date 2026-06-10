@@ -1,4 +1,10 @@
-import React, { useCallback, useEffect, useState, useMemo, useRef } from 'react';
+import React, {
+  useCallback,
+  useEffect,
+  useState,
+  useMemo,
+  useRef,
+} from 'react';
 import {
   IonButton,
   IonList,
@@ -59,16 +65,13 @@ const BudgetsPage: React.FC = () => {
   const [isCreateDialogOpen, setIsCreateDialogOpen] = React.useState(false);
 
   // AI budget creation hook
-  const {
-    aiLoading,
-    aiLoadingMessage,
-    aiError,
-    setAiError,
-    createBudget,
-  } = useAIBudgetCreation();
+  const { aiLoading, aiLoadingMessage, aiError, setAiError, createBudget } =
+    useAIBudgetCreation();
 
   // Grid settings
-  const [openGridSettings, setOpenGridSettings] = useState<(() => void) | null>(null);
+  const [openGridSettings, setOpenGridSettings] = useState<(() => void) | null>(
+    null,
+  );
 
   // Welcome modal for first-time users
   const [showWelcomeModal, setShowWelcomeModal] = useState(false);
@@ -95,7 +98,8 @@ const BudgetsPage: React.FC = () => {
     if (isUserSynced && settings && budgets) {
       autoOpenCreateRef.current = true;
       // Only auto-open for returning users (welcomeComplete) with no budgets
-      const isReturningUserWithNoBudgets = settings.welcomeComplete && budgets.length === 0;
+      const isReturningUserWithNoBudgets =
+        settings.welcomeComplete && budgets.length === 0;
       if (isReturningUserWithNoBudgets) {
         setIsCreateDialogOpen(true);
       }
@@ -158,11 +162,16 @@ const BudgetsPage: React.FC = () => {
   }, [setConfig]);
 
   // Handle opening the create dialog
-  const budgetCreationLimitReached = budgetCreationUsage !== null && budgetCreationUsage !== undefined && budgetCreationUsage.used >= budgetCreationUsage.limit;
+  const budgetCreationLimitReached =
+    budgetCreationUsage !== null &&
+    budgetCreationUsage !== undefined &&
+    budgetCreationUsage.used >= budgetCreationUsage.limit;
 
   const handleOpenCreateDialog = useCallback(() => {
     if (budgetCreationLimitReached && budgetCreationUsage) {
-      const upgradeHint = canAccessPremiumFeatures ? '' : ' Upgrade to premium for up to 10 per month.';
+      const upgradeHint = canAccessPremiumFeatures
+        ? ''
+        : ' Upgrade to premium for up to 10 per month.';
       presentToast({
         message: `Monthly budget creation limit reached (${budgetCreationUsage.used}/${budgetCreationUsage.limit}). Limit resets next month.${upgradeHint}`,
         color: 'warning',
@@ -171,7 +180,12 @@ const BudgetsPage: React.FC = () => {
       return;
     }
     setIsCreateDialogOpen(true);
-  }, [budgetCreationLimitReached, budgetCreationUsage, canAccessPremiumFeatures, presentToast]);
+  }, [
+    budgetCreationLimitReached,
+    budgetCreationUsage,
+    canAccessPremiumFeatures,
+    presentToast,
+  ]);
 
   const handleReorder = async (draggedData: EntityWithId, toIndex: number) => {
     const budget = draggedData as Budget;
@@ -292,19 +306,27 @@ const BudgetsPage: React.FC = () => {
     }
   }, [refreshSettings]);
 
-  const handleSampleBudgetCreated = useCallback(async (budgetId: string) => {
-    setShowWelcomeModal(false);
-    try {
-      await refreshSettings();
-      // Refresh budget list to include the new sample budget, then select it
-      await budgetTrackerService.loadBudgets();
-    } catch (error) {
-      // Non-critical: budgets will sync on next load
-      console.error('Error refreshing data after sample budget creation:', error);
-    }
-    // Navigate to the planner to show the budget
-    history.push(ROUTES.BUDGET_TRACKER_PLANNER.replace(':budgetId', budgetId));
-  }, [refreshSettings, budgetTrackerService, history]);
+  const handleSampleBudgetCreated = useCallback(
+    async (budgetId: string) => {
+      setShowWelcomeModal(false);
+      try {
+        await refreshSettings();
+        // Refresh budget list to include the new sample budget, then select it
+        await budgetTrackerService.loadBudgets();
+      } catch (error) {
+        // Non-critical: budgets will sync on next load
+        console.error(
+          'Error refreshing data after sample budget creation:',
+          error,
+        );
+      }
+      // Navigate to the planner to show the budget
+      history.push(
+        ROUTES.BUDGET_TRACKER_PLANNER.replace(':budgetId', budgetId),
+      );
+    },
+    [refreshSettings, budgetTrackerService, history],
+  );
 
   if (!budgets) {
     // Show offline message if we're offline, otherwise show loading spinner
@@ -334,10 +356,7 @@ const BudgetsPage: React.FC = () => {
               listName="Results"
               description="No budgets match your search query."
             />
-          ) : showWelcomeModal ? (
-            // Show nothing behind the welcome modal - modal handles onboarding
-            null
-          ) : (
+          ) : showWelcomeModal ? null : ( // Show nothing behind the welcome modal - modal handles onboarding
             // Post-onboarding empty state (user dismissed welcome modal without creating budget)
             <EmptyListMessage
               listName="Budgets"
@@ -417,7 +436,9 @@ const BudgetsPage: React.FC = () => {
                 />
                 <IonLabel>
                   <strong>{budgetCreationSuccess?.categoryCount}</strong>{' '}
-                  {budgetCreationSuccess?.categoryCount === 1 ? 'Category' : 'Categories'}
+                  {budgetCreationSuccess?.categoryCount === 1
+                    ? 'Category'
+                    : 'Categories'}
                 </IonLabel>
               </IonItem>
               <IonItem lines="none">
@@ -441,7 +462,9 @@ const BudgetsPage: React.FC = () => {
                 />
                 <IonLabel>
                   <strong>{budgetCreationSuccess?.accountCount}</strong>{' '}
-                  {budgetCreationSuccess?.accountCount === 1 ? 'Account' : 'Accounts'}
+                  {budgetCreationSuccess?.accountCount === 1
+                    ? 'Account'
+                    : 'Accounts'}
                 </IonLabel>
               </IonItem>
             </IonList>
@@ -497,7 +520,6 @@ const BudgetsPage: React.FC = () => {
           onStartFromScratch={handleOpenCreateDialog}
         />
       </ErrorBoundary>
-
     </>
   );
 };

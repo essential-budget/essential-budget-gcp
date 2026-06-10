@@ -113,7 +113,7 @@ export const OnboardingAnalytics = {
   trackAction(
     action: string,
     metadata?: Record<string, unknown>,
-    category: OnboardingEvent['eventCategory'] = 'engagement'
+    category: OnboardingEvent['eventCategory'] = 'engagement',
   ): void {
     addToBuffer({
       eventType: action,
@@ -135,7 +135,7 @@ export const OnboardingAnalytics = {
       | 'category_added'
       | 'item_added'
       | 'planner_viewed',
-    metadata?: Record<string, unknown>
+    metadata?: Record<string, unknown>,
   ): void {
     // Send immediately for critical onboarding events
     trackOnboardingEvent({
@@ -149,10 +149,7 @@ export const OnboardingAnalytics = {
   /**
    * Track a feature usage event
    */
-  trackFeatureUsage(
-    feature: string,
-    metadata?: Record<string, unknown>
-  ): void {
+  trackFeatureUsage(feature: string, metadata?: Record<string, unknown>): void {
     addToBuffer({
       eventType: feature,
       eventCategory: 'feature_usage',
@@ -163,10 +160,7 @@ export const OnboardingAnalytics = {
   /**
    * Track a retention-related event (return visit, subscription change, etc.)
    */
-  trackRetention(
-    event: string,
-    metadata?: Record<string, unknown>
-  ): void {
+  trackRetention(event: string, metadata?: Record<string, unknown>): void {
     addToBuffer({
       eventType: event,
       eventCategory: 'retention',

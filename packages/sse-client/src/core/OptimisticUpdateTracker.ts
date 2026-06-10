@@ -82,7 +82,7 @@ export class OptimisticUpdateTracker {
       }
     }
 
-    keysToDelete.forEach(key => this.updates.delete(key));
+    keysToDelete.forEach((key) => this.updates.delete(key));
   }
 
   getTrackedCount(): number {

@@ -25,7 +25,7 @@ app.post('/community', requirePremium, async (c) => {
 
     if (!action || !data) {
       throw new HTTPException(400, {
-        message: 'Missing required fields: action and data'
+        message: 'Missing required fields: action and data',
       });
     }
 
@@ -37,22 +37,28 @@ app.post('/community', requirePremium, async (c) => {
 
         if (!store || !items || !Array.isArray(items)) {
           throw new HTTPException(400, {
-            message: 'Submit action requires store and items array'
+            message: 'Submit action requires store and items array',
           });
         }
 
-        const result = await service.submitPrices({
-          store,
-          location: location || { state: 'Unknown' },
-          items,
-          privacySettings: privacySettings || { shareCity: false, shareZipPrefix: false }
-        }, userId);
+        const result = await service.submitPrices(
+          {
+            store,
+            location: location || { state: 'Unknown' },
+            items,
+            privacySettings: privacySettings || {
+              shareCity: false,
+              shareZipPrefix: false,
+            },
+          },
+          userId,
+        );
 
         return c.json({
           success: true,
           submitted: result.submitted,
           failed: result.failed,
-          message: `Successfully submitted ${result.submitted} prices`
+          message: `Successfully submitted ${result.submitted} prices`,
         });
       }
 
@@ -61,20 +67,16 @@ app.post('/community', requirePremium, async (c) => {
 
         if (!product || !state) {
           throw new HTTPException(400, {
-            message: 'Query action requires product and state'
+            message: 'Query action requires product and state',
           });
         }
 
-        const prices = await service.getCommunityPrices(
-          product,
-          state,
-          city
-        );
+        const prices = await service.getCommunityPrices(product, state, city);
 
         return c.json({
           success: true,
           prices,
-          count: prices.length
+          count: prices.length,
         });
       }
 
@@ -83,7 +85,7 @@ app.post('/community', requirePremium, async (c) => {
 
         if (!product) {
           throw new HTTPException(400, {
-            message: 'Trends action requires product'
+            message: 'Trends action requires product',
           });
         }
 
@@ -92,16 +94,15 @@ app.post('/community', requirePremium, async (c) => {
         return c.json({
           success: true,
           product,
-          trends
+          trends,
         });
       }
 
       default:
         throw new HTTPException(400, {
-          message: `Invalid action: ${action}. Valid actions are: submit, query, trends`
+          message: `Invalid action: ${action}. Valid actions are: submit, query, trends`,
         });
     }
-
   } catch (error) {
     console.error('Community prices error:', error);
 
@@ -112,9 +113,9 @@ app.post('/community', requirePremium, async (c) => {
     return c.json(
       {
         error: 'Failed to process price request',
-        details: error instanceof Error ? error.message : 'Unknown error'
+        details: error instanceof Error ? error.message : 'Unknown error',
       },
-      500
+      500,
     );
   }
 });

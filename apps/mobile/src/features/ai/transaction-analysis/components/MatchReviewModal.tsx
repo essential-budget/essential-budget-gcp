@@ -80,7 +80,6 @@ interface MatchReviewModalProps {
   onCancel: () => void;
 }
 
-
 export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
   isOpen,
   matches,
@@ -527,15 +526,17 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
     processingRef.current = true; // Mark as processing to prevent resets
     try {
       // Get selected matches with itemEvent for tracking info
-      const selectedWithEvents = enhancedMatches
-        .filter((match) => selectedMatchIds.has(match.id));
+      const selectedWithEvents = enhancedMatches.filter((match) =>
+        selectedMatchIds.has(match.id),
+      );
 
       // Extract scheduleId from itemEvent and add to match before stripping itemEvent
-      const selectedMatches = selectedWithEvents
-        .map(({ id: _id, itemEvent, ...match }) => ({
+      const selectedMatches = selectedWithEvents.map(
+        ({ id: _id, itemEvent, ...match }) => ({
           ...match,
           scheduleId: itemEvent?.schId, // Add scheduleId from itemEvent
-        }));
+        }),
+      );
 
       // Process the batch. Read the API-driven counts back so the summary
       // reflects what actually happened on the backend, not how many rows
@@ -711,7 +712,9 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
                         </div>
                         <Icon
                           ionIcon={
-                            isAccountExpanded ? chevronDownOutline : chevronForwardOutline
+                            isAccountExpanded
+                              ? chevronDownOutline
+                              : chevronForwardOutline
                           }
                         />
                       </div>
@@ -901,7 +904,10 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
                                               textAlign: 'right',
                                             }}
                                           >
-                                            {Math.round(totals.progressPercentage)}%
+                                            {Math.round(
+                                              totals.progressPercentage,
+                                            )}
+                                            %
                                           </span>
                                         </div>
                                         <p
@@ -955,7 +961,9 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
                                       key={match.id}
                                       lines="inset"
                                       button
-                                      onClick={() => handleToggleMatch(match.id)}
+                                      onClick={() =>
+                                        handleToggleMatch(match.id)
+                                      }
                                     >
                                       <EBCheckbox
                                         slot="start"
@@ -1043,9 +1051,7 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
                               >
                                 Due:{' '}
                                 {match.itemEvent?.dueOn
-                                  ? DateUtils.formatDate(
-                                      match.itemEvent.dueOn,
-                                    )
+                                  ? DateUtils.formatDate(match.itemEvent.dueOn)
                                   : 'N/A'}
                               </p>
                               <p style={{ fontSize: '0.9em' }}>
@@ -1086,30 +1092,36 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
   // already in txHsh, outside tracking period). Without this, orphan matches
   // would keep the resolve footer up forever with nothing to click.
   const visibleMatchCount = enhancedMatches.length;
-  const footerContent = visibleMatchCount > 0 ? (
-    <IonFooter className="ion-no-border">
-      <div style={{ padding: '12px 16px', paddingBottom: 'max(12px, env(safe-area-inset-bottom))' }}>
-        <IonButton
-          expand="block"
-          onClick={handleConfirm}
-          disabled={visibleSelectedCount === 0 || isResolving}
+  const footerContent =
+    visibleMatchCount > 0 ? (
+      <IonFooter className="ion-no-border">
+        <div
+          style={{
+            padding: '12px 16px',
+            paddingBottom: 'max(12px, env(safe-area-inset-bottom))',
+          }}
         >
-          {isResolving ? (
-            <>
-              <IonSpinner name="crescent" slot="start" />
-              Resolving Transactions...
-            </>
-          ) : (
-            <>
-              <IonIcon icon={checkmarkCircleOutline} slot="start" />
-              Resolve {visibleSelectedCount} Selected Match
-              {visibleSelectedCount !== 1 ? 'es' : ''}
-            </>
-          )}
-        </IonButton>
-      </div>
-    </IonFooter>
-  ) : null;
+          <IonButton
+            expand="block"
+            onClick={handleConfirm}
+            disabled={visibleSelectedCount === 0 || isResolving}
+          >
+            {isResolving ? (
+              <>
+                <IonSpinner name="crescent" slot="start" />
+                Resolving Transactions...
+              </>
+            ) : (
+              <>
+                <IonIcon icon={checkmarkCircleOutline} slot="start" />
+                Resolve {visibleSelectedCount} Selected Match
+                {visibleSelectedCount !== 1 ? 'es' : ''}
+              </>
+            )}
+          </IonButton>
+        </div>
+      </IonFooter>
+    ) : null;
 
   return (
     <StandardModalLayout
@@ -1122,18 +1134,38 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
       footer={footerContent}
       useReadableFonts
     >
-      <div style={{ padding: '16px', paddingBottom: visibleMatchCount > 0 ? '80px' : '16px' }}>
+      <div
+        style={{
+          padding: '16px',
+          paddingBottom: visibleMatchCount > 0 ? '80px' : '16px',
+        }}
+      >
         {/* Summary */}
         <IonCard>
           <IonCardContent>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                marginBottom: '8px',
+              }}
+            >
               <h2 style={{ margin: 0 }}>Match Summary</h2>
               {visibleMatchCount > 0 && (
                 <div style={{ display: 'flex', gap: '8px' }}>
-                  <IonButton fill="outline" size="small" onClick={handleSelectAll}>
+                  <IonButton
+                    fill="outline"
+                    size="small"
+                    onClick={handleSelectAll}
+                  >
                     All
                   </IonButton>
-                  <IonButton fill="outline" size="small" onClick={handleDeselectAll}>
+                  <IonButton
+                    fill="outline"
+                    size="small"
+                    onClick={handleDeselectAll}
+                  >
                     None
                   </IonButton>
                 </div>
@@ -1177,7 +1209,6 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
                 </IonCardContent>
               </IonCard>
             )}
-
       </div>
     </StandardModalLayout>
   );

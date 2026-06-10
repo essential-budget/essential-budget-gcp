@@ -20,7 +20,12 @@ export interface BlocklistEntry {
 export interface PurchaseBlocklistRepository {
   isBlocked(pgUserId: string): Promise<boolean>;
   getBlockEntry(pgUserId: string): Promise<BlocklistEntry | null>;
-  block(pgUserId: string, reason: string, blockedBy?: string, notes?: string): Promise<void>;
+  block(
+    pgUserId: string,
+    reason: string,
+    blockedBy?: string,
+    notes?: string,
+  ): Promise<void>;
   unblock(pgUserId: string): Promise<boolean>;
 }
 
@@ -76,7 +81,7 @@ export function createPurchaseBlocklistRepository(): PurchaseBlocklistRepository
       pgUserId: string,
       reason: string,
       blockedBy = 'system',
-      notes?: string
+      notes?: string,
     ): Promise<void> {
       await sql`
         INSERT INTO purchase_blocklist (user_id, reason, blocked_by, notes)

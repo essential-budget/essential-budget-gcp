@@ -38,7 +38,9 @@ vi.mock('../EntityStateStore', () => ({
 }));
 
 vi.mock('@eb-app/sse-client', () => ({
-  MutationPipeline: class { executeMutation = vi.fn(); },
+  MutationPipeline: class {
+    executeMutation = vi.fn();
+  },
 }));
 
 // Import after mocks are set up
@@ -103,7 +105,9 @@ describe('BudgetApiService', () => {
   describe('deleteBudget - optimistic usage update', () => {
     it('should decrement usage count after successful delete', async () => {
       mockCurrentUsage = { used: 3, limit: 3 };
-      mockCurrentBudgets = [{ id: 'budget-123', nm: 'Test', cur: 'USD', sort: 1, upd: '' }];
+      mockCurrentBudgets = [
+        { id: 'budget-123', nm: 'Test', cur: 'USD', sort: 1, upd: '' },
+      ];
       mockRequest.mockResolvedValue({});
 
       await service.deleteBudget('budget-123');
@@ -116,7 +120,9 @@ describe('BudgetApiService', () => {
 
     it('should not decrement below 0', async () => {
       mockCurrentUsage = { used: 0, limit: 3 };
-      mockCurrentBudgets = [{ id: 'budget-123', nm: 'Test', cur: 'USD', sort: 1, upd: '' }];
+      mockCurrentBudgets = [
+        { id: 'budget-123', nm: 'Test', cur: 'USD', sort: 1, upd: '' },
+      ];
       mockRequest.mockResolvedValue({});
 
       await service.deleteBudget('budget-123');
@@ -126,7 +132,9 @@ describe('BudgetApiService', () => {
 
     it('should not fail if usage is null', async () => {
       mockCurrentUsage = null;
-      mockCurrentBudgets = [{ id: 'budget-123', nm: 'Test', cur: 'USD', sort: 1, upd: '' }];
+      mockCurrentBudgets = [
+        { id: 'budget-123', nm: 'Test', cur: 'USD', sort: 1, upd: '' },
+      ];
       mockRequest.mockResolvedValue({});
 
       await service.deleteBudget('budget-123');
@@ -136,7 +144,9 @@ describe('BudgetApiService', () => {
 
     it('should decrement from 1 to 0', async () => {
       mockCurrentUsage = { used: 1, limit: 3 };
-      mockCurrentBudgets = [{ id: 'budget-123', nm: 'Test', cur: 'USD', sort: 1, upd: '' }];
+      mockCurrentBudgets = [
+        { id: 'budget-123', nm: 'Test', cur: 'USD', sort: 1, upd: '' },
+      ];
       mockRequest.mockResolvedValue({});
 
       await service.deleteBudget('budget-123');

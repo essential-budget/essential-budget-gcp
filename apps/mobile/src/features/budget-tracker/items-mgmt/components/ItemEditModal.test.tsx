@@ -1,5 +1,11 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
+import {
+  render,
+  screen,
+  fireEvent,
+  waitFor,
+  act,
+} from '@testing-library/react';
 import ScheduleForm from './ScheduleForm';
 import type { ScheduleForItemUpdate } from '@my-eb-app/shared/schemas';
 
@@ -47,7 +53,9 @@ vi.mock('@/core/components/FormError', () => ({
 }));
 
 vi.mock('@ionic/react', () => ({
-  IonList: ({ children, className }: any) => <div className={className}>{children}</div>,
+  IonList: ({ children, className }: any) => (
+    <div className={className}>{children}</div>
+  ),
   IonItem: ({ children }: any) => <div>{children}</div>,
   IonLabel: ({ children }: any) => <label>{children}</label>,
   IonInput: ({ value, onIonInput, type, min }: any) => (
@@ -65,16 +73,20 @@ vi.mock('@ionic/react', () => ({
       value={multiple ? value : value}
       multiple={multiple}
       onChange={(e) => {
-        const selectedOptions = Array.from(e.target.selectedOptions).map((o: any) =>
-          isNaN(Number(o.value)) ? o.value : Number(o.value)
+        const selectedOptions = Array.from(e.target.selectedOptions).map(
+          (o: any) => (isNaN(Number(o.value)) ? o.value : Number(o.value)),
         );
-        onIonChange?.({ detail: { value: multiple ? selectedOptions : selectedOptions[0] } });
+        onIonChange?.({
+          detail: { value: multiple ? selectedOptions : selectedOptions[0] },
+        });
       }}
     >
       {children}
     </select>
   ),
-  IonSelectOption: ({ children, value }: any) => <option value={value}>{children}</option>,
+  IonSelectOption: ({ children, value }: any) => (
+    <option value={value}>{children}</option>
+  ),
   IonSegment: ({ children, value, onIonChange: _onIonChange }: any) => (
     <div data-testid="ion-segment" data-value={value}>
       {children}
@@ -120,7 +132,7 @@ describe('ScheduleForm Integration - res/del preservation with real component', 
         originalSchedule={scheduleWithRes}
         onChange={onChange}
         onValidationChange={onValidationChange}
-      />
+      />,
     );
 
     // Wait for initial render to complete
@@ -159,7 +171,7 @@ describe('ScheduleForm Integration - res/del preservation with real component', 
         originalSchedule={scheduleWithDel}
         onChange={onChange}
         onValidationChange={onValidationChange}
-      />
+      />,
     );
 
     await waitFor(() => {
@@ -195,7 +207,7 @@ describe('ScheduleForm Integration - res/del preservation with real component', 
         originalSchedule={scheduleWithBoth}
         onChange={onChange}
         onValidationChange={onValidationChange}
-      />
+      />,
     );
 
     // Wait for initial render
@@ -249,7 +261,7 @@ describe('ScheduleForm Integration - res/del preservation with real component', 
         originalSchedule={scheduleWithStartPos}
         onChange={onChange}
         onValidationChange={onValidationChange}
-      />
+      />,
     );
 
     await waitFor(() => {
@@ -286,7 +298,7 @@ describe('ScheduleForm Integration - res/del preservation with real component', 
         originalSchedule={weeklySchedule}
         onChange={onChange}
         onValidationChange={onValidationChange}
-      />
+      />,
     );
 
     await waitFor(() => {
@@ -326,7 +338,7 @@ describe('ScheduleForm Integration - res/del preservation with real component', 
           originalSchedule={scheduleWithPositions}
           onChange={onChange}
           onValidationChange={onValidationChange}
-        />
+        />,
       );
 
       // Wait for ScheduleForm's useEffect to call onChange
@@ -376,7 +388,7 @@ describe('ScheduleForm Integration - res/del preservation with real component', 
           originalSchedule={originalSchedule}
           onChange={onChange}
           onValidationChange={onValidationChange}
-        />
+        />,
       );
 
       await waitFor(() => {

@@ -90,8 +90,7 @@ export function effectiveIconsToRows(icons: EffectiveIcon[]): IconRowData[] {
     const category =
       icon.cat || iconCategoryMap.get(lucideIconName) || 'Uncategorized';
     // Use tags from database if available, otherwise fall back to local synonyms
-    const tags =
-      icon.tags || iconSynonymsMap.get(lucideIconName) || null;
+    const tags = icon.tags || iconSynonymsMap.get(lucideIconName) || null;
     return {
       // Use real ID from database if available (for community icons), otherwise generate one
       id: icon.id || `icon-${icon.key}`,

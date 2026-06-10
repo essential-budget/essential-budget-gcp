@@ -139,7 +139,9 @@ export const PlaidReauthRequiredDataSchema = z.object({
   reason: z.enum(['login_required', 'permission_revoked']),
 });
 
-export type PlaidReauthRequiredData = z.infer<typeof PlaidReauthRequiredDataSchema>;
+export type PlaidReauthRequiredData = z.infer<
+  typeof PlaidReauthRequiredDataSchema
+>;
 
 export const PlaidConsentExpiringDataSchema = z.object({
   itemId: z.uuid(),
@@ -147,14 +149,18 @@ export const PlaidConsentExpiringDataSchema = z.object({
   expirationDate: z.string().datetime().optional(),
 });
 
-export type PlaidConsentExpiringData = z.infer<typeof PlaidConsentExpiringDataSchema>;
+export type PlaidConsentExpiringData = z.infer<
+  typeof PlaidConsentExpiringDataSchema
+>;
 
 export const PlaidConnectionRestoredDataSchema = z.object({
   itemId: z.uuid(),
   institutionName: z.string(),
 });
 
-export type PlaidConnectionRestoredData = z.infer<typeof PlaidConnectionRestoredDataSchema>;
+export type PlaidConnectionRestoredData = z.infer<
+  typeof PlaidConnectionRestoredDataSchema
+>;
 
 /**
  * One digest row per user per local day (idempotency on digestDate via a

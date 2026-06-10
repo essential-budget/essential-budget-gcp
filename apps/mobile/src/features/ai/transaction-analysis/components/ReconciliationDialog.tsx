@@ -10,7 +10,12 @@ import { useTheme } from '@/core/contexts/ThemeContext';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import { subscriptionService } from '@/core/features/subscription/services/SubscriptionService';
 import { PromptGenerationService } from '@my-eb-app/shared';
-import type { ItemEvent, Item, Account, Category } from '@my-eb-app/shared/types/budget-tracker';
+import type {
+  ItemEvent,
+  Item,
+  Account,
+  Category,
+} from '@my-eb-app/shared/types/budget-tracker';
 import type { TransactionMatch } from './MatchReviewModal';
 import type { TransactionInputPanelProps } from './TransactionInputPanel';
 
@@ -37,8 +42,14 @@ import { useWorkflowState } from '../hooks/useWorkflowState';
 import { useTransactionMatching } from '../hooks/useTransactionMatching';
 import { useAIMode } from '../hooks/useAIMode';
 import { usePlaidTransactionFetch } from '../hooks/usePlaidTransactionFetch';
-import { useReconciliation, type ReconciliationMode } from '../hooks/useReconciliation';
-import { useReconciliationHandlers, handlePlannerResult } from '../hooks/useReconciliationHandlers';
+import {
+  useReconciliation,
+  type ReconciliationMode,
+} from '../hooks/useReconciliation';
+import {
+  useReconciliationHandlers,
+  handlePlannerResult,
+} from '../hooks/useReconciliationHandlers';
 import { getInputReady } from '../utils/reconciliationInputReady';
 
 // Styles
@@ -71,7 +82,11 @@ interface ReconciliationDialogProps {
     errors: string[];
     transactionsAdded: number;
   } | void> | void;
-  onLoadingChange?: (isLoading: boolean, stage?: string, message?: string) => void;
+  onLoadingChange?: (
+    isLoading: boolean,
+    stage?: string,
+    message?: string,
+  ) => void;
   aiLoading?: boolean;
   aiLoadingMessage?: string;
 }
@@ -107,28 +122,45 @@ export const ReconciliationDialog: React.FC<ReconciliationDialogProps> = ({
   // the hook's transactionSource default. budgetHasPlaidData alone is monotonic — once
   // a budget has had Plaid data, the flag stays true even after every account is unlinked,
   // so it can't be used to decide runtime behavior.
-  const { items: plaidItems, loading: plaidAccountsLoading } = usePlaidAccounts();
-  const { fetchAndConvert: fetchPlaidTransactions } = usePlaidTransactionFetch();
-  const linkedPlaidAccounts = useLinkedPlaidAccounts(budgetAccounts, plaidItems);
+  const { items: plaidItems, loading: plaidAccountsLoading } =
+    usePlaidAccounts();
+  const { fetchAndConvert: fetchPlaidTransactions } =
+    usePlaidTransactionFetch();
+  const linkedPlaidAccounts = useLinkedPlaidAccounts(
+    budgetAccounts,
+    plaidItems,
+  );
   const isLinkedPlaidBudget =
     budgetHasPlaidData && linkedPlaidAccounts.length > 0;
 
   const reconciliation = useReconciliation({
-    budgetId, availableModes, defaultMode, isLinkedPlaidBudget,
+    budgetId,
+    availableModes,
+    defaultMode,
+    isLinkedPlaidBudget,
   });
 
   const workflow = useWorkflowState();
   const {
-    step, setStep, generatedPrompt,
-    aiResponse, setAiResponse,
-    copied, setCopied,
-    validationErrors, setValidationErrors,
-    error, setError,
-    successMessage, setSuccessMessage,
+    step,
+    setStep,
+    generatedPrompt,
+    aiResponse,
+    setAiResponse,
+    copied,
+    setCopied,
+    validationErrors,
+    setValidationErrors,
+    error,
+    setError,
+    successMessage,
+    setSuccessMessage,
   } = workflow;
 
   const aiMode = useAIMode(userIsPremium);
-  const [localUseIntegratedAI, setLocalUseIntegratedAI] = useState<boolean | null>(null);
+  const [localUseIntegratedAI, setLocalUseIntegratedAI] = useState<
+    boolean | null
+  >(null);
   const useIntegratedAI = localUseIntegratedAI ?? aiMode.useIntegratedAI;
   const effectiveUseIntegratedAI = userIsPremium ? useIntegratedAI : false;
 
@@ -153,13 +185,19 @@ export const ReconciliationDialog: React.FC<ReconciliationDialogProps> = ({
     budgetCurrency: currency,
     onLoadingChange,
     onSuccess: (result) =>
-      handlePlannerResult(result, {
-        setError: plannerMode.setError,
-        showInfo: matching.showInfo,
-        closeInfo: matching.closeInfo,
-        reprocessWithoutDuplicateFilter: plannerMode.reprocessWithoutDuplicateFilter,
-        openMatchReview: matching.openMatchReview,
-      }, setInitialMatchCount, setError),
+      handlePlannerResult(
+        result,
+        {
+          setError: plannerMode.setError,
+          showInfo: matching.showInfo,
+          closeInfo: matching.closeInfo,
+          reprocessWithoutDuplicateFilter:
+            plannerMode.reprocessWithoutDuplicateFilter,
+          openMatchReview: matching.openMatchReview,
+        },
+        setInitialMatchCount,
+        setError,
+      ),
   });
 
   const handlers = useReconciliationHandlers({
@@ -197,11 +235,16 @@ export const ReconciliationDialog: React.FC<ReconciliationDialogProps> = ({
   const isCompareBudget = reconciliation.mode === 'compare-budget';
   const isAutoResolve = reconciliation.mode === 'auto-resolve';
 
-  const effectiveAnalysis = reconciliation.analysis || handlers.compareBudgetAnalysis;
+  const effectiveAnalysis =
+    reconciliation.analysis || handlers.compareBudgetAnalysis;
 
   const isInputReady = getInputReady(
-    reconciliation.mode, effectiveUseIntegratedAI,
-    isLinkedPlaidBudget, fileHandling.transactionText, fileHandling.fileNames, fileHandling.accountNames,
+    reconciliation.mode,
+    effectiveUseIntegratedAI,
+    isLinkedPlaidBudget,
+    fileHandling.transactionText,
+    fileHandling.fileNames,
+    fileHandling.accountNames,
   );
   const isSaveDisabled =
     (step === 'input' && !isInputReady) ||
@@ -292,14 +335,23 @@ export const ReconciliationDialog: React.FC<ReconciliationDialogProps> = ({
   };
 
   const handleCanDismiss = async (): Promise<boolean> => {
-    if (matching.showMatchReview && initialMatchCount > 0 && matching.aiMatches.length === initialMatchCount) {
+    if (
+      matching.showMatchReview &&
+      initialMatchCount > 0 &&
+      matching.aiMatches.length === initialMatchCount
+    ) {
       return new Promise((resolve) => {
         presentAlert({
           header: 'Discard Matches?',
-          message: 'You have not resolved any transactions yet. Are you sure you want to close without taking action?',
+          message:
+            'You have not resolved any transactions yet. Are you sure you want to close without taking action?',
           buttons: [
             { text: 'Cancel', role: 'cancel', handler: () => resolve(false) },
-            { text: 'Close Anyway', role: 'destructive', handler: () => resolve(true) },
+            {
+              text: 'Close Anyway',
+              role: 'destructive',
+              handler: () => resolve(true),
+            },
           ],
         });
       });
@@ -328,12 +380,19 @@ export const ReconciliationDialog: React.FC<ReconciliationDialogProps> = ({
       const result = await onConfirm(resolutions, matching.transactions);
       const matchesToRemove = result?.errorCount ? [] : selectedMatches;
       const remaining = matching.aiMatches.filter(
-        (match) => !matchesToRemove.some((s) =>
-          s.itemId === match.itemId && s.eventPos === match.eventPos && s.transactionIndex === match.transactionIndex,
-        ),
+        (match) =>
+          !matchesToRemove.some(
+            (s) =>
+              s.itemId === match.itemId &&
+              s.eventPos === match.eventPos &&
+              s.transactionIndex === match.transactionIndex,
+          ),
       );
       matching.setAiMatches(remaining);
-      if (remaining.length === 0) { matching.closeMatchReview(); onClose(); }
+      if (remaining.length === 0) {
+        matching.closeMatchReview();
+        onClose();
+      }
       // Hand the API counts back to the modal so it can show truthful
       // "X of Y transactions resolved • Z events resolved" totals instead
       // of incrementing by selectedMatches.length (which over-counts for
@@ -344,7 +403,11 @@ export const ReconciliationDialog: React.FC<ReconciliationDialogProps> = ({
         errorCount: result?.errorCount ?? 0,
       };
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to resolve transactions. Please try again.');
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Failed to resolve transactions. Please try again.',
+      );
       // Re-throw so MatchReviewModal.handleConfirm's catch fires and the
       // "Resolved X of Y" counter doesn't tick up for a fully-failed batch.
       throw err;
@@ -355,7 +418,8 @@ export const ReconciliationDialog: React.FC<ReconciliationDialogProps> = ({
 
   const getInputContent = (): React.ReactNode => {
     if (step !== 'input') return null;
-    if (isCompareBudget && isLinkedPlaidBudget && effectiveUseIntegratedAI) return null;
+    if (isCompareBudget && isLinkedPlaidBudget && effectiveUseIntegratedAI)
+      return null;
     if (isAutoResolve && isLinkedPlaidBudget && effectiveUseIntegratedAI) {
       return (
         <PlaidAccountList
@@ -377,10 +441,20 @@ export const ReconciliationDialog: React.FC<ReconciliationDialogProps> = ({
         userIsPremium={userIsPremium}
         isDragging={fileHandling.isDragging}
         error={fileHandling.error}
-        onFileSelect={(files, append) => fileHandling.handleFileSelect(files, append, 'planner', budgetAccounts)}
+        onFileSelect={(files, append) =>
+          fileHandling.handleFileSelect(
+            files,
+            append,
+            'planner',
+            budgetAccounts,
+          )
+        }
         onRemoveFile={fileHandling.handleRemoveFile}
         onAccountNameChange={(fileName, value) =>
-          fileHandling.setAccountNames((prev) => ({ ...prev, [fileName]: value }))
+          fileHandling.setAccountNames((prev) => ({
+            ...prev,
+            [fileName]: value,
+          }))
         }
         onDragOver={fileHandling.handleDragOver}
         onDragLeave={fileHandling.handleDragLeave}
@@ -440,8 +514,20 @@ export const ReconciliationDialog: React.FC<ReconciliationDialogProps> = ({
       hideSave
       isLoading={aiLoading || showAnalysisLoading}
       loadingIndicator={aiLoading || showAnalysisLoading ? 'ai-pig' : 'spinner'}
-      loadingMessage={aiLoading ? aiLoadingMessage : showAnalysisLoading ? 'Analyzing your bank activity...' : undefined}
-      loadingSubtext={aiLoading ? 'Usually takes 1-2 minutes' : showAnalysisLoading ? 'Comparing recent transactions against your budget' : undefined}
+      loadingMessage={
+        aiLoading
+          ? aiLoadingMessage
+          : showAnalysisLoading
+            ? 'Analyzing your bank activity...'
+            : undefined
+      }
+      loadingSubtext={
+        aiLoading
+          ? 'Usually takes 1-2 minutes'
+          : showAnalysisLoading
+            ? 'Comparing recent transactions against your budget'
+            : undefined
+      }
       asyncTimeout={aiLoading ? 150000 : 5000}
       useReadableFonts
     >
@@ -463,24 +549,37 @@ export const ReconciliationDialog: React.FC<ReconciliationDialogProps> = ({
                 {step === 'input' && (
                   <HelpAccordion title="How does Auto-Resolve work?">
                     <p style={{ margin: '0 0 12px 0' }}>
-                      Match bank transactions to scheduled events so you can track what's been paid.
-                      AI suggests matches for you to review.
+                      Match bank transactions to scheduled events so you can
+                      track what's been paid. AI suggests matches for you to
+                      review.
                     </p>
                     <p style={{ margin: '0 0 12px 0' }}>
-                      <strong>Regular Events:</strong> Confirming a match resolves the event and moves it to history.
+                      <strong>Regular Events:</strong> Confirming a match
+                      resolves the event and moves it to history.
                     </p>
                     <p style={{ margin: '0 0 12px 0' }}>
-                      <strong>Transaction Tracked Events:</strong> Transactions are added to the event.
-                      The event resolves when the total reaches or exceeds the budgeted amount.
+                      <strong>Transaction Tracked Events:</strong> Transactions
+                      are added to the event. The event resolves when the total
+                      reaches or exceeds the budgeted amount.
                     </p>
-                    <p style={{ margin: 0, fontSize: '0.8125rem', fontStyle: 'italic' }}>
-                      AI matching is optional; you can always resolve events manually using the toolbar.
+                    <p
+                      style={{
+                        margin: 0,
+                        fontSize: '0.8125rem',
+                        fontStyle: 'italic',
+                      }}
+                    >
+                      AI matching is optional; you can always resolve events
+                      manually using the toolbar.
                     </p>
                   </HelpAccordion>
                 )}
 
                 <TransactionInputPanel {...inputPanelProps} />
-                <ActionButtons {...actionButtonProps} onAnalyze={handlePrimaryAction} />
+                <ActionButtons
+                  {...actionButtonProps}
+                  onAnalyze={handlePrimaryAction}
+                />
               </>
             )}
 
@@ -508,7 +607,10 @@ export const ReconciliationDialog: React.FC<ReconciliationDialogProps> = ({
 
           <IonToast
             isOpen={!!error || !!plannerMode.error}
-            onDidDismiss={() => { setError(''); plannerMode.setError(null); }}
+            onDidDismiss={() => {
+              setError('');
+              plannerMode.setError(null);
+            }}
             message={error || plannerMode.error?.message}
             duration={5000}
             color="danger"
@@ -536,7 +638,10 @@ export const ReconciliationDialog: React.FC<ReconciliationDialogProps> = ({
               transactions={matching.transactions}
               itemEvents={plannerItems || []}
               onConfirm={handleConfirmMatches}
-              onCancel={() => { matching.closeMatchReview(); onClose(); }}
+              onCancel={() => {
+                matching.closeMatchReview();
+                onClose();
+              }}
             />
             <AIInfoModal
               isOpen={matching.infoModalOpen}
@@ -559,14 +664,20 @@ export const ReconciliationDialog: React.FC<ReconciliationDialogProps> = ({
 
 // --- Pure functions (outside component) ---
 
-function useLinkedPlaidAccounts(budgetAccounts: Account[] | undefined, plaidItems: PlaidItem[]) {
+function useLinkedPlaidAccounts(
+  budgetAccounts: Account[] | undefined,
+  plaidItems: PlaidItem[],
+) {
   return React.useMemo(() => {
     if (!budgetAccounts?.length) return [];
 
-    const sorted = [...budgetAccounts].sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0));
+    const sorted = [...budgetAccounts].sort(
+      (a, b) => (a.sort ?? 0) - (b.sort ?? 0),
+    );
     const plaidMap = new Map<string, { icn?: string; colorIndex: number }>();
     sorted.forEach((a, i) => {
-      if (a.plaidAccountId) plaidMap.set(a.plaidAccountId, { icn: a.icn, colorIndex: i });
+      if (a.plaidAccountId)
+        plaidMap.set(a.plaidAccountId, { icn: a.icn, colorIndex: i });
     });
     if (plaidMap.size === 0) return [];
 

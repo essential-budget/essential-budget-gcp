@@ -91,7 +91,8 @@ const ShareIconCellRenderer: React.FC<ShareIconCellRendererProps> = ({
     setPopoverState({ open: true, event: e.nativeEvent });
 
     // Only fetch if user is owner OR visibility is enabled
-    const canViewShares = effectivePermission === 'owner' || (data as any).shrVis;
+    const canViewShares =
+      effectivePermission === 'owner' || (data as any).shrVis;
 
     if (!sharingData && !loading && canViewShares) {
       setLoading(true);
@@ -109,7 +110,8 @@ const ShareIconCellRenderer: React.FC<ShareIconCellRendererProps> = ({
   };
 
   // Determine if we're showing limited view (non-owner without full access)
-  const isLimitedView = effectivePermission !== 'owner' && !(data as any).shrVis;
+  const isLimitedView =
+    effectivePermission !== 'owner' && !(data as any).shrVis;
 
   // Group shares by permission level (for full view)
   const groupedShares =
@@ -129,7 +131,10 @@ const ShareIconCellRenderer: React.FC<ShareIconCellRendererProps> = ({
 
   // For public budget users who are not in the share list, get owner info
   const publicBudgetOwner =
-    isPublic && effectivePermission !== 'owner' && !myShareInfo && groupedShares?.owners[0];
+    isPublic &&
+    effectivePermission !== 'owner' &&
+    !myShareInfo &&
+    groupedShares?.owners[0];
 
   // Format date
   const formatDate = (dateString: string) => {
@@ -145,7 +150,10 @@ const ShareIconCellRenderer: React.FC<ShareIconCellRendererProps> = ({
   const getSharedByText = () => {
     if (myShareInfo) {
       // User is in share list - show username if available, otherwise email
-      const name = (myShareInfo as any).shared_by_username || (myShareInfo as any).shared_by_email || 'Unknown';
+      const name =
+        (myShareInfo as any).shared_by_username ||
+        (myShareInfo as any).shared_by_email ||
+        'Unknown';
       return `Shared by ${name} on ${formatDate(myShareInfo.created_at)}`;
     }
     if (publicBudgetOwner) {
@@ -253,7 +261,9 @@ const ShareIconCellRenderer: React.FC<ShareIconCellRendererProps> = ({
         <div className="share-details-container">
           {/* Fixed header section */}
           {isPublic && (
-            <div className={`share-details-header${isLimitedView && !loading && !error ? ' no-border' : ''}`}>
+            <div
+              className={`share-details-header${isLimitedView && !loading && !error ? ' no-border' : ''}`}
+            >
               <div className="share-details-title">
                 <Icon ionIcon={globeOutline} size="1.25rem" />
                 <strong>Public Budget</strong>

@@ -17,7 +17,8 @@ import type {
 export class SSEConnectionManager {
   private connections = new Map<string, Set<SSEConnection>>();
   private connectionById = new Map<string, SSEConnection>();
-  private heartbeatInterval: ReturnType<typeof globalThis.setInterval> | null = null;
+  private heartbeatInterval: ReturnType<typeof globalThis.setInterval> | null =
+    null;
   private heartbeatCount = 0;
   private eventBusInitialized = false;
 
@@ -33,9 +34,10 @@ export class SSEConnectionManager {
     this.maxConnectionsPerUser = config?.maxConnectionsPerUser ?? 5;
     this.connectionTimeoutMs = config?.connectionTimeoutMs ?? 5 * 60 * 1000;
     this.heartbeatFrequencyMs = config?.heartbeatFrequencyMs ?? 30 * 1000;
-    this.instanceId = config?.instanceId
-      ?? process.env.K_REVISION
-      ?? `local-${Math.random().toString(36).substring(2, 8)}`;
+    this.instanceId =
+      config?.instanceId ??
+      process.env.K_REVISION ??
+      `local-${Math.random().toString(36).substring(2, 8)}`;
 
     this.startHeartbeat();
     this.initializeEventBus();
@@ -72,15 +74,17 @@ export class SSEConnectionManager {
       const oldest = this.findOldestConnection(userConnections);
       if (oldest) {
         const evictedAgeMs = Date.now() - oldest.lastActivity.getTime();
-        console.log(JSON.stringify({
-          message: '[SSE] Connection evicted',
-          reason: 'maxConnectionsPerUser exceeded',
-          userId,
-          evictedConnectionId: oldest.connectionId,
-          evictedConnectionAgeMs: evictedAgeMs,
-          userConnectionCount: userConnections.size,
-          maxConnectionsPerUser: this.maxConnectionsPerUser,
-        }));
+        console.log(
+          JSON.stringify({
+            message: '[SSE] Connection evicted',
+            reason: 'maxConnectionsPerUser exceeded',
+            userId,
+            evictedConnectionId: oldest.connectionId,
+            evictedConnectionAgeMs: evictedAgeMs,
+            userConnectionCount: userConnections.size,
+            maxConnectionsPerUser: this.maxConnectionsPerUser,
+          }),
+        );
         this.removeConnection(oldest.connectionId);
       }
     }
@@ -139,7 +143,9 @@ export class SSEConnectionManager {
     try {
       const result = connection.stream.close();
       if (result instanceof Promise) {
-        result.catch(() => { /* already closed or write failed — fine */ });
+        result.catch(() => {
+          /* already closed or write failed — fine */
+        });
       }
     } catch {
       // Stream may already be closed (normal for client-driven aborts)
@@ -150,7 +156,9 @@ export class SSEConnectionManager {
     });
   }
 
-  async handleDataChangeEvent(eventWithMetadata: SSEEventWithMetadata): Promise<void> {
+  async handleDataChangeEvent(
+    eventWithMetadata: SSEEventWithMetadata,
+  ): Promise<void> {
     const event = eventWithMetadata.event;
 
     const eventMetadata = event.metadata;
@@ -177,16 +185,27 @@ export class SSEConnectionManager {
     for (const userId of affectedUsers) {
       if (!skipPendingStorage && eventId) {
         try {
-          await this.eventBus.storePendingEvent(userId, eventId, sanitizedEvent);
+          await this.eventBus.storePendingEvent(
+            userId,
+            eventId,
+            sanitizedEvent,
+          );
         } catch (error) {
-          console.error(`[SSE] Failed to store pending event for user ${userId}:`, error);
+          console.error(
+            `[SSE] Failed to store pending event for user ${userId}:`,
+            error,
+          );
         }
       }
       await this.broadcastToUser(userId, sanitizedEvent);
     }
   }
 
-  getStats(): { totalConnections: number; uniqueUsers: number; connectionsByUser: Map<string, number> } {
+  getStats(): {
+    totalConnections: number;
+    uniqueUsers: number;
+    connectionsByUser: Map<string, number>;
+  } {
     const connectionsByUser = new Map<string, number>();
     for (const [userId, conns] of this.connections) {
       connectionsByUser.set(userId, conns.size);
@@ -202,19 +221,26 @@ export class SSEConnectionManager {
     try {
       return await this.eventBus.getConnectionStats();
     } catch {
-      return { total: this.connectionById.size, uniqueUsers: this.connections.size };
+      return {
+        total: this.connectionById.size,
+        uniqueUsers: this.connections.size,
+      };
     }
   }
 
-  async getInstanceStats(): Promise<Array<{ instanceId: string; connections: number; lastSeen: string }>> {
+  async getInstanceStats(): Promise<
+    Array<{ instanceId: string; connections: number; lastSeen: string }>
+  > {
     try {
       return await this.eventBus.getInstanceStats();
     } catch {
-      return [{
-        instanceId: this.instanceId,
-        connections: this.connectionById.size,
-        lastSeen: new Date().toISOString(),
-      }];
+      return [
+        {
+          instanceId: this.instanceId,
+          connections: this.connectionById.size,
+          lastSeen: new Date().toISOString(),
+        },
+      ];
     }
   }
 
@@ -227,7 +253,9 @@ export class SSEConnectionManager {
           type: 'shutdown',
           message: 'Server is shutting down',
         });
-      } catch { /* ignore */ }
+      } catch {
+        /* ignore */
+      }
     }
 
     this.connections.clear();
@@ -240,20 +268,27 @@ export class SSEConnectionManager {
 
   private async sendPendingEvents(connection: SSEConnection): Promise<void> {
     try {
-      const pendingEvents = await this.eventBus.getPendingEvents(connection.userId);
+      const pendingEvents = await this.eventBus.getPendingEvents(
+        connection.userId,
+      );
 
       for (const event of pendingEvents) {
         await this.sendToConnection(connection, event);
       }
     } catch (error) {
-      console.error(`[SSE] Failed to get pending events for ${connection.userId}:`, error);
+      console.error(
+        `[SSE] Failed to get pending events for ${connection.userId}:`,
+        error,
+      );
       try {
         await this.sendToConnection(connection, {
           type: 'system.pendingEventsFailed',
           message: 'Please refetch data',
           connectionId: connection.connectionId,
         });
-      } catch { /* ignore */ }
+      } catch {
+        /* ignore */
+      }
     }
   }
 
@@ -281,7 +316,10 @@ export class SSEConnectionManager {
     }
   }
 
-  private async broadcastToUser(userId: string, event: SSEEvent): Promise<void> {
+  private async broadcastToUser(
+    userId: string,
+    event: SSEEvent,
+  ): Promise<void> {
     const userConnections = this.connections.get(userId);
     if (!userConnections || userConnections.size === 0) return;
 
@@ -301,7 +339,10 @@ export class SSEConnectionManager {
     }
   }
 
-  private async sendToConnection(connection: SSEConnection, data: unknown): Promise<void> {
+  private async sendToConnection(
+    connection: SSEConnection,
+    data: unknown,
+  ): Promise<void> {
     const message = JSON.stringify(data);
     const eventData = data as { eventType?: string; eventId?: string };
 
@@ -335,20 +376,24 @@ export class SSEConnectionManager {
     for (const connectionId of deadConnections) {
       if (heartbeatTimeoutIds.has(connectionId)) {
         const conn = this.connectionById.get(connectionId);
-        console.warn(JSON.stringify({
-          message: '[SSE] Connection timed out (heartbeat)',
-          reason: 'no activity within connectionTimeoutMs',
-          userId: conn?.userId,
-          connectionId,
-          connectionAgeMs: conn ? now - conn.lastActivity.getTime() : null,
-          connectionTimeoutMs: this.connectionTimeoutMs,
-        }));
+        console.warn(
+          JSON.stringify({
+            message: '[SSE] Connection timed out (heartbeat)',
+            reason: 'no activity within connectionTimeoutMs',
+            userId: conn?.userId,
+            connectionId,
+            connectionAgeMs: conn ? now - conn.lastActivity.getTime() : null,
+            connectionTimeoutMs: this.connectionTimeoutMs,
+          }),
+        );
       }
       this.removeConnection(connectionId);
     }
 
     if (this.heartbeatCount % 2 === 0) {
-      this.eventBus.updateInstanceStats(this.instanceId, this.connectionById.size).catch(() => {});
+      this.eventBus
+        .updateInstanceStats(this.instanceId, this.connectionById.size)
+        .catch(() => {});
 
       // Periodic stats snapshot (every 2 heartbeats = ~60s). Emits even when idle
       // so diagnostic tools can see ambient state vs. spikes.
@@ -357,13 +402,15 @@ export class SSEConnectionManager {
         const age = now - conn.lastActivity.getTime();
         if (age > oldestAgeMs) oldestAgeMs = age;
       }
-      console.log(JSON.stringify({
-        message: '[SSE] Stats snapshot',
-        totalConnections: this.connectionById.size,
-        uniqueUsers: this.connections.size,
-        oldestConnectionAgeMs: oldestAgeMs,
-        instanceId: this.instanceId,
-      }));
+      console.log(
+        JSON.stringify({
+          message: '[SSE] Stats snapshot',
+          totalConnections: this.connectionById.size,
+          uniqueUsers: this.connections.size,
+          oldestConnectionAgeMs: oldestAgeMs,
+          instanceId: this.instanceId,
+        }),
+      );
     }
   }
 
@@ -382,7 +429,9 @@ export class SSEConnectionManager {
     }
   }
 
-  private findOldestConnection(connections: Set<SSEConnection>): SSEConnection | null {
+  private findOldestConnection(
+    connections: Set<SSEConnection>,
+  ): SSEConnection | null {
     let oldest: SSEConnection | null = null;
     let oldestTime = Date.now();
 

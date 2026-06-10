@@ -1,6 +1,12 @@
 import React, { useMemo, useState, useCallback, useEffect } from 'react';
 import { IonContent, IonModal, IonSpinner, IonIcon } from '@ionic/react';
-import { closeOutline, saveOutline, arrowForwardOutline, arrowBackOutline, expandOutline } from 'ionicons/icons';
+import {
+  closeOutline,
+  saveOutline,
+  arrowForwardOutline,
+  arrowBackOutline,
+  expandOutline,
+} from 'ionicons/icons';
 import { EBToolbar, type EBToolbarItem } from '@/core/components/EBToolbar';
 import { useTheme } from '@/core/contexts/ThemeContext';
 import { useAppToast } from '@/core/hooks/useAppToast';
@@ -106,8 +112,8 @@ export default function StandardModalLayout({
             const timeoutPromise = new Promise<never>((_, reject) =>
               setTimeout(
                 () => reject(new Error('Operation timed out')),
-                asyncTimeout
-              )
+                asyncTimeout,
+              ),
             );
             await Promise.race([result, timeoutPromise]);
           }
@@ -124,7 +130,7 @@ export default function StandardModalLayout({
         }
       };
     },
-    [asyncTimeout, presentToast]
+    [asyncTimeout, presentToast],
   );
 
   const handleClose = useCallback(async () => {
@@ -202,7 +208,18 @@ export default function StandardModalLayout({
     });
 
     return items;
-  }, [wrappedOnBack, wrappedOnNext, nextDisabled, wrappedOnSave, hideSave, saveDisabled, onExpand, isLoading, loadingIndicator, handleClose]);
+  }, [
+    wrappedOnBack,
+    wrappedOnNext,
+    nextDisabled,
+    wrappedOnSave,
+    hideSave,
+    saveDisabled,
+    onExpand,
+    isLoading,
+    loadingIndicator,
+    handleClose,
+  ]);
 
   // canDismiss: For AI operations (ai-pig indicator), block dismissal during loading.
   // For regular operations (spinner), allow dismissal since they complete quickly.
@@ -216,7 +233,7 @@ export default function StandardModalLayout({
   const handleDidDismiss = useCallback(() => {
     requestAnimationFrame(() => {
       const hasVisibleOverlay = document.querySelector(
-        'ion-modal.show-modal, ion-alert.show-alert, ion-action-sheet.show-action-sheet'
+        'ion-modal.show-modal, ion-alert.show-alert, ion-action-sheet.show-action-sheet',
       );
       if (!hasVisibleOverlay) {
         document.body.classList.remove('backdrop-no-scroll');
@@ -230,7 +247,7 @@ export default function StandardModalLayout({
     return () => {
       requestAnimationFrame(() => {
         const hasVisibleOverlay = document.querySelector(
-          'ion-modal.show-modal, ion-alert.show-alert, ion-action-sheet.show-action-sheet'
+          'ion-modal.show-modal, ion-alert.show-alert, ion-action-sheet.show-action-sheet',
         );
         if (!hasVisibleOverlay) {
           document.body.classList.remove('backdrop-no-scroll');
@@ -251,9 +268,11 @@ export default function StandardModalLayout({
       <EBToolbar
         title={typeof title === 'string' ? title : undefined}
         titleAlign="left"
-        leftContent={typeof title !== 'string' ? (
-          <span className="eb-toolbar-title">{title}</span>
-        ) : undefined}
+        leftContent={
+          typeof title !== 'string' ? (
+            <span className="eb-toolbar-title">{title}</span>
+          ) : undefined
+        }
         rightItems={rightItems}
         disableOverflow
       />

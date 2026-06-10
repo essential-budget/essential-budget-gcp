@@ -61,7 +61,9 @@ describe('usePlaidEvents — plaid_item_updated toast handling', () => {
     expect(presentToastMock.mock.calls[0][0]).toMatchObject({
       color: 'warning',
     });
-    expect(presentToastMock.mock.calls[0][0].message).toMatch(/needs to be updated/i);
+    expect(presentToastMock.mock.calls[0][0].message).toMatch(
+      /needs to be updated/i,
+    );
   });
 
   it('shows a warning toast when status flips to disabled (permission revoked)', async () => {
@@ -76,7 +78,9 @@ describe('usePlaidEvents — plaid_item_updated toast handling', () => {
     expect(presentToastMock.mock.calls[0][0]).toMatchObject({
       color: 'warning',
     });
-    expect(presentToastMock.mock.calls[0][0].message).toMatch(/revoked|reconnect/i);
+    expect(presentToastMock.mock.calls[0][0].message).toMatch(
+      /revoked|reconnect/i,
+    );
   });
 
   it('does NOT toast when status flips to active (healthy state)', async () => {

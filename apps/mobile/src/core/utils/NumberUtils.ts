@@ -4,7 +4,10 @@
  */
 
 import { translate } from '@/translations';
-import { NumberUtils as SharedNumberUtils, setTranslateFunction } from '@my-eb-app/shared';
+import {
+  NumberUtils as SharedNumberUtils,
+  setTranslateFunction,
+} from '@my-eb-app/shared';
 
 // Initialize the translation function for error messages
 setTranslateFunction(translate);

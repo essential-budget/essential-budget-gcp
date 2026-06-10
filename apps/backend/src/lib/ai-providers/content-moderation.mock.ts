@@ -15,12 +15,18 @@
  * - Image base64 starting with "MOCK_HAS_WORDS": text detected (triggers retry)
  */
 
-import type { ModerationResult, TextModerationResult } from './content-moderation.provider';
+import type {
+  ModerationResult,
+  TextModerationResult,
+} from './content-moderation.provider';
 
 /**
  * Trigger patterns for text moderation rejection
  */
-const TEXT_REJECTION_TRIGGERS: Record<string, { category: string; reason: string }> = {
+const TEXT_REJECTION_TRIGGERS: Record<
+  string,
+  { category: string; reason: string }
+> = {
   MOCK_TOXIC: {
     category: 'Toxic (95%)',
     reason: 'Content flagged for toxic language',
@@ -99,7 +105,9 @@ export class MockContentModerationProvider {
     // Check for trigger patterns
     for (const [trigger, config] of Object.entries(TEXT_REJECTION_TRIGGERS)) {
       if (upperText.includes(trigger)) {
-        console.log(`[MockModeration] Text rejected: trigger "${trigger}" found`);
+        console.log(
+          `[MockModeration] Text rejected: trigger "${trigger}" found`,
+        );
 
         return {
           approved: false,
@@ -135,10 +143,19 @@ export class MockContentModerationProvider {
   async moderateImage(imageBase64: string): Promise<ModerationResult> {
     const startTime = Date.now();
 
-    type Likelihood = 'UNKNOWN' | 'VERY_UNLIKELY' | 'UNLIKELY' | 'POSSIBLE' | 'LIKELY' | 'VERY_LIKELY';
+    type Likelihood =
+      | 'UNKNOWN'
+      | 'VERY_UNLIKELY'
+      | 'UNLIKELY'
+      | 'POSSIBLE'
+      | 'LIKELY'
+      | 'VERY_LIKELY';
 
     // Default approved categories
-    const defaultCategories: Record<'adult' | 'violence' | 'racy' | 'medical', { level: Likelihood; blocked: boolean }> = {
+    const defaultCategories: Record<
+      'adult' | 'violence' | 'racy' | 'medical',
+      { level: Likelihood; blocked: boolean }
+    > = {
       adult: { level: 'VERY_UNLIKELY', blocked: false },
       violence: { level: 'VERY_UNLIKELY', blocked: false },
       racy: { level: 'VERY_UNLIKELY', blocked: false },
@@ -148,7 +165,9 @@ export class MockContentModerationProvider {
     // Check for trigger patterns at start of base64 string
     for (const [trigger, config] of Object.entries(IMAGE_REJECTION_TRIGGERS)) {
       if (imageBase64.startsWith(trigger)) {
-        console.log(`[MockModeration] Image rejected: trigger "${trigger}" found`);
+        console.log(
+          `[MockModeration] Image rejected: trigger "${trigger}" found`,
+        );
 
         // Create categories with the flagged one updated
         const categories = { ...defaultCategories };
@@ -219,7 +238,9 @@ export class MockContentModerationProvider {
     // Check for trigger patterns at start of base64 string
     for (const [trigger, texts] of Object.entries(TEXT_DETECTION_TRIGGERS)) {
       if (imageBase64.startsWith(trigger)) {
-        console.log(`[MockModeration] Text detected: trigger "${trigger}" found`);
+        console.log(
+          `[MockModeration] Text detected: trigger "${trigger}" found`,
+        );
 
         return {
           hasText: true,

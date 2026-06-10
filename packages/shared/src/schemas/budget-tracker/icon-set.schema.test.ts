@@ -31,13 +31,15 @@ describe('SaveAIGeneratedIconSchema — token-based, no client SVG', () => {
 
 describe('UpdateIconSchema — token-based, no client SVG', () => {
   it('accepts a metadata-only edit (no generationId, no svg)', () => {
-    expect(UpdateIconSchema.safeParse({ desc: 'updated description' }).success).toBe(
-      true,
-    );
+    expect(
+      UpdateIconSchema.safeParse({ desc: 'updated description' }).success,
+    ).toBe(true);
   });
 
   it('accepts a generationId to change the image', () => {
-    expect(UpdateIconSchema.safeParse({ generationId: UUID }).success).toBe(true);
+    expect(UpdateIconSchema.safeParse({ generationId: UUID }).success).toBe(
+      true,
+    );
   });
 
   it('drops a client-supplied svg from the parsed output', () => {

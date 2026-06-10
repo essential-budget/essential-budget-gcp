@@ -31,40 +31,40 @@ export enum AuditAction {
   LOGIN_SUCCESS = 'login_success',
   LOGIN_FAILED = 'login_failed',
   LOGOUT = 'logout',
-  
+
   // Consent
   CONSENT_TERMS_ACCEPTED = 'consent_terms_accepted',
   CONSENT_PRIVACY_ACCEPTED = 'consent_privacy_accepted',
   CONSENT_AGE_VERIFIED = 'consent_age_verified',
   CONSENT_BANK_UPLOAD = 'consent_bank_upload',
   CONSENT_AI_FEATURES = 'consent_ai_features',
-  
+
   // Data operations
   BANK_UPLOAD_ATTEMPTED = 'bank_upload_attempted',
   BANK_UPLOAD_SUCCESS = 'bank_upload_success',
   BANK_UPLOAD_FAILED = 'bank_upload_failed',
-  
+
   // AI operations
   AI_CHAT_INITIATED = 'ai_chat_initiated',
   AI_ANALYSIS_REQUESTED = 'ai_analysis_requested',
   AI_BUDGET_CREATED = 'ai_budget_created',
-  
+
   // Budget operations
   BUDGET_CREATED = 'budget_created',
   BUDGET_UPDATED = 'budget_updated',
   BUDGET_DELETED = 'budget_deleted',
-  
+
   // Export operations
   DATA_EXPORTED = 'data_exported',
-  
+
   // Account operations
   ACCOUNT_UPDATED = 'account_updated',
   ACCOUNT_DELETED_REQUESTED = 'account_deleted_requested',
-  
+
   // Security events
   RATE_LIMIT_EXCEEDED = 'rate_limit_exceeded',
   SUSPICIOUS_ACTIVITY = 'suspicious_activity',
-  FILE_SIZE_EXCEEDED = 'file_size_exceeded'
+  FILE_SIZE_EXCEEDED = 'file_size_exceeded',
 }
 
 class AuditLoggerService {
@@ -90,7 +90,6 @@ class AuditLoggerService {
           metadata: sanitizedEvent.metadata,
         }),
       });
-
     } catch (error) {
       console.error('Error logging audit event:', error);
       // Don't throw - audit logging should not break the app
@@ -100,27 +99,36 @@ class AuditLoggerService {
   /**
    * Log a successful action
    */
-  async logSuccess(userId: string, action: AuditAction, metadata?: Record<string, any>): Promise<void> {
+  async logSuccess(
+    userId: string,
+    action: AuditAction,
+    metadata?: Record<string, any>,
+  ): Promise<void> {
     await this.log({
       userId,
       action,
       timestamp: Date.now(),
       success: true,
-      metadata: this.sanitizeMetadata(metadata)
+      metadata: this.sanitizeMetadata(metadata),
     });
   }
 
   /**
    * Log a failed action
    */
-  async logFailure(userId: string, action: AuditAction, errorMessage: string, metadata?: Record<string, any>): Promise<void> {
+  async logFailure(
+    userId: string,
+    action: AuditAction,
+    errorMessage: string,
+    metadata?: Record<string, any>,
+  ): Promise<void> {
     await this.log({
       userId,
       action,
       timestamp: Date.now(),
       success: false,
       errorMessage: this.sanitizeString(errorMessage),
-      metadata: this.sanitizeMetadata(metadata)
+      metadata: this.sanitizeMetadata(metadata),
     });
   }
 
@@ -164,38 +172,57 @@ class AuditLoggerService {
       action: event.action,
       timestamp: event.timestamp,
       success: event.success,
-      errorMessage: event.errorMessage ? this.sanitizeString(event.errorMessage) : undefined,
-      metadata: event.metadata ? this.sanitizeMetadata(event.metadata) : undefined,
+      errorMessage: event.errorMessage
+        ? this.sanitizeString(event.errorMessage)
+        : undefined,
+      metadata: event.metadata
+        ? this.sanitizeMetadata(event.metadata)
+        : undefined,
       // Never log raw IP addresses - hash them if needed
       ipAddress: event.ipAddress ? this.hashString(event.ipAddress) : undefined,
-      userAgent: event.userAgent ? this.sanitizeString(event.userAgent) : undefined
+      userAgent: event.userAgent
+        ? this.sanitizeString(event.userAgent)
+        : undefined,
     };
   }
 
   /**
    * Sanitize metadata to remove sensitive information
    */
-  private sanitizeMetadata(metadata?: Record<string, any>): Record<string, any> | undefined {
+  private sanitizeMetadata(
+    metadata?: Record<string, any>,
+  ): Record<string, any> | undefined {
     if (!metadata) return undefined;
-    
+
     const sanitized: Record<string, any> = {};
     const blockedKeys = [
-      'password', 'token', 'secret', 'key', 'amount', 
-      'balance', 'account', 'ssn', 'credit', 'card'
+      'password',
+      'token',
+      'secret',
+      'key',
+      'amount',
+      'balance',
+      'account',
+      'ssn',
+      'credit',
+      'card',
     ];
-    
+
     for (const [key, value] of Object.entries(metadata)) {
       // Skip blocked keys
-      if (blockedKeys.some(blocked => key.toLowerCase().includes(blocked))) {
+      if (blockedKeys.some((blocked) => key.toLowerCase().includes(blocked))) {
         continue;
       }
-      
+
       // Sanitize values
       if (typeof value === 'string') {
         sanitized[key] = this.sanitizeString(value);
       } else if (typeof value === 'number') {
         // Don't log specific amounts, just ranges
-        if (key.toLowerCase().includes('amount') || key.toLowerCase().includes('balance')) {
+        if (
+          key.toLowerCase().includes('amount') ||
+          key.toLowerCase().includes('balance')
+        ) {
           sanitized[key] = this.getAmountRange(value);
         } else {
           sanitized[key] = value;
@@ -205,7 +232,7 @@ class AuditLoggerService {
       }
       // Skip objects and arrays to avoid nested sensitive data
     }
-    
+
     return sanitized;
   }
 
@@ -214,16 +241,19 @@ class AuditLoggerService {
    */
   private sanitizeString(str: string): string {
     // Remove potential credit card numbers (basic check)
-    str = str.replace(/\b\d{4}[\s-]?\d{4}[\s-]?\d{4}[\s-]?\d{4}\b/g, '[REDACTED]');
-    
+    str = str.replace(
+      /\b\d{4}[\s-]?\d{4}[\s-]?\d{4}[\s-]?\d{4}\b/g,
+      '[REDACTED]',
+    );
+
     // Remove potential SSNs
     str = str.replace(/\b\d{3}-\d{2}-\d{4}\b/g, '[REDACTED]');
-    
+
     // Truncate if too long
     if (str.length > 200) {
       str = `${str.substring(0, 197)}...`;
     }
-    
+
     return str;
   }
 

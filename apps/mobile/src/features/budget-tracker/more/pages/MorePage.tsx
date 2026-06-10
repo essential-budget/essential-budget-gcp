@@ -1,8 +1,5 @@
 import React, { useEffect } from 'react';
-import {
-  IonContent,
-  IonText,
-} from '@ionic/react';
+import { IonContent, IonText } from '@ionic/react';
 import { useAppHeaderConfig } from '@/core/components/AppHeader/AppHeaderContext';
 import './MorePage.scss';
 

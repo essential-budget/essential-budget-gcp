@@ -95,7 +95,12 @@ const SAMPLE_BUDGET_DATA = {
   ],
   categories: [
     { typ: 'E' as const, nm: 'Christmas', icn: 'Trees', par: 'Holiday' },
-    { typ: 'E' as const, nm: 'Emergency Fund', icn: 'FolderKanban', par: 'Transfers' },
+    {
+      typ: 'E' as const,
+      nm: 'Emergency Fund',
+      icn: 'FolderKanban',
+      par: 'Transfers',
+    },
     { typ: 'I' as const, nm: 'Income', icn: 'TrendingUp' },
     { typ: 'E' as const, nm: 'Housing', icn: 'House' },
     { typ: 'E' as const, nm: 'Rent', icn: 'Building', par: 'Housing' },
@@ -106,20 +111,50 @@ const SAMPLE_BUDGET_DATA = {
     { typ: 'E' as const, nm: 'Car Payment', icn: 'Key', par: 'Transportation' },
     { typ: 'E' as const, nm: 'Food', icn: 'UtensilsCrossed' },
     { typ: 'E' as const, nm: 'Groceries', icn: 'ShoppingCart', par: 'Food' },
-    { typ: 'E' as const, nm: 'Dining Out', icn: 'UtensilsCrossed', par: 'Food' },
+    {
+      typ: 'E' as const,
+      nm: 'Dining Out',
+      icn: 'UtensilsCrossed',
+      par: 'Food',
+    },
     { typ: 'E' as const, nm: 'Insurance', icn: 'Shield' },
-    { typ: 'E' as const, nm: 'Health Insurance', icn: 'Stethoscope', par: 'Insurance' },
-    { typ: 'E' as const, nm: 'Dental Insurance', icn: 'Smile', par: 'Insurance' },
+    {
+      typ: 'E' as const,
+      nm: 'Health Insurance',
+      icn: 'Stethoscope',
+      par: 'Insurance',
+    },
+    {
+      typ: 'E' as const,
+      nm: 'Dental Insurance',
+      icn: 'Smile',
+      par: 'Insurance',
+    },
     { typ: 'E' as const, nm: 'Vision Insurance', icn: 'Eye', par: 'Insurance' },
     { typ: 'E' as const, nm: 'Life Insurance', icn: 'Heart', par: 'Insurance' },
-    { typ: 'E' as const, nm: 'Home Insurance', icn: 'ShieldCheck', par: 'Insurance' },
+    {
+      typ: 'E' as const,
+      nm: 'Home Insurance',
+      icn: 'ShieldCheck',
+      par: 'Insurance',
+    },
     { typ: 'E' as const, nm: 'Auto Insurance', icn: 'Car', par: 'Insurance' },
     { typ: 'E' as const, nm: 'Healthcare', icn: 'Pill' },
-    { typ: 'E' as const, nm: 'Medical Care', icn: 'CreditCard', par: 'Healthcare' },
+    {
+      typ: 'E' as const,
+      nm: 'Medical Care',
+      icn: 'CreditCard',
+      par: 'Healthcare',
+    },
     { typ: 'E' as const, nm: 'Medications', icn: 'Pill', par: 'Healthcare' },
     { typ: 'E' as const, nm: 'Services', icn: 'Users' },
     { typ: 'E' as const, nm: 'Childcare', icn: 'Baby', par: 'Services' },
-    { typ: 'E' as const, nm: 'Personal Services', icn: 'Scissors', par: 'Services' },
+    {
+      typ: 'E' as const,
+      nm: 'Personal Services',
+      icn: 'Scissors',
+      par: 'Services',
+    },
     { typ: 'E' as const, nm: 'Home Services', icn: 'Trash2', par: 'Services' },
     { typ: 'E' as const, nm: 'Pets', icn: 'Dog' },
     { typ: 'E' as const, nm: 'Entertainment', icn: 'Gamepad2' },
@@ -137,7 +172,17 @@ const SAMPLE_BUDGET_DATA = {
       cat: 'Income',
       auto: true,
       trk: false,
-      sch: [{ amt: 80000, rep: true as const, weekly: true as const, dys: [6], evy: 1, beg: '2026-01-09', hasEnd: false }],
+      sch: [
+        {
+          amt: 80000,
+          rep: true as const,
+          weekly: true as const,
+          dys: [6],
+          evy: 1,
+          beg: '2026-01-09',
+          hasEnd: false,
+        },
+      ],
     },
     {
       nm: 'Health Insurance Premium',
@@ -147,7 +192,17 @@ const SAMPLE_BUDGET_DATA = {
       cat: 'Health Insurance',
       auto: true,
       trk: false,
-      sch: [{ amt: 20645, rep: true as const, weekly: false as const, dts: [1], evy: 1, beg: '2026-02-01', hasEnd: false }],
+      sch: [
+        {
+          amt: 20645,
+          rep: true as const,
+          weekly: false as const,
+          dts: [1],
+          evy: 1,
+          beg: '2026-02-01',
+          hasEnd: false,
+        },
+      ],
     },
     {
       nm: 'Vision Insurance Premium',
@@ -157,7 +212,17 @@ const SAMPLE_BUDGET_DATA = {
       cat: 'Vision Insurance',
       auto: true,
       trk: false,
-      sch: [{ amt: 1055, rep: true as const, weekly: false as const, dts: [32], evy: 1, beg: '2026-01-31', hasEnd: false }],
+      sch: [
+        {
+          amt: 1055,
+          rep: true as const,
+          weekly: false as const,
+          dts: [32],
+          evy: 1,
+          beg: '2026-01-31',
+          hasEnd: false,
+        },
+      ],
     },
     {
       nm: 'Dental Insurance Premium',
@@ -167,7 +232,17 @@ const SAMPLE_BUDGET_DATA = {
       cat: 'Dental Insurance',
       auto: true,
       trk: false,
-      sch: [{ amt: 2412, rep: true as const, weekly: false as const, dts: [32], evy: 1, beg: '2026-01-31', hasEnd: false }],
+      sch: [
+        {
+          amt: 2412,
+          rep: true as const,
+          weekly: false as const,
+          dts: [32],
+          evy: 1,
+          beg: '2026-01-31',
+          hasEnd: false,
+        },
+      ],
     },
     {
       nm: 'Life Insurance Premium',
@@ -177,7 +252,17 @@ const SAMPLE_BUDGET_DATA = {
       cat: 'Life Insurance',
       auto: true,
       trk: false,
-      sch: [{ amt: 3769, rep: true as const, weekly: false as const, dts: [5], evy: 1, beg: '2026-02-05', hasEnd: false }],
+      sch: [
+        {
+          amt: 3769,
+          rep: true as const,
+          weekly: false as const,
+          dts: [5],
+          evy: 1,
+          beg: '2026-02-05',
+          hasEnd: false,
+        },
+      ],
     },
     {
       nm: 'Software Subscription',
@@ -187,7 +272,17 @@ const SAMPLE_BUDGET_DATA = {
       cat: 'Subscriptions',
       auto: true,
       trk: false,
-      sch: [{ amt: 392, rep: true as const, weekly: false as const, dts: [1], evy: 1, beg: '2026-02-01', hasEnd: false }],
+      sch: [
+        {
+          amt: 392,
+          rep: true as const,
+          weekly: false as const,
+          dts: [1],
+          evy: 1,
+          beg: '2026-02-01',
+          hasEnd: false,
+        },
+      ],
     },
     {
       nm: 'Streaming Service',
@@ -198,8 +293,24 @@ const SAMPLE_BUDGET_DATA = {
       auto: true,
       trk: false,
       sch: [
-        { amt: 1387, rep: true as const, weekly: false as const, dts: [5], evy: 1, beg: '2026-02-05', hasEnd: false },
-        { amt: 602, rep: true as const, weekly: false as const, dts: [5], evy: 1, beg: '2026-02-05', hasEnd: false },
+        {
+          amt: 1387,
+          rep: true as const,
+          weekly: false as const,
+          dts: [5],
+          evy: 1,
+          beg: '2026-02-05',
+          hasEnd: false,
+        },
+        {
+          amt: 602,
+          rep: true as const,
+          weekly: false as const,
+          dts: [5],
+          evy: 1,
+          beg: '2026-02-05',
+          hasEnd: false,
+        },
       ],
     },
     {
@@ -210,7 +321,17 @@ const SAMPLE_BUDGET_DATA = {
       cat: 'Rent',
       auto: false,
       trk: false,
-      sch: [{ amt: 60263, rep: true as const, weekly: false as const, dts: [32], evy: 1, beg: '2026-01-31', hasEnd: false }],
+      sch: [
+        {
+          amt: 60263,
+          rep: true as const,
+          weekly: false as const,
+          dts: [32],
+          evy: 1,
+          beg: '2026-01-31',
+          hasEnd: false,
+        },
+      ],
     },
     {
       nm: 'HOA Dues',
@@ -220,7 +341,17 @@ const SAMPLE_BUDGET_DATA = {
       cat: 'Housing',
       auto: true,
       trk: false,
-      sch: [{ amt: 1507, rep: true as const, weekly: false as const, dts: [5], evy: 1, beg: '2026-02-05', hasEnd: false }],
+      sch: [
+        {
+          amt: 1507,
+          rep: true as const,
+          weekly: false as const,
+          dts: [5],
+          evy: 1,
+          beg: '2026-02-05',
+          hasEnd: false,
+        },
+      ],
     },
     {
       nm: 'Home Repair Fund',
@@ -230,7 +361,17 @@ const SAMPLE_BUDGET_DATA = {
       cat: 'Maintenance',
       auto: true,
       trk: false,
-      sch: [{ amt: 3014, rep: true as const, weekly: false as const, dts: [20], evy: 1, beg: '2026-01-20', hasEnd: false }],
+      sch: [
+        {
+          amt: 3014,
+          rep: true as const,
+          weekly: false as const,
+          dts: [20],
+          evy: 1,
+          beg: '2026-01-20',
+          hasEnd: false,
+        },
+      ],
     },
     {
       nm: 'Home Insurance Escrow',
@@ -240,7 +381,17 @@ const SAMPLE_BUDGET_DATA = {
       cat: 'Insurance',
       auto: true,
       trk: false,
-      sch: [{ amt: 5576, rep: true as const, weekly: false as const, dts: [32], evy: 1, beg: '2026-01-31', hasEnd: false }],
+      sch: [
+        {
+          amt: 5576,
+          rep: true as const,
+          weekly: false as const,
+          dts: [32],
+          evy: 1,
+          beg: '2026-01-31',
+          hasEnd: false,
+        },
+      ],
     },
     {
       nm: 'School Lunch Funding',
@@ -250,7 +401,17 @@ const SAMPLE_BUDGET_DATA = {
       cat: 'Childcare',
       auto: false,
       trk: false,
-      sch: [{ amt: 3014, rep: true as const, weekly: false as const, dts: [32], evy: 1, beg: '2026-01-31', hasEnd: false }],
+      sch: [
+        {
+          amt: 3014,
+          rep: true as const,
+          weekly: false as const,
+          dts: [32],
+          evy: 1,
+          beg: '2026-01-31',
+          hasEnd: false,
+        },
+      ],
     },
     {
       nm: 'Baby Supplies',
@@ -260,7 +421,17 @@ const SAMPLE_BUDGET_DATA = {
       cat: 'Childcare',
       auto: true,
       trk: false,
-      sch: [{ amt: 11032, rep: true as const, weekly: false as const, dts: [15], evy: 1, beg: '2026-01-15', hasEnd: false }],
+      sch: [
+        {
+          amt: 11032,
+          rep: true as const,
+          weekly: false as const,
+          dts: [15],
+          evy: 1,
+          beg: '2026-01-15',
+          hasEnd: false,
+        },
+      ],
     },
     {
       nm: 'Cell Phone Bill',
@@ -270,7 +441,17 @@ const SAMPLE_BUDGET_DATA = {
       cat: 'Subscriptions',
       auto: true,
       trk: false,
-      sch: [{ amt: 4371, rep: true as const, weekly: false as const, dts: [8], evy: 1, beg: '2026-01-08', hasEnd: false }],
+      sch: [
+        {
+          amt: 4371,
+          rep: true as const,
+          weekly: false as const,
+          dts: [8],
+          evy: 1,
+          beg: '2026-01-08',
+          hasEnd: false,
+        },
+      ],
     },
     {
       nm: 'Internet Bill',
@@ -280,7 +461,17 @@ const SAMPLE_BUDGET_DATA = {
       cat: 'Utilities',
       auto: true,
       trk: false,
-      sch: [{ amt: 8000, rep: true as const, weekly: false as const, dts: [32], evy: 1, beg: '2026-01-31', hasEnd: false }],
+      sch: [
+        {
+          amt: 8000,
+          rep: true as const,
+          weekly: false as const,
+          dts: [32],
+          evy: 1,
+          beg: '2026-01-31',
+          hasEnd: false,
+        },
+      ],
     },
     {
       nm: 'Water Bill',
@@ -290,7 +481,17 @@ const SAMPLE_BUDGET_DATA = {
       cat: 'Utilities',
       auto: true,
       trk: false,
-      sch: [{ amt: 2563, rep: true as const, weekly: false as const, dts: [10], evy: 1, beg: '2026-01-10', hasEnd: false }],
+      sch: [
+        {
+          amt: 2563,
+          rep: true as const,
+          weekly: false as const,
+          dts: [10],
+          evy: 1,
+          beg: '2026-01-10',
+          hasEnd: false,
+        },
+      ],
     },
     {
       nm: 'Natural Gas Bill',
@@ -300,7 +501,17 @@ const SAMPLE_BUDGET_DATA = {
       cat: 'Utilities',
       auto: true,
       trk: false,
-      sch: [{ amt: 4673, rep: true as const, weekly: false as const, dts: [15], evy: 1, beg: '2026-01-15', hasEnd: false }],
+      sch: [
+        {
+          amt: 4673,
+          rep: true as const,
+          weekly: false as const,
+          dts: [15],
+          evy: 1,
+          beg: '2026-01-15',
+          hasEnd: false,
+        },
+      ],
     },
     {
       nm: 'Electric Bill',
@@ -310,7 +521,17 @@ const SAMPLE_BUDGET_DATA = {
       cat: 'Utilities',
       auto: true,
       trk: false,
-      sch: [{ amt: 7084, rep: true as const, weekly: false as const, dts: [12], evy: 1, beg: '2026-01-12', hasEnd: false }],
+      sch: [
+        {
+          amt: 7084,
+          rep: true as const,
+          weekly: false as const,
+          dts: [12],
+          evy: 1,
+          beg: '2026-01-12',
+          hasEnd: false,
+        },
+      ],
     },
     {
       nm: 'Trash Service Bill',
@@ -320,7 +541,17 @@ const SAMPLE_BUDGET_DATA = {
       cat: 'Home Services',
       auto: true,
       trk: false,
-      sch: [{ amt: 1055, rep: true as const, weekly: false as const, dts: [10], evy: 1, beg: '2026-01-10', hasEnd: false }],
+      sch: [
+        {
+          amt: 1055,
+          rep: true as const,
+          weekly: false as const,
+          dts: [10],
+          evy: 1,
+          beg: '2026-01-10',
+          hasEnd: false,
+        },
+      ],
     },
     {
       nm: 'Pet Supplies',
@@ -330,7 +561,17 @@ const SAMPLE_BUDGET_DATA = {
       cat: 'Pets',
       auto: true,
       trk: false,
-      sch: [{ amt: 1959, rep: true as const, weekly: false as const, dts: [10], evy: 1, beg: '2026-01-10', hasEnd: false }],
+      sch: [
+        {
+          amt: 1959,
+          rep: true as const,
+          weekly: false as const,
+          dts: [10],
+          evy: 1,
+          beg: '2026-01-10',
+          hasEnd: false,
+        },
+      ],
     },
     {
       nm: 'Auto Loan Payment',
@@ -340,7 +581,17 @@ const SAMPLE_BUDGET_DATA = {
       cat: 'Car Payment',
       auto: true,
       trk: false,
-      sch: [{ amt: 14621, rep: true as const, weekly: false as const, dts: [15], evy: 1, beg: '2026-01-15', hasEnd: false }],
+      sch: [
+        {
+          amt: 14621,
+          rep: true as const,
+          weekly: false as const,
+          dts: [15],
+          evy: 1,
+          beg: '2026-01-15',
+          hasEnd: false,
+        },
+      ],
     },
     {
       nm: 'Auto Insurance Premium',
@@ -350,7 +601,17 @@ const SAMPLE_BUDGET_DATA = {
       cat: 'Auto Insurance',
       auto: true,
       trk: false,
-      sch: [{ amt: 8591, rep: true as const, weekly: false as const, dts: [25], evy: 1, beg: '2026-01-25', hasEnd: false }],
+      sch: [
+        {
+          amt: 8591,
+          rep: true as const,
+          weekly: false as const,
+          dts: [25],
+          evy: 1,
+          beg: '2026-01-25',
+          hasEnd: false,
+        },
+      ],
     },
     {
       nm: 'Haircuts',
@@ -360,7 +621,17 @@ const SAMPLE_BUDGET_DATA = {
       cat: 'Personal Services',
       auto: true,
       trk: false,
-      sch: [{ amt: 2563, rep: true as const, weekly: false as const, dts: [15], evy: 1, beg: '2026-01-15', hasEnd: false }],
+      sch: [
+        {
+          amt: 2563,
+          rep: true as const,
+          weekly: false as const,
+          dts: [15],
+          evy: 1,
+          beg: '2026-01-15',
+          hasEnd: false,
+        },
+      ],
     },
     {
       nm: 'Pharmacy',
@@ -370,7 +641,17 @@ const SAMPLE_BUDGET_DATA = {
       cat: 'Medications',
       auto: false,
       trk: false,
-      sch: [{ amt: 1776, rep: true as const, weekly: false as const, dts: [32], evy: 1, beg: '2026-01-31', hasEnd: false }],
+      sch: [
+        {
+          amt: 1776,
+          rep: true as const,
+          weekly: false as const,
+          dts: [32],
+          evy: 1,
+          beg: '2026-01-31',
+          hasEnd: false,
+        },
+      ],
     },
     {
       nm: 'Groceries',
@@ -379,7 +660,17 @@ const SAMPLE_BUDGET_DATA = {
       cat: 'Food',
       auto: false,
       trk: true,
-      sch: [{ amt: 9556, rep: true as const, weekly: true as const, dys: [5], evy: 1, beg: '2026-01-08', hasEnd: false }],
+      sch: [
+        {
+          amt: 9556,
+          rep: true as const,
+          weekly: true as const,
+          dys: [5],
+          evy: 1,
+          beg: '2026-01-08',
+          hasEnd: false,
+        },
+      ],
     },
     {
       nm: 'Gas',
@@ -388,7 +679,17 @@ const SAMPLE_BUDGET_DATA = {
       cat: 'Transportation',
       auto: false,
       trk: true,
-      sch: [{ amt: 2109, rep: true as const, weekly: true as const, dys: [6], evy: 1, beg: '2026-01-09', hasEnd: false }],
+      sch: [
+        {
+          amt: 2109,
+          rep: true as const,
+          weekly: true as const,
+          dys: [6],
+          evy: 1,
+          beg: '2026-01-09',
+          hasEnd: false,
+        },
+      ],
     },
     {
       nm: 'Dining Out',
@@ -397,7 +698,17 @@ const SAMPLE_BUDGET_DATA = {
       cat: 'Dining Out',
       auto: false,
       trk: true,
-      sch: [{ amt: 3769, rep: true as const, weekly: true as const, dys: [7], evy: 2, beg: '2026-01-10', hasEnd: false }],
+      sch: [
+        {
+          amt: 3769,
+          rep: true as const,
+          weekly: true as const,
+          dys: [7],
+          evy: 2,
+          beg: '2026-01-10',
+          hasEnd: false,
+        },
+      ],
     },
     {
       nm: 'Christmas Presents',
@@ -405,7 +716,17 @@ const SAMPLE_BUDGET_DATA = {
       cat: 'Christmas',
       auto: false,
       trk: true,
-      sch: [{ amt: 30000, rep: true as const, weekly: false as const, dts: [1], evy: 12, beg: '2026-12-01', hasEnd: false }],
+      sch: [
+        {
+          amt: 30000,
+          rep: true as const,
+          weekly: false as const,
+          dts: [1],
+          evy: 12,
+          beg: '2026-12-01',
+          hasEnd: false,
+        },
+      ],
     },
     {
       nm: 'Christmas Tree',
@@ -413,7 +734,17 @@ const SAMPLE_BUDGET_DATA = {
       cat: 'Christmas',
       auto: false,
       trk: false,
-      sch: [{ amt: 7500, rep: true as const, weekly: false as const, dts: [1], evy: 12, beg: '2026-12-01', hasEnd: false }],
+      sch: [
+        {
+          amt: 7500,
+          rep: true as const,
+          weekly: false as const,
+          dts: [1],
+          evy: 12,
+          beg: '2026-12-01',
+          hasEnd: false,
+        },
+      ],
     },
     {
       nm: 'Video Subscription',
@@ -421,7 +752,17 @@ const SAMPLE_BUDGET_DATA = {
       cat: 'Subscriptions',
       auto: true,
       trk: false,
-      sch: [{ amt: 1500, rep: true as const, weekly: false as const, dts: [32], evy: 1, beg: '2026-01-31', hasEnd: false }],
+      sch: [
+        {
+          amt: 1500,
+          rep: true as const,
+          weekly: false as const,
+          dts: [32],
+          evy: 1,
+          beg: '2026-01-31',
+          hasEnd: false,
+        },
+      ],
     },
   ],
 };
@@ -436,7 +777,13 @@ const SAMPLE_BUDGET_DATA = {
 export async function createSampleBudget(
   options: SampleBudgetOptions,
 ): Promise<SampleBudgetResult> {
-  const { pgUserId, firebaseUid, correlationId, themeId: providedThemeId, iconSetId: providedIconSetId } = options;
+  const {
+    pgUserId,
+    firebaseUid,
+    correlationId,
+    themeId: providedThemeId,
+    iconSetId: providedIconSetId,
+  } = options;
 
   // Use provided themeId or look up the default Blue Theme
   // Look up the community theme and icon set BEFORE the transaction

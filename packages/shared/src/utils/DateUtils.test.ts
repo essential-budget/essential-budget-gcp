@@ -949,7 +949,9 @@ describe('DateUtils.formatCompactDateRange', () => {
         const result = DateUtils.formatCompactDateRange(start, end, 'long');
 
         // Expected: "December 20, 2024 - January 5, 2025"
-        expect(result).toMatch(/December\s+20,\s*2024\s*-\s*January\s+5,\s*2025/);
+        expect(result).toMatch(
+          /December\s+20,\s*2024\s*-\s*January\s+5,\s*2025/,
+        );
       });
 
       it('should format in UK locale', () => {

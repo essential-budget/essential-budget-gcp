@@ -27,19 +27,23 @@ interface UseDateFormatResult {
  */
 export function useDateFormat(): UseDateFormatResult {
   const [isLoading, setIsLoading] = useState(false);
-  const [dateFormat, setDateFormatState] = useState<DateFormatType>(DEFAULT_DATE_FORMAT);
+  const [dateFormat, setDateFormatState] =
+    useState<DateFormatType>(DEFAULT_DATE_FORMAT);
 
   // Load date format from localStorage on mount
   useEffect(() => {
     const loadDateFormat = async () => {
       try {
-        const { value } = await Preferences.get({ key: DATE_FORMAT_PREFERENCE_KEY });
+        const { value } = await Preferences.get({
+          key: DATE_FORMAT_PREFERENCE_KEY,
+        });
 
         // Validate that the loaded value is a valid DateFormatType
         const validFormats: DateFormatType[] = ['short', 'medium', 'long'];
-        const loadedFormat = value && validFormats.includes(value as DateFormatType)
-          ? (value as DateFormatType)
-          : DEFAULT_DATE_FORMAT;
+        const loadedFormat =
+          value && validFormats.includes(value as DateFormatType)
+            ? (value as DateFormatType)
+            : DEFAULT_DATE_FORMAT;
 
         setDateFormatState(loadedFormat);
       } catch (error) {

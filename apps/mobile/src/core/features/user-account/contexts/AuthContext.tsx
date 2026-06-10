@@ -1,4 +1,11 @@
-import { createContext, useContext, useEffect, useState, useRef, useCallback } from 'react';
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useState,
+  useRef,
+  useCallback,
+} from 'react';
 import { User, onAuthStateChanged } from 'firebase/auth';
 import { auth } from '@/core/config/firebase-config';
 import { dataSyncSSE } from '@/services/DataSyncSSEService';
@@ -53,7 +60,9 @@ const AuthContext = createContext<AuthContextType>({
  * @see https://github.com/firebase/firebase-js-sdk/issues/7888
  */
 async function recoverFromStuckAuth(): Promise<void> {
-  console.warn('[AuthContext] Auth initialization stuck, clearing IndexedDB and reloading...');
+  console.warn(
+    '[AuthContext] Auth initialization stuck, clearing IndexedDB and reloading...',
+  );
 
   try {
     // Get all IndexedDB databases
@@ -86,11 +95,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
   const [loading, setLoading] = useState(true);
   const [username, setUsername] = useState<string | null>(null);
   const [aiQuota, setAiQuota] = useState<AiQuota | null>(null);
-  const [subscriptionInfo, setSubscriptionInfo] = useState<SubscriptionInfo | null>(null);
+  const [subscriptionInfo, setSubscriptionInfo] =
+    useState<SubscriptionInfo | null>(null);
   const authInitializedRef = useRef(false);
   const recoveryTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const hasActiveSubscription = subscriptionInfo?.status === SubscriptionStatus.Active;
+  const hasActiveSubscription =
+    subscriptionInfo?.status === SubscriptionStatus.Active;
 
   // Fetch username from API (called once on login, refreshed after profile edits)
   const refreshUsername = useCallback(async () => {
@@ -102,10 +113,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       );
       setUsername(response.username);
       if (user?.uid) {
-        UserBootstrapService.updateCached(user.uid, (current) => current ? {
-          ...current,
-          username: response.username,
-        } : current);
+        UserBootstrapService.updateCached(user.uid, (current) =>
+          current
+            ? {
+                ...current,
+                username: response.username,
+              }
+            : current,
+        );
       }
     } catch (error) {
       console.debug('[AuthContext] Failed to fetch username:', error);
@@ -122,13 +137,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       );
       setAiQuota(response);
       if (user?.uid) {
-        UserBootstrapService.updateCached(user.uid, (current) => current ? {
-          ...current,
-          aiQuota: {
-            ...current.aiQuota,
-            ...response,
-          },
-        } : current);
+        UserBootstrapService.updateCached(user.uid, (current) =>
+          current
+            ? {
+                ...current,
+                aiQuota: {
+                  ...current.aiQuota,
+                  ...response,
+                },
+              }
+            : current,
+        );
       }
     } catch (error) {
       console.debug('[AuthContext] Failed to fetch AI quota:', error);
@@ -159,9 +178,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
 
   // Subscribe to AI quota refresh events (triggered after icon generation via SSE)
   useEffect(() => {
-    const subscription = EntityStateStore.getInstance().aiQuotaRefresh$.subscribe(() => {
-      refreshAiQuota();
-    });
+    const subscription =
+      EntityStateStore.getInstance().aiQuotaRefresh$.subscribe(() => {
+        refreshAiQuota();
+      });
 
     return () => {
       subscription.unsubscribe();
@@ -212,10 +232,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
       // Record consent if user just signed in and consent was stored (from popup auth)
       if (user) {
-        const storedConsentAccepted = sessionStorage.getItem('consentAccepted') === 'true';
+        const storedConsentAccepted =
+          sessionStorage.getItem('consentAccepted') === 'true';
         if (storedConsentAccepted) {
           try {
-            const { ConsentManager } = await import('@/features/legal-compliance');
+            const { ConsentManager } = await import(
+              '@/features/legal-compliance'
+            );
             await ConsentManager.recordInitialConsent(
               user.uid,
               true, // termsAccepted
@@ -273,16 +296,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
   // Always render children with loading state
   // This allows the app to show a loading spinner instead of a blank screen
   return (
-    <AuthContext.Provider value={{
-      user,
-      loading,
-      username,
-      aiQuota,
-      subscriptionInfo,
-      hasActiveSubscription,
-      refreshUsername,
-      refreshAiQuota,
-    }}>
+    <AuthContext.Provider
+      value={{
+        user,
+        loading,
+        username,
+        aiQuota,
+        subscriptionInfo,
+        hasActiveSubscription,
+        refreshUsername,
+        refreshAiQuota,
+      }}
+    >
       {children}
     </AuthContext.Provider>
   );

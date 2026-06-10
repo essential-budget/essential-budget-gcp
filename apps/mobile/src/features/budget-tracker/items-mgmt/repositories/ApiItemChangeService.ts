@@ -64,11 +64,17 @@ export class ApiItemChangeService implements ItemChangeService {
     await this.apiService.loadChanges();
   }
 
-  async saveChange(change: ItemEventChange, opts?: ApiCallOptions): Promise<void> {
+  async saveChange(
+    change: ItemEventChange,
+    opts?: ApiCallOptions,
+  ): Promise<void> {
     await this.apiService.upsertChange(change, opts);
   }
 
-  async deleteChangesForItem(itemId: string, opts?: ApiCallOptions): Promise<void> {
+  async deleteChangesForItem(
+    itemId: string,
+    opts?: ApiCallOptions,
+  ): Promise<void> {
     const changes = await this.getByItemId(itemId);
     for (const change of changes) {
       await this.apiService.deleteChange(change.id, opts);
@@ -94,7 +100,10 @@ export class ApiItemChangeService implements ItemChangeService {
     return this.apiService.currentChanges.filter((c) => c.schId === scheduleId);
   }
 
-  async deleteChangesForSchedule(scheduleId: string, opts?: ApiCallOptions): Promise<void> {
+  async deleteChangesForSchedule(
+    scheduleId: string,
+    opts?: ApiCallOptions,
+  ): Promise<void> {
     const changes = this.getChangesForSchedule(scheduleId);
     for (const change of changes) {
       await this.apiService.deleteChange(change.id, opts);
@@ -214,8 +223,12 @@ export class ApiItemChangeService implements ItemChangeService {
 
       // Get the desired position in the visual order (newEvents order)
       const eventsOnTargetDateInVisualOrder = newEvents
-        .filter(e => !e.header && this.compareDatesByDay((e as ItemEvent).payOn, newPayOn) === 0)
-        .map(e => e as ItemEvent);
+        .filter(
+          (e) =>
+            !e.header &&
+            this.compareDatesByDay((e as ItemEvent).payOn, newPayOn) === 0,
+        )
+        .map((e) => e as ItemEvent);
 
       // Helper to get priority (matches ItemEventCalculator and Calendar logic)
       const getPriority = (type: string | undefined) => {
@@ -223,7 +236,7 @@ export class ApiItemChangeService implements ItemChangeService {
         if (type === TRANSFER_CATEGORY) return 1;
         return 2; // Expense and others
       };
-      
+
       const draggedPriority = getPriority(draggedEvent.item.category.typ);
 
       // Filter to only process events of the same priority group
@@ -297,8 +310,10 @@ export class ApiItemChangeService implements ItemChangeService {
               if (e.id === draggedEvent.id) return false;
               const evt = e as ItemEvent;
               // Filter by date AND priority type
-              if (this.compareDatesByDay(evt.payOn, newPayOn) !== 0) return false;
-              if (getPriority(evt.item.category.typ) !== draggedPriority) return false;
+              if (this.compareDatesByDay(evt.payOn, newPayOn) !== 0)
+                return false;
+              if (getPriority(evt.item.category.typ) !== draggedPriority)
+                return false;
               return true;
             })
             .map((e) => e as ItemEvent)
@@ -314,7 +329,7 @@ export class ApiItemChangeService implements ItemChangeService {
               this.compareDatesByDay(currentPayOn, draggedEvent.dueOn) === 0;
             const compareSort = isOnOriginalDate
               ? draggedEvent.item.sort
-              : draggedEvent.change?.sort ?? draggedEvent.item.sort;
+              : (draggedEvent.change?.sort ?? draggedEvent.item.sort);
 
             let comparePosition = 0;
             let newPosition = 0;
@@ -332,7 +347,7 @@ export class ApiItemChangeService implements ItemChangeService {
 
       // Clean up and batch update all affected events
       const upserts: ItemEventChange[] = [];
-      
+
       // CRITICAL: We always force the sort order to be persisted during drag-and-drop.
       // This ensures the visual order is maintained even if the new sort happens to match the base sort.
       // We do not want to delete change records here as it can cause items to "jump" if they revert to base sort
@@ -349,15 +364,17 @@ export class ApiItemChangeService implements ItemChangeService {
           // We need to look up the event by ID or rethink the loop.
 
           // Safer approach:
-          const event = sameTypeEvents.find(e => e.item.id === change.itemId && e.pos === change.pos)!;
-          
+          const event = sameTypeEvents.find(
+            (e) => e.item.id === change.itemId && e.pos === change.pos,
+          )!;
+
           const didPositionChange =
             positionActuallyChanged.get(event.id) ?? true;
           const cleanedChange = await this.cleanupChange(
             change,
             event,
             didPositionChange,
-            forcePersist, 
+            forcePersist,
           );
 
           if (cleanedChange) {
@@ -396,10 +413,11 @@ export class ApiItemChangeService implements ItemChangeService {
     const draggedIndex = affectedEvents.findIndex(
       (e) => e.id === draggedEventId,
     );
-    
+
     if (draggedIndex === -1) return newSorts; // Should not happen
 
-    const prevEvent = draggedIndex > 0 ? affectedEvents[draggedIndex - 1] : null;
+    const prevEvent =
+      draggedIndex > 0 ? affectedEvents[draggedIndex - 1] : null;
     const nextEvent =
       draggedIndex < affectedEvents.length - 1
         ? affectedEvents[draggedIndex + 1]
@@ -438,9 +456,9 @@ export class ApiItemChangeService implements ItemChangeService {
 
     // FALLBACK: Heal the list (re-sort everything from scratch)
     // This handles the rare cases of collision, precision loss, or pre-existing bad data
-    
+
     let currentSortVal = -Infinity;
-    
+
     for (let i = 0; i < affectedEvents.length; i++) {
       const event = affectedEvents[i];
       let sort = event.sort;
@@ -448,37 +466,38 @@ export class ApiItemChangeService implements ItemChangeService {
       // For the dragged item (or if list is broken), we might need to force a new value
       // If we are in "healing" mode, we basically re-assign everything to be sequential
       // but we try to respect existing values if they are valid to minimize churn
-      
+
       // Simple healing logic: Ensure strict ascending order with min spacing
       // If the current item's sort is not > previous + spacing, push it forward
       if (i === 0) {
-         // Start at 1.0 if the first item is < 1.0 or undefined, otherwise keep it
-         // unless it's the dragged item, which we place relative to next if possible
-         if (event.id === draggedEventId && affectedEvents.length > 1) {
-             // If dragged is first, try to be before second
-             sort = affectedEvents[1].sort - DEFAULT_SPACING;
-         } else if (!sort) {
-             sort = 1.0;
-         }
+        // Start at 1.0 if the first item is < 1.0 or undefined, otherwise keep it
+        // unless it's the dragged item, which we place relative to next if possible
+        if (event.id === draggedEventId && affectedEvents.length > 1) {
+          // If dragged is first, try to be before second
+          sort = affectedEvents[1].sort - DEFAULT_SPACING;
+        } else if (!sort) {
+          sort = 1.0;
+        }
       } else {
-         // Ensure strictly greater than previous
-         if (sort <= currentSortVal + MIN_SPACING) {
-             sort = currentSortVal + DEFAULT_SPACING;
-         }
-         // Special case: If this is the dragged item, put it exactly between if possible
-         if (event.id === draggedEventId) {
-             const next = i < affectedEvents.length - 1 ? affectedEvents[i+1] : null;
-             if (next && next.sort > currentSortVal + 2 * MIN_SPACING) {
-                 sort = (currentSortVal + next.sort) / 2;
-             } else {
-                 sort = currentSortVal + DEFAULT_SPACING;
-             }
-         }
+        // Ensure strictly greater than previous
+        if (sort <= currentSortVal + MIN_SPACING) {
+          sort = currentSortVal + DEFAULT_SPACING;
+        }
+        // Special case: If this is the dragged item, put it exactly between if possible
+        if (event.id === draggedEventId) {
+          const next =
+            i < affectedEvents.length - 1 ? affectedEvents[i + 1] : null;
+          if (next && next.sort > currentSortVal + 2 * MIN_SPACING) {
+            sort = (currentSortVal + next.sort) / 2;
+          } else {
+            sort = currentSortVal + DEFAULT_SPACING;
+          }
+        }
       }
-      
+
       // Safety check: Ensure we really are increasing
       if (sort <= currentSortVal) {
-          sort = currentSortVal + MIN_SPACING;
+        sort = currentSortVal + MIN_SPACING;
       }
 
       currentSortVal = sort;
@@ -636,7 +655,10 @@ export class ApiItemChangeService implements ItemChangeService {
     await this.apiService.deleteChange(id);
   }
 
-  async bulkUpsertChanges(changes: ItemEventChange[], opts?: ApiCallOptions): Promise<void> {
+  async bulkUpsertChanges(
+    changes: ItemEventChange[],
+    opts?: ApiCallOptions,
+  ): Promise<void> {
     await this.apiService.bulkUpsertChanges(changes, opts);
   }
 

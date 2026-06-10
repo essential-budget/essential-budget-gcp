@@ -6,7 +6,10 @@ import {
   hasSignificantScheduleChange,
   type ScheduleChangeAnalysis,
 } from './ScheduleChangeAnalyzer';
-import type { Schedule, ScheduleBase } from '../schemas/budget-tracker/schedule.schema';
+import type {
+  Schedule,
+  ScheduleBase,
+} from '../schemas/budget-tracker/schedule.schema';
 import type { ItemEventChange } from '../schemas/budget-tracker/change.schema';
 
 /**
@@ -22,7 +25,9 @@ function createSchedule(overrides: Partial<Schedule> = {}): Schedule {
   };
 }
 
-function createScheduleBase(overrides: Partial<ScheduleBase> = {}): ScheduleBase {
+function createScheduleBase(
+  overrides: Partial<ScheduleBase> = {},
+): ScheduleBase {
   return {
     amt: 5000,
     rep: false,
@@ -31,7 +36,9 @@ function createScheduleBase(overrides: Partial<ScheduleBase> = {}): ScheduleBase
   };
 }
 
-function createChange(overrides: Partial<ItemEventChange> = {}): ItemEventChange {
+function createChange(
+  overrides: Partial<ItemEventChange> = {},
+): ItemEventChange {
   return {
     id: 'change-1',
     bgt: 'budget-1',
@@ -79,7 +86,9 @@ describe('ScheduleChangeAnalyzer', () => {
         const newSchedule = createScheduleBase({ rep: true, weekly: true });
         const otherScheduleChange = createChange({ schId: 'schedule-2' });
 
-        const result = analyzeScheduleChange(oldSchedule, newSchedule, [otherScheduleChange]);
+        const result = analyzeScheduleChange(oldSchedule, newSchedule, [
+          otherScheduleChange,
+        ]);
 
         expect(result.requiresClearing).toBe(false);
         expect(result.affectedChanges).toHaveLength(0);
@@ -93,11 +102,15 @@ describe('ScheduleChangeAnalyzer', () => {
         const newSchedule = createScheduleBase({ amt: 10000 }); // Only amount different
         const change = createChange({ schId: 'schedule-1' });
 
-        const result = analyzeScheduleChange(oldSchedule, newSchedule, [change]);
+        const result = analyzeScheduleChange(oldSchedule, newSchedule, [
+          change,
+        ]);
 
         expect(result.requiresClearing).toBe(false);
         expect(result.affectedChanges).toHaveLength(0);
-        expect(result.reason).toBe('Amount change only - customizations preserved');
+        expect(result.reason).toBe(
+          'Amount change only - customizations preserved',
+        );
       });
 
       it('should not require clearing for zero to positive amount change', () => {
@@ -105,10 +118,14 @@ describe('ScheduleChangeAnalyzer', () => {
         const newSchedule = createScheduleBase({ amt: 5000 });
         const change = createChange({ schId: 'schedule-1' });
 
-        const result = analyzeScheduleChange(oldSchedule, newSchedule, [change]);
+        const result = analyzeScheduleChange(oldSchedule, newSchedule, [
+          change,
+        ]);
 
         expect(result.requiresClearing).toBe(false);
-        expect(result.reason).toBe('Amount change only - customizations preserved');
+        expect(result.reason).toBe(
+          'Amount change only - customizations preserved',
+        );
       });
     });
 
@@ -130,10 +147,14 @@ describe('ScheduleChangeAnalyzer', () => {
         });
         const change = createChange({ schId: 'schedule-1' });
 
-        const result = analyzeScheduleChange(oldSchedule, newSchedule, [change]);
+        const result = analyzeScheduleChange(oldSchedule, newSchedule, [
+          change,
+        ]);
 
         expect(result.requiresClearing).toBe(false);
-        expect(result.reason).toBe('End date extended - customizations preserved');
+        expect(result.reason).toBe(
+          'End date extended - customizations preserved',
+        );
       });
 
       it('should not require clearing when end date is moved later', () => {
@@ -153,54 +174,99 @@ describe('ScheduleChangeAnalyzer', () => {
         });
         const change = createChange({ schId: 'schedule-1' });
 
-        const result = analyzeScheduleChange(oldSchedule, newSchedule, [change]);
+        const result = analyzeScheduleChange(oldSchedule, newSchedule, [
+          change,
+        ]);
 
         expect(result.requiresClearing).toBe(false);
-        expect(result.reason).toBe('End date extended - customizations preserved');
+        expect(result.reason).toBe(
+          'End date extended - customizations preserved',
+        );
       });
     });
 
     describe('timing changes that require clearing', () => {
       it('should require clearing when frequency changes (rep toggle)', () => {
-        const oldSchedule = createSchedule({ rep: false, on: new Date('2025-01-15') });
-        const newSchedule = createScheduleBase({ rep: true, weekly: true, dys: [1] });
+        const oldSchedule = createSchedule({
+          rep: false,
+          on: new Date('2025-01-15'),
+        });
+        const newSchedule = createScheduleBase({
+          rep: true,
+          weekly: true,
+          dys: [1],
+        });
         const change = createChange({ schId: 'schedule-1', amt: 6000 });
 
-        const result = analyzeScheduleChange(oldSchedule, newSchedule, [change]);
+        const result = analyzeScheduleChange(oldSchedule, newSchedule, [
+          change,
+        ]);
 
         expect(result.requiresClearing).toBe(true);
         expect(result.affectedChanges).toHaveLength(1);
         expect(result.affectedChanges[0].id).toBe('change-1');
-        expect(result.reason).toBe('Schedule timing changed - customizations will be cleared');
+        expect(result.reason).toBe(
+          'Schedule timing changed - customizations will be cleared',
+        );
       });
 
       it('should require clearing when weekly/monthly toggle changes', () => {
-        const oldSchedule = createSchedule({ rep: true, weekly: true, dys: [1] });
-        const newSchedule = createScheduleBase({ rep: true, weekly: false, dts: [15] });
+        const oldSchedule = createSchedule({
+          rep: true,
+          weekly: true,
+          dys: [1],
+        });
+        const newSchedule = createScheduleBase({
+          rep: true,
+          weekly: false,
+          dts: [15],
+        });
         const change = createChange({ schId: 'schedule-1' });
 
-        const result = analyzeScheduleChange(oldSchedule, newSchedule, [change]);
+        const result = analyzeScheduleChange(oldSchedule, newSchedule, [
+          change,
+        ]);
 
         expect(result.requiresClearing).toBe(true);
         expect(result.affectedChanges).toHaveLength(1);
       });
 
       it('should require clearing when days of week change', () => {
-        const oldSchedule = createSchedule({ rep: true, weekly: true, dys: [1, 3, 5] });
-        const newSchedule = createScheduleBase({ rep: true, weekly: true, dys: [2, 4] });
+        const oldSchedule = createSchedule({
+          rep: true,
+          weekly: true,
+          dys: [1, 3, 5],
+        });
+        const newSchedule = createScheduleBase({
+          rep: true,
+          weekly: true,
+          dys: [2, 4],
+        });
         const change = createChange({ schId: 'schedule-1' });
 
-        const result = analyzeScheduleChange(oldSchedule, newSchedule, [change]);
+        const result = analyzeScheduleChange(oldSchedule, newSchedule, [
+          change,
+        ]);
 
         expect(result.requiresClearing).toBe(true);
       });
 
       it('should require clearing when days of month change', () => {
-        const oldSchedule = createSchedule({ rep: true, weekly: false, dts: [1, 15] });
-        const newSchedule = createScheduleBase({ rep: true, weekly: false, dts: [5, 20] });
+        const oldSchedule = createSchedule({
+          rep: true,
+          weekly: false,
+          dts: [1, 15],
+        });
+        const newSchedule = createScheduleBase({
+          rep: true,
+          weekly: false,
+          dts: [5, 20],
+        });
         const change = createChange({ schId: 'schedule-1' });
 
-        const result = analyzeScheduleChange(oldSchedule, newSchedule, [change]);
+        const result = analyzeScheduleChange(oldSchedule, newSchedule, [
+          change,
+        ]);
 
         expect(result.requiresClearing).toBe(true);
       });
@@ -220,7 +286,9 @@ describe('ScheduleChangeAnalyzer', () => {
         });
         const change = createChange({ schId: 'schedule-1' });
 
-        const result = analyzeScheduleChange(oldSchedule, newSchedule, [change]);
+        const result = analyzeScheduleChange(oldSchedule, newSchedule, [
+          change,
+        ]);
 
         expect(result.requiresClearing).toBe(true);
       });
@@ -240,7 +308,9 @@ describe('ScheduleChangeAnalyzer', () => {
         });
         const change = createChange({ schId: 'schedule-1' });
 
-        const result = analyzeScheduleChange(oldSchedule, newSchedule, [change]);
+        const result = analyzeScheduleChange(oldSchedule, newSchedule, [
+          change,
+        ]);
 
         expect(result.requiresClearing).toBe(true);
       });
@@ -260,27 +330,49 @@ describe('ScheduleChangeAnalyzer', () => {
         });
         const change = createChange({ schId: 'schedule-1' });
 
-        const result = analyzeScheduleChange(oldSchedule, newSchedule, [change]);
+        const result = analyzeScheduleChange(oldSchedule, newSchedule, [
+          change,
+        ]);
 
         expect(result.requiresClearing).toBe(true);
       });
 
       it('should require clearing when every-N-weeks frequency changes', () => {
-        const oldSchedule = createSchedule({ rep: true, weekly: true, dys: [1], evy: 1 });
-        const newSchedule = createScheduleBase({ rep: true, weekly: true, dys: [1], evy: 2 });
+        const oldSchedule = createSchedule({
+          rep: true,
+          weekly: true,
+          dys: [1],
+          evy: 1,
+        });
+        const newSchedule = createScheduleBase({
+          rep: true,
+          weekly: true,
+          dys: [1],
+          evy: 2,
+        });
         const change = createChange({ schId: 'schedule-1' });
 
-        const result = analyzeScheduleChange(oldSchedule, newSchedule, [change]);
+        const result = analyzeScheduleChange(oldSchedule, newSchedule, [
+          change,
+        ]);
 
         expect(result.requiresClearing).toBe(true);
       });
 
       it('should require clearing when one-time date changes', () => {
-        const oldSchedule = createSchedule({ rep: false, on: new Date('2025-01-15') });
-        const newSchedule = createScheduleBase({ rep: false, on: new Date('2025-01-20') });
+        const oldSchedule = createSchedule({
+          rep: false,
+          on: new Date('2025-01-15'),
+        });
+        const newSchedule = createScheduleBase({
+          rep: false,
+          on: new Date('2025-01-20'),
+        });
         const change = createChange({ schId: 'schedule-1' });
 
-        const result = analyzeScheduleChange(oldSchedule, newSchedule, [change]);
+        const result = analyzeScheduleChange(oldSchedule, newSchedule, [
+          change,
+        ]);
 
         expect(result.requiresClearing).toBe(true);
       });
@@ -288,11 +380,23 @@ describe('ScheduleChangeAnalyzer', () => {
 
     describe('transaction counting', () => {
       it('should count transactions across affected changes', () => {
-        const oldSchedule = createSchedule({ rep: false, on: new Date('2025-01-15') });
-        const newSchedule = createScheduleBase({ rep: true, weekly: true, dys: [1] });
+        const oldSchedule = createSchedule({
+          rep: false,
+          on: new Date('2025-01-15'),
+        });
+        const newSchedule = createScheduleBase({
+          rep: true,
+          weekly: true,
+          dys: [1],
+        });
         const changes = [
-          createChangeWithTransactions({ id: 'c1', schId: 'schedule-1' }, [1000, 2000]),
-          createChangeWithTransactions({ id: 'c2', schId: 'schedule-1' }, [3000]),
+          createChangeWithTransactions(
+            { id: 'c1', schId: 'schedule-1' },
+            [1000, 2000],
+          ),
+          createChangeWithTransactions({ id: 'c2', schId: 'schedule-1' }, [
+            3000,
+          ]),
         ];
 
         const result = analyzeScheduleChange(oldSchedule, newSchedule, changes);
@@ -304,10 +408,20 @@ describe('ScheduleChangeAnalyzer', () => {
       });
 
       it('should sum absolute values of negative transactions', () => {
-        const oldSchedule = createSchedule({ rep: false, on: new Date('2025-01-15') });
-        const newSchedule = createScheduleBase({ rep: true, weekly: true, dys: [1] });
+        const oldSchedule = createSchedule({
+          rep: false,
+          on: new Date('2025-01-15'),
+        });
+        const newSchedule = createScheduleBase({
+          rep: true,
+          weekly: true,
+          dys: [1],
+        });
         const changes = [
-          createChangeWithTransactions({ schId: 'schedule-1' }, [-1000, 2000, -3000]),
+          createChangeWithTransactions(
+            { schId: 'schedule-1' },
+            [-1000, 2000, -3000],
+          ),
         ];
 
         const result = analyzeScheduleChange(oldSchedule, newSchedule, changes);
@@ -316,8 +430,15 @@ describe('ScheduleChangeAnalyzer', () => {
       });
 
       it('should handle changes without transactions', () => {
-        const oldSchedule = createSchedule({ rep: false, on: new Date('2025-01-15') });
-        const newSchedule = createScheduleBase({ rep: true, weekly: true, dys: [1] });
+        const oldSchedule = createSchedule({
+          rep: false,
+          on: new Date('2025-01-15'),
+        });
+        const newSchedule = createScheduleBase({
+          rep: true,
+          weekly: true,
+          dys: [1],
+        });
         const changes = [
           createChange({ schId: 'schedule-1', amt: 6000 }), // No txs
         ];
@@ -332,7 +453,11 @@ describe('ScheduleChangeAnalyzer', () => {
     describe('multiple schedules', () => {
       it('should only analyze changes for the specified schedule', () => {
         const oldSchedule = createSchedule({ id: 'schedule-1' });
-        const newSchedule = createScheduleBase({ rep: true, weekly: true, dys: [1] });
+        const newSchedule = createScheduleBase({
+          rep: true,
+          weekly: true,
+          dys: [1],
+        });
         const changes = [
           createChange({ id: 'c1', schId: 'schedule-1' }),
           createChange({ id: 'c2', schId: 'schedule-2' }),
@@ -404,43 +529,83 @@ describe('ScheduleChangeAnalyzer', () => {
 
     describe('significant changes', () => {
       it('should return true when rep toggles from false to true', () => {
-        const old = createScheduleBase({ rep: false, on: new Date('2025-01-15') });
-        const updated = createScheduleBase({ rep: true, weekly: true, dys: [1] });
+        const old = createScheduleBase({
+          rep: false,
+          on: new Date('2025-01-15'),
+        });
+        const updated = createScheduleBase({
+          rep: true,
+          weekly: true,
+          dys: [1],
+        });
 
         expect(hasSignificantScheduleChange(old, updated)).toBe(true);
       });
 
       it('should return true when rep toggles from true to false', () => {
         const old = createScheduleBase({ rep: true, weekly: true, dys: [1] });
-        const updated = createScheduleBase({ rep: false, on: new Date('2025-01-15') });
+        const updated = createScheduleBase({
+          rep: false,
+          on: new Date('2025-01-15'),
+        });
 
         expect(hasSignificantScheduleChange(old, updated)).toBe(true);
       });
 
       it('should return true when weekly toggles', () => {
         const old = createScheduleBase({ rep: true, weekly: true, dys: [1] });
-        const updated = createScheduleBase({ rep: true, weekly: false, dts: [15] });
+        const updated = createScheduleBase({
+          rep: true,
+          weekly: false,
+          dts: [15],
+        });
 
         expect(hasSignificantScheduleChange(old, updated)).toBe(true);
       });
 
       it('should return true when frequency (evy) changes', () => {
-        const old = createScheduleBase({ rep: true, weekly: true, dys: [1], evy: 1 });
-        const updated = createScheduleBase({ rep: true, weekly: true, dys: [1], evy: 2 });
+        const old = createScheduleBase({
+          rep: true,
+          weekly: true,
+          dys: [1],
+          evy: 1,
+        });
+        const updated = createScheduleBase({
+          rep: true,
+          weekly: true,
+          dys: [1],
+          evy: 2,
+        });
 
         expect(hasSignificantScheduleChange(old, updated)).toBe(true);
       });
 
       it('should return true when days of week change', () => {
-        const old = createScheduleBase({ rep: true, weekly: true, dys: [1, 3, 5] });
-        const updated = createScheduleBase({ rep: true, weekly: true, dys: [2, 4] });
+        const old = createScheduleBase({
+          rep: true,
+          weekly: true,
+          dys: [1, 3, 5],
+        });
+        const updated = createScheduleBase({
+          rep: true,
+          weekly: true,
+          dys: [2, 4],
+        });
 
         expect(hasSignificantScheduleChange(old, updated)).toBe(true);
       });
 
       it('should return true when days of month change', () => {
-        const old = createScheduleBase({ rep: true, weekly: false, dts: [1, 15] });
-        const updated = createScheduleBase({ rep: true, weekly: false, dts: [5, 20] });
+        const old = createScheduleBase({
+          rep: true,
+          weekly: false,
+          dts: [1, 15],
+        });
+        const updated = createScheduleBase({
+          rep: true,
+          weekly: false,
+          dts: [5, 20],
+        });
 
         expect(hasSignificantScheduleChange(old, updated)).toBe(true);
       });
@@ -463,7 +628,12 @@ describe('ScheduleChangeAnalyzer', () => {
       });
 
       it('should return true when end date is added', () => {
-        const old = createScheduleBase({ rep: true, weekly: true, dys: [1], end: undefined });
+        const old = createScheduleBase({
+          rep: true,
+          weekly: true,
+          dys: [1],
+          end: undefined,
+        });
         const updated = createScheduleBase({
           rep: true,
           weekly: true,
@@ -492,8 +662,14 @@ describe('ScheduleChangeAnalyzer', () => {
       });
 
       it('should return true when one-time date changes', () => {
-        const old = createScheduleBase({ rep: false, on: new Date('2025-01-15') });
-        const updated = createScheduleBase({ rep: false, on: new Date('2025-01-20') });
+        const old = createScheduleBase({
+          rep: false,
+          on: new Date('2025-01-15'),
+        });
+        const updated = createScheduleBase({
+          rep: false,
+          on: new Date('2025-01-20'),
+        });
 
         expect(hasSignificantScheduleChange(old, updated)).toBe(true);
       });
@@ -545,11 +721,11 @@ describe('ScheduleChangeAnalyzer', () => {
     });
 
     it('should return false when changes exist for the schedule', () => {
-      const changes = [
-        createChange({ schId: 'schedule-1' }),
-      ];
+      const changes = [createChange({ schId: 'schedule-1' })];
 
-      expect(canDeleteScheduleWithoutWarning('schedule-1', changes)).toBe(false);
+      expect(canDeleteScheduleWithoutWarning('schedule-1', changes)).toBe(
+        false,
+      );
     });
 
     it('should return false when at least one change exists for the schedule', () => {
@@ -559,7 +735,9 @@ describe('ScheduleChangeAnalyzer', () => {
         createChange({ id: 'c3', schId: 'schedule-3' }),
       ];
 
-      expect(canDeleteScheduleWithoutWarning('schedule-1', changes)).toBe(false);
+      expect(canDeleteScheduleWithoutWarning('schedule-1', changes)).toBe(
+        false,
+      );
     });
   });
 

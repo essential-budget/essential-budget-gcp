@@ -34,10 +34,14 @@ const ACTIVITY_THROTTLE_MS = 1000; // 1 second
 export const useAppLifecycle = () => {
   const { budgetTrackerService } = useApp();
   const lastHiddenTime = useRef<number>(0);
-  const disconnectTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const disconnectTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
   const lastActivityTime = useRef<number>(Date.now());
   const lastActivityUpdate = useRef<number>(0);
-  const inactivityCheckInterval = useRef<ReturnType<typeof setInterval> | null>(null);
+  const inactivityCheckInterval = useRef<ReturnType<typeof setInterval> | null>(
+    null,
+  );
 
   useEffect(() => {
     let appStateListener: any;
@@ -54,7 +58,8 @@ export const useAppLifecycle = () => {
       }
       lastActivityUpdate.current = now;
 
-      const wasInactive = now - lastActivityTime.current > INACTIVITY_THRESHOLD_MS;
+      const wasInactive =
+        now - lastActivityTime.current > INACTIVITY_THRESHOLD_MS;
       lastActivityTime.current = now;
 
       // If we were disconnected due to inactivity, reconnect
@@ -64,7 +69,9 @@ export const useAppLifecycle = () => {
       if (wasInactive && !dataSyncSSE.isConnected() && !document.hidden) {
         // Check circuit breaker first - prevents hammering when SSE is down
         if (!sseCircuitBreaker.canAttemptConnection()) {
-          console.warn('[Lifecycle] SSE circuit breaker open, skipping connection attempt');
+          console.warn(
+            '[Lifecycle] SSE circuit breaker open, skipping connection attempt',
+          );
           if (refetchRateLimiter.canRefetch()) {
             await budgetTrackerService.refreshCurrentBudget();
             refetchRateLimiter.markRefetched();
@@ -86,7 +93,9 @@ export const useAppLifecycle = () => {
 
           // Fallback refetch (rate limited to prevent storms)
           if (refetchRateLimiter.canRefetch()) {
-            console.warn('[SSE] Connection failed after retries, triggering refetch');
+            console.warn(
+              '[SSE] Connection failed after retries, triggering refetch',
+            );
             await budgetTrackerService.refreshCurrentBudget();
             refetchRateLimiter.markRefetched();
           }
@@ -143,7 +152,9 @@ export const useAppLifecycle = () => {
       if (!dataSyncSSE.isConnected() || dataSyncSSE.hasPendingReconnect()) {
         // Check circuit breaker first
         if (!sseCircuitBreaker.canAttemptConnection()) {
-          console.warn('[Lifecycle] SSE circuit breaker open, skipping connection attempt');
+          console.warn(
+            '[Lifecycle] SSE circuit breaker open, skipping connection attempt',
+          );
           if (refetchRateLimiter.canRefetch()) {
             await budgetTrackerService.refreshCurrentBudget();
             refetchRateLimiter.markRefetched();
@@ -162,7 +173,9 @@ export const useAppLifecycle = () => {
             sseCircuitBreaker.onFailure();
 
             if (refetchRateLimiter.canRefetch()) {
-              console.warn('[SSE] Connection failed after retries, triggering refetch');
+              console.warn(
+                '[SSE] Connection failed after retries, triggering refetch',
+              );
               await budgetTrackerService.refreshCurrentBudget();
               refetchRateLimiter.markRefetched();
             }
@@ -177,7 +190,6 @@ export const useAppLifecycle = () => {
       if (lastHiddenTime.current > 0) {
         await budgetTrackerService.refreshCurrentBudget();
       }
-
     };
 
     /**
@@ -246,9 +258,11 @@ export const useAppLifecycle = () => {
     // Subscribe to app state changes (Capacitor - native apps only)
     // On web, visibilitychange handles this; adding both causes duplicate events
     if (PlatformService.isNative()) {
-      App.addListener('appStateChange', handleAppStateChange).then(listener => {
-        appStateListener = listener;
-      });
+      App.addListener('appStateChange', handleAppStateChange).then(
+        (listener) => {
+          appStateListener = listener;
+        },
+      );
     }
 
     // Page visibility (web/PWA)
@@ -262,13 +276,24 @@ export const useAppLifecycle = () => {
     }
 
     // Track user activity on these events (throttled to reduce CPU overhead)
-    const activityEvents = ['mousedown', 'mousemove', 'keypress', 'touchstart', 'scroll'];
+    const activityEvents = [
+      'mousedown',
+      'mousemove',
+      'keypress',
+      'touchstart',
+      'scroll',
+    ];
     activityEvents.forEach((eventName) => {
-      document.addEventListener(eventName, updateActivityThrottled, { passive: true });
+      document.addEventListener(eventName, updateActivityThrottled, {
+        passive: true,
+      });
     });
 
     // Start inactivity check interval
-    inactivityCheckInterval.current = setInterval(checkInactivity, INACTIVITY_CHECK_INTERVAL_MS);
+    inactivityCheckInterval.current = setInterval(
+      checkInactivity,
+      INACTIVITY_CHECK_INTERVAL_MS,
+    );
 
     // Cleanup listeners
     return () => {

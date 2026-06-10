@@ -60,7 +60,10 @@ export function shouldProcessEvent(
   return true;
 }
 
-export function handleBudgetUpdate(store: EntityStateStore, event: BudgetChangeEvent): void {
+export function handleBudgetUpdate(
+  store: EntityStateStore,
+  event: BudgetChangeEvent,
+): void {
   const budgets = store.currentBudgets;
   if (!budgets) return;
 
@@ -101,7 +104,9 @@ export function handleBudgetUpdate(store: EntityStateStore, event: BudgetChangeE
 
         if (existingBudget) {
           if (store.isStaleVersion(data.ver, existingBudget.ver)) {
-            console.debug(`[SSE] Skipping stale budget update: event v${data.ver} <= local v${existingBudget.ver}`);
+            console.debug(
+              `[SSE] Skipping stale budget update: event v${data.ver} <= local v${existingBudget.ver}`,
+            );
             acknowledgeEvent(event);
             return;
           }
@@ -135,7 +140,10 @@ export function handleBudgetUpdate(store: EntityStateStore, event: BudgetChangeE
   acknowledgeEvent(event);
 }
 
-export function handleAccountUpdate(store: EntityStateStore, event: AccountChangeEvent): void {
+export function handleAccountUpdate(
+  store: EntityStateStore,
+  event: AccountChangeEvent,
+): void {
   if (!shouldProcessEvent(store, event.budgetId, event.timestamp, 'account')) {
     return;
   }
@@ -169,7 +177,9 @@ export function handleAccountUpdate(store: EntityStateStore, event: AccountChang
       if (data) {
         const localAccount = accounts.find((a) => a.id === data.id);
         if (localAccount && store.isStaleVersion(data.ver, localAccount.ver)) {
-          console.debug(`[SSE] Skipping stale account update: event v${data.ver} <= local v${localAccount.ver}`);
+          console.debug(
+            `[SSE] Skipping stale account update: event v${data.ver} <= local v${localAccount.ver}`,
+          );
           acknowledgeEvent(event);
           return;
         }
@@ -192,7 +202,10 @@ export function handleAccountUpdate(store: EntityStateStore, event: AccountChang
   acknowledgeEvent(event);
 }
 
-export function handleCategoryUpdate(store: EntityStateStore, event: CategoryChangeEvent): void {
+export function handleCategoryUpdate(
+  store: EntityStateStore,
+  event: CategoryChangeEvent,
+): void {
   if (!shouldProcessEvent(store, event.budgetId, event.timestamp, 'category')) {
     return;
   }
@@ -228,9 +241,7 @@ export function handleCategoryUpdate(store: EntityStateStore, event: CategoryCha
         const alreadyExists = categories.find((c) => c.id === data.id);
 
         if (hasTempId && !alreadyExists) {
-          const tempCategory = categories.find((c) =>
-            c.id.startsWith('temp-'),
-          );
+          const tempCategory = categories.find((c) => c.id.startsWith('temp-'));
           const updated = categories.map((c) =>
             c.id === tempCategory?.id
               ? { ...data, children: [] as Category[] }
@@ -254,8 +265,13 @@ export function handleCategoryUpdate(store: EntityStateStore, event: CategoryCha
     case 'updated':
       if (data) {
         const localCategory = categories.find((c) => c.id === data.id);
-        if (localCategory && store.isStaleVersion(data.ver, localCategory.ver)) {
-          console.debug(`[SSE] Skipping stale category update: event v${data.ver} <= local v${localCategory.ver}`);
+        if (
+          localCategory &&
+          store.isStaleVersion(data.ver, localCategory.ver)
+        ) {
+          console.debug(
+            `[SSE] Skipping stale category update: event v${data.ver} <= local v${localCategory.ver}`,
+          );
           acknowledgeEvent(event);
           return;
         }
@@ -293,7 +309,10 @@ export function handleCategoryUpdate(store: EntityStateStore, event: CategoryCha
   acknowledgeEvent(event);
 }
 
-export function handleItemUpdate(store: EntityStateStore, event: ItemChangeEvent): void {
+export function handleItemUpdate(
+  store: EntityStateStore,
+  event: ItemChangeEvent,
+): void {
   if (!shouldProcessEvent(store, event.budgetId, event.timestamp, 'item')) {
     return;
   }
@@ -328,7 +347,9 @@ export function handleItemUpdate(store: EntityStateStore, event: ItemChangeEvent
       if (data) {
         const localItem = items.find((i) => i.id === data.id);
         if (localItem && store.isStaleVersion(data.ver, localItem.ver)) {
-          console.debug(`[SSE] Skipping stale item update: event v${data.ver} <= local v${localItem.ver}`);
+          console.debug(
+            `[SSE] Skipping stale item update: event v${data.ver} <= local v${localItem.ver}`,
+          );
           acknowledgeEvent(event);
           return;
         }
@@ -352,8 +373,13 @@ export function handleItemUpdate(store: EntityStateStore, event: ItemChangeEvent
   acknowledgeEvent(event);
 }
 
-export function handleItemEventUpdate(store: EntityStateStore, event: ItemEventChangeEvent): void {
-  if (!shouldProcessEvent(store, event.budgetId, event.timestamp, 'item-event')) {
+export function handleItemEventUpdate(
+  store: EntityStateStore,
+  event: ItemEventChangeEvent,
+): void {
+  if (
+    !shouldProcessEvent(store, event.budgetId, event.timestamp, 'item-event')
+  ) {
     return;
   }
 
@@ -394,7 +420,9 @@ export function handleItemEventUpdate(store: EntityStateStore, event: ItemEventC
         const existing = changes[existingIndex];
 
         if (store.isStaleVersion(data.ver, existing.ver)) {
-          console.debug(`[SSE] Skipping stale item-event update: event v${data.ver} <= local v${existing.ver}`);
+          console.debug(
+            `[SSE] Skipping stale item-event update: event v${data.ver} <= local v${existing.ver}`,
+          );
           acknowledgeEvent(event);
           return;
         }
@@ -412,9 +440,7 @@ export function handleItemEventUpdate(store: EntityStateStore, event: ItemEventC
 
     case 'deleted':
       store.setChanges(
-        changes.filter(
-          (c) => !(c.schId === data.schId && c.pos === data.pos),
-        ),
+        changes.filter((c) => !(c.schId === data.schId && c.pos === data.pos)),
       );
       break;
   }

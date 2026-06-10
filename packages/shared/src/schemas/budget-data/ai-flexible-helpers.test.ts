@@ -518,14 +518,14 @@ describe('Schedule Schemas with AI Quirks', () => {
         baseWeeklyScheduleSchema.parse({
           ...validWeekly,
           dys: [0], // Below min 1
-        })
+        }),
       ).toThrow();
 
       expect(() =>
         baseWeeklyScheduleSchema.parse({
           ...validWeekly,
           dys: [8], // Above max 7
-        })
+        }),
       ).toThrow();
     });
 
@@ -586,7 +586,7 @@ describe('Schedule Schemas with AI Quirks', () => {
         baseMonthlyScheduleSchema.parse({
           ...validMonthly,
           dts: [0],
-        })
+        }),
       ).toThrow();
     });
 
@@ -595,7 +595,7 @@ describe('Schedule Schemas with AI Quirks', () => {
         baseMonthlyScheduleSchema.parse({
           ...validMonthly,
           dts: [33],
-        })
+        }),
       ).toThrow();
     });
 
@@ -699,7 +699,7 @@ describe('Schedule Schemas with AI Quirks', () => {
           rep: true,
           weekly: true,
           beg: '2025-01-01',
-        })
+        }),
       ).toThrow();
     });
 
@@ -710,7 +710,7 @@ describe('Schedule Schemas with AI Quirks', () => {
           rep: true,
           weekly: false,
           beg: '2025-01-01',
-        })
+        }),
       ).toThrow();
     });
   });

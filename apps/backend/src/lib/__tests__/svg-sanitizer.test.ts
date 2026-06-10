@@ -13,7 +13,10 @@ describe('backend sanitizeSvg (M4)', () => {
       'foreignObject + onerror',
       '<svg><foreignObject><img src=x onerror="alert(1)"></foreignObject></svg>',
     ],
-    ['animate onbegin', '<svg><animate onbegin="alert(1)" attributeName="x"/></svg>'],
+    [
+      'animate onbegin',
+      '<svg><animate onbegin="alert(1)" attributeName="x"/></svg>',
+    ],
     ['javascript: href', '<svg><image href="javascript:alert(1)"/></svg>'],
     [
       'style @import',

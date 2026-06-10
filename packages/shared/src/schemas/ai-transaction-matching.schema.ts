@@ -30,7 +30,10 @@ import { z } from 'zod';
  * Raw transaction match - hash string (64 hex chars)
  */
 const rawTransactionMatchSchema = z.object({
-  hash: z.string().min(1).describe('Truncated SHA-256 hash of the transaction (16 hex characters)'),
+  hash: z
+    .string()
+    .min(1)
+    .describe('Truncated SHA-256 hash of the transaction (16 hex characters)'),
 });
 
 /**
@@ -39,9 +42,17 @@ const rawTransactionMatchSchema = z.object({
  */
 const rawItemEventMatchSchema = z.object({
   itmId: z.string().min(1).describe('UUID of the scheduled item'),
-  pos: z.number().int().min(0).max(10000).describe('Event position (0-based index)'),
+  pos: z
+    .number()
+    .int()
+    .min(0)
+    .max(10000)
+    .describe('Event position (0-based index)'),
   trk: z.boolean().describe('Whether this is a tracking item'),
-  matches: z.array(rawTransactionMatchSchema).min(1).describe('Matched transactions'),
+  matches: z
+    .array(rawTransactionMatchSchema)
+    .min(1)
+    .describe('Matched transactions'),
 });
 
 /**
@@ -49,7 +60,9 @@ const rawItemEventMatchSchema = z.object({
  */
 const rawAccountEventsSchema = z.object({
   actId: z.string().min(1).describe('UUID of the account'),
-  events: z.array(rawItemEventMatchSchema).describe('Matched events for this account'),
+  events: z
+    .array(rawItemEventMatchSchema)
+    .describe('Matched events for this account'),
 });
 
 /**
@@ -144,7 +157,9 @@ const aiAccountEventsSchema = z
  * Complete AI transaction matching response - array of accounts with events
  * Use this for parsing and validating AI responses.
  */
-export const aiTransactionMatchingResponseSchema = z.array(aiAccountEventsSchema);
+export const aiTransactionMatchingResponseSchema = z.array(
+  aiAccountEventsSchema,
+);
 
 /**
  * Type exports

@@ -213,7 +213,9 @@ const TabsContainer: React.FC = () => {
   const isOffersTabEnabled = isDataTabsEnabled; // Offers need budget data to analyze
 
   // Hide Offers tab if premium user has opted to hide it
-  const shouldShowOffersTab = !(canAccessPremiumFeatures && settings?.hideOffers);
+  const shouldShowOffersTab = !(
+    canAccessPremiumFeatures && settings?.hideOffers
+  );
 
   const handleTabClick = (url: string) => {
     history.push(url.replace(':budgetId', budgetId));
@@ -308,7 +310,7 @@ const TabsContainer: React.FC = () => {
         <IonTabButton
           tab="setup"
           selected={selectedTab === 'setup'}
-                    onClick={() => handleTabClick(ROUTES.BUDGET_TRACKER_SETUP)}
+          onClick={() => handleTabClick(ROUTES.BUDGET_TRACKER_SETUP)}
           disabled={!isSetupTabEnabled}
           className={!isSetupTabEnabled ? 'tab-disabled' : ''}
         >
@@ -319,7 +321,7 @@ const TabsContainer: React.FC = () => {
           key={`planner-${isPlannerTabEnabled}`}
           tab="planner"
           selected={selectedTab === 'planner'}
-                    onClick={() => handleTabClick(ROUTES.BUDGET_TRACKER_PLANNER)}
+          onClick={() => handleTabClick(ROUTES.BUDGET_TRACKER_PLANNER)}
           disabled={!isPlannerTabEnabled}
           className={!isPlannerTabEnabled ? 'tab-disabled' : ''}
         >
@@ -330,7 +332,7 @@ const TabsContainer: React.FC = () => {
           key={`reports-${isChartsTabEnabled}`}
           tab="reports"
           selected={selectedTab === 'reports'}
-                    onClick={() => handleTabClick(ROUTES.BUDGET_TRACKER_REPORTS)}
+          onClick={() => handleTabClick(ROUTES.BUDGET_TRACKER_REPORTS)}
           disabled={!isChartsTabEnabled}
           className={!isChartsTabEnabled ? 'tab-disabled' : ''}
         >
@@ -340,7 +342,7 @@ const TabsContainer: React.FC = () => {
         <IonTabButton
           tab="history"
           selected={selectedTab === 'history'}
-                    onClick={() => handleTabClick(ROUTES.BUDGET_TRACKER_HISTORY)}
+          onClick={() => handleTabClick(ROUTES.BUDGET_TRACKER_HISTORY)}
           disabled={!isHistoryTabEnabled}
           className={!isHistoryTabEnabled ? 'tab-disabled' : ''}
         >
@@ -352,7 +354,7 @@ const TabsContainer: React.FC = () => {
             key={`offers-${isOffersTabEnabled}`}
             tab="offers"
             selected={selectedTab === 'offers'}
-                        onClick={() => handleTabClick(ROUTES.BUDGET_TRACKER_OFFERS)}
+            onClick={() => handleTabClick(ROUTES.BUDGET_TRACKER_OFFERS)}
             disabled={!isOffersTabEnabled}
             className={!isOffersTabEnabled ? 'tab-disabled' : ''}
           >

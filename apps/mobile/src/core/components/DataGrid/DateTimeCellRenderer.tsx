@@ -37,7 +37,9 @@ const DateTimeCellRenderer: React.FC<DateTimeCellRendererProps> = (props) => {
     const date = value instanceof Date ? value : parseISO(value);
 
     if (!isValid(date)) {
-      return <span style={{ color: 'var(--ion-color-medium)' }}>Invalid date</span>;
+      return (
+        <span style={{ color: 'var(--ion-color-medium)' }}>Invalid date</span>
+      );
     }
 
     let formatted: string;

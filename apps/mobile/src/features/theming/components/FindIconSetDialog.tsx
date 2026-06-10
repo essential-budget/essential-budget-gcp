@@ -116,7 +116,10 @@ export function FindIconSetDialog({
                   <div className="icon-set-header">
                     <span className="icon-set-name">{iconSet.nm}</span>
                     <span className="icon-set-creator">
-                      by {iconSet.creatorUn ? `@${iconSet.creatorUn}` : 'Unknown User'}
+                      by{' '}
+                      {iconSet.creatorUn
+                        ? `@${iconSet.creatorUn}`
+                        : 'Unknown User'}
                     </span>
                   </div>
                   {iconSet.desc && (
@@ -137,7 +140,12 @@ export function FindIconSetDialog({
 
             {/* Load more button */}
             {hasMore && (
-              <IonItem button onClick={loadMore} disabled={loading} className="load-more">
+              <IonItem
+                button
+                onClick={loadMore}
+                disabled={loading}
+                className="load-more"
+              >
                 <IonLabel className="ion-text-center">
                   {loading ? <IonSpinner name="crescent" /> : 'Load More'}
                 </IonLabel>

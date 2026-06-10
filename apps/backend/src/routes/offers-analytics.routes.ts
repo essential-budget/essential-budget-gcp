@@ -8,9 +8,7 @@
 
 import { Hono } from 'hono';
 import { authMiddleware } from '../middleware/auth';
-import {
-  createAffiliateAnalyticsRepository,
-} from '../repositories';
+import { createAffiliateAnalyticsRepository } from '../repositories';
 import { z } from 'zod';
 import { HTTPException } from 'hono/http-exception';
 import type { DecodedIdToken } from 'firebase-admin/auth';

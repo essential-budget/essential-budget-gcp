@@ -36,8 +36,12 @@ export class RedisEventBus implements EventBus {
     this.connectionTtl = options?.connectionTtlSeconds ?? 60;
     this.instanceTtl = options?.instanceTtlSeconds ?? 90;
 
-    this.publisher.on('error', (err) => console.error('Redis publisher error:', err));
-    this.subscriber.on('error', (err) => console.error('Redis subscriber error:', err));
+    this.publisher.on('error', (err) =>
+      console.error('Redis publisher error:', err),
+    );
+    this.subscriber.on('error', (err) =>
+      console.error('Redis subscriber error:', err),
+    );
 
     this.subscriber.on('message', (channel, message) => {
       try {
@@ -47,7 +51,10 @@ export class RedisEventBus implements EventBus {
           handlers.forEach((h) => h(event));
         }
       } catch (error) {
-        console.error(`Failed to parse message from channel ${channel}:`, error);
+        console.error(
+          `Failed to parse message from channel ${channel}:`,
+          error,
+        );
       }
     });
   }
@@ -78,7 +85,10 @@ export class RedisEventBus implements EventBus {
     await this.publisher.publish(channel, JSON.stringify(event));
   }
 
-  async subscribe(channel: string, handler: (event: SSEEvent) => void): Promise<void> {
+  async subscribe(
+    channel: string,
+    handler: (event: SSEEvent) => void,
+  ): Promise<void> {
     if (!this.initialized) await this.initialize();
 
     if (!this.subscribers.has(channel)) {
@@ -88,7 +98,10 @@ export class RedisEventBus implements EventBus {
     this.subscribers.get(channel)!.add(handler);
   }
 
-  async unsubscribe(channel: string, handler: (event: SSEEvent) => void): Promise<void> {
+  async unsubscribe(
+    channel: string,
+    handler: (event: SSEEvent) => void,
+  ): Promise<void> {
     const handlers = this.subscribers.get(channel);
     if (!handlers) return;
 
@@ -102,10 +115,18 @@ export class RedisEventBus implements EventBus {
 
   // === Pending Event Storage ===
 
-  async storePendingEvent(userId: string, eventId: string, event: SSEEvent): Promise<void> {
+  async storePendingEvent(
+    userId: string,
+    eventId: string,
+    event: SSEEvent,
+  ): Promise<void> {
     if (!this.initialized) await this.initialize();
     const key = `event:pending:${userId}:${eventId}`;
-    await this.publisher.setex(key, this.pendingEventTtl, JSON.stringify(event));
+    await this.publisher.setex(
+      key,
+      this.pendingEventTtl,
+      JSON.stringify(event),
+    );
   }
 
   async ackEvents(userId: string, eventIds: string[]): Promise<void> {
@@ -123,7 +144,13 @@ export class RedisEventBus implements EventBus {
     let cursor = '0';
 
     do {
-      const [newCursor, foundKeys] = await this.publisher.scan(cursor, 'MATCH', pattern, 'COUNT', 100);
+      const [newCursor, foundKeys] = await this.publisher.scan(
+        cursor,
+        'MATCH',
+        pattern,
+        'COUNT',
+        100,
+      );
       cursor = newCursor;
       keys.push(...foundKeys);
     } while (cursor !== '0');
@@ -134,14 +161,25 @@ export class RedisEventBus implements EventBus {
     return events
       .filter((e): e is string => e !== null)
       .map((e) => JSON.parse(e) as SSEEvent)
-      .sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
+      .sort(
+        (a, b) =>
+          new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime(),
+      );
   }
 
   // === Connection Tracking ===
 
-  async registerConnection(connectionId: string, userId: string): Promise<void> {
+  async registerConnection(
+    connectionId: string,
+    userId: string,
+  ): Promise<void> {
     if (!this.initialized) await this.initialize();
-    await this.publisher.set(`sse:conn:${connectionId}`, userId, 'EX', this.connectionTtl);
+    await this.publisher.set(
+      `sse:conn:${connectionId}`,
+      userId,
+      'EX',
+      this.connectionTtl,
+    );
   }
 
   async refreshConnection(connectionId: string): Promise<void> {
@@ -162,7 +200,13 @@ export class RedisEventBus implements EventBus {
     let cursor = '0';
 
     do {
-      const [nextCursor, keys] = await this.publisher.scan(cursor, 'MATCH', 'sse:conn:*', 'COUNT', 100);
+      const [nextCursor, keys] = await this.publisher.scan(
+        cursor,
+        'MATCH',
+        'sse:conn:*',
+        'COUNT',
+        100,
+      );
       cursor = nextCursor;
 
       if (keys.length > 0) {
@@ -181,7 +225,10 @@ export class RedisEventBus implements EventBus {
 
   // === Instance Tracking ===
 
-  async updateInstanceStats(instanceId: string, connectionCount: number): Promise<void> {
+  async updateInstanceStats(
+    instanceId: string,
+    connectionCount: number,
+  ): Promise<void> {
     if (!this.initialized) await this.initialize();
     const key = `sse:instance:${instanceId}`;
     const value = JSON.stringify({
@@ -191,14 +238,26 @@ export class RedisEventBus implements EventBus {
     await this.publisher.set(key, value, 'EX', this.instanceTtl);
   }
 
-  async getInstanceStats(): Promise<Array<{ instanceId: string; connections: number; lastSeen: string }>> {
+  async getInstanceStats(): Promise<
+    Array<{ instanceId: string; connections: number; lastSeen: string }>
+  > {
     if (!this.initialized) await this.initialize();
 
-    const instances: Array<{ instanceId: string; connections: number; lastSeen: string }> = [];
+    const instances: Array<{
+      instanceId: string;
+      connections: number;
+      lastSeen: string;
+    }> = [];
     let cursor = '0';
 
     do {
-      const [nextCursor, keys] = await this.publisher.scan(cursor, 'MATCH', 'sse:instance:*', 'COUNT', 100);
+      const [nextCursor, keys] = await this.publisher.scan(
+        cursor,
+        'MATCH',
+        'sse:instance:*',
+        'COUNT',
+        100,
+      );
       cursor = nextCursor;
 
       if (keys.length > 0) {
@@ -206,13 +265,18 @@ export class RedisEventBus implements EventBus {
         for (let i = 0; i < keys.length; i++) {
           if (values[i]) {
             try {
-              const data = JSON.parse(values[i]!) as { connections: number; lastSeen: string };
+              const data = JSON.parse(values[i]!) as {
+                connections: number;
+                lastSeen: string;
+              };
               instances.push({
                 instanceId: keys[i].replace('sse:instance:', ''),
                 connections: data.connections,
                 lastSeen: data.lastSeen,
               });
-            } catch { /* skip */ }
+            } catch {
+              /* skip */
+            }
           }
         }
       }

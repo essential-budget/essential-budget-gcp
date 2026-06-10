@@ -18,10 +18,7 @@ export interface AckRouteConfig {
   maxEventIds?: number;
 }
 
-export function createAckRoute(
-  eventBus: EventBus,
-  config: AckRouteConfig,
-) {
+export function createAckRoute(eventBus: EventBus, config: AckRouteConfig) {
   const app = new Hono();
 
   app.post('/ack', async (c) => {

@@ -32,8 +32,8 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
     id: string;
     budgetId: string;
     itemId: string;
-    schId: string;  // Schedule ID (positions are per-schedule)
-    pos: number;    // Schedule-local position
+    schId: string; // Schedule ID (positions are per-schedule)
+    pos: number; // Schedule-local position
     nm: string | null;
     des: string | null;
     cat: string | null;
@@ -51,22 +51,38 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
    * Transform database row (with aliased columns) to frontend format
    * Extracted from 4 duplicate implementations in find methods
    */
-  private transformToFrontend(change: typeof this.AliasedChangeRow): ItemEventChange {
+  private transformToFrontend(
+    change: typeof this.AliasedChangeRow,
+  ): ItemEventChange {
     return {
       id: change.id,
       budgetId: change.budgetId,
       itemId: change.itemId,
-      schId: change.schId,  // Schedule ID (positions are per-schedule)
+      schId: change.schId, // Schedule ID (positions are per-schedule)
       pos: change.pos,
-      ...(change.nm !== null && change.nm !== undefined ? { nm: change.nm } : {}),
-      ...(change.des !== null && change.des !== undefined ? { des: change.des } : {}),
-      ...(change.cat !== null && change.cat !== undefined ? { cat: change.cat } : {}),
-      ...(change.act !== null && change.act !== undefined ? { act: change.act } : {}),
+      ...(change.nm !== null && change.nm !== undefined
+        ? { nm: change.nm }
+        : {}),
+      ...(change.des !== null && change.des !== undefined
+        ? { des: change.des }
+        : {}),
+      ...(change.cat !== null && change.cat !== undefined
+        ? { cat: change.cat }
+        : {}),
+      ...(change.act !== null && change.act !== undefined
+        ? { act: change.act }
+        : {}),
       ...(change.sort != null ? { sort: Number(change.sort) } : {}),
       ...(change.amt != null ? { amt: Number(change.amt) } : {}),
-      ...(change.sts !== null && change.sts !== undefined ? { sts: change.sts } : {}),
-      ...(change.payOn != null ? { payOn: this.normalizeDateToNoonUTC(change.payOn) } : {}),
-      ...(change.pdOn != null ? { pdOn: this.normalizeDateToNoonUTC(change.pdOn) } : {}),
+      ...(change.sts !== null && change.sts !== undefined
+        ? { sts: change.sts }
+        : {}),
+      ...(change.payOn != null
+        ? { payOn: this.normalizeDateToNoonUTC(change.payOn) }
+        : {}),
+      ...(change.pdOn != null
+        ? { pdOn: this.normalizeDateToNoonUTC(change.pdOn) }
+        : {}),
       upd: change.updated_at.toISOString(),
       ver: change.version,
     } as ItemEventChange;
@@ -142,8 +158,8 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
     // row-security-ignore: Called after route-level authorization verifies budget access
     const transactions =
       changeIds.length > 0
-        // row-security-ignore: transactions scoped via INNER JOIN on budget-filtered item_event_changes (changeIds)
-        ? await this.sqlClient`
+        ? // row-security-ignore: transactions scoped via INNER JOIN on budget-filtered item_event_changes (changeIds)
+          await this.sqlClient`
       SELECT
         t.id,
         c.id as change_id,
@@ -174,7 +190,9 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
 
     // Transform to frontend format - cast needed because postgres.js doesn't infer column types from SQL
     const result = changes.map((change) => {
-      const transformed = this.transformToFrontend(change as typeof this.AliasedChangeRow);
+      const transformed = this.transformToFrontend(
+        change as typeof this.AliasedChangeRow,
+      );
       const txs = transactionsByChangeId.get(change.id);
       if (txs && txs.length > 0) {
         transformed.txs = txs;
@@ -263,7 +281,9 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
     }
 
     const result = changes.map((change) => {
-      const transformed = this.transformToFrontend(change as typeof this.AliasedChangeRow);
+      const transformed = this.transformToFrontend(
+        change as typeof this.AliasedChangeRow,
+      );
       const txs = transactionsByChangeId.get(change.id);
       if (txs && txs.length > 0) {
         transformed.txs = txs;
@@ -279,7 +299,11 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
    * Get changes for a specific item (across all its schedules)
    * Defense-in-depth: RLS via INNER JOIN budget_access
    */
-  async findByItemId(pgUserId: string, itemId: string, budgetId: string): Promise<ItemEventChange[]> {
+  async findByItemId(
+    pgUserId: string,
+    itemId: string,
+    budgetId: string,
+  ): Promise<ItemEventChange[]> {
     // Defense-in-depth: RLS via INNER JOIN budget_access
     const changes = await this.sqlClient`
       SELECT
@@ -374,7 +398,9 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
       ORDER BY t.date DESC
     `;
 
-    const result = this.transformToFrontend(change as typeof this.AliasedChangeRow);
+    const result = this.transformToFrontend(
+      change as typeof this.AliasedChangeRow,
+    );
 
     if (transactions.length > 0) {
       result.txs = transactions.map((tx) => ({
@@ -448,7 +474,9 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
       ORDER BY t.date DESC
     `;
 
-    const result = this.transformToFrontend(change as typeof this.AliasedChangeRow);
+    const result = this.transformToFrontend(
+      change as typeof this.AliasedChangeRow,
+    );
 
     if (transactions.length > 0) {
       result.txs = transactions.map((tx) => ({
@@ -552,7 +580,9 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
     return changes.map((change) => {
       const key = `${change.schId}|${change.pos}`;
       const txs = transactionsByKey.get(key) || [];
-      const result = this.transformToFrontend(change as typeof this.AliasedChangeRow);
+      const result = this.transformToFrontend(
+        change as typeof this.AliasedChangeRow,
+      );
 
       if (txs.length > 0) {
         result.txs = txs.map((tx) => ({
@@ -657,7 +687,9 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
     return changes.map((change) => {
       const key = `${change.schId}|${change.pos}`;
       const txs = transactionsByKey.get(key) || [];
-      const result = this.transformToFrontend(change as typeof this.AliasedChangeRow);
+      const result = this.transformToFrontend(
+        change as typeof this.AliasedChangeRow,
+      );
 
       if (txs.length > 0) {
         result.txs = txs.map((tx) => ({
@@ -685,7 +717,9 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
     suppressEvent = false,
   ): Promise<ItemEventChange> {
     if (!change.schId) {
-      throw new Error('schId (schedule ID) is required for upsert - positions are per-schedule');
+      throw new Error(
+        'schId (schedule ID) is required for upsert - positions are per-schedule',
+      );
     }
 
     // Extract version for optimistic locking (if provided)
@@ -694,10 +728,13 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
     try {
       // Wrap version check + upsert in a transaction so FOR UPDATE lock is held
       // until the INSERT...ON CONFLICT completes (prevents TOCTOU race)
-      const { transformed, existingTransactions } = await this.executeInTransaction(async () => {
-        // Check for version conflict on update (not insert)
-        if (expectedVersion !== undefined) {
-          const [existing] = await this.sqlClient<Array<{ id: string; version: number }>>`
+      const { transformed, existingTransactions } =
+        await this.executeInTransaction(async () => {
+          // Check for version conflict on update (not insert)
+          if (expectedVersion !== undefined) {
+            const [existing] = await this.sqlClient<
+              Array<{ id: string; version: number }>
+            >`
             SELECT c.id, c.version FROM item_event_changes c
             INNER JOIN budget_access ba ON ba.budget_id = c.budget_id
             WHERE c.schedule_id = ${change.schId}
@@ -709,21 +746,26 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
               AND ba.permission IN ('edit', 'owner')
             FOR UPDATE OF c
           `;
-          if (existing && existing.version !== expectedVersion) {
-            const currentChange = await this.findBySchedulePosition(pgUserId, change.schId, change.pos, change.budgetId);
-            throw new VersionConflictError(
-              'Item event change was modified by another user. Please refresh and try again.',
-              existing.version,
-              currentChange,
-            );
+            if (existing && existing.version !== expectedVersion) {
+              const currentChange = await this.findBySchedulePosition(
+                pgUserId,
+                change.schId,
+                change.pos,
+                change.budgetId,
+              );
+              throw new VersionConflictError(
+                'Item event change was modified by another user. Please refresh and try again.',
+                existing.version,
+                currentChange,
+              );
+            }
           }
-        }
 
-        // Use atomic INSERT...ON CONFLICT to prevent race conditions
-        // Unique constraint is now on (schedule_id, position, in_history, budget_id)
-        // Defense-in-depth: RLS check embedded in INSERT via WHERE EXISTS
-        // toctou-ignore: INSERT...SELECT is atomic; EXISTS check embedded in same statement
-        const [result] = await this.sqlClient`
+          // Use atomic INSERT...ON CONFLICT to prevent race conditions
+          // Unique constraint is now on (schedule_id, position, in_history, budget_id)
+          // Defense-in-depth: RLS check embedded in INSERT via WHERE EXISTS
+          // toctou-ignore: INSERT...SELECT is atomic; EXISTS check embedded in same statement
+          const [result] = await this.sqlClient`
           INSERT INTO item_event_changes (
             budget_id,
             item_id,
@@ -779,53 +821,63 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
           RETURNING *
         `;
 
-        if (!result) {
-          throw new Error('Access denied: insufficient permission to create/update item event change');
-        }
+          if (!result) {
+            throw new Error(
+              'Access denied: insufficient permission to create/update item event change',
+            );
+          }
 
-        const txformed = {
-          id: result.id,
-          budgetId: result.budget_id,
-          itemId: result.item_id,
-          schId: result.schedule_id,
-          pos: result.position,
-          ...(result.name !== null && result.name !== undefined
-            ? { nm: result.name }
-            : {}),
-          ...(result.description !== null && result.description !== undefined
-            ? { des: result.description }
-            : {}),
-          ...(result.category_id !== null && result.category_id !== undefined
-            ? { cat: result.category_id }
-            : {}),
-          ...(result.account_id !== null && result.account_id !== undefined
-            ? { act: result.account_id }
-            : {}),
-          ...(result.transfer_to_account_id !== null && result.transfer_to_account_id !== undefined
-            ? { xfr: result.transfer_to_account_id }
-            : {}),
-          ...(result.sort_order != null
-            ? { sort: Number(result.sort_order) }
-            : {}),
-          ...(result.amount != null ? { amt: Number(result.amount) } : {}),
-          ...(result.status !== null && result.status !== undefined
-            ? { sts: result.status }
-            : {}),
-          ...(result.pay_on_date != null
-            ? { payOn: this.normalizeDateToNoonUTC(result.pay_on_date) }
-            : {}),
-          ...(result.paid_date != null
-            ? { pdOn: this.normalizeDateToNoonUTC(result.paid_date) }
-            : {}),
-          upd: result.updated_at.toISOString(),
-          ver: result.version,
-        } as ItemEventChange;
+          const txformed = {
+            id: result.id,
+            budgetId: result.budget_id,
+            itemId: result.item_id,
+            schId: result.schedule_id,
+            pos: result.position,
+            ...(result.name !== null && result.name !== undefined
+              ? { nm: result.name }
+              : {}),
+            ...(result.description !== null && result.description !== undefined
+              ? { des: result.description }
+              : {}),
+            ...(result.category_id !== null && result.category_id !== undefined
+              ? { cat: result.category_id }
+              : {}),
+            ...(result.account_id !== null && result.account_id !== undefined
+              ? { act: result.account_id }
+              : {}),
+            ...(result.transfer_to_account_id !== null &&
+            result.transfer_to_account_id !== undefined
+              ? { xfr: result.transfer_to_account_id }
+              : {}),
+            ...(result.sort_order != null
+              ? { sort: Number(result.sort_order) }
+              : {}),
+            ...(result.amount != null ? { amt: Number(result.amount) } : {}),
+            ...(result.status !== null && result.status !== undefined
+              ? { sts: result.status }
+              : {}),
+            ...(result.pay_on_date != null
+              ? { payOn: this.normalizeDateToNoonUTC(result.pay_on_date) }
+              : {}),
+            ...(result.paid_date != null
+              ? { pdOn: this.normalizeDateToNoonUTC(result.paid_date) }
+              : {}),
+            upd: result.updated_at.toISOString(),
+            ver: result.version,
+          } as ItemEventChange;
 
-        // Fetch existing transactions to include in SSE event (by schedule_id + position)
-        // This ensures SSE events contain complete data and don't cause txs to disappear
-        // toctou-ignore: Read operation within authorized transaction
-        // row-security-ignore: Called after route-level authorization verifies budget access
-        const txRows = await this.sqlClient<Array<{ id: string; amount: number; date: string; description?: string }>>`
+          // Fetch existing transactions to include in SSE event (by schedule_id + position)
+          // This ensures SSE events contain complete data and don't cause txs to disappear
+          // toctou-ignore: Read operation within authorized transaction
+          // row-security-ignore: Called after route-level authorization verifies budget access
+          const txRows = await this.sqlClient<
+            Array<{
+              id: string;
+              amount: number;
+              date: string;
+              description?: string;
+            }>
+          >`
           SELECT t.id, t.amount, t.date, t.description
           FROM transactions t
           WHERE t.schedule_id = ${change.schId}
@@ -834,8 +886,8 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
           ORDER BY t.date DESC
         `;
 
-        return { transformed: txformed, existingTransactions: txRows };
-      });
+          return { transformed: txformed, existingTransactions: txRows };
+        });
 
       if (existingTransactions.length > 0) {
         transformed.txs = existingTransactions.map((tx) => ({
@@ -851,12 +903,17 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
       this.emit('change:updated', transformed);
 
       // Get shared users for SSE event distribution
-      const sharedUsers = await this.getBudgetUserIds(pgUserId, change.budgetId);
+      const sharedUsers = await this.getBudgetUserIds(
+        pgUserId,
+        change.budgetId,
+      );
 
       // Publish event (unless suppressed - caller will publish after adding transactions)
       if (!suppressEvent) {
         if (!this.firebaseUid) {
-          throw new Error('[ITEM-EVENT UPSERT] Missing firebaseUid in repository options. SSE events require Firebase UID.');
+          throw new Error(
+            '[ITEM-EVENT UPSERT] Missing firebaseUid in repository options. SSE events require Firebase UID.',
+          );
         }
         await this.publishEvent(
           createItemEventChangeEvent(
@@ -884,7 +941,11 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
    * Find change by ID
    * Defense-in-depth: RLS via INNER JOIN budget_access
    */
-  async findById(pgUserId: string, changeId: string, budgetId: string): Promise<ItemEventChange | null> {
+  async findById(
+    pgUserId: string,
+    changeId: string,
+    budgetId: string,
+  ): Promise<ItemEventChange | null> {
     // Defense-in-depth: RLS via INNER JOIN budget_access
     const [change] = await this.sqlClient`
       SELECT
@@ -982,7 +1043,11 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
    * Defense-in-depth: RLS via EXISTS budget_access check
    * @param pgUserId - PostgreSQL user ID (NOT used for SSE - firebaseUid from options is used)
    */
-  async delete(pgUserId: string, budgetId: string, changeId: string): Promise<void> {
+  async delete(
+    pgUserId: string,
+    budgetId: string,
+    changeId: string,
+  ): Promise<void> {
     // Get change details before deletion (now with RLS)
     const change = await this.findById(pgUserId, changeId, budgetId);
     if (!change) return;
@@ -1009,7 +1074,9 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
 
     // Publish event
     if (!this.firebaseUid) {
-      throw new Error('[ITEM-EVENT DELETE] Missing firebaseUid in repository options. SSE events require Firebase UID.');
+      throw new Error(
+        '[ITEM-EVENT DELETE] Missing firebaseUid in repository options. SSE events require Firebase UID.',
+      );
     }
     await this.publishEvent(
       createItemEventChangeEvent(
@@ -1037,7 +1104,12 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
     position: number,
   ): Promise<void> {
     // Get change details before deletion (now with RLS)
-    const change = await this.findByPosition(pgUserId, itemId, position, budgetId);
+    const change = await this.findByPosition(
+      pgUserId,
+      itemId,
+      position,
+      budgetId,
+    );
     if (!change) return;
 
     // Defense-in-depth: RLS check embedded in WHERE clause
@@ -1063,7 +1135,9 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
 
     // Publish event
     if (!this.firebaseUid) {
-      throw new Error('[ITEM-EVENT DELETE-BY-POSITION] Missing firebaseUid in repository options. SSE events require Firebase UID.');
+      throw new Error(
+        '[ITEM-EVENT DELETE-BY-POSITION] Missing firebaseUid in repository options. SSE events require Firebase UID.',
+      );
     }
     await this.publishEvent(
       createItemEventChangeEvent(
@@ -1138,11 +1212,9 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
     // balance projection (Remaining-Budget model) reads a stale
     // account.bal and the UI shows the wrong delta.
     if (inserted.length > 0) {
-      await this.applyBalanceImpactAndBroadcast(
-        pgUserId,
-        budgetId,
-        [{ itemId: change.itemId, amount: Math.abs(transaction.amount) }],
-      );
+      await this.applyBalanceImpactAndBroadcast(pgUserId, budgetId, [
+        { itemId: change.itemId, amount: Math.abs(transaction.amount) },
+      ]);
     }
 
     this.emit('transaction:added', { changeId, transaction });
@@ -1231,12 +1303,14 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
     await this.executeInTransaction(async () => {
       // Lock and fetch change inside transaction to prevent TOCTOU race condition
       // Defense-in-depth: RLS check embedded in SELECT FOR UPDATE
-      const [changeRow] = await this.sqlClient<Array<{
-        id: string;
-        item_id: string;
-        schedule_id: string;
-        position: number;
-      }>>`
+      const [changeRow] = await this.sqlClient<
+        Array<{
+          id: string;
+          item_id: string;
+          schedule_id: string;
+          position: number;
+        }>
+      >`
         SELECT iec.id, iec.item_id, iec.schedule_id, iec.position
         FROM item_event_changes iec
         INNER JOIN budget_access ba ON ba.budget_id = iec.budget_id
@@ -1252,7 +1326,9 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
       // First, get existing hashes for this change's transactions (if any)
       // toctou-ignore: Read operation within authorized transaction
       // row-security-ignore: Called after route-level authorization verifies budget access
-      const existingTransactionHashes = await this.sqlClient<{ hash: string }[]>`
+      const existingTransactionHashes = await this.sqlClient<
+        { hash: string }[]
+      >`
         SELECT DISTINCT th.hash
         FROM transaction_hashes th
         WHERE th.item_id = ${changeRow.item_id}
@@ -1267,12 +1343,14 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
       // unchanged are left alone — preserving their UUIDs across saves so
       // unrelated field edits (nm, sts, sort, payOn) don't churn tx IDs.
       // row-security-ignore: Called after route-level authorization verifies budget access
-      const existingRows = await this.sqlClient<Array<{
-        id: string;
-        amount: string;
-        date: Date;
-        description: string | null;
-      }>>`
+      const existingRows = await this.sqlClient<
+        Array<{
+          id: string;
+          amount: string;
+          date: Date;
+          description: string | null;
+        }>
+      >`
         SELECT id, amount, date, description
         FROM transactions
         WHERE schedule_id = ${changeRow.schedule_id}
@@ -1284,8 +1362,10 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
       for (const r of existingRows) existingById.set(r.id, r);
 
       const sameDate = (a: Date | string, b: Date | string): boolean => {
-        const aIso = a instanceof Date ? a.toISOString() : new Date(a).toISOString();
-        const bIso = b instanceof Date ? b.toISOString() : new Date(b).toISOString();
+        const aIso =
+          a instanceof Date ? a.toISOString() : new Date(a).toISOString();
+        const bIso =
+          b instanceof Date ? b.toISOString() : new Date(b).toISOString();
         return aIso.split('T')[0] === bIso.split('T')[0];
       };
 
@@ -1386,11 +1466,9 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
       // (e.g., the user only re-saved without modifying tx amounts).
       const balanceDelta = newSumAbs - oldSumAbs;
       if (balanceDelta !== 0) {
-        await this.applyBalanceImpactAndBroadcast(
-          pgUserId,
-          budgetId,
-          [{ itemId: changeRow.item_id, amount: balanceDelta }],
-        );
+        await this.applyBalanceImpactAndBroadcast(pgUserId, budgetId, [
+          { itemId: changeRow.item_id, amount: balanceDelta },
+        ]);
       }
 
       // Determine which hashes to add and which to remove
@@ -1404,7 +1482,9 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
       );
 
       // Hashes to add: exist in new transactions but not in DB
-      const hashesToAdd = [...newHashSet].filter((h) => !existingHashSet.has(h));
+      const hashesToAdd = [...newHashSet].filter(
+        (h) => !existingHashSet.has(h),
+      );
 
       // Remove orphaned hashes
       // Join with items table to verify budget ownership (defense-in-depth)
@@ -1449,7 +1529,9 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
 
       // Publish event
       if (!this.firebaseUid) {
-        throw new Error('[ITEM-EVENT UPDATE-TRANSACTIONS] Missing firebaseUid in repository options. SSE events require Firebase UID.');
+        throw new Error(
+          '[ITEM-EVENT UPDATE-TRANSACTIONS] Missing firebaseUid in repository options. SSE events require Firebase UID.',
+        );
       }
       await this.publishEvent(
         createItemEventChangeEvent(
@@ -1471,7 +1553,11 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
    * Defense-in-depth: RLS via EXISTS budget_access check
    * @param pgUserId - PostgreSQL user ID (NOT used for SSE - firebaseUid from options is used)
    */
-  async markAsInHistory(pgUserId: string, changeId: string, budgetId: string): Promise<void> {
+  async markAsInHistory(
+    pgUserId: string,
+    changeId: string,
+    budgetId: string,
+  ): Promise<void> {
     // Get change details before updating (now with RLS)
     const change = await this.findById(pgUserId, changeId, budgetId);
     if (!change) return;
@@ -1498,7 +1584,9 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
 
     // Publish event to pub/sub
     if (!this.firebaseUid) {
-      throw new Error('[ITEM-EVENT MARK-IN-HISTORY] Missing firebaseUid in repository options. SSE events require Firebase UID.');
+      throw new Error(
+        '[ITEM-EVENT MARK-IN-HISTORY] Missing firebaseUid in repository options. SSE events require Firebase UID.',
+      );
     }
     await this.publishEvent(
       createItemEventChangeEvent(
@@ -1519,7 +1607,11 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
    * Defense-in-depth: RLS via EXISTS budget_access check
    * @param pgUserId - PostgreSQL user ID (NOT used for SSE - firebaseUid from options is used)
    */
-  async restoreFromHistory(pgUserId: string, changeId: string, budgetId: string): Promise<void> {
+  async restoreFromHistory(
+    pgUserId: string,
+    changeId: string,
+    budgetId: string,
+  ): Promise<void> {
     // Get change details before updating (now with RLS)
     const change = await this.findById(pgUserId, changeId, budgetId);
     if (!change) return;
@@ -1546,7 +1638,9 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
 
     // Publish event to pub/sub
     if (!this.firebaseUid) {
-      throw new Error('[ITEM-EVENT RESTORE-FROM-HISTORY] Missing firebaseUid in repository options. SSE events require Firebase UID.');
+      throw new Error(
+        '[ITEM-EVENT RESTORE-FROM-HISTORY] Missing firebaseUid in repository options. SSE events require Firebase UID.',
+      );
     }
     await this.publishEvent(
       createItemEventChangeEvent(
@@ -1577,7 +1671,9 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
     // Validate all changes have schId
     for (const change of changes) {
       if (!change.schId) {
-        throw new Error('schId (schedule ID) is required for bulkUpsert - positions are per-schedule');
+        throw new Error(
+          'schId (schedule ID) is required for bulkUpsert - positions are per-schedule',
+        );
       }
     }
 
@@ -1704,7 +1800,14 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
       `;
 
       // Group transactions by scheduleId+position
-      type TxRow = { id: string; schedule_id: string; position: number; amount: number; date: Date; description: string | null };
+      type TxRow = {
+        id: string;
+        schedule_id: string;
+        position: number;
+        amount: number;
+        date: Date;
+        description: string | null;
+      };
       const txsByKey = new Map<string, TxRow[]>();
       for (const tx of allTransactions) {
         const key = `${tx.schedule_id}|${tx.position}`;
@@ -1737,7 +1840,9 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
 
     // Construct the bulk event payload expected by the frontend
     if (!this.firebaseUid) {
-      throw new Error('[ITEM-EVENT BULK-UPSERT] Missing firebaseUid in repository options. SSE events require Firebase UID.');
+      throw new Error(
+        '[ITEM-EVENT BULK-UPSERT] Missing firebaseUid in repository options. SSE events require Firebase UID.',
+      );
     }
     const bulkPayload: BulkChangeEvent = {
       eventType: 'bulk',
@@ -1975,7 +2080,10 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
    * @param pgUserId - PostgreSQL user ID to verify caller access
    * @param budgetId - Budget ID to get users for
    */
-  private async getBudgetUserIds(pgUserId: string, budgetId: string): Promise<string[]> {
+  private async getBudgetUserIds(
+    pgUserId: string,
+    budgetId: string,
+  ): Promise<string[]> {
     // Check if budget is public (with RLS verification that caller has access)
     const [budget] = await this.sqlClient<Array<{ access_type: number }>>`
       SELECT b.access_type FROM budgets b

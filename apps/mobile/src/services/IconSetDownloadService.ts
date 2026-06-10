@@ -20,12 +20,19 @@ export class IconSetDownloadService {
    * @param iconSetId - The icon set to download
    * @param options - Options including source ('community' includes license)
    */
-  async download(iconSetId: string, options?: IconSetDownloadOptions): Promise<void> {
+  async download(
+    iconSetId: string,
+    options?: IconSetDownloadOptions,
+  ): Promise<void> {
     const queryParams = options?.source ? `?source=${options.source}` : '';
-    const response = await fetchWithAuth(buildApiUrl(`/api/icon-sets/${iconSetId}/download${queryParams}`));
+    const response = await fetchWithAuth(
+      buildApiUrl(`/api/icon-sets/${iconSetId}/download${queryParams}`),
+    );
 
     if (!response.ok) {
-      const error = await response.json().catch(() => ({ error: 'Download failed' }));
+      const error = await response
+        .json()
+        .catch(() => ({ error: 'Download failed' }));
       throw new Error(error.error || 'Failed to download');
     }
 

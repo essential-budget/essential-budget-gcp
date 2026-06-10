@@ -11,10 +11,7 @@
 import { ApiClient } from '../ApiClient';
 import { EntityStateStore } from '../EntityStateStore';
 import { MutationPipeline } from '@eb-app/sse-client';
-import {
-  AccountSchema,
-  UpdateAccountSchema,
-} from '@my-eb-app/shared/schemas';
+import { AccountSchema, UpdateAccountSchema } from '@my-eb-app/shared/schemas';
 import type { Account } from '@my-eb-app/shared/types/budget-tracker';
 import type { ApiCallOptions } from '@/core/hooks/useApiRequest';
 
@@ -65,13 +62,21 @@ export class AccountApiService {
     }
   }
 
-  async createAccount(account: Account, opts?: ApiCallOptions): Promise<Account> {
+  async createAccount(
+    account: Account,
+    opts?: ApiCallOptions,
+  ): Promise<Account> {
     if (!this.stateManager.budgetId) throw new Error('No budget selected');
 
     const validationResult = AccountSchema.safeParse(account);
     if (!validationResult.success) {
-      console.error('[createAccount] Validation failed:', validationResult.error);
-      throw new Error('Invalid account data. Please check all fields and try again.');
+      console.error(
+        '[createAccount] Validation failed:',
+        validationResult.error,
+      );
+      throw new Error(
+        'Invalid account data. Please check all fields and try again.',
+      );
     }
 
     // Apply optimistic update if enabled
@@ -95,7 +100,9 @@ export class AccountApiService {
         tempId,
         rollback: () => {
           const accounts = this.stateManager.currentAccounts ?? [];
-          this.stateManager.setAccounts(accounts.filter((a) => a.id !== tempId));
+          this.stateManager.setAccounts(
+            accounts.filter((a) => a.id !== tempId),
+          );
         },
       });
     }
@@ -118,7 +125,11 @@ export class AccountApiService {
     return created;
   }
 
-  async updateAccount(id: string, updates: Partial<Account>, opts?: ApiCallOptions): Promise<void> {
+  async updateAccount(
+    id: string,
+    updates: Partial<Account>,
+    opts?: ApiCallOptions,
+  ): Promise<void> {
     if (!this.stateManager.budgetId) throw new Error('No budget selected');
 
     const currentAccounts = this.stateManager.currentAccounts ?? [];
@@ -139,7 +150,10 @@ export class AccountApiService {
         validate: () => {
           const result = UpdateAccountSchema.safeParse(updates);
           if (!result.success) {
-            console.error('[OPTIMISTIC:update-account] Validation failed:', result.error);
+            console.error(
+              '[OPTIMISTIC:update-account] Validation failed:',
+              result.error,
+            );
             return false;
           }
           return true;
@@ -147,7 +161,9 @@ export class AccountApiService {
 
         optimisticUpdate: () => {
           const updatedAccounts = currentAccounts.map((a) =>
-            a.id === id ? { ...a, ...updates, upd: new Date().toISOString() } : a,
+            a.id === id
+              ? { ...a, ...updates, upd: new Date().toISOString() }
+              : a,
           );
 
           this.stateManager.setAccounts(updatedAccounts);
@@ -184,7 +200,11 @@ export class AccountApiService {
     // Updating from API response would overwrite masked names with real names
   }
 
-  async deleteAccount(id: string, replacementAccountId?: string, opts?: ApiCallOptions): Promise<void> {
+  async deleteAccount(
+    id: string,
+    replacementAccountId?: string,
+    opts?: ApiCallOptions,
+  ): Promise<void> {
     if (!this.stateManager.budgetId) throw new Error('No budget selected');
 
     const currentAccounts = this.stateManager.currentAccounts ?? [];
@@ -210,7 +230,9 @@ export class AccountApiService {
         rollback: () => {
           if (deletedAccount) {
             const accounts = this.stateManager.currentAccounts ?? [];
-            const restored = [...accounts, deletedAccount].sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0));
+            const restored = [...accounts, deletedAccount].sort(
+              (a, b) => (a.sort ?? 0) - (b.sort ?? 0),
+            );
             this.stateManager.setAccounts(restored);
           }
           if (currentSelectedAccount?.id === id) {
@@ -224,7 +246,9 @@ export class AccountApiService {
       ? `/api/budgets/${this.stateManager.budgetId}/accounts/${id}?replacementAccountId=${replacementAccountId}`
       : `/api/budgets/${this.stateManager.budgetId}/accounts/${id}`;
 
-    await this.apiClient.request('DELETE', url, undefined, { correlationId: opts?.correlationId });
+    await this.apiClient.request('DELETE', url, undefined, {
+      correlationId: opts?.correlationId,
+    });
 
     // If not using optimistic updates, remove from state after API success
     if (!opts?.optimistic) {

@@ -69,7 +69,7 @@ export function createPlaidItemUpdatedEvent(
   firebaseUid: string,
   itemId: string,
   status: 'active' | 'requires_update' | 'disabled',
-  correlationId?: string
+  correlationId?: string,
 ): PlaidItemUpdatedEvent {
   return {
     eventType: 'plaid_item_updated',
@@ -88,7 +88,7 @@ export function createPlaidItemUpdatedEvent(
 export function createPlaidItemDeletedEvent(
   firebaseUid: string,
   itemId: string,
-  correlationId?: string
+  correlationId?: string,
 ): PlaidItemDeletedEvent {
   return {
     eventType: 'plaid_item_deleted',
@@ -108,7 +108,7 @@ export function createPlaidTransactionsFetchedEvent(
   itemId: string,
   accountIds: string[],
   newTransactionCount: number,
-  correlationId?: string
+  correlationId?: string,
 ): PlaidTransactionsFetchedEvent {
   return {
     eventType: 'plaid_transactions_fetched',
@@ -129,7 +129,7 @@ export function createPlaidBalanceUpdatedEvent(
   firebaseUid: string,
   accountId: string,
   balance: number,
-  correlationId?: string
+  correlationId?: string,
 ): PlaidBalanceUpdatedEvent {
   return {
     eventType: 'plaid_balance_updated',

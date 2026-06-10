@@ -8,7 +8,15 @@
 
 process.env.TZ = 'UTC';
 
-import { afterEach, beforeEach, describe, expect, it, mock, setSystemTime } from 'bun:test';
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  mock,
+  setSystemTime,
+} from 'bun:test';
 import type { Sql } from 'postgres';
 import {
   addDaysToIsoDate,
@@ -149,7 +157,9 @@ function makeSqlMock(options: {
       return Promise.resolve(options.existingDigest ? [{ exists: true }] : []);
     }
     if (query.includes('FROM budgets')) {
-      return Promise.resolve(options.budgets ?? [{ id: 'budget-1', name: 'Home' }]);
+      return Promise.resolve(
+        options.budgets ?? [{ id: 'budget-1', name: 'Home' }],
+      );
     }
     return Promise.resolve([]);
   };
@@ -163,14 +173,22 @@ function makeDeps(options: {
   budgetData?: BudgetData;
   createResult?: boolean;
 }) {
-  const created: Array<{ pgUserId: string; data: BillDueDigestData; firebaseUid?: string }> = [];
+  const created: Array<{
+    pgUserId: string;
+    data: BillDueDigestData;
+    firebaseUid?: string;
+  }> = [];
   const deps: BillDueDigestJobDeps = {
     sql: makeSqlMock(options),
-    loadBudgetData: mock(() => Promise.resolve(options.budgetData ?? defaultBudgetData)),
-    createDigest: mock((pgUserId: string, data: BillDueDigestData, firebaseUid?: string) => {
-      created.push({ pgUserId, data, firebaseUid });
-      return Promise.resolve(options.createResult ?? true);
-    }),
+    loadBudgetData: mock(() =>
+      Promise.resolve(options.budgetData ?? defaultBudgetData),
+    ),
+    createDigest: mock(
+      (pgUserId: string, data: BillDueDigestData, firebaseUid?: string) => {
+        created.push({ pgUserId, data, firebaseUid });
+        return Promise.resolve(options.createResult ?? true);
+      },
+    ),
     getFirebaseUid: mock(() => Promise.resolve('firebase-uid-1')),
     now: () => FROZEN_NOW,
   };
@@ -314,8 +332,12 @@ describe('bill-due-digest job', () => {
   });
 
   it('continues after a per-user failure and reports it', async () => {
-    const good = makeCandidate({ user_id: 'aaaaaaaa-0000-0000-0000-000000000002' });
-    const bad = makeCandidate({ user_id: 'aaaaaaaa-0000-0000-0000-000000000001' });
+    const good = makeCandidate({
+      user_id: 'aaaaaaaa-0000-0000-0000-000000000002',
+    });
+    const bad = makeCandidate({
+      user_id: 'aaaaaaaa-0000-0000-0000-000000000001',
+    });
     const { deps, created } = makeDeps({ candidates: [bad, good] });
     let call = 0;
     deps.loadBudgetData = mock(() => {
@@ -346,7 +368,10 @@ describe('bill-due-digest job', () => {
       candidates: [makeCandidate({ bill_lead_days: 14 })],
       budgetData: {
         ...defaultBudgetData,
-        items: [...defaultBudgetData.items, makeItem('item-phone', 'Phone', 6_000, 20)],
+        items: [
+          ...defaultBudgetData.items,
+          makeItem('item-phone', 'Phone', 6_000, 20),
+        ],
       },
     });
     await runBillDueDigestJob(deps14);
@@ -375,7 +400,10 @@ describe('bill-due-digest job', () => {
     });
 
     it('does not match Auckland users an hour earlier or later', async () => {
-      for (const iso of ['2026-06-09T20:30:00.000Z', '2026-06-09T22:30:00.000Z']) {
+      for (const iso of [
+        '2026-06-09T20:30:00.000Z',
+        '2026-06-09T22:30:00.000Z',
+      ]) {
         const { deps, created } = makeDeps({
           candidates: [makeCandidate({ timezone: 'Pacific/Auckland' })],
         });
@@ -402,7 +430,10 @@ describe('bill-due-digest job', () => {
   describe('getLocalParts', () => {
     it('handles a DST-start morning in America/New_York', () => {
       // 2026-03-08 13:30 UTC = 09:30 EDT (DST started at 2am local).
-      const parts = getLocalParts(new Date('2026-03-08T13:30:00.000Z'), 'America/New_York');
+      const parts = getLocalParts(
+        new Date('2026-03-08T13:30:00.000Z'),
+        'America/New_York',
+      );
       expect(parts).toEqual({ hour: 9, date: '2026-03-08' });
     });
 

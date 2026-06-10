@@ -40,7 +40,9 @@ export function useFontSize(): UseFontSizeResult {
   useEffect(() => {
     const loadFontSize = async () => {
       try {
-        const { value } = await Preferences.get({ key: FONT_SIZE_PREFERENCE_KEY });
+        const { value } = await Preferences.get({
+          key: FONT_SIZE_PREFERENCE_KEY,
+        });
         const loadedFontSize = value ? JSON.parse(value) : DEFAULT_FONT_SIZE;
         setFontSizeState(loadedFontSize);
         applyFontSizeToDocument(loadedFontSize);
@@ -59,8 +61,15 @@ export function useFontSize(): UseFontSizeResult {
       setFontSizeState(customEvent.detail);
     };
 
-    fontSizeEmitter.addEventListener(FONT_SIZE_CHANGE_EVENT, handleFontSizeChange);
-    return () => fontSizeEmitter.removeEventListener(FONT_SIZE_CHANGE_EVENT, handleFontSizeChange);
+    fontSizeEmitter.addEventListener(
+      FONT_SIZE_CHANGE_EVENT,
+      handleFontSizeChange,
+    );
+    return () =>
+      fontSizeEmitter.removeEventListener(
+        FONT_SIZE_CHANGE_EVENT,
+        handleFontSizeChange,
+      );
   }, []);
 
   const setFontSize = async (size: number): Promise<void> => {
@@ -107,6 +116,12 @@ export function useFontSize(): UseFontSizeResult {
 function applyFontSizeToDocument(scale: number): void {
   const baseFontSize = 16; // Base font size in pixels
   const scaledSize = baseFontSize * scale;
-  document.documentElement.style.setProperty('--user-font-scale', `${scaledSize}px`);
-  document.documentElement.style.setProperty('--user-font-scale-factor', `${scale}`);
+  document.documentElement.style.setProperty(
+    '--user-font-scale',
+    `${scaledSize}px`,
+  );
+  document.documentElement.style.setProperty(
+    '--user-font-scale-factor',
+    `${scale}`,
+  );
 }

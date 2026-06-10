@@ -9,7 +9,11 @@ import {
   IonText,
 } from '@ionic/react';
 import { Icon } from '@/core/components/Icon';
-import { alertCircleOutline, refreshOutline, arrowBackOutline } from 'ionicons/icons';
+import {
+  alertCircleOutline,
+  refreshOutline,
+  arrowBackOutline,
+} from 'ionicons/icons';
 import { ApiErrorHandler } from '@eb-app/sse-client';
 
 /**
@@ -43,14 +47,15 @@ function isChunkLoadError(error: Error | any): boolean {
     'loading chunk',
     'loading css chunk',
     'mime type',
-    'text/html'
+    'text/html',
   ];
 
-  return patterns.some(pattern =>
-    message.includes(pattern) ||
-    name.includes(pattern) ||
-    stack.includes(pattern) ||
-    stringified.includes(pattern)
+  return patterns.some(
+    (pattern) =>
+      message.includes(pattern) ||
+      name.includes(pattern) ||
+      stack.includes(pattern) ||
+      stringified.includes(pattern),
   );
 }
 
@@ -63,7 +68,9 @@ function shouldAutoRefreshForChunkError(): boolean {
     // Check if we've already tried to refresh
     const url = new URL(window.location.href);
     if (url.searchParams.has('force_refresh')) {
-      console.warn('[ErrorBoundary] Skipping auto-refresh - already refreshed once');
+      console.warn(
+        '[ErrorBoundary] Skipping auto-refresh - already refreshed once',
+      );
       return false;
     }
     return true;
@@ -207,7 +214,13 @@ export class ErrorBoundary extends Component<Props, State> {
       if (this.state.isChunkError) {
         return (
           <IonContent>
-            <div style={{ padding: '20px', maxWidth: '600px', margin: '40px auto' }}>
+            <div
+              style={{
+                padding: '20px',
+                maxWidth: '600px',
+                margin: '40px auto',
+              }}
+            >
               <IonCard color="primary">
                 <IonCardHeader>
                   <IonCardTitle>
@@ -221,8 +234,8 @@ export class ErrorBoundary extends Component<Props, State> {
                 <IonCardContent>
                   <IonText>
                     <p>
-                      A new version of the app is available. Please refresh to get the latest
-                      updates.
+                      A new version of the app is available. Please refresh to
+                      get the latest updates.
                     </p>
                   </IonText>
 
@@ -247,7 +260,9 @@ export class ErrorBoundary extends Component<Props, State> {
       // Default error UI
       return (
         <IonContent>
-          <div style={{ padding: '20px', maxWidth: '600px', margin: '40px auto' }}>
+          <div
+            style={{ padding: '20px', maxWidth: '600px', margin: '40px auto' }}
+          >
             <IonCard color="danger">
               <IonCardHeader>
                 <IonCardTitle>
@@ -263,14 +278,24 @@ export class ErrorBoundary extends Component<Props, State> {
                   <p>{this.getUserMessage()}</p>
                 </IonText>
 
-                <div style={{ marginTop: '20px', display: 'flex', gap: '10px' }}>
-                  <IonButton onClick={this.handleReset} color="light" expand="block">
+                <div
+                  style={{ marginTop: '20px', display: 'flex', gap: '10px' }}
+                >
+                  <IonButton
+                    onClick={this.handleReset}
+                    color="light"
+                    expand="block"
+                  >
                     <Icon ionIcon={refreshOutline} slot="start" />
                     Try Again
                   </IonButton>
 
                   {this.props.showGoBack !== false && (
-                    <IonButton onClick={this.handleGoBack} color="light" expand="block">
+                    <IonButton
+                      onClick={this.handleGoBack}
+                      color="light"
+                      expand="block"
+                    >
                       <Icon ionIcon={arrowBackOutline} slot="start" />
                       Go Back
                     </IonButton>

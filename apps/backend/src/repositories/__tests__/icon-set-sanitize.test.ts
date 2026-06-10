@@ -16,9 +16,14 @@ function makeCapturingRepo() {
   const captured: unknown[] = [];
 
   // Tagged-template calls: sql`... ${v} ...` -> sql(strings, ...values)
-  const mockSql: any = (_strings: TemplateStringsArray, ...values: unknown[]) => {
+  const mockSql: any = (
+    _strings: TemplateStringsArray,
+    ...values: unknown[]
+  ) => {
     captured.push(...values);
-    return Promise.resolve([{ id: 'icon-1', key: 'Foo', svg: '', status: 'generated' }]);
+    return Promise.resolve([
+      { id: 'icon-1', key: 'Foo', svg: '', status: 'generated' },
+    ]);
   };
   // Dynamic builder path: sql.unsafe(query, params)
   mockSql.unsafe = (_query: string, params: unknown[] = []) => {
@@ -26,7 +31,9 @@ function makeCapturingRepo() {
     return Promise.resolve([{ id: 'icon-1', key: 'Foo' }]);
   };
 
-  const repo: any = createIconSetRepository({ transactionClient: mockSql } as any);
+  const repo: any = createIconSetRepository({
+    transactionClient: mockSql,
+  } as any);
   // Stub everything that isn't the write itself.
   repo.verifyOwnershipAndNotRevoked = async () => undefined;
   repo.bumpIconSetVersion = async () => undefined;
@@ -63,7 +70,10 @@ describe('icon-set repository sanitizes SVG on ingest (M4)', () => {
 
   test('upsertOverride sanitizes svg before INSERT', async () => {
     const { repo, captured } = makeCapturingRepo();
-    await repo.upsertOverride('user-1', 'set-1', { key: 'Foo', svg: MALICIOUS });
+    await repo.upsertOverride('user-1', 'set-1', {
+      key: 'Foo',
+      svg: MALICIOUS,
+    });
     expectSanitized(captured);
   });
 
@@ -77,13 +87,21 @@ describe('icon-set repository sanitizes SVG on ingest (M4)', () => {
 describe('AI-generated iconKey route validation (M4)', () => {
   // The /ai-generated route validates the route-param key with this exact schema.
   test('accepts PascalCase keys', () => {
-    expect(CreateIconSchema.shape.key.safeParse('ShoppingCart').success).toBe(true);
+    expect(CreateIconSchema.shape.key.safeParse('ShoppingCart').success).toBe(
+      true,
+    );
   });
   test('rejects keys with HTML/breakout characters', () => {
-    expect(CreateIconSchema.shape.key.safeParse('Bad"key<x>').success).toBe(false);
+    expect(CreateIconSchema.shape.key.safeParse('Bad"key<x>').success).toBe(
+      false,
+    );
   });
   test('rejects non-PascalCase keys', () => {
-    expect(CreateIconSchema.shape.key.safeParse('lowercase').success).toBe(false);
-    expect(CreateIconSchema.shape.key.safeParse('has space').success).toBe(false);
+    expect(CreateIconSchema.shape.key.safeParse('lowercase').success).toBe(
+      false,
+    );
+    expect(CreateIconSchema.shape.key.safeParse('has space').success).toBe(
+      false,
+    );
   });
 });

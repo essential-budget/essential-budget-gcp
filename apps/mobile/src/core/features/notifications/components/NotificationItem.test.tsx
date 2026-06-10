@@ -90,7 +90,9 @@ describe('NotificationItem helpers', () => {
     });
 
     it('renders the routine reconnect title', () => {
-      expect(getNotificationTitle(notification)).toBe('Bank Reconnection Needed');
+      expect(getNotificationTitle(notification)).toBe(
+        'Bank Reconnection Needed',
+      );
     });
 
     it('renders a description that names the institution', () => {
@@ -144,7 +146,9 @@ describe('NotificationItem helpers', () => {
     });
 
     it('renders a non-default title', () => {
-      expect(getNotificationTitle(notification)).toBe('Bank Connection Expiring');
+      expect(getNotificationTitle(notification)).toBe(
+        'Bank Connection Expiring',
+      );
     });
 
     it('renders a description that names the institution', () => {
@@ -170,7 +174,9 @@ describe('NotificationItem helpers', () => {
     });
 
     it('renders a non-default title', () => {
-      expect(getNotificationTitle(notification)).toBe('Bank Connection Restored');
+      expect(getNotificationTitle(notification)).toBe(
+        'Bank Connection Restored',
+      );
     });
 
     it('renders a description naming the institution and reassuring no action is needed', () => {

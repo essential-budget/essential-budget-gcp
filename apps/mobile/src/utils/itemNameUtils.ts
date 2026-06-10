@@ -7,16 +7,19 @@
  * @param displayName - The full display name, e.g., "Food (1)"
  * @returns Object with name and optional number
  */
-export function parseItemName(displayName: string): { name: string; number?: string } {
+export function parseItemName(displayName: string): {
+  name: string;
+  number?: string;
+} {
   // Regular expression to match name with parenthetical number
   // e.g., "Food (1)" -> ["Food", "1"]
   const match = displayName.match(/^(.+?)\s*\((\d+)\)$/);
-  
+
   if (match) {
     const [, name, number] = match;
     return { name: name.trim(), number };
   }
-  
+
   // If no parenthetical number, return the name as is
   return { name: displayName };
 }

@@ -1,7 +1,11 @@
 import React, { useMemo, useCallback, useRef, useEffect } from 'react';
 import { DataGrid, DataGridColumn } from '@/core/components/DataGrid';
 import { NumberUtils } from '@/core/utils/NumberUtils';
-import { DateUtils, DateFormatType, resolveHistoricalColor } from '@my-eb-app/shared';
+import {
+  DateUtils,
+  DateFormatType,
+  resolveHistoricalColor,
+} from '@my-eb-app/shared';
 import { GridReadyEvent, GridApi, BodyScrollEndEvent } from 'ag-grid-community';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { useDateFormatContext } from '@/core/contexts/DateFormatContext';
@@ -138,12 +142,10 @@ const HistoryItemsGrid: React.FC<HistoryItemsGridProps> = ({
       let clr: string | undefined;
       if (item.catTyp) {
         try {
-          clr = resolveHistoricalColor(
-            item.palIdx,
-            item.catTyp,
-            item.catPar,
-            { palette, backgroundColor },
-          );
+          clr = resolveHistoricalColor(item.palIdx, item.catTyp, item.catPar, {
+            palette,
+            backgroundColor,
+          });
         } catch {
           // Fallback to legacy clr field if resolution fails
           clr = item.clr;

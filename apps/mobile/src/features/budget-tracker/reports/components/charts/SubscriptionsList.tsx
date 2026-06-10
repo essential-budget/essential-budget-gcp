@@ -1,9 +1,15 @@
 import React, { useMemo } from 'react';
 import { IonButton, IonSpinner, IonText } from '@ionic/react';
 import { RefreshCw, AlertCircle, Building2 } from 'lucide-react';
-import { usePlaidSubscriptions, usePlaidAccounts } from '@/features/plaid/hooks';
+import {
+  usePlaidSubscriptions,
+  usePlaidAccounts,
+} from '@/features/plaid/hooks';
 import { NumberUtils, DateUtils } from '@my-eb-app/shared';
-import type { RecurringStream, RecurringFrequency } from '@my-eb-app/shared/schemas/plaid';
+import type {
+  RecurringStream,
+  RecurringFrequency,
+} from '@my-eb-app/shared/schemas/plaid';
 import './SubscriptionsList.scss';
 
 interface SubscriptionsListProps {
@@ -30,7 +36,11 @@ const SubscriptionsList: React.FC<SubscriptionsListProps> = ({
     refresh,
   } = usePlaidSubscriptions();
 
-  const { items: plaidItems, hasConnectedAccounts, loading: loadingAccounts } = usePlaidAccounts();
+  const {
+    items: plaidItems,
+    hasConnectedAccounts,
+    loading: loadingAccounts,
+  } = usePlaidAccounts();
 
   // Build account name lookup from Plaid items
   const accountNameMap = useMemo(() => {
@@ -166,7 +176,9 @@ const SubscriptionsList: React.FC<SubscriptionsListProps> = ({
     const date = DateUtils.toDateAtNoon(dateStr);
     const now = DateUtils.toDateAtNoon(new Date());
 
-    const diffDays = Math.round((date.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
+    const diffDays = Math.round(
+      (date.getTime() - now.getTime()) / (1000 * 60 * 60 * 24),
+    );
 
     if (diffDays === 0) return 'Today';
     if (diffDays === 1) return 'Tomorrow';
@@ -194,7 +206,9 @@ const SubscriptionsList: React.FC<SubscriptionsListProps> = ({
   if (loading || loadingAccounts) {
     return (
       <div className="subscriptions-list">
-        {legendHeader && <div className="subscriptions-header">{legendHeader}</div>}
+        {legendHeader && (
+          <div className="subscriptions-header">{legendHeader}</div>
+        )}
         <div className="subscriptions-loading">
           <IonSpinner name="lines-sharp-small" />
           <p>Loading subscriptions...</p>
@@ -207,7 +221,9 @@ const SubscriptionsList: React.FC<SubscriptionsListProps> = ({
   if (!hasConnectedAccounts) {
     return (
       <div className="subscriptions-list">
-        {legendHeader && <div className="subscriptions-header">{legendHeader}</div>}
+        {legendHeader && (
+          <div className="subscriptions-header">{legendHeader}</div>
+        )}
         <div className="subscriptions-empty">
           <Building2 size={48} strokeWidth={1} />
           <IonText>
@@ -223,7 +239,9 @@ const SubscriptionsList: React.FC<SubscriptionsListProps> = ({
   if (error) {
     return (
       <div className="subscriptions-list">
-        {legendHeader && <div className="subscriptions-header">{legendHeader}</div>}
+        {legendHeader && (
+          <div className="subscriptions-header">{legendHeader}</div>
+        )}
         <div className="subscriptions-error">
           <AlertCircle size={32} />
           <IonText>
@@ -241,14 +259,16 @@ const SubscriptionsList: React.FC<SubscriptionsListProps> = ({
   if (subscriptions.length === 0) {
     return (
       <div className="subscriptions-list">
-        {legendHeader && <div className="subscriptions-header">{legendHeader}</div>}
+        {legendHeader && (
+          <div className="subscriptions-header">{legendHeader}</div>
+        )}
         <div className="subscriptions-empty">
           <RefreshCw size={48} strokeWidth={1} />
           <IonText>
             <h3>No Subscriptions Detected</h3>
             <p>
-              Plaid analyzes your transaction history to detect recurring charges.
-              This may take a few days after connecting your accounts.
+              Plaid analyzes your transaction history to detect recurring
+              charges. This may take a few days after connecting your accounts.
             </p>
           </IonText>
           <IonButton onClick={refresh} disabled={refreshing} size="small">
@@ -261,7 +281,9 @@ const SubscriptionsList: React.FC<SubscriptionsListProps> = ({
 
   return (
     <div className="subscriptions-list">
-      {legendHeader && <div className="subscriptions-header">{legendHeader}</div>}
+      {legendHeader && (
+        <div className="subscriptions-header">{legendHeader}</div>
+      )}
 
       {/* Summary bar */}
       <div className="subscriptions-summary">
@@ -307,7 +329,9 @@ const SubscriptionsList: React.FC<SubscriptionsListProps> = ({
         {groupedSubscriptions.map(({ frequency, subscriptions: subs }) => (
           <div key={frequency} className="frequency-group">
             <div className="group-header">
-              <span className="frequency-label">{formatFrequency(frequency)}</span>
+              <span className="frequency-label">
+                {formatFrequency(frequency)}
+              </span>
               <span className="subscription-count">
                 {subs.length} subscription{subs.length !== 1 ? 's' : ''}
               </span>
@@ -315,15 +339,20 @@ const SubscriptionsList: React.FC<SubscriptionsListProps> = ({
             <div className="subscription-cards">
               {subs.map((sub, idx) => {
                 // Show account label when account changes (grouped by account within frequency)
-                const prevAccountId = idx > 0 ? subs[idx - 1].plaidAccountId : null;
+                const prevAccountId =
+                  idx > 0 ? subs[idx - 1].plaidAccountId : null;
                 const showAccountLabel = sub.plaidAccountId !== prevAccountId;
                 const accountLabel = accountNameMap.get(sub.plaidAccountId);
 
                 return (
                   <React.Fragment key={sub.id}>
-                    {showAccountLabel && accountLabel && accountNameMap.size > 1 && (
-                      <div className="account-group-label">{accountLabel}</div>
-                    )}
+                    {showAccountLabel &&
+                      accountLabel &&
+                      accountNameMap.size > 1 && (
+                        <div className="account-group-label">
+                          {accountLabel}
+                        </div>
+                      )}
                     <div className="subscription-card">
                       <div className="card-main">
                         <div className="merchant-info">
@@ -338,7 +367,10 @@ const SubscriptionsList: React.FC<SubscriptionsListProps> = ({
                         </div>
                         <div className="amount-info">
                           <span className="amount">
-                            {NumberUtils.formatCurrency(Math.abs(sub.lastAmount), currency)}
+                            {NumberUtils.formatCurrency(
+                              Math.abs(sub.lastAmount),
+                              currency,
+                            )}
                           </span>
                           <span className="frequency-suffix">
                             {formatFrequencySuffix(sub.frequency)}

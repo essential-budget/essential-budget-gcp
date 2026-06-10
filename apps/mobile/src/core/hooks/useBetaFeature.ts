@@ -14,9 +14,11 @@ export function useBetaFeature(feature: string): boolean {
   const [hasFeature, setHasFeature] = useState(false);
 
   useEffect(() => {
-    const subscription = budgetTrackerService.user$.subscribe((user: User | null) => {
-      setHasFeature(user?.beta?.includes(feature) ?? false);
-    });
+    const subscription = budgetTrackerService.user$.subscribe(
+      (user: User | null) => {
+        setHasFeature(user?.beta?.includes(feature) ?? false);
+      },
+    );
     return () => subscription.unsubscribe();
   }, [budgetTrackerService, feature]);
 

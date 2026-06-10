@@ -5,7 +5,9 @@ import { of } from 'rxjs';
 vi.mock('firebase/app', () => ({ initializeApp: vi.fn(() => ({})) }));
 vi.mock('firebase/auth', () => ({
   getAuth: vi.fn(() => ({})),
-  GoogleAuthProvider: vi.fn().mockImplementation(() => ({ setCustomParameters: vi.fn() })),
+  GoogleAuthProvider: vi
+    .fn()
+    .mockImplementation(() => ({ setCustomParameters: vi.fn() })),
   connectAuthEmulator: vi.fn(),
 }));
 vi.mock('firebase/storage', () => ({ getStorage: vi.fn(() => ({})) }));
@@ -85,7 +87,9 @@ describe('ItemDeleteConfirmDialog — loading state on rejection (P2.2)', () => 
     fireEvent.click(button);
 
     // While the rejected promise is in flight the button shows the loading copy.
-    expect(await screen.findByRole('button', { name: /Deleting\.\.\./ })).toBeTruthy();
+    expect(
+      await screen.findByRole('button', { name: /Deleting\.\.\./ }),
+    ).toBeTruthy();
 
     // Once it settles the button must revert. Without P2.2's fix (parents
     // using requestOrThrow so this catch actually runs), the spinner stays
@@ -112,7 +116,9 @@ describe('ItemDeleteConfirmDialog — loading state on rejection (P2.2)', () => 
     const button = await screen.findByRole('button', { name: /Delete Item/i });
     fireEvent.click(button);
 
-    expect(await screen.findByRole('button', { name: /Deleting\.\.\./ })).toBeTruthy();
+    expect(
+      await screen.findByRole('button', { name: /Deleting\.\.\./ }),
+    ).toBeTruthy();
     // Don't revert on success — the parent will close the dialog when SSE confirms.
     await new Promise((r) => setTimeout(r, 20));
     expect(screen.getByRole('button', { name: /Deleting\.\.\./ })).toBeTruthy();

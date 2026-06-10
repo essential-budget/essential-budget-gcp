@@ -1,5 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import { calculateItemEvents, addPlannerHeaders, calculateRunningTotals, getEffectiveAmount } from './ItemEventCalculator';
+import {
+  calculateItemEvents,
+  addPlannerHeaders,
+  calculateRunningTotals,
+  getEffectiveAmount,
+} from './ItemEventCalculator';
 import { DateUtils } from './DateUtils';
 import type { Account } from '../schemas/budget-tracker/account.schema';
 import type { Category } from '../schemas/budget-tracker/category.schema';
@@ -75,7 +80,9 @@ function createItem(
  * Use calculateItemEvents() directly for tests that only verify event generation
  * (sorting, filtering, schedules, changes, etc.) without checking totals.
  */
-function calculateEventsWithTotals(params: Parameters<typeof calculateItemEvents>[0]): ItemEvent[] {
+function calculateEventsWithTotals(
+  params: Parameters<typeof calculateItemEvents>[0],
+): ItemEvent[] {
   const events = calculateItemEvents(params);
   calculateRunningTotals(events, params.accounts);
   return events;
@@ -91,7 +98,10 @@ function getEvents(result: ItemEvent[]): ItemEvent[] {
 /**
  * Helper to get account balance from event totals
  */
-function getAccountBalance(event: ItemEvent, accountId: string): number | undefined {
+function getAccountBalance(
+  event: ItemEvent,
+  accountId: string,
+): number | undefined {
   return event.totals.find((t) => t.id === accountId)?.bal;
 }
 
@@ -101,7 +111,9 @@ describe('ItemEventCalculator', () => {
       const account = createAccount({ bal: 100000 }); // $1,000
       const incomeCategory = createCategory({ typ: 'I', nm: 'Salary' });
       const schedule = createSchedule({ amt: 200000 }); // $2,000
-      const item = createItem(account, incomeCategory, [schedule], { nm: 'Paycheck' });
+      const item = createItem(account, incomeCategory, [schedule], {
+        nm: 'Paycheck',
+      });
 
       const result = calculateEventsWithTotals({
         items: [item],
@@ -171,7 +183,9 @@ describe('ItemEventCalculator', () => {
       const account = createAccount({ bal: 100000 }); // $1,000
       const expenseCategory = createCategory({ typ: 'E', nm: 'Utilities' });
       const schedule = createSchedule({ amt: 15000 }); // $150
-      const item = createItem(account, expenseCategory, [schedule], { nm: 'Electric Bill' });
+      const item = createItem(account, expenseCategory, [schedule], {
+        nm: 'Electric Bill',
+      });
 
       const result = calculateEventsWithTotals({
         items: [item],
@@ -239,7 +253,9 @@ describe('ItemEventCalculator', () => {
       const account = createAccount({ bal: 10000 }); // $100
       const expenseCategory = createCategory({ typ: 'E', nm: 'Expenses' });
       const schedule = createSchedule({ amt: 50000 }); // $500
-      const item = createItem(account, expenseCategory, [schedule], { nm: 'Big Purchase' });
+      const item = createItem(account, expenseCategory, [schedule], {
+        nm: 'Big Purchase',
+      });
 
       const result = calculateEventsWithTotals({
         items: [item],
@@ -325,7 +341,13 @@ describe('ItemEventCalculator', () => {
       const transfer1 = createItem(
         checking,
         transferCategory,
-        [createSchedule({ id: 'sch-1', amt: 30000, on: DateUtils.toDateAtNoon('2025-01-10') })],
+        [
+          createSchedule({
+            id: 'sch-1',
+            amt: 30000,
+            on: DateUtils.toDateAtNoon('2025-01-10'),
+          }),
+        ],
         { id: 'xfr-1', nm: 'To Savings', xfr: savings.id },
       );
 
@@ -333,7 +355,13 @@ describe('ItemEventCalculator', () => {
       const transfer2 = createItem(
         checking,
         transferCategory,
-        [createSchedule({ id: 'sch-2', amt: 20000, on: DateUtils.toDateAtNoon('2025-01-20') })],
+        [
+          createSchedule({
+            id: 'sch-2',
+            amt: 20000,
+            on: DateUtils.toDateAtNoon('2025-01-20'),
+          }),
+        ],
         { id: 'xfr-2', nm: 'To Investment', xfr: investment.id },
       );
 
@@ -395,32 +423,64 @@ describe('ItemEventCalculator', () => {
   describe('Running Balances', () => {
     it('should calculate correct running balances across mixed income and expenses', () => {
       const account = createAccount({ bal: 50000 }); // $500
-      const incomeCategory = createCategory({ id: 'cat-income', typ: 'I', nm: 'Income' });
-      const expenseCategory = createCategory({ id: 'cat-expense', typ: 'E', nm: 'Expense' });
+      const incomeCategory = createCategory({
+        id: 'cat-income',
+        typ: 'I',
+        nm: 'Income',
+      });
+      const expenseCategory = createCategory({
+        id: 'cat-expense',
+        typ: 'E',
+        nm: 'Expense',
+      });
 
       const items = [
         createItem(
           account,
           incomeCategory,
-          [createSchedule({ id: 'sch-1', amt: 100000, on: DateUtils.toDateAtNoon('2025-01-05') })],
+          [
+            createSchedule({
+              id: 'sch-1',
+              amt: 100000,
+              on: DateUtils.toDateAtNoon('2025-01-05'),
+            }),
+          ],
           { id: 'item-1', nm: 'Paycheck' },
         ),
         createItem(
           account,
           expenseCategory,
-          [createSchedule({ id: 'sch-2', amt: 30000, on: DateUtils.toDateAtNoon('2025-01-10') })],
+          [
+            createSchedule({
+              id: 'sch-2',
+              amt: 30000,
+              on: DateUtils.toDateAtNoon('2025-01-10'),
+            }),
+          ],
           { id: 'item-2', nm: 'Rent' },
         ),
         createItem(
           account,
           expenseCategory,
-          [createSchedule({ id: 'sch-3', amt: 10000, on: DateUtils.toDateAtNoon('2025-01-15') })],
+          [
+            createSchedule({
+              id: 'sch-3',
+              amt: 10000,
+              on: DateUtils.toDateAtNoon('2025-01-15'),
+            }),
+          ],
           { id: 'item-3', nm: 'Utilities' },
         ),
         createItem(
           account,
           incomeCategory,
-          [createSchedule({ id: 'sch-4', amt: 20000, on: DateUtils.toDateAtNoon('2025-01-20') })],
+          [
+            createSchedule({
+              id: 'sch-4',
+              amt: 20000,
+              on: DateUtils.toDateAtNoon('2025-01-20'),
+            }),
+          ],
           { id: 'item-4', nm: 'Side Income' },
         ),
       ];
@@ -468,29 +528,55 @@ describe('ItemEventCalculator', () => {
         bal: -20000, // -$200 (debt)
         sort: 2,
       });
-      const incomeCategory = createCategory({ id: 'cat-income', typ: 'I', nm: 'Income' });
-      const expenseCategory = createCategory({ id: 'cat-expense', typ: 'E', nm: 'Expense' });
+      const incomeCategory = createCategory({
+        id: 'cat-income',
+        typ: 'I',
+        nm: 'Income',
+      });
+      const expenseCategory = createCategory({
+        id: 'cat-expense',
+        typ: 'E',
+        nm: 'Expense',
+      });
 
       const items = [
         // Income to checking
         createItem(
           checking,
           incomeCategory,
-          [createSchedule({ id: 'sch-1', amt: 200000, on: DateUtils.toDateAtNoon('2025-01-05') })],
+          [
+            createSchedule({
+              id: 'sch-1',
+              amt: 200000,
+              on: DateUtils.toDateAtNoon('2025-01-05'),
+            }),
+          ],
           { id: 'item-1', nm: 'Salary' },
         ),
         // Expense from credit card
         createItem(
           creditCard,
           expenseCategory,
-          [createSchedule({ id: 'sch-2', amt: 5000, on: DateUtils.toDateAtNoon('2025-01-10') })],
+          [
+            createSchedule({
+              id: 'sch-2',
+              amt: 5000,
+              on: DateUtils.toDateAtNoon('2025-01-10'),
+            }),
+          ],
           { id: 'item-2', nm: 'Coffee' },
         ),
         // Expense from checking
         createItem(
           checking,
           expenseCategory,
-          [createSchedule({ id: 'sch-3', amt: 50000, on: DateUtils.toDateAtNoon('2025-01-15') })],
+          [
+            createSchedule({
+              id: 'sch-3',
+              amt: 50000,
+              on: DateUtils.toDateAtNoon('2025-01-15'),
+            }),
+          ],
           { id: 'item-3', nm: 'Groceries' },
         ),
       ];
@@ -520,16 +606,36 @@ describe('ItemEventCalculator', () => {
     });
 
     it('should include all accounts in totals even if not affected by event', () => {
-      const account1 = createAccount({ id: 'acc-1', nm: 'Account 1', bal: 100000, sort: 1 });
-      const account2 = createAccount({ id: 'acc-2', nm: 'Account 2', bal: 200000, sort: 2 });
-      const account3 = createAccount({ id: 'acc-3', nm: 'Account 3', bal: 300000, sort: 3 });
+      const account1 = createAccount({
+        id: 'acc-1',
+        nm: 'Account 1',
+        bal: 100000,
+        sort: 1,
+      });
+      const account2 = createAccount({
+        id: 'acc-2',
+        nm: 'Account 2',
+        bal: 200000,
+        sort: 2,
+      });
+      const account3 = createAccount({
+        id: 'acc-3',
+        nm: 'Account 3',
+        bal: 300000,
+        sort: 3,
+      });
       const expenseCategory = createCategory({ typ: 'E', nm: 'Expense' });
 
       // Only one expense from account1
       const item = createItem(
         account1,
         expenseCategory,
-        [createSchedule({ amt: 10000, on: DateUtils.toDateAtNoon('2025-01-15') })],
+        [
+          createSchedule({
+            amt: 10000,
+            on: DateUtils.toDateAtNoon('2025-01-15'),
+          }),
+        ],
         { nm: 'Test Expense' },
       );
 
@@ -565,19 +671,37 @@ describe('ItemEventCalculator', () => {
         createItem(
           account,
           category,
-          [createSchedule({ id: 'sch-1', amt: 1000, on: DateUtils.toDateAtNoon('2025-01-20') })],
+          [
+            createSchedule({
+              id: 'sch-1',
+              amt: 1000,
+              on: DateUtils.toDateAtNoon('2025-01-20'),
+            }),
+          ],
           { id: 'item-1', nm: 'Third' },
         ),
         createItem(
           account,
           category,
-          [createSchedule({ id: 'sch-2', amt: 2000, on: DateUtils.toDateAtNoon('2025-01-05') })],
+          [
+            createSchedule({
+              id: 'sch-2',
+              amt: 2000,
+              on: DateUtils.toDateAtNoon('2025-01-05'),
+            }),
+          ],
           { id: 'item-2', nm: 'First' },
         ),
         createItem(
           account,
           category,
-          [createSchedule({ id: 'sch-3', amt: 3000, on: DateUtils.toDateAtNoon('2025-01-10') })],
+          [
+            createSchedule({
+              id: 'sch-3',
+              amt: 3000,
+              on: DateUtils.toDateAtNoon('2025-01-10'),
+            }),
+          ],
           { id: 'item-3', nm: 'Second' },
         ),
       ];
@@ -598,8 +722,18 @@ describe('ItemEventCalculator', () => {
 
     it('should sort income before expenses on the same date', () => {
       const account = createAccount();
-      const incomeCategory = createCategory({ id: 'cat-inc', typ: 'I', nm: 'Income', sort: 1 });
-      const expenseCategory = createCategory({ id: 'cat-exp', typ: 'E', nm: 'Expense', sort: 2 });
+      const incomeCategory = createCategory({
+        id: 'cat-inc',
+        typ: 'I',
+        nm: 'Income',
+        sort: 1,
+      });
+      const expenseCategory = createCategory({
+        id: 'cat-exp',
+        typ: 'E',
+        nm: 'Expense',
+        sort: 2,
+      });
       const sameDate = DateUtils.toDateAtNoon('2025-01-15');
 
       const items = [
@@ -638,9 +772,24 @@ describe('ItemEventCalculator', () => {
 
     it('should sort income then transfers then expenses on the same date', () => {
       const account = createAccount();
-      const incomeCategory = createCategory({ id: 'cat-inc', typ: 'I', nm: 'Income', sort: 1 });
-      const transferCategory = createCategory({ id: 'cat-trans', typ: 'T', nm: 'Transfer', sort: 2 });
-      const expenseCategory = createCategory({ id: 'cat-exp', typ: 'E', nm: 'Expense', sort: 3 });
+      const incomeCategory = createCategory({
+        id: 'cat-inc',
+        typ: 'I',
+        nm: 'Income',
+        sort: 1,
+      });
+      const transferCategory = createCategory({
+        id: 'cat-trans',
+        typ: 'T',
+        nm: 'Transfer',
+        sort: 2,
+      });
+      const expenseCategory = createCategory({
+        id: 'cat-exp',
+        typ: 'E',
+        nm: 'Expense',
+        sort: 3,
+      });
       const sameDate = DateUtils.toDateAtNoon('2025-01-15');
 
       const items = [
@@ -681,8 +830,16 @@ describe('ItemEventCalculator', () => {
 
     it('should calculate balance correctly with income processed before expense on same date', () => {
       const account = createAccount({ bal: 50000 }); // $500
-      const incomeCategory = createCategory({ id: 'cat-inc', typ: 'I', nm: 'Income' });
-      const expenseCategory = createCategory({ id: 'cat-exp', typ: 'E', nm: 'Expense' });
+      const incomeCategory = createCategory({
+        id: 'cat-inc',
+        typ: 'I',
+        nm: 'Income',
+      });
+      const expenseCategory = createCategory({
+        id: 'cat-exp',
+        typ: 'E',
+        nm: 'Expense',
+      });
       const sameDate = DateUtils.toDateAtNoon('2025-01-15');
 
       const items = [
@@ -812,19 +969,27 @@ describe('ItemEventCalculator', () => {
       const item1 = createItem(
         account,
         category,
-        [createSchedule({
-          id: 'sch-1',
-          amt: 20000,
-          on: DateUtils.toDateAtNoon('2025-01-10'),
-          del: [1], // Deleted at schedule level
-        })],
+        [
+          createSchedule({
+            id: 'sch-1',
+            amt: 20000,
+            on: DateUtils.toDateAtNoon('2025-01-10'),
+            del: [1], // Deleted at schedule level
+          }),
+        ],
         { id: 'item-1', nm: 'First' },
       );
 
       const item2 = createItem(
         account,
         category,
-        [createSchedule({ id: 'sch-2', amt: 30000, on: DateUtils.toDateAtNoon('2025-01-15') })],
+        [
+          createSchedule({
+            id: 'sch-2',
+            amt: 30000,
+            on: DateUtils.toDateAtNoon('2025-01-15'),
+          }),
+        ],
         { id: 'item-2', nm: 'Second' },
       );
 
@@ -853,7 +1018,9 @@ describe('ItemEventCalculator', () => {
       const account = createAccount({ bal: 100000 });
       const category = createCategory({ typ: 'E' });
       const schedule = createSchedule({ id: 'sch-var', amt: 5000 }); // Original: $50
-      const item = createItem(account, category, [schedule], { nm: 'Variable Bill' });
+      const item = createItem(account, category, [schedule], {
+        nm: 'Variable Bill',
+      });
 
       // Changes now match by schId (schedule ID), not itemId
       const change: ItemEventChange = {
@@ -889,8 +1056,14 @@ describe('ItemEventCalculator', () => {
       const category = createCategory({ typ: 'E' });
       const originalDate = DateUtils.toDateAtNoon('2025-01-15');
       const newPayDate = DateUtils.toDateAtNoon('2025-01-20');
-      const schedule = createSchedule({ id: 'sch-adj', amt: 5000, on: originalDate });
-      const item = createItem(account, category, [schedule], { nm: 'Adjusted Bill' });
+      const schedule = createSchedule({
+        id: 'sch-adj',
+        amt: 5000,
+        on: originalDate,
+      });
+      const item = createItem(account, category, [schedule], {
+        nm: 'Adjusted Bill',
+      });
 
       const change: ItemEventChange = {
         id: 'change-1',
@@ -967,7 +1140,9 @@ describe('ItemEventCalculator', () => {
       const account = createAccount({ bal: 100000 });
       const category = createCategory({ typ: 'E' });
       const schedule = createSchedule({ id: 'sch-actual', amt: 5000 });
-      const item = createItem(account, category, [schedule], { nm: 'Test Item' });
+      const item = createItem(account, category, [schedule], {
+        nm: 'Test Item',
+      });
 
       // Change references a DIFFERENT schedule ID - should not apply
       const change: ItemEventChange = {
@@ -1008,7 +1183,9 @@ describe('ItemEventCalculator', () => {
         beg: DateUtils.toDateAtNoon('2025-01-01'),
       });
 
-      const item = createItem(account, category, [schedule], { nm: 'Monthly Rent' });
+      const item = createItem(account, category, [schedule], {
+        nm: 'Monthly Rent',
+      });
 
       const events = calculateItemEvents({
         items: [item],
@@ -1043,7 +1220,9 @@ describe('ItemEventCalculator', () => {
         end: DateUtils.toDateAtNoon('2025-01-31'), // Just January
       });
 
-      const item = createItem(account, category, [schedule], { nm: 'Weekly Paycheck' });
+      const item = createItem(account, category, [schedule], {
+        nm: 'Weekly Paycheck',
+      });
 
       const events = calculateItemEvents({
         items: [item],
@@ -1076,7 +1255,9 @@ describe('ItemEventCalculator', () => {
         end: DateUtils.toDateAtNoon('2025-02-28'),
       });
 
-      const item = createItem(account, category, [schedule], { nm: 'Bi-weekly Pay' });
+      const item = createItem(account, category, [schedule], {
+        nm: 'Bi-weekly Pay',
+      });
 
       const events = calculateItemEvents({
         items: [item],
@@ -1110,7 +1291,9 @@ describe('ItemEventCalculator', () => {
         end: DateUtils.toDateAtNoon('2025-03-31'),
       });
 
-      const item = createItem(account, category, [schedule], { nm: 'End of Month Bill' });
+      const item = createItem(account, category, [schedule], {
+        nm: 'End of Month Bill',
+      });
 
       const events = calculateItemEvents({
         items: [item],
@@ -1150,7 +1333,9 @@ describe('ItemEventCalculator', () => {
         end: DateUtils.toDateAtNoon('2027-02-05'), // End Feb 5, 2027 (BEFORE the 10th)
       });
 
-      const item = createItem(account, category, [schedule], { nm: 'Monthly Bill' });
+      const item = createItem(account, category, [schedule], {
+        nm: 'Monthly Bill',
+      });
 
       const events = calculateItemEvents({
         items: [item],
@@ -1199,7 +1384,9 @@ describe('ItemEventCalculator', () => {
         end: DateUtils.toDateAtNoon('2025-01-28'), // Tuesday, before next Friday (31st)
       });
 
-      const item = createItem(account, category, [schedule], { nm: 'Weekly Bill' });
+      const item = createItem(account, category, [schedule], {
+        nm: 'Weekly Bill',
+      });
 
       const events = calculateItemEvents({
         items: [item],
@@ -1377,7 +1564,9 @@ describe('ItemEventCalculator', () => {
       const account = createAccount({ bal: 100000 });
       const category = createCategory({ typ: 'E' });
       const schedule = createSchedule({ amt: 0 }); // $0
-      const item = createItem(account, category, [schedule], { nm: 'Free Item' });
+      const item = createItem(account, category, [schedule], {
+        nm: 'Free Item',
+      });
 
       const result = calculateEventsWithTotals({
         items: [item],
@@ -1456,9 +1645,14 @@ describe('ItemEventCalculator', () => {
         end: DateUtils.toDateAtNoon('2025-03-31'),
       });
 
-      const item = createItem(account, category, [weeklySchedule, monthlySchedule], {
-        nm: 'Multi-Schedule Item',
-      });
+      const item = createItem(
+        account,
+        category,
+        [weeklySchedule, monthlySchedule],
+        {
+          nm: 'Multi-Schedule Item',
+        },
+      );
 
       const events = calculateItemEvents({
         items: [item],
@@ -1591,18 +1785,26 @@ describe('ItemEventCalculator', () => {
       });
 
       // Find Schedule A position 1 event
-      const scheduleAPos1 = events.find((e) => e.schId === 'sch-a' && e.pos === 1);
+      const scheduleAPos1 = events.find(
+        (e) => e.schId === 'sch-a' && e.pos === 1,
+      );
       expect(scheduleAPos1?.amt).toBe(7500);
 
       // Find Schedule B position 1 event
-      const scheduleBPos1 = events.find((e) => e.schId === 'sch-b' && e.pos === 1);
+      const scheduleBPos1 = events.find(
+        (e) => e.schId === 'sch-b' && e.pos === 1,
+      );
       expect(scheduleBPos1?.amt).toBe(15000);
 
       // Other positions should have original amounts
-      const scheduleAPos2 = events.find((e) => e.schId === 'sch-a' && e.pos === 2);
+      const scheduleAPos2 = events.find(
+        (e) => e.schId === 'sch-a' && e.pos === 2,
+      );
       expect(scheduleAPos2?.amt).toBe(5000);
 
-      const scheduleBPos2 = events.find((e) => e.schId === 'sch-b' && e.pos === 2);
+      const scheduleBPos2 = events.find(
+        (e) => e.schId === 'sch-b' && e.pos === 2,
+      );
       expect(scheduleBPos2?.amt).toBe(10000);
     });
 
@@ -1680,21 +1882,28 @@ describe('ItemEventCalculator', () => {
     /**
      * Helper to check if an item is a header
      */
-    function isHeader(item: ItemEvent | ItemEventHeader): item is ItemEventHeader {
+    function isHeader(
+      item: ItemEvent | ItemEventHeader,
+    ): item is ItemEventHeader {
       return 'header' in item && item.header === true;
     }
 
     /**
      * Helper to get headers from result
      */
-    function getHeaders(result: (ItemEvent | ItemEventHeader)[]): ItemEventHeader[] {
+    function getHeaders(
+      result: (ItemEvent | ItemEventHeader)[],
+    ): ItemEventHeader[] {
       return result.filter(isHeader);
     }
 
     it('should return events unchanged when headerType is None', () => {
       const account = createAccount({ bal: 100000 });
       const category = createCategory({ typ: 'E' });
-      const schedule = createSchedule({ amt: 5000, on: DateUtils.toDateAtNoon('2025-01-15') });
+      const schedule = createSchedule({
+        amt: 5000,
+        on: DateUtils.toDateAtNoon('2025-01-15'),
+      });
       const item = createItem(account, category, [schedule], { nm: 'Test' });
 
       const events = calculateEventsWithTotals({
@@ -1713,19 +1922,39 @@ describe('ItemEventCalculator', () => {
 
     it('should add monthly headers with correct income/expense totals', () => {
       const account = createAccount({ bal: 100000 });
-      const incomeCategory = createCategory({ id: 'cat-inc', typ: 'I', nm: 'Income' });
-      const expenseCategory = createCategory({ id: 'cat-exp', typ: 'E', nm: 'Expense' });
+      const incomeCategory = createCategory({
+        id: 'cat-inc',
+        typ: 'I',
+        nm: 'Income',
+      });
+      const expenseCategory = createCategory({
+        id: 'cat-exp',
+        typ: 'E',
+        nm: 'Expense',
+      });
 
       const incomeItem = createItem(
         account,
         incomeCategory,
-        [createSchedule({ id: 'sch-1', amt: 200000, on: DateUtils.toDateAtNoon('2025-01-05') })],
+        [
+          createSchedule({
+            id: 'sch-1',
+            amt: 200000,
+            on: DateUtils.toDateAtNoon('2025-01-05'),
+          }),
+        ],
         { id: 'item-1', nm: 'Salary' },
       );
       const expenseItem = createItem(
         account,
         expenseCategory,
-        [createSchedule({ id: 'sch-2', amt: 50000, on: DateUtils.toDateAtNoon('2025-01-10') })],
+        [
+          createSchedule({
+            id: 'sch-2',
+            amt: 50000,
+            on: DateUtils.toDateAtNoon('2025-01-10'),
+          }),
+        ],
         { id: 'item-2', nm: 'Rent' },
       );
 
@@ -1750,19 +1979,39 @@ describe('ItemEventCalculator', () => {
     it('should NOT include transfers in header totals', () => {
       const checking = createAccount({ id: 'checking', bal: 100000, sort: 1 });
       const savings = createAccount({ id: 'savings', bal: 50000, sort: 2 });
-      const transferCategory = createCategory({ id: 'cat-xfr', typ: 'T', nm: 'Transfer' });
-      const expenseCategory = createCategory({ id: 'cat-exp', typ: 'E', nm: 'Expense' });
+      const transferCategory = createCategory({
+        id: 'cat-xfr',
+        typ: 'T',
+        nm: 'Transfer',
+      });
+      const expenseCategory = createCategory({
+        id: 'cat-exp',
+        typ: 'E',
+        nm: 'Expense',
+      });
 
       const transferItem = createItem(
         checking,
         transferCategory,
-        [createSchedule({ id: 'sch-1', amt: 30000, on: DateUtils.toDateAtNoon('2025-01-05') })],
+        [
+          createSchedule({
+            id: 'sch-1',
+            amt: 30000,
+            on: DateUtils.toDateAtNoon('2025-01-05'),
+          }),
+        ],
         { id: 'item-1', nm: 'To Savings', xfr: 'savings' },
       );
       const expenseItem = createItem(
         checking,
         expenseCategory,
-        [createSchedule({ id: 'sch-2', amt: 20000, on: DateUtils.toDateAtNoon('2025-01-10') })],
+        [
+          createSchedule({
+            id: 'sch-2',
+            amt: 20000,
+            on: DateUtils.toDateAtNoon('2025-01-10'),
+          }),
+        ],
         { id: 'item-2', nm: 'Groceries' },
       );
 
@@ -1787,8 +2036,14 @@ describe('ItemEventCalculator', () => {
     it('should use change amount when present', () => {
       const account = createAccount({ bal: 100000 });
       const expenseCategory = createCategory({ typ: 'E' });
-      const schedule = createSchedule({ id: 'sch-1', amt: 5000, on: DateUtils.toDateAtNoon('2025-01-15') });
-      const item = createItem(account, expenseCategory, [schedule], { nm: 'Variable Bill' });
+      const schedule = createSchedule({
+        id: 'sch-1',
+        amt: 5000,
+        on: DateUtils.toDateAtNoon('2025-01-15'),
+      });
+      const item = createItem(account, expenseCategory, [schedule], {
+        nm: 'Variable Bill',
+      });
 
       const change: ItemEventChange = {
         id: 'change-1',
@@ -1819,7 +2074,11 @@ describe('ItemEventCalculator', () => {
     it('should use max(budgeted, transactions) for tracking items in header totals', () => {
       const account = createAccount({ bal: 100000 });
       const expenseCategory = createCategory({ typ: 'E' });
-      const schedule = createSchedule({ id: 'sch-trk', amt: 5000, on: DateUtils.toDateAtNoon('2025-01-15') }); // Budgeted: $50
+      const schedule = createSchedule({
+        id: 'sch-trk',
+        amt: 5000,
+        on: DateUtils.toDateAtNoon('2025-01-15'),
+      }); // Budgeted: $50
       const item = createItem(account, expenseCategory, [schedule], {
         nm: 'Groceries',
         trk: true, // Tracking enabled
@@ -1858,7 +2117,11 @@ describe('ItemEventCalculator', () => {
     it('should use budgeted amount when transactions are less than budgeted for tracking items', () => {
       const account = createAccount({ bal: 100000 });
       const expenseCategory = createCategory({ typ: 'E' });
-      const schedule = createSchedule({ id: 'sch-trk', amt: 10000, on: DateUtils.toDateAtNoon('2025-01-15') }); // Budgeted: $100
+      const schedule = createSchedule({
+        id: 'sch-trk',
+        amt: 10000,
+        on: DateUtils.toDateAtNoon('2025-01-15'),
+      }); // Budgeted: $100
       const item = createItem(account, expenseCategory, [schedule], {
         nm: 'Groceries',
         trk: true, // Tracking enabled
@@ -1897,7 +2160,11 @@ describe('ItemEventCalculator', () => {
     it('should handle tracking income items with transactions exceeding budget', () => {
       const account = createAccount({ bal: 100000 });
       const incomeCategory = createCategory({ typ: 'I' });
-      const schedule = createSchedule({ id: 'sch-trk', amt: 50000, on: DateUtils.toDateAtNoon('2025-01-15') }); // Budgeted: $500
+      const schedule = createSchedule({
+        id: 'sch-trk',
+        amt: 50000,
+        on: DateUtils.toDateAtNoon('2025-01-15'),
+      }); // Budgeted: $500
       const item = createItem(account, incomeCategory, [schedule], {
         nm: 'Side Gig',
         trk: true, // Tracking enabled
@@ -1936,7 +2203,11 @@ describe('ItemEventCalculator', () => {
     it('should not apply tracking logic to non-tracking items with transactions', () => {
       const account = createAccount({ bal: 100000 });
       const expenseCategory = createCategory({ typ: 'E' });
-      const schedule = createSchedule({ id: 'sch-1', amt: 5000, on: DateUtils.toDateAtNoon('2025-01-15') }); // Budgeted: $50
+      const schedule = createSchedule({
+        id: 'sch-1',
+        amt: 5000,
+        on: DateUtils.toDateAtNoon('2025-01-15'),
+      }); // Budgeted: $50
       const item = createItem(account, expenseCategory, [schedule], {
         nm: 'Non-Tracked',
         trk: false, // Tracking NOT enabled
@@ -1979,13 +2250,25 @@ describe('ItemEventCalculator', () => {
       const janItem = createItem(
         account,
         expenseCategory,
-        [createSchedule({ id: 'sch-1', amt: 5000, on: DateUtils.toDateAtNoon('2025-01-15') })],
+        [
+          createSchedule({
+            id: 'sch-1',
+            amt: 5000,
+            on: DateUtils.toDateAtNoon('2025-01-15'),
+          }),
+        ],
         { id: 'item-1', nm: 'Jan Expense' },
       );
       const febItem = createItem(
         account,
         expenseCategory,
-        [createSchedule({ id: 'sch-2', amt: 7500, on: DateUtils.toDateAtNoon('2025-02-15') })],
+        [
+          createSchedule({
+            id: 'sch-2',
+            amt: 7500,
+            on: DateUtils.toDateAtNoon('2025-02-15'),
+          }),
+        ],
         { id: 'item-2', nm: 'Feb Expense' },
       );
 
@@ -2020,7 +2303,13 @@ describe('ItemEventCalculator', () => {
       const nonTrackingItem = createItem(
         account,
         expenseCategory,
-        [createSchedule({ id: 'sch-1', amt: 5000, on: DateUtils.toDateAtNoon('2025-01-10') })],
+        [
+          createSchedule({
+            id: 'sch-1',
+            amt: 5000,
+            on: DateUtils.toDateAtNoon('2025-01-10'),
+          }),
+        ],
         { id: 'item-1', nm: 'Fixed Bill', trk: false },
       );
 
@@ -2028,7 +2317,13 @@ describe('ItemEventCalculator', () => {
       const trackingItem = createItem(
         account,
         expenseCategory,
-        [createSchedule({ id: 'sch-2', amt: 5000, on: DateUtils.toDateAtNoon('2025-01-20') })],
+        [
+          createSchedule({
+            id: 'sch-2',
+            amt: 5000,
+            on: DateUtils.toDateAtNoon('2025-01-20'),
+          }),
+        ],
         { id: 'item-2', nm: 'Groceries', trk: true },
       );
 
@@ -2069,7 +2364,11 @@ describe('ItemEventCalculator', () => {
       // reflect the actual spend ($70) via getEffectiveAmount.
       const account = createAccount({ bal: 93000 }); // $930 — reflects -$70 inserts
       const expenseCategory = createCategory({ typ: 'E' });
-      const schedule = createSchedule({ id: 'sch-trk', amt: 5000, on: DateUtils.toDateAtNoon('2025-01-15') });
+      const schedule = createSchedule({
+        id: 'sch-trk',
+        amt: 5000,
+        on: DateUtils.toDateAtNoon('2025-01-15'),
+      });
       const item = createItem(account, expenseCategory, [schedule], {
         nm: 'Groceries',
         trk: true,
@@ -2115,20 +2414,56 @@ describe('ItemEventCalculator', () => {
       // from $1750 will contribute $0 for Groceries (over budget) plus the
       // other events to land at $3050 by end of period. End-of-period
       // balance is unchanged from the legacy expectation.
-      const checking = createAccount({ id: 'checking', nm: 'Checking', bal: 175000, sort: 1 });
-      const savings = createAccount({ id: 'savings', nm: 'Savings', bal: 50000, sort: 2 });
-      const creditCard = createAccount({ id: 'cc', nm: 'Credit Card', bal: -20000, sort: 3 });
+      const checking = createAccount({
+        id: 'checking',
+        nm: 'Checking',
+        bal: 175000,
+        sort: 1,
+      });
+      const savings = createAccount({
+        id: 'savings',
+        nm: 'Savings',
+        bal: 50000,
+        sort: 2,
+      });
+      const creditCard = createAccount({
+        id: 'cc',
+        nm: 'Credit Card',
+        bal: -20000,
+        sort: 3,
+      });
 
-      const incomeCategory = createCategory({ id: 'cat-inc', typ: 'I', nm: 'Income', sort: 1 });
-      const transferCategory = createCategory({ id: 'cat-xfr', typ: 'T', nm: 'Transfer', sort: 2 });
-      const expenseCategory = createCategory({ id: 'cat-exp', typ: 'E', nm: 'Expense', sort: 3 });
+      const incomeCategory = createCategory({
+        id: 'cat-inc',
+        typ: 'I',
+        nm: 'Income',
+        sort: 1,
+      });
+      const transferCategory = createCategory({
+        id: 'cat-xfr',
+        typ: 'T',
+        nm: 'Transfer',
+        sort: 2,
+      });
+      const expenseCategory = createCategory({
+        id: 'cat-exp',
+        typ: 'E',
+        nm: 'Expense',
+        sort: 3,
+      });
 
       // January events:
       // 1. Salary: +$3000 income to Checking (Jan 5)
       const salaryItem = createItem(
         checking,
         incomeCategory,
-        [createSchedule({ id: 'sch-salary', amt: 300000, on: DateUtils.toDateAtNoon('2025-01-05') })],
+        [
+          createSchedule({
+            id: 'sch-salary',
+            amt: 300000,
+            on: DateUtils.toDateAtNoon('2025-01-05'),
+          }),
+        ],
         { id: 'item-salary', nm: 'Salary' },
       );
 
@@ -2136,7 +2471,13 @@ describe('ItemEventCalculator', () => {
       const transferItem = createItem(
         checking,
         transferCategory,
-        [createSchedule({ id: 'sch-xfr', amt: 50000, on: DateUtils.toDateAtNoon('2025-01-10') })],
+        [
+          createSchedule({
+            id: 'sch-xfr',
+            amt: 50000,
+            on: DateUtils.toDateAtNoon('2025-01-10'),
+          }),
+        ],
         { id: 'item-xfr', nm: 'To Savings', xfr: 'savings' },
       );
 
@@ -2144,7 +2485,13 @@ describe('ItemEventCalculator', () => {
       const rentItem = createItem(
         checking,
         expenseCategory,
-        [createSchedule({ id: 'sch-rent', amt: 120000, on: DateUtils.toDateAtNoon('2025-01-15') })],
+        [
+          createSchedule({
+            id: 'sch-rent',
+            amt: 120000,
+            on: DateUtils.toDateAtNoon('2025-01-15'),
+          }),
+        ],
         { id: 'item-rent', nm: 'Rent' },
       );
 
@@ -2152,7 +2499,13 @@ describe('ItemEventCalculator', () => {
       const groceriesItem = createItem(
         checking,
         expenseCategory,
-        [createSchedule({ id: 'sch-groceries', amt: 20000, on: DateUtils.toDateAtNoon('2025-01-20') })],
+        [
+          createSchedule({
+            id: 'sch-groceries',
+            amt: 20000,
+            on: DateUtils.toDateAtNoon('2025-01-20'),
+          }),
+        ],
         { id: 'item-groceries', nm: 'Groceries', trk: true },
       );
 
@@ -2160,7 +2513,13 @@ describe('ItemEventCalculator', () => {
       const coffeeItem = createItem(
         creditCard,
         expenseCategory,
-        [createSchedule({ id: 'sch-coffee', amt: 5000, on: DateUtils.toDateAtNoon('2025-01-25') })],
+        [
+          createSchedule({
+            id: 'sch-coffee',
+            amt: 5000,
+            on: DateUtils.toDateAtNoon('2025-01-25'),
+          }),
+        ],
         { id: 'item-coffee', nm: 'Coffee' },
       );
 
@@ -2206,35 +2565,68 @@ describe('ItemEventCalculator', () => {
 
       // After all events:
       // Checking: $2000 + $3000 (salary) - $500 (transfer out) - $1200 (rent) - $250 (groceries) = $3050
-      const lastCheckingBalance = eventsList[eventsList.length - 1].totals.find(t => t.id === 'checking')?.bal;
+      const lastCheckingBalance = eventsList[eventsList.length - 1].totals.find(
+        (t) => t.id === 'checking',
+      )?.bal;
       expect(lastCheckingBalance).toBe(305000);
 
       // Savings: $500 + $500 (transfer in) = $1000
-      const lastSavingsBalance = eventsList[eventsList.length - 1].totals.find(t => t.id === 'savings')?.bal;
+      const lastSavingsBalance = eventsList[eventsList.length - 1].totals.find(
+        (t) => t.id === 'savings',
+      )?.bal;
       expect(lastSavingsBalance).toBe(100000);
 
       // Credit Card: -$200 - $50 (coffee) = -$250
-      const lastCCBalance = eventsList[eventsList.length - 1].totals.find(t => t.id === 'cc')?.bal;
+      const lastCCBalance = eventsList[eventsList.length - 1].totals.find(
+        (t) => t.id === 'cc',
+      )?.bal;
       expect(lastCCBalance).toBe(-25000);
     });
 
     it('should handle complex scenario with tracking items across multiple periods', () => {
-      const checking = createAccount({ id: 'checking', nm: 'Checking', bal: 100000, sort: 1 });
-      const incomeCategory = createCategory({ id: 'cat-inc', typ: 'I', nm: 'Income', sort: 1 });
-      const expenseCategory = createCategory({ id: 'cat-exp', typ: 'E', nm: 'Expense', sort: 2 });
+      const checking = createAccount({
+        id: 'checking',
+        nm: 'Checking',
+        bal: 100000,
+        sort: 1,
+      });
+      const incomeCategory = createCategory({
+        id: 'cat-inc',
+        typ: 'I',
+        nm: 'Income',
+        sort: 1,
+      });
+      const expenseCategory = createCategory({
+        id: 'cat-exp',
+        typ: 'E',
+        nm: 'Expense',
+        sort: 2,
+      });
 
       // January: Income $2000, Tracking expense budgeted $100 with $150 in transactions
       const janIncomeItem = createItem(
         checking,
         incomeCategory,
-        [createSchedule({ id: 'sch-jan-inc', amt: 200000, on: DateUtils.toDateAtNoon('2025-01-05') })],
+        [
+          createSchedule({
+            id: 'sch-jan-inc',
+            amt: 200000,
+            on: DateUtils.toDateAtNoon('2025-01-05'),
+          }),
+        ],
         { id: 'item-jan-inc', nm: 'Jan Salary' },
       );
 
       const janTrackingItem = createItem(
         checking,
         expenseCategory,
-        [createSchedule({ id: 'sch-jan-trk', amt: 10000, on: DateUtils.toDateAtNoon('2025-01-20') })],
+        [
+          createSchedule({
+            id: 'sch-jan-trk',
+            amt: 10000,
+            on: DateUtils.toDateAtNoon('2025-01-20'),
+          }),
+        ],
         { id: 'item-jan-trk', nm: 'Jan Groceries', trk: true },
       );
 
@@ -2242,14 +2634,26 @@ describe('ItemEventCalculator', () => {
       const febIncomeItem = createItem(
         checking,
         incomeCategory,
-        [createSchedule({ id: 'sch-feb-inc', amt: 200000, on: DateUtils.toDateAtNoon('2025-02-05') })],
+        [
+          createSchedule({
+            id: 'sch-feb-inc',
+            amt: 200000,
+            on: DateUtils.toDateAtNoon('2025-02-05'),
+          }),
+        ],
         { id: 'item-feb-inc', nm: 'Feb Salary' },
       );
 
       const febTrackingItem = createItem(
         checking,
         expenseCategory,
-        [createSchedule({ id: 'sch-feb-trk', amt: 10000, on: DateUtils.toDateAtNoon('2025-02-20') })],
+        [
+          createSchedule({
+            id: 'sch-feb-trk',
+            amt: 10000,
+            on: DateUtils.toDateAtNoon('2025-02-20'),
+          }),
+        ],
         { id: 'item-feb-trk', nm: 'Feb Groceries', trk: true },
       );
 
@@ -2307,7 +2711,11 @@ describe('ItemEventCalculator', () => {
   describe('getEffectiveAmount', () => {
     it('should return budgeted amount when no transactions', () => {
       const account = createAccount({ id: 'checking', bal: 100000 });
-      const category = createCategory({ id: 'cat-exp', typ: 'E', nm: 'Expense' });
+      const category = createCategory({
+        id: 'cat-exp',
+        typ: 'E',
+        nm: 'Expense',
+      });
       const schedule = createSchedule({
         id: 'sch-1',
         amt: 5000, // $50
@@ -2333,7 +2741,11 @@ describe('ItemEventCalculator', () => {
 
     it('should return budgeted amount when tracking item has no transactions', () => {
       const account = createAccount({ id: 'checking', bal: 100000 });
-      const category = createCategory({ id: 'cat-exp', typ: 'E', nm: 'Expense' });
+      const category = createCategory({
+        id: 'cat-exp',
+        typ: 'E',
+        nm: 'Expense',
+      });
       const schedule = createSchedule({
         id: 'sch-1',
         amt: 5000, // $50
@@ -2360,7 +2772,11 @@ describe('ItemEventCalculator', () => {
 
     it('should return budgeted amount when transactions total is less than budget', () => {
       const account = createAccount({ id: 'checking', bal: 100000 });
-      const category = createCategory({ id: 'cat-exp', typ: 'E', nm: 'Expense' });
+      const category = createCategory({
+        id: 'cat-exp',
+        typ: 'E',
+        nm: 'Expense',
+      });
       const schedule = createSchedule({
         id: 'sch-1',
         amt: 10000, // $100 budget
@@ -2400,7 +2816,11 @@ describe('ItemEventCalculator', () => {
 
     it('should return transaction total when it exceeds budget', () => {
       const account = createAccount({ id: 'checking', bal: 100000 });
-      const category = createCategory({ id: 'cat-exp', typ: 'E', nm: 'Expense' });
+      const category = createCategory({
+        id: 'cat-exp',
+        typ: 'E',
+        nm: 'Expense',
+      });
       const schedule = createSchedule({
         id: 'sch-1',
         amt: 10000, // $100 budget
@@ -2440,7 +2860,11 @@ describe('ItemEventCalculator', () => {
 
     it('should preserve sign for income items', () => {
       const account = createAccount({ id: 'checking', bal: 100000 });
-      const category = createCategory({ id: 'cat-inc', typ: 'I', nm: 'Income' });
+      const category = createCategory({
+        id: 'cat-inc',
+        typ: 'I',
+        nm: 'Income',
+      });
       const schedule = createSchedule({
         id: 'sch-1',
         amt: 50000, // $500 budget
@@ -2482,8 +2906,16 @@ describe('ItemEventCalculator', () => {
   describe('calculateRunningTotals', () => {
     it('should recalculate running totals correctly after filtering resolved events', () => {
       const account = createAccount({ id: 'checking', bal: 100000 }); // $1000
-      const incomeCategory = createCategory({ id: 'cat-inc', typ: 'I', nm: 'Income' });
-      const expenseCategory = createCategory({ id: 'cat-exp', typ: 'E', nm: 'Expense' });
+      const incomeCategory = createCategory({
+        id: 'cat-inc',
+        typ: 'I',
+        nm: 'Income',
+      });
+      const expenseCategory = createCategory({
+        id: 'cat-exp',
+        typ: 'E',
+        nm: 'Expense',
+      });
 
       // Create events: Income (resolved), Expense1, Expense2
       // The resolved income should be filtered out before recalculating
@@ -2508,14 +2940,24 @@ describe('ItemEventCalculator', () => {
         id: 'item-income',
         nm: 'Salary',
       });
-      const expense1Item = createItem(account, expenseCategory, [expense1Schedule], {
-        id: 'item-exp1',
-        nm: 'Groceries',
-      });
-      const expense2Item = createItem(account, expenseCategory, [expense2Schedule], {
-        id: 'item-exp2',
-        nm: 'Utilities',
-      });
+      const expense1Item = createItem(
+        account,
+        expenseCategory,
+        [expense1Schedule],
+        {
+          id: 'item-exp1',
+          nm: 'Groceries',
+        },
+      );
+      const expense2Item = createItem(
+        account,
+        expenseCategory,
+        [expense2Schedule],
+        {
+          id: 'item-exp2',
+          nm: 'Utilities',
+        },
+      );
 
       // Calculate all events (including resolved)
       const allEvents = calculateEventsWithTotals({
@@ -2559,10 +3001,28 @@ describe('ItemEventCalculator', () => {
     });
 
     it('should handle multiple accounts correctly when recalculating', () => {
-      const checking = createAccount({ id: 'checking', nm: 'Checking', bal: 100000, sort: 1 });
-      const savings = createAccount({ id: 'savings', nm: 'Savings', bal: 50000, sort: 2 });
-      const transferCategory = createCategory({ id: 'cat-xfr', typ: 'T', nm: 'Transfer' });
-      const expenseCategory = createCategory({ id: 'cat-exp', typ: 'E', nm: 'Expense' });
+      const checking = createAccount({
+        id: 'checking',
+        nm: 'Checking',
+        bal: 100000,
+        sort: 1,
+      });
+      const savings = createAccount({
+        id: 'savings',
+        nm: 'Savings',
+        bal: 50000,
+        sort: 2,
+      });
+      const transferCategory = createCategory({
+        id: 'cat-xfr',
+        typ: 'T',
+        nm: 'Transfer',
+      });
+      const expenseCategory = createCategory({
+        id: 'cat-exp',
+        typ: 'E',
+        nm: 'Expense',
+      });
 
       // Transfer (resolved), then expense from checking
       const transferSchedule = createSchedule({
@@ -2577,15 +3037,25 @@ describe('ItemEventCalculator', () => {
         on: DateUtils.toDateAtNoon('2025-01-10'),
       });
 
-      const transferItem = createItem(checking, transferCategory, [transferSchedule], {
-        id: 'item-xfr',
-        nm: 'To Savings',
-        xfr: 'savings',
-      });
-      const expenseItem = createItem(checking, expenseCategory, [expenseSchedule], {
-        id: 'item-exp',
-        nm: 'Groceries',
-      });
+      const transferItem = createItem(
+        checking,
+        transferCategory,
+        [transferSchedule],
+        {
+          id: 'item-xfr',
+          nm: 'To Savings',
+          xfr: 'savings',
+        },
+      );
+      const expenseItem = createItem(
+        checking,
+        expenseCategory,
+        [expenseSchedule],
+        {
+          id: 'item-exp',
+          nm: 'Groceries',
+        },
+      );
 
       const allEvents = calculateEventsWithTotals({
         items: [transferItem, expenseItem],
@@ -2604,8 +3074,12 @@ describe('ItemEventCalculator', () => {
       expect(nonResolvedEvents).toHaveLength(1); // Only expense
 
       // Before recalculation, expense has totals including transfer
-      expect(nonResolvedEvents[0].totals.find((t) => t.id === 'checking')?.bal).toBe(50000); // $500
-      expect(nonResolvedEvents[0].totals.find((t) => t.id === 'savings')?.bal).toBe(80000); // $800
+      expect(
+        nonResolvedEvents[0].totals.find((t) => t.id === 'checking')?.bal,
+      ).toBe(50000); // $500
+      expect(
+        nonResolvedEvents[0].totals.find((t) => t.id === 'savings')?.bal,
+      ).toBe(80000); // $800
 
       // Recalculate
       calculateRunningTotals(nonResolvedEvents, [checking, savings]);
@@ -2613,8 +3087,12 @@ describe('ItemEventCalculator', () => {
       // After recalculation: No transfer, just expense
       // Checking: $1000 - $200 = $800
       // Savings: $500 (unchanged - no transfer)
-      expect(nonResolvedEvents[0].totals.find((t) => t.id === 'checking')?.bal).toBe(80000);
-      expect(nonResolvedEvents[0].totals.find((t) => t.id === 'savings')?.bal).toBe(50000);
+      expect(
+        nonResolvedEvents[0].totals.find((t) => t.id === 'checking')?.bal,
+      ).toBe(80000);
+      expect(
+        nonResolvedEvents[0].totals.find((t) => t.id === 'savings')?.bal,
+      ).toBe(50000);
     });
 
     it('should project only the REMAINING budget for tracking items with transactions', () => {
@@ -2659,7 +3137,10 @@ describe('ItemEventCalculator', () => {
         forecastMonths: 1,
       });
 
-      const eventsCopy = events.map((e) => ({ ...e, totals: e.totals.map((t) => ({ ...t })) }));
+      const eventsCopy = events.map((e) => ({
+        ...e,
+        totals: e.totals.map((t) => ({ ...t })),
+      }));
       eventsCopy[0].totals[0].bal = 999999;
 
       calculateRunningTotals(eventsCopy, [account]);
@@ -2708,7 +3189,10 @@ describe('ItemEventCalculator', () => {
         forecastMonths: 1,
       });
 
-      const eventsCopy = events.map((e) => ({ ...e, totals: e.totals.map((t) => ({ ...t })) }));
+      const eventsCopy = events.map((e) => ({
+        ...e,
+        totals: e.totals.map((t) => ({ ...t })),
+      }));
       calculateRunningTotals(eventsCopy, [account]);
 
       // Remaining = max(0, $50 - $70) = $0. Running balance unchanged at $930.
@@ -2728,13 +3212,25 @@ describe('ItemEventCalculator', () => {
       const item1 = createItem(
         account,
         expenseCategory,
-        [createSchedule({ id: 'sch-1', amt: 1000, on: DateUtils.toDateAtNoon('2025-01-10') })],
+        [
+          createSchedule({
+            id: 'sch-1',
+            amt: 1000,
+            on: DateUtils.toDateAtNoon('2025-01-10'),
+          }),
+        ],
         { id: 'item-1', nm: 'First' },
       );
       const item2 = createItem(
         account,
         expenseCategory,
-        [createSchedule({ id: 'sch-2', amt: 2000, on: DateUtils.toDateAtNoon('2025-01-20') })],
+        [
+          createSchedule({
+            id: 'sch-2',
+            amt: 2000,
+            on: DateUtils.toDateAtNoon('2025-01-20'),
+          }),
+        ],
         { id: 'item-2', nm: 'Second' },
       );
 

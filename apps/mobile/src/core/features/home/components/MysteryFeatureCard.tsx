@@ -60,7 +60,9 @@ const MysteryFeatureCard: React.FC<MysteryFeatureCardProps> = ({
           <div className="progress-section">
             <IonProgressBar value={progress} color={config.color} />
             <IonText color="medium">
-              <p className="progress-text">{Math.round(progress * 100)}% Complete</p>
+              <p className="progress-text">
+                {Math.round(progress * 100)}% Complete
+              </p>
             </IonText>
           </div>
         </div>

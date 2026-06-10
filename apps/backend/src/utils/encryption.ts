@@ -26,7 +26,7 @@ function getEncryptionKey(): Buffer {
   if (!keyHex) {
     throw new Error(
       'PLAID_ENCRYPTION_KEY environment variable is not set. ' +
-        'Generate a key with: node -e "console.log(require(\'crypto\').randomBytes(32).toString(\'hex\'))"',
+        "Generate a key with: node -e \"console.log(require('crypto').randomBytes(32).toString('hex'))\"",
     );
   }
 
@@ -86,11 +86,15 @@ export function decrypt(ciphertext: string): string {
   const [ivHex, authTagHex, encryptedHex] = parts;
 
   if (ivHex.length !== IV_LENGTH * 2) {
-    throw new Error(`Invalid IV length. Expected ${IV_LENGTH * 2} hex characters.`);
+    throw new Error(
+      `Invalid IV length. Expected ${IV_LENGTH * 2} hex characters.`,
+    );
   }
 
   if (authTagHex.length !== AUTH_TAG_LENGTH * 2) {
-    throw new Error(`Invalid auth tag length. Expected ${AUTH_TAG_LENGTH * 2} hex characters.`);
+    throw new Error(
+      `Invalid auth tag length. Expected ${AUTH_TAG_LENGTH * 2} hex characters.`,
+    );
   }
 
   const iv = new Uint8Array(Buffer.from(ivHex, 'hex'));

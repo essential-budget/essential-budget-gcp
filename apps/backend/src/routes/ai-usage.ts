@@ -8,11 +8,16 @@ import { Hono } from 'hono';
 import { requirePremium, requireAuth } from '../middleware/auth';
 import { createAIUsageRepository } from '../repositories/ai-usage.repository';
 import { createTrackedAIProvider } from '../lib/services/ai-provider-tracked.service';
-import { getMonthlyTokenLimit, formatCost } from '../lib/config/ai-pricing.config';
+import {
+  getMonthlyTokenLimit,
+  formatCost,
+} from '../lib/config/ai-pricing.config';
 import { getRepositoryOptions } from '../utils/repository-helpers';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 
-const app = new Hono<{ Variables: { user: DecodedIdToken; pgUserId: string } }>();
+const app = new Hono<{
+  Variables: { user: DecodedIdToken; pgUserId: string };
+}>();
 
 /**
  * GET /api/ai-usage/current
@@ -30,10 +35,13 @@ app.get('/current', requirePremium, async (c) => {
     });
   } catch (error) {
     console.error('[AI Usage] Error fetching current usage:', error);
-    return c.json({
-      success: false,
-      error: 'Failed to fetch AI usage'
-    }, 500);
+    return c.json(
+      {
+        success: false,
+        error: 'Failed to fetch AI usage',
+      },
+      500,
+    );
   }
 });
 
@@ -52,11 +60,11 @@ app.get('/history', requirePremium, async (c) => {
     const history = await aiUsageRepo.getUserUsageHistory(
       pgUserId,
       Math.min(limit, 1000), // Cap at 1000 for performance
-      offset
+      offset,
     );
 
     // Format costs for display
-    const formattedHistory = history.map(entry => ({
+    const formattedHistory = history.map((entry) => ({
       ...entry,
       costFormatted: formatCost(entry.totalCostCents),
       promptCostFormatted: formatCost(entry.promptCostCents),
@@ -72,10 +80,13 @@ app.get('/history', requirePremium, async (c) => {
     });
   } catch (error) {
     console.error('[AI Usage] Error fetching history:', error);
-    return c.json({
-      success: false,
-      error: 'Failed to fetch usage history'
-    }, 500);
+    return c.json(
+      {
+        success: false,
+        error: 'Failed to fetch usage history',
+      },
+      500,
+    );
   }
 });
 
@@ -94,7 +105,7 @@ app.get('/stats', requirePremium, async (c) => {
     const stats = await aiUsageRepo.getUserUsageStats(
       pgUserId,
       startDate ? new Date(startDate) : undefined,
-      endDate ? new Date(endDate) : undefined
+      endDate ? new Date(endDate) : undefined,
     );
 
     // Format costs
@@ -108,7 +119,7 @@ app.get('/stats', requirePremium, async (c) => {
             ...value,
             costFormatted: formatCost(value.costCents),
           },
-        ])
+        ]),
       ),
       byModel: Object.fromEntries(
         Object.entries(stats.byModel).map(([key, value]) => [
@@ -117,7 +128,7 @@ app.get('/stats', requirePremium, async (c) => {
             ...value,
             costFormatted: formatCost(value.costCents),
           },
-        ])
+        ]),
       ),
     };
 
@@ -127,10 +138,13 @@ app.get('/stats', requirePremium, async (c) => {
     });
   } catch (error) {
     console.error('[AI Usage] Error fetching stats:', error);
-    return c.json({
-      success: false,
-      error: 'Failed to fetch usage statistics'
-    }, 500);
+    return c.json(
+      {
+        success: false,
+        error: 'Failed to fetch usage statistics',
+      },
+      500,
+    );
   }
 });
 
@@ -146,7 +160,11 @@ app.get('/limit', requireAuth, async (c) => {
     limit,
     limitFormatted: limit.toLocaleString(),
     description: `Premium users are limited to ${limit.toLocaleString()} tokens per month`,
-    resetDate: new Date(new Date().getFullYear(), new Date().getMonth() + 1, 1).toISOString(),
+    resetDate: new Date(
+      new Date().getFullYear(),
+      new Date().getMonth() + 1,
+      1,
+    ).toISOString(),
   });
 });
 

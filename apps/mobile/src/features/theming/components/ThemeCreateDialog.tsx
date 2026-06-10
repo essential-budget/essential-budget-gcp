@@ -181,7 +181,11 @@ interface ThemeCreateDialogProps {
   isOpen: boolean;
   onClose: () => void;
   /** Called when manual theme is saved - parent handles API call */
-  onSave: (data: { nm: string; desc?: string; data: ThemeData }) => Promise<void>;
+  onSave: (data: {
+    nm: string;
+    desc?: string;
+    data: ThemeData;
+  }) => Promise<void>;
   /** Callback when AI theme is successfully created */
   onSuccess?: (themeId: string, themeName: string) => void;
 }
@@ -263,11 +267,14 @@ export function ThemeCreateDialog({
       isSavingRef.current = false;
 
       // Fetch existing theme names for duplicate checking
-      themeApi.list().then((response) => {
-        setExistingThemeNames(response.themes.map((t) => t.nm.toLowerCase()));
-      }).catch(() => {
-        // Ignore errors - duplicate checking is optional
-      });
+      themeApi
+        .list()
+        .then((response) => {
+          setExistingThemeNames(response.themes.map((t) => t.nm.toLowerCase()));
+        })
+        .catch(() => {
+          // Ignore errors - duplicate checking is optional
+        });
     }
   }, [isOpen, userIsPremium, themeApi]);
 
@@ -293,7 +300,9 @@ export function ThemeCreateDialog({
   // Check if form is valid
   const canSaveManual = name.trim().length > 0 && !isDuplicateName;
   const canGenerateAI =
-    name.trim().length > 0 && !isDuplicateName && (selectedPreset || description.trim());
+    name.trim().length > 0 &&
+    !isDuplicateName &&
+    (selectedPreset || description.trim());
 
   // Generate BYOAI prompt
   const byoaiPrompt = useMemo(() => {
@@ -309,18 +318,22 @@ export function ThemeCreateDialog({
       setLoadingMessage('Saving your theme...');
 
       const result = await request(
-        (opts) => themeApi.create({
-          nm: name.trim(),
-          desc: description.trim() || undefined,
-          stylePreset: selectedPreset || null,
-          data: aiThemeData,
-          ai: true,
-        }, opts),
+        (opts) =>
+          themeApi.create(
+            {
+              nm: name.trim(),
+              desc: description.trim() || undefined,
+              stylePreset: selectedPreset || null,
+              data: aiThemeData,
+              ai: true,
+            },
+            opts,
+          ),
         {
           context: 'save theme',
           awaitSSEConfirmation: true,
           sseRequiresBudget: false,
-        }
+        },
       );
 
       return result.ok ? result.data.theme.id : null;
@@ -414,7 +427,10 @@ export function ThemeCreateDialog({
       if (!timedOut) {
         presentApiError(err, 'generate theme colors');
       } else {
-        presentApiError(new Error('Theme generation timed out'), 'generate theme');
+        presentApiError(
+          new Error('Theme generation timed out'),
+          'generate theme',
+        );
       }
     } finally {
       // ALWAYS reset loading state - guarantees spinner never gets stuck
@@ -631,7 +647,9 @@ export function ThemeCreateDialog({
       isLoading={isGenerating}
       loadingIndicator={useAIPigIndicator ? 'ai-pig' : 'spinner'}
       loadingMessage={useAIPigIndicator ? loadingMessage : undefined}
-      loadingSubtext={useAIPigIndicator ? 'Usually takes 1-2 minutes' : undefined}
+      loadingSubtext={
+        useAIPigIndicator ? 'Usually takes 1-2 minutes' : undefined
+      }
       // For AI mode, we manage timeout ourselves (2 min) so set StandardModalLayout's
       // timeout higher to prevent double timeout handling. For manual mode, use 5s default.
       asyncTimeout={useAIPigIndicator ? 150000 : 5000}
@@ -745,7 +763,9 @@ export function ThemeCreateDialog({
                                 ? `A theme named "${name.trim()}" already exists`
                                 : ''
                           }
-                          show={nameTouched && (!name.trim() || isDuplicateName)}
+                          show={
+                            nameTouched && (!name.trim() || isDuplicateName)
+                          }
                         />
                       </div>
                     </IonItem>
@@ -837,7 +857,9 @@ export function ThemeCreateDialog({
               <div className="ion-padding">
                 <h2 style={{ marginBottom: '16px' }}>Paste AI Response</h2>
                 <IonText>
-                  <p>Paste the complete response from your AI assistant below:</p>
+                  <p>
+                    Paste the complete response from your AI assistant below:
+                  </p>
                 </IonText>
 
                 <div
@@ -854,7 +876,9 @@ export function ThemeCreateDialog({
   "dark": { ... }
 }`}
                     value={aiResponse}
-                    onIonInput={(e) => handleAIResponseChange(e.detail.value || '')}
+                    onIonInput={(e) =>
+                      handleAIResponseChange(e.detail.value || '')
+                    }
                     rows={10}
                     style={{
                       fontSize: '0.9em',
@@ -867,7 +891,9 @@ export function ThemeCreateDialog({
                 {validationErrors.length > 0 && (
                   <div className="validation-feedback">
                     <IonText color="warning">
-                      <h4>Almost there! The AI response needs a few adjustments:</h4>
+                      <h4>
+                        Almost there! The AI response needs a few adjustments:
+                      </h4>
                     </IonText>
                     <div className="error-list">
                       {validationErrors.slice(0, 5).map((err, index) => (
@@ -877,7 +903,9 @@ export function ThemeCreateDialog({
                       ))}
                       {validationErrors.length > 5 && (
                         <IonText color="medium">
-                          <p>...and {validationErrors.length - 5} more issues</p>
+                          <p>
+                            ...and {validationErrors.length - 5} more issues
+                          </p>
                         </IonText>
                       )}
                     </div>
@@ -899,8 +927,15 @@ export function ThemeCreateDialog({
                       onClick={handleCopyErrors}
                       className="copy-errors-button"
                     >
-                      <Icon ionIcon={copiedErrors ? checkmarkCircleOutline : copyOutline} slot="start" />
-                      {copiedErrors ? 'Copied! Now paste this to your AI' : 'Copy All Errors'}
+                      <Icon
+                        ionIcon={
+                          copiedErrors ? checkmarkCircleOutline : copyOutline
+                        }
+                        slot="start"
+                      />
+                      {copiedErrors
+                        ? 'Copied! Now paste this to your AI'
+                        : 'Copy All Errors'}
                     </IonButton>
                   </div>
                 )}

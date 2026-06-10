@@ -7,7 +7,10 @@ interface StarCellRendererProps {
   onClick?: (data: { id: string; isBookmarked?: boolean }) => void;
 }
 
-const StarCellRenderer: React.FC<StarCellRendererProps> = ({ data, onClick }) => {
+const StarCellRenderer: React.FC<StarCellRendererProps> = ({
+  data,
+  onClick,
+}) => {
   if (!data) return null;
 
   const isBookmarked = data.isBookmarked ?? false;
@@ -33,7 +36,9 @@ const StarCellRenderer: React.FC<StarCellRendererProps> = ({ data, onClick }) =>
       <Icon
         ionIcon={isBookmarked ? bookmark : bookmarkOutline}
         size="1.25rem"
-        color={isBookmarked ? 'var(--ion-color-primary)' : 'var(--ion-color-medium)'}
+        color={
+          isBookmarked ? 'var(--ion-color-primary)' : 'var(--ion-color-medium)'
+        }
       />
     </div>
   );

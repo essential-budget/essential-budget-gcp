@@ -81,7 +81,7 @@ export class PlaidRepository {
     accessToken: string,
     itemId: string,
     institutionId: string | null,
-    institutionName: string | null
+    institutionName: string | null,
   ): Promise<PlaidItemRow> {
     const encryptedToken = encrypt(accessToken);
 
@@ -111,7 +111,10 @@ export class PlaidRepository {
    * Gets a Plaid item by ID with ownership check.
    * Does NOT return access_token - use getAccessToken() when token is needed.
    */
-  async getItemById(pgUserId: string, itemId: string): Promise<PlaidItemRow | null> {
+  async getItemById(
+    pgUserId: string,
+    itemId: string,
+  ): Promise<PlaidItemRow | null> {
     const [item] = await this.sqlClient<PlaidItemRow[]>`
       SELECT id, user_id, item_id, institution_id, institution_name, status, transactions_cursor, created_at, updated_at
       FROM plaid_items
@@ -126,7 +129,10 @@ export class PlaidRepository {
    * Gets a Plaid item by Plaid's item_id with ownership check.
    * Does NOT return access_token - use getAccessToken() when token is needed.
    */
-  async getItemByPlaidItemId(pgUserId: string, plaidItemId: string): Promise<PlaidItemRow | null> {
+  async getItemByPlaidItemId(
+    pgUserId: string,
+    plaidItemId: string,
+  ): Promise<PlaidItemRow | null> {
     const [item] = await this.sqlClient<PlaidItemRow[]>`
       SELECT id, user_id, item_id, institution_id, institution_name, status, transactions_cursor, created_at, updated_at
       FROM plaid_items
@@ -155,13 +161,15 @@ export class PlaidRepository {
   } | null> {
     // row-security-ignore: Webhook handler lookup - no user context available
     // item_id is globally unique and this is a server-to-server callback
-    const [item] = await this.sqlClient<Array<{
-      id: string;
-      user_id: string;
-      plaid_item_id: string;
-      institution_name: string | null;
-      status: string;
-    }>>`
+    const [item] = await this.sqlClient<
+      Array<{
+        id: string;
+        user_id: string;
+        plaid_item_id: string;
+        institution_name: string | null;
+        status: string;
+      }>
+    >`
       SELECT
         id,
         user_id,
@@ -193,7 +201,10 @@ export class PlaidRepository {
    * Gets the decrypted access token for a Plaid item with ownership check.
    * Use this only when making Plaid API calls that require the token.
    */
-  async getAccessToken(pgUserId: string, itemId: string): Promise<string | null> {
+  async getAccessToken(
+    pgUserId: string,
+    itemId: string,
+  ): Promise<string | null> {
     const [row] = await this.sqlClient<Array<{ access_token: string }>>`
       SELECT access_token
       FROM plaid_items
@@ -212,7 +223,7 @@ export class PlaidRepository {
   async updateItemStatus(
     pgUserId: string,
     itemId: string,
-    status: 'active' | 'requires_update' | 'disabled'
+    status: 'active' | 'requires_update' | 'disabled',
   ): Promise<void> {
     await this.sqlClient`
       UPDATE plaid_items
@@ -229,7 +240,7 @@ export class PlaidRepository {
   async updateItemCursor(
     pgUserId: string,
     itemId: string,
-    cursor: string
+    cursor: string,
   ): Promise<void> {
     await this.sqlClient`
       UPDATE plaid_items
@@ -271,9 +282,11 @@ export class PlaidRepository {
   async deleteAccountByPlaidAccountId(
     pgUserId: string,
     internalItemId: string,
-    plaidAccountId: string
+    plaidAccountId: string,
   ): Promise<{ deleted: boolean; budgetAccountId: string | null }> {
-    const rows = await this.sqlClient<Array<{ budget_account_id: string | null }>>`
+    const rows = await this.sqlClient<
+      Array<{ budget_account_id: string | null }>
+    >`
       DELETE FROM plaid_accounts pa
       USING plaid_items pi
       WHERE pa.plaid_item_id = pi.id
@@ -300,8 +313,10 @@ export class PlaidRepository {
   async deleteAccountsByPlaidAccountIds(
     pgUserId: string,
     internalItemId: string,
-    plaidAccountIds: string[]
-  ): Promise<Array<{ plaidAccountId: string; budgetAccountId: string | null }>> {
+    plaidAccountIds: string[],
+  ): Promise<
+    Array<{ plaidAccountId: string; budgetAccountId: string | null }>
+  > {
     if (plaidAccountIds.length === 0) {
       return [];
     }
@@ -355,7 +370,7 @@ export class PlaidRepository {
       type: string;
       subtype: string | null;
       mask: string | null;
-    }>
+    }>,
   ): Promise<PlaidAccountRow[]> {
     if (accounts.length === 0) {
       return [];
@@ -440,7 +455,10 @@ export class PlaidRepository {
   /**
    * Gets accounts for an item with ownership verification
    */
-  async getAccountsByItemId(pgUserId: string, itemId: string): Promise<PlaidAccountRow[]> {
+  async getAccountsByItemId(
+    pgUserId: string,
+    itemId: string,
+  ): Promise<PlaidAccountRow[]> {
     const accounts = await this.sqlClient<PlaidAccountRow[]>`
       SELECT pa.*
       FROM plaid_accounts pa
@@ -456,7 +474,10 @@ export class PlaidRepository {
   /**
    * Gets accounts by IDs with ownership verification
    */
-  async getAccountsByIds(pgUserId: string, accountIds: string[]): Promise<PlaidAccountRow[]> {
+  async getAccountsByIds(
+    pgUserId: string,
+    accountIds: string[],
+  ): Promise<PlaidAccountRow[]> {
     if (accountIds.length === 0) {
       return [];
     }
@@ -475,7 +496,10 @@ export class PlaidRepository {
   /**
    * Gets a single account by ID with ownership verification
    */
-  async getAccountById(pgUserId: string, accountId: string): Promise<PlaidAccountRow | null> {
+  async getAccountById(
+    pgUserId: string,
+    accountId: string,
+  ): Promise<PlaidAccountRow | null> {
     const [account] = await this.sqlClient<PlaidAccountRow[]>`
       SELECT pa.*
       FROM plaid_accounts pa
@@ -494,7 +518,7 @@ export class PlaidRepository {
     pgUserId: string,
     accountId: string,
     balance: number,
-    fetchedAt: Date
+    fetchedAt: Date,
   ): Promise<void> {
     await this.sqlClient`
       UPDATE plaid_accounts pa
@@ -513,7 +537,7 @@ export class PlaidRepository {
    */
   async updateAccountBalances(
     pgUserId: string,
-    updates: Array<{ accountId: string; balance: number }>
+    updates: Array<{ accountId: string; balance: number }>,
   ): Promise<void> {
     if (updates.length === 0) {
       return;
@@ -543,7 +567,7 @@ export class PlaidRepository {
   async linkToBudgetAccount(
     pgUserId: string,
     plaidAccountId: string,
-    budgetAccountId: string
+    budgetAccountId: string,
   ): Promise<boolean> {
     // Atomic update with multi-owner check embedded in WHERE clause
     // This prevents TOCTOU race conditions where another owner could be added
@@ -578,7 +602,7 @@ export class PlaidRepository {
    */
   async unlinkFromBudgetAccount(
     pgUserId: string,
-    plaidAccountId: string
+    plaidAccountId: string,
   ): Promise<void> {
     await this.sqlClient`
       UPDATE plaid_accounts pa
@@ -603,7 +627,9 @@ export class PlaidRepository {
    * No user_id check: this is global metadata shared by every user that
    * connects through the same institution.
    */
-  async getInstitutionById(institutionId: string): Promise<PlaidInstitutionRow | null> {
+  async getInstitutionById(
+    institutionId: string,
+  ): Promise<PlaidInstitutionRow | null> {
     const [row] = await this.sqlClient<PlaidInstitutionRow[]>`
       SELECT institution_id, name, logo, primary_color, url, fetched_at, updated_at
       FROM plaid_institutions
@@ -618,7 +644,7 @@ export class PlaidRepository {
    * cache are simply absent from the map.
    */
   async getInstitutionsByIds(
-    institutionIds: string[]
+    institutionIds: string[],
   ): Promise<Map<string, PlaidInstitutionRow>> {
     if (institutionIds.length === 0) return new Map();
 
@@ -700,7 +726,7 @@ export class PlaidRepository {
  * Factory function to create a new PlaidRepository instance
  */
 export function createPlaidRepository(
-  transactionClient?: postgres.TransactionSql
+  transactionClient?: postgres.TransactionSql,
 ): PlaidRepository {
   return new PlaidRepository(transactionClient);
 }

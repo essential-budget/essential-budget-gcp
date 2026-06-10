@@ -7,7 +7,10 @@
  */
 
 import { ApiClient } from '../ApiClient';
-import type { IconSetListItem, ThemeListItem } from '@my-eb-app/shared/schemas/budget-tracker';
+import type {
+  IconSetListItem,
+  ThemeListItem,
+} from '@my-eb-app/shared/schemas/budget-tracker';
 import { ACCESS_TYPE } from '@my-eb-app/shared/schemas';
 
 export interface ProfileBudgetItem {
@@ -66,7 +69,10 @@ export class ProfileApiService {
   /**
    * Like an icon set from a profile page
    */
-  async likeIconSet(username: string, iconSetId: string): Promise<{ success: boolean }> {
+  async likeIconSet(
+    username: string,
+    iconSetId: string,
+  ): Promise<{ success: boolean }> {
     return this.apiClient.request<{ success: boolean }>(
       'POST',
       `/api/profiles/${encodeURIComponent(username)}/icon-sets/${iconSetId}/like`,
@@ -76,7 +82,10 @@ export class ProfileApiService {
   /**
    * Unlike an icon set from a profile page
    */
-  async unlikeIconSet(username: string, iconSetId: string): Promise<{ success: boolean }> {
+  async unlikeIconSet(
+    username: string,
+    iconSetId: string,
+  ): Promise<{ success: boolean }> {
     return this.apiClient.request<{ success: boolean }>(
       'DELETE',
       `/api/profiles/${encodeURIComponent(username)}/icon-sets/${iconSetId}/like`,
@@ -86,7 +95,10 @@ export class ProfileApiService {
   /**
    * Like a theme from a profile page
    */
-  async likeTheme(username: string, themeId: string): Promise<{ success: boolean }> {
+  async likeTheme(
+    username: string,
+    themeId: string,
+  ): Promise<{ success: boolean }> {
     return this.apiClient.request<{ success: boolean }>(
       'POST',
       `/api/profiles/${encodeURIComponent(username)}/themes/${themeId}/like`,
@@ -96,7 +108,10 @@ export class ProfileApiService {
   /**
    * Unlike a theme from a profile page
    */
-  async unlikeTheme(username: string, themeId: string): Promise<{ success: boolean }> {
+  async unlikeTheme(
+    username: string,
+    themeId: string,
+  ): Promise<{ success: boolean }> {
     return this.apiClient.request<{ success: boolean }>(
       'DELETE',
       `/api/profiles/${encodeURIComponent(username)}/themes/${themeId}/like`,
@@ -126,7 +141,10 @@ export class ProfileApiService {
   /**
    * Like a budget from a profile page
    */
-  async likeBudget(username: string, budgetId: string): Promise<{ success: boolean }> {
+  async likeBudget(
+    username: string,
+    budgetId: string,
+  ): Promise<{ success: boolean }> {
     return this.apiClient.request<{ success: boolean }>(
       'POST',
       `/api/profiles/${encodeURIComponent(username)}/budgets/${budgetId}/like`,
@@ -136,7 +154,10 @@ export class ProfileApiService {
   /**
    * Unlike a budget from a profile page
    */
-  async unlikeBudget(username: string, budgetId: string): Promise<{ success: boolean }> {
+  async unlikeBudget(
+    username: string,
+    budgetId: string,
+  ): Promise<{ success: boolean }> {
     return this.apiClient.request<{ success: boolean }>(
       'DELETE',
       `/api/profiles/${encodeURIComponent(username)}/budgets/${budgetId}/like`,

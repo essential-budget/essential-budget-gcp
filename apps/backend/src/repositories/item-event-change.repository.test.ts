@@ -7,7 +7,10 @@
  */
 
 import { describe, it, expect } from 'bun:test';
-import { VersionConflictError, isVersionConflictError } from '../errors/version-conflict.error';
+import {
+  VersionConflictError,
+  isVersionConflictError,
+} from '../errors/version-conflict.error';
 
 describe('VersionConflictError', () => {
   it('has correct properties', () => {
@@ -18,7 +21,9 @@ describe('VersionConflictError', () => {
     );
 
     expect(error.name).toBe('VersionConflictError');
-    expect(error.message).toBe('Item event change was modified by another user');
+    expect(error.message).toBe(
+      'Item event change was modified by another user',
+    );
     expect(error.statusCode).toBe(409);
     expect(error.code).toBe('VERSION_CONFLICT');
     expect(error.currentVersion).toBe(5);
@@ -102,7 +107,8 @@ describe('VersionConflictError - HTTP response format', () => {
 
     expect(responseBody).toEqual({
       code: 'VERSION_CONFLICT',
-      error: 'This record was modified by another user. Please refresh and try again.',
+      error:
+        'This record was modified by another user. Please refresh and try again.',
       currentVersion: 7,
       currentData: serverData,
     });

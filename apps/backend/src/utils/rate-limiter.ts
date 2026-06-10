@@ -30,7 +30,7 @@ export interface RateLimitResult {
  */
 export async function checkRateLimit(
   key: string,
-  config: RateLimitConfig
+  config: RateLimitConfig,
 ): Promise<RateLimitResult> {
   const redis = redisService.getPublisher();
   const redisKey = `ratelimit:${key}`;

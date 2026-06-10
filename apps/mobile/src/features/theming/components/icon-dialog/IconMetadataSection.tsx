@@ -122,7 +122,11 @@ export function IconMetadataSection({
         <div style={{ width: '100%' }}>
           <FieldLabel
             label="Category"
-            info={readOnly ? undefined : 'Category helps organize icons in the picker.'}
+            info={
+              readOnly
+                ? undefined
+                : 'Category helps organize icons in the picker.'
+            }
             infoTriggerId="icon-category-info"
           />
           {readOnly ? (
@@ -152,7 +156,11 @@ export function IconMetadataSection({
         <div style={{ width: '100%' }}>
           <FieldLabel
             label="Search Tags"
-            info={readOnly ? undefined : 'Tags help users find this icon when searching.'}
+            info={
+              readOnly
+                ? undefined
+                : 'Tags help users find this icon when searching.'
+            }
             infoTriggerId="icon-tags-info"
           />
           {!readOnly && (

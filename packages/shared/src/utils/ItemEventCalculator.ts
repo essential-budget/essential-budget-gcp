@@ -74,7 +74,6 @@ import {
 } from '../types/budget-tracker';
 import { DateUtils, TimeUnit } from '../utils/DateUtils';
 
-
 // Type Definitions
 type GridItemEvent = ItemEvent | ItemEventHeader;
 
@@ -182,7 +181,11 @@ export const calculateItemEvents = ({
 
   // Calculate end of forecast period by adding months to today
   const today = DateUtils.toDateAtNoon(new Date());
-  const endOfForecast = DateUtils.addTime(today, forecastMonths, TimeUnit.Month);
+  const endOfForecast = DateUtils.addTime(
+    today,
+    forecastMonths,
+    TimeUnit.Month,
+  );
 
   // Process each item
   // Use a shallow copy to avoid mutating the original array order
@@ -357,10 +360,7 @@ export const addPlannerHeaders = (
   events.forEach((event) => {
     const headerInfo = getHeaderInfo(event, headerType, incomeDates);
 
-    if (
-      headerInfo &&
-      (!currentHeader || currentHeader.nm !== headerInfo.nm)
-    ) {
+    if (headerInfo && (!currentHeader || currentHeader.nm !== headerInfo.nm)) {
       // Finalize previous header
       if (currentHeader) {
         currentHeader.diff = currentHeader.inc + currentHeader.exp;
@@ -1135,16 +1135,19 @@ export const ItemEventCalculatorUtils = {
   summarizeEventsByCategory(
     events: ItemEvent[],
   ): Record<string, { amount: number; count: number }> {
-    return events.reduce((summary, event) => {
-      if (!event.item.category.id) return summary;
+    return events.reduce(
+      (summary, event) => {
+        if (!event.item.category.id) return summary;
 
-      const categoryId = event.item.category.id;
-      if (!summary[categoryId]) {
-        summary[categoryId] = { amount: 0, count: 0 };
-      }
-      summary[categoryId].amount += event.amt;
-      summary[categoryId].count += 1;
-      return summary;
-    }, {} as Record<string, { amount: number; count: number }>);
+        const categoryId = event.item.category.id;
+        if (!summary[categoryId]) {
+          summary[categoryId] = { amount: 0, count: 0 };
+        }
+        summary[categoryId].amount += event.amt;
+        summary[categoryId].count += 1;
+        return summary;
+      },
+      {} as Record<string, { amount: number; count: number }>,
+    );
   },
 };

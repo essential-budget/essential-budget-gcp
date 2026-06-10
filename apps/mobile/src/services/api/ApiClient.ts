@@ -48,10 +48,9 @@ const NEVER_RETRY_CODES = [
  */
 function dispatchRateLimitEvent(message: string): void {
   window.dispatchEvent(
-    new CustomEvent('api:rate-limit', { detail: { message } })
+    new CustomEvent('api:rate-limit', { detail: { message } }),
   );
 }
-
 
 /**
  * HTTP client for authenticated API requests
@@ -115,11 +114,16 @@ export class ApiClient {
     method: string,
     path: string,
     body?: unknown,
-    options?: { timeoutMs?: number; maxRetries?: number; correlationId?: string },
+    options?: {
+      timeoutMs?: number;
+      maxRetries?: number;
+      correlationId?: string;
+    },
   ): Promise<T> {
     const correlationId = options?.correlationId;
     return withFetchTimeoutAndRetry(
-      (signal) => this.executeRequest<T>(method, path, body, signal, correlationId),
+      (signal) =>
+        this.executeRequest<T>(method, path, body, signal, correlationId),
       {
         timeoutMs: options?.timeoutMs ?? ApiClient.DEFAULT_TIMEOUT_MS,
         maxRetries: options?.maxRetries ?? ApiClient.DEFAULT_MAX_RETRIES,
@@ -153,9 +157,12 @@ export class ApiClient {
           return true;
         },
         onRetry: (error, attempt, delay) => {
-          console.warn(`[ApiClient] Request failed (attempt ${attempt + 1}/3), retrying in ${delay}ms:`, error.message);
+          console.warn(
+            `[ApiClient] Request failed (attempt ${attempt + 1}/3), retrying in ${delay}ms:`,
+            error.message,
+          );
         },
-      }
+      },
     );
   }
 
@@ -174,7 +181,9 @@ export class ApiClient {
       const url = buildApiUrl(path);
 
       // Use provided correlationId or generate one for backend tracing
-      const requestCorrelationId = correlationId ?? `${Date.now()}-${Math.random().toString(36).substring(2, 11)}`;
+      const requestCorrelationId =
+        correlationId ??
+        `${Date.now()}-${Math.random().toString(36).substring(2, 11)}`;
 
       const response = await fetch(url, {
         method,
@@ -210,11 +219,19 @@ export class ApiClient {
 
         // Handle version conflict errors (optimistic locking failure)
         // Backend returns 409 with code: 'VERSION_CONFLICT', currentVersion, and currentData
-        if (response.status === 409 && typeof errorData === 'object' && errorData !== null) {
+        if (
+          response.status === 409 &&
+          typeof errorData === 'object' &&
+          errorData !== null
+        ) {
           const data = errorData as Record<string, unknown>;
-          if (data.code === 'VERSION_CONFLICT' && typeof data.currentVersion === 'number') {
+          if (
+            data.code === 'VERSION_CONFLICT' &&
+            typeof data.currentVersion === 'number'
+          ) {
             throw new VersionConflictError(
-              (data.error as string) || 'This record was modified by another user',
+              (data.error as string) ||
+                'This record was modified by another user',
               data.currentVersion,
               data.currentData,
             );
@@ -260,7 +277,8 @@ export class ApiClient {
       // Check if this is likely a rate limit error masked as CORS
       if (this.isLikelyRateLimit(error)) {
         this.recordRequest(true);
-        const message = 'Too many requests. Please wait a moment and try again.';
+        const message =
+          'Too many requests. Please wait a moment and try again.';
         dispatchRateLimitEvent(message);
         throw new SanitizedApiError(message, 'RATE_LIMITED');
       }

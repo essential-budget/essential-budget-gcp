@@ -56,7 +56,10 @@ function ProgressStep({
         {isFailed ? (
           <Icon ionIcon={closeCircleOutline} className="progress-step-failed" />
         ) : isComplete ? (
-          <Icon ionIcon={checkmarkCircleOutline} className="progress-step-check" />
+          <Icon
+            ionIcon={checkmarkCircleOutline}
+            className="progress-step-check"
+          />
         ) : isCurrent ? (
           <IonSpinner name="crescent" className="progress-step-spinner" />
         ) : (

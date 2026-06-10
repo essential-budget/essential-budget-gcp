@@ -73,7 +73,11 @@ export class TraceLogger {
   private correlationId: string;
   private context: string;
 
-  constructor(correlationId: string, context: string, parentLogger?: PinoLogger) {
+  constructor(
+    correlationId: string,
+    context: string,
+    parentLogger?: PinoLogger,
+  ) {
     this.correlationId = correlationId;
     this.context = context;
     this.pinoLogger = (parentLogger || rootLogger).child({
@@ -128,7 +132,10 @@ export class TraceLogger {
    */
   perf(operation: string, duration: number): void {
     if (!tracingEnabled) return;
-    this.pinoLogger.info({ operation, durationMs: duration }, `${operation} completed`);
+    this.pinoLogger.info(
+      { operation, durationMs: duration },
+      `${operation} completed`,
+    );
   }
 
   /**
@@ -202,9 +209,12 @@ export const logger = {
         if (!tracingEnabled) return;
         childPino.debug(data, msg);
       },
-      info: (msg: string, data?: Record<string, unknown>) => childPino.info(data, msg),
-      warn: (msg: string, data?: Record<string, unknown>) => childPino.warn(data, msg),
-      error: (msg: string, data?: Record<string, unknown>) => childPino.error(data, msg),
+      info: (msg: string, data?: Record<string, unknown>) =>
+        childPino.info(data, msg),
+      warn: (msg: string, data?: Record<string, unknown>) =>
+        childPino.warn(data, msg),
+      error: (msg: string, data?: Record<string, unknown>) =>
+        childPino.error(data, msg),
     };
   },
 };
@@ -212,6 +222,9 @@ export const logger = {
 /**
  * Create a trace logger for a request with correlation ID
  */
-export function createTraceLogger(correlationId: string, context: string): TraceLogger {
+export function createTraceLogger(
+  correlationId: string,
+  context: string,
+): TraceLogger {
   return TraceLogger.create(correlationId, context);
 }

@@ -92,7 +92,10 @@ class IconServiceClass {
       });
 
     // Subscribe to SSE events for icon-set updates
-    this.sseUnsubscribe = dataSyncSSE.subscribe('icon-set', this.handleSSEUpdate);
+    this.sseUnsubscribe = dataSyncSSE.subscribe(
+      'icon-set',
+      this.handleSSEUpdate,
+    );
   }
 
   /**
@@ -191,7 +194,10 @@ class IconServiceClass {
   /**
    * Load icon set from API
    */
-  private async loadIconSet(iconSetId: string | null, force = false): Promise<void> {
+  private async loadIconSet(
+    iconSetId: string | null,
+    force = false,
+  ): Promise<void> {
     // Skip if same icon set and not forced
     if (!force && iconSetId === this.iconSetId) {
       return;
@@ -225,7 +231,7 @@ class IconServiceClass {
       if (error instanceof SanitizedApiError && error.code === 'NOT_FOUND') {
         console.warn(
           `[IconService] Icon set ${iconSetId} not found - using default icons. ` +
-          `Budget has a stale icon set reference that should be cleared.`
+            `Budget has a stale icon set reference that should be cleared.`,
         );
       } else {
         console.error('[IconService] Failed to load icon set:', error);

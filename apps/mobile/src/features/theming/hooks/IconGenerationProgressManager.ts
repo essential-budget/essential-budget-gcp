@@ -160,4 +160,3 @@ export function createProgressManager(onStateChange: StateCallback) {
     },
   };
 }
-

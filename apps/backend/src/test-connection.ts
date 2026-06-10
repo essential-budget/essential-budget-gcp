@@ -34,15 +34,25 @@ async function testPostgreSQLSetup() {
     `;
 
     console.log('📋 Tables found:');
-    tables.forEach(t => console.log(`   - ${t.table_name}`));
+    tables.forEach((t) => console.log(`   - ${t.table_name}`));
 
     // Verify required tables exist
-    const requiredTables = ['users', 'budgets', 'items', 'accounts', 'categories', 'budget_access', 'changes'];
-    const foundTables = new Set(tables.map(t => t.table_name));
+    const requiredTables = [
+      'users',
+      'budgets',
+      'items',
+      'accounts',
+      'categories',
+      'budget_access',
+      'changes',
+    ];
+    const foundTables = new Set(tables.map((t) => t.table_name));
 
-    const missingTables = requiredTables.filter(t => !foundTables.has(t));
+    const missingTables = requiredTables.filter((t) => !foundTables.has(t));
     if (missingTables.length > 0) {
-      console.error(`\n❌ Missing required tables: ${missingTables.join(', ')}`);
+      console.error(
+        `\n❌ Missing required tables: ${missingTables.join(', ')}`,
+      );
       process.exit(1);
     }
 
@@ -87,7 +97,9 @@ async function testPostgreSQLSetup() {
     `;
 
     console.log('⚡ Triggers found:');
-    triggers.forEach(t => console.log(`   - ${t.trigger_name} on ${t.event_object_table}`));
+    triggers.forEach((t) =>
+      console.log(`   - ${t.trigger_name} on ${t.event_object_table}`),
+    );
   } catch (error) {
     console.error('❌ Failed to query triggers:', error);
   }
@@ -97,7 +109,7 @@ async function testPostgreSQLSetup() {
 }
 
 // Run the test
-testPostgreSQLSetup().catch(error => {
+testPostgreSQLSetup().catch((error) => {
   console.error('Fatal error:', error);
   process.exit(1);
 });

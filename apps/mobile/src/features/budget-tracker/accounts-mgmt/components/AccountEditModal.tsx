@@ -153,7 +153,12 @@ const AccountForm: React.FC<AccountFormProps> = ({
 
   const handleDeleteConfirm = async (replacementAccountId?: string) => {
     await request(
-      (opts) => budgetTrackerService.deleteAccount(account!.id, replacementAccountId, opts),
+      (opts) =>
+        budgetTrackerService.deleteAccount(
+          account!.id,
+          replacementAccountId,
+          opts,
+        ),
       {
         context: 'delete account',
         optimistic: true,
@@ -163,7 +168,7 @@ const AccountForm: React.FC<AccountFormProps> = ({
           markAsClosing();
           onClose();
         },
-      }
+      },
     );
   };
 
@@ -368,7 +373,10 @@ const AccountForm: React.FC<AccountFormProps> = ({
         <AccountPlaidSection
           accountId={account.id}
           accountName={formData.nm || account.nm}
-          reconciledBalance={NumberUtils.currencyToMinorUnits(formData.bal, currency)}
+          reconciledBalance={NumberUtils.currencyToMinorUnits(
+            formData.bal,
+            currency,
+          )}
           currency={currency}
           onBalanceUpdate={(newBalance) => {
             // Convert minor units to formatted display string

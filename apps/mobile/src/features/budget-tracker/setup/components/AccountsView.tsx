@@ -28,7 +28,9 @@ const AccountsView: React.FC<AccountsViewProps> = ({ onReady }) => {
   const [selectedAccount, setSelectedAccount] = useState<Account | null>(null);
   const toolbarRef = useRef<AccountsToolbarRef>(null);
   const { canEditContent } = useBudgetPermission();
-  const [openGridSettings, setOpenGridSettings] = useState<(() => void) | null>(null);
+  const [openGridSettings, setOpenGridSettings] = useState<(() => void) | null>(
+    null,
+  );
 
   // Subscribe to accounts data
   useEffect(() => {

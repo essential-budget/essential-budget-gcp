@@ -79,7 +79,9 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
     useState<IconSetListItem | null>(null);
   const [editingIconSetId, setEditingIconSetId] = useState<string | null>(null);
   const [isCreating, setIsCreating] = useState(false);
-  const [sortBy, setSortBy] = useState<'all' | 'popular' | 'likes' | 'recent' | 'downloads' | 'bookmarked'>('all');
+  const [sortBy, setSortBy] = useState<
+    'all' | 'popular' | 'likes' | 'recent' | 'downloads' | 'bookmarked'
+  >('all');
   const [totalCommunityCount, setTotalCommunityCount] = useState<number>(0);
 
   // Server-side search for community icon sets
@@ -103,54 +105,62 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
   const [hasUGCConsent, setHasUGCConsent] = useState<boolean | null>(null);
 
   // Grid settings state
-  const [openGridSettings, setOpenGridSettings] = useState<(() => void) | null>(null);
+  const [openGridSettings, setOpenGridSettings] = useState<(() => void) | null>(
+    null,
+  );
 
   // Track if we've checked for auto-open (prevents re-triggering)
   const autoOpenCheckedRef = useRef(false);
 
   // Fetch icon sets based on segment
-  const fetchIconSets = useCallback(async (searchQuery?: string) => {
-    setLoading(true);
-    setError(null);
+  const fetchIconSets = useCallback(
+    async (searchQuery?: string) => {
+      setLoading(true);
+      setError(null);
 
-    try {
-      let result: IconSetListItem[];
+      try {
+        let result: IconSetListItem[];
 
-      switch (segment) {
-        case 'my': {
-          const myResponse = await iconSetApi.list();
-          // Filter out published icon sets - they only appear in Community tab
-          result = myResponse.iconSets.filter((iconSet) => !iconSet.pub);
-          break;
+        switch (segment) {
+          case 'my': {
+            const myResponse = await iconSetApi.list();
+            // Filter out published icon sets - they only appear in Community tab
+            result = myResponse.iconSets.filter((iconSet) => !iconSet.pub);
+            break;
+          }
+          case 'community': {
+            // Backend returns totalCount (total public icon sets) efficiently
+            // 'all' and 'bookmarked' use 'popular' as the actual sort
+            const isBookmarkedFilter = sortBy === 'bookmarked';
+            const effectiveSortBy =
+              sortBy === 'all' || sortBy === 'bookmarked' ? 'popular' : sortBy;
+            const communityResponse = await iconSetApi.community({
+              sortBy: effectiveSortBy,
+              limit: 100,
+              bookmarkedOnly: isBookmarkedFilter,
+              search: searchQuery || undefined,
+            });
+            result = communityResponse.iconSets;
+            setTotalCommunityCount(communityResponse.totalCount);
+            break;
+          }
+          default:
+            result = [];
         }
-        case 'community': {
-          // Backend returns totalCount (total public icon sets) efficiently
-          // 'all' and 'bookmarked' use 'popular' as the actual sort
-          const isBookmarkedFilter = sortBy === 'bookmarked';
-          const effectiveSortBy = (sortBy === 'all' || sortBy === 'bookmarked') ? 'popular' : sortBy;
-          const communityResponse = await iconSetApi.community({
-            sortBy: effectiveSortBy,
-            limit: 100,
-            bookmarkedOnly: isBookmarkedFilter,
-            search: searchQuery || undefined,
-          });
-          result = communityResponse.iconSets;
-          setTotalCommunityCount(communityResponse.totalCount);
-          break;
-        }
-        default:
-          result = [];
+
+        setIconSets(result);
+      } catch (err) {
+        console.error('Error fetching icon sets:', err);
+        setError(
+          err instanceof Error ? err.message : 'Failed to load icon sets',
+        );
+        setIconSets([]);
+      } finally {
+        setLoading(false);
       }
-
-      setIconSets(result);
-    } catch (err) {
-      console.error('Error fetching icon sets:', err);
-      setError(err instanceof Error ? err.message : 'Failed to load icon sets');
-      setIconSets([]);
-    } finally {
-      setLoading(false);
-    }
-  }, [segment, sortBy, iconSetApi]);
+    },
+    [segment, sortBy, iconSetApi],
+  );
 
   // Check UGC consent when on community segment (must happen before loading content)
   useEffect(() => {
@@ -301,11 +311,15 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
   }, []);
 
   // Client-side search for "my" icon sets
-  const { searchQuery: mySearchQuery, handleSearch: handleMySearch, itemsToDisplay: myItemsToDisplay, filteredCount: myFilteredCount } =
-    useSearch({
-      items: iconSets || [],
-      searchFields: [{ field: 'nm' }, { field: 'desc' }],
-    });
+  const {
+    searchQuery: mySearchQuery,
+    handleSearch: handleMySearch,
+    itemsToDisplay: myItemsToDisplay,
+    filteredCount: myFilteredCount,
+  } = useSearch({
+    items: iconSets || [],
+    searchFields: [{ field: 'nm' }, { field: 'desc' }],
+  });
 
   // Server-side search handler for community icon sets (debounced)
   const handleCommunitySearch = useCallback((query: string) => {
@@ -330,12 +344,18 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
   }, []);
 
   // Determine which search to use based on segment
-  const searchQuery = segment === 'community' ? communitySearchQuery : mySearchQuery;
-  const handleSearch = segment === 'community' ? handleCommunitySearch : handleMySearch;
-  const itemsToDisplay = segment === 'community' ? (iconSets || []) : myItemsToDisplay;
-  const filteredCount = segment === 'community'
-    ? (communitySearchQuery.trim() ? (iconSets?.length ?? 0) : 0)
-    : myFilteredCount;
+  const searchQuery =
+    segment === 'community' ? communitySearchQuery : mySearchQuery;
+  const handleSearch =
+    segment === 'community' ? handleCommunitySearch : handleMySearch;
+  const itemsToDisplay =
+    segment === 'community' ? iconSets || [] : myItemsToDisplay;
+  const filteredCount =
+    segment === 'community'
+      ? communitySearchQuery.trim()
+        ? (iconSets?.length ?? 0)
+        : 0
+      : myFilteredCount;
 
   // Handle segment change - navigate to new URL (useEffect will sync segment from route)
   const handleSegmentChange = useCallback(
@@ -519,20 +539,17 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
               role: 'destructive',
               handler: () => {
                 setIsDeleting(true);
-                request(
-                  (opts) => iconSetApi.delete(selectedIconSet.id, opts),
-                  {
-                    context: 'delete icon set',
-                    successMessage: 'Icon set deleted successfully',
-                    awaitSSEConfirmation: true,
-                    sseRequiresBudget: false,
-                    onSuccess: () => {
-                      setSelectedIconSet(null);
-                      fetchIconSets();
-                    },
-                    onSettled: () => setIsDeleting(false),
-                  }
-                );
+                request((opts) => iconSetApi.delete(selectedIconSet.id, opts), {
+                  context: 'delete icon set',
+                  successMessage: 'Icon set deleted successfully',
+                  awaitSSEConfirmation: true,
+                  sseRequiresBudget: false,
+                  onSuccess: () => {
+                    setSelectedIconSet(null);
+                    fetchIconSets();
+                  },
+                  onSettled: () => setIsDeleting(false),
+                });
               },
             },
           ],
@@ -551,19 +568,16 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
             role: 'destructive',
             handler: () => {
               setIsDeleting(true);
-              request(
-                (opts) => iconSetApi.delete(selectedIconSet.id, opts),
-                {
-                  context: 'delete icon set',
-                  awaitSSEConfirmation: true,
-                  sseRequiresBudget: false,
-                  onSuccess: () => {
-                    setSelectedIconSet(null);
-                    fetchIconSets();
-                  },
-                  onSettled: () => setIsDeleting(false),
-                }
-              );
+              request((opts) => iconSetApi.delete(selectedIconSet.id, opts), {
+                context: 'delete icon set',
+                awaitSSEConfirmation: true,
+                sseRequiresBudget: false,
+                onSuccess: () => {
+                  setSelectedIconSet(null);
+                  fetchIconSets();
+                },
+                onSettled: () => setIsDeleting(false),
+              });
             },
           },
         ],
@@ -571,27 +585,31 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
     } finally {
       setCheckingUsage(false);
     }
-  }, [selectedIconSet, iconSetApi, fetchIconSets, presentAlert, request, isDeleting]);
+  }, [
+    selectedIconSet,
+    iconSetApi,
+    fetchIconSets,
+    presentAlert,
+    request,
+    isDeleting,
+  ]);
 
   // Force delete (from usage warning modal)
   const handleForceDelete = useCallback(async () => {
     if (!selectedIconSet) return;
 
-    await request(
-      (opts) => iconSetApi.deleteForce(selectedIconSet.id, opts),
-      {
-        context: 'delete icon set',
-        successMessage: 'Icon set deleted successfully',
-        awaitSSEConfirmation: true,
-        sseRequiresBudget: false,
-        onSuccess: () => {
-          setShowUsageWarning(false);
-          setUsageData(null);
-          setSelectedIconSet(null);
-          fetchIconSets();
-        },
-      }
-    );
+    await request((opts) => iconSetApi.deleteForce(selectedIconSet.id, opts), {
+      context: 'delete icon set',
+      successMessage: 'Icon set deleted successfully',
+      awaitSSEConfirmation: true,
+      sseRequiresBudget: false,
+      onSuccess: () => {
+        setShowUsageWarning(false);
+        setUsageData(null);
+        setSelectedIconSet(null);
+        fetchIconSets();
+      },
+    });
   }, [selectedIconSet, iconSetApi, request, fetchIconSets]);
 
   // Usage warning modal dismiss
@@ -608,7 +626,7 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
       // Pass source='community' for community downloads to include CC license
       await downloadService.download(
         selectedIconSet.id,
-        segment === 'community' ? { source: 'community' } : undefined
+        segment === 'community' ? { source: 'community' } : undefined,
       );
       presentSuccess(`Icon set "${selectedIconSet.nm}" downloaded`);
     } catch (err) {
@@ -643,7 +661,7 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
           await fetchIconSets();
           setSelectedIconSet(null);
         },
-      }
+      },
     );
   }, [selectedIconSet, iconSetApi, request, fetchIconSets]);
 
@@ -656,16 +674,13 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
 
   const handleRevokeConfirm = useCallback(async () => {
     if (!selectedIconSet) return;
-    await request(
-      (opts) => iconSetApi.revoke(selectedIconSet.id, opts),
-      {
-        context: 'revoke icon set',
-        successMessage: 'Icon set permissions revoked',
-        awaitSSEConfirmation: true,
-        sseRequiresBudget: false,
-        onSuccess: () => fetchIconSets(),
-      }
-    );
+    await request((opts) => iconSetApi.revoke(selectedIconSet.id, opts), {
+      context: 'revoke icon set',
+      successMessage: 'Icon set permissions revoked',
+      awaitSSEConfirmation: true,
+      sseRequiresBudget: false,
+      onSuccess: () => fetchIconSets(),
+    });
   }, [selectedIconSet, iconSetApi, request, fetchIconSets]);
 
   // Download handler
@@ -677,14 +692,15 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
       // Pass source='community' for community downloads to include CC license
       await downloadService.download(
         iconSetId,
-        segment === 'community' ? { source: 'community' } : undefined
+        segment === 'community' ? { source: 'community' } : undefined,
       );
       // Optimistic update - increment count immediately (backend already incremented)
       if (segment === 'community') {
-        setIconSets((prev) =>
-          prev?.map((s) =>
-            s.id === iconSetId ? { ...s, dlCnt: (s.dlCnt ?? 0) + 1 } : s,
-          ) ?? null,
+        setIconSets(
+          (prev) =>
+            prev?.map((s) =>
+              s.id === iconSetId ? { ...s, dlCnt: (s.dlCnt ?? 0) + 1 } : s,
+            ) ?? null,
         );
         setSelectedIconSet((prev) =>
           prev && prev.id === iconSetId
@@ -748,7 +764,10 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
         }
       } catch (err) {
         console.error('Error toggling like on icon set:', err);
-        presentApiError(err, isCurrentlyLiked ? 'unlike icon set' : 'like icon set');
+        presentApiError(
+          err,
+          isCurrentlyLiked ? 'unlike icon set' : 'like icon set',
+        );
       }
     },
     [iconSetApi, presentApiError],
@@ -784,7 +803,10 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
         );
       } catch (err) {
         console.error('Error toggling bookmark on icon set:', err);
-        presentApiError(err, isCurrentlyBookmarked ? 'remove bookmark' : 'add bookmark');
+        presentApiError(
+          err,
+          isCurrentlyBookmarked ? 'remove bookmark' : 'add bookmark',
+        );
       }
     },
     [iconSetApi, presentApiError],
@@ -855,9 +877,21 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
           onDownload={handleDownload}
           onRevoke={handleRevoke}
           onOpenGridSettings={openGridSettings ?? undefined}
-          onOpen={selectedIconSet ? () => handleOpenIconSet(selectedIconSet) : undefined}
-          onToggleLike={selectedIconSet ? () => handleToggleLike(selectedIconSet) : undefined}
-          onToggleBookmark={selectedIconSet ? () => handleToggleBookmark(selectedIconSet) : undefined}
+          onOpen={
+            selectedIconSet
+              ? () => handleOpenIconSet(selectedIconSet)
+              : undefined
+          }
+          onToggleLike={
+            selectedIconSet
+              ? () => handleToggleLike(selectedIconSet)
+              : undefined
+          }
+          onToggleBookmark={
+            selectedIconSet
+              ? () => handleToggleBookmark(selectedIconSet)
+              : undefined
+          }
           rowCount={itemsToDisplay.length}
         />
 
@@ -866,7 +900,10 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
           /* UGC Consent required for community content */
           hasUGCConsent === null ? (
             /* Still checking consent status */
-            <div className="ion-padding ion-text-center" style={{ marginTop: '40px' }}>
+            <div
+              className="ion-padding ion-text-center"
+              style={{ marginTop: '40px' }}
+            >
               <DelayedSpinner delay={300} />
             </div>
           ) : (
@@ -976,32 +1013,35 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
       </IonFooter>
 
       {/* Edit Modal */}
-      {editingIconSetId && (() => {
-        // Look up icon set by editingIconSetId (important for iOS where selection may not be updated yet)
-        const editingIconSet = iconSets?.find(is => is.id === editingIconSetId);
-        return (
-          <IconSetEditModal
-            isOpen={!!editingIconSetId}
-            iconSetId={isCreating ? null : editingIconSetId}
-            initialData={
-              !isCreating && editingIconSet
-                ? {
-                    nm: editingIconSet.nm,
-                    icnStyle: editingIconSet.icnStyle,
-                    lineThk: editingIconSet.lineThk,
-                    cornerSmoothing: editingIconSet.cornerSmoothing,
-                    useDef: editingIconSet.useDef,
-                  }
-                : undefined
-            }
-            readOnly={
-              !isCreating && (segment !== 'my' || !!editingIconSet?.revoked)
-            }
-            onClose={handleModalClose}
-            onSave={handleSave}
-          />
-        );
-      })()}
+      {editingIconSetId &&
+        (() => {
+          // Look up icon set by editingIconSetId (important for iOS where selection may not be updated yet)
+          const editingIconSet = iconSets?.find(
+            (is) => is.id === editingIconSetId,
+          );
+          return (
+            <IconSetEditModal
+              isOpen={!!editingIconSetId}
+              iconSetId={isCreating ? null : editingIconSetId}
+              initialData={
+                !isCreating && editingIconSet
+                  ? {
+                      nm: editingIconSet.nm,
+                      icnStyle: editingIconSet.icnStyle,
+                      lineThk: editingIconSet.lineThk,
+                      cornerSmoothing: editingIconSet.cornerSmoothing,
+                      useDef: editingIconSet.useDef,
+                    }
+                  : undefined
+              }
+              readOnly={
+                !isCreating && (segment !== 'my' || !!editingIconSet?.revoked)
+              }
+              onClose={handleModalClose}
+              onSave={handleSave}
+            />
+          );
+        })()}
 
       {/* Usage Warning Modal */}
       {selectedIconSet && usageData && (
@@ -1060,7 +1100,6 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
           <DelayedSpinner delay={0} />
         </div>
       )}
-
     </>
   );
 };

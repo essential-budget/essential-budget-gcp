@@ -1,5 +1,8 @@
 import { createContext, useContext, useEffect, useRef } from 'react';
-import type { ThemeVariant, ThemeData } from '@my-eb-app/shared/schemas/budget-tracker';
+import type {
+  ThemeVariant,
+  ThemeData,
+} from '@my-eb-app/shared/schemas/budget-tracker';
 import {
   themeVariantToCssProperties,
   generateIonicColorOverrides,
@@ -26,7 +29,10 @@ export interface ThemeContextType {
 
   // Custom theme
   customTheme: CustomThemeState;
-  applyCustomTheme: (themeId: string | null, themeData: ThemeData | null) => void;
+  applyCustomTheme: (
+    themeId: string | null,
+    themeData: ThemeData | null,
+  ) => void;
   clearCustomTheme: () => void;
 
   // Palette for dynamic category/account colors
@@ -66,7 +72,10 @@ const THEME_STYLE_ID = 'eb-custom-theme-styles';
  * Apply theme CSS properties to a DOM element
  * Uses injected <style> element and removes Ionic's dark palette class to prevent conflicts
  */
-function applyThemeToElement(element: HTMLElement, variant: ThemeVariant): void {
+function applyThemeToElement(
+  element: HTMLElement,
+  variant: ThemeVariant,
+): void {
   const properties = themeVariantToCssProperties(variant);
   const ionicColorOverrides = generateIonicColorOverrides(variant.colors);
   const ionicFontOverrides = generateIonicFontOverrides(variant.typography);
@@ -77,7 +86,11 @@ function applyThemeToElement(element: HTMLElement, variant: ThemeVariant): void 
   loadGoogleFonts(uniqueFonts);
 
   // Combine all properties
-  const allProperties = { ...properties, ...ionicColorOverrides, ...ionicFontOverrides };
+  const allProperties = {
+    ...properties,
+    ...ionicColorOverrides,
+    ...ionicFontOverrides,
+  };
 
   // Remove Ionic's dark palette class to prevent its hardcoded colors from applying
   // We'll provide all the colors ourselves via CSS variables
@@ -350,7 +363,10 @@ html.eb-custom-theme .fc-list-day th {
   styleElement.textContent = css;
 
   // Also set inline styles for immediate application
-  for (const [key, value] of Object.entries(allProperties) as [string, string][]) {
+  for (const [key, value] of Object.entries(allProperties) as [
+    string,
+    string,
+  ][]) {
     element.style.setProperty(key, value);
   }
   // Set legal text color for readable fonts mode
@@ -360,13 +376,28 @@ html.eb-custom-theme .fc-list-day th {
 /**
  * Remove theme CSS properties from a DOM element
  */
-function removeThemeFromElement(element: HTMLElement, restoreDarkMode: boolean = false): void {
+function removeThemeFromElement(
+  element: HTMLElement,
+  restoreDarkMode: boolean = false,
+): void {
   const prefix = getThemeCssPrefix();
   const propsToRemove: string[] = [];
 
   for (let i = 0; i < element.style.length; i++) {
     const prop = element.style[i];
-    if (prop.startsWith(prefix) || prop.startsWith('--ion-color-') || prop.startsWith('--ion-background') || prop.startsWith('--ion-text') || prop.startsWith('--ion-item') || prop.startsWith('--ion-toolbar') || prop.startsWith('--ion-card') || prop.startsWith('--ion-tab') || prop.startsWith('--ion-border') || prop.startsWith('--ion-font') || prop === '--eb-legal-text-color') {
+    if (
+      prop.startsWith(prefix) ||
+      prop.startsWith('--ion-color-') ||
+      prop.startsWith('--ion-background') ||
+      prop.startsWith('--ion-text') ||
+      prop.startsWith('--ion-item') ||
+      prop.startsWith('--ion-toolbar') ||
+      prop.startsWith('--ion-card') ||
+      prop.startsWith('--ion-tab') ||
+      prop.startsWith('--ion-border') ||
+      prop.startsWith('--ion-font') ||
+      prop === '--eb-legal-text-color'
+    ) {
       propsToRemove.push(prop);
     }
   }
@@ -409,16 +440,23 @@ export function useThemeApplication(
 
       // Defensive check: only apply if variant has required properties
       // Schema simplified: themes are now colors + typography (fonts) + grid only
-      const hasRequiredProps = variant?.colors && variant?.typography && variant?.grid;
+      const hasRequiredProps =
+        variant?.colors && variant?.typography && variant?.grid;
 
       if (hasRequiredProps) {
         applyThemeToElement(rootElement, variant as ThemeVariant);
         appliedThemeRef.current = customTheme.themeId;
       } else {
         // Log which properties are missing to help debug
-        const missing = ['colors', 'typography', 'grid']
-          .filter(prop => !variant?.[prop as keyof typeof variant]);
-        console.warn('[ThemeContext] Theme variant missing properties:', missing, 'Full variant:', variant);
+        const missing = ['colors', 'typography', 'grid'].filter(
+          (prop) => !variant?.[prop as keyof typeof variant],
+        );
+        console.warn(
+          '[ThemeContext] Theme variant missing properties:',
+          missing,
+          'Full variant:',
+          variant,
+        );
         // Clear any previously applied theme since this one is invalid
         if (appliedThemeRef.current !== null) {
           removeThemeFromElement(rootElement, isDark);

@@ -60,7 +60,11 @@ const formatterCache: Record<string, Intl.NumberFormat> = {};
  * Optional translation function for error messages.
  * When not provided (e.g., in backend), English fallback messages are used.
  */
-type TranslateFunction = (key: string, locale: string, params?: Record<string, any>) => string;
+type TranslateFunction = (
+  key: string,
+  locale: string,
+  params?: Record<string, any>,
+) => string;
 
 let translateFn: TranslateFunction | null = null;
 
@@ -76,7 +80,11 @@ export function setTranslateFunction(fn: TranslateFunction): void {
 /**
  * Get translated error message or fallback to English
  */
-function translate(key: string, locale: string, params?: Record<string, any>): string {
+function translate(
+  key: string,
+  locale: string,
+  params?: Record<string, any>,
+): string {
   if (translateFn) {
     return translateFn(key, locale, params);
   }

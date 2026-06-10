@@ -19,19 +19,22 @@ export const getPaddleClient = (): Paddle => {
 
     if (!apiKey) {
       throw new Error(
-        'PADDLE_API_KEY is not configured in environment variables'
+        'PADDLE_API_KEY is not configured in environment variables',
       );
     }
 
     if (!environment || !['sandbox', 'production'].includes(environment)) {
       throw new Error(
-        'PADDLE_ENVIRONMENT must be set to "sandbox" or "production"'
+        'PADDLE_ENVIRONMENT must be set to "sandbox" or "production"',
       );
     }
 
     // Use Environment enum for type safety
     _paddle = new Paddle(apiKey, {
-      environment: environment === 'production' ? Environment.production : Environment.sandbox,
+      environment:
+        environment === 'production'
+          ? Environment.production
+          : Environment.sandbox,
     });
   }
 
@@ -53,7 +56,7 @@ export const getPaddleClient = (): Paddle => {
 export const verifyPaddleWebhook = (
   rawBody: string,
   signature: string,
-  webhookSecret: string
+  webhookSecret: string,
 ): boolean => {
   // Parse Paddle-Signature header
   const parts = signature.split(';');
@@ -62,7 +65,7 @@ export const verifyPaddleWebhook = (
 
   if (!timestampPart || !signaturePart) {
     throw new Error(
-      'Invalid Paddle-Signature format: missing ts or h1 component'
+      'Invalid Paddle-Signature format: missing ts or h1 component',
     );
   }
 
@@ -101,7 +104,7 @@ export const verifyPaddleWebhook = (
  * @returns Subscription data from Paddle or null if not found
  */
 export const getSubscriptionFromPaddle = async (
-  subscriptionId: string
+  subscriptionId: string,
 ): Promise<{
   id: string;
   status: string;
@@ -138,7 +141,11 @@ export const getSubscriptionFromPaddle = async (
       canceledAt: subscription.canceledAt || null,
     };
   } catch (error) {
-    console.error('[Paddle] Error fetching subscription:', subscriptionId, error);
+    console.error(
+      '[Paddle] Error fetching subscription:',
+      subscriptionId,
+      error,
+    );
     return null;
   }
 };
@@ -174,7 +181,7 @@ export type CancelPaddleSubscriptionResult =
  * @param subscriptionId - Paddle subscription ID (sub_...)
  */
 export const cancelPaddleSubscription = async (
-  subscriptionId: string
+  subscriptionId: string,
 ): Promise<CancelPaddleSubscriptionResult> => {
   try {
     const paddle = getPaddleClient();
@@ -187,7 +194,10 @@ export const cancelPaddleSubscription = async (
     // `instanceof` so the helper stays unit-testable without constructing
     // the SDK error class.
     const errorCode =
-      error && typeof error === 'object' && 'code' in error && typeof (error as { code: unknown }).code === 'string'
+      error &&
+      typeof error === 'object' &&
+      'code' in error &&
+      typeof (error as { code: unknown }).code === 'string'
         ? (error as { code: string }).code
         : undefined;
 
@@ -195,7 +205,8 @@ export const cancelPaddleSubscription = async (
       return { ok: true, alreadyCanceled: true };
     }
 
-    const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+    const errorMessage =
+      error instanceof Error ? error.message : 'Unknown error';
     // subscription_id only -- avoid logging the full Paddle response which
     // may contain customer-identifying fields.
     console.error('[Paddle] Cancel failed for subscription', subscriptionId, {

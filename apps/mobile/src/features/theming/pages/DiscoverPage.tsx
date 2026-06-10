@@ -38,7 +38,10 @@ import { useAuth } from '@/core/features/user-account/contexts/AuthContext';
 import { UGCConsentInline } from '@/core/components/UGCConsentInline';
 import { ugcConsentApi } from '@/services/api/entities/UGCConsentApiService';
 import { ROUTES } from '@/core/features/app/Routes';
-import { getFontFamily, loadGoogleFont } from '@/features/theming/utils/google-fonts-loader';
+import {
+  getFontFamily,
+  loadGoogleFont,
+} from '@/features/theming/utils/google-fonts-loader';
 import type {
   FeaturedIcon,
   FeaturedIconSet,
@@ -47,12 +50,13 @@ import type {
 } from '@my-eb-app/shared/schemas/budget-tracker';
 import './DiscoverPage.scss';
 
-export const PERIODS: { key: TimePeriod; label: string; emptyLabel: string }[] = [
-  { key: 'day', label: 'Today', emptyLabel: 'today' },
-  { key: 'week', label: 'This Week', emptyLabel: 'this week' },
-  { key: 'month', label: 'This Month', emptyLabel: 'this month' },
-  { key: 'year', label: 'This Year', emptyLabel: 'this year' },
-];
+export const PERIODS: { key: TimePeriod; label: string; emptyLabel: string }[] =
+  [
+    { key: 'day', label: 'Today', emptyLabel: 'today' },
+    { key: 'week', label: 'This Week', emptyLabel: 'this week' },
+    { key: 'month', label: 'This Month', emptyLabel: 'this month' },
+    { key: 'year', label: 'This Year', emptyLabel: 'this year' },
+  ];
 
 const DEFAULT_PERIOD: TimePeriod = 'week';
 
@@ -73,7 +77,10 @@ export type PeriodMap<T> = Partial<Record<TimePeriod, T[]>>;
  * If the bank of content fills up later, the next page load will fetch
  * non-empty data and reveal the group.
  */
-export function shouldHideGroup<T>(data: PeriodMap<T>, loading: boolean): boolean {
+export function shouldHideGroup<T>(
+  data: PeriodMap<T>,
+  loading: boolean,
+): boolean {
   if (loading) return false;
   const fetched = PERIODS.filter((p) => data[p.key] !== undefined);
   if (fetched.length === 0) return false;
@@ -198,12 +205,19 @@ const DiscoverPage: React.FC = () => {
   const [themes, setThemes] = useState<PeriodMap<FeaturedTheme>>({});
 
   const [iconsPeriod, setIconsPeriod] = useState<TimePeriod>(DEFAULT_PERIOD);
-  const [iconSetsPeriod, setIconSetsPeriod] = useState<TimePeriod>(DEFAULT_PERIOD);
+  const [iconSetsPeriod, setIconSetsPeriod] =
+    useState<TimePeriod>(DEFAULT_PERIOD);
   const [themesPeriod, setThemesPeriod] = useState<TimePeriod>(DEFAULT_PERIOD);
 
-  const [loadingIcons, setLoadingIcons] = useState<Set<TimePeriod>>(new Set([DEFAULT_PERIOD]));
-  const [loadingIconSets, setLoadingIconSets] = useState<Set<TimePeriod>>(new Set([DEFAULT_PERIOD]));
-  const [loadingThemes, setLoadingThemes] = useState<Set<TimePeriod>>(new Set([DEFAULT_PERIOD]));
+  const [loadingIcons, setLoadingIcons] = useState<Set<TimePeriod>>(
+    new Set([DEFAULT_PERIOD]),
+  );
+  const [loadingIconSets, setLoadingIconSets] = useState<Set<TimePeriod>>(
+    new Set([DEFAULT_PERIOD]),
+  );
+  const [loadingThemes, setLoadingThemes] = useState<Set<TimePeriod>>(
+    new Set([DEFAULT_PERIOD]),
+  );
 
   // Configure AppHeader
   useEffect(() => {
@@ -248,7 +262,7 @@ const DiscoverPage: React.FC = () => {
           });
         });
     },
-    [iconSetApi]
+    [iconSetApi],
   );
 
   const fetchIconSets = useCallback(
@@ -275,7 +289,7 @@ const DiscoverPage: React.FC = () => {
           });
         });
     },
-    [iconSetApi]
+    [iconSetApi],
   );
 
   const fetchThemes = useCallback(
@@ -302,7 +316,7 @@ const DiscoverPage: React.FC = () => {
           });
         });
     },
-    [themeApi]
+    [themeApi],
   );
 
   // Initial fetch (default period for all three groups, in parallel)
@@ -320,7 +334,7 @@ const DiscoverPage: React.FC = () => {
         fetchIcons(period);
       }
     },
-    [icons, fetchIcons]
+    [icons, fetchIcons],
   );
 
   const handleIconSetsPeriodChange = useCallback(
@@ -330,7 +344,7 @@ const DiscoverPage: React.FC = () => {
         fetchIconSets(period);
       }
     },
-    [iconSets, fetchIconSets]
+    [iconSets, fetchIconSets],
   );
 
   const handleThemesPeriodChange = useCallback(
@@ -340,14 +354,14 @@ const DiscoverPage: React.FC = () => {
         fetchThemes(period);
       }
     },
-    [themes, fetchThemes]
+    [themes, fetchThemes],
   );
 
   const handleIconSetClick = useCallback(
     (iconSetId: string) => {
       navigate(ROUTES.ICON_SET_DETAIL.replace(':iconSetId', iconSetId));
     },
-    [navigate]
+    [navigate],
   );
 
   const handleThemeClick = useCallback(
@@ -359,7 +373,7 @@ const DiscoverPage: React.FC = () => {
       // page, so this is the closest analog.
       navigate(`${ROUTES.THEMES_COMMUNITY}?selected=${themeId}&view=1`);
     },
-    [navigate]
+    [navigate],
   );
 
   const renderIconCard = useCallback(
@@ -379,13 +393,15 @@ const DiscoverPage: React.FC = () => {
             <span className="discover-card__title">{icon.name}</span>
             <span className="discover-card__subtitle">{icon.iconSetName}</span>
             {icon.creatorUn && (
-              <span className="discover-card__creator">by @{icon.creatorUn}</span>
+              <span className="discover-card__creator">
+                by @{icon.creatorUn}
+              </span>
             )}
           </div>
         </IonCardContent>
       </IonCard>
     ),
-    []
+    [],
   );
 
   const renderIconSetCard = useCallback(
@@ -398,14 +414,20 @@ const DiscoverPage: React.FC = () => {
           <div className="discover-card__body">
             <span className="discover-card__title">{iconSet.name}</span>
             {iconSet.description && (
-              <span className="discover-card__subtitle">{iconSet.description}</span>
+              <span className="discover-card__subtitle">
+                {iconSet.description}
+              </span>
             )}
             <div className="discover-card__meta">
               {iconSet.iconCount > 0 && (
-                <span className="discover-card__chip">{iconSet.iconCount} icons</span>
+                <span className="discover-card__chip">
+                  {iconSet.iconCount} icons
+                </span>
               )}
               {iconSet.creatorUn && (
-                <span className="discover-card__creator">by @{iconSet.creatorUn}</span>
+                <span className="discover-card__creator">
+                  by @{iconSet.creatorUn}
+                </span>
               )}
             </div>
           </div>
@@ -434,7 +456,7 @@ const DiscoverPage: React.FC = () => {
         </IonCardContent>
       </IonCard>
     ),
-    [handleIconSetClick]
+    [handleIconSetClick],
   );
 
   const renderThemeCard = useCallback(
@@ -462,14 +484,20 @@ const DiscoverPage: React.FC = () => {
             <div className="discover-card__body">
               <span
                 className="discover-card__title"
-                style={headingFontFamily ? { fontFamily: headingFontFamily } : undefined}
+                style={
+                  headingFontFamily
+                    ? { fontFamily: headingFontFamily }
+                    : undefined
+                }
               >
                 {theme.name}
               </span>
               {theme.description && (
                 <span
                   className="discover-card__subtitle"
-                  style={bodyFontFamily ? { fontFamily: bodyFontFamily } : undefined}
+                  style={
+                    bodyFontFamily ? { fontFamily: bodyFontFamily } : undefined
+                  }
                 >
                   {theme.description}
                 </span>
@@ -477,7 +505,9 @@ const DiscoverPage: React.FC = () => {
               {theme.creatorUn && (
                 <span
                   className="discover-card__creator"
-                  style={bodyFontFamily ? { fontFamily: bodyFontFamily } : undefined}
+                  style={
+                    bodyFontFamily ? { fontFamily: bodyFontFamily } : undefined
+                  }
                 >
                   by @{theme.creatorUn}
                 </span>
@@ -499,7 +529,7 @@ const DiscoverPage: React.FC = () => {
         </IonCard>
       );
     },
-    [handleThemeClick]
+    [handleThemeClick],
   );
 
   // Show consent screen if not yet consented
@@ -521,13 +551,17 @@ const DiscoverPage: React.FC = () => {
   const iconsLoading =
     loadingIcons.has(iconsPeriod) && icons[iconsPeriod] === undefined;
   const iconSetsLoading =
-    loadingIconSets.has(iconSetsPeriod) && iconSets[iconSetsPeriod] === undefined;
+    loadingIconSets.has(iconSetsPeriod) &&
+    iconSets[iconSetsPeriod] === undefined;
   const themesLoading =
     loadingThemes.has(themesPeriod) && themes[themesPeriod] === undefined;
   const allGroupsEmpty = shouldShowPageEmpty(
-    icons, iconsLoading,
-    iconSets, iconSetsLoading,
-    themes, themesLoading,
+    icons,
+    iconsLoading,
+    iconSets,
+    iconSetsLoading,
+    themes,
+    themesLoading,
   );
 
   if (allGroupsEmpty) {
@@ -549,7 +583,9 @@ const DiscoverPage: React.FC = () => {
         emptyNoun="icons"
         data={icons}
         activePeriod={iconsPeriod}
-        loading={loadingIcons.has(iconsPeriod) && icons[iconsPeriod] === undefined}
+        loading={
+          loadingIcons.has(iconsPeriod) && icons[iconsPeriod] === undefined
+        }
         onPeriodChange={handleIconsPeriodChange}
         renderItem={renderIconCard}
         itemKey={(icon) => icon.id}
@@ -559,7 +595,10 @@ const DiscoverPage: React.FC = () => {
         emptyNoun="icon sets"
         data={iconSets}
         activePeriod={iconSetsPeriod}
-        loading={loadingIconSets.has(iconSetsPeriod) && iconSets[iconSetsPeriod] === undefined}
+        loading={
+          loadingIconSets.has(iconSetsPeriod) &&
+          iconSets[iconSetsPeriod] === undefined
+        }
         onPeriodChange={handleIconSetsPeriodChange}
         renderItem={renderIconSetCard}
         itemKey={(set) => set.id}
@@ -569,7 +608,9 @@ const DiscoverPage: React.FC = () => {
         emptyNoun="themes"
         data={themes}
         activePeriod={themesPeriod}
-        loading={loadingThemes.has(themesPeriod) && themes[themesPeriod] === undefined}
+        loading={
+          loadingThemes.has(themesPeriod) && themes[themesPeriod] === undefined
+        }
         onPeriodChange={handleThemesPeriodChange}
         renderItem={renderThemeCard}
         itemKey={(theme) => theme.id}

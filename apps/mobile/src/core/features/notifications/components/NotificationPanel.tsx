@@ -42,12 +42,8 @@ const NotificationPanel: React.FC = () => {
     respondToInvite,
   } = useNotifications();
 
-  const {
-    pendingInvites,
-    isBulkLoading,
-    handleAcceptAll,
-    handleDeclineAll,
-  } = useBulkInviteActions();
+  const { pendingInvites, isBulkLoading, handleAcceptAll, handleDeclineAll } =
+    useBulkInviteActions();
 
   const ionRouter = useIonRouter();
 
@@ -59,7 +55,7 @@ const NotificationPanel: React.FC = () => {
     notificationId: string,
     inviteId: string,
     action: 'accept' | 'decline',
-    blockUser?: boolean
+    blockUser?: boolean,
   ) => {
     await respondToInvite(notificationId, inviteId, action, blockUser);
   };

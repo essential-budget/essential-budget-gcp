@@ -144,13 +144,15 @@ describe('Encryption Utils', () => {
 
     it('should throw on invalid IV length', () => {
       // IV should be 32 hex chars (16 bytes), using 16 here
-      const badIV = 'a'.repeat(16) + ':' + 'b'.repeat(32) + ':' + 'c'.repeat(16);
+      const badIV =
+        'a'.repeat(16) + ':' + 'b'.repeat(32) + ':' + 'c'.repeat(16);
       expect(() => decrypt(badIV)).toThrow();
     });
 
     it('should throw on invalid auth tag length', () => {
       // Auth tag should be 32 hex chars (16 bytes), using 16 here
-      const badAuthTag = 'a'.repeat(32) + ':' + 'b'.repeat(16) + ':' + 'c'.repeat(16);
+      const badAuthTag =
+        'a'.repeat(32) + ':' + 'b'.repeat(16) + ':' + 'c'.repeat(16);
       expect(() => decrypt(badAuthTag)).toThrow();
     });
 
@@ -195,7 +197,9 @@ describe('Encryption Utils', () => {
     });
 
     it('should return true for mixed case hex key', () => {
-      process.env.PLAID_ENCRYPTION_KEY = 'aAbBcCdDeEfF0123456789'.repeat(3).slice(0, 64);
+      process.env.PLAID_ENCRYPTION_KEY = 'aAbBcCdDeEfF0123456789'
+        .repeat(3)
+        .slice(0, 64);
       expect(validateEncryptionKey()).toBe(true);
     });
 

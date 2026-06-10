@@ -118,7 +118,10 @@ export interface HistoryService {
    * Deletes a history item
    * @param opts API call options (correlation ID for SSE tracking)
    */
-  deleteHistoryItem(historyItemId: string, opts?: ApiCallOptions): Promise<void>;
+  deleteHistoryItem(
+    historyItemId: string,
+    opts?: ApiCallOptions,
+  ): Promise<void>;
 
   /**
    * Gets the last document for pagination

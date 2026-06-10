@@ -8,7 +8,11 @@
 
 import { z } from 'zod';
 import { createTrackedAIProvider } from '../lib/services/ai-provider-tracked.service';
-import { ThemeDataSchema, ThemeDataRawSchema, type ThemeData } from '@my-eb-app/shared/schemas/budget-tracker';
+import {
+  ThemeDataSchema,
+  ThemeDataRawSchema,
+  type ThemeData,
+} from '@my-eb-app/shared/schemas/budget-tracker';
 import {
   PromptGenerationService,
   CSS_NAMED_COLORS,
@@ -32,7 +36,9 @@ function removeNullAndEmptyValues(obj: unknown): unknown {
     return undefined;
   }
   if (Array.isArray(obj)) {
-    return obj.map(removeNullAndEmptyValues).filter((item) => item !== undefined);
+    return obj
+      .map(removeNullAndEmptyValues)
+      .filter((item) => item !== undefined);
   }
   if (typeof obj === 'object' && obj !== null) {
     const result: Record<string, unknown> = {};
@@ -98,7 +104,8 @@ function normalizeThemeColors(obj: unknown): unknown {
     const result: Record<string, unknown> = {};
     for (const [key, value] of Object.entries(obj)) {
       // Check if this is likely a color field (hex, CSS name, or raw hex digits)
-      const isColorField = typeof value === 'string' && isLikelyColorValue(value);
+      const isColorField =
+        typeof value === 'string' && isLikelyColorValue(value);
 
       if (isColorField) {
         const normalized = normalizeColorValue(value);
@@ -155,7 +162,9 @@ async function normalizeThemeFonts(
   // Log any font corrections
   for (const [original, normalized] of Object.entries(normalizedFonts)) {
     if (original !== normalized) {
-      console.log(`[ThemeColors] Font normalized: "${original}" → "${normalized}"`);
+      console.log(
+        `[ThemeColors] Font normalized: "${original}" → "${normalized}"`,
+      );
     }
   }
 
@@ -215,7 +224,10 @@ export async function generateThemeColors(
   correlationId?: string,
   quotaEvent?: { firebaseUid: string; limitCents: number },
 ): Promise<ThemeColorsResult> {
-  const prompt = PromptGenerationService.generateThemePrompt(description, preset);
+  const prompt = PromptGenerationService.generateThemePrompt(
+    description,
+    preset,
+  );
 
   const messages: AIMessage[] = [
     {
@@ -226,17 +238,25 @@ export async function generateThemeColors(
   ];
 
   try {
-    console.log(`[ThemeColors] Generating theme: "${description}" (preset: ${preset || 'none'})`);
+    console.log(
+      `[ThemeColors] Generating theme: "${description}" (preset: ${preset || 'none'})`,
+    );
 
     // Convert Zod schema to JSON Schema for structured outputs
     // Use ThemeDataRawSchema (simplified, no enums) to avoid Gemini's "too many states" error
     // The full ThemeDataSchema is used for validation after generation
     let responseSchema: Record<string, unknown>;
     try {
-      responseSchema = z.toJSONSchema(ThemeDataRawSchema) as Record<string, unknown>;
+      responseSchema = z.toJSONSchema(ThemeDataRawSchema) as Record<
+        string,
+        unknown
+      >;
       console.log('[ThemeColors] JSON Schema generated successfully');
     } catch (schemaError) {
-      console.error('[ThemeColors] JSON Schema conversion failed:', schemaError);
+      console.error(
+        '[ThemeColors] JSON Schema conversion failed:',
+        schemaError,
+      );
       return {
         success: false,
         error: 'Failed to prepare theme schema',
@@ -256,13 +276,21 @@ export async function generateThemeColors(
       quotaEvent,
     );
 
-    console.log(`[ThemeColors] Response received - tokens: ${response.tokens.total}, model: ${response.model}`);
+    console.log(
+      `[ThemeColors] Response received - tokens: ${response.tokens.total}, model: ${response.model}`,
+    );
 
     // Check for empty response (typically indicates content was blocked by Gemini's safety filters)
     if (!response.content || response.content.trim().length === 0) {
-      const errorMsg = 'Your theme description was flagged by our content filter. Please try a different description.';
-      console.warn(`[ThemeColors] Empty response - likely safety filter block for: "${description}"`);
-      await trackedAIProvider.updateUsageError(response.requestId, 'Content blocked by safety filter');
+      const errorMsg =
+        'Your theme description was flagged by our content filter. Please try a different description.';
+      console.warn(
+        `[ThemeColors] Empty response - likely safety filter block for: "${description}"`,
+      );
+      await trackedAIProvider.updateUsageError(
+        response.requestId,
+        'Content blocked by safety filter',
+      );
       return {
         success: false,
         error: errorMsg,
@@ -286,7 +314,9 @@ export async function generateThemeColors(
         const endIndex = cleanedContent.lastIndexOf('```');
         if (endIndex > 3) {
           const startIndex = cleanedContent.indexOf('\n') + 1;
-          cleanedContent = cleanedContent.substring(startIndex, endIndex).trim();
+          cleanedContent = cleanedContent
+            .substring(startIndex, endIndex)
+            .trim();
         }
       }
 
@@ -294,11 +324,23 @@ export async function generateThemeColors(
 
       // Log parsed typography for debugging
       const parsedObj = parsed as Record<string, unknown>;
-      console.log('[ThemeColors] Parsed light typography:', (parsedObj.light as Record<string, unknown>)?.typography);
-      console.log('[ThemeColors] Parsed dark typography:', (parsedObj.dark as Record<string, unknown>)?.typography);
+      console.log(
+        '[ThemeColors] Parsed light typography:',
+        (parsedObj.light as Record<string, unknown>)?.typography,
+      );
+      console.log(
+        '[ThemeColors] Parsed dark typography:',
+        (parsedObj.dark as Record<string, unknown>)?.typography,
+      );
     } catch {
-      console.error('[ThemeColors] Failed to parse JSON:', response.content.substring(0, 500));
-      await trackedAIProvider.updateUsageError(response.requestId, 'AI generated invalid JSON');
+      console.error(
+        '[ThemeColors] Failed to parse JSON:',
+        response.content.substring(0, 500),
+      );
+      await trackedAIProvider.updateUsageError(
+        response.requestId,
+        'AI generated invalid JSON',
+      );
       return {
         success: false,
         error: 'AI generated invalid JSON',
@@ -320,8 +362,14 @@ export async function generateThemeColors(
       // Log full AI response and validation errors for debugging
       console.error('[ThemeColors] Schema validation failed');
       console.error('[ThemeColors] AI raw response:', response.content);
-      console.error('[ThemeColors] After cleanup/normalization:', JSON.stringify(normalized, null, 2));
-      console.error('[ThemeColors] Validation errors:', JSON.stringify(validated.error.issues, null, 2));
+      console.error(
+        '[ThemeColors] After cleanup/normalization:',
+        JSON.stringify(normalized, null, 2),
+      );
+      console.error(
+        '[ThemeColors] Validation errors:',
+        JSON.stringify(validated.error.issues, null, 2),
+      );
 
       // Log each problematic value
       for (const issue of validated.error.issues) {
@@ -330,10 +378,15 @@ export async function generateThemeColors(
           let problematicValue: unknown = normalized;
           for (const key of issue.path) {
             if (problematicValue && typeof problematicValue === 'object') {
-              problematicValue = (problematicValue as Record<string, unknown>)[key as string];
+              problematicValue = (problematicValue as Record<string, unknown>)[
+                key as string
+              ];
             }
           }
-          console.error(`[ThemeColors] Invalid value at ${path}:`, JSON.stringify(problematicValue));
+          console.error(
+            `[ThemeColors] Invalid value at ${path}:`,
+            JSON.stringify(problematicValue),
+          );
         }
       }
 
@@ -349,15 +402,27 @@ export async function generateThemeColors(
     }
 
     // Log validated typography before normalization
-    console.log('[ThemeColors] Validated light typography:', validated.data.light.typography);
-    console.log('[ThemeColors] Validated dark typography:', validated.data.dark.typography);
+    console.log(
+      '[ThemeColors] Validated light typography:',
+      validated.data.light.typography,
+    );
+    console.log(
+      '[ThemeColors] Validated dark typography:',
+      validated.data.dark.typography,
+    );
 
     // Normalize font names - fix casing or replace invalid with default
     const normalizedTheme = await normalizeThemeFonts(validated.data, options);
 
     // Log normalized typography
-    console.log('[ThemeColors] Normalized light typography:', normalizedTheme.light.typography);
-    console.log('[ThemeColors] Normalized dark typography:', normalizedTheme.dark.typography);
+    console.log(
+      '[ThemeColors] Normalized light typography:',
+      normalizedTheme.light.typography,
+    );
+    console.log(
+      '[ThemeColors] Normalized dark typography:',
+      normalizedTheme.dark.typography,
+    );
 
     console.log(`[ThemeColors] Successfully generated theme: "${description}"`);
     return {
@@ -382,7 +447,8 @@ export async function generateThemeColors(
       console.warn(`[ThemeColors] Safety filter error for: "${description}"`);
       return {
         success: false,
-        error: 'Your theme description was flagged by our content filter. Please try a different description.',
+        error:
+          'Your theme description was flagged by our content filter. Please try a different description.',
         moderationRejection: true,
       };
     }

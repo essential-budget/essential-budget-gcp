@@ -4,15 +4,21 @@ import React from 'react';
 
 // Mock sub-components to isolate TransactionInputPanel
 vi.mock('@/core/components/AIModeToggle', () => ({
-  AIModeToggle: ({ label }: any) => <div data-testid="ai-mode-toggle">{label}</div>,
+  AIModeToggle: ({ label }: any) => (
+    <div data-testid="ai-mode-toggle">{label}</div>
+  ),
 }));
 
 vi.mock('./PromptCopySection', () => ({
-  PromptCopySection: ({ generatedPrompt }: any) => <div data-testid="prompt-copy">{generatedPrompt}</div>,
+  PromptCopySection: ({ generatedPrompt }: any) => (
+    <div data-testid="prompt-copy">{generatedPrompt}</div>
+  ),
 }));
 
 vi.mock('./PasteResponseSection', () => ({
-  PasteResponseSection: ({ aiResponse }: any) => <div data-testid="paste-response">{aiResponse}</div>,
+  PasteResponseSection: ({ aiResponse }: any) => (
+    <div data-testid="paste-response">{aiResponse}</div>
+  ),
 }));
 
 import { TransactionInputPanel } from './TransactionInputPanel';
@@ -49,7 +55,13 @@ describe('TransactionInputPanel', () => {
   });
 
   it('should not render AI mode toggle on prompt step', () => {
-    render(<TransactionInputPanel {...defaultProps} step="prompt" generatedPrompt="test prompt" />);
+    render(
+      <TransactionInputPanel
+        {...defaultProps}
+        step="prompt"
+        generatedPrompt="test prompt"
+      />,
+    );
     expect(screen.queryByTestId('ai-mode-toggle')).toBeNull();
   });
 
@@ -60,12 +72,19 @@ describe('TransactionInputPanel', () => {
   });
 
   it('should hide source toggle when showSourceToggle is false', () => {
-    render(<TransactionInputPanel {...defaultProps} showSourceToggle={false} />);
+    render(
+      <TransactionInputPanel {...defaultProps} showSourceToggle={false} />,
+    );
     expect(screen.queryByText('Connect Bank')).toBeNull();
   });
 
   it('should hide source toggle when not using integrated AI', () => {
-    render(<TransactionInputPanel {...defaultProps} effectiveUseIntegratedAI={false} />);
+    render(
+      <TransactionInputPanel
+        {...defaultProps}
+        effectiveUseIntegratedAI={false}
+      />,
+    );
     expect(screen.queryByText('Connect Bank')).toBeNull();
   });
 
@@ -75,7 +94,13 @@ describe('TransactionInputPanel', () => {
   });
 
   it('should render PromptCopySection on prompt step', () => {
-    render(<TransactionInputPanel {...defaultProps} step="prompt" generatedPrompt="Copy this prompt" />);
+    render(
+      <TransactionInputPanel
+        {...defaultProps}
+        step="prompt"
+        generatedPrompt="Copy this prompt"
+      />,
+    );
     expect(screen.getByTestId('prompt-copy')).toBeTruthy();
     expect(screen.getByText('Copy this prompt')).toBeTruthy();
   });

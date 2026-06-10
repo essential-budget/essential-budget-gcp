@@ -34,7 +34,10 @@ mock.module('../redis', () => ({
 }));
 
 // Import after mocks are set up
-import { PlaidRateLimiter, PlaidRateLimitExceededError } from '../PlaidRateLimiter';
+import {
+  PlaidRateLimiter,
+  PlaidRateLimitExceededError,
+} from '../PlaidRateLimiter';
 
 describe('PlaidRateLimiter', () => {
   let rateLimiter: PlaidRateLimiter;
@@ -90,7 +93,9 @@ describe('PlaidRateLimiter', () => {
       expect(await rateLimiter.checkRateLimit('/link/token/create')).toBe(true);
 
       mockRedis.incr.mockResolvedValueOnce(81);
-      expect(await rateLimiter.checkRateLimit('/link/token/create')).toBe(false);
+      expect(await rateLimiter.checkRateLimit('/link/token/create')).toBe(
+        false,
+      );
     });
 
     it('should use default limit for unknown endpoints', async () => {
@@ -103,7 +108,9 @@ describe('PlaidRateLimiter', () => {
     });
 
     it('should return false on Redis error', async () => {
-      mockRedis.incr.mockRejectedValueOnce(new Error('Redis connection failed'));
+      mockRedis.incr.mockRejectedValueOnce(
+        new Error('Redis connection failed'),
+      );
 
       const allowed = await rateLimiter.checkRateLimit('/transactions/sync');
 
@@ -137,7 +144,7 @@ describe('PlaidRateLimiter', () => {
       mockRedis.incr.mockResolvedValue(100); // Always over limit
 
       await expect(
-        rateLimiter.waitForRateLimit('/transactions/sync', 1)
+        rateLimiter.waitForRateLimit('/transactions/sync', 1),
       ).rejects.toThrow(PlaidRateLimitExceededError);
     });
 
@@ -149,7 +156,9 @@ describe('PlaidRateLimiter', () => {
         expect(true).toBe(false); // Should not reach here
       } catch (error) {
         expect(error).toBeInstanceOf(PlaidRateLimitExceededError);
-        expect((error as PlaidRateLimitExceededError).code).toBe('RATE_LIMIT_EXCEEDED');
+        expect((error as PlaidRateLimitExceededError).code).toBe(
+          'RATE_LIMIT_EXCEEDED',
+        );
         expect((error as PlaidRateLimitExceededError).statusCode).toBe(429);
       }
     });
@@ -254,7 +263,9 @@ describe('PlaidRateLimiter', () => {
       mockRedis.get.mockResolvedValueOnce('0');
       mockRedis.ttl.mockResolvedValueOnce(60);
 
-      const status = await rateLimiter.getRateLimitStatus('/some/other/endpoint');
+      const status = await rateLimiter.getRateLimitStatus(
+        '/some/other/endpoint',
+      );
 
       expect(status.limit).toBe(50);
     });

@@ -57,7 +57,9 @@ export class NotificationApiService {
    *
    * @param currentVersion - User's current app version (for merging pending app updates)
    */
-  async getNotifications(currentVersion?: string): Promise<NotificationListResponse> {
+  async getNotifications(
+    currentVersion?: string,
+  ): Promise<NotificationListResponse> {
     const url = currentVersion
       ? `/api/notifications?currentVersion=${encodeURIComponent(currentVersion)}`
       : '/api/notifications';
@@ -71,7 +73,7 @@ export class NotificationApiService {
     await this.client.request<{ success: boolean }>(
       'POST',
       '/api/notifications/dismiss-app-update',
-      { appUpdateId }
+      { appUpdateId },
     );
   }
 
@@ -81,7 +83,7 @@ export class NotificationApiService {
   async getUnreadCount(): Promise<number> {
     const response = await this.client.request<{ count: number }>(
       'GET',
-      '/api/notifications/unread-count'
+      '/api/notifications/unread-count',
     );
     return response.count;
   }
@@ -89,11 +91,13 @@ export class NotificationApiService {
   /**
    * Mark notifications as read
    */
-  async markAsRead(notificationIds: string[]): Promise<MarkNotificationsReadResponse> {
+  async markAsRead(
+    notificationIds: string[],
+  ): Promise<MarkNotificationsReadResponse> {
     return this.client.request<MarkNotificationsReadResponse>(
       'PATCH',
       '/api/notifications/read',
-      { notificationIds }
+      { notificationIds },
     );
   }
 
@@ -107,7 +111,7 @@ export class NotificationApiService {
   async getPendingInvites(): Promise<PendingInvite[]> {
     const response = await this.client.request<{ invites: PendingInvite[] }>(
       'GET',
-      '/api/invites'
+      '/api/invites',
     );
     return response.invites;
   }
@@ -124,12 +128,12 @@ export class NotificationApiService {
     inviteId: string,
     action: InviteAction,
     blockUser?: boolean,
-    notificationId?: string
+    notificationId?: string,
   ): Promise<RespondToInviteResponse> {
     return this.client.request<RespondToInviteResponse>(
       'POST',
       `/api/invites/${inviteId}/respond`,
-      { action, blockUser, notificationId }
+      { action, blockUser, notificationId },
     );
   }
 
@@ -141,12 +145,12 @@ export class NotificationApiService {
    */
   async bulkRespondToInvites(
     action: InviteAction,
-    invites: Array<{ inviteId: string; notificationId?: string }>
+    invites: Array<{ inviteId: string; notificationId?: string }>,
   ): Promise<BulkRespondToInvitesResponse> {
     return this.client.request<BulkRespondToInvitesResponse>(
       'POST',
       '/api/invites/bulk-respond',
-      { action, invites }
+      { action, invites },
     );
   }
 
@@ -160,7 +164,7 @@ export class NotificationApiService {
   async getBlockedUsers(): Promise<BlockedUser[]> {
     const response = await this.client.request<{ blockedUsers: BlockedUser[] }>(
       'GET',
-      '/api/blocked-users'
+      '/api/blocked-users',
     );
     return response.blockedUsers;
   }
@@ -168,11 +172,14 @@ export class NotificationApiService {
   /**
    * Block a user
    */
-  async blockUser(blockedUserId: string, reason?: BlockReason): Promise<BlockedUser> {
+  async blockUser(
+    blockedUserId: string,
+    reason?: BlockReason,
+  ): Promise<BlockedUser> {
     const response = await this.client.request<BlockUserResponse>(
       'POST',
       '/api/blocked-users',
-      { blockedUserId, reason }
+      { blockedUserId, reason },
     );
     return response.blockedUser;
   }
@@ -183,7 +190,7 @@ export class NotificationApiService {
   async unblockUser(blockedUserId: string): Promise<void> {
     await this.client.request<{ success: boolean }>(
       'DELETE',
-      `/api/blocked-users/${blockedUserId}`
+      `/api/blocked-users/${blockedUserId}`,
     );
   }
 
@@ -202,13 +209,13 @@ export class NotificationApiService {
     budgetId: string,
     reason: FlagReason,
     comment?: string,
-    opts?: ApiCallOptions
+    opts?: ApiCallOptions,
   ): Promise<FlagBudgetRecord> {
     const response = await this.client.request<{ flag: FlagBudgetRecord }>(
       'POST',
       `/api/budgets/${budgetId}/flag`,
       { reason, comment },
-      { correlationId: opts?.correlationId }
+      { correlationId: opts?.correlationId },
     );
     return response.flag;
   }

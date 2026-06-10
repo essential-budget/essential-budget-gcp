@@ -73,7 +73,11 @@ export function usePlannerMode(config: PlannerModeConfig) {
   // Store last parsed transactions so we can re-run with skipDuplicateFilter
   const lastParsedTransactionsRef = useRef<ParsedTransactionData[]>([]);
 
-  const generatePlannerPrompt = async (transactions?: any[], cfgOverride?: Partial<PlannerModeConfig>, allTransactionsForDateRange?: any[]) => {
+  const generatePlannerPrompt = async (
+    transactions?: any[],
+    cfgOverride?: Partial<PlannerModeConfig>,
+    allTransactionsForDateRange?: any[],
+  ) => {
     const cfg = cfgOverride ? { ...config, ...cfgOverride } : config;
     // Use provided transactions or parse them
     let txData = transactions || parsedTransactions;
@@ -106,7 +110,6 @@ export function usePlannerMode(config: PlannerModeConfig) {
     if (transactionDates.length > 0) {
       minTransactionDate = new Date(Math.min(...transactionDates));
       maxTransactionDate = new Date(Math.max(...transactionDates));
-
     }
 
     // Helper to get frequency buffer days
@@ -146,7 +149,6 @@ export function usePlannerMode(config: PlannerModeConfig) {
       let accountItems = config.plannerItems.filter(
         (event: ItemEvent) => event.item?.account?.id === accountId,
       );
-
 
       // Apply smart date filtering if we have transaction dates
       if (minTransactionDate && maxTransactionDate) {
@@ -305,11 +307,20 @@ export function usePlannerMode(config: PlannerModeConfig) {
     preParsedTransactions?: ParsedTransactionData[];
     skipDuplicateFilter?: boolean;
     /** Override file/account data for Plaid path (bypasses React state timing) */
-    overrideConfig?: Pick<PlannerModeConfig, 'fileNames' | 'fileContents' | 'accountNames' | 'transactionText' | 'parsedTransactionsByFile'>;
+    overrideConfig?: Pick<
+      PlannerModeConfig,
+      | 'fileNames'
+      | 'fileContents'
+      | 'accountNames'
+      | 'transactionText'
+      | 'parsedTransactionsByFile'
+    >;
   }) => {
     // Merge override config with hook config — Plaid path passes data directly,
     // file upload path uses React state via config
-    const cfg = options?.overrideConfig ? { ...config, ...options.overrideConfig } : config;
+    const cfg = options?.overrideConfig
+      ? { ...config, ...options.overrideConfig }
+      : config;
     if (config.isPremium) {
       // For premium users, process with integrated AI
       setIsProcessing(true);
@@ -326,7 +337,10 @@ export function usePlannerMode(config: PlannerModeConfig) {
       try {
         let parsedTxData: ParsedTransactionData[];
 
-        if (options?.preParsedTransactions && options.preParsedTransactions.length > 0) {
+        if (
+          options?.preParsedTransactions &&
+          options.preParsedTransactions.length > 0
+        ) {
           // Use pre-parsed transactions directly (e.g. from Plaid)
           parsedTxData = options.preParsedTransactions;
         } else {
@@ -455,7 +469,11 @@ export function usePlannerMode(config: PlannerModeConfig) {
         // Generate account sections and prompt for the backend
         // Backend will generate the prompt server-side using PromptGenerationService
         const { accountSections, prompt: generatedPromptText } =
-          await generatePlannerPrompt(uniqueParsedTxData, options?.overrideConfig, parsedTxData);
+          await generatePlannerPrompt(
+            uniqueParsedTxData,
+            options?.overrideConfig,
+            parsedTxData,
+          );
 
         // Log request after generating prompt with filtered transactions
         AILogger.logAIRequest({
@@ -823,7 +841,10 @@ export function usePlannerMode(config: PlannerModeConfig) {
   const reprocessWithoutDuplicateFilter = () => {
     const lastTx = lastParsedTransactionsRef.current;
     if (lastTx.length > 0) {
-      processTransactionMatching({ preParsedTransactions: lastTx, skipDuplicateFilter: true });
+      processTransactionMatching({
+        preParsedTransactions: lastTx,
+        skipDuplicateFilter: true,
+      });
     } else {
       processTransactionMatching({ skipDuplicateFilter: true });
     }

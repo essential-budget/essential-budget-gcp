@@ -312,7 +312,7 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
           onClose();
         },
         onSettled: () => setIsDeleting(false),
-      }
+      },
     );
   };
 
@@ -378,14 +378,15 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
           role: 'destructive',
           handler: async () => {
             await request(
-              (opts) => budgetTrackerService.removePublicBudget(budget.id, opts),
+              (opts) =>
+                budgetTrackerService.removePublicBudget(budget.id, opts),
               {
                 context: 'leave budget',
                 optimistic: true,
                 awaitSSEConfirmation: true,
                 successMessage: 'Budget removed from your list',
                 onSuccess: () => handleClose(),
-              }
+              },
             );
           },
         },

@@ -40,7 +40,10 @@ interface SourceRect {
 
 interface FullscreenOverlayContextValue {
   /** Show content in fullscreen. Optionally pass source element for animated transition. */
-  showFullscreen: (content: ReactNode, sourceElement?: HTMLElement | null) => void;
+  showFullscreen: (
+    content: ReactNode,
+    sourceElement?: HTMLElement | null,
+  ) => void;
   hideFullscreen: () => void;
   isVisible: boolean;
 }
@@ -119,7 +122,10 @@ export function FullscreenOverlayProvider({
     const targetY = window.innerHeight / 2;
 
     // Calculate the target size (use smaller dimension for animation scale reference)
-    const targetSize = Math.min(window.innerWidth - 32, window.innerHeight - 32);
+    const targetSize = Math.min(
+      window.innerWidth - 32,
+      window.innerHeight - 32,
+    );
 
     // Scale factor from source to target
     const scale = sourceRect.width / targetSize;

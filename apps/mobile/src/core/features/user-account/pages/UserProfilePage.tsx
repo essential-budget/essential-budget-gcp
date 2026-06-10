@@ -19,13 +19,8 @@ import DelayedSpinner from '@/core/components/DelayedSpinner';
 const UserProfilePage: React.FC = () => {
   const history = useHistory();
   const { setConfig } = useAppHeaderConfig();
-  const {
-    profile,
-    loading,
-    hasUsername,
-    refresh,
-    updateProfile,
-  } = useCurrentUserProfile();
+  const { profile, loading, hasUsername, refresh, updateProfile } =
+    useCurrentUserProfile();
 
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [hasRedirected, setHasRedirected] = useState(false);
@@ -53,11 +48,22 @@ const UserProfilePage: React.FC = () => {
       // User has a username - redirect to their public profile
       setHasRedirected(true);
       history.replace(ROUTES.PROFILE.replace(':username', profile.username));
-    } else if (!hasUsername && !isEditModalOpen && !hasDismissedSetupRef.current) {
+    } else if (
+      !hasUsername &&
+      !isEditModalOpen &&
+      !hasDismissedSetupRef.current
+    ) {
       // No username and hasn't dismissed setup - open the setup modal
       setIsEditModalOpen(true);
     }
-  }, [loading, hasUsername, profile?.username, history, hasRedirected, isEditModalOpen]);
+  }, [
+    loading,
+    hasUsername,
+    profile?.username,
+    history,
+    hasRedirected,
+    isEditModalOpen,
+  ]);
 
   // Handle modal close
   const handleModalClose = async () => {
@@ -97,7 +103,8 @@ const UserProfilePage: React.FC = () => {
   }
 
   // Show placeholder if user dismissed setup without creating profile
-  const showPlaceholder = !hasUsername && !isEditModalOpen && hasDismissedSetupRef.current;
+  const showPlaceholder =
+    !hasUsername && !isEditModalOpen && hasDismissedSetupRef.current;
 
   return (
     <IonContent>

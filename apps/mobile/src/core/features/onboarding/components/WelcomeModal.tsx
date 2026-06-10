@@ -8,7 +8,11 @@
 
 import React, { useState, useCallback } from 'react';
 import { IonButton, IonIcon, IonText, IonSpinner } from '@ionic/react';
-import { rocketOutline, sparklesOutline, checkmarkCircle } from 'ionicons/icons';
+import {
+  rocketOutline,
+  sparklesOutline,
+  checkmarkCircle,
+} from 'ionicons/icons';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import FeaturesList from '@/core/components/FeaturesList';
 import { ThemePickerModal } from '@/features/theming/components/ThemePickerModal';
@@ -32,7 +36,12 @@ interface WelcomeModalProps {
   onStartFromScratch?: () => void;
 }
 
-type WelcomeStep = 'intro' | 'features' | 'choice' | 'themeSelection' | 'creating';
+type WelcomeStep =
+  | 'intro'
+  | 'features'
+  | 'choice'
+  | 'themeSelection'
+  | 'creating';
 
 /** Maximum items to show before "Browse all..." */
 const MAX_VISIBLE_ITEMS = 6;
@@ -51,13 +60,19 @@ const WelcomeModal: React.FC<WelcomeModalProps> = ({
   // Theme selection state
   const [themes, setThemes] = useState<OnboardingTheme[]>([]);
   const [selectedThemeId, setSelectedThemeId] = useState<string | null>(null);
-  const [selectedThemeName, setSelectedThemeName] = useState<string | null>(null);
+  const [selectedThemeName, setSelectedThemeName] = useState<string | null>(
+    null,
+  );
   const [showThemePicker, setShowThemePicker] = useState(false);
 
   // Icon set selection state
   const [iconSets, setIconSets] = useState<OnboardingIconSet[]>([]);
-  const [selectedIconSetId, setSelectedIconSetId] = useState<string | null>(null);
-  const [selectedIconSetName, setSelectedIconSetName] = useState<string | null>(null);
+  const [selectedIconSetId, setSelectedIconSetId] = useState<string | null>(
+    null,
+  );
+  const [selectedIconSetName, setSelectedIconSetName] = useState<string | null>(
+    null,
+  );
   const [showIconSetPicker, setShowIconSetPicker] = useState(false);
 
   const [loading, setLoading] = useState(false);
@@ -74,62 +89,82 @@ const WelcomeModal: React.FC<WelcomeModalProps> = ({
     onClose();
   }, [currentStep, createdBudgetId, onClose]);
 
-  const handleCreateSampleBudget = useCallback(async (
-    themeIdOverride?: string | null,
-    iconSetIdOverride?: string | null,
-  ) => {
-    setIsCreating(true);
-    setError(null);
-    setCurrentStep('creating');
+  const handleCreateSampleBudget = useCallback(
+    async (
+      themeIdOverride?: string | null,
+      iconSetIdOverride?: string | null,
+    ) => {
+      setIsCreating(true);
+      setError(null);
+      setCurrentStep('creating');
 
-    // Use overrides if provided (for fallback cases), otherwise use selected values
-    const themeToUse = themeIdOverride !== undefined ? themeIdOverride : selectedThemeId;
-    const iconSetToUse = iconSetIdOverride !== undefined ? iconSetIdOverride : selectedIconSetId;
+      // Use overrides if provided (for fallback cases), otherwise use selected values
+      const themeToUse =
+        themeIdOverride !== undefined ? themeIdOverride : selectedThemeId;
+      const iconSetToUse =
+        iconSetIdOverride !== undefined ? iconSetIdOverride : selectedIconSetId;
 
-    await request(
-      (opts) => createSampleBudget(
-        themeToUse || undefined,
-        iconSetToUse || undefined,
-        opts
-      ),
-      {
-        context: 'create sample budget',
-        awaitSSEConfirmation: true,
-        // Don't show default success toast - we handle navigation instead
-        successMessage: undefined,
-        onSuccess: async (result) => {
-          if (result.success && result.budgetId) {
-            setCreatedBudgetId(result.budgetId);
-            OnboardingAnalytics.trackOnboardingStep('budget_created', {
-              method: 'sample',
-              accountCount: result.accountCount,
-              categoryCount: result.categoryCount,
-              itemCount: result.itemCount,
-              themeId: themeToUse,
-              iconSetId: iconSetToUse,
-            });
-            // Complete welcome and navigate immediately
-            // CRITICAL: Must await onBudgetCreated to ensure budget is fully selected
-            // (budgets list loaded, EntityStateStore._budgetId set) before closing modal.
-            // Without await, a race condition causes SSE events to be filtered out
-            // because _budgetId doesn't match, breaking resolve and other operations.
-            await completeWelcome();
-            await onBudgetCreated?.(result.budgetId);
-            onClose();
-          } else {
-            // API returned failure in result
-            throw new Error(result.error || 'Failed to create sample budget');
-          }
+      await request(
+        (opts) =>
+          createSampleBudget(
+            themeToUse || undefined,
+            iconSetToUse || undefined,
+            opts,
+          ),
+        {
+          context: 'create sample budget',
+          awaitSSEConfirmation: true,
+          // Don't show default success toast - we handle navigation instead
+          successMessage: undefined,
+          onSuccess: async (result) => {
+            if (result.success && result.budgetId) {
+              setCreatedBudgetId(result.budgetId);
+              OnboardingAnalytics.trackOnboardingStep('budget_created', {
+                method: 'sample',
+                accountCount: result.accountCount,
+                categoryCount: result.categoryCount,
+                itemCount: result.itemCount,
+                themeId: themeToUse,
+                iconSetId: iconSetToUse,
+              });
+              // Complete welcome and navigate immediately
+              // CRITICAL: Must await onBudgetCreated to ensure budget is fully selected
+              // (budgets list loaded, EntityStateStore._budgetId set) before closing modal.
+              // Without await, a race condition causes SSE events to be filtered out
+              // because _budgetId doesn't match, breaking resolve and other operations.
+              await completeWelcome();
+              await onBudgetCreated?.(result.budgetId);
+              onClose();
+            } else {
+              // API returned failure in result
+              throw new Error(result.error || 'Failed to create sample budget');
+            }
+          },
+          onError: (err) => {
+            setError(
+              err instanceof Error ? err.message : 'Something went wrong',
+            );
+            // Go back to theme selection if available, otherwise choice
+            setCurrentStep(
+              themes.length > 0 || iconSets.length > 0
+                ? 'themeSelection'
+                : 'choice',
+            );
+          },
+          onSettled: () => setIsCreating(false),
         },
-        onError: (err) => {
-          setError(err instanceof Error ? err.message : 'Something went wrong');
-          // Go back to theme selection if available, otherwise choice
-          setCurrentStep(themes.length > 0 || iconSets.length > 0 ? 'themeSelection' : 'choice');
-        },
-        onSettled: () => setIsCreating(false),
-      }
-    );
-  }, [request, onBudgetCreated, onClose, selectedThemeId, selectedIconSetId, themes.length, iconSets.length]);
+      );
+    },
+    [
+      request,
+      onBudgetCreated,
+      onClose,
+      selectedThemeId,
+      selectedIconSetId,
+      themes.length,
+      iconSets.length,
+    ],
+  );
 
   // Load themes and icon sets when user chooses "Sample Budget"
   const handleChooseSampleBudget = useCallback(async () => {
@@ -150,19 +185,25 @@ const WelcomeModal: React.FC<WelcomeModalProps> = ({
         if (hasThemes) {
           setThemes(themesResult.themes);
           setSelectedThemeId(themesResult.defaultThemeId);
-          const defaultTheme = themesResult.themes.find(t => t.id === themesResult.defaultThemeId);
+          const defaultTheme = themesResult.themes.find(
+            (t) => t.id === themesResult.defaultThemeId,
+          );
           setSelectedThemeName(defaultTheme?.nm || null);
         }
         if (hasIconSets) {
           setIconSets(iconSetsResult.iconSets);
           setSelectedIconSetId(iconSetsResult.defaultIconSetId);
-          const defaultIconSet = iconSetsResult.iconSets.find(s => s.id === iconSetsResult.defaultIconSetId);
+          const defaultIconSet = iconSetsResult.iconSets.find(
+            (s) => s.id === iconSetsResult.defaultIconSetId,
+          );
           setSelectedIconSetName(defaultIconSet?.nm || null);
         }
         setCurrentStep('themeSelection');
       } else {
         // No themes or icon sets available - proceed directly with defaults
-        console.warn('[WelcomeModal] No themes or icon sets available, creating budget with defaults');
+        console.warn(
+          '[WelcomeModal] No themes or icon sets available, creating budget with defaults',
+        );
         handleCreateSampleBudget(null, null);
       }
     } catch (err) {
@@ -218,16 +259,22 @@ const WelcomeModal: React.FC<WelcomeModalProps> = ({
   }, []);
 
   // Handle theme selection from picker modal
-  const handleThemePickerSelect = useCallback((themeId: string | null, themeName: string | null) => {
-    setSelectedThemeId(themeId);
-    setSelectedThemeName(themeName);
-  }, []);
+  const handleThemePickerSelect = useCallback(
+    (themeId: string | null, themeName: string | null) => {
+      setSelectedThemeId(themeId);
+      setSelectedThemeName(themeName);
+    },
+    [],
+  );
 
   // Handle icon set selection from picker modal
-  const handleIconSetPickerSelect = useCallback((iconSetId: string | null, iconSetName: string | null) => {
-    setSelectedIconSetId(iconSetId);
-    setSelectedIconSetName(iconSetName);
-  }, []);
+  const handleIconSetPickerSelect = useCallback(
+    (iconSetId: string | null, iconSetName: string | null) => {
+      setSelectedIconSetId(iconSetId);
+      setSelectedIconSetName(iconSetName);
+    },
+    [],
+  );
 
   const renderIntroStep = () => (
     <div className="welcome-modal__content">
@@ -351,7 +398,9 @@ const WelcomeModal: React.FC<WelcomeModalProps> = ({
                 <button
                   key={theme.id}
                   className={`welcome-modal__theme-card ${
-                    selectedThemeId === theme.id ? 'welcome-modal__theme-card--selected' : ''
+                    selectedThemeId === theme.id
+                      ? 'welcome-modal__theme-card--selected'
+                      : ''
                   }`}
                   onClick={() => handleSelectTheme(theme)}
                 >
@@ -370,7 +419,8 @@ const WelcomeModal: React.FC<WelcomeModalProps> = ({
                 className="welcome-modal__browse-link"
                 onClick={() => setShowThemePicker(true)}
               >
-                {selectedThemeName && !visibleThemes.some(t => t.id === selectedThemeId)
+                {selectedThemeName &&
+                !visibleThemes.some((t) => t.id === selectedThemeId)
                   ? `Selected: ${selectedThemeName} · Browse all...`
                   : 'Browse all themes...'}
               </button>
@@ -387,11 +437,15 @@ const WelcomeModal: React.FC<WelcomeModalProps> = ({
                 <button
                   key={iconSet.id}
                   className={`welcome-modal__theme-card ${
-                    selectedIconSetId === iconSet.id ? 'welcome-modal__theme-card--selected' : ''
+                    selectedIconSetId === iconSet.id
+                      ? 'welcome-modal__theme-card--selected'
+                      : ''
                   }`}
                   onClick={() => handleSelectIconSet(iconSet)}
                 >
-                  <span className="welcome-modal__theme-name">{iconSet.nm}</span>
+                  <span className="welcome-modal__theme-name">
+                    {iconSet.nm}
+                  </span>
                   {selectedIconSetId === iconSet.id && (
                     <IonIcon
                       icon={checkmarkCircle}
@@ -406,7 +460,8 @@ const WelcomeModal: React.FC<WelcomeModalProps> = ({
                 className="welcome-modal__browse-link"
                 onClick={() => setShowIconSetPicker(true)}
               >
-                {selectedIconSetName && !visibleIconSets.some(s => s.id === selectedIconSetId)
+                {selectedIconSetName &&
+                !visibleIconSets.some((s) => s.id === selectedIconSetId)
                   ? `Selected: ${selectedIconSetName} · Browse all...`
                   : 'Browse all icon sets...'}
               </button>

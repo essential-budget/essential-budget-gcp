@@ -35,8 +35,7 @@ export const ForecastPeriodButton: React.FC<ForecastPeriodButtonProps> = ({
   };
 
   const label =
-    FORECAST_OPTIONS.find((o) => o.years === forecastYears)?.shortLabel ||
-    '1Y';
+    FORECAST_OPTIONS.find((o) => o.years === forecastYears)?.shortLabel || '1Y';
 
   return (
     <>

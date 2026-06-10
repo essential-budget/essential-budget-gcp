@@ -23,7 +23,7 @@ export class OnboardingAnalyticsRepository extends BaseRepository<unknown> {
    */
   async trackEvent(
     pgUserId: string,
-    event: OnboardingEvent
+    event: OnboardingEvent,
   ): Promise<string | null> {
     try {
       const result = await this.sqlClient`
@@ -50,10 +50,10 @@ export class OnboardingAnalyticsRepository extends BaseRepository<unknown> {
    */
   async trackEvents(
     pgUserId: string,
-    events: OnboardingEvent[]
+    events: OnboardingEvent[],
   ): Promise<void> {
     await Promise.allSettled(
-      events.map((event) => this.trackEvent(pgUserId, event))
+      events.map((event) => this.trackEvent(pgUserId, event)),
     );
   }
 
@@ -106,15 +106,17 @@ export class OnboardingAnalyticsRepository extends BaseRepository<unknown> {
    */
   async getUserRecentEvents(
     pgUserId: string,
-    limit: number = 20
-  ): Promise<Array<{
-    id: string;
-    eventType: string;
-    eventCategory: string;
-    pagePath: string | null;
-    metadata: Record<string, unknown>;
-    createdAt: Date;
-  }>> {
+    limit: number = 20,
+  ): Promise<
+    Array<{
+      id: string;
+      eventType: string;
+      eventCategory: string;
+      pagePath: string | null;
+      metadata: Record<string, unknown>;
+      createdAt: Date;
+    }>
+  > {
     const result = await this.sqlClient`
       SELECT
         id,
@@ -142,7 +144,7 @@ export class OnboardingAnalyticsRepository extends BaseRepository<unknown> {
 
 // Factory function for request isolation
 export function createOnboardingAnalyticsRepository(
-  options?: RepositoryOptions
+  options?: RepositoryOptions,
 ): OnboardingAnalyticsRepository {
   return new OnboardingAnalyticsRepository(options);
 }

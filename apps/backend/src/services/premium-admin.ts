@@ -33,7 +33,10 @@ function looksLikeEmail(value: string): boolean {
  * Split a comma-separated email list: trim entries, drop empties, dedupe
  * case-insensitively (first occurrence wins), and collect invalid entries.
  */
-export function parseEmailList(raw: string): { emails: string[]; invalid: string[] } {
+export function parseEmailList(raw: string): {
+  emails: string[];
+  invalid: string[];
+} {
   const emails: string[] = [];
   const invalid: string[] = [];
   const seen = new Set<string>();
@@ -59,7 +62,10 @@ export function parseEmailList(raw: string): { emails: string[]; invalid: string
  * argv[0] is the subcommand. envUser feeds the granted-by default chain
  * ($USER, then 'admin-script'), matching admin-grant-credits.ts.
  */
-export function parsePremiumCliArgs(argv: string[], envUser?: string): PremiumCliParseResult {
+export function parsePremiumCliArgs(
+  argv: string[],
+  envUser?: string,
+): PremiumCliParseResult {
   const command = argv[0];
   const args = parseArgs(argv.slice(1));
   const errors: string[] = [];
@@ -77,8 +83,10 @@ export function parsePremiumCliArgs(argv: string[], envUser?: string): PremiumCl
       'admin-script';
 
     const { emails, invalid } = parseEmailList(rawEmails);
-    if (!rawEmails) errors.push('--emails is required (comma-separated for multiple users)');
-    for (const entry of invalid) errors.push(`not a valid email address: ${entry}`);
+    if (!rawEmails)
+      errors.push('--emails is required (comma-separated for multiple users)');
+    for (const entry of invalid)
+      errors.push(`not a valid email address: ${entry}`);
     if (rawEmails && emails.length === 0 && invalid.length === 0) {
       errors.push('--emails contained no usable email addresses');
     }
@@ -86,7 +94,13 @@ export function parsePremiumCliArgs(argv: string[], envUser?: string): PremiumCl
 
     if (errors.length > 0) return { request: null, errors };
     return {
-      request: { command: 'grant', emails, reason, grantedBy, execute: args.execute === true },
+      request: {
+        command: 'grant',
+        emails,
+        reason,
+        grantedBy,
+        execute: args.execute === true,
+      },
       errors,
     };
   }
@@ -102,13 +116,16 @@ export function parsePremiumCliArgs(argv: string[], envUser?: string): PremiumCl
     }
 
     if (errors.length > 0) return { request: null, errors };
-    return { request: { command: 'revoke', email, execute: args.execute === true }, errors };
+    return {
+      request: { command: 'revoke', email, execute: args.execute === true },
+      errors,
+    };
   }
 
   errors.push(
     command
       ? `unknown command: ${command} (expected grant, revoke, or list)`
-      : 'a command is required: grant, revoke, or list'
+      : 'a command is required: grant, revoke, or list',
   );
   return { request: null, errors };
 }

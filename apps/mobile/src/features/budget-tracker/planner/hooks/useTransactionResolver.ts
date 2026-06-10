@@ -5,7 +5,10 @@ import { buildApiUrl } from '@/config/api';
 import { fetchWithAuth } from '@/services/api/fetchWithAuth';
 
 import type { ItemEvent } from '@my-eb-app/shared/types/budget-tracker';
-import { BulkResolveTransactionsSchema, type BulkResolveResponse } from '@my-eb-app/shared';
+import {
+  BulkResolveTransactionsSchema,
+  type BulkResolveResponse,
+} from '@my-eb-app/shared';
 import { logOrphanMatch } from '@/features/ai/transaction-analysis/utils/orphanMatchDiagnostic';
 
 /**
@@ -29,7 +32,13 @@ export function formatBulkResolveError(code: string | undefined): string {
 
 export function useTransactionResolver() {
   const { budgetTrackerService } = useApp();
-  const { presentSuccess, presentWarning, presentError, guardOffline, presentApiError } = useAppToast();
+  const {
+    presentSuccess,
+    presentWarning,
+    presentError,
+    guardOffline,
+    presentApiError,
+  } = useAppToast();
 
   const resolveItems = async (
     resolutions: any[], // Matches with isTracking and transaction fields
@@ -49,10 +58,11 @@ export function useTransactionResolver() {
     // bug. Fail fast with a clear message instead of sending an empty UUID
     // and letting Zod reject it with the unhelpful "Invalid UUID" toast.
     const requestData = {
-      matches: resolutions.map(resolution => {
+      matches: resolutions.map((resolution) => {
         // Find the matching item event to get the effective due date and schedule ID
         const itemEvent = itemEvents.find(
-          e => e.item?.id === resolution.itemId && e.pos === resolution.eventPos
+          (e) =>
+            e.item?.id === resolution.itemId && e.pos === resolution.eventPos,
         );
         // payOn is the effective date (dueOn if no change, or the overridden date if changed)
         // This matches what users see in the PlannerGrid's "Due" column
@@ -107,8 +117,14 @@ export function useTransactionResolver() {
     });
 
     if (!validationResult.success) {
-      console.error('[useTransactionResolver] Validation failed:', validationResult.error);
-      presentError(`Validation error: ${validationResult.error.issues[0].message}`, 'validate transactions');
+      console.error(
+        '[useTransactionResolver] Validation failed:',
+        validationResult.error,
+      );
+      presentError(
+        `Validation error: ${validationResult.error.issues[0].message}`,
+        'validate transactions',
+      );
       throw new Error('Invalid transaction data');
     }
 
@@ -118,14 +134,20 @@ export function useTransactionResolver() {
     }
 
     // Call NEW bulk resolution endpoint (budgetId in URL path)
-    const response = await fetchWithAuth(buildApiUrl(`/api/budgets/${budgetId}/bulk-resolve-transactions`), {
-      method: 'POST',
-      body: JSON.stringify(requestData),
-    });
+    const response = await fetchWithAuth(
+      buildApiUrl(`/api/budgets/${budgetId}/bulk-resolve-transactions`),
+      {
+        method: 'POST',
+        body: JSON.stringify(requestData),
+      },
+    );
 
     if (!response.ok) {
       const errorData = await response.json();
-      console.error('[useTransactionResolver] Backend returned error:', errorData);
+      console.error(
+        '[useTransactionResolver] Backend returned error:',
+        errorData,
+      );
       throw new Error(errorData.error || 'Failed to resolve matches');
     }
 
@@ -134,19 +156,23 @@ export function useTransactionResolver() {
     const totalResolved = result.resolvedCount || 0;
     const totalAdded = result.transactionsAddedCount || 0;
     const totalErrors = result.failedCount || 0;
-    const errors = result.failures?.map(f => f.error) || [];
+    const errors = result.failures?.map((f) => f.error) || [];
 
     // Show result toast
     if (totalResolved > 0 && totalErrors === 0) {
       presentSuccess(
         `Successfully resolved ${totalResolved} transaction${totalResolved > 1 ? 's' : ''}${
-          totalAdded > totalResolved ? `, added ${totalAdded - totalResolved} to tracking items` : ''
+          totalAdded > totalResolved
+            ? `, added ${totalAdded - totalResolved} to tracking items`
+            : ''
         }`,
       );
     } else if (totalResolved > 0 && totalErrors > 0) {
       presentWarning(`Resolved ${totalResolved}, ${totalErrors} failed`);
     } else if (totalAdded > 0 && totalResolved === 0 && totalErrors === 0) {
-      presentSuccess(`Added ${totalAdded} transaction${totalAdded > 1 ? 's' : ''} to tracking items`);
+      presentSuccess(
+        `Added ${totalAdded} transaction${totalAdded > 1 ? 's' : ''} to tracking items`,
+      );
     } else if (totalErrors > 0) {
       presentError(formatBulkResolveError(errors[0]), 'process transactions');
     }

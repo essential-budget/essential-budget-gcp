@@ -55,7 +55,6 @@ interface ImportResult {
  * - importBudget: Coordinates budget/account/category/item repositories in single transaction
  */
 export class BackupRepository extends BaseRepository<unknown> {
-
   /**
    * Export a specific budget with all its data in frontend format
    */
@@ -150,7 +149,9 @@ export class BackupRepository extends BaseRepository<unknown> {
         // One-time schedule
         const onDate = this.normalizeDateToNoonUTC(schedule.one_time_date);
         if (!onDate) {
-          console.warn(`Skipping one-time schedule ${schedule.id}: invalid one_time_date`);
+          console.warn(
+            `Skipping one-time schedule ${schedule.id}: invalid one_time_date`,
+          );
           continue;
         }
         backupSchedule = {
@@ -161,9 +162,13 @@ export class BackupRepository extends BaseRepository<unknown> {
       } else if (schedule.is_weekly === true) {
         // Weekly recurring schedule
         const dys = weekdaysMap.get(schedule.id);
-        const begDate = schedule.start_date ? this.normalizeDateToNoonUTC(schedule.start_date) : null;
+        const begDate = schedule.start_date
+          ? this.normalizeDateToNoonUTC(schedule.start_date)
+          : null;
         if (!dys || dys.length === 0 || !begDate) {
-          console.warn(`Skipping weekly schedule ${schedule.id}: missing dys or beg`);
+          console.warn(
+            `Skipping weekly schedule ${schedule.id}: missing dys or beg`,
+          );
           continue;
         }
         backupSchedule = {
@@ -175,15 +180,21 @@ export class BackupRepository extends BaseRepository<unknown> {
           beg: begDate.toISOString().split('T')[0],
           hasEnd: schedule.has_end ?? false,
           end: schedule.end_date
-            ? this.normalizeDateToNoonUTC(schedule.end_date)?.toISOString().split('T')[0]
+            ? this.normalizeDateToNoonUTC(schedule.end_date)
+                ?.toISOString()
+                .split('T')[0]
             : undefined,
         };
       } else {
         // Monthly recurring schedule (default)
         const dts = monthlyDatesMap.get(schedule.id);
-        const begDate = schedule.start_date ? this.normalizeDateToNoonUTC(schedule.start_date) : null;
+        const begDate = schedule.start_date
+          ? this.normalizeDateToNoonUTC(schedule.start_date)
+          : null;
         if (!dts || dts.length === 0 || !begDate) {
-          console.warn(`Skipping monthly schedule ${schedule.id}: missing dts or beg`);
+          console.warn(
+            `Skipping monthly schedule ${schedule.id}: missing dts or beg`,
+          );
           continue;
         }
         backupSchedule = {
@@ -195,7 +206,9 @@ export class BackupRepository extends BaseRepository<unknown> {
           beg: begDate.toISOString().split('T')[0],
           hasEnd: schedule.has_end ?? false,
           end: schedule.end_date
-            ? this.normalizeDateToNoonUTC(schedule.end_date)?.toISOString().split('T')[0]
+            ? this.normalizeDateToNoonUTC(schedule.end_date)
+                ?.toISOString()
+                .split('T')[0]
             : undefined,
         };
       }
@@ -334,7 +347,7 @@ export class BackupRepository extends BaseRepository<unknown> {
           validThmId = budgetData.thmId;
         } else {
           console.warn(
-            `[RESTORE] Theme ${budgetData.thmId} not found or not accessible - skipping theme assignment`
+            `[RESTORE] Theme ${budgetData.thmId} not found or not accessible - skipping theme assignment`,
           );
         }
       }
@@ -355,7 +368,7 @@ export class BackupRepository extends BaseRepository<unknown> {
           validIcnSetId = budgetData.icnSetId;
         } else {
           console.warn(
-            `[RESTORE] Icon set ${budgetData.icnSetId} not found or not accessible - skipping icon set assignment`
+            `[RESTORE] Icon set ${budgetData.icnSetId} not found or not accessible - skipping icon set assignment`,
           );
         }
       }
@@ -465,7 +478,9 @@ export class BackupRepository extends BaseRepository<unknown> {
         // Items use act/cat as names - look up IDs from the maps
         let accountId = accountIdMap[itemData.act];
         let categoryId = categoryIdMap[itemData.cat];
-        let transferToAccountId = itemData.xfr ? accountIdMap[itemData.xfr] : undefined;
+        let transferToAccountId = itemData.xfr
+          ? accountIdMap[itemData.xfr]
+          : undefined;
 
         // Auto-create missing account if needed
         if (!accountId && itemData.act) {
@@ -551,11 +566,20 @@ export class BackupRepository extends BaseRepository<unknown> {
             }
 
             // Recurring schedules (rep: true) - need date correction
-            const originalBeg = DateUtils.toDateAtNoon(sch.beg ? new Date(sch.beg) : new Date());
-            const originalEnd = sch.end ? DateUtils.toDateAtNoon(sch.end) : undefined;
+            const originalBeg = DateUtils.toDateAtNoon(
+              sch.beg ? new Date(sch.beg) : new Date(),
+            );
+            const originalEnd = sch.end
+              ? DateUtils.toDateAtNoon(sch.end)
+              : undefined;
 
             // Skip recurring schedules that have already ended (end date before start date)
-            if (scheduleStartDate && sch.hasEnd && originalEnd && originalEnd < startDate) {
+            if (
+              scheduleStartDate &&
+              sch.hasEnd &&
+              originalEnd &&
+              originalEnd < startDate
+            ) {
               continue;
             }
 
@@ -568,9 +592,10 @@ export class BackupRepository extends BaseRepository<unknown> {
               .split('T')[0];
 
             // Create a properly typed schedule for correction
-            const backupScheduleWithDate: ValidatedBackupSchedule = sch.weekly === true
-              ? { ...sch, beg: baseDateString }
-              : { ...sch, beg: baseDateString };
+            const backupScheduleWithDate: ValidatedBackupSchedule =
+              sch.weekly === true
+                ? { ...sch, beg: baseDateString }
+                : { ...sch, beg: baseDateString };
 
             // Apply date correction to align with weekly/monthly schedules
             // This ensures the start date falls on one of the recurring days/dates
@@ -662,7 +687,6 @@ export class BackupRepository extends BaseRepository<unknown> {
     });
   }
 
-
   /**
    * Log audit event for backup/restore operations
    * NOTE: This is non-critical - if audit_logs table doesn't exist, we don't fail the operation
@@ -710,4 +734,3 @@ export function createBackupRepository(
 ): BackupRepository {
   return new BackupRepository(options);
 }
-

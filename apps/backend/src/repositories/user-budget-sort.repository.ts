@@ -31,7 +31,7 @@ export class UserBudgetSortRepository {
    */
   async findByUserAndBudget(
     userId: string,
-    budgetId: string
+    budgetId: string,
   ): Promise<number | null> {
     // row-security-ignore: Query filtered by authenticated user_id
     const [record] = await this.sqlClient<UserBudgetSort[]>`
@@ -72,7 +72,7 @@ export class UserBudgetSortRepository {
   async updateSort(
     userId: string,
     budgetId: string,
-    sortOrder: number
+    sortOrder: number,
   ): Promise<void> {
     // row-security-ignore: Function validates user has view access to budget
     await this.sqlClient`
@@ -137,7 +137,7 @@ export class UserBudgetSortRepository {
    */
   async bulkUpdateSort(
     userId: string,
-    updates: Array<{ budgetId: string; sortOrder: number }>
+    updates: Array<{ budgetId: string; sortOrder: number }>,
   ): Promise<void> {
     // row-security-ignore: Function validates user has view access to each budget
     // Use transaction to ensure atomicity

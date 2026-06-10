@@ -1,4 +1,10 @@
-import React, { useCallback, useEffect, useRef, useState, forwardRef } from 'react';
+import React, {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  forwardRef,
+} from 'react';
 import { IonInput } from '@ionic/react';
 import { InputInputEventDetail, IonInputCustomEvent } from '@ionic/core';
 import { NumberUtils } from '@/core/utils/NumberUtils';
@@ -41,141 +47,141 @@ const CurrencyInput = forwardRef<HTMLIonInputElement, CurrencyInputProps>(
     },
     ref,
   ) => {
-  // Track whether component has been initialized
-  const isInitialized = useRef(false);
+    // Track whether component has been initialized
+    const isInitialized = useRef(false);
 
-  const [errorMessage, setErrorMessage] = useState('');
+    const [errorMessage, setErrorMessage] = useState('');
 
-  // Format and validate currency value
-  const formatCurrencyValue = useCallback(
-    (rawValue: string) => {
-      if (!rawValue) return { formattedValue: '', error: '' };
+    // Format and validate currency value
+    const formatCurrencyValue = useCallback(
+      (rawValue: string) => {
+        if (!rawValue) return { formattedValue: '', error: '' };
 
-      try {
-        // Check for validation errors
-        const inputError = NumberUtils.validateCurrency(rawValue, currency);
+        try {
+          // Check for validation errors
+          const inputError = NumberUtils.validateCurrency(rawValue, currency);
 
-        // Only format if there are no errors
-        if (!inputError) {
-          const minorUnits = NumberUtils.currencyToMinorUnits(
-            rawValue,
-            currency,
-          );
-          const formattedValue = NumberUtils.formatCurrency(
-            minorUnits,
-            currency,
-          );
-          return { formattedValue, error: '' };
+          // Only format if there are no errors
+          if (!inputError) {
+            const minorUnits = NumberUtils.currencyToMinorUnits(
+              rawValue,
+              currency,
+            );
+            const formattedValue = NumberUtils.formatCurrency(
+              minorUnits,
+              currency,
+            );
+            return { formattedValue, error: '' };
+          }
+          return { formattedValue: rawValue, error: inputError };
+        } catch {
+          return { formattedValue: rawValue, error: 'Error parsing input' };
         }
-        return { formattedValue: rawValue, error: inputError };
-      } catch {
-        return { formattedValue: rawValue, error: 'Error parsing input' };
-      }
-    },
-    [currency],
-  );
+      },
+      [currency],
+    );
 
-  // Update parent with new value and validity
-  const updateValue = useCallback(
-    (formattedValue: string, error: string) => {
+    // Update parent with new value and validity
+    const updateValue = useCallback(
+      (formattedValue: string, error: string) => {
+        // Create a custom event to match the expected type for onIonChange
+        if (onIonChange) {
+          const customEvent = new CustomEvent('ionChange', {
+            detail: { value: formattedValue },
+          });
+          onIonChange(customEvent as CustomEvent<{ value: string }>);
+        }
+
+        // Notify parent about validity if callback provided
+        if (onValidityChange) {
+          setErrorMessage(error);
+          onValidityChange(error);
+        }
+      },
+      [onIonChange, onValidityChange],
+    );
+
+    // Format the value on initial render
+    useEffect(() => {
+      // Only run this logic once when the component mounts
+      if (!isInitialized.current) {
+        isInitialized.current = true;
+
+        const { formattedValue, error } = formatCurrencyValue(
+          value?.toString() ?? '',
+        );
+
+        updateValue(formattedValue, error);
+      }
+    }, [formatCurrencyValue, updateValue, value]);
+
+    // Handle currency input formatting on blur
+    const handleBlur = (e: IonInputCustomEvent<FocusEvent>) => {
+      const valueEntered = (e.target.value ?? '').toString();
+
+      if (valueEntered) {
+        const { formattedValue, error } = formatCurrencyValue(valueEntered);
+        updateValue(formattedValue, error);
+      }
+
+      // Allow parent to handle the blur event
+      if (onIonBlur) {
+        onIonBlur(e);
+      }
+    };
+
+    useEffect(() => {
+      if (value.length === 0 && required && touched) {
+        setErrorMessage('Required');
+        if (onValidityChange) {
+          onValidityChange('Required');
+        }
+      } else if (errorMessage === 'Required') {
+        setErrorMessage('');
+      }
+    }, [touched, onValidityChange, required, value.length, errorMessage]);
+
+    // Get currency placeholder based on decimal places
+    const getDefaultPlaceholder = () => {
+      return NumberUtils.formatCurrency(0, currency);
+    };
+
+    // Handle currency input validation
+    const handleInput = (e: IonInputCustomEvent<InputInputEventDetail>) => {
+      const currentValue = (e.detail.value ?? '').toString();
+
       // Create a custom event to match the expected type for onIonChange
       if (onIonChange) {
         const customEvent = new CustomEvent('ionChange', {
-          detail: { value: formattedValue },
+          detail: { value: currentValue },
         });
         onIonChange(customEvent as CustomEvent<{ value: string }>);
       }
 
-      // Notify parent about validity if callback provided
-      if (onValidityChange) {
-        setErrorMessage(error);
-        onValidityChange(error);
+      if (touched) {
+        // Validate input format as user types
+        const inputError = NumberUtils.validateCurrency(currentValue, currency);
+
+        // Notify parent about validity if callback provided
+        if (onValidityChange) {
+          setErrorMessage(inputError);
+          onValidityChange(inputError);
+        }
       }
-    },
-    [onIonChange, onValidityChange],
-  );
 
-  // Format the value on initial render
-  useEffect(() => {
-    // Only run this logic once when the component mounts
-    if (!isInitialized.current) {
-      isInitialized.current = true;
-
-      const { formattedValue, error } = formatCurrencyValue(
-        value?.toString() ?? '',
-      );
-
-      updateValue(formattedValue, error);
-    }
-  }, [formatCurrencyValue, updateValue, value]);
-
-  // Handle currency input formatting on blur
-  const handleBlur = (e: IonInputCustomEvent<FocusEvent>) => {
-    const valueEntered = (e.target.value ?? '').toString();
-
-    if (valueEntered) {
-      const { formattedValue, error } = formatCurrencyValue(valueEntered);
-      updateValue(formattedValue, error);
-    }
-
-    // Allow parent to handle the blur event
-    if (onIonBlur) {
-      onIonBlur(e);
-    }
-  };
-
-  useEffect(() => {
-    if (value.length === 0 && required && touched) {
-      setErrorMessage('Required');
-      if (onValidityChange) {
-        onValidityChange('Required');
+      // Allow parent to handle the input event
+      if (onIonInput) {
+        onIonInput(e);
       }
-    } else if (errorMessage === 'Required') {
-      setErrorMessage('');
-    }
-  }, [touched, onValidityChange, required, value.length, errorMessage]);
+    };
 
-  // Get currency placeholder based on decimal places
-  const getDefaultPlaceholder = () => {
-    return NumberUtils.formatCurrency(0, currency);
-  };
+    // Validate current value
+    const validationError = touched
+      ? errorMessage ||
+        NumberUtils.validateCurrency(value?.toString() || '', currency)
+      : '';
 
-  // Handle currency input validation
-  const handleInput = (e: IonInputCustomEvent<InputInputEventDetail>) => {
-    const currentValue = (e.detail.value ?? '').toString();
-
-    // Create a custom event to match the expected type for onIonChange
-    if (onIonChange) {
-      const customEvent = new CustomEvent('ionChange', {
-        detail: { value: currentValue },
-      });
-      onIonChange(customEvent as CustomEvent<{ value: string }>);
-    }
-
-    if (touched) {
-      // Validate input format as user types
-      const inputError = NumberUtils.validateCurrency(currentValue, currency);
-
-      // Notify parent about validity if callback provided
-      if (onValidityChange) {
-        setErrorMessage(inputError);
-        onValidityChange(inputError);
-      }
-    }
-
-    // Allow parent to handle the input event
-    if (onIonInput) {
-      onIonInput(e);
-    }
-  };
-
-  // Validate current value
-  const validationError = touched
-    ? errorMessage ||
-      NumberUtils.validateCurrency(value?.toString() || '', currency)
-    : '';
-
-  // Generate validation classes
+    // Generate validation classes
     return (
       <>
         <IonInput

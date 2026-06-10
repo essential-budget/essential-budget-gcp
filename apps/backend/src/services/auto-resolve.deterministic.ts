@@ -92,16 +92,26 @@ function daysBetween(a: Date, b: Date): number {
 }
 
 /** Date-tolerance check per event frequency. */
-export function withinDate(tx: AutoResolveTransaction, event: AutoResolveEvent): boolean {
-  const tolerance = DATE_TOLERANCE_DAYS[event.frequency] ?? DATE_TOLERANCE_DAYS.unknown;
+export function withinDate(
+  tx: AutoResolveTransaction,
+  event: AutoResolveEvent,
+): boolean {
+  const tolerance =
+    DATE_TOLERANCE_DAYS[event.frequency] ?? DATE_TOLERANCE_DAYS.unknown;
   return daysBetween(tx.date, event.date) <= tolerance;
 }
 
 /** Amount-tolerance check: ±$5 OR ±5%, whichever is larger. */
-export function withinAmount(tx: AutoResolveTransaction, event: AutoResolveEvent): boolean {
+export function withinAmount(
+  tx: AutoResolveTransaction,
+  event: AutoResolveEvent,
+): boolean {
   const txAbs = Math.abs(tx.amount);
   const eventAbs = Math.abs(event.amount);
-  const tolerance = Math.max(AMOUNT_TOLERANCE_CENTS, Math.round(eventAbs * AMOUNT_TOLERANCE_PERCENT));
+  const tolerance = Math.max(
+    AMOUNT_TOLERANCE_CENTS,
+    Math.round(eventAbs * AMOUNT_TOLERANCE_PERCENT),
+  );
   return Math.abs(txAbs - eventAbs) <= tolerance;
 }
 
@@ -110,7 +120,10 @@ export function withinAmount(tx: AutoResolveTransaction, event: AutoResolveEvent
  * alone (legacy AI behavior). With bnk, we require a normalized substring
  * match on the transaction description.
  */
-export function matchesBnk(tx: AutoResolveTransaction, event: AutoResolveEvent): boolean {
+export function matchesBnk(
+  tx: AutoResolveTransaction,
+  event: AutoResolveEvent,
+): boolean {
   if (!event.bnk) return true;
   const description = normalizeMerchantString(tx.description);
   const bnk = normalizeMerchantString(event.bnk);
@@ -123,7 +136,10 @@ export function matchesBnk(tx: AutoResolveTransaction, event: AutoResolveEvent):
  * dominates, amount is a secondary tiebreaker — mirrors the AI prompt's
  * "best match" instruction and the planner's mental model.
  */
-function matchScore(tx: AutoResolveTransaction, event: AutoResolveEvent): number {
+function matchScore(
+  tx: AutoResolveTransaction,
+  event: AutoResolveEvent,
+): number {
   const dateDelta = daysBetween(tx.date, event.date);
   const amtDelta = Math.abs(Math.abs(tx.amount) - Math.abs(event.amount));
   // Date deltas dominate amount deltas — scale by 1e6 cents (a transaction
@@ -147,7 +163,10 @@ function matchFixedEvents(
     .slice()
     .sort((a, b) => a.date.getTime() - b.date.getTime());
 
-  const matches: Array<{ event: AutoResolveEvent; tx: AutoResolveTransaction }> = [];
+  const matches: Array<{
+    event: AutoResolveEvent;
+    tx: AutoResolveTransaction;
+  }> = [];
 
   for (const event of fixedEvents) {
     const candidates = account.transactions.filter((tx) => {
@@ -175,13 +194,20 @@ function matchTrackingEvents(
   // bnk matches the event's bnk (or item name fallback). Conservative when
   // signal is weak — no bnk and short itemName ⇒ no matches surface.
   const trackingEvents = account.events.filter((e) => e.trk);
-  const matches: Array<{ event: AutoResolveEvent; tx: AutoResolveTransaction }> = [];
+  const matches: Array<{
+    event: AutoResolveEvent;
+    tx: AutoResolveTransaction;
+  }> = [];
 
   for (const event of trackingEvents) {
     const signal = normalizeMerchantString(event.bnk ?? event.itemName ?? '');
     if (signal.length < 3) continue;
-    const periodStart = event.periodStart ?? new Date(event.date.getTime() - 30 * 24 * 60 * 60 * 1000);
-    const periodEnd = event.periodEnd ?? new Date(event.date.getTime() + 30 * 24 * 60 * 60 * 1000);
+    const periodStart =
+      event.periodStart ??
+      new Date(event.date.getTime() - 30 * 24 * 60 * 60 * 1000);
+    const periodEnd =
+      event.periodEnd ??
+      new Date(event.date.getTime() + 30 * 24 * 60 * 60 * 1000);
 
     for (const tx of account.transactions) {
       if (!unmatched.has(tx.hash)) continue;
@@ -200,7 +226,9 @@ function matchTrackingEvents(
 // Top-level orchestrator — short ordered sequence per plan §4.5
 // ============================================================================
 
-export function computeAutoResolveMatches(input: AutoResolveInput): AITransactionMatchingResponse {
+export function computeAutoResolveMatches(
+  input: AutoResolveInput,
+): AITransactionMatchingResponse {
   const result: AITransactionMatchingResponse = [];
 
   for (const account of input.accounts) {
@@ -213,7 +241,10 @@ export function computeAutoResolveMatches(input: AutoResolveInput): AITransactio
     const trackingMatches = matchTrackingEvents(account, unmatched);
 
     // Group matches back into events to mirror the AI response shape.
-    const eventMatchesByKey = new Map<string, { event: AutoResolveEvent; txs: AutoResolveTransaction[] }>();
+    const eventMatchesByKey = new Map<
+      string,
+      { event: AutoResolveEvent; txs: AutoResolveTransaction[] }
+    >();
     for (const m of [...fixedMatches, ...trackingMatches]) {
       const key = `${m.event.itemId}:${m.event.pos}`;
       const slot = eventMatchesByKey.get(key) ?? { event: m.event, txs: [] };
@@ -250,7 +281,9 @@ export function computeAutoResolveMatches(input: AutoResolveInput): AITransactio
  * Returns null when the line doesn't have all four fields or the amount
  * isn't a number — these are skipped rather than failing the request.
  */
-export function parseAutoResolveCsvLine(line: string): AutoResolveTransaction | null {
+export function parseAutoResolveCsvLine(
+  line: string,
+): AutoResolveTransaction | null {
   const trimmed = line.trim();
   if (!trimmed) return null;
 
@@ -260,7 +293,9 @@ export function parseAutoResolveCsvLine(line: string): AutoResolveTransaction | 
   if (!hashMatch) return null;
   const hash = hashMatch[1];
 
-  const withoutHash = trimmed.slice(0, trimmed.length - hashMatch[0].length).replace(/,\s*$/, '');
+  const withoutHash = trimmed
+    .slice(0, trimmed.length - hashMatch[0].length)
+    .replace(/,\s*$/, '');
   // After dropping the hash, the line is `Date,Description,Amount`. The
   // description may contain commas, so we anchor on the first and last
   // commas to identify the date and amount.
@@ -290,7 +325,9 @@ export function parseAutoResolveCsvLine(line: string): AutoResolveTransaction | 
  * Drops the header (first line). Skips data lines that fail
  * `parseAutoResolveCsvLine` — see plan §4 Phase 3.
  */
-export function parseAutoResolveCsvSection(content: string): AutoResolveTransaction[] {
+export function parseAutoResolveCsvSection(
+  content: string,
+): AutoResolveTransaction[] {
   const lines = content.split('\n');
   const out: AutoResolveTransaction[] = [];
   for (let i = 1; i < lines.length; i++) {

@@ -16,12 +16,16 @@ interface CacheEntry<T> {
 /**
  * Set item in cache with TTL
  */
-export async function setCacheItem<T>(key: string, data: T, ttlMs: number): Promise<void> {
+export async function setCacheItem<T>(
+  key: string,
+  data: T,
+  ttlMs: number,
+): Promise<void> {
   try {
     const entry: CacheEntry<T> = {
       data,
       timestamp: Date.now(),
-      ttl: ttlMs
+      ttl: ttlMs,
     };
     await StorageUtils.set(key, JSON.stringify(entry));
   } catch (error) {

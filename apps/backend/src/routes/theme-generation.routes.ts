@@ -20,9 +20,16 @@ import {
   getFallbackIcon,
   type IconGenerationStep,
 } from '../services/icon-generation.service';
-import { suggestIconMetadata, type IconMetadataSuggestion } from '../services/icon-metadata.service';
+import {
+  suggestIconMetadata,
+  type IconMetadataSuggestion,
+} from '../services/icon-metadata.service';
 import { TraceLogger } from '../utils/logger';
-import { LINE_THICKNESS_VALUES, CornerSmoothingSchema, DEFAULT_CORNER_SMOOTHING } from '@my-eb-app/shared/schemas/budget-tracker';
+import {
+  LINE_THICKNESS_VALUES,
+  CornerSmoothingSchema,
+  DEFAULT_CORNER_SMOOTHING,
+} from '@my-eb-app/shared/schemas/budget-tracker';
 import { redisService } from '../services/redis';
 import { createIconGenerationProgressEvent } from '../types/events';
 import { createCreditsService } from '../services/credits.service';
@@ -129,39 +136,37 @@ generationRoutes.get('/quota', async (c) => {
 // THEME COLORS GENERATION
 // ============================================================================
 
-const GenerateColorsSchema = z.object({
-  description: z
-    .string()
-    .max(500)
-    .optional(),
-  preset: z
-    .enum([
-      'americana',
-      'candyPink',
-      'christmas',
-      'classic',
-      'easter',
-      'fuchsia',
-      'halloween',
-      'mechanic',
-      'minimal',
-      'modern',
-      'neon',
-      'newyears',
-      'playful',
-      'primary',
-      'professional',
-      'rustic',
-      'thanksgiving',
-      'tropical',
-      'tuxedo',
-      'vibrant',
-    ])
-    .optional(),
-}).refine(
-  (data) => data.description || data.preset,
-  { message: 'Either description or preset is required' }
-);
+const GenerateColorsSchema = z
+  .object({
+    description: z.string().max(500).optional(),
+    preset: z
+      .enum([
+        'americana',
+        'candyPink',
+        'christmas',
+        'classic',
+        'easter',
+        'fuchsia',
+        'halloween',
+        'mechanic',
+        'minimal',
+        'modern',
+        'neon',
+        'newyears',
+        'playful',
+        'primary',
+        'professional',
+        'rustic',
+        'thanksgiving',
+        'tropical',
+        'tuxedo',
+        'vibrant',
+      ])
+      .optional(),
+  })
+  .refine((data) => data.description || data.preset, {
+    message: 'Either description or preset is required',
+  });
 
 // POST /api/generate/theme-colors - Generate theme colors using AI
 generationRoutes.post(
@@ -182,7 +187,12 @@ generationRoutes.post(
       });
 
       const timezone = c.req.header('X-Timezone');
-      const pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
+      const pgUser = await ensurePostgresUser(
+        user.uid,
+        user.email,
+        options,
+        timezone,
+      );
 
       // Generate theme colors using TrackedAIProvider (logs to ai_usage, enforces limits)
       const result = await generateThemeColors(
@@ -199,20 +209,26 @@ generationRoutes.post(
           logger.warn('Theme color generation blocked by content filter', {
             description: validated.description,
           });
-          return c.json({
-            error: result.error,
-            moderationRejection: true,
-            tokens: result.tokens,
-            model: result.model,
-          }, 400);
+          return c.json(
+            {
+              error: result.error,
+              moderationRejection: true,
+              tokens: result.tokens,
+              model: result.model,
+            },
+            400,
+          );
         }
 
         logger.warn('Theme color generation failed', { error: result.error });
-        return c.json({
-          error: result.error,
-          tokens: result.tokens,
-          model: result.model,
-        }, 400);
+        return c.json(
+          {
+            error: result.error,
+            tokens: result.tokens,
+            model: result.model,
+          },
+          400,
+        );
       }
 
       logger.info('Theme colors generated successfully', {
@@ -288,7 +304,10 @@ generationRoutes.post('/icon', jsonValidator(GenerateIconSchema), async (c) => {
 
     // Log each image generation API call individually
     const aiUsageRepo = createAIUsageRepository();
-    if (result.imageGenerationUsages && result.imageGenerationUsages.length > 0) {
+    if (
+      result.imageGenerationUsages &&
+      result.imageGenerationUsages.length > 0
+    ) {
       const usages = result.imageGenerationUsages;
       for (let i = 0; i < usages.length; i++) {
         const usage = usages[i];
@@ -405,7 +424,13 @@ generationRoutes.post(
       let totalImages = 0;
 
       // Collect all individual usage records across all results
-      const allImageGenerationUsages: Array<{ model: string; imageCount: number; costCents: number; responseTimeMs: number; error?: string }> = [];
+      const allImageGenerationUsages: Array<{
+        model: string;
+        imageCount: number;
+        costCents: number;
+        responseTimeMs: number;
+        error?: string;
+      }> = [];
 
       for (const [_key, result] of results) {
         if (result.imageGenerationUsages) {
@@ -548,14 +573,22 @@ generationRoutes.post(
 
       // Check if icon set is published or revoked (can't generate icons for published/revoked sets)
       if (iconSet.pub || iconSet.revoked) {
-        return c.json({
-          error: 'Icon set is published and cannot be modified',
-          code: 'ICON_SET_PUBLISHED',
-        }, 403);
+        return c.json(
+          {
+            error: 'Icon set is published and cannot be modified',
+            code: 'ICON_SET_PUBLISHED',
+          },
+          403,
+        );
       }
 
       // Credit cost depends on quality level
-      creditAmount = validated.quality === 'high' ? 3 : validated.quality === 'standard' ? 2 : 1;
+      creditAmount =
+        validated.quality === 'high'
+          ? 3
+          : validated.quality === 'standard'
+            ? 2
+            : 1;
 
       // Consume credits BEFORE generation (prevents gaming by closing browser)
       const consumeResult = await creditsService.consumeCredits({
@@ -586,10 +619,16 @@ generationRoutes.post(
       const strokeWidth = LINE_THICKNESS_VALUES[iconSet.lineThk || 'thick'];
 
       // Get corner smoothing (use request override, then icon set default, then default constant)
-      const cornerSmoothing = validated.cornerSmoothing ?? iconSet.cornerSmoothing ?? DEFAULT_CORNER_SMOOTHING;
+      const cornerSmoothing =
+        validated.cornerSmoothing ??
+        iconSet.cornerSmoothing ??
+        DEFAULT_CORNER_SMOOTHING;
 
       // Progress callback publishes SSE events via Redis
-      const onProgress = async (step: IconGenerationStep, status: 'complete' | 'retry' = 'complete') => {
+      const onProgress = async (
+        step: IconGenerationStep,
+        status: 'complete' | 'retry' = 'complete',
+      ) => {
         const event = createIconGenerationProgressEvent(
           user.uid, // Firebase UID for routing
           validated.iconSetId,
@@ -642,7 +681,10 @@ generationRoutes.post(
 
       // Log each image moderation API call individually (Vision SafeSearch + Text Detection)
       // Marked free since icon generation is paid via icon credits, not monthly AI budget
-      if (result.imageModerationUsages && result.imageModerationUsages.length > 0) {
+      if (
+        result.imageModerationUsages &&
+        result.imageModerationUsages.length > 0
+      ) {
         for (const usage of result.imageModerationUsages) {
           await aiUsageRepo.recordImageUsage({
             userId: pgUser.id,
@@ -664,7 +706,10 @@ generationRoutes.post(
 
       // Log each image generation API call individually (Imagen)
       // Marked free since icon generation is paid via icon credits, not monthly AI budget
-      if (result.imageGenerationUsages && result.imageGenerationUsages.length > 0) {
+      if (
+        result.imageGenerationUsages &&
+        result.imageGenerationUsages.length > 0
+      ) {
         for (const usage of result.imageGenerationUsages) {
           await aiUsageRepo.recordImageUsage({
             userId: pgUser.id,
@@ -705,10 +750,15 @@ generationRoutes.post(
               creditAmount,
               `Technical failure: ${result.error || 'Generation failed'}`,
             );
-            logger.info('Credit refunded due to technical failure', { error: result.error });
+            logger.info('Credit refunded due to technical failure', {
+              error: result.error,
+            });
           } catch (refundError) {
             // Log but don't fail the response - user already knows generation failed
-            logger.error('Failed to refund credit after technical failure', refundError);
+            logger.error(
+              'Failed to refund credit after technical failure',
+              refundError,
+            );
           }
         }
 
@@ -728,9 +778,10 @@ generationRoutes.post(
       // Pass the generated PNG so the AI can describe what it actually sees (vision)
       let suggestedMetadata: IconMetadataSuggestion | null = null;
       try {
-        const nameForMetadata = validated.key === '_temp'
-          ? validated.description.split(/[.,!?]/)[0].trim() // Use first sentence of description
-          : validated.key;
+        const nameForMetadata =
+          validated.key === '_temp'
+            ? validated.description.split(/[.,!?]/)[0].trim() // Use first sentence of description
+            : validated.key;
         suggestedMetadata = await suggestIconMetadata(
           nameForMetadata,
           validated.description,
@@ -744,7 +795,9 @@ generationRoutes.post(
 
         // Log AI usage for metadata suggestion (Gemini with optional vision)
         if (suggestedMetadata.usage) {
-          const { calculateTokenCost } = await import('../lib/config/ai-pricing.config');
+          const { calculateTokenCost } = await import(
+            '../lib/config/ai-pricing.config'
+          );
           const costs = calculateTokenCost(
             suggestedMetadata.usage.model,
             suggestedMetadata.usage.promptTokens,
@@ -776,7 +829,9 @@ generationRoutes.post(
         // Send progress event for metadata suggestion completion
         await onProgress('metadata-suggestion');
       } catch (metadataError) {
-        logger.warn('Failed to suggest icon metadata', { error: metadataError });
+        logger.warn('Failed to suggest icon metadata', {
+          error: metadataError,
+        });
         // Non-fatal - continue without metadata
       }
 
@@ -858,7 +913,10 @@ generationRoutes.post(
         }
       }
 
-      return c.json({ error: 'Failed to generate icon', creditRefunded: creditConsumed }, 500);
+      return c.json(
+        { error: 'Failed to generate icon', creditRefunded: creditConsumed },
+        500,
+      );
     }
   },
 );

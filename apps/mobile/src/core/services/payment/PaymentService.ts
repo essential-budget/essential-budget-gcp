@@ -90,7 +90,7 @@ export interface PaymentService {
     userEmail: string,
     userId: string,
     onEvent: CheckoutEventCallback,
-    options?: CheckoutOptions
+    options?: CheckoutOptions,
   ): void;
 
   /**
@@ -108,7 +108,7 @@ export interface PaymentService {
    */
   waitForPurchaseCompletion(
     transactionId: string,
-    options?: { maxWaitMs?: number; pollIntervalMs?: number }
+    options?: { maxWaitMs?: number; pollIntervalMs?: number },
   ): Promise<PurchaseResult>;
 
   /**
@@ -121,7 +121,7 @@ export interface PaymentService {
    */
   waitForSubscriptionCompletion(
     transactionId: string,
-    options?: { maxWaitMs?: number; pollIntervalMs?: number }
+    options?: { maxWaitMs?: number; pollIntervalMs?: number },
   ): Promise<SubscriptionResult>;
 
   /**

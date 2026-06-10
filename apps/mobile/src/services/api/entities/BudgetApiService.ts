@@ -42,10 +42,7 @@ export class BudgetApiService {
       const response = await this.apiClient.request<{
         budgets: Budget[];
         budgetCreationUsage?: { used: number; limit: number };
-      }>(
-        'GET',
-        '/api/budgets',
-      );
+      }>('GET', '/api/budgets');
       const sortedBudgets = response.budgets.sort(
         (a, b) => (a.sort ?? 0) - (b.sort ?? 0),
       );
@@ -143,7 +140,11 @@ export class BudgetApiService {
     return created;
   }
 
-  async updateBudget(id: string, updates: Partial<Budget>, opts?: ApiCallOptions): Promise<void> {
+  async updateBudget(
+    id: string,
+    updates: Partial<Budget>,
+    opts?: ApiCallOptions,
+  ): Promise<void> {
     const currentBudgets = this.stateManager.currentBudgets ?? [];
     const currentBudget = currentBudgets.find((b) => b.id === id);
     const currentSelectedBudget = this.stateManager.currentSelectedBudget;
@@ -153,53 +154,55 @@ export class BudgetApiService {
       throw new Error('Budget not found');
     }
 
-    await this.mutationPipeline.executeMutation(
-      'budget',
-      `budget:${id}`,
-      {
-        operation: `update-budget:${id}`,
+    await this.mutationPipeline.executeMutation('budget', `budget:${id}`, {
+      operation: `update-budget:${id}`,
 
-        validate: () => {
-          const result = UpdateBudgetSchema.safeParse(updates);
-          if (!result.success) {
-            console.error(
-              '[OPTIMISTIC:update-budget] Validation failed:',
-              result.error,
-            );
-            return false;
-          }
-          return true;
-        },
-
-        optimisticUpdate: () => {
-          // Include all updates (including computed fields) for local state
-          const optimisticBudget = { ...currentBudget, ...updates, upd: new Date().toISOString() };
-          const updatedBudgets = currentBudgets.map((b) =>
-            b.id === id ? optimisticBudget : b,
+      validate: () => {
+        const result = UpdateBudgetSchema.safeParse(updates);
+        if (!result.success) {
+          console.error(
+            '[OPTIMISTIC:update-budget] Validation failed:',
+            result.error,
           );
-          this.stateManager.setBudgets(updatedBudgets);
-
-          if (currentSelectedBudget?.id === id) {
-            this.stateManager.setSelectedBudget(optimisticBudget);
-          }
-
-          return optimisticBudget;
-        },
-
-        apiCall: async () => {
-          // Only send API-valid fields to the server
-          await this.apiClient.request('PUT', `/api/budgets/${id}`, updates, { correlationId: opts?.correlationId });
-        },
-
-        rollback: () => {
-          this.stateManager.setBudgets(currentBudgets);
-
-          if (currentSelectedBudget?.id === id) {
-            this.stateManager.setSelectedBudget(currentSelectedBudget);
-          }
-        },
+          return false;
+        }
+        return true;
       },
-    );
+
+      optimisticUpdate: () => {
+        // Include all updates (including computed fields) for local state
+        const optimisticBudget = {
+          ...currentBudget,
+          ...updates,
+          upd: new Date().toISOString(),
+        };
+        const updatedBudgets = currentBudgets.map((b) =>
+          b.id === id ? optimisticBudget : b,
+        );
+        this.stateManager.setBudgets(updatedBudgets);
+
+        if (currentSelectedBudget?.id === id) {
+          this.stateManager.setSelectedBudget(optimisticBudget);
+        }
+
+        return optimisticBudget;
+      },
+
+      apiCall: async () => {
+        // Only send API-valid fields to the server
+        await this.apiClient.request('PUT', `/api/budgets/${id}`, updates, {
+          correlationId: opts?.correlationId,
+        });
+      },
+
+      rollback: () => {
+        this.stateManager.setBudgets(currentBudgets);
+
+        if (currentSelectedBudget?.id === id) {
+          this.stateManager.setSelectedBudget(currentSelectedBudget);
+        }
+      },
+    });
   }
 
   /**
@@ -246,7 +249,9 @@ export class BudgetApiService {
         rollback: () => {
           if (deletedBudget) {
             const budgets = this.stateManager.currentBudgets ?? [];
-            const restored = [...budgets, deletedBudget].sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0));
+            const restored = [...budgets, deletedBudget].sort(
+              (a, b) => (a.sort ?? 0) - (b.sort ?? 0),
+            );
             this.stateManager.setBudgets(restored);
           }
           // Rollback usage count
@@ -257,7 +262,9 @@ export class BudgetApiService {
       });
     }
 
-    await this.apiClient.request('DELETE', `/api/budgets/${id}`, undefined, { correlationId: opts?.correlationId });
+    await this.apiClient.request('DELETE', `/api/budgets/${id}`, undefined, {
+      correlationId: opts?.correlationId,
+    });
 
     // Confirm optimistic BEFORE changing budgetId to prevent the budgetId setter
     // from rolling back the delete (which would re-add the budget to the list)

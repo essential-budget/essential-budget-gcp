@@ -28,7 +28,10 @@ mock.module('../../repositories/subscription.repository', () => ({
 }));
 
 // Import after mocks are set up
-import { processTransactionCompleted, type PaddleTransaction } from '../transaction-processor';
+import {
+  processTransactionCompleted,
+  type PaddleTransaction,
+} from '../transaction-processor';
 
 describe('Transaction Processor Service', () => {
   beforeEach(() => {
@@ -69,7 +72,7 @@ describe('Transaction Processor Service', () => {
             credits: 100,
             amount: 9.99,
             currency: 'USD',
-          })
+          }),
         );
       });
 
@@ -150,7 +153,7 @@ describe('Transaction Processor Service', () => {
             status: 'active',
             tier: 'premium',
             source: 'paddle',
-          })
+          }),
         );
       });
 
@@ -192,7 +195,7 @@ describe('Transaction Processor Service', () => {
         expect(mockCreditsService.processPurchase).toHaveBeenCalledWith(
           expect.objectContaining({
             amount: 0, // Falls back to 0
-          })
+          }),
         );
       });
 
@@ -214,7 +217,7 @@ describe('Transaction Processor Service', () => {
         expect(mockCreditsService.processPurchase).toHaveBeenCalledWith(
           expect.objectContaining({
             currency: 'USD', // Falls back to USD
-          })
+          }),
         );
       });
 
@@ -238,7 +241,7 @@ describe('Transaction Processor Service', () => {
           expect.objectContaining({
             ipAddress: '192.168.1.1',
             userAgent: 'Test Agent',
-          })
+          }),
         );
       });
     });

@@ -13,9 +13,14 @@ import { useState, useEffect, useRef, useCallback } from 'react';
  * @param debounceMs - Debounce delay in milliseconds (default: 100)
  * @returns boolean indicating if viewport is below the breakpoint (compact mode)
  */
-export function useResponsiveBreakpoint(breakpointEm: number, debounceMs = 100): boolean {
+export function useResponsiveBreakpoint(
+  breakpointEm: number,
+  debounceMs = 100,
+): boolean {
   const getBreakpointPx = useCallback(() => {
-    const rootFontSize = parseFloat(getComputedStyle(document.documentElement).fontSize);
+    const rootFontSize = parseFloat(
+      getComputedStyle(document.documentElement).fontSize,
+    );
     return breakpointEm * rootFontSize;
   }, [breakpointEm]);
 

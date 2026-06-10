@@ -84,7 +84,7 @@ describe('useItemForm - isDirty for Discard Changes prompt', () => {
     it('should have isDirty = false when modal opens with existing item', async () => {
       const item = createMockItem();
       const { result } = renderHook(() =>
-        useItemForm({ ...defaultProps, item })
+        useItemForm({ ...defaultProps, item }),
       );
 
       await waitForInit(result);
@@ -94,7 +94,7 @@ describe('useItemForm - isDirty for Discard Changes prompt', () => {
 
     it('should have isDirty = false when modal opens for new item', async () => {
       const { result } = renderHook(() =>
-        useItemForm({ ...defaultProps, item: undefined })
+        useItemForm({ ...defaultProps, item: undefined }),
       );
 
       await waitForInit(result);
@@ -107,7 +107,7 @@ describe('useItemForm - isDirty for Discard Changes prompt', () => {
     it('should set isDirty = true when name is changed', async () => {
       const item = createMockItem({ nm: 'Original Name' });
       const { result } = renderHook(() =>
-        useItemForm({ ...defaultProps, item })
+        useItemForm({ ...defaultProps, item }),
       );
 
       await waitForInit(result);
@@ -123,7 +123,7 @@ describe('useItemForm - isDirty for Discard Changes prompt', () => {
     it('should set isDirty = false when name is restored to original', async () => {
       const item = createMockItem({ nm: 'Original Name' });
       const { result } = renderHook(() =>
-        useItemForm({ ...defaultProps, item })
+        useItemForm({ ...defaultProps, item }),
       );
 
       await waitForInit(result);
@@ -134,7 +134,10 @@ describe('useItemForm - isDirty for Discard Changes prompt', () => {
       expect(result.current.isDirty).toBe(true);
 
       act(() => {
-        result.current.setFormData((prev) => ({ ...prev, nm: 'Original Name' }));
+        result.current.setFormData((prev) => ({
+          ...prev,
+          nm: 'Original Name',
+        }));
       });
       expect(result.current.isDirty).toBe(false);
     });
@@ -144,14 +147,17 @@ describe('useItemForm - isDirty for Discard Changes prompt', () => {
     it('should set isDirty = true when description is changed', async () => {
       const item = createMockItem({ des: 'Original description' });
       const { result } = renderHook(() =>
-        useItemForm({ ...defaultProps, item })
+        useItemForm({ ...defaultProps, item }),
       );
 
       await waitForInit(result);
       expect(result.current.isDirty).toBe(false);
 
       act(() => {
-        result.current.setFormData((prev) => ({ ...prev, des: 'New description' }));
+        result.current.setFormData((prev) => ({
+          ...prev,
+          des: 'New description',
+        }));
       });
 
       expect(result.current.isDirty).toBe(true);
@@ -160,13 +166,16 @@ describe('useItemForm - isDirty for Discard Changes prompt', () => {
     it('should set isDirty = true when description is added to empty', async () => {
       const item = createMockItem({ des: '' });
       const { result } = renderHook(() =>
-        useItemForm({ ...defaultProps, item })
+        useItemForm({ ...defaultProps, item }),
       );
 
       await waitForInit(result);
 
       act(() => {
-        result.current.setFormData((prev) => ({ ...prev, des: 'Added description' }));
+        result.current.setFormData((prev) => ({
+          ...prev,
+          des: 'Added description',
+        }));
       });
 
       expect(result.current.isDirty).toBe(true);
@@ -175,7 +184,7 @@ describe('useItemForm - isDirty for Discard Changes prompt', () => {
     it('should set isDirty = true when description is cleared', async () => {
       const item = createMockItem({ des: 'Has description' });
       const { result } = renderHook(() =>
-        useItemForm({ ...defaultProps, item })
+        useItemForm({ ...defaultProps, item }),
       );
 
       await waitForInit(result);
@@ -192,7 +201,7 @@ describe('useItemForm - isDirty for Discard Changes prompt', () => {
     it('should set isDirty = true when account is changed', async () => {
       const item = createMockItem({ act: 'account-1' });
       const { result } = renderHook(() =>
-        useItemForm({ ...defaultProps, item })
+        useItemForm({ ...defaultProps, item }),
       );
 
       await waitForInit(result);
@@ -208,7 +217,7 @@ describe('useItemForm - isDirty for Discard Changes prompt', () => {
     it('should set isDirty = false when account is restored to original', async () => {
       const item = createMockItem({ act: 'account-1' });
       const { result } = renderHook(() =>
-        useItemForm({ ...defaultProps, item })
+        useItemForm({ ...defaultProps, item }),
       );
 
       await waitForInit(result);
@@ -229,7 +238,7 @@ describe('useItemForm - isDirty for Discard Changes prompt', () => {
     it('should set isDirty = true when category is changed', async () => {
       const item = createMockItem({ cat: 'category-1' });
       const { result } = renderHook(() =>
-        useItemForm({ ...defaultProps, item })
+        useItemForm({ ...defaultProps, item }),
       );
 
       await waitForInit(result);
@@ -245,7 +254,7 @@ describe('useItemForm - isDirty for Discard Changes prompt', () => {
     it('should set isDirty = false when category is restored to original', async () => {
       const item = createMockItem({ cat: 'category-1' });
       const { result } = renderHook(() =>
-        useItemForm({ ...defaultProps, item })
+        useItemForm({ ...defaultProps, item }),
       );
 
       await waitForInit(result);
@@ -266,7 +275,7 @@ describe('useItemForm - isDirty for Discard Changes prompt', () => {
     it('should set isDirty = true when auto-pay is enabled', async () => {
       const item = createMockItem({ auto: false });
       const { result } = renderHook(() =>
-        useItemForm({ ...defaultProps, item })
+        useItemForm({ ...defaultProps, item }),
       );
 
       await waitForInit(result);
@@ -282,7 +291,7 @@ describe('useItemForm - isDirty for Discard Changes prompt', () => {
     it('should set isDirty = true when auto-pay is disabled', async () => {
       const item = createMockItem({ auto: true });
       const { result } = renderHook(() =>
-        useItemForm({ ...defaultProps, item })
+        useItemForm({ ...defaultProps, item }),
       );
 
       await waitForInit(result);
@@ -297,7 +306,7 @@ describe('useItemForm - isDirty for Discard Changes prompt', () => {
     it('should set isDirty = false when auto-pay is restored to original', async () => {
       const item = createMockItem({ auto: false });
       const { result } = renderHook(() =>
-        useItemForm({ ...defaultProps, item })
+        useItemForm({ ...defaultProps, item }),
       );
 
       await waitForInit(result);
@@ -318,7 +327,7 @@ describe('useItemForm - isDirty for Discard Changes prompt', () => {
     it('should set isDirty = true when track spending is enabled', async () => {
       const item = createMockItem({ trk: false });
       const { result } = renderHook(() =>
-        useItemForm({ ...defaultProps, item })
+        useItemForm({ ...defaultProps, item }),
       );
 
       await waitForInit(result);
@@ -334,7 +343,7 @@ describe('useItemForm - isDirty for Discard Changes prompt', () => {
     it('should set isDirty = true when track spending is disabled', async () => {
       const item = createMockItem({ trk: true });
       const { result } = renderHook(() =>
-        useItemForm({ ...defaultProps, item })
+        useItemForm({ ...defaultProps, item }),
       );
 
       await waitForInit(result);
@@ -349,7 +358,7 @@ describe('useItemForm - isDirty for Discard Changes prompt', () => {
     it('should set isDirty = false when track spending is restored to original', async () => {
       const item = createMockItem({ trk: false });
       const { result } = renderHook(() =>
-        useItemForm({ ...defaultProps, item })
+        useItemForm({ ...defaultProps, item }),
       );
 
       await waitForInit(result);
@@ -370,7 +379,7 @@ describe('useItemForm - isDirty for Discard Changes prompt', () => {
     it('should set isDirty = true when bank name is changed', async () => {
       const item = createMockItem({ bnk: 'Original Bank' });
       const { result } = renderHook(() =>
-        useItemForm({ ...defaultProps, item })
+        useItemForm({ ...defaultProps, item }),
       );
 
       await waitForInit(result);
@@ -386,7 +395,7 @@ describe('useItemForm - isDirty for Discard Changes prompt', () => {
     it('should set isDirty = true when bank name is added', async () => {
       const item = createMockItem({ bnk: '' });
       const { result } = renderHook(() =>
-        useItemForm({ ...defaultProps, item })
+        useItemForm({ ...defaultProps, item }),
       );
 
       await waitForInit(result);
@@ -401,7 +410,7 @@ describe('useItemForm - isDirty for Discard Changes prompt', () => {
     it('should set isDirty = true when bank name is cleared', async () => {
       const item = createMockItem({ bnk: 'Has Bank' });
       const { result } = renderHook(() =>
-        useItemForm({ ...defaultProps, item })
+        useItemForm({ ...defaultProps, item }),
       );
 
       await waitForInit(result);
@@ -420,7 +429,7 @@ describe('useItemForm - isDirty for Discard Changes prompt', () => {
         sch: [{ id: 'sch-1', amt: 10000, rep: true, weekly: false, evy: 1 }],
       });
       const { result } = renderHook(() =>
-        useItemForm({ ...defaultProps, item })
+        useItemForm({ ...defaultProps, item }),
       );
 
       await waitForInit(result);
@@ -443,7 +452,7 @@ describe('useItemForm - isDirty for Discard Changes prompt', () => {
         sch: [{ id: 'sch-1', amt: 10000, rep: true, weekly: false, evy: 1 }],
       });
       const { result } = renderHook(() =>
-        useItemForm({ ...defaultProps, item })
+        useItemForm({ ...defaultProps, item }),
       );
 
       await waitForInit(result);
@@ -465,7 +474,7 @@ describe('useItemForm - isDirty for Discard Changes prompt', () => {
         sch: [{ id: 'sch-1', amt: 10000, rep: true, weekly: false, evy: 1 }],
       });
       const { result } = renderHook(() =>
-        useItemForm({ ...defaultProps, item })
+        useItemForm({ ...defaultProps, item }),
       );
 
       await waitForInit(result);
@@ -485,7 +494,7 @@ describe('useItemForm - isDirty for Discard Changes prompt', () => {
         ],
       });
       const { result } = renderHook(() =>
-        useItemForm({ ...defaultProps, item })
+        useItemForm({ ...defaultProps, item }),
       );
 
       await waitForInit(result);
@@ -502,7 +511,7 @@ describe('useItemForm - isDirty for Discard Changes prompt', () => {
     it('should set isDirty = true when multiple fields are changed', async () => {
       const item = createMockItem();
       const { result } = renderHook(() =>
-        useItemForm({ ...defaultProps, item })
+        useItemForm({ ...defaultProps, item }),
       );
 
       await waitForInit(result);
@@ -522,7 +531,7 @@ describe('useItemForm - isDirty for Discard Changes prompt', () => {
     it('should remain isDirty = true if only some fields are restored', async () => {
       const item = createMockItem({ nm: 'Original', auto: false });
       const { result } = renderHook(() =>
-        useItemForm({ ...defaultProps, item })
+        useItemForm({ ...defaultProps, item }),
       );
 
       await waitForInit(result);
@@ -553,7 +562,7 @@ describe('useItemForm - isDirty for Discard Changes prompt', () => {
   describe('New item (Add mode)', () => {
     it('should set isDirty = true when name is entered for new item', async () => {
       const { result } = renderHook(() =>
-        useItemForm({ ...defaultProps, item: undefined })
+        useItemForm({ ...defaultProps, item: undefined }),
       );
 
       await waitForInit(result);
@@ -568,7 +577,7 @@ describe('useItemForm - isDirty for Discard Changes prompt', () => {
 
     it('should set isDirty = true when account is selected for new item', async () => {
       const { result } = renderHook(() =>
-        useItemForm({ ...defaultProps, item: undefined })
+        useItemForm({ ...defaultProps, item: undefined }),
       );
 
       await waitForInit(result);
@@ -582,13 +591,16 @@ describe('useItemForm - isDirty for Discard Changes prompt', () => {
 
     it('should set isDirty = true when category is selected for new item', async () => {
       const { result } = renderHook(() =>
-        useItemForm({ ...defaultProps, item: undefined })
+        useItemForm({ ...defaultProps, item: undefined }),
       );
 
       await waitForInit(result);
 
       act(() => {
-        result.current.setFormData((prev) => ({ ...prev, cat: 'category-123' }));
+        result.current.setFormData((prev) => ({
+          ...prev,
+          cat: 'category-123',
+        }));
       });
 
       expect(result.current.isDirty).toBe(true);
@@ -596,7 +608,7 @@ describe('useItemForm - isDirty for Discard Changes prompt', () => {
 
     it('should set isDirty = false when all fields are cleared for new item', async () => {
       const { result } = renderHook(() =>
-        useItemForm({ ...defaultProps, item: undefined })
+        useItemForm({ ...defaultProps, item: undefined }),
       );
 
       await waitForInit(result);
@@ -624,10 +636,9 @@ describe('useItemForm - isDirty for Discard Changes prompt', () => {
   describe('Modal close and reopen', () => {
     it('should reset isDirty when modal closes and reopens', async () => {
       const item = createMockItem();
-      const { result, rerender } = renderHook(
-        (props) => useItemForm(props),
-        { initialProps: { ...defaultProps, item } }
-      );
+      const { result, rerender } = renderHook((props) => useItemForm(props), {
+        initialProps: { ...defaultProps, item },
+      });
 
       await waitForInit(result);
 

@@ -53,20 +53,28 @@ describe('parsePremiumCliArgs', () => {
   test('grant: defaults to dry-run and granted-by from env user', () => {
     const { request } = parsePremiumCliArgs(
       ['grant', '--emails', 'a@x.com', '--reason', 'Testing'],
-      'jane'
+      'jane',
     );
     expect(request).toMatchObject({ execute: false, grantedBy: 'jane' });
   });
 
   test('grant: falls back to admin-script when no env user', () => {
-    const { request } = parsePremiumCliArgs(['grant', '--emails', 'a@x.com', '--reason', 'r']);
+    const { request } = parsePremiumCliArgs([
+      'grant',
+      '--emails',
+      'a@x.com',
+      '--reason',
+      'r',
+    ]);
     expect(request).toMatchObject({ grantedBy: 'admin-script' });
   });
 
   test('grant: missing reason and emails are both reported', () => {
     const { request, errors } = parsePremiumCliArgs(['grant']);
     expect(request).toBeNull();
-    expect(errors).toContain('--emails is required (comma-separated for multiple users)');
+    expect(errors).toContain(
+      '--emails is required (comma-separated for multiple users)',
+    );
     expect(errors).toContain('--reason is required');
   });
 
@@ -83,16 +91,29 @@ describe('parsePremiumCliArgs', () => {
   });
 
   test('revoke: single email only', () => {
-    const ok = parsePremiumCliArgs(['revoke', '--email', 'a@x.com', '--execute']);
-    expect(ok.request).toEqual({ command: 'revoke', email: 'a@x.com', execute: true });
+    const ok = parsePremiumCliArgs([
+      'revoke',
+      '--email',
+      'a@x.com',
+      '--execute',
+    ]);
+    expect(ok.request).toEqual({
+      command: 'revoke',
+      email: 'a@x.com',
+      execute: true,
+    });
 
     const list = parsePremiumCliArgs(['revoke', '--email', 'a@x.com,b@y.com']);
     expect(list.request).toBeNull();
-    expect(list.errors).toEqual(['revoke takes a single --email (no comma-separated lists)']);
+    expect(list.errors).toEqual([
+      'revoke takes a single --email (no comma-separated lists)',
+    ]);
   });
 
   test('revoke: missing or invalid email is rejected', () => {
-    expect(parsePremiumCliArgs(['revoke']).errors).toEqual(['--email is required']);
+    expect(parsePremiumCliArgs(['revoke']).errors).toEqual([
+      '--email is required',
+    ]);
     expect(parsePremiumCliArgs(['revoke', '--email', 'nope']).errors).toEqual([
       'not a valid email address: nope',
     ]);

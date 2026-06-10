@@ -66,9 +66,7 @@ const DueDateCellRenderer: React.FC<ICellRendererParams> = (params) => {
         >
           {originalDate}
         </div>
-        <div style={{}}>
-          {newDate}
-        </div>
+        <div style={{}}>{newDate}</div>
       </div>
     );
   }
@@ -119,9 +117,7 @@ const DueDateCellRenderer: React.FC<ICellRendererParams> = (params) => {
       >
         {originalDate}
       </div>
-      <div style={{}}>
-        {newDate}
-      </div>
+      <div style={{}}>{newDate}</div>
     </div>
   );
 };

@@ -14,7 +14,7 @@ export const ItemEventHeaderSchema = z.object({
   inc: z.number(), // Income total
   exp: z.number(), // Expenses total
   diff: z.number(), // Difference between income and expenses
-  payOn: z.date().or(z.string().transform(val => new Date(val))), // exists only to support logic for reordering events
+  payOn: z.date().or(z.string().transform((val) => new Date(val))), // exists only to support logic for reordering events
 });
 
 /** An item occurrence is calculated on the fly, not stored. */
@@ -90,20 +90,25 @@ export const ItemEventSchema = z.object({
   // S=Scheduled; P=Paid; R=Resolved; D=Deleted
   sts: ItemEventStatusSchema,
   stsFormatted: z.string().optional(),
-  dueOn: z.date().or(z.string().transform(val => new Date(val))),
+  dueOn: z.date().or(z.string().transform((val) => new Date(val))),
   // If there was a change to this event, this would be set with the change's payOn
   // otherwise, it is the same as dueOn
-  payOn: z.date().or(z.string().transform(val => new Date(val))),
+  payOn: z.date().or(z.string().transform((val) => new Date(val))),
   // The difference between dueOn and payOn in days
   adj: z.number(),
   // Paid date
-  pdOn: z.date().or(z.string().transform(val => new Date(val))).optional(),
+  pdOn: z
+    .date()
+    .or(z.string().transform((val) => new Date(val)))
+    .optional(),
   // Running total of balances per account
-  totals: z.array(z.object({
-    id: z.string(),
-    nm: z.string(),
-    bal: z.number(),
-  })),
+  totals: z.array(
+    z.object({
+      id: z.string(),
+      nm: z.string(),
+      bal: z.number(),
+    }),
+  ),
   // The item that the event was generated from.
   // Access the account and category through item.
   item: z.any(), // Item type (circular dependency)
@@ -125,7 +130,10 @@ export const ItemEventSchema = z.object({
 });
 
 // GridItemEvent is a union of ItemEvent and ItemEventHeader
-export const GridItemEventSchema = z.union([ItemEventSchema, ItemEventHeaderSchema]);
+export const GridItemEventSchema = z.union([
+  ItemEventSchema,
+  ItemEventHeaderSchema,
+]);
 
 // Type exports
 export type ItemEventHeader = z.infer<typeof ItemEventHeaderSchema>;

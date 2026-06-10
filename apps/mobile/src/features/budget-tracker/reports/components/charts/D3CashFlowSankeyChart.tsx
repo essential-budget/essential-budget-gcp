@@ -11,7 +11,11 @@ import React, {
 import { select } from 'd3-selection';
 // Note: scaleBand, axisBottom, axisLeft, line, curveMonotoneX were removed - they were only used by bar chart mode
 import 'd3-transition';
-import { SankeySettingsModal, SANKEY_DEFAULTS, SankeyDisplayLevels } from './SankeySettingsModal';
+import {
+  SankeySettingsModal,
+  SANKEY_DEFAULTS,
+  SankeyDisplayLevels,
+} from './SankeySettingsModal';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { useTheme } from '@/core/contexts/ThemeContext';
 import { PeriodType } from './PeriodSelector';
@@ -210,8 +214,12 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
         ? SANKEY_DEFAULTS.COLUMN_SPACING_EM_MOBILE
         : SANKEY_DEFAULTS.COLUMN_SPACING_EM_DESKTOP,
     );
-    const [nodeWidthEm, setNodeWidthEm] = useState(SANKEY_DEFAULTS.NODE_WIDTH_EM);
-    const [nodePaddingEm, setNodePaddingEm] = useState(SANKEY_DEFAULTS.NODE_PADDING_EM);
+    const [nodeWidthEm, setNodeWidthEm] = useState(
+      SANKEY_DEFAULTS.NODE_WIDTH_EM,
+    );
+    const [nodePaddingEm, setNodePaddingEm] = useState(
+      SANKEY_DEFAULTS.NODE_PADDING_EM,
+    );
     const [isSettingsLoaded, setIsSettingsLoaded] = useState(false);
 
     // Edit modal state
@@ -241,59 +249,59 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
         try {
           const saved = await StorageUtils.getSankeySettings();
           if (saved) {
-          if (saved.displayLevels) {
-            // Ensure we merge with defaults in case new keys are added later
-            setDisplayLevels((prev) => ({ ...prev, ...saved.displayLevels }));
+            if (saved.displayLevels) {
+              // Ensure we merge with defaults in case new keys are added later
+              setDisplayLevels((prev) => ({ ...prev, ...saved.displayLevels }));
+            }
+            if (saved.showInnerLabels !== undefined) {
+              setShowInnerLabels(saved.showInnerLabels);
+            }
+            if (saved.showAmountsInDiagram !== undefined) {
+              setShowAmountsInDiagram(saved.showAmountsInDiagram);
+            }
+            if (saved.showPercentagesInDiagram !== undefined) {
+              setShowPercentagesInDiagram(saved.showPercentagesInDiagram);
+            }
+            if (saved.percentDecimals !== undefined) {
+              setPercentDecimals(saved.percentDecimals);
+            }
+            if (saved.hiddenAccounts) {
+              setHiddenAccounts(saved.hiddenAccounts);
+            }
+            if (saved.showIndividualIncomeEvents !== undefined) {
+              setShowIndividualIncomeEvents(saved.showIndividualIncomeEvents);
+            }
+            if (saved.includeIncomeEventName !== undefined) {
+              setIncludeIncomeEventName(saved.includeIncomeEventName);
+            }
+            if (saved.showIndividualExpenseEvents !== undefined) {
+              setShowIndividualExpenseEvents(saved.showIndividualExpenseEvents);
+            }
+            if (saved.includeExpenseEventName !== undefined) {
+              setIncludeExpenseEventName(saved.includeExpenseEventName);
+            }
+            // Migrate old px values to em values
+            // Old defaults were: columnSpacing=120-200px, nodeWidth=20px, nodePadding=30px
+            // New em values: columnSpacing=12.5em, nodeWidth=1.25em, nodePadding=1.875em
+            // If columnSpacing > 50, all values are old px format - convert to em by dividing by 16
+            const isOldPxFormat =
+              saved.columnSpacing !== undefined && saved.columnSpacing > 50;
+            if (saved.columnSpacing !== undefined) {
+              setColumnSpacingEm(
+                isOldPxFormat ? saved.columnSpacing / 16 : saved.columnSpacing,
+              );
+            }
+            if (saved.nodeWidth !== undefined) {
+              setNodeWidthEm(
+                isOldPxFormat ? saved.nodeWidth / 16 : saved.nodeWidth,
+              );
+            }
+            if (saved.nodePadding !== undefined) {
+              setNodePaddingEm(
+                isOldPxFormat ? saved.nodePadding / 16 : saved.nodePadding,
+              );
+            }
           }
-          if (saved.showInnerLabels !== undefined) {
-            setShowInnerLabels(saved.showInnerLabels);
-          }
-          if (saved.showAmountsInDiagram !== undefined) {
-            setShowAmountsInDiagram(saved.showAmountsInDiagram);
-          }
-          if (saved.showPercentagesInDiagram !== undefined) {
-            setShowPercentagesInDiagram(saved.showPercentagesInDiagram);
-          }
-          if (saved.percentDecimals !== undefined) {
-            setPercentDecimals(saved.percentDecimals);
-          }
-          if (saved.hiddenAccounts) {
-            setHiddenAccounts(saved.hiddenAccounts);
-          }
-          if (saved.showIndividualIncomeEvents !== undefined) {
-            setShowIndividualIncomeEvents(saved.showIndividualIncomeEvents);
-          }
-          if (saved.includeIncomeEventName !== undefined) {
-            setIncludeIncomeEventName(saved.includeIncomeEventName);
-          }
-          if (saved.showIndividualExpenseEvents !== undefined) {
-            setShowIndividualExpenseEvents(saved.showIndividualExpenseEvents);
-          }
-          if (saved.includeExpenseEventName !== undefined) {
-            setIncludeExpenseEventName(saved.includeExpenseEventName);
-          }
-          // Migrate old px values to em values
-          // Old defaults were: columnSpacing=120-200px, nodeWidth=20px, nodePadding=30px
-          // New em values: columnSpacing=12.5em, nodeWidth=1.25em, nodePadding=1.875em
-          // If columnSpacing > 50, all values are old px format - convert to em by dividing by 16
-          const isOldPxFormat =
-            saved.columnSpacing !== undefined && saved.columnSpacing > 50;
-          if (saved.columnSpacing !== undefined) {
-            setColumnSpacingEm(
-              isOldPxFormat ? saved.columnSpacing / 16 : saved.columnSpacing,
-            );
-          }
-          if (saved.nodeWidth !== undefined) {
-            setNodeWidthEm(
-              isOldPxFormat ? saved.nodeWidth / 16 : saved.nodeWidth,
-            );
-          }
-          if (saved.nodePadding !== undefined) {
-            setNodePaddingEm(
-              isOldPxFormat ? saved.nodePadding / 16 : saved.nodePadding,
-            );
-          }
-        }
         } finally {
           // Always mark settings as loaded to prevent infinite loading state
           setIsSettingsLoaded(true);
@@ -464,7 +472,10 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
 
     // Fetch earliest history date for navigation bounds (single API call per budget)
     // Also updates locally if historyItems contains an earlier date than what was fetched
-    const { earliestHistoryDate } = useHistoryDateRange(budgetTrackerService, historyItems);
+    const { earliestHistoryDate } = useHistoryDateRange(
+      budgetTrackerService,
+      historyItems,
+    );
 
     // Use shared hook for navigation state calculation
     useCashFlowNavigation({
@@ -578,7 +589,6 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
               break; // Day can only belong to one period
             }
           }
-
         });
 
         // Create chart data points using the pre-grouped events
@@ -809,7 +819,9 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
           if (subcategory) {
             setEditingCategory(subcategory);
           } else {
-            presentInfo('This subcategory no longer exists or has been renamed.');
+            presentInfo(
+              'This subcategory no longer exists or has been renamed.',
+            );
           }
           return;
         }
@@ -1359,7 +1371,8 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
           'Unknown Account';
         const categoryId =
           event.item?.category?.id || event.item?.cat || 'unknown';
-        const category = event.item?.category || categories.find((c) => c.id === categoryId);
+        const category =
+          event.item?.category || categories.find((c) => c.id === categoryId);
         const categoryType = category?.typ;
         const itemName = event.item?.nm || 'Unknown';
         const isIncome = allIncomeEvents.includes(event);
@@ -1478,8 +1491,12 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
           const categoryColor = getTypeColor(categoryData.categoryType);
           let categoryTotal = 0;
           const isIncome = categoryData.categoryType === 'I';
-          const categoryVisible = isCategoryTypeVisible(categoryData.categoryType);
-          const subcategoriesVisible = areSubcategoriesVisible(categoryData.categoryType);
+          const categoryVisible = isCategoryTypeVisible(
+            categoryData.categoryType,
+          );
+          const subcategoriesVisible = areSubcategoriesVisible(
+            categoryData.categoryType,
+          );
           const itemsVisible = areItemsVisible(categoryData.categoryType);
 
           // Helper to build item legend nodes
@@ -1489,10 +1506,13 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
             parentId: string,
           ): TreeLegendItem => {
             // Individual events are disabled for quarterly/yearly periods (too many nodes)
-            const isLargePeriod = selectedPeriod === 'quarterly' || selectedPeriod === 'yearly';
-            const showIndividualEvents = !isLargePeriod && (data.isIncome
-              ? showIndividualIncomeEvents
-              : showIndividualExpenseEvents);
+            const isLargePeriod =
+              selectedPeriod === 'quarterly' || selectedPeriod === 'yearly';
+            const showIndividualEvents =
+              !isLargePeriod &&
+              (data.isIncome
+                ? showIndividualIncomeEvents
+                : showIndividualExpenseEvents);
 
             const itemId = `${parentId}__item__${data.ids.join(',')}`;
 
@@ -1502,7 +1522,9 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
               ? data.events
                   .sort((a, b) => a.payOn.getTime() - b.payOn.getTime())
                   .map((event) => {
-                    const isPaid = event.sts === ItemEventStatus.Paid || event.sts === ItemEventStatus.Resolved;
+                    const isPaid =
+                      event.sts === ItemEventStatus.Paid ||
+                      event.sts === ItemEventStatus.Resolved;
                     return {
                       id: `${itemId}__event__${event.id}`,
                       name: itemsVisible
@@ -1524,7 +1546,10 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
               name: itemName,
               value: data.total,
               color: categoryColor,
-              children: eventChildren && eventChildren.length > 0 ? eventChildren : undefined,
+              children:
+                eventChildren && eventChildren.length > 0
+                  ? eventChildren
+                  : undefined,
               metadata: {
                 isIncome: data.isIncome,
                 categoryType: categoryData.categoryType,
@@ -1538,7 +1563,9 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
             parentId: string,
           ): TreeLegendItem[] => {
             const result: TreeLegendItem[] = [];
-            const sortedItemNames = Array.from(itemsMap.keys()).sort((a, b) => a.localeCompare(b));
+            const sortedItemNames = Array.from(itemsMap.keys()).sort((a, b) =>
+              a.localeCompare(b),
+            );
 
             sortedItemNames.forEach((itemName) => {
               const data = itemsMap.get(itemName)!;
@@ -1560,23 +1587,32 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
 
           // Build subcategory children
           const subcategoryChildren: TreeLegendItem[] = [];
-          const sortedSubcategoryIds = Array.from(categoryData.subcategories.keys()).sort((a, b) => {
+          const sortedSubcategoryIds = Array.from(
+            categoryData.subcategories.keys(),
+          ).sort((a, b) => {
             const subA = categoryData.subcategories.get(a)!;
             const subB = categoryData.subcategories.get(b)!;
             return subA.subcategoryName.localeCompare(subB.subcategoryName);
           });
 
           sortedSubcategoryIds.forEach((subcategoryId) => {
-            const subcategoryData = categoryData.subcategories.get(subcategoryId)!;
+            const subcategoryData =
+              categoryData.subcategories.get(subcategoryId)!;
             const subcategoryParentId = `${accountId}__${categoryId}__${subcategoryId}`;
-            const itemNodes = collectItemChildren(subcategoryData.items, subcategoryParentId);
+            const itemNodes = collectItemChildren(
+              subcategoryData.items,
+              subcategoryParentId,
+            );
 
             if (subcategoriesVisible) {
               // Subcategory is visible - add as a node with item children
               subcategoryChildren.push({
                 id: `${accountId}__subcategory__${subcategoryId}`,
                 name: subcategoryData.subcategoryName,
-                value: itemNodes.reduce((sum, item) => sum + (item.value || 0), 0),
+                value: itemNodes.reduce(
+                  (sum, item) => sum + (item.value || 0),
+                  0,
+                ),
                 color: categoryColor,
                 children: itemNodes.length > 0 ? itemNodes : undefined,
                 metadata: {
@@ -1592,10 +1628,16 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
 
           // Build direct item children (items not under a subcategory)
           const directItemParentId = `${accountId}__${categoryId}`;
-          const directItemChildren = collectItemChildren(categoryData.items, directItemParentId);
+          const directItemChildren = collectItemChildren(
+            categoryData.items,
+            directItemParentId,
+          );
 
           // Combine subcategory children and direct items
-          const allCategoryChildren = [...subcategoryChildren, ...directItemChildren];
+          const allCategoryChildren = [
+            ...subcategoryChildren,
+            ...directItemChildren,
+          ];
 
           accountTotal += categoryTotal;
 
@@ -1611,7 +1653,8 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
             name: categoryData.categoryName,
             value: categoryTotal,
             color: categoryColor,
-            children: allCategoryChildren.length > 0 ? allCategoryChildren : undefined,
+            children:
+              allCategoryChildren.length > 0 ? allCategoryChildren : undefined,
             metadata: {
               isCategory: true,
               isIncome,
@@ -1626,7 +1669,8 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
             name: accountName,
             value: accountTotal,
             color: accountColor,
-            children: categoryChildren.length > 0 ? categoryChildren : undefined,
+            children:
+              categoryChildren.length > 0 ? categoryChildren : undefined,
             metadata: { isAccount: true },
           });
         } else {
@@ -1666,121 +1710,121 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
       }
 
       // Convert em values to px using scaled base font (16px × user font scale)
-        // This ensures the layout scales with the user's accessibility font size setting
-        const fontScale = getFontScale();
-        const baseFontPx = 16 * fontScale;
-        const columnSpacingPx = Math.round(columnSpacingEm * baseFontPx);
-        const nodeWidthPx = Math.round(nodeWidthEm * baseFontPx);
-        const nodePaddingPx = Math.round(nodePaddingEm * baseFontPx);
+      // This ensures the layout scales with the user's accessibility font size setting
+      const fontScale = getFontScale();
+      const baseFontPx = 16 * fontScale;
+      const columnSpacingPx = Math.round(columnSpacingEm * baseFontPx);
+      const nodeWidthPx = Math.round(nodeWidthEm * baseFontPx);
+      const nodePaddingPx = Math.round(nodePaddingEm * baseFontPx);
 
-        const result = renderSankeyChart({
-          svgElement,
-          chartData,
-          categories,
-          currency,
-          width: dimensions.width,
-          height: dimensions.height,
-          fontSize: scaledFontSizes.xAxisTick,
-          showInnerLabels,
-          showAmounts: showAmountsInDiagram,
-          showPercentages: showPercentagesInDiagram,
-          percentDecimals,
-          displayLevels: { ...displayLevels, hiddenAccounts },
-          // Hover from legend or direct node hover (legend takes precedence for backwards compat)
-          // Extract chart-relevant ID from hierarchical legend ID
-          // Chart node ID formats:
-          //   Account: account-{accountId}
-          //   Category: [income-]category__{accountId}__{categoryId}
-          //   Item: [income-]item__{accountId}__{categoryId}__{itemName}
-          //   Event: [income-]event-{eventId}
-          hoveredEventId: (() => {
-            if (hoveredNodeId) return hoveredNodeId;
-            if (!hoveredLegendItem) return null;
-            const id = hoveredLegendItem.id;
-            const isIncome = hoveredLegendItem.metadata?.isIncome;
-            const prefix = isIncome ? 'income-' : '';
+      const result = renderSankeyChart({
+        svgElement,
+        chartData,
+        categories,
+        currency,
+        width: dimensions.width,
+        height: dimensions.height,
+        fontSize: scaledFontSizes.xAxisTick,
+        showInnerLabels,
+        showAmounts: showAmountsInDiagram,
+        showPercentages: showPercentagesInDiagram,
+        percentDecimals,
+        displayLevels: { ...displayLevels, hiddenAccounts },
+        // Hover from legend or direct node hover (legend takes precedence for backwards compat)
+        // Extract chart-relevant ID from hierarchical legend ID
+        // Chart node ID formats:
+        //   Account: account-{accountId}
+        //   Category: [income-]category__{accountId}__{categoryId}
+        //   Item: [income-]item__{accountId}__{categoryId}__{itemName}
+        //   Event: [income-]event-{eventId}
+        hoveredEventId: (() => {
+          if (hoveredNodeId) return hoveredNodeId;
+          if (!hoveredLegendItem) return null;
+          const id = hoveredLegendItem.id;
+          const isIncome = hoveredLegendItem.metadata?.isIncome;
+          const prefix = isIncome ? 'income-' : '';
 
-            // Account level: pass through (format: account-{accountId})
-            if (id.startsWith('account-')) return id;
-            // Special parent items
-            if (id === 'income' || id === 'expense') return id;
+          // Account level: pass through (format: account-{accountId})
+          if (id.startsWith('account-')) return id;
+          // Special parent items
+          if (id === 'income' || id === 'expense') return id;
 
-            // Event level: extract event ID (format: ...item__ids__event__eventId)
-            // Chart node ID: income-event-{eventId} or expense-event-{eventId}
-            if (id.includes('__event__')) {
-              const eventId = id.split('__event__')[1];
-              const eventPrefix = isIncome ? 'income-' : 'expense-';
-              return eventId ? `${eventPrefix}event-${eventId}` : null;
-            }
-            // Item level (format: accountId__categoryId__item__eventIds)
-            // Chart node ID: [income-]item__{accountId}__{categoryId}__{itemName}
-            if (id.includes('__item__')) {
-              const beforeItem = id.split('__item__')[0]; // accountId__categoryId
-              const parts = beforeItem.split('__');
-              if (parts.length >= 2) {
-                const accountId = parts[0];
-                const categoryId = parts[1];
-
-                // Check if items are visible in the chart
-                const itemsVisible = isIncome
-                  ? displayLevels.incomeItems
-                  : displayLevels.expenseItems;
-
-                if (itemsVisible) {
-                  // Items are visible, highlight the item node
-                  const itemName = hoveredLegendItem.name;
-                  return `${prefix}item__${accountId}__${categoryId}__${itemName}`;
-                } else {
-                  // Items not visible, fall back to category
-                  return `${prefix}category__${accountId}__${categoryId}`;
-                }
-              }
-              return null;
-            }
-            // Category level (format: accountId__category__categoryId)
-            // Chart node ID: [income-]category__{accountId}__{categoryId}
-            if (id.includes('__category__')) {
-              const parts = id.split('__category__');
+          // Event level: extract event ID (format: ...item__ids__event__eventId)
+          // Chart node ID: income-event-{eventId} or expense-event-{eventId}
+          if (id.includes('__event__')) {
+            const eventId = id.split('__event__')[1];
+            const eventPrefix = isIncome ? 'income-' : 'expense-';
+            return eventId ? `${eventPrefix}event-${eventId}` : null;
+          }
+          // Item level (format: accountId__categoryId__item__eventIds)
+          // Chart node ID: [income-]item__{accountId}__{categoryId}__{itemName}
+          if (id.includes('__item__')) {
+            const beforeItem = id.split('__item__')[0]; // accountId__categoryId
+            const parts = beforeItem.split('__');
+            if (parts.length >= 2) {
               const accountId = parts[0];
               const categoryId = parts[1];
-              return `${prefix}category__${accountId}__${categoryId}`;
-            }
-            return id;
-          })(),
-          selectedNodeId: selectedNode?.nodeId || null,
-          onNodeHover: handleNodeHover,
-          palette,
-          columnSpacing: columnSpacingPx,
-          nodeWidth: nodeWidthPx,
-          nodePadding: nodePaddingPx,
-          onNodeClick: handleNodeClick,
-          onNodeDoubleClick: handleNodeDoubleClick,
-          onBackgroundClick: handleBackgroundClick,
-          // Disable individual events for quarterly/yearly - too many nodes
-          showIndividualIncomeEvents:
-            selectedPeriod !== 'quarterly' &&
-            selectedPeriod !== 'yearly' &&
-            showIndividualIncomeEvents,
-          includeIncomeEventName,
-          showIndividualExpenseEvents:
-            selectedPeriod !== 'quarterly' &&
-            selectedPeriod !== 'yearly' &&
-            showIndividualExpenseEvents,
-          includeExpenseEventName,
-          isDark,
-        });
 
-        // Store effective dimensions for SVG sizing (using ref to avoid re-render/scrunch)
-        if (
-          result &&
-          (result.effectiveWidth !== sankeyDimensionsRef.current.width ||
-            result.effectiveHeight !== sankeyDimensionsRef.current.height)
-        ) {
-          sankeyDimensionsRef.current = {
-            width: result.effectiveWidth,
-            height: result.effectiveHeight,
-          };
-        }
+              // Check if items are visible in the chart
+              const itemsVisible = isIncome
+                ? displayLevels.incomeItems
+                : displayLevels.expenseItems;
+
+              if (itemsVisible) {
+                // Items are visible, highlight the item node
+                const itemName = hoveredLegendItem.name;
+                return `${prefix}item__${accountId}__${categoryId}__${itemName}`;
+              } else {
+                // Items not visible, fall back to category
+                return `${prefix}category__${accountId}__${categoryId}`;
+              }
+            }
+            return null;
+          }
+          // Category level (format: accountId__category__categoryId)
+          // Chart node ID: [income-]category__{accountId}__{categoryId}
+          if (id.includes('__category__')) {
+            const parts = id.split('__category__');
+            const accountId = parts[0];
+            const categoryId = parts[1];
+            return `${prefix}category__${accountId}__${categoryId}`;
+          }
+          return id;
+        })(),
+        selectedNodeId: selectedNode?.nodeId || null,
+        onNodeHover: handleNodeHover,
+        palette,
+        columnSpacing: columnSpacingPx,
+        nodeWidth: nodeWidthPx,
+        nodePadding: nodePaddingPx,
+        onNodeClick: handleNodeClick,
+        onNodeDoubleClick: handleNodeDoubleClick,
+        onBackgroundClick: handleBackgroundClick,
+        // Disable individual events for quarterly/yearly - too many nodes
+        showIndividualIncomeEvents:
+          selectedPeriod !== 'quarterly' &&
+          selectedPeriod !== 'yearly' &&
+          showIndividualIncomeEvents,
+        includeIncomeEventName,
+        showIndividualExpenseEvents:
+          selectedPeriod !== 'quarterly' &&
+          selectedPeriod !== 'yearly' &&
+          showIndividualExpenseEvents,
+        includeExpenseEventName,
+        isDark,
+      });
+
+      // Store effective dimensions for SVG sizing (using ref to avoid re-render/scrunch)
+      if (
+        result &&
+        (result.effectiveWidth !== sankeyDimensionsRef.current.width ||
+          result.effectiveHeight !== sankeyDimensionsRef.current.height)
+      ) {
+        sankeyDimensionsRef.current = {
+          width: result.effectiveWidth,
+          height: result.effectiveHeight,
+        };
+      }
     }, [
       svgElement,
       chartData,
@@ -1819,7 +1863,8 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
 
     // Check if we're in the current period (using periodDateRange from useCashFlowPeriod hook)
     const today = DateUtils.toDateAtNoon(new Date());
-    const isCurrentPeriod = today >= periodDateRange.startDate && today < periodDateRange.endDate;
+    const isCurrentPeriod =
+      today >= periodDateRange.startDate && today < periodDateRange.endDate;
     // Check if there's actual cash flow data (non-zero income or expenses)
     const hasData =
       chartData.length > 0 &&
@@ -1962,8 +2007,14 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
           >
             <svg
               ref={svgCallbackRef}
-              width={Math.max(layoutDimensions.width, sankeyDimensionsRef.current.width)}
-              height={Math.max(layoutDimensions.height, sankeyDimensionsRef.current.height)}
+              width={Math.max(
+                layoutDimensions.width,
+                sankeyDimensionsRef.current.width,
+              )}
+              height={Math.max(
+                layoutDimensions.height,
+                sankeyDimensionsRef.current.height,
+              )}
               style={{
                 display: 'block',
                 minWidth: 'auto',
@@ -1984,11 +2035,15 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
                   top: 0,
                   left: 0,
                   width:
-                    Math.max(layoutDimensions.width, sankeyDimensionsRef.current.width) *
-                    zoomLevel,
+                    Math.max(
+                      layoutDimensions.width,
+                      sankeyDimensionsRef.current.width,
+                    ) * zoomLevel,
                   height:
-                    Math.max(layoutDimensions.height, sankeyDimensionsRef.current.height) *
-                    zoomLevel,
+                    Math.max(
+                      layoutDimensions.height,
+                      sankeyDimensionsRef.current.height,
+                    ) * zoomLevel,
                   pointerEvents: 'none',
                 }}
               />
@@ -2036,7 +2091,7 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
           selectedItemId={selectedNode?.legendId || selectedNode?.id || null}
           isMobile={isMobile}
           fontSize={scaledFontSizes.summaryValue}
-                  />
+        />
       </>
     );
 

@@ -78,7 +78,7 @@ export function usePWAInstall(): PWAInstallState {
     return () => {
       window.removeEventListener(
         'beforeinstallprompt',
-        handleBeforeInstallPrompt
+        handleBeforeInstallPrompt,
       );
       window.removeEventListener('appinstalled', handleAppInstalled);
     };

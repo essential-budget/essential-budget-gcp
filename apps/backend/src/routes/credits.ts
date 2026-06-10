@@ -11,7 +11,10 @@ import { ensurePostgresUser } from '../utils/user-helpers';
 import { getRepositoryOptions } from '../utils/repository-helpers';
 import { createCreditPackRepository } from '../repositories/credit-pack.repository';
 import { createCreditsService } from '../services/credits.service';
-import { checkPurchaseStatus, reconcileTransaction } from '../services/credit-reconciliation.service';
+import {
+  checkPurchaseStatus,
+  reconcileTransaction,
+} from '../services/credit-reconciliation.service';
 import { checkRateLimit, RATE_LIMITS } from '../utils/rate-limiter';
 import { ConsumeCreditsRequestSchema, CREDIT_TIERS } from '@my-eb-app/shared';
 import { z } from 'zod';
@@ -49,7 +52,12 @@ creditsRoutes.get('/balance', async (c) => {
 
   const options = getRepositoryOptions(c);
   const timezone = c.req.header('X-Timezone');
-  const pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
+  const pgUser = await ensurePostgresUser(
+    user.uid,
+    user.email,
+    options,
+    timezone,
+  );
 
   const creditPackRepo = createCreditPackRepository();
   const balance = await creditPackRepo.getBalance(pgUser.id);
@@ -94,7 +102,12 @@ creditsRoutes.get('/can-purchase/:credits', async (c) => {
 
   const options = getRepositoryOptions(c);
   const timezone = c.req.header('X-Timezone');
-  const pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
+  const pgUser = await ensurePostgresUser(
+    user.uid,
+    user.email,
+    options,
+    timezone,
+  );
 
   const credits = parseInt(c.req.param('credits'), 10);
 
@@ -122,7 +135,12 @@ creditsRoutes.post('/consume', async (c) => {
 
   const options = getRepositoryOptions(c);
   const timezone = c.req.header('X-Timezone');
-  const pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
+  const pgUser = await ensurePostgresUser(
+    user.uid,
+    user.email,
+    options,
+    timezone,
+  );
 
   // Validate request body
   const body = await c.req.json();
@@ -131,7 +149,7 @@ creditsRoutes.post('/consume', async (c) => {
   if (!parseResult.success) {
     return c.json(
       { error: 'Invalid request', details: parseResult.error.flatten() },
-      400
+      400,
     );
   }
 
@@ -155,7 +173,7 @@ creditsRoutes.post('/consume', async (c) => {
         remaining: result.remaining,
         error: result.error,
       },
-      402 // Payment Required
+      402, // Payment Required
     );
   }
 
@@ -175,7 +193,12 @@ creditsRoutes.get('/history', async (c) => {
 
   const options = getRepositoryOptions(c);
   const timezone = c.req.header('X-Timezone');
-  const pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
+  const pgUser = await ensurePostgresUser(
+    user.uid,
+    user.email,
+    options,
+    timezone,
+  );
 
   const creditPackRepo = createCreditPackRepository();
   const packs = await creditPackRepo.findByUserId(pgUser.id);
@@ -209,7 +232,12 @@ creditsRoutes.get('/purchase-status/:transactionId', async (c) => {
 
   const options = getRepositoryOptions(c);
   const timezone = c.req.header('X-Timezone');
-  const pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
+  const pgUser = await ensurePostgresUser(
+    user.uid,
+    user.email,
+    options,
+    timezone,
+  );
 
   const result = await checkPurchaseStatus(transactionId, pgUser.id);
   return c.json(result);
@@ -240,12 +268,17 @@ creditsRoutes.post('/reconcile/:transactionId', async (c) => {
   const requestId = c.get('correlationId') || 'reconcile';
   const options = getRepositoryOptions(c);
   const timezone = c.req.header('X-Timezone');
-  const pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
+  const pgUser = await ensurePostgresUser(
+    user.uid,
+    user.email,
+    options,
+    timezone,
+  );
 
   // Rate limit check (10 requests per minute per user)
   const rateLimitResult = await checkRateLimit(
     `reconcile:${pgUser.id}`,
-    RATE_LIMITS.RECONCILIATION
+    RATE_LIMITS.RECONCILIATION,
   );
 
   if (!rateLimitResult.allowed) {
@@ -255,7 +288,7 @@ creditsRoutes.post('/reconcile/:transactionId', async (c) => {
         error: 'Too many requests. Please try again later.',
         retryAfter: rateLimitResult.resetInSeconds,
       },
-      429
+      429,
     );
   }
 
@@ -277,7 +310,10 @@ creditsRoutes.post('/reconcile/:transactionId', async (c) => {
 
     return c.json(result);
   } catch (error) {
-    console.error(`[${requestId}] Failed to reconcile transaction ${transactionId}:`, error);
+    console.error(
+      `[${requestId}] Failed to reconcile transaction ${transactionId}:`,
+      error,
+    );
     return c.json({ found: false, error: 'Failed to fetch transaction' }, 500);
   }
 });

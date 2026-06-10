@@ -7,7 +7,10 @@ import { User } from '@my-eb-app/shared/types/budget-tracker';
 import { User as FirebaseUser } from 'firebase/auth';
 import { BehaviorSubject } from 'rxjs';
 import { buildApiUrl } from '@/config/api';
-import { fetchWithAuth, generateCorrelationId } from '@/services/api/fetchWithAuth';
+import {
+  fetchWithAuth,
+  generateCorrelationId,
+} from '@/services/api/fetchWithAuth';
 import { AuthService } from '../services/AuthService';
 import { StorageUtils } from '@/core/utils/StorageUtils';
 
@@ -68,35 +71,49 @@ export class ApiUserRepository implements UserRepository {
 
       // Handle 429 rate limiting (Cloud Armor returns HTML, not JSON)
       if (response.status === 429) {
-        throw new Error('Too many requests. Please wait a moment and try again.');
+        throw new Error(
+          'Too many requests. Please wait a moment and try again.',
+        );
       }
 
       // Handle 403 geo-blocking errors by signing out and storing error for LoginPage
       if (response.status === 403) {
         if (errorData?.code === 'GEO_BLOCKED_NEW_NON_US') {
           // Store error in Capacitor Preferences so LoginPage can display it
-          await StorageUtils.set('geoBlockingError', JSON.stringify({
-            code: 'GEO_BLOCKED_NEW_NON_US',
-            message: 'New signups are only available from the United States',
-            timestamp: Date.now()
-          }));
+          await StorageUtils.set(
+            'geoBlockingError',
+            JSON.stringify({
+              code: 'GEO_BLOCKED_NEW_NON_US',
+              message: 'New signups are only available from the United States',
+              timestamp: Date.now(),
+            }),
+          );
           await AuthService.logout();
-          throw new Error('New signups are only available from the United States. Your account has been removed.');
+          throw new Error(
+            'New signups are only available from the United States. Your account has been removed.',
+          );
         } else if (errorData?.code === 'GEO_BLOCKED_EXISTING_NON_US') {
           // Store error in Capacitor Preferences so LoginPage can display it
-          await StorageUtils.set('geoBlockingError', JSON.stringify({
-            code: 'GEO_BLOCKED_EXISTING_NON_US',
-            message: 'Your account is not eligible for access',
-            timestamp: Date.now()
-          }));
+          await StorageUtils.set(
+            'geoBlockingError',
+            JSON.stringify({
+              code: 'GEO_BLOCKED_EXISTING_NON_US',
+              message: 'Your account is not eligible for access',
+              timestamp: Date.now(),
+            }),
+          );
           await AuthService.logout();
-          throw new Error('Account not eligible for access. Your account has been removed.');
+          throw new Error(
+            'Account not eligible for access. Your account has been removed.',
+          );
         }
       }
 
       // Generic error
       const errorMessage = errorData?.error || errorText;
-      const err = new Error(`API error: ${response.status} - ${errorMessage}`) as Error & {
+      const err = new Error(
+        `API error: ${response.status} - ${errorMessage}`,
+      ) as Error & {
         code?: string;
       };
       if (typeof errorData?.code === 'string') {
@@ -144,13 +161,15 @@ export class ApiUserRepository implements UserRepository {
     }
   }
 
-  async updateSettings(settings: Partial<import('@my-eb-app/shared/types/budget-tracker').Settings>): Promise<void> {
+  async updateSettings(
+    settings: Partial<
+      import('@my-eb-app/shared/types/budget-tracker').Settings
+    >,
+  ): Promise<void> {
     try {
-      await this.request<import('@my-eb-app/shared/types/budget-tracker').Settings>(
-        'PATCH',
-        '/api/users/settings',
-        settings,
-      );
+      await this.request<
+        import('@my-eb-app/shared/types/budget-tracker').Settings
+      >('PATCH', '/api/users/settings', settings);
       // Settings are managed separately in AppContext via refreshSettings()
       // Don't update user subject here
     } catch (error) {
@@ -159,12 +178,13 @@ export class ApiUserRepository implements UserRepository {
     }
   }
 
-  async loadSettings(_userId: string): Promise<import('@my-eb-app/shared/types/budget-tracker').Settings | null> {
+  async loadSettings(
+    _userId: string,
+  ): Promise<import('@my-eb-app/shared/types/budget-tracker').Settings | null> {
     try {
-      const settings = await this.request<import('@my-eb-app/shared/types/budget-tracker').Settings>(
-        'GET',
-        `/api/users/settings`,
-      );
+      const settings = await this.request<
+        import('@my-eb-app/shared/types/budget-tracker').Settings
+      >('GET', `/api/users/settings`);
       return settings;
     } catch (error) {
       console.error('Failed to load settings:', error);
@@ -185,7 +205,10 @@ export class ApiUserRepository implements UserRepository {
    */
   async getUsername(): Promise<string | null> {
     try {
-      const result = await this.request<{ username: string | null }>('GET', '/api/users/username');
+      const result = await this.request<{ username: string | null }>(
+        'GET',
+        '/api/users/username',
+      );
       return result.username;
     } catch (error) {
       console.error('Failed to get username:', error);
@@ -196,7 +219,9 @@ export class ApiUserRepository implements UserRepository {
   /**
    * Check if a username is available
    */
-  async checkUsernameAvailability(username: string): Promise<{ available: boolean; error?: string }> {
+  async checkUsernameAvailability(
+    username: string,
+  ): Promise<{ available: boolean; error?: string }> {
     try {
       return await this.request<{ available: boolean; error?: string }>(
         'GET',
@@ -213,7 +238,9 @@ export class ApiUserRepository implements UserRepository {
    * Returns { success: true } if successful
    * Returns { success: false, error, code } if failed
    */
-  async setUsername(username: string): Promise<{ success: boolean; error?: string; code?: string }> {
+  async setUsername(
+    username: string,
+  ): Promise<{ success: boolean; error?: string; code?: string }> {
     try {
       const result = await this.request<{ username: string; success: boolean }>(
         'PUT',
@@ -223,23 +250,47 @@ export class ApiUserRepository implements UserRepository {
       return { success: result.success };
     } catch (error) {
       // Parse error message for code
-      let errorMessage = error instanceof Error ? error.message : 'Failed to save username';
+      let errorMessage =
+        error instanceof Error ? error.message : 'Failed to save username';
 
       // Strip "API error: XXX - " prefix for cleaner user display
       errorMessage = errorMessage.replace(/^API error: \d+ - /, '');
 
       // Check for specific error codes in the message
       if (errorMessage.includes('Too many requests')) {
-        return { success: false, error: 'Too many requests. Please wait a moment and try again.', code: 'RATE_LIMITED' };
+        return {
+          success: false,
+          error: 'Too many requests. Please wait a moment and try again.',
+          code: 'RATE_LIMITED',
+        };
       }
-      if (errorMessage.includes('USERNAME_TAKEN') || errorMessage.includes('already taken')) {
-        return { success: false, error: 'Username is already taken', code: 'USERNAME_TAKEN' };
+      if (
+        errorMessage.includes('USERNAME_TAKEN') ||
+        errorMessage.includes('already taken')
+      ) {
+        return {
+          success: false,
+          error: 'Username is already taken',
+          code: 'USERNAME_TAKEN',
+        };
       }
-      if (errorMessage.includes('USERNAME_INAPPROPRIATE') || errorMessage.includes('inappropriate')) {
-        return { success: false, error: 'Username contains inappropriate content', code: 'USERNAME_INAPPROPRIATE' };
+      if (
+        errorMessage.includes('USERNAME_INAPPROPRIATE') ||
+        errorMessage.includes('inappropriate')
+      ) {
+        return {
+          success: false,
+          error: 'Username contains inappropriate content',
+          code: 'USERNAME_INAPPROPRIATE',
+        };
       }
       if (errorMessage.includes('USERNAME_MONTHLY_LIMIT_EXCEEDED')) {
-        return { success: false, error: 'Monthly username change limit reached. Please try again next month.', code: 'USERNAME_MONTHLY_LIMIT_EXCEEDED' };
+        return {
+          success: false,
+          error:
+            'Monthly username change limit reached. Please try again next month.',
+          code: 'USERNAME_MONTHLY_LIMIT_EXCEEDED',
+        };
       }
 
       return { success: false, error: errorMessage };
@@ -284,18 +335,38 @@ export class ApiUserRepository implements UserRepository {
       await this.request('PUT', '/api/users/profile/me', profile);
       return { success: true };
     } catch (error) {
-      let errorMessage = error instanceof Error ? error.message : 'Failed to save profile';
+      let errorMessage =
+        error instanceof Error ? error.message : 'Failed to save profile';
       errorMessage = errorMessage.replace(/^API error: \d+ - /, '');
 
       // Parse error codes
-      if (errorMessage.includes('USERNAME_TAKEN') || errorMessage.includes('already taken')) {
-        return { success: false, error: 'Username is already taken', code: 'USERNAME_TAKEN' };
+      if (
+        errorMessage.includes('USERNAME_TAKEN') ||
+        errorMessage.includes('already taken')
+      ) {
+        return {
+          success: false,
+          error: 'Username is already taken',
+          code: 'USERNAME_TAKEN',
+        };
       }
-      if (errorMessage.includes('USERNAME_INAPPROPRIATE') || errorMessage.includes('inappropriate')) {
-        return { success: false, error: 'Username contains inappropriate content', code: 'USERNAME_INAPPROPRIATE' };
+      if (
+        errorMessage.includes('USERNAME_INAPPROPRIATE') ||
+        errorMessage.includes('inappropriate')
+      ) {
+        return {
+          success: false,
+          error: 'Username contains inappropriate content',
+          code: 'USERNAME_INAPPROPRIATE',
+        };
       }
       if (errorMessage.includes('PROFILE_MONTHLY_LIMIT_EXCEEDED')) {
-        return { success: false, error: 'Monthly profile update limit reached. Please try again next month.', code: 'PROFILE_MONTHLY_LIMIT_EXCEEDED' };
+        return {
+          success: false,
+          error:
+            'Monthly profile update limit reached. Please try again next month.',
+          code: 'PROFILE_MONTHLY_LIMIT_EXCEEDED',
+        };
       }
 
       return { success: false, error: errorMessage };

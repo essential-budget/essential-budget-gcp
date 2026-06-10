@@ -97,7 +97,10 @@ export class HistoryApiService {
     }
   }
 
-  async getResolvedHistoryForDateRange(startDate: Date, endDate: Date): Promise<HistoryItem[]> {
+  async getResolvedHistoryForDateRange(
+    startDate: Date,
+    endDate: Date,
+  ): Promise<HistoryItem[]> {
     if (!this.stateManager.budgetId) return [];
 
     try {
@@ -155,7 +158,10 @@ export class HistoryApiService {
     }
   }
 
-  async createHistoryEntry(entry: CreateHistoryEntry, opts?: ApiCallOptions): Promise<string> {
+  async createHistoryEntry(
+    entry: CreateHistoryEntry,
+    opts?: ApiCallOptions,
+  ): Promise<string> {
     if (!this.stateManager.budgetId) throw new Error('No budget selected');
 
     const currentRefreshCount = this.stateManager.historyRefreshCount;
@@ -188,7 +194,10 @@ export class HistoryApiService {
     );
   }
 
-  async deleteHistoryEntry(historyId: string, opts?: ApiCallOptions): Promise<void> {
+  async deleteHistoryEntry(
+    historyId: string,
+    opts?: ApiCallOptions,
+  ): Promise<void> {
     if (!this.stateManager.budgetId) throw new Error('No budget selected');
 
     const currentRefreshCount = this.stateManager.historyRefreshCount;
@@ -293,7 +302,9 @@ export class HistoryApiService {
       );
 
       return {
-        earliestDate: result.earliestDate ? new Date(result.earliestDate) : null,
+        earliestDate: result.earliestDate
+          ? new Date(result.earliestDate)
+          : null,
         latestDate: result.latestDate ? new Date(result.latestDate) : null,
       };
     } catch (error) {

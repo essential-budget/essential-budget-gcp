@@ -62,7 +62,7 @@ describe('Payment Service Integration', () => {
     transactionId: string,
     checkPurchaseStatus: () => Promise<PurchaseResult>,
     reconcilePurchase: () => Promise<PurchaseResult>,
-    options: { maxWaitMs?: number; pollIntervalMs?: number } = {}
+    options: { maxWaitMs?: number; pollIntervalMs?: number } = {},
   ): Promise<PurchaseResult> {
     const { maxWaitMs = 30000, pollIntervalMs = 3000 } = options;
 
@@ -112,9 +112,17 @@ describe('Payment Service Integration', () => {
   // Simulates PaddlePaymentService.waitForSubscriptionCompletion behavior
   async function waitForSubscriptionCompletion(
     transactionId: string,
-    checkSubscriptionStatus: () => Promise<{ isPremium: boolean; subscriptionId?: string; subscriptionPeriodEnd?: string }>,
-    reconcileSubscription: () => Promise<{ found: boolean; type?: string; error?: string }>,
-    options: { maxWaitMs?: number; pollIntervalMs?: number } = {}
+    checkSubscriptionStatus: () => Promise<{
+      isPremium: boolean;
+      subscriptionId?: string;
+      subscriptionPeriodEnd?: string;
+    }>,
+    reconcileSubscription: () => Promise<{
+      found: boolean;
+      type?: string;
+      error?: string;
+    }>,
+    options: { maxWaitMs?: number; pollIntervalMs?: number } = {},
   ): Promise<SubscriptionResult> {
     const { maxWaitMs = 30000, pollIntervalMs = 2000 } = options;
 
@@ -181,7 +189,9 @@ describe('Payment Service Integration', () => {
 
     return {
       success: false,
-      error: pollResult.error || 'Subscription activation is taking longer than expected. Please refresh the page.',
+      error:
+        pollResult.error ||
+        'Subscription activation is taking longer than expected. Please refresh the page.',
       source: pollResult.source,
       pollAttempts: pollResult.attempts,
       confirmationTimeMs: pollResult.elapsedMs,
@@ -205,7 +215,7 @@ describe('Payment Service Integration', () => {
         const result = await waitForPurchaseCompletion(
           'txn_abc123',
           checkPurchaseStatus,
-          reconcilePurchase
+          reconcilePurchase,
         );
 
         expect(result.found).toBe(true);
@@ -218,7 +228,8 @@ describe('Payment Service Integration', () => {
       });
 
       it('should return purchase details after multiple polls when webhook is slow', async () => {
-        const checkPurchaseStatus = vi.fn()
+        const checkPurchaseStatus = vi
+          .fn()
           .mockResolvedValueOnce({ found: false })
           .mockResolvedValueOnce({ found: false })
           .mockResolvedValueOnce({
@@ -231,7 +242,7 @@ describe('Payment Service Integration', () => {
         const result = await waitForPurchaseCompletion(
           'txn_delayed',
           checkPurchaseStatus,
-          reconcilePurchase
+          reconcilePurchase,
         );
 
         expect(result.found).toBe(true);
@@ -244,7 +255,8 @@ describe('Payment Service Integration', () => {
       it('should fall back to reconciliation when polling times out', async () => {
         forceTimeoutAfter(3);
 
-        const checkPurchaseStatus = vi.fn()
+        const checkPurchaseStatus = vi
+          .fn()
           .mockResolvedValueOnce({ found: false })
           .mockResolvedValueOnce({ found: false });
         const reconcilePurchase = vi.fn().mockResolvedValueOnce({
@@ -257,7 +269,7 @@ describe('Payment Service Integration', () => {
           'txn_reconciled',
           checkPurchaseStatus,
           reconcilePurchase,
-          { maxWaitMs: 5000, pollIntervalMs: 1000 }
+          { maxWaitMs: 5000, pollIntervalMs: 1000 },
         );
 
         expect(result.found).toBe(true);
@@ -279,7 +291,7 @@ describe('Payment Service Integration', () => {
         const result = await waitForPurchaseCompletion(
           'txn_full',
           checkPurchaseStatus,
-          reconcilePurchase
+          reconcilePurchase,
         );
 
         expect(result).toMatchObject({
@@ -309,7 +321,7 @@ describe('Payment Service Integration', () => {
           'txn_notfound',
           checkPurchaseStatus,
           reconcilePurchase,
-          { maxWaitMs: 1000 }
+          { maxWaitMs: 1000 },
         );
 
         expect(result.found).toBe(false);
@@ -318,7 +330,8 @@ describe('Payment Service Integration', () => {
       });
 
       it('should handle network errors during polling gracefully', async () => {
-        const checkPurchaseStatus = vi.fn()
+        const checkPurchaseStatus = vi
+          .fn()
           .mockRejectedValueOnce(new Error('Network error'))
           .mockResolvedValueOnce({
             found: true,
@@ -330,7 +343,7 @@ describe('Payment Service Integration', () => {
         const result = await waitForPurchaseCompletion(
           'txn_retry',
           checkPurchaseStatus,
-          reconcilePurchase
+          reconcilePurchase,
         );
 
         expect(result.found).toBe(true);
@@ -341,13 +354,15 @@ describe('Payment Service Integration', () => {
         forceTimeoutAfter(2);
 
         const checkPurchaseStatus = vi.fn().mockResolvedValue({ found: false });
-        const reconcilePurchase = vi.fn().mockRejectedValueOnce(new Error('Server error'));
+        const reconcilePurchase = vi
+          .fn()
+          .mockRejectedValueOnce(new Error('Server error'));
 
         const result = await waitForPurchaseCompletion(
           'txn_reconcile_error',
           checkPurchaseStatus,
           reconcilePurchase,
-          { maxWaitMs: 1000 }
+          { maxWaitMs: 1000 },
         );
 
         expect(result.found).toBe(false);
@@ -364,7 +379,7 @@ describe('Payment Service Integration', () => {
           'txn_timeout',
           checkPurchaseStatus,
           reconcilePurchase,
-          { maxWaitMs: 1000 }
+          { maxWaitMs: 1000 },
         );
 
         expect(result.found).toBe(false);
@@ -374,7 +389,8 @@ describe('Payment Service Integration', () => {
 
     describe('timing and configuration', () => {
       it('should respect custom maxWaitMs option', async () => {
-        const checkPurchaseStatus = vi.fn()
+        const checkPurchaseStatus = vi
+          .fn()
           .mockResolvedValueOnce({ found: false })
           .mockResolvedValueOnce({ found: true, credits: 100 });
         const reconcilePurchase = vi.fn();
@@ -383,7 +399,7 @@ describe('Payment Service Integration', () => {
           'txn_custom',
           checkPurchaseStatus,
           reconcilePurchase,
-          { maxWaitMs: 10000, pollIntervalMs: 500 }
+          { maxWaitMs: 10000, pollIntervalMs: 500 },
         );
 
         expect(result.found).toBe(true);
@@ -400,7 +416,7 @@ describe('Payment Service Integration', () => {
         const result = await waitForPurchaseCompletion(
           'txn_defaults',
           checkPurchaseStatus,
-          reconcilePurchase
+          reconcilePurchase,
         );
 
         expect(result.found).toBe(true);
@@ -426,7 +442,7 @@ describe('Payment Service Integration', () => {
         const result = await waitForSubscriptionCompletion(
           'txn_sub_instant',
           checkStatus,
-          reconcile
+          reconcile,
         );
 
         expect(result.success).toBe(true);
@@ -437,7 +453,8 @@ describe('Payment Service Integration', () => {
       });
 
       it('should return success after multiple polls when webhook is slow', async () => {
-        const checkStatus = vi.fn()
+        const checkStatus = vi
+          .fn()
           .mockResolvedValueOnce({ isPremium: false })
           .mockResolvedValueOnce({ isPremium: false })
           .mockResolvedValueOnce({
@@ -450,7 +467,7 @@ describe('Payment Service Integration', () => {
         const result = await waitForSubscriptionCompletion(
           'txn_sub_delayed',
           checkStatus,
-          reconcile
+          reconcile,
         );
 
         expect(result.success).toBe(true);
@@ -462,7 +479,8 @@ describe('Payment Service Integration', () => {
       it('should fall back to reconciliation when polling times out', async () => {
         forceTimeoutAfter(2);
 
-        const checkStatus = vi.fn()
+        const checkStatus = vi
+          .fn()
           .mockResolvedValueOnce({ isPremium: false })
           // After reconciliation succeeds, post-reconciliation status check
           .mockResolvedValueOnce({
@@ -478,7 +496,7 @@ describe('Payment Service Integration', () => {
           'txn_sub_reconcile',
           checkStatus,
           reconcile,
-          { maxWaitMs: 5000 }
+          { maxWaitMs: 5000 },
         );
 
         expect(result.success).toBe(true);
@@ -499,7 +517,7 @@ describe('Payment Service Integration', () => {
         const result = await waitForSubscriptionCompletion(
           'txn_sub_date',
           checkStatus,
-          reconcile
+          reconcile,
         );
 
         expect(result.success).toBe(true);
@@ -522,7 +540,7 @@ describe('Payment Service Integration', () => {
           'txn_sub_notfound',
           checkStatus,
           reconcile,
-          { maxWaitMs: 1000 }
+          { maxWaitMs: 1000 },
         );
 
         expect(result.success).toBe(false);
@@ -542,7 +560,7 @@ describe('Payment Service Integration', () => {
           'txn_sub_wrong_type',
           checkStatus,
           reconcile,
-          { maxWaitMs: 1000 }
+          { maxWaitMs: 1000 },
         );
 
         expect(result.success).toBe(false);
@@ -550,7 +568,8 @@ describe('Payment Service Integration', () => {
       });
 
       it('should handle network errors during polling gracefully', async () => {
-        const checkStatus = vi.fn()
+        const checkStatus = vi
+          .fn()
           .mockRejectedValueOnce(new Error('Network error'))
           .mockResolvedValueOnce({
             isPremium: true,
@@ -561,7 +580,7 @@ describe('Payment Service Integration', () => {
         const result = await waitForSubscriptionCompletion(
           'txn_sub_retry',
           checkStatus,
-          reconcile
+          reconcile,
         );
 
         expect(result.success).toBe(true);
@@ -582,7 +601,7 @@ describe('Payment Service Integration', () => {
           'txn_sub_timeout',
           checkStatus,
           reconcile,
-          { maxWaitMs: 1000 }
+          { maxWaitMs: 1000 },
         );
 
         expect(result.success).toBe(false);
@@ -596,7 +615,8 @@ describe('Payment Service Integration', () => {
       it('should call status check after reconciliation succeeds', async () => {
         forceTimeoutAfter(2);
 
-        const checkStatus = vi.fn()
+        const checkStatus = vi
+          .fn()
           .mockResolvedValueOnce({ isPremium: false })
           // Post-reconciliation check
           .mockResolvedValueOnce({
@@ -612,7 +632,7 @@ describe('Payment Service Integration', () => {
           'txn_sub_flow',
           checkStatus,
           reconcile,
-          { maxWaitMs: 1000 }
+          { maxWaitMs: 1000 },
         );
 
         // First call is poll, second is after reconciliation
@@ -623,7 +643,8 @@ describe('Payment Service Integration', () => {
       it('should assume premium if reconciliation succeeds', async () => {
         forceTimeoutAfter(2);
 
-        const checkStatus = vi.fn()
+        const checkStatus = vi
+          .fn()
           .mockResolvedValueOnce({ isPremium: false })
           // Even if post-reconciliation check returns false, we trust reconcile
           .mockResolvedValueOnce({ isPremium: false });
@@ -636,7 +657,7 @@ describe('Payment Service Integration', () => {
           'txn_sub_assume',
           checkStatus,
           reconcile,
-          { maxWaitMs: 1000 }
+          { maxWaitMs: 1000 },
         );
 
         // Should still return success since reconciliation worked
@@ -652,7 +673,8 @@ describe('Payment Service Integration', () => {
 
   describe('error resilience', () => {
     it('should recover from intermittent failures during purchase confirmation', async () => {
-      const checkPurchaseStatus = vi.fn()
+      const checkPurchaseStatus = vi
+        .fn()
         .mockRejectedValueOnce(new Error('Timeout'))
         .mockRejectedValueOnce(new Error('503'))
         .mockRejectedValueOnce(new Error('Connection reset'))
@@ -662,7 +684,7 @@ describe('Payment Service Integration', () => {
       const result = await waitForPurchaseCompletion(
         'txn_resilient',
         checkPurchaseStatus,
-        reconcilePurchase
+        reconcilePurchase,
       );
 
       expect(result.found).toBe(true);
@@ -670,7 +692,8 @@ describe('Payment Service Integration', () => {
     });
 
     it('should recover from intermittent failures during subscription confirmation', async () => {
-      const checkStatus = vi.fn()
+      const checkStatus = vi
+        .fn()
         .mockRejectedValueOnce(new Error('Timeout'))
         .mockRejectedValueOnce(new Error('502'))
         .mockResolvedValueOnce({
@@ -682,7 +705,7 @@ describe('Payment Service Integration', () => {
       const result = await waitForSubscriptionCompletion(
         'txn_sub_resilient',
         checkStatus,
-        reconcile
+        reconcile,
       );
 
       expect(result.success).toBe(true);
@@ -696,7 +719,8 @@ describe('Payment Service Integration', () => {
 
   describe('diagnostic metadata', () => {
     it('should include pollAttempts in purchase result', async () => {
-      const checkPurchaseStatus = vi.fn()
+      const checkPurchaseStatus = vi
+        .fn()
         .mockResolvedValueOnce({ found: false })
         .mockResolvedValueOnce({ found: false })
         .mockResolvedValueOnce({ found: true, credits: 100 });
@@ -705,7 +729,7 @@ describe('Payment Service Integration', () => {
       const result = await waitForPurchaseCompletion(
         'txn_attempts',
         checkPurchaseStatus,
-        reconcilePurchase
+        reconcilePurchase,
       );
 
       expect(result.pollAttempts).toBe(3);
@@ -721,7 +745,7 @@ describe('Payment Service Integration', () => {
       const result = await waitForPurchaseCompletion(
         'txn_timing',
         checkPurchaseStatus,
-        reconcilePurchase
+        reconcilePurchase,
       );
 
       expect(typeof result.confirmationTimeMs).toBe('number');
@@ -729,7 +753,8 @@ describe('Payment Service Integration', () => {
     });
 
     it('should include pollAttempts in subscription result', async () => {
-      const checkStatus = vi.fn()
+      const checkStatus = vi
+        .fn()
         .mockResolvedValueOnce({ isPremium: false })
         .mockResolvedValueOnce({
           isPremium: true,
@@ -740,7 +765,7 @@ describe('Payment Service Integration', () => {
       const result = await waitForSubscriptionCompletion(
         'txn_sub_attempts',
         checkStatus,
-        reconcile
+        reconcile,
       );
 
       expect(result.pollAttempts).toBe(2);
@@ -756,7 +781,7 @@ describe('Payment Service Integration', () => {
       const result = await waitForSubscriptionCompletion(
         'txn_sub_timing',
         checkStatus,
-        reconcile
+        reconcile,
       );
 
       expect(typeof result.confirmationTimeMs).toBe('number');
@@ -775,7 +800,7 @@ describe('Payment Service Integration', () => {
         'txn_failed_source',
         checkPurchaseStatus,
         reconcilePurchase,
-        { maxWaitMs: 1000 }
+        { maxWaitMs: 1000 },
       );
 
       expect(result.found).toBe(false);

@@ -5,12 +5,7 @@ import React, {
   useState,
   useMemo,
 } from 'react';
-import {
-  IonContent,
-  IonList,
-  IonItem,
-  IonLabel,
-} from '@ionic/react';
+import { IonContent, IonList, IonItem, IonLabel } from '@ionic/react';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import { checkmarkOutline } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
@@ -57,12 +52,13 @@ const HistoryPage: React.FC = () => {
   const [arePreferencesLoaded, setArePreferencesLoaded] = useState(false);
   const [areColumnsLoaded, setAreColumnsLoaded] = useState(false);
 
-  const [selectedHistoryItem, setSelectedHistoryItem] = useState<HistoryItem | null>(null);
+  const [selectedHistoryItem, setSelectedHistoryItem] =
+    useState<HistoryItem | null>(null);
   const [visibleColumns, setVisibleColumns] = useState<Set<string>>(new Set());
   const [isViewModalOpen, setIsViewModalOpen] = useState(false);
-  const [selectedStatuses, setSelectedStatuses] = useState<Set<ItemEventStatus>>(
-    new Set([ItemEventStatus.Resolved, ItemEventStatus.Deleted])
-  );
+  const [selectedStatuses, setSelectedStatuses] = useState<
+    Set<ItemEventStatus>
+  >(new Set([ItemEventStatus.Resolved, ItemEventStatus.Deleted]));
   const [canUndo, setCanUndo] = useState(false);
   const [showUndoAlert, setShowUndoAlert] = useState(false);
   const [showFilterModal, setShowFilterModal] = useState(false);
@@ -71,7 +67,9 @@ const HistoryPage: React.FC = () => {
   const [currentCategories, setCurrentCategories] = useState<Category[]>([]);
   const gridApiRef = useRef<GridApi | null>(null);
   const searchQueryRef = useRef(searchQuery);
-  const [openGridSettings, setOpenGridSettings] = useState<(() => void) | null>(null);
+  const [openGridSettings, setOpenGridSettings] = useState<(() => void) | null>(
+    null,
+  );
 
   // Keep ref in sync with state
   useEffect(() => {
@@ -79,25 +77,28 @@ const HistoryPage: React.FC = () => {
   }, [searchQuery]);
 
   // Load history items from API (initial load, refresh, or search)
-  const loadHistoryItems = useCallback(async (query: string = '') => {
-    try {
-      const result = await budgetTrackerService.getHistoryItemsWithCursor(
-        query.trim(),
-        {
-          lastDoc: null,
-          limit: HISTORY_PAGE_SIZE,
-          status: Array.from(selectedStatuses),
-        }
-      );
-      setHistoryItems(result.items);
-      setFilteredItems(result.items);
-      setHasMoreItems(result.hasMoreRows);
-      setIsLoading(false);
-    } catch (error) {
-      console.error('Error loading history items:', error);
-      setIsLoading(false);
-    }
-  }, [budgetTrackerService, selectedStatuses]);
+  const loadHistoryItems = useCallback(
+    async (query: string = '') => {
+      try {
+        const result = await budgetTrackerService.getHistoryItemsWithCursor(
+          query.trim(),
+          {
+            lastDoc: null,
+            limit: HISTORY_PAGE_SIZE,
+            status: Array.from(selectedStatuses),
+          },
+        );
+        setHistoryItems(result.items);
+        setFilteredItems(result.items);
+        setHasMoreItems(result.hasMoreRows);
+        setIsLoading(false);
+      } catch (error) {
+        console.error('Error loading history items:', error);
+        setIsLoading(false);
+      }
+    },
+    [budgetTrackerService, selectedStatuses],
+  );
 
   // Load more items (pagination) - works for both regular and search results
   const loadMoreItems = useCallback(async () => {
@@ -112,7 +113,7 @@ const HistoryPage: React.FC = () => {
           lastDoc: filteredItems.length, // Use filtered items length as offset
           limit: HISTORY_PAGE_SIZE,
           status: Array.from(selectedStatuses),
-        }
+        },
       );
 
       // Append new items to existing list
@@ -125,7 +126,14 @@ const HistoryPage: React.FC = () => {
     } finally {
       setIsLoadingMore(false);
     }
-  }, [budgetTrackerService, selectedStatuses, filteredItems, isLoadingMore, hasMoreItems, searchQuery]);
+  }, [
+    budgetTrackerService,
+    selectedStatuses,
+    filteredItems,
+    isLoadingMore,
+    hasMoreItems,
+    searchQuery,
+  ]);
 
   // Initial load and reload when status filter changes
   // Note: loadHistoryItems changes identity when selectedStatuses changes
@@ -146,8 +154,6 @@ const HistoryPage: React.FC = () => {
     }, 300);
   }, [loadHistoryItems]);
 
-
-
   // Load column preferences
   useEffect(() => {
     const loadPreferences = async () => {
@@ -155,7 +161,9 @@ const HistoryPage: React.FC = () => {
       if (baseColumns?.length === 0) return;
 
       try {
-        const { value } = await Preferences.get({ key: 'history-visible-columns' });
+        const { value } = await Preferences.get({
+          key: 'history-visible-columns',
+        });
         const savedColumns = value ? JSON.parse(value) : null;
         if (savedColumns) {
           setVisibleColumns(new Set(savedColumns));
@@ -176,7 +184,9 @@ const HistoryPage: React.FC = () => {
   useEffect(() => {
     const loadStatusPreference = async () => {
       try {
-        const { value } = await Preferences.get({ key: 'history-status-filters' });
+        const { value } = await Preferences.get({
+          key: 'history-status-filters',
+        });
         if (value) {
           const savedStatuses = JSON.parse(value);
           if (Array.isArray(savedStatuses) && savedStatuses.length > 0) {
@@ -218,13 +228,15 @@ const HistoryPage: React.FC = () => {
 
   // Subscribe to history refresh trigger (for create/delete operations that still use it)
   useEffect(() => {
-    const refreshSubscription = budgetTrackerService.historyRefreshTrigger$.subscribe({
-      next: (trigger: number) => {
-        if (trigger === 0) return;
-        loadHistoryItems();
-      },
-      error: (error: Error) => console.error('Error in history refresh trigger:', error),
-    });
+    const refreshSubscription =
+      budgetTrackerService.historyRefreshTrigger$.subscribe({
+        next: (trigger: number) => {
+          if (trigger === 0) return;
+          loadHistoryItems();
+        },
+        error: (error: Error) =>
+          console.error('Error in history refresh trigger:', error),
+      });
 
     return () => refreshSubscription.unsubscribe();
   }, [budgetTrackerService, loadHistoryItems]);
@@ -232,14 +244,20 @@ const HistoryPage: React.FC = () => {
   // Subscribe to history items removed (SSE events for undo operations)
   // This handles incremental updates without full reload
   useEffect(() => {
-    const removedSubscription = budgetTrackerService.historyItemsRemoved$.subscribe({
-      next: (removedIds: string[]) => {
-        // Remove items from local state (may already be removed via optimistic update)
-        setHistoryItems((prev) => prev.filter((item) => !removedIds.includes(item.id)));
-        setFilteredItems((prev) => prev.filter((item) => !removedIds.includes(item.id)));
-      },
-      error: (error: Error) => console.error('Error in history items removed:', error),
-    });
+    const removedSubscription =
+      budgetTrackerService.historyItemsRemoved$.subscribe({
+        next: (removedIds: string[]) => {
+          // Remove items from local state (may already be removed via optimistic update)
+          setHistoryItems((prev) =>
+            prev.filter((item) => !removedIds.includes(item.id)),
+          );
+          setFilteredItems((prev) =>
+            prev.filter((item) => !removedIds.includes(item.id)),
+          );
+        },
+        error: (error: Error) =>
+          console.error('Error in history items removed:', error),
+      });
 
     return () => removedSubscription.unsubscribe();
   }, [budgetTrackerService]);
@@ -247,44 +265,51 @@ const HistoryPage: React.FC = () => {
   // Subscribe to history items added (SSE events for resolve/delete operations)
   // This handles incremental updates without API call
   useEffect(() => {
-    const addedSubscription = budgetTrackerService.historyItemsAdded$.subscribe({
-      next: (newItems: HistoryItem[]) => {
-        // Filter new items based on current status filter
-        const statusFiltered = newItems.filter((item) =>
-          selectedStatuses.has(item.sts as ItemEventStatus)
-        );
+    const addedSubscription = budgetTrackerService.historyItemsAdded$.subscribe(
+      {
+        next: (newItems: HistoryItem[]) => {
+          // Filter new items based on current status filter
+          const statusFiltered = newItems.filter((item) =>
+            selectedStatuses.has(item.sts as ItemEventStatus),
+          );
 
-        if (statusFiltered.length === 0) {
-          return;
-        }
+          if (statusFiltered.length === 0) {
+            return;
+          }
 
-        // Filter by search query if one is active (case-insensitive)
-        const query = searchQueryRef.current.trim().toLowerCase();
-        const searchFiltered = query
-          ? statusFiltered.filter((item) =>
-              item.nm.toLowerCase().includes(query)
-            )
-          : statusFiltered;
+          // Filter by search query if one is active (case-insensitive)
+          const query = searchQueryRef.current.trim().toLowerCase();
+          const searchFiltered = query
+            ? statusFiltered.filter((item) =>
+                item.nm.toLowerCase().includes(query),
+              )
+            : statusFiltered;
 
-        if (searchFiltered.length === 0) {
-          return;
-        }
+          if (searchFiltered.length === 0) {
+            return;
+          }
 
-        // Add to local state (at the beginning since history is sorted by date desc)
-        setHistoryItems((prev) => {
-          // Avoid duplicates
-          const existingIds = new Set(prev.map((i) => i.id));
-          const uniqueNew = searchFiltered.filter((i) => !existingIds.has(i.id));
-          return [...uniqueNew, ...prev];
-        });
-        setFilteredItems((prev) => {
-          const existingIds = new Set(prev.map((i) => i.id));
-          const uniqueNew = searchFiltered.filter((i) => !existingIds.has(i.id));
-          return [...uniqueNew, ...prev];
-        });
+          // Add to local state (at the beginning since history is sorted by date desc)
+          setHistoryItems((prev) => {
+            // Avoid duplicates
+            const existingIds = new Set(prev.map((i) => i.id));
+            const uniqueNew = searchFiltered.filter(
+              (i) => !existingIds.has(i.id),
+            );
+            return [...uniqueNew, ...prev];
+          });
+          setFilteredItems((prev) => {
+            const existingIds = new Set(prev.map((i) => i.id));
+            const uniqueNew = searchFiltered.filter(
+              (i) => !existingIds.has(i.id),
+            );
+            return [...uniqueNew, ...prev];
+          });
+        },
+        error: (error: Error) =>
+          console.error('Error in history items added:', error),
       },
-      error: (error: Error) => console.error('Error in history items added:', error),
-    });
+    );
 
     return () => addedSubscription.unsubscribe();
   }, [budgetTrackerService, selectedStatuses]);
@@ -294,10 +319,13 @@ const HistoryPage: React.FC = () => {
     setIsViewModalOpen(true);
   }, []);
 
-  const handleRowDoubleClick = useCallback((historyItem: HistoryItem) => {
-    // Use passed item directly (important for iOS where selection may not be updated yet)
-    handleViewItem(historyItem);
-  }, [handleViewItem]);
+  const handleRowDoubleClick = useCallback(
+    (historyItem: HistoryItem) => {
+      // Use passed item directly (important for iOS where selection may not be updated yet)
+      handleViewItem(historyItem);
+    },
+    [handleViewItem],
+  );
 
   const handleRowSelect = useCallback((historyItem: HistoryItem | null) => {
     setSelectedHistoryItem(historyItem);
@@ -305,7 +333,7 @@ const HistoryPage: React.FC = () => {
 
   const allColumns: DataGridColumn[] = useMemo(
     () => getHistoryColumns(currency, dateFormat),
-    [currency, dateFormat]
+    [currency, dateFormat],
   );
 
   const activeColumns = useMemo(() => {
@@ -333,7 +361,7 @@ const HistoryPage: React.FC = () => {
         console.error('Error saving history status preference:', error);
       }
     },
-    [selectedStatuses]
+    [selectedStatuses],
   );
 
   // Validate undo eligibility when history item is selected or items change
@@ -349,7 +377,8 @@ const HistoryPage: React.FC = () => {
     const subscription = budgetTrackerService.items$.subscribe({
       next: async () => {
         try {
-          const validation = await budgetTrackerService.canUndoHistoryItem(selectedHistoryItem);
+          const validation =
+            await budgetTrackerService.canUndoHistoryItem(selectedHistoryItem);
           setCanUndo(validation.canUndo);
         } catch (error) {
           console.error('[HistoryPage] Undo validation error:', error);
@@ -385,7 +414,10 @@ const HistoryPage: React.FC = () => {
       handleUndoSuccess(undoneItemId);
 
       try {
-        await budgetTrackerService.undoHistoryItem(selectedHistoryItem, reverseBalance);
+        await budgetTrackerService.undoHistoryItem(
+          selectedHistoryItem,
+          reverseBalance,
+        );
         // Success - close dialog
         setShowUndoAlert(false);
       } catch (error) {
@@ -394,13 +426,21 @@ const HistoryPage: React.FC = () => {
         throw error;
       }
     },
-    [selectedHistoryItem, budgetTrackerService, handleUndoSuccess, loadHistoryItems]
+    [
+      selectedHistoryItem,
+      budgetTrackerService,
+      handleUndoSuccess,
+      loadHistoryItems,
+    ],
   );
 
-  const handleSearch = useCallback((query: string) => {
-    setSearchQuery(query);
-    debouncedSearch(query);
-  }, [debouncedSearch]);
+  const handleSearch = useCallback(
+    (query: string) => {
+      setSearchQuery(query);
+      debouncedSearch(query);
+    },
+    [debouncedSearch],
+  );
 
   const onGridReady = useCallback((params: GridReadyEvent) => {
     gridApiRef.current = params.api;
@@ -552,7 +592,9 @@ const HistoryPage: React.FC = () => {
         }
         accounts={currentAccounts}
         categories={currentCategories}
-        onUndoSuccess={() => selectedHistoryItem && handleUndoSuccess(selectedHistoryItem.id)}
+        onUndoSuccess={() =>
+          selectedHistoryItem && handleUndoSuccess(selectedHistoryItem.id)
+        }
       />
 
       {/* Undo Confirmation Dialog */}

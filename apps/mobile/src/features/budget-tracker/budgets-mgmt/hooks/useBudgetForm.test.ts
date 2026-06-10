@@ -19,16 +19,17 @@ import type { Budget } from '@my-eb-app/shared/types/budget-tracker';
  * "any content = dirty" logic for new budgets.
  */
 
-const createMockBudget = (overrides: Partial<Budget> = {}): Budget => ({
-  id: 'budget-123',
-  nm: 'Test Budget',
-  cur: 'USD',
-  thmId: 'theme-default',
-  icnSetId: 'icons-default',
-  own: 'user-123',
-  upd: '2025-01-01T00:00:00Z',
-  ...overrides,
-} as Budget);
+const createMockBudget = (overrides: Partial<Budget> = {}): Budget =>
+  ({
+    id: 'budget-123',
+    nm: 'Test Budget',
+    cur: 'USD',
+    thmId: 'theme-default',
+    icnSetId: 'icons-default',
+    own: 'user-123',
+    upd: '2025-01-01T00:00:00Z',
+    ...overrides,
+  }) as Budget;
 
 describe('useBudgetForm - isDirty for Discard Changes prompt', () => {
   const defaultProps = {
@@ -40,7 +41,7 @@ describe('useBudgetForm - isDirty for Discard Changes prompt', () => {
     it('should have isDirty = false when modal opens with existing budget', () => {
       const budget = createMockBudget();
       const { result } = renderHook(() =>
-        useBudgetForm({ ...defaultProps, budget })
+        useBudgetForm({ ...defaultProps, budget }),
       );
 
       expect(result.current.isDirty).toBe(false);
@@ -48,7 +49,7 @@ describe('useBudgetForm - isDirty for Discard Changes prompt', () => {
 
     it('should have isDirty = false when modal opens for new budget', () => {
       const { result } = renderHook(() =>
-        useBudgetForm({ ...defaultProps, budget: undefined })
+        useBudgetForm({ ...defaultProps, budget: undefined }),
       );
 
       expect(result.current.isDirty).toBe(false);
@@ -59,13 +60,16 @@ describe('useBudgetForm - isDirty for Discard Changes prompt', () => {
     it('should set isDirty = true when name is changed', () => {
       const budget = createMockBudget({ nm: 'Original Name' });
       const { result } = renderHook(() =>
-        useBudgetForm({ ...defaultProps, budget })
+        useBudgetForm({ ...defaultProps, budget }),
       );
 
       expect(result.current.isDirty).toBe(false);
 
       act(() => {
-        result.current.setFormData((prev) => ({ ...prev, name: 'Changed Name' }));
+        result.current.setFormData((prev) => ({
+          ...prev,
+          name: 'Changed Name',
+        }));
       });
 
       expect(result.current.isDirty).toBe(true);
@@ -74,16 +78,22 @@ describe('useBudgetForm - isDirty for Discard Changes prompt', () => {
     it('should set isDirty = false when name is restored to original', () => {
       const budget = createMockBudget({ nm: 'Original Name' });
       const { result } = renderHook(() =>
-        useBudgetForm({ ...defaultProps, budget })
+        useBudgetForm({ ...defaultProps, budget }),
       );
 
       act(() => {
-        result.current.setFormData((prev) => ({ ...prev, name: 'Changed Name' }));
+        result.current.setFormData((prev) => ({
+          ...prev,
+          name: 'Changed Name',
+        }));
       });
       expect(result.current.isDirty).toBe(true);
 
       act(() => {
-        result.current.setFormData((prev) => ({ ...prev, name: 'Original Name' }));
+        result.current.setFormData((prev) => ({
+          ...prev,
+          name: 'Original Name',
+        }));
       });
       expect(result.current.isDirty).toBe(false);
     });
@@ -91,7 +101,7 @@ describe('useBudgetForm - isDirty for Discard Changes prompt', () => {
     it('should detect single character change in name', () => {
       const budget = createMockBudget({ nm: 'Budget' });
       const { result } = renderHook(() =>
-        useBudgetForm({ ...defaultProps, budget })
+        useBudgetForm({ ...defaultProps, budget }),
       );
 
       act(() => {
@@ -106,7 +116,7 @@ describe('useBudgetForm - isDirty for Discard Changes prompt', () => {
     it('should set isDirty = true when theme is changed', () => {
       const budget = createMockBudget({ thmId: 'theme-1' });
       const { result } = renderHook(() =>
-        useBudgetForm({ ...defaultProps, budget })
+        useBudgetForm({ ...defaultProps, budget }),
       );
 
       expect(result.current.isDirty).toBe(false);
@@ -121,7 +131,7 @@ describe('useBudgetForm - isDirty for Discard Changes prompt', () => {
     it('should set isDirty = true when theme is set from null', () => {
       const budget = createMockBudget({ thmId: null as any });
       const { result } = renderHook(() =>
-        useBudgetForm({ ...defaultProps, budget })
+        useBudgetForm({ ...defaultProps, budget }),
       );
 
       act(() => {
@@ -134,7 +144,7 @@ describe('useBudgetForm - isDirty for Discard Changes prompt', () => {
     it('should set isDirty = true when theme is cleared', () => {
       const budget = createMockBudget({ thmId: 'theme-1' });
       const { result } = renderHook(() =>
-        useBudgetForm({ ...defaultProps, budget })
+        useBudgetForm({ ...defaultProps, budget }),
       );
 
       act(() => {
@@ -147,7 +157,7 @@ describe('useBudgetForm - isDirty for Discard Changes prompt', () => {
     it('should set isDirty = false when theme is restored to original', () => {
       const budget = createMockBudget({ thmId: 'theme-1' });
       const { result } = renderHook(() =>
-        useBudgetForm({ ...defaultProps, budget })
+        useBudgetForm({ ...defaultProps, budget }),
       );
 
       act(() => {
@@ -166,13 +176,16 @@ describe('useBudgetForm - isDirty for Discard Changes prompt', () => {
     it('should set isDirty = true when icon set is changed', () => {
       const budget = createMockBudget({ icnSetId: 'icons-1' });
       const { result } = renderHook(() =>
-        useBudgetForm({ ...defaultProps, budget })
+        useBudgetForm({ ...defaultProps, budget }),
       );
 
       expect(result.current.isDirty).toBe(false);
 
       act(() => {
-        result.current.setFormData((prev) => ({ ...prev, icnSetId: 'icons-2' }));
+        result.current.setFormData((prev) => ({
+          ...prev,
+          icnSetId: 'icons-2',
+        }));
       });
 
       expect(result.current.isDirty).toBe(true);
@@ -181,11 +194,14 @@ describe('useBudgetForm - isDirty for Discard Changes prompt', () => {
     it('should set isDirty = true when icon set is set from null', () => {
       const budget = createMockBudget({ icnSetId: null as any });
       const { result } = renderHook(() =>
-        useBudgetForm({ ...defaultProps, budget })
+        useBudgetForm({ ...defaultProps, budget }),
       );
 
       act(() => {
-        result.current.setFormData((prev) => ({ ...prev, icnSetId: 'icons-new' }));
+        result.current.setFormData((prev) => ({
+          ...prev,
+          icnSetId: 'icons-new',
+        }));
       });
 
       expect(result.current.isDirty).toBe(true);
@@ -194,7 +210,7 @@ describe('useBudgetForm - isDirty for Discard Changes prompt', () => {
     it('should set isDirty = true when icon set is cleared', () => {
       const budget = createMockBudget({ icnSetId: 'icons-1' });
       const { result } = renderHook(() =>
-        useBudgetForm({ ...defaultProps, budget })
+        useBudgetForm({ ...defaultProps, budget }),
       );
 
       act(() => {
@@ -207,16 +223,22 @@ describe('useBudgetForm - isDirty for Discard Changes prompt', () => {
     it('should set isDirty = false when icon set is restored to original', () => {
       const budget = createMockBudget({ icnSetId: 'icons-1' });
       const { result } = renderHook(() =>
-        useBudgetForm({ ...defaultProps, budget })
+        useBudgetForm({ ...defaultProps, budget }),
       );
 
       act(() => {
-        result.current.setFormData((prev) => ({ ...prev, icnSetId: 'icons-2' }));
+        result.current.setFormData((prev) => ({
+          ...prev,
+          icnSetId: 'icons-2',
+        }));
       });
       expect(result.current.isDirty).toBe(true);
 
       act(() => {
-        result.current.setFormData((prev) => ({ ...prev, icnSetId: 'icons-1' }));
+        result.current.setFormData((prev) => ({
+          ...prev,
+          icnSetId: 'icons-1',
+        }));
       });
       expect(result.current.isDirty).toBe(false);
     });
@@ -226,7 +248,7 @@ describe('useBudgetForm - isDirty for Discard Changes prompt', () => {
     it('should set isDirty = true when multiple fields are changed', () => {
       const budget = createMockBudget();
       const { result } = renderHook(() =>
-        useBudgetForm({ ...defaultProps, budget })
+        useBudgetForm({ ...defaultProps, budget }),
       );
 
       act(() => {
@@ -244,7 +266,7 @@ describe('useBudgetForm - isDirty for Discard Changes prompt', () => {
     it('should remain isDirty = true if only some fields are restored', () => {
       const budget = createMockBudget({ nm: 'Original', thmId: 'theme-1' });
       const { result } = renderHook(() =>
-        useBudgetForm({ ...defaultProps, budget })
+        useBudgetForm({ ...defaultProps, budget }),
       );
 
       act(() => {
@@ -273,7 +295,7 @@ describe('useBudgetForm - isDirty for Discard Changes prompt', () => {
   describe('New budget (Add mode)', () => {
     it('should set isDirty = true when name is entered for new budget', () => {
       const { result } = renderHook(() =>
-        useBudgetForm({ ...defaultProps, budget: undefined })
+        useBudgetForm({ ...defaultProps, budget: undefined }),
       );
 
       expect(result.current.isDirty).toBe(false);
@@ -288,7 +310,7 @@ describe('useBudgetForm - isDirty for Discard Changes prompt', () => {
 
     it('should set isDirty = false when name is cleared for new budget', () => {
       const { result } = renderHook(() =>
-        useBudgetForm({ ...defaultProps, budget: undefined })
+        useBudgetForm({ ...defaultProps, budget: undefined }),
       );
 
       act(() => {
@@ -304,7 +326,7 @@ describe('useBudgetForm - isDirty for Discard Changes prompt', () => {
 
     it('should set isDirty = true for whitespace-only name trimmed to content', () => {
       const { result } = renderHook(() =>
-        useBudgetForm({ ...defaultProps, budget: undefined })
+        useBudgetForm({ ...defaultProps, budget: undefined }),
       );
 
       act(() => {
@@ -318,10 +340,9 @@ describe('useBudgetForm - isDirty for Discard Changes prompt', () => {
   describe('Modal close and reopen', () => {
     it('should reset isDirty when modal closes and reopens', () => {
       const budget = createMockBudget();
-      const { result, rerender } = renderHook(
-        (props) => useBudgetForm(props),
-        { initialProps: { ...defaultProps, budget } }
-      );
+      const { result, rerender } = renderHook((props) => useBudgetForm(props), {
+        initialProps: { ...defaultProps, budget },
+      });
 
       // Make a change
       act(() => {

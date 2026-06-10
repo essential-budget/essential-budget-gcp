@@ -87,8 +87,12 @@ export const BudgetAnalysisAIResponseSchema = z.preprocess(
 );
 
 export type AnalysisFrequency = z.infer<typeof AnalysisFrequencySchema>;
-export type AnalysisMergeCandidate = z.infer<typeof AnalysisMergeCandidateSchema>;
+export type AnalysisMergeCandidate = z.infer<
+  typeof AnalysisMergeCandidateSchema
+>;
 export type AnalysisNewItem = z.infer<typeof AnalysisNewItemSchema>;
 export type AnalysisUpdate = z.infer<typeof AnalysisUpdateSchema>;
 export type AnalysisRemoval = z.infer<typeof AnalysisRemovalSchema>;
-export type BudgetAnalysisResponse = z.infer<typeof BudgetAnalysisResponseSchema>;
+export type BudgetAnalysisResponse = z.infer<
+  typeof BudgetAnalysisResponseSchema
+>;

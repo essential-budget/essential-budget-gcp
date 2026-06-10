@@ -52,14 +52,12 @@ export class ThemeRepository extends BaseRepository<Theme> {
   /**
    * Transform database row to frontend Theme format
    */
-  private transformToFrontend(
-    row: ThemeRow,
-    creatorUsername?: string,
-  ): Theme {
+  private transformToFrontend(row: ThemeRow, creatorUsername?: string): Theme {
     // Handle theme_data - may be string (from unsafe()) or object (from tagged template)
-    const themeData = typeof row.theme_data === 'string'
-      ? JSON.parse(row.theme_data)
-      : row.theme_data;
+    const themeData =
+      typeof row.theme_data === 'string'
+        ? JSON.parse(row.theme_data)
+        : row.theme_data;
 
     return {
       id: row.id,
@@ -111,7 +109,9 @@ export class ThemeRepository extends BaseRepository<Theme> {
     skipRevocationCheck = false,
   ): Promise<{ user_id: string; is_revoked: boolean }> {
     // row-security-ignore: This IS the authorization check - fetches theme to verify ownership
-    const [theme] = await this.sqlClient<[{ user_id: string; is_revoked: boolean } | undefined]>`
+    const [theme] = await this.sqlClient<
+      [{ user_id: string; is_revoked: boolean } | undefined]
+    >`
       SELECT user_id, is_revoked FROM user_themes WHERE id = ${themeId}
     `;
 
@@ -144,16 +144,16 @@ export class ThemeRepository extends BaseRepository<Theme> {
     // Get user's bookmarks for their themes
     let userBookmarks = new Set<string>();
     if (result.length > 0) {
-      const themeIds = result.map(r => r.id);
+      const themeIds = result.map((r) => r.id);
       // row-security-ignore: theme_bookmarks filtered by user_id - user can only see own bookmarks
       const bookmarks = await this.sqlClient<Array<{ theme_id: string }>>`
         SELECT theme_id FROM theme_bookmarks
         WHERE user_id = ${userId} AND theme_id = ANY(${themeIds})
       `;
-      userBookmarks = new Set(bookmarks.map(b => b.theme_id));
+      userBookmarks = new Set(bookmarks.map((b) => b.theme_id));
     }
 
-    return result.map(row => ({
+    return result.map((row) => ({
       ...this.transformToListItem(row),
       isBookmarked: userBookmarks.has(row.id),
     }));
@@ -187,7 +187,10 @@ export class ThemeRepository extends BaseRepository<Theme> {
    * Find a theme by ID with user access check
    * Uses fn_user_can_view_theme to check implicit access via shared budgets
    */
-  async findByIdForUser(userId: string, themeId: string): Promise<Theme | null> {
+  async findByIdForUser(
+    userId: string,
+    themeId: string,
+  ): Promise<Theme | null> {
     // row-security-ignore: fn_user_can_view_theme provides authorization check (owner, public, or shared budget access)
     const [theme] = await this.sqlClient<ThemeRow[]>`
       SELECT
@@ -235,15 +238,25 @@ export class ThemeRepository extends BaseRepository<Theme> {
    * Update a theme
    * @throws Error if the theme is revoked (cannot be modified after revocation, except for publishing)
    */
-  async update(userId: string, themeId: string, updates: UpdateTheme): Promise<Theme | null> {
+  async update(
+    userId: string,
+    themeId: string,
+    updates: UpdateTheme,
+  ): Promise<Theme | null> {
     // Allow publishing a revoked theme (only pub field, nothing else)
-    const isPublishOnly = updates.pub === true &&
+    const isPublishOnly =
+      updates.pub === true &&
       updates.nm === undefined &&
       updates.desc === undefined &&
       updates.data === undefined;
 
     // Verify ownership; skip revocation check if only publishing
-    await this.verifyOwnershipAndNotRevoked(userId, themeId, 'update', isPublishOnly);
+    await this.verifyOwnershipAndNotRevoked(
+      userId,
+      themeId,
+      'update',
+      isPublishOnly,
+    );
 
     // Build update object - track which fields are JSONB for proper casting
     const updateFields: Record<string, unknown> = {};
@@ -251,7 +264,8 @@ export class ThemeRepository extends BaseRepository<Theme> {
 
     if (updates.nm !== undefined) updateFields.name = updates.nm;
     if (updates.desc !== undefined) updateFields.description = updates.desc;
-    if (updates.stylePreset !== undefined) updateFields.style_preset = updates.stylePreset;
+    if (updates.stylePreset !== undefined)
+      updateFields.style_preset = updates.stylePreset;
     // JSONB fields need to be stringified and cast to ::jsonb in SQL
     if (updates.data !== undefined) {
       updateFields.theme_data = JSON.stringify(updates.data);
@@ -275,10 +289,17 @@ export class ThemeRepository extends BaseRepository<Theme> {
       .map(([key], idx) => {
         const paramRef = `$${idx + 3}`;
         // Cast JSONB fields to prevent storing as string
-        return jsonbFields.has(key) ? `${key} = ${paramRef}::jsonb` : `${key} = ${paramRef}`;
+        return jsonbFields.has(key)
+          ? `${key} = ${paramRef}::jsonb`
+          : `${key} = ${paramRef}`;
       })
       .join(', ');
-    const values = Object.values(updateFields) as (string | number | boolean | null)[];
+    const values = Object.values(updateFields) as (
+      | string
+      | number
+      | boolean
+      | null
+    )[];
 
     // sql-injection-ignore: setClauses built from validated field names; values are parameterized
     const result = await this.sqlClient.unsafe<ThemeRow[]>(
@@ -303,14 +324,18 @@ export class ThemeRepository extends BaseRepository<Theme> {
     return this.executeInTransaction(async () => {
       // toctou-ignore: FOR UPDATE lock prevents race condition between SELECT and subsequent DELETE
       // row-security-ignore: This IS the authorization check - fetches and locks theme to verify ownership
-      const [theme] = await this.sqlClient<[{ user_id: string; is_revoked: boolean } | undefined]>`
+      const [theme] = await this.sqlClient<
+        [{ user_id: string; is_revoked: boolean } | undefined]
+      >`
         SELECT user_id, is_revoked FROM user_themes
         WHERE id = ${themeId}
         FOR UPDATE
       `;
 
       if (!theme || theme.user_id !== userId) {
-        throw new Error('Theme not found or you do not have permission to delete it');
+        throw new Error(
+          'Theme not found or you do not have permission to delete it',
+        );
       }
       if (theme.is_revoked) {
         throw new Error('Cannot delete a revoked theme');
@@ -338,11 +363,16 @@ export class ThemeRepository extends BaseRepository<Theme> {
   /**
    * Get theme version info for caching
    */
-  async getVersion(userId: string, themeId: string): Promise<ThemeVersion | null> {
-    const result = await this.callFunction<{
-      theme_version: number;
-      cache_key: string;
-    }[]>('fn_get_theme_version', [userId, themeId]);
+  async getVersion(
+    userId: string,
+    themeId: string,
+  ): Promise<ThemeVersion | null> {
+    const result = await this.callFunction<
+      {
+        theme_version: number;
+        cache_key: string;
+      }[]
+    >('fn_get_theme_version', [userId, themeId]);
 
     if (!result || result.length === 0) return null;
 
@@ -357,10 +387,12 @@ export class ThemeRepository extends BaseRepository<Theme> {
    * Get theme list version for caching
    */
   async getListVersion(userId: string): Promise<ThemeListVersion> {
-    const result = await this.callFunction<{
-      list_version: number;
-      cache_key: string;
-    }[]>('fn_get_theme_list_version', [userId]);
+    const result = await this.callFunction<
+      {
+        list_version: number;
+        cache_key: string;
+      }[]
+    >('fn_get_theme_list_version', [userId]);
 
     if (!result || result.length === 0) {
       return { listVer: 0, cacheKey: `${userId}:themes:0` };
@@ -384,19 +416,21 @@ export class ThemeRepository extends BaseRepository<Theme> {
     offset = 0,
     bookmarkedOnly?: boolean,
   ): Promise<{ themes: ThemeListItem[]; totalCount: number }> {
-    const result = await this.sqlClient<Array<{
-      id: string;
-      name: string;
-      description: string | null;
-      creator_id: string;
-      creator_username: string | null;
-      like_count: number;
-      download_count: number;
-      created_at: Date;
-      is_liked: boolean;
-      is_bookmarked: boolean;
-      total_count: string;
-    }>>`
+    const result = await this.sqlClient<
+      Array<{
+        id: string;
+        name: string;
+        description: string | null;
+        creator_id: string;
+        creator_username: string | null;
+        like_count: number;
+        download_count: number;
+        created_at: Date;
+        is_liked: boolean;
+        is_bookmarked: boolean;
+        total_count: string;
+      }>
+    >`
       SELECT * FROM fn_search_public_themes(
         ${userId},
         ${query || null},
@@ -408,13 +442,14 @@ export class ThemeRepository extends BaseRepository<Theme> {
 
     // Filter by bookmarks if requested
     const rowsToProcess = bookmarkedOnly
-      ? result.filter(row => row.is_bookmarked)
+      ? result.filter((row) => row.is_bookmarked)
       : result;
 
     // Total count is included in each row via window function
-    const totalCount = result.length > 0 ? parseInt(result[0].total_count, 10) : 0;
+    const totalCount =
+      result.length > 0 ? parseInt(result[0].total_count, 10) : 0;
 
-    const themes = rowsToProcess.map(row => ({
+    const themes = rowsToProcess.map((row) => ({
       id: row.id,
       nm: row.name,
       desc: row.description || undefined,
@@ -482,37 +517,41 @@ export class ThemeRepository extends BaseRepository<Theme> {
     userId: string,
     period: TimePeriod = DEFAULT_TIME_PERIOD,
     limit: number = 10,
-  ): Promise<Array<{
-    id: string;
-    name: string;
-    description: string | null;
-    likeCnt: number;
-    dlCnt: number;
-    periodLikes: number;
-    isLiked: boolean;
-    creatorUn: string | null;
-    palette: string[];
-    headingFont: string | null;
-    bodyFont: string | null;
-  }>> {
-    // row-security-ignore: fn_get_top_themes only returns public themes
-    const rows = await this.sqlClient<Array<{
+  ): Promise<
+    Array<{
       id: string;
       name: string;
       description: string | null;
-      like_count: number;
-      download_count: number;
-      period_likes: string;
-      is_liked: boolean;
-      creator_username: string | null;
-      palette: string[] | null;
-      heading_font: string | null;
-      body_font: string | null;
-    }>>`
+      likeCnt: number;
+      dlCnt: number;
+      periodLikes: number;
+      isLiked: boolean;
+      creatorUn: string | null;
+      palette: string[];
+      headingFont: string | null;
+      bodyFont: string | null;
+    }>
+  > {
+    // row-security-ignore: fn_get_top_themes only returns public themes
+    const rows = await this.sqlClient<
+      Array<{
+        id: string;
+        name: string;
+        description: string | null;
+        like_count: number;
+        download_count: number;
+        period_likes: string;
+        is_liked: boolean;
+        creator_username: string | null;
+        palette: string[] | null;
+        heading_font: string | null;
+        body_font: string | null;
+      }>
+    >`
       SELECT * FROM fn_get_top_themes(${userId}, ${period}, ${limit})
     `;
 
-    return rows.map(row => ({
+    return rows.map((row) => ({
       id: row.id,
       name: row.name,
       description: row.description,
@@ -554,16 +593,21 @@ export class ThemeRepository extends BaseRepository<Theme> {
    * Get theme usage by budgets
    * Returns details about which budgets use this theme
    */
-  async getUsage(userId: string, themeId: string): Promise<{
+  async getUsage(
+    userId: string,
+    themeId: string,
+  ): Promise<{
     totalBudgets: number;
     accessibleBudgets: Array<{ id: string; name: string }>;
     inaccessibleCount: number;
   }> {
-    const result = await this.callFunction<{
-      total_budgets: string;
-      accessible_budgets: Array<{ id: string; name: string }> | null;
-      inaccessible_count: string;
-    }[]>('fn_theme_usage', [userId, themeId]);
+    const result = await this.callFunction<
+      {
+        total_budgets: string;
+        accessible_budgets: Array<{ id: string; name: string }> | null;
+        inaccessible_count: string;
+      }[]
+    >('fn_theme_usage', [userId, themeId]);
 
     if (!result || result.length === 0) {
       return { totalBudgets: 0, accessibleBudgets: [], inaccessibleCount: 0 };
@@ -582,7 +626,9 @@ export class ThemeRepository extends BaseRepository<Theme> {
    */
   async isRevoked(themeId: string): Promise<boolean> {
     // row-security-ignore: Revocation status is non-sensitive metadata - used for validation
-    const [result] = await this.sqlClient<[{ is_revoked: boolean } | undefined]>`
+    const [result] = await this.sqlClient<
+      [{ is_revoked: boolean } | undefined]
+    >`
       SELECT is_revoked FROM user_themes WHERE id = ${themeId}
     `;
     return result?.is_revoked ?? false;
@@ -592,7 +638,10 @@ export class ThemeRepository extends BaseRepository<Theme> {
    * Revoke theme permissions
    */
   async revoke(userId: string, themeId: string): Promise<boolean> {
-    const result = await this.callFunction<boolean>('fn_revoke_theme', [userId, themeId]);
+    const result = await this.callFunction<boolean>('fn_revoke_theme', [
+      userId,
+      themeId,
+    ]);
     return result;
   }
 
@@ -607,23 +656,29 @@ export class ThemeRepository extends BaseRepository<Theme> {
   async findPublishedByUsername(
     username: string,
     requestingUserId: string,
-  ): Promise<Array<ThemeListItem & { creatorUn?: string; isLiked?: boolean; dlCnt?: number }>> {
+  ): Promise<
+    Array<
+      ThemeListItem & { creatorUn?: string; isLiked?: boolean; dlCnt?: number }
+    >
+  > {
     // row-security-ignore: Public themes (is_public=TRUE) are intentionally world-readable; users table joined for public username
-    const result = await this.sqlClient<Array<{
-      id: string;
-      name: string;
-      description: string | null;
-      is_ai_generated: boolean;
-      is_public: boolean;
-      is_revoked: boolean;
-      like_count: number;
-      download_count: number;
-      version: number;
-      created_at: Date;
-      updated_at: Date;
-      creator_username: string | null;
-      is_liked: boolean;
-    }>>`
+    const result = await this.sqlClient<
+      Array<{
+        id: string;
+        name: string;
+        description: string | null;
+        is_ai_generated: boolean;
+        is_public: boolean;
+        is_revoked: boolean;
+        like_count: number;
+        download_count: number;
+        version: number;
+        created_at: Date;
+        updated_at: Date;
+        creator_username: string | null;
+        is_liked: boolean;
+      }>
+    >`
       SELECT
         t.id,
         t.name,
@@ -648,7 +703,7 @@ export class ThemeRepository extends BaseRepository<Theme> {
       ORDER BY t.like_count DESC, t.updated_at DESC
     `;
 
-    return result.map(row => ({
+    return result.map((row) => ({
       id: row.id,
       nm: row.name,
       ...(row.description && { desc: row.description }),
@@ -728,7 +783,7 @@ export class ThemeRepository extends BaseRepository<Theme> {
     const result = await this.sqlClient<Array<{ theme_id: string }>>`
       SELECT theme_id FROM theme_bookmarks WHERE user_id = ${userId}
     `;
-    return result.map(row => row.theme_id);
+    return result.map((row) => row.theme_id);
   }
 
   /**
@@ -796,26 +851,30 @@ export class ThemeRepository extends BaseRepository<Theme> {
   async getPopularPublic(
     limit: number,
     defaultThemeId?: string | null,
-  ): Promise<Array<{
-    id: string;
-    nm: string;
-    desc?: string;
-    likeCnt: number;
-    dlCnt: number;
-    creatorUn?: string;
-  }>> {
+  ): Promise<
+    Array<{
+      id: string;
+      nm: string;
+      desc?: string;
+      likeCnt: number;
+      dlCnt: number;
+      creatorUn?: string;
+    }>
+  > {
     // Normalize undefined to null for SQL template
     const themeIdToUse = defaultThemeId ?? null;
 
     // row-security-ignore: Public themes are intentionally world-readable
-    const rows = await this.sqlClient<Array<{
-      id: string;
-      name: string;
-      description: string | null;
-      like_count: number;
-      download_count: number;
-      creator_username: string | null;
-    }>>`
+    const rows = await this.sqlClient<
+      Array<{
+        id: string;
+        name: string;
+        description: string | null;
+        like_count: number;
+        download_count: number;
+        creator_username: string | null;
+      }>
+    >`
       SELECT
         t.id,
         t.name,
@@ -833,25 +892,29 @@ export class ThemeRepository extends BaseRepository<Theme> {
       LIMIT ${limit}
     `;
 
-    return rows.map((row: {
-      id: string;
-      name: string;
-      description: string | null;
-      like_count: number;
-      download_count: number;
-      creator_username: string | null;
-    }) => ({
-      id: row.id,
-      nm: row.name,
-      ...(row.description && { desc: row.description }),
-      likeCnt: row.like_count,
-      dlCnt: row.download_count,
-      ...(row.creator_username && { creatorUn: row.creator_username }),
-    }));
+    return rows.map(
+      (row: {
+        id: string;
+        name: string;
+        description: string | null;
+        like_count: number;
+        download_count: number;
+        creator_username: string | null;
+      }) => ({
+        id: row.id,
+        nm: row.name,
+        ...(row.description && { desc: row.description }),
+        likeCnt: row.like_count,
+        dlCnt: row.download_count,
+        ...(row.creator_username && { creatorUn: row.creator_username }),
+      }),
+    );
   }
 }
 
 // Factory function to create repository with options
-export function createThemeRepository(options?: RepositoryOptions): ThemeRepository {
+export function createThemeRepository(
+  options?: RepositoryOptions,
+): ThemeRepository {
   return new ThemeRepository(options);
 }

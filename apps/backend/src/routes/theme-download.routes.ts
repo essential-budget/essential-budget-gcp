@@ -68,7 +68,12 @@ themeDownloadRoutes.get('/:id/download', async (c) => {
 
   try {
     const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
+    const pgUser = await ensurePostgresUser(
+      user.uid,
+      user.email,
+      options,
+      timezone,
+    );
 
     logger.debug('Downloading theme', { themeId });
 

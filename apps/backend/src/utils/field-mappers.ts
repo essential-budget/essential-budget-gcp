@@ -201,7 +201,7 @@ export const categoryFieldMap = {
 export function mapFields<T extends Record<string, unknown>>(
   data: T,
   fieldMap: Record<string, string | undefined>,
-  toBackend: boolean = true
+  toBackend: boolean = true,
 ): Record<string, unknown> {
   const mapped: Record<string, unknown> = {};
 
@@ -230,12 +230,19 @@ function convertValue(value: unknown, toBackend: boolean = true): unknown {
   }
 
   // Handle date strings coming from frontend (already normalized to noon UTC)
-  if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/.test(value)) {
+  if (
+    typeof value === 'string' &&
+    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/.test(value)
+  ) {
     return toBackend ? new Date(value) : value;
   }
 
   // Handle special fields like schedules
-  if (Array.isArray(value) && value.length > 0 && typeof value[0] === 'object') {
+  if (
+    Array.isArray(value) &&
+    value.length > 0 &&
+    typeof value[0] === 'object'
+  ) {
     // Check if it looks like a schedule array
     if ('am' in value[0] || 'amount' in value[0]) {
       return transformSchedule(value, toBackend);
@@ -245,12 +252,12 @@ function convertValue(value: unknown, toBackend: boolean = true): unknown {
       return transformTransactionHashes(value, toBackend);
     }
     // Otherwise handle as regular array
-    return value.map(v => convertValue(v, toBackend));
+    return value.map((v) => convertValue(v, toBackend));
   }
 
   // Handle arrays recursively
   if (Array.isArray(value)) {
-    return value.map(v => convertValue(v, toBackend));
+    return value.map((v) => convertValue(v, toBackend));
   }
 
   // Handle nested objects recursively
@@ -268,40 +275,93 @@ function convertValue(value: unknown, toBackend: boolean = true): unknown {
 // Helper functions for each entity type
 export const mappers = {
   user: {
-    toBackend: (frontendUser: unknown) => mapFields(frontendUser as Record<string, unknown>, userFieldMap.toBackend, true),
-    toFrontend: (backendUser: unknown) => mapFields(backendUser as Record<string, unknown>, userFieldMap.toFrontend, false),
+    toBackend: (frontendUser: unknown) =>
+      mapFields(
+        frontendUser as Record<string, unknown>,
+        userFieldMap.toBackend,
+        true,
+      ),
+    toFrontend: (backendUser: unknown) =>
+      mapFields(
+        backendUser as Record<string, unknown>,
+        userFieldMap.toFrontend,
+        false,
+      ),
   },
   budget: {
-    toBackend: (frontendBudget: unknown) => mapFields(frontendBudget as Record<string, unknown>, budgetFieldMap.toBackend, true),
-    toFrontend: (backendBudget: unknown) => mapFields(backendBudget as Record<string, unknown>, budgetFieldMap.toFrontend, false),
+    toBackend: (frontendBudget: unknown) =>
+      mapFields(
+        frontendBudget as Record<string, unknown>,
+        budgetFieldMap.toBackend,
+        true,
+      ),
+    toFrontend: (backendBudget: unknown) =>
+      mapFields(
+        backendBudget as Record<string, unknown>,
+        budgetFieldMap.toFrontend,
+        false,
+      ),
   },
   account: {
-    toBackend: (frontendAccount: unknown) => mapFields(frontendAccount as Record<string, unknown>, accountFieldMap.toBackend, true),
-    toFrontend: (backendAccount: unknown) => mapFields(backendAccount as Record<string, unknown>, accountFieldMap.toFrontend, false),
+    toBackend: (frontendAccount: unknown) =>
+      mapFields(
+        frontendAccount as Record<string, unknown>,
+        accountFieldMap.toBackend,
+        true,
+      ),
+    toFrontend: (backendAccount: unknown) =>
+      mapFields(
+        backendAccount as Record<string, unknown>,
+        accountFieldMap.toFrontend,
+        false,
+      ),
   },
   item: {
     toBackend: (frontendItem: unknown) => {
       // Use enhanced item transformation
-      const basicMapped = mapFields(frontendItem as Record<string, unknown>, itemFieldMap.toBackend, true);
+      const basicMapped = mapFields(
+        frontendItem as Record<string, unknown>,
+        itemFieldMap.toBackend,
+        true,
+      );
       return transformItemData(basicMapped, true);
     },
     toFrontend: (backendItem: unknown) => {
       // Use enhanced item transformation
-      const transformed = transformItemData(backendItem as Record<string, unknown>, false);
+      const transformed = transformItemData(
+        backendItem as Record<string, unknown>,
+        false,
+      );
       return mapFields(transformed, itemFieldMap.toFrontend, false);
     },
   },
   category: {
-    toBackend: (frontendCategory: unknown) => mapFields(frontendCategory as Record<string, unknown>, categoryFieldMap.toBackend, true),
-    toFrontend: (backendCategory: unknown) => mapFields(backendCategory as Record<string, unknown>, categoryFieldMap.toFrontend, false),
+    toBackend: (frontendCategory: unknown) =>
+      mapFields(
+        frontendCategory as Record<string, unknown>,
+        categoryFieldMap.toBackend,
+        true,
+      ),
+    toFrontend: (backendCategory: unknown) =>
+      mapFields(
+        backendCategory as Record<string, unknown>,
+        categoryFieldMap.toFrontend,
+        false,
+      ),
   },
 };
 
 // Batch mapping functions
-export function mapArrayToBackend<T>(data: T[], entityType: keyof typeof mappers): unknown[] {
+export function mapArrayToBackend<T>(
+  data: T[],
+  entityType: keyof typeof mappers,
+): unknown[] {
   return data.map((item) => mappers[entityType].toBackend(item));
 }
 
-export function mapArrayToFrontend<T>(data: T[], entityType: keyof typeof mappers): unknown[] {
+export function mapArrayToFrontend<T>(
+  data: T[],
+  entityType: keyof typeof mappers,
+): unknown[] {
   return data.map((item) => mappers[entityType].toFrontend(item));
 }

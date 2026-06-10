@@ -31,10 +31,16 @@ interface UseReconciliationReturn {
   analysisError: Error | null;
   dataUnchanged: boolean;
   analysisPath: CompareBudgetAnalysisPath | null;
-  startAnalysis: (fileTransactions?: FileTransaction[]) => Promise<BudgetAnalysisResponse | null>;
-  forceAnalysis: (fileTransactions?: FileTransaction[]) => Promise<BudgetAnalysisResponse | null>;
+  startAnalysis: (
+    fileTransactions?: FileTransaction[],
+  ) => Promise<BudgetAnalysisResponse | null>;
+  forceAnalysis: (
+    fileTransactions?: FileTransaction[],
+  ) => Promise<BudgetAnalysisResponse | null>;
   dismissUnchanged: () => void;
-  generateAnalysisPrompt: (fileTransactions?: FileTransaction[]) => Promise<string | null>;
+  generateAnalysisPrompt: (
+    fileTransactions?: FileTransaction[],
+  ) => Promise<string | null>;
 
   // Reset
   reset: () => void;
@@ -49,7 +55,9 @@ interface UseReconciliationReturn {
  * managed directly by the ReconciliationDialog (it needs access
  * to more state than this hook can provide).
  */
-export function useReconciliation(config: UseReconciliationConfig): UseReconciliationReturn {
+export function useReconciliation(
+  config: UseReconciliationConfig,
+): UseReconciliationReturn {
   const { budgetId, availableModes, defaultMode, isLinkedPlaidBudget } = config;
 
   const [mode, setMode] = useState<ReconciliationMode>(
@@ -62,23 +70,37 @@ export function useReconciliation(config: UseReconciliationConfig): UseReconcili
   // Compare Budget analysis
   const budgetAnalysis = useBudgetAnalysis();
 
-  const startAnalysis = useCallback(async (fileTransactions?: FileTransaction[]) => {
-    return budgetAnalysis.analyze(budgetId, fileTransactions);
-  }, [budgetId, budgetAnalysis.analyze]);
+  const startAnalysis = useCallback(
+    async (fileTransactions?: FileTransaction[]) => {
+      return budgetAnalysis.analyze(budgetId, fileTransactions);
+    },
+    [budgetId, budgetAnalysis.analyze],
+  );
 
-  const forceAnalysis = useCallback(async (fileTransactions?: FileTransaction[]) => {
-    return budgetAnalysis.forceAnalyze(budgetId, fileTransactions);
-  }, [budgetId, budgetAnalysis.forceAnalyze]);
+  const forceAnalysis = useCallback(
+    async (fileTransactions?: FileTransaction[]) => {
+      return budgetAnalysis.forceAnalyze(budgetId, fileTransactions);
+    },
+    [budgetId, budgetAnalysis.forceAnalyze],
+  );
 
-  const generateAnalysisPrompt = useCallback(async (fileTransactions?: FileTransaction[]) => {
-    return budgetAnalysis.generatePrompt(budgetId, fileTransactions);
-  }, [budgetId, budgetAnalysis.generatePrompt]);
+  const generateAnalysisPrompt = useCallback(
+    async (fileTransactions?: FileTransaction[]) => {
+      return budgetAnalysis.generatePrompt(budgetId, fileTransactions);
+    },
+    [budgetId, budgetAnalysis.generatePrompt],
+  );
 
   const reset = useCallback(() => {
     setMode(defaultMode || availableModes[0]);
     setTransactionSource(isLinkedPlaidBudget ? 'plaid' : 'file');
     budgetAnalysis.dismissUnchanged();
-  }, [defaultMode, availableModes, isLinkedPlaidBudget, budgetAnalysis.dismissUnchanged]);
+  }, [
+    defaultMode,
+    availableModes,
+    isLinkedPlaidBudget,
+    budgetAnalysis.dismissUnchanged,
+  ]);
 
   return {
     mode,

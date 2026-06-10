@@ -15,7 +15,10 @@ export class HeartbeatMonitor {
   private readonly stalenessThresholdMs: number;
   private readonly checkIntervalMs: number;
 
-  constructor(config?: { stalenessThresholdMs?: number; checkIntervalMs?: number }) {
+  constructor(config?: {
+    stalenessThresholdMs?: number;
+    checkIntervalMs?: number;
+  }) {
     this.stalenessThresholdMs = config?.stalenessThresholdMs ?? 60_000;
     this.checkIntervalMs = config?.checkIntervalMs ?? 30_000;
   }
@@ -23,7 +26,10 @@ export class HeartbeatMonitor {
   start(callbacks: HeartbeatMonitorCallbacks): void {
     this.stop();
     this.callbacks = callbacks;
-    this.stalenessTimer = setInterval(() => this.checkStaleness(), this.checkIntervalMs);
+    this.stalenessTimer = setInterval(
+      () => this.checkStaleness(),
+      this.checkIntervalMs,
+    );
   }
 
   stop(): void {

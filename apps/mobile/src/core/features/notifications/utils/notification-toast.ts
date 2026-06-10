@@ -13,7 +13,9 @@ function asString(value: unknown): string | undefined {
   return typeof value === 'string' && value.length > 0 ? value : undefined;
 }
 
-export function getNotificationToastMessage(notification: Notification): string {
+export function getNotificationToastMessage(
+  notification: Notification,
+): string {
   const data = notification.data ?? {};
 
   switch (notification.type) {

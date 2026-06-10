@@ -350,13 +350,16 @@ export class AtomicOperations {
           });
 
           // Build itemEvent object for createHistoryEntry
-          const itemEventData = buildFromChangeRecord(change as ChangeWithItemData, {
-            itemId: resolution.itemId,
-            position: resolution.position,
-            actualAmount: resolution.actualAmount,
-            actualDate: resolution.actualDate,
-            notes: resolution.notes,
-          });
+          const itemEventData = buildFromChangeRecord(
+            change as ChangeWithItemData,
+            {
+              itemId: resolution.itemId,
+              position: resolution.position,
+              actualAmount: resolution.actualAmount,
+              actualDate: resolution.actualDate,
+              notes: resolution.notes,
+            },
+          );
 
           await historyRepository.createHistoryEntry(
             pgUserId,
@@ -469,10 +472,7 @@ export class AtomicOperations {
       // Step 1: Group matches by itemId+eventPos
       // Multiple transactions for the same event should be processed together
       // Use '|' as separator since UUIDs contain dashes
-      const groupedMatches = new Map<
-        string,
-        Array<(typeof matches)[0]>
-      >();
+      const groupedMatches = new Map<string, Array<(typeof matches)[0]>>();
       for (const match of matches) {
         const key = `${match.itemId}|${match.eventPos}`;
         if (!groupedMatches.has(key)) {
@@ -535,7 +535,10 @@ export class AtomicOperations {
       }
 
       // 1c. Batch fetch ALL schedule amounts (1 query instead of N) via repository
-      const scheduleMap = await itemRepository.findScheduleAmountsByItemIds(pgUserId, allItemIds);
+      const scheduleMap = await itemRepository.findScheduleAmountsByItemIds(
+        pgUserId,
+        allItemIds,
+      );
 
       // 1d. Batch check ALL transaction hashes (1 query instead of N) via repository
       const transactionRepository = createTransactionRepository({
@@ -568,7 +571,9 @@ export class AtomicOperations {
       for (const match of matches) {
         const hashKey = `${match.itemId}-${match.transaction.hash}`;
         if (existingHashSet.has(hashKey)) {
-          console.log(`>>> [BULK-RESOLVE] DUPLICATE hash skipped: ${match.transaction.hash.slice(0, 12)}...`);
+          console.log(
+            `>>> [BULK-RESOLVE] DUPLICATE hash skipped: ${match.transaction.hash.slice(0, 12)}...`,
+          );
           continue;
         }
 
@@ -578,7 +583,9 @@ export class AtomicOperations {
         const change = changeMap.get(eventKey);
         const hasItem = itemMap.has(match.itemId);
         if (!change && !hasItem) {
-          console.warn(`>>> [BULK-RESOLVE] SECURITY: Skipping item ${match.itemId} - not in budget ${budgetId}`);
+          console.warn(
+            `>>> [BULK-RESOLVE] SECURITY: Skipping item ${match.itemId} - not in budget ${budgetId}`,
+          );
           continue;
         }
 
@@ -586,7 +593,9 @@ export class AtomicOperations {
         // Fall back to change record for backward compatibility
         const scheduleId = match.scheduleId || change?.schedule_id;
         if (!scheduleId) {
-          console.warn(`>>> [BULK-RESOLVE] Skipping transaction for ${match.itemId}: no schedule_id`);
+          console.warn(
+            `>>> [BULK-RESOLVE] Skipping transaction for ${match.itemId}: no schedule_id`,
+          );
           continue;
         }
 
@@ -660,12 +669,20 @@ export class AtomicOperations {
           hash: txHashes[i],
           date: txDates[i],
         }));
-        await transactionRepository.bulkInsertHashes(pgUserId, budgetId, hashesToInsert);
+        await transactionRepository.bulkInsertHashes(
+          pgUserId,
+          budgetId,
+          hashesToInsert,
+        );
 
         // 2c. Create change records for tracking items that don't have one
         // This ensures transactions are visible in the UI (frontend joins transactions via item_event_changes)
         // Build list of tracking item events that need change records
-        const trackingEventsNeedingChanges: Array<{ itemId: string; scheduleId: string; pos: number }> = [];
+        const trackingEventsNeedingChanges: Array<{
+          itemId: string;
+          scheduleId: string;
+          pos: number;
+        }> = [];
         for (const match of matches) {
           if (!match.isTracking) continue;
           if (!match.scheduleId) continue; // scheduleId required for change records
@@ -781,17 +798,23 @@ export class AtomicOperations {
           const totalSpent = txSumMap.get(eventKey) || 0;
           const budgetedAmount = scheduledAmount;
 
-          console.log(`>>> [BULK-RESOLVE] Processing event ${eventKey}: isTracking=${isTrackingItem}, totalSpent=${totalSpent}, budgeted=${budgetedAmount}`);
+          console.log(
+            `>>> [BULK-RESOLVE] Processing event ${eventKey}: isTracking=${isTrackingItem}, totalSpent=${totalSpent}, budgeted=${budgetedAmount}`,
+          );
 
           // For tracking items, check if we should resolve
           if (isTrackingItem && totalSpent < budgetedAmount) {
-            console.log(`>>> [BULK-RESOLVE] NOT resolving: spent (${totalSpent}) < budgeted (${budgetedAmount})`);
+            console.log(
+              `>>> [BULK-RESOLVE] NOT resolving: spent (${totalSpent}) < budgeted (${budgetedAmount})`,
+            );
             // Track this event for SSE update - transactions were added but not resolved
             updatedTrackingEventKeys.push(eventKey);
             continue; // Skip resolution, transactions were added
           }
 
-          console.log(`>>> [BULK-RESOLVE] RESOLVING event ${eventKey}: ${eventMatches.length} txs, total=${totalSpent}`);
+          console.log(
+            `>>> [BULK-RESOLVE] RESOLVING event ${eventKey}: ${eventMatches.length} txs, total=${totalSpent}`,
+          );
 
           // Determine due date and paid date
           const earliestTransactionDate = eventMatches.reduce(
@@ -814,7 +837,9 @@ export class AtomicOperations {
           // Fall back to change record for backward compatibility
           const scheduleId = firstMatch.scheduleId || change?.schedule_id;
           if (!scheduleId) {
-            console.log(`>>> [BULK-RESOLVE] SKIPPING event ${eventKey}: no schedule_id`);
+            console.log(
+              `>>> [BULK-RESOLVE] SKIPPING event ${eventKey}: no schedule_id`,
+            );
             failedCount++;
             failures.push({
               itemId,
@@ -874,17 +899,27 @@ export class AtomicOperations {
 
       // Publish composite SSE event with FULL DATA (scalable - no client refetch needed)
       // Include both resolved events AND tracking items that had transactions added
-      const allAffectedEventKeys = [...resolvedEventKeys, ...updatedTrackingEventKeys];
+      const allAffectedEventKeys = [
+        ...resolvedEventKeys,
+        ...updatedTrackingEventKeys,
+      ];
 
       if (allAffectedEventKeys.length > 0 || createdHistoryIds.length > 0) {
         // Get unique item IDs from all affected events
-        const affectedItemIds = [...new Set(allAffectedEventKeys.map(key => key.split('|')[0]))];
+        const affectedItemIds = [
+          ...new Set(allAffectedEventKeys.map((key) => key.split('|')[0])),
+        ];
 
         // Fetch updated items with full category/account data
         // This happens inside the transaction so we get the updated res arrays
-        const itemRepository = createItemRepository({ transactionClient: tx, correlationId });
+        const itemRepository = createItemRepository({
+          transactionClient: tx,
+          correlationId,
+        });
         const updatedItems = await Promise.all(
-          affectedItemIds.map(itemId => itemRepository.findById(pgUserId, itemId, budgetId))
+          affectedItemIds.map((itemId) =>
+            itemRepository.findById(pgUserId, itemId, budgetId),
+          ),
         );
         const validItems = updatedItems.filter(Boolean);
 
@@ -892,7 +927,7 @@ export class AtomicOperations {
         // These have new transactions but aren't resolved yet
         let changeRecordsData: unknown[] = [];
         if (updatedTrackingEventKeys.length > 0) {
-          const changeRecordIds = updatedTrackingEventKeys.map(key => {
+          const changeRecordIds = updatedTrackingEventKeys.map((key) => {
             const [itemId, pos] = key.split('|');
             return { itemId, position: parseInt(pos, 10) };
           });
@@ -957,14 +992,19 @@ export class AtomicOperations {
             nm: h.nm,
             ...(h.des && { des: h.des }),
             amt: Number(h.amt),
-            ...(h.pd && { pd: h.pd instanceof Date ? h.pd.toISOString() : h.pd }),
+            ...(h.pd && {
+              pd: h.pd instanceof Date ? h.pd.toISOString() : h.pd,
+            }),
             ...(h.bgtAmt && { bgtAmt: Number(h.bgtAmt) }),
             ...(h.actNm && { actNm: h.actNm }),
             catId: h.catId || '',
             catTyp: h.catTyp,
             catNm: h.catNm,
             ...(h.icn && { icn: h.icn }),
-            upd: (h.dt instanceof Date ? h.dt : new Date(h.dt as string)).toISOString(),
+            upd: (h.dt instanceof Date
+              ? h.dt
+              : new Date(h.dt as string)
+            ).toISOString(),
           }));
         }
 
@@ -995,7 +1035,16 @@ export class AtomicOperations {
         // (CRITICAL for scalability — frontend updates its subjects from this
         // payload, no refetch). `accounts` carries post-update balances for
         // every account whose balance was touched by this batch resolve.
-        (event as typeof event & { data: { items: unknown[]; updatedChangeRecords?: unknown[]; history?: unknown[]; accounts?: unknown[] } }).data = {
+        (
+          event as typeof event & {
+            data: {
+              items: unknown[];
+              updatedChangeRecords?: unknown[];
+              history?: unknown[];
+              accounts?: unknown[];
+            };
+          }
+        ).data = {
           items: validItems,
           updatedChangeRecords: changeRecordsData,
           history: historyRecordsData,
@@ -1004,10 +1053,15 @@ export class AtomicOperations {
 
         // Publish to Redis (non-blocking)
         redisService.publish('data-changes', event).catch((error) => {
-          console.error('Failed to publish bulk resolve transactions event:', error);
+          console.error(
+            'Failed to publish bulk resolve transactions event:',
+            error,
+          );
         });
 
-        console.log(`[Bulk Resolution] [${correlationId}] SSE event published with ${validItems.length} items, ${changeRecordsData.length} change records, ${historyRecordsData.length} history records, ${accountsData.length} accounts`);
+        console.log(
+          `[Bulk Resolution] [${correlationId}] SSE event published with ${validItems.length} items, ${changeRecordsData.length} change records, ${historyRecordsData.length} history records, ${accountsData.length} accounts`,
+        );
       }
 
       return {

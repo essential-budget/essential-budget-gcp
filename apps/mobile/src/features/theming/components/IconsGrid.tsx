@@ -183,7 +183,13 @@ const IconsGrid: React.FC<IconsGridProps> = ({
 
       return cols;
     },
-    [readOnly, showDefaultColumn, scaledCheckboxWidth, icons.length, selectedKeys.size], // Rebuild columns when selection or size changes
+    [
+      readOnly,
+      showDefaultColumn,
+      scaledCheckboxWidth,
+      icons.length,
+      selectedKeys.size,
+    ], // Rebuild columns when selection or size changes
   );
 
   return (

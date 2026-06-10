@@ -5,7 +5,7 @@ import type {
   SettingsViewResult,
   CreateUserParams,
   UpdateUserParams,
-  CreateUserResult
+  CreateUserResult,
 } from '../types/repository-types';
 
 /**
@@ -20,7 +20,9 @@ export class UserRepository extends BaseRepository<User> {
    * Find user by Firebase UID
    */
   async findByFirebaseUid(firebaseUid: string): Promise<User | null> {
-    const results = await this.queryView<UserViewResult>('v_users', { firebase_uid: firebaseUid });
+    const results = await this.queryView<UserViewResult>('v_users', {
+      firebase_uid: firebaseUid,
+    });
 
     if (results.length === 0) {
       return null;
@@ -55,9 +57,13 @@ export class UserRepository extends BaseRepository<User> {
    * Find user by email address
    * Returns user with firebase_uid for SSE routing
    */
-  async findByEmail(email: string): Promise<{ id: string; firebase_uid: string; email: string } | null> {
+  async findByEmail(
+    email: string,
+  ): Promise<{ id: string; firebase_uid: string; email: string } | null> {
     // row-security-ignore: Internal user lookup for SSE routing and budget sharing
-    const [user] = await this.sqlClient<Array<{ id: string; firebase_uid: string; email: string }>>`
+    const [user] = await this.sqlClient<
+      Array<{ id: string; firebase_uid: string; email: string }>
+    >`
       SELECT id, firebase_uid, email
       FROM users
       WHERE LOWER(email) = LOWER(${email})
@@ -75,7 +81,7 @@ export class UserRepository extends BaseRepository<User> {
     timezone?: string,
     signupCountry?: string,
     signupIpAddress?: string,
-    attestedUsResident?: boolean
+    attestedUsResident?: boolean,
   ): Promise<User> {
     console.log('[USER REPO DEBUG] create() called with:', {
       firebaseUid,
@@ -83,7 +89,7 @@ export class UserRepository extends BaseRepository<User> {
       timezone,
       signupCountry,
       signupIpAddress,
-      attestedUsResident
+      attestedUsResident,
     });
 
     const params: CreateUserParams & {
@@ -99,12 +105,20 @@ export class UserRepository extends BaseRepository<User> {
       p_ai_preferences: null,
       p_signup_country: signupCountry || 'US',
       p_signup_ip_address: signupIpAddress || null,
-      p_attested_us_resident: attestedUsResident !== undefined ? attestedUsResident : true
+      p_attested_us_resident:
+        attestedUsResident !== undefined ? attestedUsResident : true,
     };
 
-    console.log('[USER REPO DEBUG] Calling fn_create_user with params:', JSON.stringify(params));
+    console.log(
+      '[USER REPO DEBUG] Calling fn_create_user with params:',
+      JSON.stringify(params),
+    );
     // row-security-ignore: User creation for authenticated Firebase user
-    const result = await this.callProcedure<CreateUserResult[], typeof params>('fn_create_user', params, true);
+    const result = await this.callProcedure<CreateUserResult[], typeof params>(
+      'fn_create_user',
+      params,
+      true,
+    );
     console.log('[USER REPO DEBUG] fn_create_user returned:', result);
 
     const userId = result[0].p_user_id;
@@ -113,14 +127,20 @@ export class UserRepository extends BaseRepository<User> {
     console.log('[USER REPO DEBUG] userId length:', userId?.length);
 
     const user = await this.findById(userId);
-    console.log('[USER REPO DEBUG] findById returned user:', user ? JSON.stringify(user) : null);
+    console.log(
+      '[USER REPO DEBUG] findById returned user:',
+      user ? JSON.stringify(user) : null,
+    );
 
     if (!user) {
       console.error('[USER REPO DEBUG] Failed to find user after creation!');
       throw new Error('Failed to create user');
     }
 
-    console.log('[USER REPO DEBUG] User created successfully, user.id:', user.id);
+    console.log(
+      '[USER REPO DEBUG] User created successfully, user.id:',
+      user.id,
+    );
 
     // Emit event for SSE
     this.emit('user:created', user);
@@ -130,17 +150,24 @@ export class UserRepository extends BaseRepository<User> {
   /**
    * Find or create user (handles race conditions with duplicate key retry)
    */
-  async findOrCreate(firebaseUid: string, email: string, timezone?: string): Promise<User> {
+  async findOrCreate(
+    firebaseUid: string,
+    email: string,
+    timezone?: string,
+  ): Promise<User> {
     console.log('[USER REPO DEBUG] findOrCreate() called with:', {
       firebaseUid,
       email,
-      timezone
+      timezone,
     });
 
     const existingUser = await this.findByFirebaseUid(firebaseUid);
 
     if (existingUser) {
-      console.log('[USER REPO DEBUG] Found existing user:', JSON.stringify(existingUser));
+      console.log(
+        '[USER REPO DEBUG] Found existing user:',
+        JSON.stringify(existingUser),
+      );
       return existingUser;
     }
 
@@ -150,24 +177,40 @@ export class UserRepository extends BaseRepository<User> {
       // fn_create_user handles email-based deduplication: if a user with the same email
       // exists but different firebase_uid, it updates the existing record's firebase_uid
       const newUser = await this.create(firebaseUid, email, timezone);
-      console.log('[USER REPO DEBUG] Created new user:', JSON.stringify(newUser));
+      console.log(
+        '[USER REPO DEBUG] Created new user:',
+        JSON.stringify(newUser),
+      );
       return newUser;
     } catch (error: unknown) {
       console.error('[USER REPO DEBUG] Error creating user:', error);
       // Handle race condition: if user was created between find and create
       // PostgreSQL error code 23505 = unique constraint violation
-      if (error && typeof error === 'object' && 'code' in error && error.code === '23505') {
-        console.log('[USER REPO DEBUG] Race condition detected (duplicate key), retrying find');
+      if (
+        error &&
+        typeof error === 'object' &&
+        'code' in error &&
+        error.code === '23505'
+      ) {
+        console.log(
+          '[USER REPO DEBUG] Race condition detected (duplicate key), retrying find',
+        );
         // Check both firebase_uid and email in case the conflict was on the email unique index
         const retryUser = await this.findByFirebaseUid(firebaseUid);
         if (retryUser) {
-          console.log('[USER REPO DEBUG] Retry found user by firebase_uid:', JSON.stringify(retryUser));
+          console.log(
+            '[USER REPO DEBUG] Retry found user by firebase_uid:',
+            JSON.stringify(retryUser),
+          );
           return retryUser;
         }
         if (email) {
           const emailUser = await this.findByEmail(email);
           if (emailUser) {
-            console.log('[USER REPO DEBUG] Retry found user by email:', JSON.stringify(emailUser));
+            console.log(
+              '[USER REPO DEBUG] Retry found user by email:',
+              JSON.stringify(emailUser),
+            );
             // Return as User type via findById
             const fullUser = await this.findById(emailUser.id);
             if (fullUser) return fullUser;
@@ -187,10 +230,14 @@ export class UserRepository extends BaseRepository<User> {
       p_locale: updates.loc || null,
       p_timezone: null, // Timezone is now in settings
       p_ai_preferences: null, // AI preferences moved to settings
-      p_settings: null
+      p_settings: null,
     };
 
-    await this.callProcedure<void, UpdateUserParams>('fn_update_user', params, true);
+    await this.callProcedure<void, UpdateUserParams>(
+      'fn_update_user',
+      params,
+      true,
+    );
 
     const user = await this.findById(userId);
 
@@ -209,10 +256,14 @@ export class UserRepository extends BaseRepository<User> {
   async updateLogin(userId: string, provider?: string): Promise<User | null> {
     const params = {
       p_user_id: userId,
-      p_provider: provider || null
+      p_provider: provider || null,
     };
 
-    await this.callProcedure<void, typeof params>('fn_update_user_login', params, true);
+    await this.callProcedure<void, typeof params>(
+      'fn_update_user_login',
+      params,
+      true,
+    );
 
     const user = await this.findById(userId);
 
@@ -227,7 +278,10 @@ export class UserRepository extends BaseRepository<User> {
   /**
    * Update user settings
    */
-  async updateSettings(userId: string, settings: Partial<Settings>): Promise<Settings> {
+  async updateSettings(
+    userId: string,
+    settings: Partial<Settings>,
+  ): Promise<Settings> {
     const settingsJson = JSON.stringify(settings);
 
     const params: UpdateUserParams = {
@@ -235,10 +289,14 @@ export class UserRepository extends BaseRepository<User> {
       p_locale: null,
       p_timezone: null,
       p_ai_preferences: null,
-      p_settings: settingsJson
+      p_settings: settingsJson,
     };
 
-    await this.callProcedure<void, UpdateUserParams>('fn_update_user', params, true);
+    await this.callProcedure<void, UpdateUserParams>(
+      'fn_update_user',
+      params,
+      true,
+    );
 
     const updatedSettings = await this.loadSettings(userId);
 
@@ -254,7 +312,9 @@ export class UserRepository extends BaseRepository<User> {
    * Load user settings
    */
   async loadSettings(userId: string): Promise<Settings | null> {
-    const results = await this.queryView<SettingsViewResult>('v_settings', { user_id: userId });
+    const results = await this.queryView<SettingsViewResult>('v_settings', {
+      user_id: userId,
+    });
 
     if (results.length === 0) {
       return null;
@@ -302,12 +362,17 @@ export class UserRepository extends BaseRepository<User> {
    */
   async findByIdentifier(identifier: string): Promise<User | null> {
     // Check if identifier is a valid UUID format to enable index usage on id column
-    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(identifier);
+    const isUuid =
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+        identifier,
+      );
 
     // row-security-ignore: Internal user lookup by Firebase UID or PostgreSQL ID
-    const [user] = await this.sqlClient<Array<{
-      id: string;
-    }>>`
+    const [user] = await this.sqlClient<
+      Array<{
+        id: string;
+      }>
+    >`
       SELECT id
       FROM users
       WHERE firebase_uid = ${identifier}
@@ -338,7 +403,9 @@ export class UserRepository extends BaseRepository<User> {
    */
   async getReceivedSignupCredits(userId: string): Promise<boolean> {
     // row-security-ignore: Internal user lookup for bootstrap/subscription state
-    const [result] = await this.sqlClient<[{ received_signup_credits: boolean | null }]>`
+    const [result] = await this.sqlClient<
+      [{ received_signup_credits: boolean | null }]
+    >`
       SELECT received_signup_credits FROM users WHERE id = ${userId}
     `;
 
@@ -360,7 +427,10 @@ export class UserRepository extends BaseRepository<User> {
   /**
    * Check if a username is available
    */
-  async isUsernameAvailable(username: string, excludeUserId?: string): Promise<boolean> {
+  async isUsernameAvailable(
+    username: string,
+    excludeUserId?: string,
+  ): Promise<boolean> {
     // row-security-ignore: Public username availability check
     const [result] = await this.sqlClient<[{ is_available: boolean }]>`
       SELECT fn_is_username_available(${username}, ${excludeUserId ?? null}::uuid) as is_available
@@ -402,7 +472,7 @@ export class UserRepository extends BaseRepository<User> {
       budgetsVisible?: boolean;
       themesVisible?: boolean;
       iconSetsVisible?: boolean;
-    }
+    },
   ): Promise<void> {
     // row-security-ignore: Called after route-level authorization validates user owns account
     await this.sqlClient`
@@ -426,7 +496,10 @@ export class UserRepository extends BaseRepository<User> {
    * Returns profile with profileVisible=false if hidden (unless viewer is the owner).
    * For owners viewing their own profile, always returns the profile info.
    */
-  async getPublicProfile(username: string, viewerId?: string): Promise<{
+  async getPublicProfile(
+    username: string,
+    viewerId?: string,
+  ): Promise<{
     username: string;
     profileVisible: boolean;
     visThemes: boolean;
@@ -435,14 +508,19 @@ export class UserRepository extends BaseRepository<User> {
     isOwnProfile: boolean;
   } | null> {
     // row-security-ignore: Public profile lookup by username
-    const [result] = await this.sqlClient<[{
-      id: string;
-      username: string;
-      profile_visible: boolean;
-      themes_visible: boolean;
-      icon_sets_visible: boolean;
-      budgets_visible: boolean;
-    } | undefined]>`
+    const [result] = await this.sqlClient<
+      [
+        | {
+            id: string;
+            username: string;
+            profile_visible: boolean;
+            themes_visible: boolean;
+            icon_sets_visible: boolean;
+            budgets_visible: boolean;
+          }
+        | undefined,
+      ]
+    >`
       SELECT id, username, profile_visible, themes_visible, icon_sets_visible, budgets_visible
       FROM users
       WHERE LOWER(username) = LOWER(${username})
@@ -504,6 +582,8 @@ export class UserRepository extends BaseRepository<User> {
  * Factory function to create a new UserRepository instance with options
  * Use this in route handlers to ensure request isolation
  */
-export function createUserRepository(options?: import('./base.repository').RepositoryOptions): UserRepository {
+export function createUserRepository(
+  options?: import('./base.repository').RepositoryOptions,
+): UserRepository {
   return new UserRepository(options);
 }

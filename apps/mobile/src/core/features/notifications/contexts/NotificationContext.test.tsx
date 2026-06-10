@@ -138,7 +138,10 @@ describe('NotificationContext time-guarded refetch', () => {
     vi.clearAllMocks();
     vi.useFakeTimers();
     clearSseHandlers();
-    mockGetNotifications.mockResolvedValue({ notifications: [], unreadCount: 0 });
+    mockGetNotifications.mockResolvedValue({
+      notifications: [],
+      unreadCount: 0,
+    });
     mockGetPrefs.mockResolvedValue({
       pushEnabled: false,
       types: {},
@@ -229,7 +232,10 @@ describe('NotificationContext time-guarded refetch', () => {
     // Pin the mount-fetch in the middle of its async work so we can fire
     // `system.connected` while it's still in flight. This is the real-world
     // race: SSE handshake completes before the HTTP request returns.
-    let resolveMountFetch!: (value: { notifications: []; unreadCount: 0 }) => void;
+    let resolveMountFetch!: (value: {
+      notifications: [];
+      unreadCount: 0;
+    }) => void;
     mockGetNotifications.mockImplementationOnce(
       () =>
         new Promise((resolve) => {
@@ -311,7 +317,10 @@ describe('NotificationContext toast on arrival', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     clearSseHandlers();
-    mockGetNotifications.mockResolvedValue({ notifications: [], unreadCount: 0 });
+    mockGetNotifications.mockResolvedValue({
+      notifications: [],
+      unreadCount: 0,
+    });
     mockGetPrefs.mockResolvedValue({
       pushEnabled: false,
       types: {},
@@ -384,7 +393,9 @@ describe('NotificationContext toast on arrival', () => {
 
     await act(async () => {
       await fireNotification(
-        makeNotification('plaid_reauth_required', { institutionName: 'Test Bank' }),
+        makeNotification('plaid_reauth_required', {
+          institutionName: 'Test Bank',
+        }),
       );
     });
 

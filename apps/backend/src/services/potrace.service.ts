@@ -117,12 +117,14 @@ export async function convertPngToSvg(
   options: PotraceOptions = {},
 ): Promise<ConversionResult> {
   const mergedOptions = { ...DEFAULT_OPTIONS, ...options };
-  const buffer = typeof pngData === 'string' ? Buffer.from(pngData, 'base64') : pngData;
+  const buffer =
+    typeof pngData === 'string' ? Buffer.from(pngData, 'base64') : pngData;
 
   // Convert cornerSmoothing percentage to alphaMax (cornerSmoothing takes precedence if both provided)
-  const alphaMax = mergedOptions.cornerSmoothing !== undefined
-    ? cornerSmoothingToAlphaMax(mergedOptions.cornerSmoothing)
-    : mergedOptions.alphaMax ?? 1.0;
+  const alphaMax =
+    mergedOptions.cornerSmoothing !== undefined
+      ? cornerSmoothingToAlphaMax(mergedOptions.cornerSmoothing)
+      : (mergedOptions.alphaMax ?? 1.0);
 
   return new Promise((resolve) => {
     const trace = new potrace.Potrace();
@@ -184,7 +186,7 @@ function addStrokeToSvg(svg: string, strokeWidth: number): string {
   // stroke-linejoin and stroke-linecap round give smooth corners like Lucide icons
   return svg.replace(
     /<path([^>]*?)(\s*\/?>)/g,
-    `<path$1 stroke="currentColor" stroke-width="${strokeWidth}" stroke-linejoin="round" stroke-linecap="round"$2`
+    `<path$1 stroke="currentColor" stroke-width="${strokeWidth}" stroke-linejoin="round" stroke-linecap="round"$2`,
   );
 }
 
@@ -199,7 +201,7 @@ function addStrokeToSvg(svg: string, strokeWidth: number): string {
 function calculateViewBoxWithStroke(
   svg: string,
   strokeWidth: number,
-  paddingPercent = 0.10,
+  paddingPercent = 0.1,
 ): string {
   // Extract all path d attributes
   const pathMatches = [...svg.matchAll(/<path[^>]*\sd="([^"]+)"/g)];
@@ -226,7 +228,12 @@ function calculateViewBoxWithStroke(
     }
   }
 
-  if (!isFinite(minX) || !isFinite(minY) || !isFinite(maxX) || !isFinite(maxY)) {
+  if (
+    !isFinite(minX) ||
+    !isFinite(minY) ||
+    !isFinite(maxX) ||
+    !isFinite(maxY)
+  ) {
     console.warn('[Potrace] Invalid bounding box, keeping original viewBox');
     return svg;
   }
@@ -251,13 +258,21 @@ function calculateViewBoxWithStroke(
     height += paddingY * 2;
   }
 
-  console.log(`[Potrace] Calculated viewBox: ${minX.toFixed(1)} ${minY.toFixed(1)} ${width.toFixed(1)} ${height.toFixed(1)}`);
+  console.log(
+    `[Potrace] Calculated viewBox: ${minX.toFixed(1)} ${minY.toFixed(1)} ${width.toFixed(1)} ${height.toFixed(1)}`,
+  );
 
   // Update or insert viewBox in SVG
   if (svg.includes('viewBox="')) {
-    return svg.replace(/viewBox="[^"]*"/, `viewBox="${minX} ${minY} ${width} ${height}"`);
+    return svg.replace(
+      /viewBox="[^"]*"/,
+      `viewBox="${minX} ${minY} ${width} ${height}"`,
+    );
   } else {
-    return svg.replace('<svg', `<svg viewBox="${minX} ${minY} ${width} ${height}"`);
+    return svg.replace(
+      '<svg',
+      `<svg viewBox="${minX} ${minY} ${width} ${height}"`,
+    );
   }
 }
 
@@ -272,7 +287,9 @@ async function preprocessForPotrace(
   try {
     // Get original dimensions for logging
     const originalMeta = await sharp(pngData).metadata();
-    console.log(`[Potrace] Original: ${originalMeta.width}x${originalMeta.height}`);
+    console.log(
+      `[Potrace] Original: ${originalMeta.width}x${originalMeta.height}`,
+    );
 
     // Convert to grayscale and resize to consistent size for potrace
     // Grayscale normalizes colors for better edge detection
@@ -301,7 +318,8 @@ export async function pngToOptimizedSvg(
   pngData: Buffer | string,
   options?: PotraceOptions,
 ): Promise<ConversionResult> {
-  const buffer = typeof pngData === 'string' ? Buffer.from(pngData, 'base64') : pngData;
+  const buffer =
+    typeof pngData === 'string' ? Buffer.from(pngData, 'base64') : pngData;
 
   // Debug: Save original PNG from AI
   await saveDebugPng(buffer, '1-original');
@@ -322,8 +340,13 @@ export async function pngToOptimizedSvg(
   if (IS_DEV) {
     const timestamp = Date.now();
     try {
-      await writeFile(join(DEBUG_DIR, `${timestamp}-3-raw.svg`), traceResult.svg);
-      debugLog(`[Potrace Debug] Saved raw SVG: ${join(DEBUG_DIR, `${timestamp}-3-raw.svg`)}`);
+      await writeFile(
+        join(DEBUG_DIR, `${timestamp}-3-raw.svg`),
+        traceResult.svg,
+      );
+      debugLog(
+        `[Potrace Debug] Saved raw SVG: ${join(DEBUG_DIR, `${timestamp}-3-raw.svg`)}`,
+      );
     } catch (e) {
       console.warn('[Potrace Debug] Failed to save raw SVG:', e);
     }
@@ -344,7 +367,7 @@ export async function pngToOptimizedSvg(
     // Step 2: Calculate viewBox from actual content bounds (including stroke overhang)
     // This prevents cropping when strokes extend beyond original path boundaries
     // Pass noPadding option to control Lucide-style padding
-    const paddingPercent = mergedOptions.noPadding ? 0 : 0.10;
+    const paddingPercent = mergedOptions.noPadding ? 0 : 0.1;
     svg = calculateViewBoxWithStroke(svg, strokeWidth, paddingPercent);
 
     // Step 3: Optimize AFTER viewBox calculation to minimize file size
@@ -379,7 +402,11 @@ export function validateSvg(svg: string): { valid: boolean; error?: string } {
   }
 
   // Check for valid path data
-  if (!svg.includes('<path') && !svg.includes('<circle') && !svg.includes('<rect')) {
+  if (
+    !svg.includes('<path') &&
+    !svg.includes('<circle') &&
+    !svg.includes('<rect')
+  ) {
     return { valid: false, error: 'SVG has no shapes' };
   }
 
@@ -416,17 +443,14 @@ export function normalizeIconSvg(svg: string): string {
   const hasViewBox = normalized.includes('viewBox="');
   if (!hasViewBox) {
     // Add a default viewBox if missing
-    normalized = normalized.replace(
-      '<svg',
-      '<svg viewBox="0 0 24 24"'
-    );
+    normalized = normalized.replace('<svg', '<svg viewBox="0 0 24 24"');
   }
 
   // Add width/height 100% and preserveAspectRatio for container fill
   // These go right after <svg to ensure they're applied
   normalized = normalized.replace(
     '<svg',
-    '<svg width="100%" height="100%" preserveAspectRatio="xMidYMid meet"'
+    '<svg width="100%" height="100%" preserveAspectRatio="xMidYMid meet"',
   );
 
   return normalized;

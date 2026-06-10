@@ -36,7 +36,10 @@ import { FlagReasonLabels } from '@my-eb-app/shared/schemas';
 import { UGCConsentInline } from '@/core/components/UGCConsentInline';
 import { ugcConsentApi } from '@/services/api/entities/UGCConsentApiService';
 import { ROUTES } from '@/core/features/app/Routes';
-import { BudgetIdParamSchema, PublicBudgetDetails } from '@my-eb-app/shared/schemas';
+import {
+  BudgetIdParamSchema,
+  PublicBudgetDetails,
+} from '@my-eb-app/shared/schemas';
 import './PublicBudgetView.scss';
 
 /** Format a date as "Dec 15, 2025" */
@@ -103,7 +106,9 @@ const PublicBudgetView: React.FC = () => {
       }
 
       // Fetch public budget details (no auth required)
-      const budgetData = await budgetTrackerService.getPublicBudget(validation.data.budgetId);
+      const budgetData = await budgetTrackerService.getPublicBudget(
+        validation.data.budgetId,
+      );
 
       if (!budgetData) {
         setError('This budget is not available or is not public.');
@@ -118,7 +123,9 @@ const PublicBudgetView: React.FC = () => {
 
       // If user is authenticated, check if they've already added this budget
       if (user) {
-        const hasAdded = await budgetTrackerService.hasAddedPublicBudget(validation.data.budgetId);
+        const hasAdded = await budgetTrackerService.hasAddedPublicBudget(
+          validation.data.budgetId,
+        );
         setHasAlreadyAdded(hasAdded);
       }
     } catch (err) {
@@ -138,17 +145,20 @@ const PublicBudgetView: React.FC = () => {
       // User not authenticated - prompt them to login
       presentAlert({
         header: 'Login Required',
-        message: 'Please login or create an account to add this public budget to your list.',
+        message:
+          'Please login or create an account to add this public budget to your list.',
         buttons: [
           { text: 'Cancel', role: 'cancel' },
           {
             text: 'Login',
             handler: () => {
               // Redirect to login with return URL
-              history.push(`/login?returnUrl=${encodeURIComponent(window.location.pathname)}`);
-            }
-          }
-        ]
+              history.push(
+                `/login?returnUrl=${encodeURIComponent(window.location.pathname)}`,
+              );
+            },
+          },
+        ],
       });
       return;
     }
@@ -172,7 +182,9 @@ const PublicBudgetView: React.FC = () => {
             setAdding(true);
             request(
               async () => {
-                await budgetTrackerService.addPublicBudget(validation.data.budgetId);
+                await budgetTrackerService.addPublicBudget(
+                  validation.data.budgetId,
+                );
                 await budgetTrackerService.loadBudgets();
               },
               {
@@ -182,9 +194,9 @@ const PublicBudgetView: React.FC = () => {
                 onSettled: () => setAdding(false),
               },
             );
-          }
-        }
-      ]
+          },
+        },
+      ],
     });
   };
 
@@ -196,13 +208,14 @@ const PublicBudgetView: React.FC = () => {
     if (!selectedReason || !budget) return;
     setSubmittingReport(true);
     await request(
-      (opts) => notificationApi.flagBudget(budget.id, selectedReason, undefined, opts),
+      (opts) =>
+        notificationApi.flagBudget(budget.id, selectedReason, undefined, opts),
       {
         context: 'report budget',
         successMessage: 'Budget reported. The owner has been blocked.',
         onSuccess: () => history.push(ROUTES.BUDGET_TRACKER_BUDGETS),
         onSettled: () => setSubmittingReport(false),
-      }
+      },
     );
   };
 
@@ -229,7 +242,9 @@ const PublicBudgetView: React.FC = () => {
             <Icon ionIcon={lockClosedOutline} />
             <h2>Budget Not Available</h2>
             <p>{error || 'This budget could not be loaded.'}</p>
-            <IonButton onClick={() => history.push(ROUTES.BUDGET_TRACKER_BUDGETS)}>
+            <IonButton
+              onClick={() => history.push(ROUTES.BUDGET_TRACKER_BUDGETS)}
+            >
               Go to My Budgets
             </IonButton>
           </div>
@@ -284,17 +299,25 @@ const PublicBudgetView: React.FC = () => {
                     value={selectedReason}
                     onIonChange={(e) => setSelectedReason(e.detail.value)}
                   >
-                    {(Object.keys(FlagReasonLabels) as FlagReason[]).map((reason) => (
-                      <IonItem
-                        key={reason}
-                        lines="full"
-                        button
-                        onClick={() => !submittingReport && setSelectedReason(reason)}
-                      >
-                        <IonRadio slot="start" value={reason} disabled={submittingReport} />
-                        <IonLabel>{FlagReasonLabels[reason]}</IonLabel>
-                      </IonItem>
-                    ))}
+                    {(Object.keys(FlagReasonLabels) as FlagReason[]).map(
+                      (reason) => (
+                        <IonItem
+                          key={reason}
+                          lines="full"
+                          button
+                          onClick={() =>
+                            !submittingReport && setSelectedReason(reason)
+                          }
+                        >
+                          <IonRadio
+                            slot="start"
+                            value={reason}
+                            disabled={submittingReport}
+                          />
+                          <IonLabel>{FlagReasonLabels[reason]}</IonLabel>
+                        </IonItem>
+                      ),
+                    )}
                   </IonRadioGroup>
                 </IonList>
                 <div className="report-actions">
@@ -317,7 +340,11 @@ const PublicBudgetView: React.FC = () => {
                     onClick={handleSubmitReport}
                     disabled={!selectedReason || submittingReport}
                   >
-                    {submittingReport ? <IonSpinner name="dots" /> : 'Report Budget'}
+                    {submittingReport ? (
+                      <IonSpinner name="dots" />
+                    ) : (
+                      'Report Budget'
+                    )}
                   </IonButton>
                 </div>
               </div>
@@ -439,7 +466,9 @@ const PublicBudgetView: React.FC = () => {
 
                 {/* Footer note */}
                 <div className="footer-note">
-                  <IonNote>View-only access. You cannot edit this budget.</IonNote>
+                  <IonNote>
+                    View-only access. You cannot edit this budget.
+                  </IonNote>
                 </div>
 
                 {/* Report button */}

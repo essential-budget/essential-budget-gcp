@@ -205,7 +205,10 @@ export class ContentModerationProvider {
       this.visionInitialized = true;
       console.log('[ContentModeration] Vision API client initialized');
     } catch (error) {
-      console.error('[ContentModeration] Failed to initialize Vision API:', error);
+      console.error(
+        '[ContentModeration] Failed to initialize Vision API:',
+        error,
+      );
       this.visionClient = null;
       this.visionInitialized = true;
     }
@@ -221,7 +224,11 @@ export class ContentModerationProvider {
     if (this.languageInitialized) return;
 
     try {
-      const clientOptions: { apiEndpoint: string; keyFilename?: string; credentials?: object } = {
+      const clientOptions: {
+        apiEndpoint: string;
+        keyFilename?: string;
+        credentials?: object;
+      } = {
         // US endpoint ensures data residency in the United States
         // See: https://cloud.google.com/natural-language/docs/locations
         apiEndpoint: US_LANGUAGE_ENDPOINT,
@@ -230,15 +237,22 @@ export class ContentModerationProvider {
       if (process.env.GOOGLE_CLOUD_KEYFILE) {
         clientOptions.keyFilename = process.env.GOOGLE_CLOUD_KEYFILE;
       } else if (process.env.GOOGLE_CLOUD_CREDENTIALS) {
-        clientOptions.credentials = JSON.parse(process.env.GOOGLE_CLOUD_CREDENTIALS);
+        clientOptions.credentials = JSON.parse(
+          process.env.GOOGLE_CLOUD_CREDENTIALS,
+        );
       }
       // In production, default credentials from service account are used
 
       this.languageClient = new LanguageServiceClient(clientOptions);
       this.languageInitialized = true;
-      console.log('[ContentModeration] Natural Language API client initialized (US endpoint)');
+      console.log(
+        '[ContentModeration] Natural Language API client initialized (US endpoint)',
+      );
     } catch (error) {
-      console.error('[ContentModeration] Failed to initialize Natural Language API:', error);
+      console.error(
+        '[ContentModeration] Failed to initialize Natural Language API:',
+        error,
+      );
       this.languageClient = null;
       this.languageInitialized = true;
     }
@@ -247,7 +261,10 @@ export class ContentModerationProvider {
   /**
    * Check if a likelihood level should be blocked for a category (image moderation)
    */
-  private shouldBlock(category: keyof SafeSearchAnnotation, level: Likelihood): boolean {
+  private shouldBlock(
+    category: keyof SafeSearchAnnotation,
+    level: Likelihood,
+  ): boolean {
     const thresholds = BLOCK_THRESHOLDS[category];
     return thresholds.includes(level);
   }
@@ -267,7 +284,9 @@ export class ContentModerationProvider {
     if (!this.visionClient) {
       // If Vision API is not available, log warning but approve
       // This allows development to continue without blocking
-      console.warn('[ContentModeration] Vision API not available, skipping moderation');
+      console.warn(
+        '[ContentModeration] Vision API not available, skipping moderation',
+      );
       return {
         approved: true,
         categories: {
@@ -305,7 +324,10 @@ export class ContentModerationProvider {
 
     // Handle retry failure
     if (!retryResult.success) {
-      console.error('[ContentModeration] SafeSearch detection failed after retry:', retryResult.error);
+      console.error(
+        '[ContentModeration] SafeSearch detection failed after retry:',
+        retryResult.error,
+      );
 
       // Fail closed - if moderation cannot complete, reject
       // This prevents publishing unmoderated content
@@ -378,7 +400,9 @@ export class ContentModerationProvider {
 
     if (blockedCategories.length > 0) {
       // Build rejection message
-      const categoryNames = blockedCategories.map((cat) => CATEGORY_NAMES[cat]).join(', ');
+      const categoryNames = blockedCategories
+        .map((cat) => CATEGORY_NAMES[cat])
+        .join(', ');
 
       const rejectionReason = `Content moderation failed: ${categoryNames} detected`;
 
@@ -434,7 +458,9 @@ export class ContentModerationProvider {
     await this.initializeVision();
 
     if (!this.visionClient) {
-      console.warn('[ContentModeration] Vision API not available, skipping text detection');
+      console.warn(
+        '[ContentModeration] Vision API not available, skipping text detection',
+      );
       return { hasText: false, detectedTexts: [] };
     }
 
@@ -460,19 +486,28 @@ export class ContentModerationProvider {
     };
 
     if (!retryResult.success) {
-      console.error('[ContentModeration] Text detection failed after retry:', retryResult.error);
+      console.error(
+        '[ContentModeration] Text detection failed after retry:',
+        retryResult.error,
+      );
       // Fail open for text detection - it's not critical for safety
       return { hasText: false, detectedTexts: [], usage };
     }
 
-    return this.parseTextDetectionResult(retryResult.result?.textAnnotations, usage);
+    return this.parseTextDetectionResult(
+      retryResult.result?.textAnnotations,
+      usage,
+    );
   }
 
   /**
    * Parse text annotations from Vision API response
    */
   private parseTextDetectionResult(
-    textAnnotations: vision.protos.google.cloud.vision.v1.IEntityAnnotation[] | null | undefined,
+    textAnnotations:
+      | vision.protos.google.cloud.vision.v1.IEntityAnnotation[]
+      | null
+      | undefined,
     usage?: { imageCount: number; costCents: number; responseTimeMs: number },
   ): {
     hasText: boolean;
@@ -494,7 +529,10 @@ export class ContentModerationProvider {
     const significantTexts = detectedTexts.filter((text) => text.length > 2);
 
     if (significantTexts.length > 0) {
-      console.log('[ContentModeration] Text detected in image:', significantTexts);
+      console.log(
+        '[ContentModeration] Text detected in image:',
+        significantTexts,
+      );
       return { hasText: true, detectedTexts: significantTexts, usage };
     }
 
@@ -522,7 +560,9 @@ export class ContentModerationProvider {
     await this.initializeVision();
 
     if (!this.visionClient) {
-      console.warn('[ContentModeration] Vision API not available, skipping moderation');
+      console.warn(
+        '[ContentModeration] Vision API not available, skipping moderation',
+      );
       return {
         moderation: {
           approved: true,
@@ -541,7 +581,9 @@ export class ContentModerationProvider {
 
     const retryResult = await withRetry(
       async () => {
-        console.log('[ContentModeration] Running combined SafeSearch + text detection...');
+        console.log(
+          '[ContentModeration] Running combined SafeSearch + text detection...',
+        );
         const [result] = await this.visionClient!.annotateImage({
           image: { content: imageBase64 },
           features: [
@@ -551,7 +593,10 @@ export class ContentModerationProvider {
         });
         return result;
       },
-      { operationName: 'combined-moderation', logPrefix: '[ContentModeration]' },
+      {
+        operationName: 'combined-moderation',
+        logPrefix: '[ContentModeration]',
+      },
     );
 
     const responseTimeMs = Date.now() - startTime;
@@ -562,7 +607,10 @@ export class ContentModerationProvider {
       getContentModerationCost('vision-text-detection', 1);
 
     if (!retryResult.success) {
-      console.error('[ContentModeration] Combined moderation failed after retry:', retryResult.error);
+      console.error(
+        '[ContentModeration] Combined moderation failed after retry:',
+        retryResult.error,
+      );
       return {
         moderation: {
           approved: false,
@@ -573,8 +621,13 @@ export class ContentModerationProvider {
             medical: { level: 'UNKNOWN', blocked: false },
           },
           rejectionReason: 'Content moderation service unavailable',
-          rejectionDetails: 'We were unable to verify your content meets guidelines. Please try again later.',
-          usage: { imageCount: 1, costCents: combinedCostCents, responseTimeMs },
+          rejectionDetails:
+            'We were unable to verify your content meets guidelines. Please try again later.',
+          usage: {
+            imageCount: 1,
+            costCents: combinedCostCents,
+            responseTimeMs,
+          },
         },
         textDetection: { hasText: false, detectedTexts: [] },
       };
@@ -593,10 +646,22 @@ export class ContentModerationProvider {
     };
 
     const categories = {
-      adult: { level: rawScores.adult, blocked: this.shouldBlock('adult', rawScores.adult) },
-      violence: { level: rawScores.violence, blocked: this.shouldBlock('violence', rawScores.violence) },
-      racy: { level: rawScores.racy, blocked: this.shouldBlock('racy', rawScores.racy) },
-      medical: { level: rawScores.medical, blocked: this.shouldBlock('medical', rawScores.medical) },
+      adult: {
+        level: rawScores.adult,
+        blocked: this.shouldBlock('adult', rawScores.adult),
+      },
+      violence: {
+        level: rawScores.violence,
+        blocked: this.shouldBlock('violence', rawScores.violence),
+      },
+      racy: {
+        level: rawScores.racy,
+        blocked: this.shouldBlock('racy', rawScores.racy),
+      },
+      medical: {
+        level: rawScores.medical,
+        blocked: this.shouldBlock('medical', rawScores.medical),
+      },
     };
 
     const blockedCategories = Object.entries(categories)
@@ -605,8 +670,12 @@ export class ContentModerationProvider {
 
     let moderation: ModerationResult;
     if (blockedCategories.length > 0) {
-      const categoryNames = blockedCategories.map((cat) => CATEGORY_NAMES[cat]).join(', ');
-      const details = blockedCategories.map((cat) => `- ${CATEGORY_EXPLANATIONS[cat]}`).join('\n');
+      const categoryNames = blockedCategories
+        .map((cat) => CATEGORY_NAMES[cat])
+        .join(', ');
+      const details = blockedCategories
+        .map((cat) => `- ${CATEGORY_EXPLANATIONS[cat]}`)
+        .join('\n');
 
       moderation = {
         approved: false,
@@ -626,7 +695,9 @@ export class ContentModerationProvider {
     }
 
     // Parse text detection results
-    const textDetection = this.parseTextDetectionResult(result?.textAnnotations);
+    const textDetection = this.parseTextDetectionResult(
+      result?.textAnnotations,
+    );
 
     console.log('[ContentModeration] Combined results:', {
       safeSearch: rawScores,
@@ -665,7 +736,9 @@ export class ContentModerationProvider {
 
     if (!this.languageClient) {
       // If Natural Language API is not available, log warning but approve
-      console.warn('[ContentModeration] Natural Language API not available, skipping text moderation');
+      console.warn(
+        '[ContentModeration] Natural Language API not available, skipping text moderation',
+      );
       return { approved: true };
     }
 
@@ -674,7 +747,9 @@ export class ContentModerationProvider {
     // Wrap the Natural Language API call with retry logic
     const retryResult = await withRetry(
       async () => {
-        console.log('[ContentModeration] Running text moderation via Natural Language API...');
+        console.log(
+          '[ContentModeration] Running text moderation via Natural Language API...',
+        );
         const [response] = await this.languageClient!.moderateText({
           document: {
             content: text,
@@ -697,7 +772,10 @@ export class ContentModerationProvider {
 
     // Handle retry failure
     if (!retryResult.success) {
-      console.error('[ContentModeration] Text moderation failed after retry:', retryResult.error);
+      console.error(
+        '[ContentModeration] Text moderation failed after retry:',
+        retryResult.error,
+      );
 
       // In test/development environment, fail open to allow development to proceed
       // In production, fail closed to prevent publishing unmoderated content
@@ -713,16 +791,23 @@ export class ContentModerationProvider {
       // Fail closed - if moderation cannot complete, reject the publish
       return {
         approved: false,
-        rejectionReason: 'Content moderation service unavailable. Please try again later.',
-        rejectionDetails: 'Unable to verify content meets community guidelines.',
+        rejectionReason:
+          'Content moderation service unavailable. Please try again later.',
+        rejectionDetails:
+          'Unable to verify content meets community guidelines.',
         usage,
       };
     }
 
     const response = retryResult.result;
 
-    if (!response?.moderationCategories || response.moderationCategories.length === 0) {
-      console.log('[ContentModeration] No moderation categories returned, approving');
+    if (
+      !response?.moderationCategories ||
+      response.moderationCategories.length === 0
+    ) {
+      console.log(
+        '[ContentModeration] No moderation categories returned, approving',
+      );
       return { approved: true, usage };
     }
 
@@ -736,8 +821,12 @@ export class ContentModerationProvider {
 
       // Only flag if we have a threshold defined and confidence exceeds it
       if (threshold !== undefined && confidence >= threshold) {
-        flaggedCategories.push(`${categoryName} (${Math.round(confidence * 100)}%)`);
-        console.log(`[ContentModeration] Category "${categoryName}" flagged: ${confidence} >= ${threshold}`);
+        flaggedCategories.push(
+          `${categoryName} (${Math.round(confidence * 100)}%)`,
+        );
+        console.log(
+          `[ContentModeration] Category "${categoryName}" flagged: ${confidence} >= ${threshold}`,
+        );
       }
     }
 
@@ -791,8 +880,8 @@ export function getContentModerationProvider(): ContentModerationProvider {
   if (isTestEnvironment()) {
     // Dynamically import to avoid loading mock in production
     // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const { getMockContentModerationProvider } = require('./content-moderation.mock');
-    return getMockContentModerationProvider();
+    const mockModule = require('./content-moderation.mock');
+    return mockModule.getMockContentModerationProvider();
   }
 
   if (!contentModerationProvider) {

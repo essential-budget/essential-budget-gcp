@@ -3,48 +3,52 @@
  * Optimizes grocery lists for best prices and shopping routes
  */
 
-import { 
-  GroceryList, 
-  GroceryItem, 
-  OptimizedRoute, 
+import {
+  GroceryList,
+  GroceryItem,
+  OptimizedRoute,
   StoreVisit,
   Store,
   OptimizationSettings,
   SuggestedItem,
-  PurchasePattern
+  PurchasePattern,
 } from '../types';
 // Price intelligence services removed - future roadmap features
 // import { priceAggregationService } from './PriceAggregationService';
 // import { anonymizationService } from './AnonymizationService';
 
 export class OptimizationService {
-  
   async generateSmartList(): Promise<GroceryList> {
     const startTime = Date.now();
 
     // TODO: Implement when price intelligence is ready
     const patterns: PurchasePattern[] = [];
-    
+
     const seasonalFactors = this.getSeasonalFactors(patterns, new Date());
-    
+
     const autoItems: GroceryItem[] = patterns
-      .filter(p => p.purchaseProbability >= 0.7)
-      .map(p => ({
+      .filter((p) => p.purchaseProbability >= 0.7)
+      .map((p) => ({
         id: this.generateId(),
         productName: this.formatProductName(p.productNormalized),
         productNormalized: p.productNormalized,
-        quantity: Math.ceil((p.typicalQuantity || 1) * (seasonalFactors[p.productNormalized] || 1)),
+        quantity: Math.ceil(
+          (p.typicalQuantity || 1) *
+            (seasonalFactors[p.productNormalized] || 1),
+        ),
         unit: this.inferUnit(p.productNormalized),
         brand: p.preferredBrand,
         addedBy: 'auto' as const,
         reason: p.suggestionReason,
         confidence: p.purchaseProbability,
-        checked: false
+        checked: false,
       }));
-    
+
     const suggestions: SuggestedItem[] = patterns
-      .filter(p => p.purchaseProbability >= 0.5 && p.purchaseProbability < 0.7)
-      .map(p => ({
+      .filter(
+        (p) => p.purchaseProbability >= 0.5 && p.purchaseProbability < 0.7,
+      )
+      .map((p) => ({
         product: p.productNormalized,
         reason: p.suggestionReason || '',
         confidence: p.purchaseProbability,
@@ -53,15 +57,15 @@ export class OptimizationService {
         urgency: this.calculateUrgency(p),
         lastPurchased: p.lastPurchased,
         daysSinceLastPurchase: p.daysSinceLastPurchase,
-        averageFrequency: p.averageFrequencyDays
+        averageFrequency: p.averageFrequencyDays,
       }));
-    
+
     const enrichedItems = await this.enrichWithPriceData(autoItems);
-    
+
     const generationTime = (Date.now() - startTime) / 1000;
     const estimatedManualTime = 15 * 60;
     const timeSaved = estimatedManualTime - generationTime;
-    
+
     return {
       id: this.generateId(),
       name: `Weekly Shopping - ${this.formatDate(new Date())}`,
@@ -73,68 +77,71 @@ export class OptimizationService {
         maxDistance: 5,
         includeAlternatives: true,
         useCommunityData: true,
-        priceDataTimeframe: '1week'
+        priceDataTimeframe: '1week',
       },
       estimatedSavings: 0,
       createdAt: new Date(),
       lastOptimized: new Date(),
       generationMethod: 'auto',
       generationTime: `${generationTime.toFixed(1)}s`,
-      timeSaved: `${Math.round(timeSaved / 60)} minutes`
+      timeSaved: `${Math.round(timeSaved / 60)} minutes`,
     };
   }
 
   async optimizeShoppingRoute(
     list: GroceryList,
     userLocation: { lat: number; lng: number },
-    settings: OptimizationSettings
+    settings: OptimizationSettings,
   ): Promise<OptimizedRoute> {
     const stores = await this.getNearbyStores(userLocation);
-    
+
     const priceMatrix = await this.buildPriceMatrix(list.items, stores);
-    
+
     const travelMatrix = this.calculateTravelMatrix(stores, userLocation);
-    
+
     if (settings.maxStores === 1) {
       return this.optimizeSingleStore(list.items, priceMatrix, travelMatrix);
     } else {
       return this.optimizeMultiStore(
-        list.items, 
-        priceMatrix, 
-        travelMatrix, 
-        settings
+        list.items,
+        priceMatrix,
+        travelMatrix,
+        settings,
       );
     }
   }
 
   private async enrichWithPriceData(
-    items: GroceryItem[]
+    items: GroceryItem[],
   ): Promise<GroceryItem[]> {
-    return Promise.all(items.map(async item => {
-      // TODO: Implement when price intelligence is ready
-      const userHistory: any = null;
-      const communityPrices: any = null;
-      const alternatives: any[] = [];
-      
-      return {
-        ...item,
-        userHistoricalPrice: userHistory?.avgPrice,
-        communityAvgPrice: communityPrices?.avgPrice,
-        currentBestPrice: communityPrices?.minPrice,
-        recommendedStore: undefined,
-        potentialSavings: userHistory && communityPrices 
-          ? Math.max(0, userHistory.avgPrice - communityPrices.minPrice)
-          : 0,
-        alternativeProducts: alternatives,
-        priceTrend: communityPrices?.trend
-      };
-    }));
+    return Promise.all(
+      items.map(async (item) => {
+        // TODO: Implement when price intelligence is ready
+        const userHistory: any = null;
+        const communityPrices: any = null;
+        const alternatives: any[] = [];
+
+        return {
+          ...item,
+          userHistoricalPrice: userHistory?.avgPrice,
+          communityAvgPrice: communityPrices?.avgPrice,
+          currentBestPrice: communityPrices?.minPrice,
+          recommendedStore: undefined,
+          potentialSavings:
+            userHistory && communityPrices
+              ? Math.max(0, userHistory.avgPrice - communityPrices.minPrice)
+              : 0,
+          alternativeProducts: alternatives,
+          priceTrend: communityPrices?.trend,
+        };
+      }),
+    );
   }
 
   private optimizeSingleStore(
     items: GroceryItem[],
     priceMatrix: Map<string, Map<string, number>>,
-    travelMatrix: Map<string, { distance: number; time: number }>
+    travelMatrix: Map<string, { distance: number; time: number }>,
   ): OptimizedRoute {
     let bestStore: string | null = null;
     let bestCost = Infinity;
@@ -143,22 +150,25 @@ export class OptimizationService {
     priceMatrix.forEach((storePrices, storeId) => {
       let totalCost = 0;
       const storeItems: GroceryItem[] = [];
-      
-      items.forEach(item => {
-        const price = storePrices.get(item.productNormalized) || item.userHistoricalPrice || 0;
+
+      items.forEach((item) => {
+        const price =
+          storePrices.get(item.productNormalized) ||
+          item.userHistoricalPrice ||
+          0;
         totalCost += price * item.quantity;
         storeItems.push({
           ...item,
           currentBestPrice: price,
-          recommendedStore: storeId
+          recommendedStore: storeId,
         });
       });
-      
+
       const travelCost = this.estimateTravelCost(
-        travelMatrix.get(storeId)?.distance || 0
+        travelMatrix.get(storeId)?.distance || 0,
       );
       const totalWithTravel = totalCost + travelCost;
-      
+
       if (totalWithTravel < bestCost) {
         bestCost = totalWithTravel;
         bestStore = storeId;
@@ -173,32 +183,36 @@ export class OptimizationService {
         totalSavings: 0,
         totalDistance: 0,
         totalTime: 0,
-        savingsPercent: 0
+        savingsPercent: 0,
       };
     }
 
     const travel = travelMatrix.get(bestStore)!;
-    const totalHistorical = items.reduce((sum, item) => 
-      sum + (item.userHistoricalPrice || 0) * item.quantity, 0
+    const totalHistorical = items.reduce(
+      (sum, item) => sum + (item.userHistoricalPrice || 0) * item.quantity,
+      0,
     );
     const totalSavings = Math.max(0, totalHistorical - bestCost);
 
     return {
-      stores: [{
-        store: {
-          id: bestStore,
-          name: this.getStoreName(bestStore)
+      stores: [
+        {
+          store: {
+            id: bestStore,
+            name: this.getStoreName(bestStore),
+          },
+          items: bestItems,
+          subtotal: bestCost,
+          distance: travel.distance,
+          estimatedTime: travel.time,
         },
-        items: bestItems,
-        subtotal: bestCost,
-        distance: travel.distance,
-        estimatedTime: travel.time
-      }],
+      ],
       totalCost: bestCost,
       totalSavings,
       totalDistance: travel.distance,
       totalTime: travel.time,
-      savingsPercent: totalHistorical > 0 ? (totalSavings / totalHistorical) * 100 : 0
+      savingsPercent:
+        totalHistorical > 0 ? (totalSavings / totalHistorical) * 100 : 0,
     };
   }
 
@@ -206,15 +220,15 @@ export class OptimizationService {
     items: GroceryItem[],
     priceMatrix: Map<string, Map<string, number>>,
     travelMatrix: Map<string, { distance: number; time: number }>,
-    settings: OptimizationSettings
+    settings: OptimizationSettings,
   ): OptimizedRoute {
     const storeAssignments = new Map<string, GroceryItem[]>();
     const storeSubtotals = new Map<string, number>();
-    
-    items.forEach(item => {
+
+    items.forEach((item) => {
       let bestStore: string | null = null;
       let bestPrice = Infinity;
-      
+
       priceMatrix.forEach((storePrices, storeId) => {
         const price = storePrices.get(item.productNormalized) || Infinity;
         if (price < bestPrice) {
@@ -222,97 +236,104 @@ export class OptimizationService {
           bestStore = storeId;
         }
       });
-      
+
       if (bestStore) {
         if (!storeAssignments.has(bestStore)) {
           storeAssignments.set(bestStore, []);
           storeSubtotals.set(bestStore, 0);
         }
-        
+
         const enrichedItem = {
           ...item,
           currentBestPrice: bestPrice,
-          recommendedStore: bestStore
+          recommendedStore: bestStore,
         };
-        
+
         storeAssignments.get(bestStore)!.push(enrichedItem);
-        storeSubtotals.set(bestStore, 
-          storeSubtotals.get(bestStore)! + bestPrice * item.quantity
+        storeSubtotals.set(
+          bestStore,
+          storeSubtotals.get(bestStore)! + bestPrice * item.quantity,
         );
       }
     });
-    
+
     const sortedStores = Array.from(storeAssignments.entries())
       .sort((a, b) => storeSubtotals.get(b[0])! - storeSubtotals.get(a[0])!)
       .slice(0, settings.maxStores);
-    
+
     const storeVisits: StoreVisit[] = sortedStores.map(([storeId, items]) => {
       const travel = travelMatrix.get(storeId)!;
       return {
         store: {
           id: storeId,
-          name: this.getStoreName(storeId)
+          name: this.getStoreName(storeId),
         },
         items,
         subtotal: storeSubtotals.get(storeId)!,
         distance: travel.distance,
-        estimatedTime: travel.time
+        estimatedTime: travel.time,
       };
     });
-    
+
     const orderedStores = this.optimizeVisitOrder(storeVisits);
-    
+
     const totalCost = orderedStores.reduce((sum, s) => sum + s.subtotal, 0);
     const totalDistance = orderedStores.reduce((sum, s) => sum + s.distance, 0);
-    const totalTime = orderedStores.reduce((sum, s) => sum + s.estimatedTime, 0);
-    
-    const totalHistorical = items.reduce((sum, item) => 
-      sum + (item.userHistoricalPrice || 0) * item.quantity, 0
+    const totalTime = orderedStores.reduce(
+      (sum, s) => sum + s.estimatedTime,
+      0,
+    );
+
+    const totalHistorical = items.reduce(
+      (sum, item) => sum + (item.userHistoricalPrice || 0) * item.quantity,
+      0,
     );
     const totalSavings = Math.max(0, totalHistorical - totalCost);
-    
+
     return {
       stores: orderedStores,
       totalCost,
       totalSavings,
       totalDistance,
       totalTime,
-      savingsPercent: totalHistorical > 0 ? (totalSavings / totalHistorical) * 100 : 0
+      savingsPercent:
+        totalHistorical > 0 ? (totalSavings / totalHistorical) * 100 : 0,
     };
   }
 
-  private async getNearbyStores(
-    location: { lat: number; lng: number }
-  ): Promise<Store[]> {
+  private async getNearbyStores(location: {
+    lat: number;
+    lng: number;
+  }): Promise<Store[]> {
     const stores: Store[] = [
       { id: 'walmart', name: 'Walmart', priceLevel: 'low' },
       { id: 'target', name: 'Target', priceLevel: 'medium' },
       { id: 'wholefoods', name: 'Whole Foods', priceLevel: 'high' },
       { id: 'kroger', name: 'Kroger', priceLevel: 'low' },
-      { id: 'safeway', name: 'Safeway', priceLevel: 'medium' }
+      { id: 'safeway', name: 'Safeway', priceLevel: 'medium' },
     ];
 
     return stores.map((store) => ({
       ...store,
       latitude: location.lat + (Math.random() - 0.5) * 0.1,
       longitude: location.lng + (Math.random() - 0.5) * 0.1,
-      lastUpdated: new Date()
+      lastUpdated: new Date(),
     }));
   }
 
   private async buildPriceMatrix(
     items: GroceryItem[],
-    stores: Store[]
+    stores: Store[],
   ): Promise<Map<string, Map<string, number>>> {
     const matrix = new Map<string, Map<string, number>>();
-    
-    stores.forEach(store => {
+
+    stores.forEach((store) => {
       const storePrices = new Map<string, number>();
-      
-      items.forEach(item => {
+
+      items.forEach((item) => {
         let basePrice = item.userHistoricalPrice || item.communityAvgPrice || 5;
-        
-        switch(store.priceLevel) {
+
+        switch (store.priceLevel) {
           case 'low':
             basePrice *= 0.9;
             break;
@@ -322,64 +343,64 @@ export class OptimizationService {
           default:
             basePrice *= 1.0;
         }
-        
+
         basePrice += (Math.random() - 0.5) * 0.5;
-        
+
         storePrices.set(item.productNormalized, Math.max(0.5, basePrice));
       });
-      
+
       matrix.set(store.id, storePrices);
     });
-    
+
     return matrix;
   }
 
   private calculateTravelMatrix(
     stores: Store[],
-    userLocation: { lat: number; lng: number }
+    userLocation: { lat: number; lng: number },
   ): Map<string, { distance: number; time: number }> {
     const matrix = new Map<string, { distance: number; time: number }>();
-    
-    stores.forEach(store => {
+
+    stores.forEach((store) => {
       const distance = this.calculateDistance(
         userLocation.lat,
         userLocation.lng,
         store.latitude || userLocation.lat,
-        store.longitude || userLocation.lng
+        store.longitude || userLocation.lng,
       );
-      
+
       const time = Math.round(distance * 3);
-      
+
       matrix.set(store.id, { distance, time });
     });
-    
+
     return matrix;
   }
 
   private calculateDistance(
-    lat1: number, 
-    lon1: number, 
-    lat2: number, 
-    lon2: number
+    lat1: number,
+    lon1: number,
+    lat2: number,
+    lon2: number,
   ): number {
     const R = 3959;
     const dLat = this.toRad(lat2 - lat1);
     const dLon = this.toRad(lon2 - lon1);
-    const a = 
-      Math.sin(dLat/2) * Math.sin(dLat/2) +
-      Math.cos(this.toRad(lat1)) * Math.cos(this.toRad(lat2)) *
-      Math.sin(dLon/2) * Math.sin(dLon/2);
-    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+    const a =
+      Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(this.toRad(lat1)) *
+        Math.cos(this.toRad(lat2)) *
+        Math.sin(dLon / 2) *
+        Math.sin(dLon / 2);
+    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
     return R * c;
   }
 
   private toRad(deg: number): number {
-    return deg * (Math.PI/180);
+    return deg * (Math.PI / 180);
   }
 
-  private optimizeVisitOrder(
-    stores: StoreVisit[]
-  ): StoreVisit[] {
+  private optimizeVisitOrder(stores: StoreVisit[]): StoreVisit[] {
     return stores.sort((a, b) => a.distance - b.distance);
   }
 
@@ -389,29 +410,28 @@ export class OptimizationService {
   }
 
   private calculateUrgency(pattern: PurchasePattern): number {
-    const overdueFactor = Math.max(0, 
-      (pattern.daysSinceLastPurchase - pattern.averageFrequencyDays) / 
-      pattern.averageFrequencyDays
+    const overdueFactor = Math.max(
+      0,
+      (pattern.daysSinceLastPurchase - pattern.averageFrequencyDays) /
+        pattern.averageFrequencyDays,
     );
-    
+
     const frequencyFactor = 1 / Math.max(pattern.averageFrequencyDays, 1);
-    
+
     // TODO: Implement when price intelligence is ready
     const essentialFactor = 0.5;
-    
-    return (overdueFactor * 0.5) + 
-           (frequencyFactor * 0.3) + 
-           (essentialFactor * 0.2);
+
+    return overdueFactor * 0.5 + frequencyFactor * 0.3 + essentialFactor * 0.2;
   }
 
   private getSeasonalFactors(
-    patterns: PurchasePattern[], 
-    date: Date
+    patterns: PurchasePattern[],
+    date: Date,
   ): Record<string, number> {
     const month = date.getMonth();
     const factors: Record<string, number> = {};
-    
-    patterns.forEach(pattern => {
+
+    patterns.forEach((pattern) => {
       if (pattern.seasonalPattern) {
         if (pattern.seasonalPattern.peakMonths.includes(month)) {
           factors[pattern.productNormalized] = 1.3;
@@ -424,14 +444,14 @@ export class OptimizationService {
         factors[pattern.productNormalized] = 1.0;
       }
     });
-    
+
     return factors;
   }
 
   private formatProductName(normalized: string): string {
     return normalized
       .split(' ')
-      .map(word => word.charAt(0).toUpperCase() + word.slice(1))
+      .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
       .join(' ');
   }
 
@@ -443,15 +463,15 @@ export class OptimizationService {
       butter: 'lb',
       cheese: 'lb',
       meat: 'lb',
-      produce: 'lb'
+      produce: 'lb',
     };
-    
+
     for (const [key, unit] of Object.entries(units)) {
       if (product.toLowerCase().includes(key)) {
         return unit;
       }
     }
-    
+
     return 'unit';
   }
 
@@ -461,17 +481,17 @@ export class OptimizationService {
       target: 'Target',
       wholefoods: 'Whole Foods',
       kroger: 'Kroger',
-      safeway: 'Safeway'
+      safeway: 'Safeway',
     };
-    
+
     return storeNames[storeId] || storeId;
   }
 
   private formatDate(date: Date): string {
-    return date.toLocaleDateString('en-US', { 
-      month: 'short', 
-      day: 'numeric', 
-      year: 'numeric' 
+    return date.toLocaleDateString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
     });
   }
 

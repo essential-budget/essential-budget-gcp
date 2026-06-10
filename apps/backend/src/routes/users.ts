@@ -4,10 +4,21 @@ import { authMiddleware } from '../middleware/auth';
 import { getCorrelationId } from '../middleware/correlationId';
 import { sql } from '../db/config';
 import { AuditLogger } from '../services/audit-logger';
-import { createUserRepository, createBudgetRepository, createAIUsageRepository, createSubscriptionRepository } from '../repositories';
+import {
+  createUserRepository,
+  createBudgetRepository,
+  createAIUsageRepository,
+  createSubscriptionRepository,
+} from '../repositories';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { getRepositoryOptions } from '../utils/repository-helpers';
-import { SettingsSchema, UpdateUserSchema, UsernameSchema, UpdateProfileSchema, isReservedUsername } from '@my-eb-app/shared/schemas';
+import {
+  SettingsSchema,
+  UpdateUserSchema,
+  UsernameSchema,
+  UpdateProfileSchema,
+  isReservedUsername,
+} from '@my-eb-app/shared/schemas';
 import { verifyAuth } from '../lib/firebase-admin';
 import { getContentModerationProvider } from '../lib/ai-providers/content-moderation.provider';
 import { createSubscriptionService } from '../lib/services/subscription.service';
@@ -98,7 +109,8 @@ usersApp.post('/login', async (c) => {
       // EXISTING USER - Check if they signed up from US
       if (existingUser.signup_country === 'US') {
         // sql-injection-ignore: Logging only, not a SQL query - US resident traveling
-        console.log( // sql-injection-ignore
+        console.log(
+          // sql-injection-ignore
           `[GEO-BLOCKING] Existing US user ${existingUser.id} accessing from ${clientCountry} - ALLOWED`,
         );
 
@@ -120,7 +132,11 @@ usersApp.post('/login', async (c) => {
 
         AuditLogger.logAccountDeleted({
           userId: existingUser.id,
-          metadata: { email: existingUser.eml, signupCountry: existingUser.signup_country, reason: 'geoblocking' },
+          metadata: {
+            email: existingUser.eml,
+            signupCountry: existingUser.signup_country,
+            reason: 'geoblocking',
+          },
         });
 
         // Delete Firebase user
@@ -147,7 +163,8 @@ usersApp.post('/login', async (c) => {
     // NEW USER SIGNUP - Enforce US-only policy
     if (clientCountry !== 'US') {
       // sql-injection-ignore: Logging only, not a SQL query - non-US signup rejection
-      console.error( // sql-injection-ignore
+      console.error(
+        // sql-injection-ignore
         `[GEO-BLOCKING] New signup attempt from ${clientCountry} - REJECTED`,
       );
 
@@ -192,8 +209,9 @@ usersApp.post('/login', async (c) => {
     }
 
     // sql-injection-ignore: Logging only, not a SQL query - new US user signup allowed
-    console.log( // sql-injection-ignore
-      `[GEO-BLOCKING] New US signup from ${clientCountry} - ALLOWED`
+    console.log(
+      // sql-injection-ignore
+      `[GEO-BLOCKING] New US signup from ${clientCountry} - ALLOWED`,
     );
 
     const pgUser = await userRepository.create(
@@ -344,13 +362,22 @@ usersApp.put('/profile/me', async (c) => {
     // Validate input
     const validation = UpdateProfileSchema.safeParse(body);
     if (!validation.success) {
-      return c.json({
-        error: 'Invalid profile data',
-        details: validation.error.issues,
-      }, 400);
+      return c.json(
+        {
+          error: 'Invalid profile data',
+          details: validation.error.issues,
+        },
+        400,
+      );
     }
 
-    const { un: username, vis: profileVisible, visBudgets, visThemes, visIconSets } = validation.data;
+    const {
+      un: username,
+      vis: profileVisible,
+      visBudgets,
+      visThemes,
+      visIconSets,
+    } = validation.data;
 
     const userRepository = createUserRepository(options);
     const pgUser = await userRepository.findByFirebaseUid(fbUser.uid);
@@ -369,10 +396,14 @@ usersApp.put('/profile/me', async (c) => {
     );
 
     if (monthlyCount >= PROFILE_MODERATION_MONTHLY_LIMIT) {
-      return c.json({
-        error: 'Monthly profile update limit reached. Please try again next month.',
-        code: 'PROFILE_MONTHLY_LIMIT_EXCEEDED',
-      }, 429);
+      return c.json(
+        {
+          error:
+            'Monthly profile update limit reached. Please try again next month.',
+          code: 'PROFILE_MONTHLY_LIMIT_EXCEEDED',
+        },
+        429,
+      );
     }
 
     // Moderate username if provided and changed
@@ -380,21 +411,30 @@ usersApp.put('/profile/me', async (c) => {
       // Validate username format
       const usernameValidation = UsernameSchema.safeParse(username);
       if (!usernameValidation.success) {
-        return c.json({
-          error: usernameValidation.error.issues[0]?.message || 'Invalid username format',
-          code: 'USERNAME_INVALID',
-        }, 400);
+        return c.json(
+          {
+            error:
+              usernameValidation.error.issues[0]?.message ||
+              'Invalid username format',
+            code: 'USERNAME_INVALID',
+          },
+          400,
+        );
       }
 
       // Check for reserved usernames (brand protection)
       if (isReservedUsername(username)) {
-        return c.json({
-          error: 'This username is not available',
-          code: 'USERNAME_TAKEN',
-        }, 409);
+        return c.json(
+          {
+            error: 'This username is not available',
+            code: 'USERNAME_TAKEN',
+          },
+          409,
+        );
       }
 
-      const usernameModeration = await moderationProvider.moderateText(username);
+      const usernameModeration =
+        await moderationProvider.moderateText(username);
 
       // Log usage
       if (usernameModeration.usage) {
@@ -411,24 +451,39 @@ usersApp.put('/profile/me', async (c) => {
           totalCostCents: usernameModeration.usage.costCents,
           correlationId,
           billingSource: 'free',
-          metadata: { field: 'username', value: username, approved: usernameModeration.approved },
+          metadata: {
+            field: 'username',
+            value: username,
+            approved: usernameModeration.approved,
+          },
         });
       }
 
       if (!usernameModeration.approved) {
-        return c.json({
-          error: usernameModeration.rejectionReason || 'Username contains inappropriate content',
-          code: 'USERNAME_INAPPROPRIATE',
-        }, 400);
+        return c.json(
+          {
+            error:
+              usernameModeration.rejectionReason ||
+              'Username contains inappropriate content',
+            code: 'USERNAME_INAPPROPRIATE',
+          },
+          400,
+        );
       }
 
       // Check availability
-      const available = await userRepository.isUsernameAvailable(username, pgUser.id);
+      const available = await userRepository.isUsernameAvailable(
+        username,
+        pgUser.id,
+      );
       if (!available) {
-        return c.json({
-          error: 'Username is already taken',
-          code: 'USERNAME_TAKEN',
-        }, 409);
+        return c.json(
+          {
+            error: 'Username is already taken',
+            code: 'USERNAME_TAKEN',
+          },
+          409,
+        );
       }
     }
 
@@ -637,7 +692,10 @@ usersApp.get('/username/check/:username', async (c) => {
       return c.json({ error: 'User not found' }, 404);
     }
 
-    const available = await userRepository.isUsernameAvailable(username, pgUser.id);
+    const available = await userRepository.isUsernameAvailable(
+      username,
+      pgUser.id,
+    );
     return c.json({ available });
   } catch (error) {
     console.error('Error checking username availability:', error);
@@ -662,20 +720,26 @@ usersApp.put('/username', async (c) => {
     // Validate username format
     const validation = UsernameSchema.safeParse(body.username);
     if (!validation.success) {
-      return c.json({
-        error: 'Invalid username',
-        details: validation.error.issues,
-      }, 400);
+      return c.json(
+        {
+          error: 'Invalid username',
+          details: validation.error.issues,
+        },
+        400,
+      );
     }
 
     const username = validation.data;
 
     // Check for reserved usernames (brand protection)
     if (isReservedUsername(username)) {
-      return c.json({
-        error: 'This username is not available',
-        code: 'USERNAME_TAKEN',
-      }, 409);
+      return c.json(
+        {
+          error: 'This username is not available',
+          code: 'USERNAME_TAKEN',
+        },
+        409,
+      );
     }
 
     // Get user first (needed for rate limit check and logging)
@@ -699,10 +763,13 @@ usersApp.put('/username', async (c) => {
         monthlyCount,
         limit: USERNAME_MODERATION_MONTHLY_LIMIT,
       });
-      return c.json({
-        error: `You have reached the monthly limit of ${USERNAME_MODERATION_MONTHLY_LIMIT} username changes. Please try again next month.`,
-        code: 'USERNAME_MONTHLY_LIMIT_EXCEEDED',
-      }, 429);
+      return c.json(
+        {
+          error: `You have reached the monthly limit of ${USERNAME_MODERATION_MONTHLY_LIMIT} username changes. Please try again next month.`,
+          code: 'USERNAME_MONTHLY_LIMIT_EXCEEDED',
+        },
+        429,
+      );
     }
 
     // Moderate username content
@@ -738,19 +805,27 @@ usersApp.put('/username', async (c) => {
         reason: moderationResult.rejectionReason,
         categories: moderationResult.flaggedCategories,
       });
-      return c.json({
-        error: moderationResult.rejectionReason || 'Username contains inappropriate content',
-        code: 'USERNAME_INAPPROPRIATE',
-      }, 400);
+      return c.json(
+        {
+          error:
+            moderationResult.rejectionReason ||
+            'Username contains inappropriate content',
+          code: 'USERNAME_INAPPROPRIATE',
+        },
+        400,
+      );
     }
 
     const success = await userRepository.setUsername(pgUser.id, username);
 
     if (!success) {
-      return c.json({
-        error: 'Username is already taken',
-        code: 'USERNAME_TAKEN',
-      }, 409);
+      return c.json(
+        {
+          error: 'Username is already taken',
+          code: 'USERNAME_TAKEN',
+        },
+        409,
+      );
     }
 
     return c.json({ username, success: true });
@@ -801,7 +876,9 @@ usersApp.delete('/account', async (c) => {
 
     // Get audit context
     const auditContext = {
-      ipAddress: c.req.header('x-forwarded-for')?.split(',')[0]?.trim() || c.req.header('x-real-ip'),
+      ipAddress:
+        c.req.header('x-forwarded-for')?.split(',')[0]?.trim() ||
+        c.req.header('x-real-ip'),
       userAgent: c.req.header('user-agent'),
       correlationId: getCorrelationId(c),
     };
@@ -818,7 +895,9 @@ usersApp.delete('/account', async (c) => {
       subscription.source === 'paddle' &&
       subscription.status !== 'canceled'
     ) {
-      const cancelResult = await cancelPaddleSubscription(subscription.subscriptionId);
+      const cancelResult = await cancelPaddleSubscription(
+        subscription.subscriptionId,
+      );
       if (!cancelResult.ok) {
         console.error(
           '[Account Deletion] Paddle cancel failed; refusing to delete user',
@@ -846,7 +925,11 @@ usersApp.delete('/account', async (c) => {
       ipAddress: auditContext.ipAddress,
       userAgent: auditContext.userAgent,
       correlationId: auditContext.correlationId,
-      metadata: { email: pgUser.eml, signupDate: pgUser.up, reason: 'self_deletion' },
+      metadata: {
+        email: pgUser.eml,
+        signupDate: pgUser.up,
+        reason: 'self_deletion',
+      },
     });
 
     // Delete Firebase user
@@ -855,7 +938,10 @@ usersApp.delete('/account', async (c) => {
       await deleteUser(user.uid);
     } catch (fbError) {
       // Log but don't fail - PostgreSQL data is already deleted
-      console.error('[Account Deletion] Failed to delete Firebase user:', fbError);
+      console.error(
+        '[Account Deletion] Failed to delete Firebase user:',
+        fbError,
+      );
     }
 
     return c.json({ success: true, message: 'Account deleted successfully' });
@@ -907,9 +993,10 @@ usersApp.post('/ugc-consent', async (c) => {
     // Permanent audit log for compliance - records consent acceptance with context
     // Uses dedicated ugc_consent_log table (not auto-cleaned like audit_logs)
     const correlationId = getCorrelationId(c);
-    const ipAddress = c.req.header('x-forwarded-for')?.split(',')[0]?.trim()
-      || c.req.header('x-real-ip')
-      || 'unknown';
+    const ipAddress =
+      c.req.header('x-forwarded-for')?.split(',')[0]?.trim() ||
+      c.req.header('x-real-ip') ||
+      'unknown';
     const userAgent = c.req.header('user-agent') || null;
 
     await sql`

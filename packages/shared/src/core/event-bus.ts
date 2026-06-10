@@ -24,7 +24,7 @@ export class EventBus {
     if (!this.handlers.has(eventType)) {
       this.handlers.set(eventType, new Set());
     }
-    
+
     const eventHandlers = this.handlers.get(eventType)!;
     eventHandlers.add(handler);
 
@@ -37,7 +37,11 @@ export class EventBus {
     };
   }
 
-  async emit<T = any>(eventType: string, payload: T, source?: string): Promise<void> {
+  async emit<T = any>(
+    eventType: string,
+    payload: T,
+    source?: string,
+  ): Promise<void> {
     const event: EventBusEvent<T> = {
       type: eventType,
       payload,
@@ -49,7 +53,7 @@ export class EventBus {
     if (!handlers) return;
 
     const promises: Promise<void>[] = [];
-    
+
     for (const handler of handlers) {
       const result = handler(event.payload);
       if (result instanceof Promise) {
@@ -65,7 +69,7 @@ export class EventBus {
       handler(payload);
       this.off(eventType, wrappedHandler);
     };
-    
+
     this.on(eventType, wrappedHandler);
   }
 

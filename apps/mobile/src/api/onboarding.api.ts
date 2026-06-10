@@ -78,13 +78,16 @@ export interface OnboardingIconSetsResult {
  * Track an onboarding event. Fire-and-forget pattern - errors are logged but don't throw.
  */
 export async function trackOnboardingEvent(
-  event: OnboardingEvent
+  event: OnboardingEvent,
 ): Promise<{ success: boolean; eventId?: string }> {
   try {
-    const response = await fetchWithAuth(buildApiUrl('/api/onboarding/events'), {
-      method: 'POST',
-      body: JSON.stringify(event),
-    });
+    const response = await fetchWithAuth(
+      buildApiUrl('/api/onboarding/events'),
+      {
+        method: 'POST',
+        body: JSON.stringify(event),
+      },
+    );
 
     if (!response.ok) {
       console.warn('[Onboarding] Failed to track event:', response.statusText);
@@ -103,7 +106,7 @@ export async function trackOnboardingEvent(
  * Track multiple events at once. Fire-and-forget pattern.
  */
 export async function trackOnboardingEventsBatch(
-  events: OnboardingEvent[]
+  events: OnboardingEvent[],
 ): Promise<{ success: boolean }> {
   try {
     const response = await fetchWithAuth(
@@ -111,11 +114,14 @@ export async function trackOnboardingEventsBatch(
       {
         method: 'POST',
         body: JSON.stringify({ events }),
-      }
+      },
     );
 
     if (!response.ok) {
-      console.warn('[Onboarding] Failed to track batch events:', response.statusText);
+      console.warn(
+        '[Onboarding] Failed to track batch events:',
+        response.statusText,
+      );
       return { success: false };
     }
 
@@ -131,7 +137,9 @@ export async function trackOnboardingEventsBatch(
  */
 export async function getOnboardingProgress(): Promise<OnboardingProgress> {
   try {
-    const response = await fetchWithAuth(buildApiUrl('/api/onboarding/progress'));
+    const response = await fetchWithAuth(
+      buildApiUrl('/api/onboarding/progress'),
+    );
 
     if (!response.ok) {
       console.warn('[Onboarding] Failed to get progress:', response.statusText);
@@ -182,10 +190,15 @@ export async function getOnboardingThemes(): Promise<OnboardingThemesResult | nu
  */
 export async function getOnboardingIconSets(): Promise<OnboardingIconSetsResult | null> {
   try {
-    const response = await fetchWithAuth(buildApiUrl('/api/onboarding/icon-sets'));
+    const response = await fetchWithAuth(
+      buildApiUrl('/api/onboarding/icon-sets'),
+    );
 
     if (!response.ok) {
-      console.warn('[Onboarding] Failed to get icon sets:', response.statusText);
+      console.warn(
+        '[Onboarding] Failed to get icon sets:',
+        response.statusText,
+      );
       return null;
     }
 
@@ -205,7 +218,7 @@ export async function getOnboardingIconSets(): Promise<OnboardingIconSetsResult 
 export async function createSampleBudget(
   themeId?: string,
   iconSetId?: string,
-  opts?: ApiCallOptions
+  opts?: ApiCallOptions,
 ): Promise<SampleBudgetResult> {
   try {
     const response = await fetchWithAuth(
@@ -214,7 +227,7 @@ export async function createSampleBudget(
         method: 'POST',
         body: JSON.stringify({ themeId, iconSetId }),
         correlationId: opts?.correlationId,
-      }
+      },
     );
 
     const data = await response.json();
@@ -246,11 +259,14 @@ export async function completeWelcome(): Promise<{ success: boolean }> {
       buildApiUrl('/api/onboarding/complete-welcome'),
       {
         method: 'POST',
-      }
+      },
     );
 
     if (!response.ok) {
-      console.warn('[Onboarding] Failed to complete welcome:', response.statusText);
+      console.warn(
+        '[Onboarding] Failed to complete welcome:',
+        response.statusText,
+      );
       return { success: false };
     }
 

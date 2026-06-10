@@ -1,9 +1,5 @@
 import React from 'react';
-import {
-  IonSegment,
-  IonSegmentButton,
-  IonLabel,
-} from '@ionic/react';
+import { IonSegment, IonSegmentButton, IonLabel } from '@ionic/react';
 import { AIModeToggle } from '@/core/components/AIModeToggle';
 import { PromptCopySection } from './PromptCopySection';
 import { PasteResponseSection } from './PasteResponseSection';
@@ -92,7 +88,9 @@ export const TransactionInputPanel: React.FC<TransactionInputPanelProps> = ({
       {step === 'input' && effectiveUseIntegratedAI && showSourceToggle && (
         <IonSegment
           value={transactionSource}
-          onIonChange={(e) => onSourceChange(e.detail.value as TransactionSource)}
+          onIonChange={(e) =>
+            onSourceChange(e.detail.value as TransactionSource)
+          }
           style={{ marginBottom: '1rem' }}
         >
           <IonSegmentButton value="plaid">
@@ -107,7 +105,8 @@ export const TransactionInputPanel: React.FC<TransactionInputPanelProps> = ({
       {/* Content — gated by premium check */}
       {!(useIntegratedAI && !isPremium) && (
         <>
-          {(effectiveUseIntegratedAI || step === 'input') && step === 'input' ? (
+          {(effectiveUseIntegratedAI || step === 'input') &&
+          step === 'input' ? (
             inputContent
           ) : step === 'prompt' ? (
             <PromptCopySection

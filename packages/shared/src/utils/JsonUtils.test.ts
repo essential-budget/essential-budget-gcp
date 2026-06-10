@@ -89,7 +89,8 @@ describe('extractJsonFromAIResponse', () => {
     });
 
     it('handles code block with text after the fences', () => {
-      const input = '```json\n{"data": true}\n```\n\nLet me know if you need anything else!';
+      const input =
+        '```json\n{"data": true}\n```\n\nLet me know if you need anything else!';
       expect(extractJsonFromAIResponse(input)).toBe('{"data": true}');
     });
 

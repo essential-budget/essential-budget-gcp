@@ -1,9 +1,5 @@
 import React from 'react';
-import {
-  IonContent,
-  IonButton,
-  IonText,
-} from '@ionic/react';
+import { IonContent, IonButton, IonText } from '@ionic/react';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 
 interface AIInfoModalProps {
@@ -44,15 +40,17 @@ export const AIInfoModal: React.FC<AIInfoModalProps> = ({
         >
           {/* Message */}
           <IonText>
-            <p style={{
-              marginBottom: '1rem',
-              color: 'var(--ion-text-color)',
-              fontWeight: 400,
-              fontSize: '0.95rem',
-              lineHeight: 1.6,
-              whiteSpace: 'pre-line',
-              textAlign: 'left',
-            }}>
+            <p
+              style={{
+                marginBottom: '1rem',
+                color: 'var(--ion-text-color)',
+                fontWeight: 400,
+                fontSize: '0.95rem',
+                lineHeight: 1.6,
+                whiteSpace: 'pre-line',
+                textAlign: 'left',
+              }}
+            >
               {message}
             </p>
           </IonText>
@@ -61,8 +59,8 @@ export const AIInfoModal: React.FC<AIInfoModalProps> = ({
           {type === 'info' && message.includes('no new matches') && (
             <IonText color="medium">
               <p style={{ fontSize: '0.9rem', lineHeight: 1.6 }}>
-                This means these transactions have already been processed and added to your budget items.
-                There's nothing more to do!
+                This means these transactions have already been processed and
+                added to your budget items. There's nothing more to do!
               </p>
             </IonText>
           )}

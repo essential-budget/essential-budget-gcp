@@ -1,6 +1,10 @@
 import React, { useMemo, useId, useState } from 'react';
 import { IonPopover, IonList, IonItem, IonLabel } from '@ionic/react';
-import { chevronBackOutline, chevronForwardOutline, checkmarkOutline } from 'ionicons/icons';
+import {
+  chevronBackOutline,
+  chevronForwardOutline,
+  checkmarkOutline,
+} from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
 import { IconButton } from '@/core/components/IconButton';
 import { useFontSize } from '@/core/hooks/useFontSize';
@@ -58,13 +62,23 @@ const DateRangeNavigator: React.FC<DateRangeNavigatorProps> = ({
   disabled = false,
 }) => {
   const { fontSize } = useFontSize();
-  const scaledFontSizes = useMemo(() => getScaledChartFonts(fontSize), [fontSize]);
+  const scaledFontSizes = useMemo(
+    () => getScaledChartFonts(fontSize),
+    [fontSize],
+  );
   const triggerId = useId();
   const [isPopoverOpen, setIsPopoverOpen] = useState(false);
   const isCompact = useResponsiveBreakpoint(COMPACT_BREAKPOINT_EM);
 
   const availablePeriods = useMemo(() => {
-    const allPeriods: PeriodType[] = ['daily', 'weekly', 'payperiod', 'monthly', 'quarterly', 'yearly'];
+    const allPeriods: PeriodType[] = [
+      'daily',
+      'weekly',
+      'payperiod',
+      'monthly',
+      'quarterly',
+      'yearly',
+    ];
     return allPeriods.filter((p) => !excludePeriods.includes(p));
   }, [excludePeriods]);
 

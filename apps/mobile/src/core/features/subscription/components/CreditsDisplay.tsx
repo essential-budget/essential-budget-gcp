@@ -42,13 +42,17 @@ export const CreditsDisplay: React.FC<CreditsDisplayProps> = ({
   } = useCreditBalance();
 
   const isCard = variant === 'card';
-  const containerClass = isCard ? 'credits-display credits-display--card' : 'credits-display';
+  const containerClass = isCard
+    ? 'credits-display credits-display--card'
+    : 'credits-display';
 
   // Calculate icon credits totals
-  const totalPurchased = creditBalance?.packs.reduce((sum, p) => sum + p.creditsPurchased, 0) ?? 0;
+  const totalPurchased =
+    creditBalance?.packs.reduce((sum, p) => sum + p.creditsPurchased, 0) ?? 0;
   const totalRemaining = creditBalance?.total ?? 0;
   const totalUsed = totalPurchased - totalRemaining;
-  const percentUsed = totalPurchased > 0 ? (totalUsed / totalPurchased) * 100 : 0;
+  const percentUsed =
+    totalPurchased > 0 ? (totalUsed / totalPurchased) * 100 : 0;
 
   return (
     <div className={containerClass}>
@@ -168,7 +172,9 @@ export const CreditsDisplay: React.FC<CreditsDisplayProps> = ({
                 {creditsLoading
                   ? 'Loading...'
                   : `${totalUsed.toLocaleString()} of ${totalPurchased.toLocaleString()} used · ${Math.round(percentUsed)}%`}
-                {isExpiringSoon && daysUntilExpiration !== null && ` · Exp ${daysUntilExpiration}d`}
+                {isExpiringSoon &&
+                  daysUntilExpiration !== null &&
+                  ` · Exp ${daysUntilExpiration}d`}
               </div>
             </>
           )}

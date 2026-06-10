@@ -1,4 +1,11 @@
-import { useState, useEffect, useMemo, useRef, useCallback, useSyncExternalStore } from 'react';
+import {
+  useState,
+  useEffect,
+  useMemo,
+  useRef,
+  useCallback,
+  useSyncExternalStore,
+} from 'react';
 import {
   ItemEvent,
   GridItemEvent,
@@ -74,11 +81,12 @@ export function useChartDataWithHistory(
   const hasFetchedCurrentPeriodRef = useRef(false);
 
   // New state for year-based loading
-  const [historyLoadingState, setHistoryLoadingState] = useState<ChartHistoryLoadingState>({
-    isLoading: false,
-    message: null,
-    error: null,
-  });
+  const [historyLoadingState, setHistoryLoadingState] =
+    useState<ChartHistoryLoadingState>({
+      isLoading: false,
+      message: null,
+      error: null,
+    });
 
   // Incremented on SSE reconnect to force the fetch effect to re-run.
   // Without this, stale historyItems would persist if no other deps change.
@@ -97,7 +105,8 @@ export function useChartDataWithHistory(
   const subscribeToOptimistic = useCallback(
     (onStoreChange: () => void) => {
       if (!budgetTrackerService) return () => {};
-      const subscription = budgetTrackerService.optimisticallyResolved$.subscribe(onStoreChange);
+      const subscription =
+        budgetTrackerService.optimisticallyResolved$.subscribe(onStoreChange);
       return () => subscription.unsubscribe();
     },
     [budgetTrackerService],
@@ -117,7 +126,8 @@ export function useChartDataWithHistory(
   const subscribeToOptimisticUndo = useCallback(
     (onStoreChange: () => void) => {
       if (!budgetTrackerService) return () => {};
-      const subscription = budgetTrackerService.optimisticallyUnresolved$.subscribe(onStoreChange);
+      const subscription =
+        budgetTrackerService.optimisticallyUnresolved$.subscribe(onStoreChange);
       return () => subscription.unsubscribe();
     },
     [budgetTrackerService],
@@ -191,7 +201,13 @@ export function useChartDataWithHistory(
     }
     // Service ready - check cache
     return !budgetTrackerService.areHistoryYearsCached(yearsNeeded);
-  }, [shouldFetchHistory, yearsNeeded, budgetTrackerService, historyItems, hasFetchedForPeriod]);
+  }, [
+    shouldFetchHistory,
+    yearsNeeded,
+    budgetTrackerService,
+    historyItems,
+    hasFetchedForPeriod,
+  ]);
 
   // Compute loading message synchronously for cache miss
   const cacheMissMessage = useMemo(() => {
@@ -265,7 +281,11 @@ export function useChartDataWithHistory(
         // new data arrives (no visible flash/refresh).
         setHasFetchedForPeriod(false);
         hasFetchedCurrentPeriodRef.current = false;
-        setHistoryLoadingState({ isLoading: false, message: null, error: null });
+        setHistoryLoadingState({
+          isLoading: false,
+          message: null,
+          error: null,
+        });
         lastPeriodRef.current = null;
 
         // Bump reconnectGeneration to force the fetch effect to re-run.
@@ -285,15 +305,24 @@ export function useChartDataWithHistory(
     // Create a key that identifies the current period and date range
     // Include date range because it can change even with same period/offset (e.g., pay period shifts)
     const periodKey = `${period}-${offset}-${startDate.getTime()}-${endDate.getTime()}`;
-    const isPeriodChange = lastPeriodRef.current !== null && lastPeriodRef.current !== periodKey;
+    const isPeriodChange =
+      lastPeriodRef.current !== null && lastPeriodRef.current !== periodKey;
 
     // Skip if we shouldn't fetch history, no years needed, or service is not available
-    if (!shouldFetchHistory || yearsNeeded.length === 0 || !budgetTrackerService) {
+    if (
+      !shouldFetchHistory ||
+      yearsNeeded.length === 0 ||
+      !budgetTrackerService
+    ) {
       // Clear stale history on period change when not fetching
       if (isPeriodChange) {
         setHistoryItems([]);
         setError(null);
-        setHistoryLoadingState({ isLoading: false, message: null, error: null });
+        setHistoryLoadingState({
+          isLoading: false,
+          message: null,
+          error: null,
+        });
         hasFetchedCurrentPeriodRef.current = false;
         setHasFetchedForPeriod(false);
       }
@@ -304,9 +333,13 @@ export function useChartDataWithHistory(
     // === CRITICAL: Check cache SYNCHRONOUSLY before clearing history ===
     // This prevents the double-render issue where charts first render without
     // resolved events, then re-render with them after async state update.
-    if (isPeriodChange && budgetTrackerService.areHistoryYearsCached(yearsNeeded)) {
+    if (
+      isPeriodChange &&
+      budgetTrackerService.areHistoryYearsCached(yearsNeeded)
+    ) {
       // Cache hit - read synchronously and update state directly
-      const cachedItems = budgetTrackerService.getHistoryItemsForYears(yearsNeeded);
+      const cachedItems =
+        budgetTrackerService.getHistoryItemsForYears(yearsNeeded);
       const { start, end } = normalizeDateRange(startDate, endDate);
       const filteredItems = cachedItems.filter((item) => {
         // Use payOn (effective/displayed date) for filtering, falling back to due
@@ -339,7 +372,11 @@ export function useChartDataWithHistory(
       // Ensure loading state is cleared and hasFetchedForPeriod is set
       // (handles edge case where cache might report miss after tab switch in Ionic)
       if (historyLoadingState.isLoading) {
-        setHistoryLoadingState({ isLoading: false, message: null, error: null });
+        setHistoryLoadingState({
+          isLoading: false,
+          message: null,
+          error: null,
+        });
       }
       if (!hasFetchedForPeriod) {
         setHasFetchedForPeriod(true);
@@ -353,7 +390,8 @@ export function useChartDataWithHistory(
       // Check if all years are already cached (may have been cached since effect started)
       if (budgetTrackerService.areHistoryYearsCached(yearsNeeded)) {
         // Read from cache and filter to current period
-        const cachedItems = budgetTrackerService.getHistoryItemsForYears(yearsNeeded);
+        const cachedItems =
+          budgetTrackerService.getHistoryItemsForYears(yearsNeeded);
         const { start, end } = normalizeDateRange(startDate, endDate);
         const filteredItems = cachedItems.filter((item) => {
           // Use payOn (effective/displayed date) for filtering, falling back to due
@@ -364,7 +402,11 @@ export function useChartDataWithHistory(
         if (!isCancelled) {
           setHistoryItems(filteredItems);
           setError(null);
-          setHistoryLoadingState({ isLoading: false, message: null, error: null });
+          setHistoryLoadingState({
+            isLoading: false,
+            message: null,
+            error: null,
+          });
           hasFetchedCurrentPeriodRef.current = true;
           setHasFetchedForPeriod(true);
         }
@@ -383,13 +425,15 @@ export function useChartDataWithHistory(
       }
 
       try {
-        const result = await budgetTrackerService.ensureHistoryYearsCached(yearsNeeded);
+        const result =
+          await budgetTrackerService.ensureHistoryYearsCached(yearsNeeded);
 
         if (isCancelled) return;
 
         if (result.success) {
           // Read from cache and filter to current period
-          const cachedItems = budgetTrackerService.getHistoryItemsForYears(yearsNeeded);
+          const cachedItems =
+            budgetTrackerService.getHistoryItemsForYears(yearsNeeded);
           const { start, end } = normalizeDateRange(startDate, endDate);
           const filteredItems = cachedItems.filter((item) => {
             // Use payOn (effective/displayed date) for filtering, falling back to due
@@ -399,7 +443,11 @@ export function useChartDataWithHistory(
 
           setHistoryItems(filteredItems);
           setError(null);
-          setHistoryLoadingState({ isLoading: false, message: null, error: null });
+          setHistoryLoadingState({
+            isLoading: false,
+            message: null,
+            error: null,
+          });
           hasFetchedCurrentPeriodRef.current = true;
           setHasFetchedForPeriod(true);
         } else {
@@ -416,7 +464,10 @@ export function useChartDataWithHistory(
         if (isCancelled) return;
 
         const error = err instanceof Error ? err : new Error(String(err));
-        console.error('[useChartDataWithHistory] Failed to load from cache:', error);
+        console.error(
+          '[useChartDataWithHistory] Failed to load from cache:',
+          error,
+        );
 
         setHistoryLoadingState({
           isLoading: false,
@@ -439,7 +490,16 @@ export function useChartDataWithHistory(
       isCancelled = true;
       clearTimeout(debounceTimeout);
     };
-  }, [shouldFetchHistory, yearsNeeded, startDate, endDate, budgetTrackerService, period, offset, reconnectGeneration]);
+  }, [
+    shouldFetchHistory,
+    yearsNeeded,
+    startDate,
+    endDate,
+    budgetTrackerService,
+    period,
+    offset,
+    reconnectGeneration,
+  ]);
 
   // Merge history items and apply optimistic resolutions
   const mergedEvents = useMemo(() => {
@@ -457,8 +517,12 @@ export function useChartDataWithHistory(
     const { start, end } = normalizeDateRange(startDate, endDate);
     let currentHistoryItems: HistoryItem[];
     let allCachedHistory: HistoryItem[] = [];
-    if (shouldFetchHistory && budgetTrackerService?.areHistoryYearsCached(yearsNeeded)) {
-      allCachedHistory = budgetTrackerService.getHistoryItemsForYears(yearsNeeded);
+    if (
+      shouldFetchHistory &&
+      budgetTrackerService?.areHistoryYearsCached(yearsNeeded)
+    ) {
+      allCachedHistory =
+        budgetTrackerService.getHistoryItemsForYears(yearsNeeded);
       currentHistoryItems = allCachedHistory.filter((item) => {
         // Use payOn (effective/displayed date) for filtering, falling back to due
         const itemDate = DateUtils.toDateAtNoon(item.payOn || item.due);
@@ -480,33 +544,44 @@ export function useChartDataWithHistory(
     // Key includes schId to distinguish between different schedules with same position
     // (e.g., multiple one-time schedules all with pos=1).
     // Old history entries without schId use itemId_pos as fallback key.
-    const allHistoryLookup = allCachedHistory.length > 0
-      ? new Map(allCachedHistory.map((h) => {
-          const itemKey = h.itmId || `orphan_${h.id}`;
-          return [
-            h.schId ? `${itemKey}_${h.schId}_${h.pos}` : `${itemKey}_${h.pos}`,
-            h,
-          ];
-        }))
-      : undefined;
+    const allHistoryLookup =
+      allCachedHistory.length > 0
+        ? new Map(
+            allCachedHistory.map((h) => {
+              const itemKey = h.itmId || `orphan_${h.id}`;
+              return [
+                h.schId
+                  ? `${itemKey}_${h.schId}_${h.pos}`
+                  : `${itemKey}_${h.pos}`,
+                h,
+              ];
+            }),
+          )
+        : undefined;
 
     // Step 1: Merge history items if available
     // Filter out items that are being undone (optimistically unresolved)
     let processedEvents: ItemEvent[];
-    if (shouldFetchHistory && (currentHistoryItems.length > 0 || allHistoryLookup)) {
+    if (
+      shouldFetchHistory &&
+      (currentHistoryItems.length > 0 || allHistoryLookup)
+    ) {
       // Exclude history items that are being undone to prevent double-counting
       // Check both key formats for backward compatibility (optimistic state uses itemId_schId_pos)
-      const filteredHistoryItems = optimisticallyUnresolved.size > 0
-        ? currentHistoryItems.filter((h) => {
-            const itemKey = h.itmId || `orphan_${h.id}`;
-            const keyWithSchId = h.schId ? `${itemKey}_${h.schId}_${h.pos}` : null;
-            const keyWithoutSchId = `${itemKey}_${h.pos}`;
-            return !(
-              (keyWithSchId && optimisticallyUnresolved.has(keyWithSchId)) ||
-              optimisticallyUnresolved.has(keyWithoutSchId)
-            );
-          })
-        : currentHistoryItems;
+      const filteredHistoryItems =
+        optimisticallyUnresolved.size > 0
+          ? currentHistoryItems.filter((h) => {
+              const itemKey = h.itmId || `orphan_${h.id}`;
+              const keyWithSchId = h.schId
+                ? `${itemKey}_${h.schId}_${h.pos}`
+                : null;
+              const keyWithoutSchId = `${itemKey}_${h.pos}`;
+              return !(
+                (keyWithSchId && optimisticallyUnresolved.has(keyWithSchId)) ||
+                optimisticallyUnresolved.has(keyWithoutSchId)
+              );
+            })
+          : currentHistoryItems;
 
       processedEvents = mergeResolvedItemsIntoEvents(
         nonHeaderEvents,
@@ -552,7 +627,8 @@ export function useChartDataWithHistory(
         // Skip optimistic resolution if this event is being undone
         // Check both key formats for backward compatibility
         if (
-          (eventKeyWithSchId && optimisticallyUnresolved.has(eventKeyWithSchId)) ||
+          (eventKeyWithSchId &&
+            optimisticallyUnresolved.has(eventKeyWithSchId)) ||
           optimisticallyUnresolved.has(eventKeyWithoutSchId)
         ) {
           return event;
@@ -560,14 +636,16 @@ export function useChartDataWithHistory(
 
         // Try to find optimistic event using schId first, fall back to without
         const optimisticEvent = eventKeyWithSchId
-          ? optimisticallyResolved.get(eventKeyWithSchId) || optimisticallyResolved.get(eventKeyWithoutSchId)
+          ? optimisticallyResolved.get(eventKeyWithSchId) ||
+            optimisticallyResolved.get(eventKeyWithoutSchId)
           : optimisticallyResolved.get(eventKeyWithoutSchId);
 
         if (optimisticEvent) {
           // We have an optimistic event for this key
           // Try to find history using schId first, fall back to without
           const historyItem = eventKeyWithSchId
-            ? historyByKey.get(eventKeyWithSchId) || historyByKey.get(eventKeyWithoutSchId)
+            ? historyByKey.get(eventKeyWithSchId) ||
+              historyByKey.get(eventKeyWithoutSchId)
             : historyByKey.get(eventKeyWithoutSchId);
 
           // Use optimistic event structure but apply history data if available
@@ -617,7 +695,10 @@ export function useChartDataWithHistory(
       // keyed by item.id_schId_pos. This handles race conditions where:
       // 1. A history-derived event exists with potentially different key or account data
       // 2. We need to either skip the optimistic event OR update the existing event's account
-      const existingEventsByItemPos = new Map<string, { event: ItemEvent; index: number }>();
+      const existingEventsByItemPos = new Map<
+        string,
+        { event: ItemEvent; index: number }
+      >();
       processedEvents.forEach((event, index) => {
         // Key includes schId to distinguish between different schedules with same position
         const key = event.schId
@@ -640,7 +721,8 @@ export function useChartDataWithHistory(
         const itemPosKeyWithoutSchId = `${optimisticEvent.item.id}_${optimisticEvent.pos}`;
         // Try with schId first, fall back to without for backward compatibility
         const existing = itemPosKeyWithSchId
-          ? existingEventsByItemPos.get(itemPosKeyWithSchId) || existingEventsByItemPos.get(itemPosKeyWithoutSchId)
+          ? existingEventsByItemPos.get(itemPosKeyWithSchId) ||
+            existingEventsByItemPos.get(itemPosKeyWithoutSchId)
           : existingEventsByItemPos.get(itemPosKeyWithoutSchId);
 
         if (existing) {
@@ -706,7 +788,10 @@ export function useChartDataWithHistory(
         processedEvents.push(newEvent);
         // Use the correct key format with schId
         const newEventKey = itemPosKeyWithSchId || itemPosKeyWithoutSchId;
-        existingEventsByItemPos.set(newEventKey, { event: newEvent, index: processedEvents.length - 1 });
+        existingEventsByItemPos.set(newEventKey, {
+          event: newEvent,
+          index: processedEvents.length - 1,
+        });
       }
     }
 
@@ -716,9 +801,10 @@ export function useChartDataWithHistory(
       // Track which events are already in the processed list
       // Key includes schId to distinguish between different schedules with same position
       const existingEventKeys = new Set(
-        processedEvents.map((e) => e.schId
-          ? `${e.item.id}_${e.schId}_${e.pos}`
-          : `${e.item.id}_${e.pos}`
+        processedEvents.map((e) =>
+          e.schId
+            ? `${e.item.id}_${e.schId}_${e.pos}`
+            : `${e.item.id}_${e.pos}`,
         ),
       );
 
@@ -785,7 +871,10 @@ export function useChartDataWithHistory(
     }
 
     // Re-add header events to maintain the original structure
-    const newMergedEvents = [...headerEvents, ...processedEvents] as GridItemEvent[];
+    const newMergedEvents = [
+      ...headerEvents,
+      ...processedEvents,
+    ] as GridItemEvent[];
 
     // Check if events are equivalent to previous to avoid unnecessary re-renders
     // Compare: length, event IDs in order, and key properties that affect chart layout
@@ -833,11 +922,14 @@ export function useChartDataWithHistory(
           prevEvent.change?.sort !== currEvent.change?.sort ||
           prevEvent.change?.cat !== currEvent.change?.cat ||
           prevEvent.change?.act !== currEvent.change?.act ||
-          prevEvent.change?.payOn?.getTime() !== currEvent.change?.payOn?.getTime() ||
-          prevEvent.change?.pdOn?.getTime() !== currEvent.change?.pdOn?.getTime() ||
+          prevEvent.change?.payOn?.getTime() !==
+            currEvent.change?.payOn?.getTime() ||
+          prevEvent.change?.pdOn?.getTime() !==
+            currEvent.change?.pdOn?.getTime() ||
           // Deep compare transactions (check length and content)
           prevEvent.change?.txs?.length !== currEvent.change?.txs?.length ||
-          JSON.stringify(prevEvent.change?.txs) !== JSON.stringify(currEvent.change?.txs)
+          JSON.stringify(prevEvent.change?.txs) !==
+            JSON.stringify(currEvent.change?.txs)
         ) {
           return false;
         }
@@ -852,7 +944,19 @@ export function useChartDataWithHistory(
     // Update ref with new events
     prevMergedEventsRef.current = newMergedEvents;
     return newMergedEvents;
-  }, [itemEvents, historyItems, shouldFetchHistory, accounts, categories, optimisticallyResolved, optimisticallyUnresolved, budgetTrackerService, yearsNeeded, startDate, endDate]);
+  }, [
+    itemEvents,
+    historyItems,
+    shouldFetchHistory,
+    accounts,
+    categories,
+    optimisticallyResolved,
+    optimisticallyUnresolved,
+    budgetTrackerService,
+    yearsNeeded,
+    startDate,
+    endDate,
+  ]);
 
   // Clean up stale optimistic undo entries when scheduled events appear in itemEvents
   // This runs after render to avoid modifying external state during useMemo
@@ -864,9 +968,10 @@ export function useChartDataWithHistory(
     const itemEventKeys = new Set(
       itemEvents
         .filter((e): e is ItemEvent => !e.header)
-        .map((e) => e.schId
-          ? `${e.item.id}_${e.schId}_${e.pos}`
-          : `${e.item.id}_${e.pos}`
+        .map((e) =>
+          e.schId
+            ? `${e.item.id}_${e.schId}_${e.pos}`
+            : `${e.item.id}_${e.pos}`,
         ),
     );
 

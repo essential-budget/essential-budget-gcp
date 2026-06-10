@@ -37,7 +37,8 @@ export const BackupModal: React.FC<BackupModalProps> = ({
 }) => {
   const { budgetTrackerService } = useApp();
   const { palette, backgroundColor } = useTheme();
-  const { present, presentSuccess, guardOffline, presentApiError } = useAppToast();
+  const { present, presentSuccess, guardOffline, presentApiError } =
+    useAppToast();
   const [items, setItems] = useState<Item[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [selectedItemIds, setSelectedItemIds] = useState<Set<string>>(
@@ -150,7 +151,9 @@ export const BackupModal: React.FC<BackupModalProps> = ({
         selectedItemIds: isPartial ? Array.from(selectedItemIds) : undefined,
       });
 
-      presentSuccess(`Backup created successfully (${selectedItemIds.size} items)`);
+      presentSuccess(
+        `Backup created successfully (${selectedItemIds.size} items)`,
+      );
       // Close modal after successful backup
       onDismiss();
     } finally {
@@ -199,148 +202,148 @@ export const BackupModal: React.FC<BackupModalProps> = ({
         ) : (
           <>
             <IonList>
-                <IonItemDivider>
-                  <IonLabel>Backup Options</IonLabel>
-                </IonItemDivider>
+              <IonItemDivider>
+                <IonLabel>Backup Options</IonLabel>
+              </IonItemDivider>
 
-                <IonItem>
-                  <IonLabel>Include account balances</IonLabel>
-                  <EBToggle
-                    checked={includeAccountBalances}
-                    onIonChange={(e) =>
-                      setIncludeAccountBalances(e.detail.checked)
-                    }
-                  />
-                </IonItem>
+              <IonItem>
+                <IonLabel>Include account balances</IonLabel>
+                <EBToggle
+                  checked={includeAccountBalances}
+                  onIonChange={(e) =>
+                    setIncludeAccountBalances(e.detail.checked)
+                  }
+                />
+              </IonItem>
 
-                <IonItem>
-                  <IonLabel>
-                    <h3>Backup Type</h3>
-                    <p>
-                      {isPartialBackup ? 'Partial Backup' : 'Complete Backup'}
-                    </p>
-                  </IonLabel>
-                  <IonChip color={isPartialBackup ? 'warning' : 'success'}>
-                    {selectedItemIds.size} of {items.length} items
-                  </IonChip>
-                </IonItem>
-              </IonList>
+              <IonItem>
+                <IonLabel>
+                  <h3>Backup Type</h3>
+                  <p>
+                    {isPartialBackup ? 'Partial Backup' : 'Complete Backup'}
+                  </p>
+                </IonLabel>
+                <IonChip color={isPartialBackup ? 'warning' : 'success'}>
+                  {selectedItemIds.size} of {items.length} items
+                </IonChip>
+              </IonItem>
+            </IonList>
 
-              <IonList>
-                <IonItemDivider>
-                  <IonLabel>Select Items</IonLabel>
-                  <IonButtons slot="end">
-                    <IonButton size="small" onClick={handleSelectAll}>
-                      Select All
-                    </IonButton>
-                    <IonButton size="small" onClick={handleDeselectAll}>
-                      Deselect All
-                    </IonButton>
-                  </IonButtons>
-                </IonItemDivider>
+            <IonList>
+              <IonItemDivider>
+                <IonLabel>Select Items</IonLabel>
+                <IonButtons slot="end">
+                  <IonButton size="small" onClick={handleSelectAll}>
+                    Select All
+                  </IonButton>
+                  <IonButton size="small" onClick={handleDeselectAll}>
+                    Deselect All
+                  </IonButton>
+                </IonButtons>
+              </IonItemDivider>
 
-                {groupedItems.map(
-                  ({
-                    category,
-                    items: categoryItems,
-                    selectedCount,
-                    totalCount,
-                  }) => (
-                    <div key={category.id}>
-                      <IonItem
-                        button
-                        onClick={() => handleCategoryToggle(category.id)}
-                        style={{
-                          backgroundColor: 'var(--ion-color-light)',
-                          fontWeight: 'bold',
-                        }}
-                      >
-                        <IonLabel>
-                          <div
-                            style={{
-                              display: 'flex',
-                              alignItems: 'center',
-                              gap: '12px',
-                            }}
-                          >
-                            {(() => {
-                              const IconComponent = getBudgetingIcon(
-                                category.icn || BudgetingIcons.FolderKanban,
-                              );
-                              const categoryColor = getCategoryColor(
-                                category as CategoryForColor,
-                                categories as CategoryForColor[],
-                                { palette, backgroundColor },
-                              );
-                              return (
-                                <div
-                                  style={{
-                                    width: '40px',
-                                    height: '40px',
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    justifyContent: 'center',
-                                    flexShrink: 0,
-                                  }}
-                                >
-                                  <IconComponent
-                                    size={24}
-                                    color={categoryColor}
-                                  />
-                                </div>
-                              );
-                            })()}
-                            <div>
-                              <h2 style={{ margin: 0 }}>{category.nm}</h2>
-                              <p style={{ margin: 0 }}>
-                                {selectedCount} of {totalCount} items selected
-                              </p>
-                            </div>
-                          </div>
-                        </IonLabel>
-                        <IonChip
-                          color={category.typ === 'I' ? 'success' : 'danger'}
-                          slot="end"
-                          style={{ marginRight: '8px' }}
+              {groupedItems.map(
+                ({
+                  category,
+                  items: categoryItems,
+                  selectedCount,
+                  totalCount,
+                }) => (
+                  <div key={category.id}>
+                    <IonItem
+                      button
+                      onClick={() => handleCategoryToggle(category.id)}
+                      style={{
+                        backgroundColor: 'var(--ion-color-light)',
+                        fontWeight: 'bold',
+                      }}
+                    >
+                      <IonLabel>
+                        <div
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '12px',
+                          }}
                         >
-                          {category.typ === 'I' ? 'Income' : 'Expense'}
-                        </IonChip>
+                          {(() => {
+                            const IconComponent = getBudgetingIcon(
+                              category.icn || BudgetingIcons.FolderKanban,
+                            );
+                            const categoryColor = getCategoryColor(
+                              category as CategoryForColor,
+                              categories as CategoryForColor[],
+                              { palette, backgroundColor },
+                            );
+                            return (
+                              <div
+                                style={{
+                                  width: '40px',
+                                  height: '40px',
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  flexShrink: 0,
+                                }}
+                              >
+                                <IconComponent
+                                  size={24}
+                                  color={categoryColor}
+                                />
+                              </div>
+                            );
+                          })()}
+                          <div>
+                            <h2 style={{ margin: 0 }}>{category.nm}</h2>
+                            <p style={{ margin: 0 }}>
+                              {selectedCount} of {totalCount} items selected
+                            </p>
+                          </div>
+                        </div>
+                      </IonLabel>
+                      <IonChip
+                        color={category.typ === 'I' ? 'success' : 'danger'}
+                        slot="end"
+                        style={{ marginRight: '8px' }}
+                      >
+                        {category.typ === 'I' ? 'Income' : 'Expense'}
+                      </IonChip>
+                      <EBCheckbox
+                        slot="end"
+                        checked={
+                          selectedCount === totalCount && selectedCount > 0
+                        }
+                        indeterminate={
+                          selectedCount > 0 && selectedCount < totalCount
+                        }
+                      />
+                    </IonItem>
+
+                    {categoryItems.map((item) => (
+                      <IonItem key={item.id}>
+                        <IonLabel style={{ paddingLeft: '52px' }}>
+                          <h3>{item.nm}</h3>
+                          {item.des && <p>{item.des}</p>}
+                          {item.sch && item.sch.length > 0 && (
+                            <IonNote>
+                              {item.sch[0].rep ? 'Recurring' : 'One-time'} •{' '}
+                              {NumberUtils.formatCurrency(
+                                Math.abs(item.sch[0].amt),
+                                currency,
+                              )}
+                            </IonNote>
+                          )}
+                        </IonLabel>
                         <EBCheckbox
                           slot="end"
-                          checked={
-                            selectedCount === totalCount && selectedCount > 0
-                          }
-                          indeterminate={
-                            selectedCount > 0 && selectedCount < totalCount
-                          }
+                          checked={selectedItemIds.has(item.id)}
+                          onIonChange={() => handleItemToggle(item.id)}
                         />
                       </IonItem>
-
-                      {categoryItems.map((item) => (
-                        <IonItem key={item.id}>
-                          <IonLabel style={{ paddingLeft: '52px' }}>
-                            <h3>{item.nm}</h3>
-                            {item.des && <p>{item.des}</p>}
-                            {item.sch && item.sch.length > 0 && (
-                              <IonNote>
-                                {item.sch[0].rep ? 'Recurring' : 'One-time'} •{' '}
-                                {NumberUtils.formatCurrency(
-                                  Math.abs(item.sch[0].amt),
-                                  currency,
-                                )}
-                              </IonNote>
-                            )}
-                          </IonLabel>
-                          <EBCheckbox
-                            slot="end"
-                            checked={selectedItemIds.has(item.id)}
-                            onIonChange={() => handleItemToggle(item.id)}
-                          />
-                        </IonItem>
-                      ))}
-                    </div>
-                  ),
-                )}
+                    ))}
+                  </div>
+                ),
+              )}
             </IonList>
           </>
         )}

@@ -265,7 +265,9 @@ export function isBudgetViewResult(value: unknown): value is BudgetViewResult {
   );
 }
 
-export function isSettingsViewResult(value: unknown): value is SettingsViewResult {
+export function isSettingsViewResult(
+  value: unknown,
+): value is SettingsViewResult {
   return (
     typeof value === 'object' &&
     value !== null &&

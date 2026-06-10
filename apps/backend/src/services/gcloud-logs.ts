@@ -18,7 +18,10 @@ import { Logging, Entry } from '@google-cloud/logging';
 const IS_PRODUCTION = process.env.NODE_ENV === 'production';
 
 // Project ID (from environment or metadata server)
-const PROJECT_ID = process.env.GOOGLE_CLOUD_PROJECT || process.env.GCP_PROJECT || 'your-firebase-app';
+const PROJECT_ID =
+  process.env.GOOGLE_CLOUD_PROJECT ||
+  process.env.GCP_PROJECT ||
+  'your-firebase-app';
 
 // Initialize the Cloud Logging client only in production
 const logging = IS_PRODUCTION ? new Logging({ projectId: PROJECT_ID }) : null;
@@ -59,26 +62,41 @@ function buildLogUrl(insertId: string): string {
  */
 function parseLogEntry(entry: Entry): ErrorDetails {
   const metadata = entry.metadata || {};
-  const data = entry.data as Record<string, unknown> || {};
+  const data = (entry.data as Record<string, unknown>) || {};
 
   // Get timestamp
   let createdAt: string;
   const timestamp = metadata.timestamp;
   if (typeof timestamp === 'string') {
     createdAt = timestamp;
-  } else if (timestamp && typeof timestamp === 'object' && 'seconds' in timestamp) {
-    createdAt = new Date((timestamp as { seconds: number }).seconds * 1000).toISOString();
+  } else if (
+    timestamp &&
+    typeof timestamp === 'object' &&
+    'seconds' in timestamp
+  ) {
+    createdAt = new Date(
+      (timestamp as { seconds: number }).seconds * 1000,
+    ).toISOString();
   } else {
     createdAt = new Date().toISOString();
   }
 
   // Get error info from jsonPayload
-  const jsonPayload = data as { error?: { name?: string; message?: string }; message?: string };
+  const jsonPayload = data as {
+    error?: { name?: string; message?: string };
+    message?: string;
+  };
   const errorName = jsonPayload?.error?.name || 'UnknownError';
-  const errorMessage = jsonPayload?.error?.message || jsonPayload?.message || String(data) || 'No error message';
+  const errorMessage =
+    jsonPayload?.error?.message ||
+    jsonPayload?.message ||
+    String(data) ||
+    'No error message';
 
   // Get HTTP request info
-  const httpRequest = metadata.httpRequest as { requestUrl?: string; userAgent?: string } | undefined;
+  const httpRequest = metadata.httpRequest as
+    | { requestUrl?: string; userAgent?: string }
+    | undefined;
 
   // Get labels
   const labels = metadata.labels as Record<string, string> | undefined;
@@ -246,7 +264,10 @@ export class GCloudLogsService {
   /**
    * Get top N unique errors by frequency (last N hours)
    */
-  public async getTopErrors(hours: number = 24, limit: number = 10): Promise<TopError[]> {
+  public async getTopErrors(
+    hours: number = 24,
+    limit: number = 10,
+  ): Promise<TopError[]> {
     // Return empty in local development
     if (!logging) return [];
 
@@ -274,12 +295,19 @@ export class GCloudLogsService {
       >();
 
       for (const entry of entries) {
-        const data = entry.data as Record<string, unknown> || {};
+        const data = (entry.data as Record<string, unknown>) || {};
         const metadata = entry.metadata;
 
-        const jsonPayload = data as { error?: { name?: string; message?: string }; message?: string };
+        const jsonPayload = data as {
+          error?: { name?: string; message?: string };
+          message?: string;
+        };
         const errorName = jsonPayload?.error?.name || 'UnknownError';
-        const errorMessage = jsonPayload?.error?.message || jsonPayload?.message || String(data) || 'No error message';
+        const errorMessage =
+          jsonPayload?.error?.message ||
+          jsonPayload?.message ||
+          String(data) ||
+          'No error message';
 
         // Create a key from error name + truncated message
         const key = `${errorName}:${errorMessage.substring(0, 100)}`;
@@ -289,7 +317,9 @@ export class GCloudLogsService {
         if (typeof ts === 'string') {
           entryTime = new Date(ts);
         } else if (ts && typeof ts === 'object' && 'seconds' in ts) {
-          entryTime = new Date(Number((ts as { seconds: number }).seconds) * 1000);
+          entryTime = new Date(
+            Number((ts as { seconds: number }).seconds) * 1000,
+          );
         } else {
           entryTime = new Date();
         }
@@ -341,7 +371,10 @@ export class GCloudLogsService {
    * Aggregate error counts for a time range (for cron job)
    * Used to populate stats_aggregates
    */
-  public async aggregateErrorCounts(startTime: Date, endTime: Date): Promise<{ count: number }> {
+  public async aggregateErrorCounts(
+    startTime: Date,
+    endTime: Date,
+  ): Promise<{ count: number }> {
     const count = await this.getErrorCount(startTime, endTime);
     return { count };
   }

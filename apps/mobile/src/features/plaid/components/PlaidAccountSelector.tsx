@@ -7,7 +7,12 @@ import {
   IonIcon,
   IonText,
 } from '@ionic/react';
-import { businessOutline, walletOutline, cardOutline, addOutline } from 'ionicons/icons';
+import {
+  businessOutline,
+  walletOutline,
+  cardOutline,
+  addOutline,
+} from 'ionicons/icons';
 import { IconButton } from '@/core/components/IconButton';
 import type { PlaidAccount } from '@my-eb-app/shared/schemas/plaid';
 import './PlaidAccountSelector.scss';
@@ -48,7 +53,7 @@ export function PlaidAccountSelector({
         }
       }
     },
-    [selectedIds, onSelectionChange, maxSelections]
+    [selectedIds, onSelectionChange, maxSelections],
   );
 
   const getAccountIcon = (type: string) => {
@@ -71,7 +76,13 @@ export function PlaidAccountSelector({
 
   return (
     <div className="plaid-account-selector">
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+        }}
+      >
         <IonText color="medium" className="selector-hint">
           <p>
             Select up to {maxSelections} accounts to sync ({selectedIds.length}/

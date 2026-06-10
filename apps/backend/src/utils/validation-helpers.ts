@@ -17,7 +17,9 @@ import { BudgetIdParamSchema } from '@my-eb-app/shared/schemas';
  * @returns Formatted error message with all issues joined
  */
 export function formatZodErrors(error: ZodError): string {
-  return error.issues.map((issue: { message: string }) => issue.message).join(', ');
+  return error.issues
+    .map((issue: { message: string }) => issue.message)
+    .join(', ');
 }
 
 /**
@@ -33,16 +35,19 @@ export function jsonValidator<T extends ZodSchema>(schema: T) {
       console.error('[Validation] Request validation failed:', {
         path: c.req.path,
         method: c.req.method,
-        issues: result.error.issues.map(issue => ({
+        issues: result.error.issues.map((issue) => ({
           path: issue.path.join('.'),
           code: issue.code,
           message: issue.message,
         })),
       });
-      return c.json({
-        error: 'Invalid input',
-        details: result.error.issues,
-      }, 400);
+      return c.json(
+        {
+          error: 'Invalid input',
+          details: result.error.issues,
+        },
+        400,
+      );
     }
   });
 }
@@ -60,10 +65,13 @@ export function validateBudgetIdParam(c: Context): string | null {
   if (!validation.success) {
     throw new HTTPException(400, {
       message: 'Invalid budget ID',
-      res: c.json({
-        error: 'Invalid budget ID',
-        details: formatZodErrors(validation.error)
-      }, 400)
+      res: c.json(
+        {
+          error: 'Invalid budget ID',
+          details: formatZodErrors(validation.error),
+        },
+        400,
+      ),
     });
   }
 
@@ -90,7 +98,7 @@ export function validateBudgetIdParam(c: Context): string | null {
  */
 export async function validateRequestBody<T>(
   c: Context,
-  schema: ZodSchema<T>
+  schema: ZodSchema<T>,
 ): Promise<T | null> {
   try {
     const bodyData = await c.req.json();
@@ -99,10 +107,13 @@ export async function validateRequestBody<T>(
     if (!validation.success) {
       throw new HTTPException(400, {
         message: 'Invalid request data',
-        res: c.json({
-          error: 'Invalid request data',
-          details: formatZodErrors(validation.error)
-        }, 400)
+        res: c.json(
+          {
+            error: 'Invalid request data',
+            details: formatZodErrors(validation.error),
+          },
+          400,
+        ),
       });
     }
 
@@ -115,10 +126,13 @@ export async function validateRequestBody<T>(
     // Handle JSON parsing errors
     throw new HTTPException(400, {
       message: 'Invalid JSON',
-      res: c.json({
-        error: 'Invalid JSON',
-        details: 'Request body must be valid JSON'
-      }, 400)
+      res: c.json(
+        {
+          error: 'Invalid JSON',
+          details: 'Request body must be valid JSON',
+        },
+        400,
+      ),
     });
   }
 }

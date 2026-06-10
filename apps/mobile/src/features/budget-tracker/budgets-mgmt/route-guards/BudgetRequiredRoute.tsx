@@ -61,7 +61,10 @@ const BudgetGuard: React.FC<{
       error: (error) => {
         if (!isMountedRef.current) return;
 
-        console.error('[BudgetGuard] Selected budget subscription error:', error);
+        console.error(
+          '[BudgetGuard] Selected budget subscription error:',
+          error,
+        );
         setIsLoadingFromUrl(false);
 
         // Reset loading started flag on error
@@ -144,11 +147,17 @@ const BudgetGuard: React.FC<{
     if (!isLoadingFromUrl) return; // Only check if we're currently loading
 
     const hasStartedLoading = loadingBudgetIdRef.current !== null;
-    const budgetMatchesExpected = selectedBudget?.id === loadingBudgetIdRef.current;
+    const budgetMatchesExpected =
+      selectedBudget?.id === loadingBudgetIdRef.current;
     const budgetNotFound = selectedBudget === null && hasStartedLoading;
-    const allDataReceived = accountsReceived && categoriesReceived && itemsReceived;
+    const allDataReceived =
+      accountsReceived && categoriesReceived && itemsReceived;
 
-    if (hasStartedLoading && (budgetMatchesExpected || budgetNotFound) && allDataReceived) {
+    if (
+      hasStartedLoading &&
+      (budgetMatchesExpected || budgetNotFound) &&
+      allDataReceived
+    ) {
       if (rafRef.current) {
         cancelAnimationFrame(rafRef.current);
       }
@@ -171,7 +180,13 @@ const BudgetGuard: React.FC<{
         }
       });
     }
-  }, [selectedBudget, isLoadingFromUrl, accountsReceived, categoriesReceived, itemsReceived]);
+  }, [
+    selectedBudget,
+    isLoadingFromUrl,
+    accountsReceived,
+    categoriesReceived,
+    itemsReceived,
+  ]);
 
   // Load budget when budgetId from URL changes
   useEffect(() => {
@@ -192,9 +207,15 @@ const BudgetGuard: React.FC<{
       let currentCategories: any = null;
       let currentItems: any = null;
 
-      budgetTrackerService.accounts$.subscribe((a) => (currentAccounts = a)).unsubscribe();
-      budgetTrackerService.categories$.subscribe((c) => (currentCategories = c)).unsubscribe();
-      budgetTrackerService.items$.subscribe((i) => (currentItems = i)).unsubscribe();
+      budgetTrackerService.accounts$
+        .subscribe((a) => (currentAccounts = a))
+        .unsubscribe();
+      budgetTrackerService.categories$
+        .subscribe((c) => (currentCategories = c))
+        .unsubscribe();
+      budgetTrackerService.items$
+        .subscribe((i) => (currentItems = i))
+        .unsubscribe();
 
       if (currentAccounts !== null) {
         setAccountsReceived(true);
@@ -213,7 +234,9 @@ const BudgetGuard: React.FC<{
 
       timeoutRef.current = setTimeout(() => {
         if (isMountedRef.current) {
-          console.warn(`[BudgetGuard] Budget loading timed out after 10 seconds for budgetId: ${budgetId}`);
+          console.warn(
+            `[BudgetGuard] Budget loading timed out after 10 seconds for budgetId: ${budgetId}`,
+          );
           setIsLoadingFromUrl(false);
           loadingStartedRef.current = false;
 
@@ -228,34 +251,34 @@ const BudgetGuard: React.FC<{
       budgetTrackerService
         .selectBudget(budgetId, { entryPath: routeProps.location.pathname })
         .catch((error) => {
-        if (!isMountedRef.current) return;
+          if (!isMountedRef.current) return;
 
-        console.error('[BudgetGuard] Failed to load budget from URL:', error);
-        setIsLoadingFromUrl(false);
+          console.error('[BudgetGuard] Failed to load budget from URL:', error);
+          setIsLoadingFromUrl(false);
 
-        // Reset loading started flag on error
-        loadingStartedRef.current = false;
+          // Reset loading started flag on error
+          loadingStartedRef.current = false;
 
-        // Clear all pending operations on error
-        if (timeoutRef.current) {
-          clearTimeout(timeoutRef.current);
-          timeoutRef.current = null;
-        }
-        if (rafRef.current) {
-          cancelAnimationFrame(rafRef.current);
-          rafRef.current = null;
-        }
+          // Clear all pending operations on error
+          if (timeoutRef.current) {
+            clearTimeout(timeoutRef.current);
+            timeoutRef.current = null;
+          }
+          if (rafRef.current) {
+            cancelAnimationFrame(rafRef.current);
+            rafRef.current = null;
+          }
 
-        // Show error message to user
-        let message: string;
-        if (error instanceof SanitizedApiError) {
-          message = error.message;
-        } else {
-          const sanitized = errorHandlerRef.current.sanitize(error);
-          message = sanitized.message;
-        }
-        setErrorMessage(message);
-      });
+          // Show error message to user
+          let message: string;
+          if (error instanceof SanitizedApiError) {
+            message = error.message;
+          } else {
+            const sanitized = errorHandlerRef.current.sanitize(error);
+            message = sanitized.message;
+          }
+          setErrorMessage(message);
+        });
     }
   }, [budgetId, budgetTrackerService]);
 
@@ -272,21 +295,21 @@ const BudgetGuard: React.FC<{
     budgetTrackerService
       .selectBudget(budgetId, { entryPath: routeProps.location.pathname })
       .catch((error) => {
-      if (!isMountedRef.current) return;
+        if (!isMountedRef.current) return;
 
-      console.error('[BudgetGuard] Retry failed:', error);
-      setIsLoadingFromUrl(false);
+        console.error('[BudgetGuard] Retry failed:', error);
+        setIsLoadingFromUrl(false);
 
-      // Show error message again
-      let message: string;
-      if (error instanceof SanitizedApiError) {
-        message = error.message;
-      } else {
-        const sanitized = errorHandlerRef.current.sanitize(error);
-        message = sanitized.message;
-      }
-      setErrorMessage(message);
-    });
+        // Show error message again
+        let message: string;
+        if (error instanceof SanitizedApiError) {
+          message = error.message;
+        } else {
+          const sanitized = errorHandlerRef.current.sanitize(error);
+          message = sanitized.message;
+        }
+        setErrorMessage(message);
+      });
   };
 
   /**
@@ -353,7 +376,11 @@ const BudgetGuard: React.FC<{
           },
         ]}
       />
-      {render ? render(routeProps) : Component ? <Component {...routeProps} /> : null}
+      {render ? (
+        render(routeProps)
+      ) : Component ? (
+        <Component {...routeProps} />
+      ) : null}
     </>
   );
 };
@@ -364,7 +391,9 @@ const BudgetRequiredRoute: React.FC<PrivateRouteProps> = ({
   ...rest
 }) => {
   // Create a render function that extracts params and passes to BudgetGuard
-  const budgetGuardedRender = (routeProps: RouteComponentProps<RouteParams>) => {
+  const budgetGuardedRender = (
+    routeProps: RouteComponentProps<RouteParams>,
+  ) => {
     const budgetId = routeProps.match.params.budgetId;
     return (
       <BudgetGuard

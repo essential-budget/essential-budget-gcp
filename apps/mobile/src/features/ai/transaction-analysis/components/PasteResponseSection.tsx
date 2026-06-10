@@ -93,7 +93,10 @@ export const PasteResponseSection: React.FC<PasteResponseSectionProps> = ({
             onClick={onCopyErrors}
             className="copy-errors-button"
           >
-            <Icon ionIcon={copied ? checkmarkCircleOutline : copyOutline} slot="start" />
+            <Icon
+              ionIcon={copied ? checkmarkCircleOutline : copyOutline}
+              slot="start"
+            />
             {copied ? 'Copied! Now paste this to your AI' : 'Copy All Errors'}
           </IonButton>
         </div>

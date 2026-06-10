@@ -9,11 +9,9 @@ interface ReconciliationModeSelectorProps {
 }
 
 /** Mode selector for the ReconciliationDialog. Hidden when only one mode is available. */
-export const ReconciliationModeSelector: React.FC<ReconciliationModeSelectorProps> = ({
-  mode,
-  onModeChange,
-  availableModes,
-}) => {
+export const ReconciliationModeSelector: React.FC<
+  ReconciliationModeSelectorProps
+> = ({ mode, onModeChange, availableModes }) => {
   if (availableModes.length <= 1) return null;
 
   return (

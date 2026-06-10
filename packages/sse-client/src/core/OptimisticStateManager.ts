@@ -16,7 +16,10 @@ export class OptimisticStateManager {
    * Register a pending optimistic update.
    * Must be called BEFORE the API call to prevent race conditions with SSE.
    */
-  track(correlationId: string, entry: Omit<PendingOptimistic, 'timestamp'>): void {
+  track(
+    correlationId: string,
+    entry: Omit<PendingOptimistic, 'timestamp'>,
+  ): void {
     this.pending.set(correlationId, {
       ...entry,
       timestamp: Date.now(),
@@ -29,7 +32,11 @@ export class OptimisticStateManager {
    *
    * @returns true if a pending entry was found and confirmed
    */
-  confirm(correlationId: string, realData: unknown, handler: OptimisticConfirmHandler): boolean {
+  confirm(
+    correlationId: string,
+    realData: unknown,
+    handler: OptimisticConfirmHandler,
+  ): boolean {
     const entry = this.pending.get(correlationId);
     if (!entry) return false;
 

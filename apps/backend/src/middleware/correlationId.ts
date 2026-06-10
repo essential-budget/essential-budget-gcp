@@ -5,11 +5,20 @@
  * and context storage is handled by the library.
  */
 
-import { createCorrelationIdMiddleware, getCorrelationId as _getCorrelationId } from '@eb-app/sse-server/hono';
+import {
+  createCorrelationIdMiddleware,
+  getCorrelationId as _getCorrelationId,
+} from '@eb-app/sse-server/hono';
 import type { Context } from 'hono';
 
 export const correlationIdMiddleware = createCorrelationIdMiddleware({
-  exemptPaths: ['/api/sys-check-', '/api/stats-', '/cron/', '/api/subscription/webhook', '/api/geolocation'],
+  exemptPaths: [
+    '/api/sys-check-',
+    '/api/stats-',
+    '/cron/',
+    '/api/subscription/webhook',
+    '/api/geolocation',
+  ],
 });
 
 export function getCorrelationId(c: Context): string {

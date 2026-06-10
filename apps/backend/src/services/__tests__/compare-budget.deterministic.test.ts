@@ -40,7 +40,9 @@ const NOW = new Date('2026-05-24T00:00:00Z');
 const ACCOUNT_A = '11111111-1111-1111-1111-111111111111';
 const ACCOUNT_B = '22222222-2222-2222-2222-222222222222';
 
-function makeItem(overrides: Partial<CompareBudgetItem> & { id: string; nm: string }): CompareBudgetItem {
+function makeItem(
+  overrides: Partial<CompareBudgetItem> & { id: string; nm: string },
+): CompareBudgetItem {
   return {
     act: ACCOUNT_A,
     bnk: null,
@@ -52,7 +54,9 @@ function makeItem(overrides: Partial<CompareBudgetItem> & { id: string; nm: stri
   };
 }
 
-function makeStream(overrides: Partial<PlaidAnalysisStream> & { streamId: string }): PlaidAnalysisStream {
+function makeStream(
+  overrides: Partial<PlaidAnalysisStream> & { streamId: string },
+): PlaidAnalysisStream {
   return {
     streamType: 'outflow',
     plaidAccountId: 'paid-1',
@@ -74,7 +78,9 @@ function makeStream(overrides: Partial<PlaidAnalysisStream> & { streamId: string
   };
 }
 
-function makeTx(overrides: Partial<CompareBudgetTransaction> & { description: string }): CompareBudgetTransaction {
+function makeTx(
+  overrides: Partial<CompareBudgetTransaction> & { description: string },
+): CompareBudgetTransaction {
   return {
     date: NOW,
     amount: 1099,
@@ -96,10 +102,14 @@ const HEALTHY_SYNC: PlaidSyncStatus = {
 
 describe('normalizeMerchantString', () => {
   it('uppercases and trims', () => {
-    expect(normalizeMerchantString(' Starbucks Coffee ')).toBe('STARBUCKS COFFEE');
+    expect(normalizeMerchantString(' Starbucks Coffee ')).toBe(
+      'STARBUCKS COFFEE',
+    );
   });
   it('collapses internal whitespace', () => {
-    expect(normalizeMerchantString('STARBUCKS  COFFEE')).toBe('STARBUCKS COFFEE');
+    expect(normalizeMerchantString('STARBUCKS  COFFEE')).toBe(
+      'STARBUCKS COFFEE',
+    );
   });
   it('returns empty string for null/undefined', () => {
     expect(normalizeMerchantString(null)).toBe('');
@@ -129,7 +139,11 @@ describe('meetsMinimumSignalLength', () => {
 
 describe('matchesByPlaidStreamId', () => {
   it('returns true on exact streamId match', () => {
-    const item = makeItem({ id: 'i1', nm: 'Spotify', plaidStreamId: 'stream-xyz' });
+    const item = makeItem({
+      id: 'i1',
+      nm: 'Spotify',
+      plaidStreamId: 'stream-xyz',
+    });
     const stream = makeStream({ streamId: 'stream-xyz' });
     expect(matchesByPlaidStreamId(item, stream)).toBe(true);
   });
@@ -156,7 +170,11 @@ describe('matchesByNormalizedMerchant', () => {
     expect(matchesByNormalizedMerchant(item, stream)).toBe(true);
   });
   it('matches when merchant is a substring of bnk', () => {
-    const item = makeItem({ id: 'i1', nm: 'Spotify USA Premium', bnk: 'spotify usa premium' });
+    const item = makeItem({
+      id: 'i1',
+      nm: 'Spotify USA Premium',
+      bnk: 'spotify usa premium',
+    });
     const stream = makeStream({ streamId: 's1', merchantName: 'SPOTIFY' });
     expect(matchesByNormalizedMerchant(item, stream)).toBe(true);
   });
@@ -166,8 +184,17 @@ describe('matchesByNormalizedMerchant', () => {
     expect(matchesByNormalizedMerchant(item, stream)).toBe(true);
   });
   it('rejects matches across accounts', () => {
-    const item = makeItem({ id: 'i1', nm: 'Spotify', bnk: 'spotify', act: ACCOUNT_B });
-    const stream = makeStream({ streamId: 's1', merchantName: 'SPOTIFY', budgetAccountId: ACCOUNT_A });
+    const item = makeItem({
+      id: 'i1',
+      nm: 'Spotify',
+      bnk: 'spotify',
+      act: ACCOUNT_B,
+    });
+    const stream = makeStream({
+      streamId: 's1',
+      merchantName: 'SPOTIFY',
+      budgetAccountId: ACCOUNT_A,
+    });
     expect(matchesByNormalizedMerchant(item, stream)).toBe(false);
   });
   it('rejects when signal is under 3 chars', () => {
@@ -194,7 +221,11 @@ describe('matchesByToleranceCandidate', () => {
   });
   it('rejects across accounts', () => {
     const item = makeItem({ id: 'i1', nm: 'X', amt: 1000, act: ACCOUNT_B });
-    const stream = makeStream({ streamId: 's1', lastAmount: 1000, budgetAccountId: ACCOUNT_A });
+    const stream = makeStream({
+      streamId: 's1',
+      lastAmount: 1000,
+      budgetAccountId: ACCOUNT_A,
+    });
     expect(matchesByToleranceCandidate(item, stream)).toBe(false);
   });
 });
@@ -219,19 +250,34 @@ describe('findExistingItemForStream', () => {
   });
   it('semantic match (no pld) is suppression-strength', () => {
     const items = [makeItem({ id: 'i1', nm: 'Spotify', bnk: 'spotify' })];
-    const stream = makeStream({ streamId: 's-new', merchantName: 'SPOTIFY USA' });
+    const stream = makeStream({
+      streamId: 's-new',
+      merchantName: 'SPOTIFY USA',
+    });
     const result = findExistingItemForStream(stream, items);
     expect(result).not.toBeNull();
     if (result && 'match' in result) expect(result.confidence).toBe('semantic');
   });
   it('different account → not matched (new item)', () => {
-    const items = [makeItem({ id: 'i1', nm: 'Spotify', bnk: 'spotify', act: ACCOUNT_B })];
-    const stream = makeStream({ streamId: 's-new', merchantName: 'SPOTIFY', budgetAccountId: ACCOUNT_A });
+    const items = [
+      makeItem({ id: 'i1', nm: 'Spotify', bnk: 'spotify', act: ACCOUNT_B }),
+    ];
+    const stream = makeStream({
+      streamId: 's-new',
+      merchantName: 'SPOTIFY',
+      budgetAccountId: ACCOUNT_A,
+    });
     expect(findExistingItemForStream(stream, items)).toBeNull();
   });
   it('tolerance-only match is candidate, not suppression', () => {
-    const items = [makeItem({ id: 'i1', nm: 'Unrelated', bnk: 'unrelated', amt: 1000 })];
-    const stream = makeStream({ streamId: 's-new', merchantName: 'TOTALLY DIFFERENT', lastAmount: 1050 });
+    const items = [
+      makeItem({ id: 'i1', nm: 'Unrelated', bnk: 'unrelated', amt: 1000 }),
+    ];
+    const stream = makeStream({
+      streamId: 's-new',
+      merchantName: 'TOTALLY DIFFERENT',
+      lastAmount: 1050,
+    });
     const result = findExistingItemForStream(stream, items);
     expect(result).not.toBeNull();
     if (result && 'candidate' in result) {
@@ -268,7 +314,9 @@ describe('findExistingItemForTransaction', () => {
     expect(findExistingItemForTransaction(tx, items)).not.toBeNull();
   });
   it('does NOT suppress across accounts', () => {
-    const items = [makeItem({ id: 'i1', nm: 'Spotify', bnk: 'spotify', act: ACCOUNT_B })];
+    const items = [
+      makeItem({ id: 'i1', nm: 'Spotify', bnk: 'spotify', act: ACCOUNT_B }),
+    ];
     const tx = makeTx({ description: 'SPOTIFY', budgetAccountId: ACCOUNT_A });
     expect(findExistingItemForTransaction(tx, items)).toBeNull();
   });
@@ -316,14 +364,26 @@ describe('hasStableHistory', () => {
   it('requires ≥3 observations in lookback', () => {
     const item = makeItem({ id: 'i', nm: '', bnk: 'spotify' });
     const txs = [
-      makeTx({ description: 'SPOTIFY', amount: 1099, date: new Date('2026-05-01') }),
-      makeTx({ description: 'SPOTIFY', amount: 1099, date: new Date('2026-04-01') }),
+      makeTx({
+        description: 'SPOTIFY',
+        amount: 1099,
+        date: new Date('2026-05-01'),
+      }),
+      makeTx({
+        description: 'SPOTIFY',
+        amount: 1099,
+        date: new Date('2026-04-01'),
+      }),
     ];
     expect(hasStableHistory(item, txs, NOW)).toBe(false);
 
     const more = [
       ...txs,
-      makeTx({ description: 'SPOTIFY', amount: 1099, date: new Date('2026-03-01') }),
+      makeTx({
+        description: 'SPOTIFY',
+        amount: 1099,
+        date: new Date('2026-03-01'),
+      }),
     ];
     expect(hasStableHistory(item, more, NOW)).toBe(true);
   });
@@ -365,18 +425,38 @@ describe('driftExceedsThreshold', () => {
 
 describe('syncCoversRemovalWindow', () => {
   it('rejects when recurring sync failed', () => {
-    expect(syncCoversRemovalWindow({ ...HEALTHY_SYNC, recurringSyncSucceededForAllItems: false }, NOW)).toBe(false);
+    expect(
+      syncCoversRemovalWindow(
+        { ...HEALTHY_SYNC, recurringSyncSucceededForAllItems: false },
+        NOW,
+      ),
+    ).toBe(false);
   });
   it('rejects when transaction sync failed', () => {
-    expect(syncCoversRemovalWindow({ ...HEALTHY_SYNC, transactionSyncSucceededForAllItems: false }, NOW)).toBe(false);
+    expect(
+      syncCoversRemovalWindow(
+        { ...HEALTHY_SYNC, transactionSyncSucceededForAllItems: false },
+        NOW,
+      ),
+    ).toBe(false);
   });
   it('rejects when oldest tx is younger than 90 days', () => {
     const recent = new Date(NOW.getTime() - 30 * 24 * 60 * 60 * 1000);
-    expect(syncCoversRemovalWindow({ ...HEALTHY_SYNC, oldestTransactionDate: recent }, NOW)).toBe(false);
+    expect(
+      syncCoversRemovalWindow(
+        { ...HEALTHY_SYNC, oldestTransactionDate: recent },
+        NOW,
+      ),
+    ).toBe(false);
   });
   it('accepts when sync is healthy and coverage ≥ 90 days', () => {
     const oldEnough = new Date(NOW.getTime() - 100 * 24 * 60 * 60 * 1000);
-    expect(syncCoversRemovalWindow({ ...HEALTHY_SYNC, oldestTransactionDate: oldEnough }, NOW)).toBe(true);
+    expect(
+      syncCoversRemovalWindow(
+        { ...HEALTHY_SYNC, oldestTransactionDate: oldEnough },
+        NOW,
+      ),
+    ).toBe(true);
   });
 });
 
@@ -392,12 +472,22 @@ describe('computeNewItems', () => {
   });
   it('suppresses streams with semantic match', () => {
     const items = [makeItem({ id: 'i1', nm: 'Spotify', bnk: 'spotify' })];
-    const streams = [makeStream({ streamId: 'sid', merchantName: 'SPOTIFY USA' })];
+    const streams = [
+      makeStream({ streamId: 'sid', merchantName: 'SPOTIFY USA' }),
+    ];
     expect(computeNewItems(streams, items)).toHaveLength(0);
   });
   it('surfaces tolerance-only matches as new with mergeCandidate hint', () => {
-    const items = [makeItem({ id: 'i1', nm: 'Unrelated', bnk: 'unrelated', amt: 1000 })];
-    const streams = [makeStream({ streamId: 'sid', merchantName: 'NEW SERVICE', lastAmount: 1050 })];
+    const items = [
+      makeItem({ id: 'i1', nm: 'Unrelated', bnk: 'unrelated', amt: 1000 }),
+    ];
+    const streams = [
+      makeStream({
+        streamId: 'sid',
+        merchantName: 'NEW SERVICE',
+        lastAmount: 1050,
+      }),
+    ];
     const result = computeNewItems(streams, items);
     expect(result).toHaveLength(1);
     expect(result[0].mergeCandidate?.itemId).toBe('i1');
@@ -411,19 +501,37 @@ describe('computeNewItems', () => {
 
 describe('computeAmountChanges', () => {
   it('excludes tracking items', () => {
-    const items = [makeItem({ id: 'i1', nm: 'Spotify', trk: true, plaidStreamId: 'sid' })];
+    const items = [
+      makeItem({ id: 'i1', nm: 'Spotify', trk: true, plaidStreamId: 'sid' }),
+    ];
     const streams = [makeStream({ streamId: 'sid', merchantName: 'SPOTIFY' })];
     const txs: CompareBudgetTransaction[] = [];
     expect(computeAmountChanges(items, streams, txs, NOW)).toHaveLength(0);
   });
   it('no update when only 1 stream transaction', () => {
-    const items = [makeItem({ id: 'i1', nm: 'Spotify', bnk: 'spotify', plaidStreamId: 'sid', amt: 1000 })];
+    const items = [
+      makeItem({
+        id: 'i1',
+        nm: 'Spotify',
+        bnk: 'spotify',
+        plaidStreamId: 'sid',
+        amt: 1000,
+      }),
+    ];
     const streams = [makeStream({ streamId: 'sid', merchantName: 'SPOTIFY' })];
     const txs = [makeTx({ description: 'SPOTIFY', amount: 1500 })];
     expect(computeAmountChanges(items, streams, txs, NOW)).toHaveLength(0);
   });
   it('no update when median is within threshold', () => {
-    const items = [makeItem({ id: 'i1', nm: '', bnk: 'spotify', plaidStreamId: 'sid', amt: 10000 })];
+    const items = [
+      makeItem({
+        id: 'i1',
+        nm: '',
+        bnk: 'spotify',
+        plaidStreamId: 'sid',
+        amt: 10000,
+      }),
+    ];
     const streams = [makeStream({ streamId: 'sid', merchantName: 'SPOTIFY' })];
     const txs = [
       makeTx({ description: 'SPOTIFY', amount: 10000 }),
@@ -433,7 +541,15 @@ describe('computeAmountChanges', () => {
     expect(computeAmountChanges(items, streams, txs, NOW)).toHaveLength(0);
   });
   it('update when median is outside threshold', () => {
-    const items = [makeItem({ id: 'i1', nm: '', bnk: 'spotify', plaidStreamId: 'sid', amt: 10000 })];
+    const items = [
+      makeItem({
+        id: 'i1',
+        nm: '',
+        bnk: 'spotify',
+        plaidStreamId: 'sid',
+        amt: 10000,
+      }),
+    ];
     const streams = [makeStream({ streamId: 'sid', merchantName: 'SPOTIFY' })];
     const txs = [
       makeTx({ description: 'SPOTIFY', amount: 13000 }),
@@ -445,9 +561,23 @@ describe('computeAmountChanges', () => {
     expect(result[0].suggestedAmt).toBe(13000);
   });
   it('Progressive scenario: lastAmount is way off but median is in range → no update', () => {
-    const items = [makeItem({ id: 'i1', nm: '', bnk: 'progressive', plaidStreamId: 'sid', amt: 7333 })];
+    const items = [
+      makeItem({
+        id: 'i1',
+        nm: '',
+        bnk: 'progressive',
+        plaidStreamId: 'sid',
+        amt: 7333,
+      }),
+    ];
     // lastAmount way larger, but median is right by the budgeted amount
-    const streams = [makeStream({ streamId: 'sid', merchantName: 'PROGRESSIVE', lastAmount: 28304 })];
+    const streams = [
+      makeStream({
+        streamId: 'sid',
+        merchantName: 'PROGRESSIVE',
+        lastAmount: 28304,
+      }),
+    ];
     const txs = [
       makeTx({ description: 'PROGRESSIVE', amount: 7333 }),
       makeTx({ description: 'PROGRESSIVE', amount: 7333 }),
@@ -463,18 +593,31 @@ describe('computeAmountChanges', () => {
 
 describe('computeInactive', () => {
   it('does not flag pld-linked items with active streams', () => {
-    const items = [makeItem({ id: 'i1', nm: '', bnk: 'spotify', plaidStreamId: 'sid' })];
+    const items = [
+      makeItem({ id: 'i1', nm: '', bnk: 'spotify', plaidStreamId: 'sid' }),
+    ];
     const streams = [makeStream({ streamId: 'sid' })];
-    expect(computeInactive(items, streams, [], HEALTHY_SYNC, NOW)).toHaveLength(0);
+    expect(computeInactive(items, streams, [], HEALTHY_SYNC, NOW)).toHaveLength(
+      0,
+    );
   });
   it('flags pld-linked item when its stream is missing (sync healthy)', () => {
-    const items = [makeItem({ id: 'i1', nm: 'Cancelled', bnk: 'cancelled', plaidStreamId: 'sid' })];
+    const items = [
+      makeItem({
+        id: 'i1',
+        nm: 'Cancelled',
+        bnk: 'cancelled',
+        plaidStreamId: 'sid',
+      }),
+    ];
     const result = computeInactive(items, [], [], HEALTHY_SYNC, NOW);
     expect(result).toHaveLength(1);
   });
   it('does not flag non-pld item with bnk-matching transaction in window', () => {
     const items = [makeItem({ id: 'i1', nm: '', bnk: 'spotify' })];
-    const txs = [makeTx({ description: 'SPOTIFY', date: new Date('2026-05-01') })];
+    const txs = [
+      makeTx({ description: 'SPOTIFY', date: new Date('2026-05-01') }),
+    ];
     expect(computeInactive(items, [], txs, HEALTHY_SYNC, NOW)).toHaveLength(0);
   });
   it('flags non-pld item with no bnk match in window', () => {
@@ -485,13 +628,25 @@ describe('computeInactive', () => {
   it('suppresses all removals when sync incomplete', () => {
     const items = [makeItem({ id: 'i1', nm: '', bnk: 'netflix' })];
     const txs = [makeTx({ description: 'SPOTIFY' })];
-    const result = computeInactive(items, [], txs, { ...HEALTHY_SYNC, transactionSyncSucceededForAllItems: false }, NOW);
+    const result = computeInactive(
+      items,
+      [],
+      txs,
+      { ...HEALTHY_SYNC, transactionSyncSucceededForAllItems: false },
+      NOW,
+    );
     expect(result).toHaveLength(0);
   });
   it('suppresses all removals when coverage < 90 days', () => {
     const items = [makeItem({ id: 'i1', nm: '', bnk: 'netflix' })];
     const recent = new Date(NOW.getTime() - 30 * 24 * 60 * 60 * 1000);
-    const result = computeInactive(items, [], [], { ...HEALTHY_SYNC, oldestTransactionDate: recent }, NOW);
+    const result = computeInactive(
+      items,
+      [],
+      [],
+      { ...HEALTHY_SYNC, oldestTransactionDate: recent },
+      NOW,
+    );
     expect(result).toHaveLength(0);
   });
   it('does not flag items without a usable signal', () => {
@@ -510,8 +665,17 @@ describe('computeCompareBudgetForPlaid', () => {
   it('fresh-budget round trip: zero new items, updates, removals', () => {
     const streams = [
       makeStream({ streamId: 's1', merchantName: 'SPOTIFY', lastAmount: 1099 }),
-      makeStream({ streamId: 's2', merchantName: 'PROGRESSIVE', lastAmount: 7333 }),
-      makeStream({ streamId: 's3', merchantName: 'PAYROLL', streamType: 'inflow', lastAmount: 385081 }),
+      makeStream({
+        streamId: 's2',
+        merchantName: 'PROGRESSIVE',
+        lastAmount: 7333,
+      }),
+      makeStream({
+        streamId: 's3',
+        merchantName: 'PAYROLL',
+        streamType: 'inflow',
+        lastAmount: 385081,
+      }),
     ];
     const items: CompareBudgetItem[] = streams.map((s, i) => ({
       id: `item-${i}`,
@@ -524,13 +688,16 @@ describe('computeCompareBudgetForPlaid', () => {
       freq: 'monthly',
     }));
 
-    const result = computeCompareBudgetForPlaid({
-      budgetItems: items,
-      streams,
-      recentTransactions: [],
-      accountMap: new Map(),
-      syncStatus: HEALTHY_SYNC,
-    }, NOW);
+    const result = computeCompareBudgetForPlaid(
+      {
+        budgetItems: items,
+        streams,
+        recentTransactions: [],
+        accountMap: new Map(),
+        syncStatus: HEALTHY_SYNC,
+      },
+      NOW,
+    );
 
     expect(result.newItems).toHaveLength(0);
     expect(result.updates).toHaveLength(0);
@@ -573,7 +740,9 @@ describe('filterTransactionsForAIPrompt (file path)', () => {
 
 describe('computeAmountChangesForFile', () => {
   it('excludes tracking items', () => {
-    const items = [makeItem({ id: 'i1', nm: 'X', bnk: 'spotify', trk: true, amt: 1000 })];
+    const items = [
+      makeItem({ id: 'i1', nm: 'X', bnk: 'spotify', trk: true, amt: 1000 }),
+    ];
     const txs = [
       makeTx({ description: 'SPOTIFY', amount: 2000 }),
       makeTx({ description: 'SPOTIFY', amount: 2000 }),
@@ -597,7 +766,12 @@ describe('computeAmountChangesForFile', () => {
 describe('computeInactiveForFile', () => {
   it('suppresses all when coverage < 90 days', () => {
     const items = [makeItem({ id: 'i1', nm: '', bnk: 'spotify' })];
-    const txs = [makeTx({ description: 'NETFLIX', date: new Date(NOW.getTime() - 10 * 24 * 60 * 60 * 1000) })];
+    const txs = [
+      makeTx({
+        description: 'NETFLIX',
+        date: new Date(NOW.getTime() - 10 * 24 * 60 * 60 * 1000),
+      }),
+    ];
     expect(computeInactiveForFile(items, txs, NOW)).toHaveLength(0);
   });
   it('flags items with no bnk match in 90-day-covered upload', () => {
@@ -620,9 +794,13 @@ describe('buildSummary', () => {
     expect(buildSummary(2, 0, 0)).toBe('Found 2 new charges.');
   });
   it('two categories', () => {
-    expect(buildSummary(1, 1, 0)).toBe('Found 1 new charge and 1 budget update.');
+    expect(buildSummary(1, 1, 0)).toBe(
+      'Found 1 new charge and 1 budget update.',
+    );
   });
   it('three categories', () => {
-    expect(buildSummary(1, 1, 1)).toBe('Found 1 new charge, 1 budget update, and 1 inactive item.');
+    expect(buildSummary(1, 1, 1)).toBe(
+      'Found 1 new charge, 1 budget update, and 1 inactive item.',
+    );
   });
 });

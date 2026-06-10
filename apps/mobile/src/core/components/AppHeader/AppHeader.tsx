@@ -67,8 +67,9 @@ const AppHeader: React.FC<AppHeaderProps> = ({
 
       // Get font scale factor to scale icon button width
       const fontScaleFactor = parseFloat(
-        getComputedStyle(document.documentElement).getPropertyValue('--user-font-scale-factor') ||
-          '1',
+        getComputedStyle(document.documentElement).getPropertyValue(
+          '--user-font-scale-factor',
+        ) || '1',
       );
       const scaledIconWidth = ICON_BUTTON_WIDTH * fontScaleFactor;
 
@@ -78,11 +79,14 @@ const AppHeader: React.FC<AppHeaderProps> = ({
       const alwaysVisibleWidth = alwaysVisibleCount * scaledIconWidth;
 
       // Available space for optional icons (search + theme toggle)
-      const availableSpace = containerWidth - leftSectionWidth - alwaysVisibleWidth;
+      const availableSpace =
+        containerWidth - leftSectionWidth - alwaysVisibleWidth;
 
       // Show icons if there's enough space (with small buffer for padding)
       const buffer = 8;
-      setShowSearchButton(onSearch ? availableSpace >= scaledIconWidth + buffer : false);
+      setShowSearchButton(
+        onSearch ? availableSpace >= scaledIconWidth + buffer : false,
+      );
       setShowThemeToggle(availableSpace >= scaledIconWidth * 2 + buffer);
     };
 
@@ -197,7 +201,9 @@ const AppHeader: React.FC<AppHeaderProps> = ({
               />
               <div className="title-area">
                 <div className="title-wrapper">
-                  <div className={`app-title ${contextName && 'budget-selected'}`}>
+                  <div
+                    className={`app-title ${contextName && 'budget-selected'}`}
+                  >
                     {featureName || 'Essential Budget'}
                   </div>
                   {contextActionButton}
@@ -257,7 +263,9 @@ const AppHeader: React.FC<AppHeaderProps> = ({
                 >
                   <HamburgerMenu
                     onDismiss={closeMenu}
-                    onSearchClick={onSearch ? () => setShowSearch(!showSearch) : undefined}
+                    onSearchClick={
+                      onSearch ? () => setShowSearch(!showSearch) : undefined
+                    }
                   />
                 </StandardModalLayout>
               </>

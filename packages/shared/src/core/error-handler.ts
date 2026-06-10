@@ -5,7 +5,7 @@ export class AppError extends Error {
     public code: string,
     message: string,
     public statusCode: number = 500,
-    public details?: unknown
+    public details?: unknown,
   ) {
     super(message);
     this.name = 'AppError';
@@ -72,18 +72,15 @@ export function handleError(error: unknown): AppError {
   }
 
   if (error instanceof Error) {
-    return new AppError(
-      ERROR_CODES.INTERNAL_ERROR,
-      error.message,
-      500,
-      { originalError: error.stack }
-    );
+    return new AppError(ERROR_CODES.INTERNAL_ERROR, error.message, 500, {
+      originalError: error.stack,
+    });
   }
 
   return new AppError(
     ERROR_CODES.INTERNAL_ERROR,
     'An unexpected error occurred',
     500,
-    { originalError: error }
+    { originalError: error },
   );
 }

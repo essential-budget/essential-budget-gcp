@@ -45,7 +45,8 @@ const PlaidUnlinkConfirmDialog: React.FC<PlaidUnlinkConfirmDialogProps> = ({
           <IonText color="danger">
             <p style={{ marginBottom: '1rem' }}>
               <strong>
-                You are about to unlink &quot;{accountName}&quot; from your bank.
+                You are about to unlink &quot;{accountName}&quot; from your
+                bank.
               </strong>
             </p>
           </IonText>

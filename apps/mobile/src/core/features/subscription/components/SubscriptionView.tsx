@@ -14,10 +14,7 @@ export const SubscriptionView: React.FC<SubscriptionViewProps> = () => {
 
   return (
     <div className="subscription-view">
-      <Icon
-        ionIcon={lockClosedOutline}
-        className="subscription-view__icon"
-      />
+      <Icon ionIcon={lockClosedOutline} className="subscription-view__icon" />
       <h3 className="subscription-view__title">Premium Feature</h3>
       <p className="subscription-view__message">
         Unlock Integrated AI and all premium features with a subscription.

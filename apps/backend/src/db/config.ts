@@ -28,12 +28,23 @@ async function getAccessToken(): Promise<string> {
 
   if (!response.ok) {
     const errorText = await response.text();
-    console.error('[IAM Auth] Failed to get token:', response.status, errorText);
-    throw new Error(`Failed to get access token: ${response.status} ${response.statusText}`);
+    console.error(
+      '[IAM Auth] Failed to get token:',
+      response.status,
+      errorText,
+    );
+    throw new Error(
+      `Failed to get access token: ${response.status} ${response.statusText}`,
+    );
   }
 
-  const data = (await response.json()) as { access_token: string; expires_in: number };
-  console.log(`[IAM Auth] Got token (expires in ${data.expires_in}s, length: ${data.access_token.length})`);
+  const data = (await response.json()) as {
+    access_token: string;
+    expires_in: number;
+  };
+  console.log(
+    `[IAM Auth] Got token (expires in ${data.expires_in}s, length: ${data.access_token.length})`,
+  );
   return data.access_token;
 }
 
@@ -71,9 +82,7 @@ const setupCloudSQLConnection = (): postgres.Options<Record<string, never>> => {
 
   // Verify we're on Cloud Run (Unix socket exists)
   if (!existsSync('/cloudsql')) {
-    console.error(
-      '❌ Cloud SQL Unix socket directory (/cloudsql) not found.',
-    );
+    console.error('❌ Cloud SQL Unix socket directory (/cloudsql) not found.');
     console.error(
       '   If running in Cloud Run, ensure --add-cloudsql-instances is set.',
     );

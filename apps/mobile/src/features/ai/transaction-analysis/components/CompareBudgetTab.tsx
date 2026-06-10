@@ -1,7 +1,11 @@
 import React from 'react';
 import { IonButton, IonCard, IonCardContent, IonText } from '@ionic/react';
 import type { BudgetAnalysisResponse } from '@my-eb-app/shared';
-import type { Item, Account, Category } from '@my-eb-app/shared/types/budget-tracker';
+import type {
+  Item,
+  Account,
+  Category,
+} from '@my-eb-app/shared/types/budget-tracker';
 import type { CompareBudgetAnalysisPath } from '@/features/plaid/hooks/useBudgetAnalysis';
 import type { TransactionInputPanelProps } from './TransactionInputPanel';
 import { TransactionInputPanel } from './TransactionInputPanel';
@@ -80,10 +84,15 @@ export const CompareBudgetTab: React.FC<CompareBudgetTabProps> = ({
               Unable to complete analysis
             </p>
             <p style={{ margin: '0 0 12px 0', fontSize: '0.85rem' }}>
-              Something went wrong while comparing your budget. Please try again.
-              If the problem persists, contact support.
+              Something went wrong while comparing your budget. Please try
+              again. If the problem persists, contact support.
             </p>
-            <IonButton size="small" fill="solid" color="light" onClick={onForceAnalysis}>
+            <IonButton
+              size="small"
+              fill="solid"
+              color="light"
+              onClick={onForceAnalysis}
+            >
               Try Again
             </IonButton>
           </IonCardContent>
@@ -132,7 +141,9 @@ export const CompareBudgetTab: React.FC<CompareBudgetTabProps> = ({
               Cancel
             </IonButton>
             <IonButton size="small" fill="outline" onClick={onForceAnalysis}>
-              {analysisPath === 'plaid-deterministic' ? 'Compare Again' : 'Analyze Anyway'}
+              {analysisPath === 'plaid-deterministic'
+                ? 'Compare Again'
+                : 'Analyze Anyway'}
             </IonButton>
           </div>
         </div>
@@ -152,8 +163,8 @@ export const CompareBudgetTab: React.FC<CompareBudgetTabProps> = ({
                 but haven't added to your budget yet.
               </p>
               <p style={{ margin: '0 0 12px 0' }}>
-                <strong>Amount changes:</strong> Items where your actual spending
-                no longer matches what you budgeted.
+                <strong>Amount changes:</strong> Items where your actual
+                spending no longer matches what you budgeted.
               </p>
               <p style={{ margin: 0 }}>
                 <strong>Inactive items:</strong> Budget items you may no longer

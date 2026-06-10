@@ -1,6 +1,9 @@
 import { format } from 'date-fns';
 import { saveFile } from '../utils/fileSaver';
-import { DateUtils, validateBackupData as validateBackupDataSchema } from '@my-eb-app/shared';
+import {
+  DateUtils,
+  validateBackupData as validateBackupDataSchema,
+} from '@my-eb-app/shared';
 import { buildApiUrl } from '@/config/api';
 import { fetchWithAuth } from '@/services/api/fetchWithAuth';
 import type { ApiCallOptions } from '@/core/hooks/useApiRequest';
@@ -56,7 +59,7 @@ export class BackupRestoreService {
     method: string,
     path: string,
     body?: any,
-    correlationId?: string
+    correlationId?: string,
   ): Promise<T> {
     const url = buildApiUrl(path);
 
@@ -73,8 +76,13 @@ export class BackupRestoreService {
         try {
           const errorData = await response.json();
           // If there are validation errors, attach them to the error object
-          if (errorData.validationErrors && Array.isArray(errorData.validationErrors)) {
-            const error = new Error(errorData.error || 'Validation failed') as Error & { validationErrors?: string[] };
+          if (
+            errorData.validationErrors &&
+            Array.isArray(errorData.validationErrors)
+          ) {
+            const error = new Error(
+              errorData.error || 'Validation failed',
+            ) as Error & { validationErrors?: string[] };
             error.validationErrors = errorData.validationErrors;
             throw error;
           }
@@ -99,7 +107,10 @@ export class BackupRestoreService {
 
     try {
       // Fetch backup data from backend API
-      const backupData = await this.request<BackupData>('GET', `/api/backup/budget/${budgetId}`);
+      const backupData = await this.request<BackupData>(
+        'GET',
+        `/api/backup/budget/${budgetId}`,
+      );
 
       const json = JSON.stringify(backupData, null, 2);
       const blob = new Blob([json], { type: 'application/json' });
@@ -111,7 +122,9 @@ export class BackupRestoreService {
       await saveFile(blob, fileName, 'application/json');
     } catch (error) {
       console.error('Error creating backup:', error);
-      throw new Error(`Failed to create backup: ${error instanceof Error ? error.message : String(error)}`);
+      throw new Error(
+        `Failed to create backup: ${error instanceof Error ? error.message : String(error)}`,
+      );
     }
   }
 
@@ -207,18 +220,19 @@ export class BackupRestoreService {
         {
           data,
           newBudgetName: options.newBudgetName,
-          scheduleStartDate: options.scheduleStartDate.toISOString()
+          scheduleStartDate: options.scheduleStartDate.toISOString(),
         },
-        opts?.correlationId
+        opts?.correlationId,
       );
     } catch (error: any) {
       console.error('Error restoring backup:', error);
 
       // Check if this error has validation errors attached
       const validationErrors = error.validationErrors;
-      const errors = validationErrors && Array.isArray(validationErrors)
-        ? validationErrors
-        : [error.message || 'Failed to restore backup'];
+      const errors =
+        validationErrors && Array.isArray(validationErrors)
+          ? validationErrors
+          : [error.message || 'Failed to restore backup'];
 
       return {
         success: false,
@@ -239,7 +253,7 @@ export class BackupRestoreService {
    */
   async generateUniqueBudgetName(
     baseName: string,
-    budgetTrackerService: any
+    budgetTrackerService: any,
   ): Promise<string> {
     try {
       const existingBudgets = await budgetTrackerService.getBudgets();
@@ -251,7 +265,9 @@ export class BackupRestoreService {
       }
 
       let counter = 2;
-      while (activeBudgets.some((b: any) => b.nm === `${baseName} ${counter}`)) {
+      while (
+        activeBudgets.some((b: any) => b.nm === `${baseName} ${counter}`)
+      ) {
         counter++;
       }
 
@@ -278,11 +294,11 @@ export class BackupRestoreService {
   async restoreAIGeneratedBudget(
     backup: ValidatedBackupData,
     budgetTrackerService: any,
-    isPremium: boolean
+    isPremium: boolean,
   ): Promise<RestoreResult> {
     const uniqueBudgetName = await this.generateUniqueBudgetName(
       backup.budget.nm,
-      budgetTrackerService
+      budgetTrackerService,
     );
 
     const backupData: BackupData = {

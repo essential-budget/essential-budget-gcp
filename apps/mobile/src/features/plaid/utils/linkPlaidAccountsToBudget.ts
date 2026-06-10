@@ -28,7 +28,8 @@ export async function linkPlaidAccountsToBudget(
       return;
     }
 
-    const budgetAccounts: Array<{ id: string; nm: string }> = await response.json();
+    const budgetAccounts: Array<{ id: string; nm: string }> =
+      await response.json();
 
     for (const plaidAccount of plaidAccounts) {
       const matchingBudgetAccount = budgetAccounts.find(
@@ -42,7 +43,9 @@ export async function linkPlaidAccountsToBudget(
             {
               method: 'PUT',
               headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ budgetAccountId: matchingBudgetAccount.id }),
+              body: JSON.stringify({
+                budgetAccountId: matchingBudgetAccount.id,
+              }),
             },
           );
 

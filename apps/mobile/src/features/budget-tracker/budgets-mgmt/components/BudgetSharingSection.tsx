@@ -143,22 +143,21 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
       if (showLoading) setIsLoadingShares(true);
       setShareError(null);
 
-      await request(
-        () => budgetTrackerService.getBudgetShares(budget.id),
-        {
-          context: 'load budget shares',
-          onSuccess: (budgetShares) => {
-            const sortedShares = [...budgetShares].sort((a, b) =>
-              a.shared_with_email
-                .toLowerCase()
-                .localeCompare(b.shared_with_email.toLowerCase()),
-            );
-            setShares(sortedShares);
-          },
-          onError: () => setShareError('Failed to load budget shares'),
-          onSettled: () => { if (showLoading) setIsLoadingShares(false); },
+      await request(() => budgetTrackerService.getBudgetShares(budget.id), {
+        context: 'load budget shares',
+        onSuccess: (budgetShares) => {
+          const sortedShares = [...budgetShares].sort((a, b) =>
+            a.shared_with_email
+              .toLowerCase()
+              .localeCompare(b.shared_with_email.toLowerCase()),
+          );
+          setShares(sortedShares);
         },
-      );
+        onError: () => setShareError('Failed to load budget shares'),
+        onSettled: () => {
+          if (showLoading) setIsLoadingShares(false);
+        },
+      });
     },
     [budget?.id, isOwner, budgetTrackerService, request],
   );
@@ -304,11 +303,12 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
     );
 
     await request(
-      () => budgetTrackerService.updateSharePermission(
-        budget.id,
-        share.shared_with_user_id!,
-        newPermission,
-      ),
+      () =>
+        budgetTrackerService.updateSharePermission(
+          budget.id,
+          share.shared_with_user_id!,
+          newPermission,
+        ),
       {
         context: 'update permission',
         awaitSSEConfirmation: true,
@@ -455,7 +455,9 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
           role: 'destructive',
           handler: () => {
             const isRemovingSelf = share.shared_with_user_id === currentUserId;
-            const revokeId = isPendingNoUser ? share.shared_with_email : share.shared_with_user_id!;
+            const revokeId = isPendingNoUser
+              ? share.shared_with_email
+              : share.shared_with_user_id!;
             request(
               () => budgetTrackerService.revokeShare(budget.id, revokeId),
               {
@@ -532,8 +534,12 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
                 request(
                   async () => {
                     for (const share of nonOwnerShares) {
-                      const revokeId = share.shared_with_user_id || share.shared_with_email;
-                      await budgetTrackerService.revokeShare(budget.id, revokeId);
+                      const revokeId =
+                        share.shared_with_user_id || share.shared_with_email;
+                      await budgetTrackerService.revokeShare(
+                        budget.id,
+                        revokeId,
+                      );
                     }
                     await budgetTrackerService.makeBudgetPrivate(budget.id);
                   },
@@ -595,22 +601,19 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
       } else {
         // Coming from shared with no non-owner shares - just update
         setLocalAccessLevel('private');
-        await request(
-          () => budgetTrackerService.makeBudgetPrivate(budget.id),
-          {
-            context: 'make private',
-            awaitSSEConfirmation: true,
-            successMessage: 'Budget is now private',
-            onSuccess: async () => {
-              await budgetTrackerService.reloadSelectedBudget();
-              await budgetTrackerService.reloadAccounts();
-            },
-            onError: () => {
-              setLocalAccessLevel(accessLevel);
-              setSelectKey((k) => k + 1);
-            },
+        await request(() => budgetTrackerService.makeBudgetPrivate(budget.id), {
+          context: 'make private',
+          awaitSSEConfirmation: true,
+          successMessage: 'Budget is now private',
+          onSuccess: async () => {
+            await budgetTrackerService.reloadSelectedBudget();
+            await budgetTrackerService.reloadAccounts();
           },
-        );
+          onError: () => {
+            setLocalAccessLevel(accessLevel);
+            setSelectKey((k) => k + 1);
+          },
+        });
       }
       return;
     }
@@ -638,7 +641,8 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
                   {
                     context: 'change access level',
                     awaitSSEConfirmation: true,
-                    successMessage: 'Budget is now shared. You can add users to share with.',
+                    successMessage:
+                      'Budget is now shared. You can add users to share with.',
                     onSuccess: async () => {
                       await budgetTrackerService.reloadSelectedBudget();
                       await budgetTrackerService.reloadAccounts();
@@ -661,25 +665,22 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
 
       // Coming from private - no confirmation needed
       setLocalAccessLevel('shared');
-      await request(
-        () => budgetTrackerService.makeBudgetShared(budget.id),
-        {
-          context: 'enable sharing',
-          awaitSSEConfirmation: true,
-          successMessage: 'Sharing enabled - you can now add users',
-          onSuccess: async () => {
-            await budgetTrackerService.reloadSelectedBudget();
-            await budgetTrackerService.reloadAccounts();
-            if (isOwner) {
-              loadShares();
-            }
-          },
-          onError: () => {
-            setLocalAccessLevel(accessLevel);
-            setSelectKey((k) => k + 1);
-          },
+      await request(() => budgetTrackerService.makeBudgetShared(budget.id), {
+        context: 'enable sharing',
+        awaitSSEConfirmation: true,
+        successMessage: 'Sharing enabled - you can now add users',
+        onSuccess: async () => {
+          await budgetTrackerService.reloadSelectedBudget();
+          await budgetTrackerService.reloadAccounts();
+          if (isOwner) {
+            loadShares();
+          }
         },
-      );
+        onError: () => {
+          setLocalAccessLevel(accessLevel);
+          setSelectKey((k) => k + 1);
+        },
+      });
       return;
     }
 
@@ -764,27 +765,26 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
             role: shareCount > 0 ? 'destructive' : undefined,
             handler: () => {
               setLocalAccessLevel('public');
-              request(
-                () => budgetTrackerService.makeBudgetPublic(budget.id),
-                {
-                  context: 'make public',
-                  awaitSSEConfirmation: true,
-                  onSuccess: async () => {
-                    await budgetTrackerService.reloadSelectedBudget();
-                    await budgetTrackerService.reloadAccounts();
-                    await loadShares(false);
-                    if (shareCount > 0) {
-                      presentWarning(`Budget is now public. ${shareCount} ${shareCount === 1 ? 'share was' : 'shares were'} revoked.`);
-                    } else {
-                      presentSuccess('Budget is now public');
-                    }
-                  },
-                  onError: () => {
-                    setLocalAccessLevel(accessLevel);
-                    setSelectKey((k) => k + 1);
-                  },
+              request(() => budgetTrackerService.makeBudgetPublic(budget.id), {
+                context: 'make public',
+                awaitSSEConfirmation: true,
+                onSuccess: async () => {
+                  await budgetTrackerService.reloadSelectedBudget();
+                  await budgetTrackerService.reloadAccounts();
+                  await loadShares(false);
+                  if (shareCount > 0) {
+                    presentWarning(
+                      `Budget is now public. ${shareCount} ${shareCount === 1 ? 'share was' : 'shares were'} revoked.`,
+                    );
+                  } else {
+                    presentSuccess('Budget is now public');
+                  }
                 },
-              );
+                onError: () => {
+                  setLocalAccessLevel(accessLevel);
+                  setSelectKey((k) => k + 1);
+                },
+              });
             },
           },
         ],
@@ -821,15 +821,12 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
           text: 'Leave',
           role: 'destructive',
           handler: () => {
-            request(
-              () => budgetTrackerService.leaveBudget(budget.id),
-              {
-                context: 'leave budget',
-                awaitSSEConfirmation: true,
-                successMessage: 'You have left the budget',
-                onSuccess: () => onLeaveBudget?.(),
-              },
-            );
+            request(() => budgetTrackerService.leaveBudget(budget.id), {
+              context: 'leave budget',
+              awaitSSEConfirmation: true,
+              successMessage: 'You have left the budget',
+              onSuccess: () => onLeaveBudget?.(),
+            });
           },
         },
       ],
@@ -1087,7 +1084,8 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
                               Can Edit
                             </IonSelectOption>
                             {/* Rule 1: Hide Owner option for Plaid budgets (unless they're already an owner) */}
-                            {(!hasPlaidData || share.permission === 'owner') && (
+                            {(!hasPlaidData ||
+                              share.permission === 'owner') && (
                               <IonSelectOption value="owner">
                                 Owner
                               </IonSelectOption>
@@ -1140,7 +1138,8 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
                                 : share.permission === 'owner' &&
                                     share.accepted_at !== null &&
                                     share.accepted_at !== undefined &&
-                                    share.shared_with_user_id === currentUserId &&
+                                    share.shared_with_user_id ===
+                                      currentUserId &&
                                     hasPlaidData
                                   ? 'Cannot leave: budget contains Plaid data. Delete the budget instead.'
                                   : share.permission === 'owner' &&

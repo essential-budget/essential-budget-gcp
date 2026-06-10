@@ -145,14 +145,21 @@ changesApp.post(
           '../repositories'
         );
         const categoryRepository = createCategoryRepository(options);
-        const category = await categoryRepository.findById(pgUserId, validated.cat);
+        const category = await categoryRepository.findById(
+          pgUserId,
+          validated.cat,
+        );
 
         if (category && category.typ === 'T') {
           // Check if xfr is provided in the change, or if it exists on the item
           if (!validated.xfr) {
             // Need to check if the item already has xfr
             const itemRepository = createItemRepository(options);
-            const item = await itemRepository.findById(pgUserId, validated.itemId, budgetId);
+            const item = await itemRepository.findById(
+              pgUserId,
+              validated.itemId,
+              budgetId,
+            );
 
             if (!item || !item.xfr) {
               return c.json(

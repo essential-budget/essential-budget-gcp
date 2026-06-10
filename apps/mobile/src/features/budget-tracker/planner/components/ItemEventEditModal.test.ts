@@ -678,9 +678,9 @@ describe('ItemEventEditModal - save-flow: change.txs gating', () => {
     it('never includes txs even when transactions changed', () => {
       const original = createTransaction({ amount: 5000 });
       const edited = createTransaction({ amount: 7500 });
-      expect(
-        shouldIncludeTxsInSavePayload(false, [edited], [original]),
-      ).toBe(false);
+      expect(shouldIncludeTxsInSavePayload(false, [edited], [original])).toBe(
+        false,
+      );
     });
 
     it('never includes txs for an empty event', () => {
@@ -744,9 +744,9 @@ describe('ItemEventEditModal - save-flow: change.txs gating', () => {
     it('includes txs when a transaction amount is edited', () => {
       const original = createTransaction({ amount: 5000 });
       const edited = { ...original, amount: 7500 };
-      expect(
-        shouldIncludeTxsInSavePayload(true, [edited], [original]),
-      ).toBe(true);
+      expect(shouldIncludeTxsInSavePayload(true, [edited], [original])).toBe(
+        true,
+      );
     });
 
     it('includes txs when a transaction date is edited', () => {
@@ -757,17 +757,17 @@ describe('ItemEventEditModal - save-flow: change.txs gating', () => {
         ...original,
         date: new Date('2025-01-15T12:00:00.000Z'),
       };
-      expect(
-        shouldIncludeTxsInSavePayload(true, [edited], [original]),
-      ).toBe(true);
+      expect(shouldIncludeTxsInSavePayload(true, [edited], [original])).toBe(
+        true,
+      );
     });
 
     it('includes txs when a transaction description is edited', () => {
       const original = createTransaction({ description: 'Original' });
       const edited = { ...original, description: 'Edited' };
-      expect(
-        shouldIncludeTxsInSavePayload(true, [edited], [original]),
-      ).toBe(true);
+      expect(shouldIncludeTxsInSavePayload(true, [edited], [original])).toBe(
+        true,
+      );
     });
 
     it('includes txs when one of N transactions is deleted', () => {
@@ -776,9 +776,7 @@ describe('ItemEventEditModal - save-flow: change.txs gating', () => {
       const c = createTransaction({ id: 'tx-c', amount: 3000 });
       // Delete b → the array sent to backend includes the 2 remaining,
       // and the backend's diff will detect the missing UUID.
-      expect(shouldIncludeTxsInSavePayload(true, [a, c], [a, b, c])).toBe(
-        true,
-      );
+      expect(shouldIncludeTxsInSavePayload(true, [a, c], [a, b, c])).toBe(true);
     });
 
     it('includes txs when a new tx is added alongside unchanged existing txs', () => {

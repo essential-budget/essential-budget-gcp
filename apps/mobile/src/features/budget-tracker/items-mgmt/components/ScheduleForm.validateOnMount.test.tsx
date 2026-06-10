@@ -23,9 +23,7 @@ vi.mock('@/core/components/DatePicker', () => ({
       data-testid="date-picker"
       type="date"
       value={value ? new Date(value).toISOString().split('T')[0] : ''}
-      onChange={(e) =>
-        onChange?.(new Date(e.target.value).toISOString())
-      }
+      onChange={(e) => onChange?.(new Date(e.target.value).toISOString())}
     />
   ),
 }));
@@ -43,9 +41,7 @@ vi.mock('@ionic/react', () => ({
       type={type}
       min={min}
       value={value ?? ''}
-      onChange={(e) =>
-        onIonInput?.({ detail: { value: e.target.value } })
-      }
+      onChange={(e) => onIonInput?.({ detail: { value: e.target.value } })}
     />
   ),
   IonSelect: ({ children, value, onIonChange, multiple }: any) => (

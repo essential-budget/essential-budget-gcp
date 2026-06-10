@@ -70,7 +70,9 @@ export const config: EnvConfig = {
   paddle: {
     apiKey: getOptionalEnv('PADDLE_API_KEY'),
     webhookSecret: getOptionalEnv('PADDLE_WEBHOOK_SECRET'),
-    environment: (getOptionalEnv('PADDLE_ENVIRONMENT') as 'sandbox' | 'production') || 'sandbox',
+    environment:
+      (getOptionalEnv('PADDLE_ENVIRONMENT') as 'sandbox' | 'production') ||
+      'sandbox',
   },
 
   // AI configuration (from Secret Manager in production)
@@ -122,7 +124,9 @@ export function validateEnvironment(): void {
       errors.push('PLAID_SECRET is required when PLAID_CLIENT_ID is set');
     }
     if (env.PLAID_CLIENT_ID && !env.PLAID_ENCRYPTION_KEY) {
-      errors.push('PLAID_ENCRYPTION_KEY is required when PLAID_CLIENT_ID is set');
+      errors.push(
+        'PLAID_ENCRYPTION_KEY is required when PLAID_CLIENT_ID is set',
+      );
     }
   }
 
@@ -174,7 +178,11 @@ export const env = {
   // Plaid configuration (read directly from process.env)
   PLAID_CLIENT_ID: getOptionalEnv('PLAID_CLIENT_ID'),
   PLAID_SECRET: getOptionalEnv('PLAID_SECRET'),
-  PLAID_ENV: getOptionalEnv('PLAID_ENV') as 'sandbox' | 'development' | 'production' | undefined,
+  PLAID_ENV: getOptionalEnv('PLAID_ENV') as
+    | 'sandbox'
+    | 'development'
+    | 'production'
+    | undefined,
   PLAID_WEBHOOK_URL: getOptionalEnv('PLAID_WEBHOOK_URL'),
   PLAID_ENCRYPTION_KEY: getOptionalEnv('PLAID_ENCRYPTION_KEY'),
 };

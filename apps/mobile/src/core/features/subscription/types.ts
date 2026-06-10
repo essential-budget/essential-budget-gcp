@@ -2,13 +2,13 @@
  * Subscription Feature Types
  */
 
-export type SubscriptionStatus = 
-  | 'active' 
-  | 'canceled' 
-  | 'incomplete' 
-  | 'incomplete_expired' 
-  | 'past_due' 
-  | 'trialing' 
+export type SubscriptionStatus =
+  | 'active'
+  | 'canceled'
+  | 'incomplete'
+  | 'incomplete_expired'
+  | 'past_due'
+  | 'trialing'
   | 'unpaid';
 
 export type SubscriptionTier = 'free' | 'premium';

@@ -40,7 +40,7 @@ type FontCategories = Record<string, readonly FontEntry[]>;
 
 // Build flat list of all curated fonts
 const ALL_CURATED_FONTS: string[] = Object.values(FONT_PICKER_OPTIONS).flatMap(
-  fonts => fonts.map(f => f.name)
+  (fonts) => fonts.map((f) => f.name),
 );
 
 interface FontSelectionModalProps {
@@ -65,7 +65,8 @@ export function FontSelectionModal({
   const [isSearching, setIsSearching] = useState(false);
 
   // Check if current font is a custom (non-curated) font
-  const isCustomFont = selectedFont && !ALL_CURATED_FONTS.includes(selectedFont);
+  const isCustomFont =
+    selectedFont && !ALL_CURATED_FONTS.includes(selectedFont);
 
   // Initialize custom font field if current selection is custom
   useEffect(() => {
@@ -108,7 +109,7 @@ export function FontSelectionModal({
   useEffect(() => {
     if (isOpen) {
       const googleFonts = ALL_CURATED_FONTS.filter(
-        name => !['system-ui', 'Georgia', 'monospace'].includes(name)
+        (name) => !['system-ui', 'Georgia', 'monospace'].includes(name),
       );
       loadGoogleFonts(googleFonts);
     }
@@ -124,8 +125,9 @@ export function FontSelectionModal({
 
     for (const [category, fonts] of Object.entries(FONT_PICKER_OPTIONS)) {
       const filtered = fonts.filter(
-        f => f.name.toLowerCase().includes(search) ||
-             f.displayName.toLowerCase().includes(search)
+        (f) =>
+          f.name.toLowerCase().includes(search) ||
+          f.displayName.toLowerCase().includes(search),
       );
       if (filtered.length > 0) {
         result[category] = filtered;
@@ -183,12 +185,17 @@ export function FontSelectionModal({
                     <IonInput
                       value={customFontQuery}
                       placeholder="Type to search fonts..."
-                      onIonInput={(e) => setCustomFontQuery(e.detail.value || '')}
+                      onIonInput={(e) =>
+                        setCustomFontQuery(e.detail.value || '')
+                      }
                       className="font-selection-modal__autocomplete-input"
                       autofocus
                     />
                     {isSearching && (
-                      <IonSpinner name="crescent" className="font-selection-modal__search-spinner" />
+                      <IonSpinner
+                        name="crescent"
+                        className="font-selection-modal__search-spinner"
+                      />
                     )}
                     <IonButton
                       fill="clear"
@@ -205,39 +212,48 @@ export function FontSelectionModal({
                 </div>
               </IonItem>
               {/* Search results dropdown */}
-              {searchResults.length > 0 && (
+              {searchResults.length > 0 &&
                 searchResults.map((font) => (
                   <IonItem
                     key={font}
                     button
                     onClick={() => handleSelect(font)}
                     className={`font-selection-modal__item font-selection-modal__autocomplete-result ${
-                      selectedFont === font ? 'font-selection-modal__item--selected' : ''
+                      selectedFont === font
+                        ? 'font-selection-modal__item--selected'
+                        : ''
                     }`}
                     detail={false}
                   >
                     <IonLabel>
                       <h2
                         className="font-selection-modal__font-preview"
-                        style={{ fontFamily: `"${font}", system-ui, sans-serif` }}
+                        style={{
+                          fontFamily: `"${font}", system-ui, sans-serif`,
+                        }}
                       >
                         {font}
                       </h2>
                     </IonLabel>
                     {selectedFont === font && (
-                      <Icon ionIcon={checkmarkOutline} slot="end" color="var(--ion-color-primary)" />
+                      <Icon
+                        ionIcon={checkmarkOutline}
+                        slot="end"
+                        color="var(--ion-color-primary)"
+                      />
                     )}
                   </IonItem>
-                ))
-              )}
+                ))}
               {/* No results message */}
-              {customFontQuery.trim().length >= 2 && !isSearching && searchResults.length === 0 && (
-                <IonItem className="font-selection-modal__item" lines="none">
-                  <IonLabel color="medium">
-                    <p>No fonts found matching "{customFontQuery}"</p>
-                  </IonLabel>
-                </IonItem>
-              )}
+              {customFontQuery.trim().length >= 2 &&
+                !isSearching &&
+                searchResults.length === 0 && (
+                  <IonItem className="font-selection-modal__item" lines="none">
+                    <IonLabel color="medium">
+                      <p>No fonts found matching "{customFontQuery}"</p>
+                    </IonLabel>
+                  </IonItem>
+                )}
               {/* Hint message */}
               {customFontQuery.trim().length < 2 && (
                 <IonItem className="font-selection-modal__item" lines="none">
@@ -259,7 +275,11 @@ export function FontSelectionModal({
                 <p>Access 1,700+ fonts from the full catalog</p>
               </IonLabel>
               {isCustomFont && (
-                <Icon ionIcon={checkmarkOutline} slot="end" color="var(--ion-color-primary)" />
+                <Icon
+                  ionIcon={checkmarkOutline}
+                  slot="end"
+                  color="var(--ion-color-primary)"
+                />
               )}
             </IonItem>
           )}
@@ -276,20 +296,28 @@ export function FontSelectionModal({
                   button
                   onClick={() => handleSelect(font.name)}
                   className={`font-selection-modal__item ${
-                    selectedFont === font.name ? 'font-selection-modal__item--selected' : ''
+                    selectedFont === font.name
+                      ? 'font-selection-modal__item--selected'
+                      : ''
                   }`}
                   detail={false}
                 >
                   <IonLabel>
                     <h2
                       className="font-selection-modal__font-preview"
-                      style={{ fontFamily: `"${font.name}", system-ui, sans-serif` }}
+                      style={{
+                        fontFamily: `"${font.name}", system-ui, sans-serif`,
+                      }}
                     >
                       {font.displayName}
                     </h2>
                   </IonLabel>
                   {selectedFont === font.name && (
-                    <Icon ionIcon={checkmarkOutline} slot="end" color="var(--ion-color-primary)" />
+                    <Icon
+                      ionIcon={checkmarkOutline}
+                      slot="end"
+                      color="var(--ion-color-primary)"
+                    />
                   )}
                 </IonItem>
               ))}

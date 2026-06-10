@@ -86,10 +86,15 @@ export class CategoryApiService {
     }
   }
 
-  async createCategory(category: Category, opts?: ApiCallOptions): Promise<Category> {
+  async createCategory(
+    category: Category,
+    opts?: ApiCallOptions,
+  ): Promise<Category> {
     if (!this.stateManager.budgetId) throw new Error('No budget selected');
 
-    const tempId = opts?.correlationId ? `temp-${opts.correlationId}` : `temp-${uuidv4()}`;
+    const tempId = opts?.correlationId
+      ? `temp-${opts.correlationId}`
+      : `temp-${uuidv4()}`;
     const optimisticCategory = {
       ...category,
       id: tempId,
@@ -103,7 +108,9 @@ export class CategoryApiService {
       let currentId: string | null | undefined = category.par;
       while (currentId) {
         if (visited.has(currentId)) {
-          throw new Error('Cannot set parent: circular reference detected in existing hierarchy.');
+          throw new Error(
+            'Cannot set parent: circular reference detected in existing hierarchy.',
+          );
         }
         visited.add(currentId);
         const parent = currentCategories.find((c) => c.id === currentId);
@@ -133,7 +140,10 @@ export class CategoryApiService {
           validate: (value: Category) => {
             const result = CategorySchema.safeParse(value);
             if (!result.success) {
-              console.error('[OPTIMISTIC:create-category] Validation failed:', result.error);
+              console.error(
+                '[OPTIMISTIC:create-category] Validation failed:',
+                result.error,
+              );
               return false;
             }
             return true;
@@ -157,15 +167,21 @@ export class CategoryApiService {
             );
 
             const currentCategories = this.stateManager.currentCategories!;
-            const realCategoryExists = currentCategories.some((c) => c.id === created.id);
+            const realCategoryExists = currentCategories.some(
+              (c) => c.id === created.id,
+            );
 
             if (realCategoryExists) {
-              const updated = rebuildHierarchy(currentCategories.filter((c) => c.id !== tempId));
+              const updated = rebuildHierarchy(
+                currentCategories.filter((c) => c.id !== tempId),
+              );
               this.stateManager.setCategories(updated);
             } else {
               const updated = rebuildHierarchy(
                 currentCategories.map((c) =>
-                  c.id === tempId ? { ...created, children: [] as Category[] } : c,
+                  c.id === tempId
+                    ? { ...created, children: [] as Category[] }
+                    : c,
                 ),
               );
               this.stateManager.setCategories(updated);
@@ -187,7 +203,11 @@ export class CategoryApiService {
     }
   }
 
-  async updateCategory(id: string, updates: Partial<Category>, opts?: ApiCallOptions): Promise<void> {
+  async updateCategory(
+    id: string,
+    updates: Partial<Category>,
+    opts?: ApiCallOptions,
+  ): Promise<void> {
     if (!this.stateManager.budgetId) throw new Error('No budget selected');
 
     const currentCategories = this.stateManager.currentCategories ?? [];
@@ -213,10 +233,14 @@ export class CategoryApiService {
       let currentId: string | null | undefined = updates.par;
       while (currentId) {
         if (currentId === id) {
-          throw new Error('Cannot set parent: this would create a circular reference.');
+          throw new Error(
+            'Cannot set parent: this would create a circular reference.',
+          );
         }
         if (visited.has(currentId)) {
-          throw new Error('Cannot set parent: circular reference detected in existing hierarchy.');
+          throw new Error(
+            'Cannot set parent: circular reference detected in existing hierarchy.',
+          );
         }
         visited.add(currentId);
         const parent = currentCategories.find((c) => c.id === currentId);
@@ -233,7 +257,10 @@ export class CategoryApiService {
         validate: () => {
           const result = UpdateCategorySchema.safeParse(updates);
           if (!result.success) {
-            console.error('[OPTIMISTIC:update-category] Validation failed:', result.error);
+            console.error(
+              '[OPTIMISTIC:update-category] Validation failed:',
+              result.error,
+            );
             return false;
           }
           return true;
@@ -248,7 +275,9 @@ export class CategoryApiService {
 
           const updated = rebuildHierarchy(
             currentCategories.map((c) =>
-              c.id === id ? { ...optimisticCategory, children: [] as Category[] } : c,
+              c.id === id
+                ? { ...optimisticCategory, children: [] as Category[] }
+                : c,
             ),
           );
 
@@ -282,7 +311,11 @@ export class CategoryApiService {
     );
   }
 
-  async deleteCategory(id: string, replacementCategoryId?: string, opts?: ApiCallOptions): Promise<void> {
+  async deleteCategory(
+    id: string,
+    replacementCategoryId?: string,
+    opts?: ApiCallOptions,
+  ): Promise<void> {
     if (!this.stateManager.budgetId) throw new Error('No budget selected');
 
     const currentCategories = this.stateManager.currentCategories ?? [];
@@ -302,7 +335,9 @@ export class CategoryApiService {
       }
 
       // Remove category from state
-      const updated = rebuildHierarchy(currentCategories.filter((c) => c.id !== id));
+      const updated = rebuildHierarchy(
+        currentCategories.filter((c) => c.id !== id),
+      );
       this.stateManager.setCategories(updated);
 
       // Clear selected category if it was the deleted one
@@ -335,7 +370,9 @@ export class CategoryApiService {
       ? `/api/budgets/${this.stateManager.budgetId}/categories/${id}?replacementCategoryId=${replacementCategoryId}`
       : `/api/budgets/${this.stateManager.budgetId}/categories/${id}`;
 
-    await this.apiClient.request('DELETE', url, undefined, { correlationId: opts?.correlationId });
+    await this.apiClient.request('DELETE', url, undefined, {
+      correlationId: opts?.correlationId,
+    });
 
     // If not using optimistic updates, update state after API success
     if (!opts?.optimistic) {

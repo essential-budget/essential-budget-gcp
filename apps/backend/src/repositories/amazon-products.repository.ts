@@ -153,7 +153,8 @@ export class AmazonProductsRepository extends BaseRepository<AmazonProduct> {
     // Sort by relevance score, then priority
     return allMatches
       .sort(
-        (a, b) => b.relevanceScore - a.relevanceScore || b.priority - a.priority,
+        (a, b) =>
+          b.relevanceScore - a.relevanceScore || b.priority - a.priority,
       )
       .slice(0, totalLimit);
   }
@@ -200,7 +201,8 @@ export class AmazonProductsRepository extends BaseRepository<AmazonProduct> {
     // Sort by relevance score, then priority
     return allMatches
       .sort(
-        (a, b) => b.relevanceScore - a.relevanceScore || b.priority - a.priority,
+        (a, b) =>
+          b.relevanceScore - a.relevanceScore || b.priority - a.priority,
       )
       .slice(0, totalLimit);
   }
@@ -240,8 +242,12 @@ export class AmazonProductsRepository extends BaseRepository<AmazonProduct> {
   /**
    * Count products by category (for admin dashboard)
    */
-  async countByCategory(): Promise<Array<{ categoryName: string; count: number }>> {
-    const rows = await this.sqlClient<Array<{ category_name: string; count: string }>>`
+  async countByCategory(): Promise<
+    Array<{ categoryName: string; count: number }>
+  > {
+    const rows = await this.sqlClient<
+      Array<{ category_name: string; count: string }>
+    >`
       SELECT category_name, COUNT(*) as count
       FROM amazon_products
       WHERE enabled = true

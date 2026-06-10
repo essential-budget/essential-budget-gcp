@@ -89,7 +89,7 @@ export function coercedInt(min: number, max: number) {
  */
 export const nullableBoolean = z.preprocess(
   (val) => (val === null || val === undefined ? false : val),
-  z.boolean()
+  z.boolean(),
 );
 
 /**
@@ -126,7 +126,7 @@ export const dateWithDefault = z.preprocess((val) => {
  */
 export const literalTrueWithDefault = z.preprocess(
   (val) => (val === null || val === undefined ? true : val),
-  z.literal(true)
+  z.literal(true),
 );
 
 /**
@@ -151,7 +151,7 @@ export const flexibleIconSchema = z.preprocess((val) => {
  */
 export const baseWeeklyScheduleSchema = z.preprocess(
   normalizeAIResponse,
-  rawWeeklyScheduleSchema
+  rawWeeklyScheduleSchema,
 );
 
 /**
@@ -159,7 +159,7 @@ export const baseWeeklyScheduleSchema = z.preprocess(
  */
 export const baseMonthlyScheduleSchema = z.preprocess(
   normalizeAIResponse,
-  rawMonthlyScheduleSchema
+  rawMonthlyScheduleSchema,
 );
 
 /**
@@ -167,7 +167,7 @@ export const baseMonthlyScheduleSchema = z.preprocess(
  */
 export const baseOneTimeScheduleSchema = z.preprocess(
   normalizeAIResponse,
-  rawOneTimeScheduleSchema
+  rawOneTimeScheduleSchema,
 );
 
 /**
@@ -175,7 +175,7 @@ export const baseOneTimeScheduleSchema = z.preprocess(
  */
 export const baseRecurringScheduleSchema = z.preprocess(
   normalizeAIResponse,
-  rawRecurringScheduleSchema
+  rawRecurringScheduleSchema,
 );
 
 /**
@@ -188,7 +188,7 @@ export const baseItemSchema = z.preprocess(normalizeAIResponse, rawItemSchema);
  */
 export const baseAccountSchema = z.preprocess(
   normalizeAIResponse,
-  rawAccountSchema
+  rawAccountSchema,
 );
 
 /**
@@ -196,7 +196,7 @@ export const baseAccountSchema = z.preprocess(
  */
 export const baseCategorySchema = z.preprocess(
   normalizeAIResponse,
-  rawCategorySchema
+  rawCategorySchema,
 );
 
 // =============================================================================

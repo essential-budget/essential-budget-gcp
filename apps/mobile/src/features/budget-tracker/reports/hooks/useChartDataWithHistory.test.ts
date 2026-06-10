@@ -22,14 +22,22 @@ vi.mock('../utils/chartDataMerger', () => ({
   mergeResolvedItemsIntoEvents: (events: any, history: any) => {
     if (!history || history.length === 0) return events;
     // Simple mock merge - in reality this is more complex
-    return [...events, ...history.map((h: any) => ({
-      ...h,
-      header: false,
-      fromHistory: true,
-      sts: ItemEventStatus.Resolved,
-      payOn: h.pd || h.due,
-      item: { id: h.itmId, nm: h.nm, cat: h.catId, category: { id: h.catId, nm: h.catNm, typ: h.catTyp } },
-    }))];
+    return [
+      ...events,
+      ...history.map((h: any) => ({
+        ...h,
+        header: false,
+        fromHistory: true,
+        sts: ItemEventStatus.Resolved,
+        payOn: h.pd || h.due,
+        item: {
+          id: h.itmId,
+          nm: h.nm,
+          cat: h.catId,
+          category: { id: h.catId, nm: h.catNm, typ: h.catTyp },
+        },
+      })),
+    ];
   },
   shouldQueryHistory: () => true,
   normalizeDateRange: (start: Date, end: Date) => ({ start, end }),
@@ -72,20 +80,22 @@ function createItemEvent(overrides: Partial<ItemEvent> = {}): ItemEvent {
 }
 
 // Helper to create mock BudgetTrackerService
-function createMockService(options: {
-  historyItems?: HistoryItem[];
-  optimisticallyResolved?: Map<string, ItemEvent>;
-  optimisticallyUnresolved?: Map<string, ItemEvent>;
-  /** If true, simulate cache miss (requires fetching). Default: true (already cached) */
-  yearsCached?: boolean;
-  /** If true, ensureHistoryYearsCached will reject with an error */
-  fetchError?: Error;
-} = {}) {
+function createMockService(
+  options: {
+    historyItems?: HistoryItem[];
+    optimisticallyResolved?: Map<string, ItemEvent>;
+    optimisticallyUnresolved?: Map<string, ItemEvent>;
+    /** If true, simulate cache miss (requires fetching). Default: true (already cached) */
+    yearsCached?: boolean;
+    /** If true, ensureHistoryYearsCached will reject with an error */
+    fetchError?: Error;
+  } = {},
+) {
   const optimisticSubject = new BehaviorSubject<Map<string, ItemEvent>>(
-    options.optimisticallyResolved || new Map()
+    options.optimisticallyResolved || new Map(),
   );
   const optimisticUndoSubject = new BehaviorSubject<Map<string, ItemEvent>>(
-    options.optimisticallyUnresolved || new Map()
+    options.optimisticallyUnresolved || new Map(),
   );
   const historyAddedSubject = new Subject<HistoryItem[]>();
   const historyRemovedSubject = new Subject<string[]>();
@@ -98,7 +108,9 @@ function createMockService(options: {
     sseReconnected$: sseReconnectedSubject.asObservable(),
     getOptimisticallyResolved: vi.fn().mockReturnValue(optimisticSubject.value),
     optimisticallyUnresolved$: optimisticUndoSubject.asObservable(),
-    getOptimisticallyUnresolved: vi.fn().mockReturnValue(optimisticUndoSubject.value),
+    getOptimisticallyUnresolved: vi
+      .fn()
+      .mockReturnValue(optimisticUndoSubject.value),
     historyItemsAdded$: historyAddedSubject.asObservable(),
     historyItemsRemoved$: historyRemovedSubject.asObservable(),
     getHistoryRepository: vi.fn().mockReturnValue({
@@ -108,7 +120,11 @@ function createMockService(options: {
     areHistoryYearsCached: vi.fn().mockReturnValue(yearsCached),
     areHistoryYearsFetching: vi.fn().mockReturnValue(false),
     ensureHistoryYearsCached: options.fetchError
-      ? vi.fn().mockResolvedValue({ success: false, items: [], error: options.fetchError })
+      ? vi.fn().mockResolvedValue({
+          success: false,
+          items: [],
+          error: options.fetchError,
+        })
       : vi.fn().mockResolvedValue({ success: true, items: historyItems }),
     getHistoryItemsForYears: vi.fn().mockReturnValue(historyItems),
     clearResolvedHistoryCache: vi.fn(),
@@ -126,7 +142,16 @@ describe('useChartDataWithHistory', () => {
   ];
 
   const accounts: Account[] = [
-    { id: 'acc1', nm: 'Checking', bal: 100000, bgt: '', des: '', sort: 0, typ: 'checking', upd: '' },
+    {
+      id: 'acc1',
+      nm: 'Checking',
+      bal: 100000,
+      bgt: '',
+      des: '',
+      sort: 0,
+      typ: 'checking',
+      upd: '',
+    },
   ];
 
   beforeEach(() => {
@@ -151,8 +176,15 @@ describe('useChartDataWithHistory', () => {
 
       const { result, rerender } = renderHook(
         ({ events }) =>
-          useChartDataWithHistory(events, 'monthly', 0, categories, mockService as any, accounts),
-        { initialProps: { events: [event1] } }
+          useChartDataWithHistory(
+            events,
+            'monthly',
+            0,
+            categories,
+            mockService as any,
+            accounts,
+          ),
+        { initialProps: { events: [event1] } },
       );
 
       await waitFor(() => {
@@ -188,8 +220,15 @@ describe('useChartDataWithHistory', () => {
 
       const { result, rerender } = renderHook(
         ({ events }) =>
-          useChartDataWithHistory(events, 'monthly', 0, categories, mockService as any, accounts),
-        { initialProps: { events: [event1] } }
+          useChartDataWithHistory(
+            events,
+            'monthly',
+            0,
+            categories,
+            mockService as any,
+            accounts,
+          ),
+        { initialProps: { events: [event1] } },
       );
 
       await waitFor(() => {
@@ -225,8 +264,15 @@ describe('useChartDataWithHistory', () => {
 
       const { result, rerender } = renderHook(
         ({ events }) =>
-          useChartDataWithHistory(events, 'monthly', 0, categories, mockService as any, accounts),
-        { initialProps: { events: [event1] } }
+          useChartDataWithHistory(
+            events,
+            'monthly',
+            0,
+            categories,
+            mockService as any,
+            accounts,
+          ),
+        { initialProps: { events: [event1] } },
       );
 
       await waitFor(() => {
@@ -249,8 +295,15 @@ describe('useChartDataWithHistory', () => {
 
       const { result, rerender } = renderHook(
         ({ events }) =>
-          useChartDataWithHistory(events, 'monthly', 0, categories, mockService as any, accounts),
-        { initialProps: { events: [event] } }
+          useChartDataWithHistory(
+            events,
+            'monthly',
+            0,
+            categories,
+            mockService as any,
+            accounts,
+          ),
+        { initialProps: { events: [event] } },
       );
 
       await waitFor(() => {
@@ -273,8 +326,15 @@ describe('useChartDataWithHistory', () => {
 
       const { result, rerender } = renderHook(
         ({ events }) =>
-          useChartDataWithHistory(events, 'monthly', 0, categories, mockService as any, accounts),
-        { initialProps: { events: [event1] } }
+          useChartDataWithHistory(
+            events,
+            'monthly',
+            0,
+            categories,
+            mockService as any,
+            accounts,
+          ),
+        { initialProps: { events: [event1] } },
       );
 
       await waitFor(() => {
@@ -307,11 +367,20 @@ describe('useChartDataWithHistory', () => {
           sts: ItemEventStatus.Resolved,
         },
       ];
-      const mockService = createMockService({ historyItems: historyItems as HistoryItem[] });
+      const mockService = createMockService({
+        historyItems: historyItems as HistoryItem[],
+      });
       const event = createItemEvent();
 
       const { result } = renderHook(() =>
-        useChartDataWithHistory([event], 'monthly', 0, categories, mockService as any, accounts)
+        useChartDataWithHistory(
+          [event],
+          'monthly',
+          0,
+          categories,
+          mockService as any,
+          accounts,
+        ),
       );
 
       await waitFor(() => {
@@ -325,7 +394,14 @@ describe('useChartDataWithHistory', () => {
       const mockService = createMockService({ historyItems: [] });
 
       const { result } = renderHook(() =>
-        useChartDataWithHistory([], 'monthly', 0, categories, mockService as any, accounts)
+        useChartDataWithHistory(
+          [],
+          'monthly',
+          0,
+          categories,
+          mockService as any,
+          accounts,
+        ),
       );
 
       // isLoadingHistory should always be false (loads in background)
@@ -343,7 +419,14 @@ describe('useChartDataWithHistory', () => {
       });
 
       const { result } = renderHook(() =>
-        useChartDataWithHistory([], 'monthly', 0, categories, mockService as any, accounts)
+        useChartDataWithHistory(
+          [],
+          'monthly',
+          0,
+          categories,
+          mockService as any,
+          accounts,
+        ),
       );
 
       await waitFor(() => {
@@ -354,7 +437,10 @@ describe('useChartDataWithHistory', () => {
 
   describe('Optimistic updates', () => {
     it('should apply optimistic resolutions to events', async () => {
-      const event = createItemEvent({ id: 'e1', sts: ItemEventStatus.Scheduled });
+      const event = createItemEvent({
+        id: 'e1',
+        sts: ItemEventStatus.Scheduled,
+      });
       const optimisticEvent = {
         ...event,
         sts: ItemEventStatus.Resolved,
@@ -362,15 +448,26 @@ describe('useChartDataWithHistory', () => {
       };
 
       const optimisticMap = new Map([['item1_sch1_0', optimisticEvent]]);
-      const mockService = createMockService({ optimisticallyResolved: optimisticMap });
+      const mockService = createMockService({
+        optimisticallyResolved: optimisticMap,
+      });
 
       const { result } = renderHook(() =>
-        useChartDataWithHistory([event], 'monthly', 0, categories, mockService as any, accounts)
+        useChartDataWithHistory(
+          [event],
+          'monthly',
+          0,
+          categories,
+          mockService as any,
+          accounts,
+        ),
       );
 
       await waitFor(() => {
         expect(result.current.events).toHaveLength(1);
-        expect((result.current.events[0] as ItemEvent).sts).toBe(ItemEventStatus.Resolved);
+        expect((result.current.events[0] as ItemEvent).sts).toBe(
+          ItemEventStatus.Resolved,
+        );
         expect((result.current.events[0] as ItemEvent).fromHistory).toBe(true);
       });
     });
@@ -411,7 +508,14 @@ describe('useChartDataWithHistory', () => {
       });
 
       const { result } = renderHook(() =>
-        useChartDataWithHistory([event], 'monthly', 0, categories, mockService as any, accounts)
+        useChartDataWithHistory(
+          [event],
+          'monthly',
+          0,
+          categories,
+          mockService as any,
+          accounts,
+        ),
       );
 
       await waitFor(() => {
@@ -457,7 +561,14 @@ describe('useChartDataWithHistory', () => {
       });
 
       const { result } = renderHook(() =>
-        useChartDataWithHistory([event], 'monthly', 0, categories, mockService as any, accounts)
+        useChartDataWithHistory(
+          [event],
+          'monthly',
+          0,
+          categories,
+          mockService as any,
+          accounts,
+        ),
       );
 
       await waitFor(() => {
@@ -474,7 +585,14 @@ describe('useChartDataWithHistory', () => {
       const mockService = createMockService({ historyItems: [] });
 
       const { result } = renderHook(() =>
-        useChartDataWithHistory([], 'monthly', 0, categories, mockService as any, accounts)
+        useChartDataWithHistory(
+          [],
+          'monthly',
+          0,
+          categories,
+          mockService as any,
+          accounts,
+        ),
       );
 
       // Initially no history items
@@ -520,10 +638,19 @@ describe('useChartDataWithHistory', () => {
           sts: ItemEventStatus.Resolved,
         },
       ];
-      const mockService = createMockService({ historyItems: existingHistory as any });
+      const mockService = createMockService({
+        historyItems: existingHistory as any,
+      });
 
       const { result } = renderHook(() =>
-        useChartDataWithHistory([], 'monthly', 0, categories, mockService as any, accounts)
+        useChartDataWithHistory(
+          [],
+          'monthly',
+          0,
+          categories,
+          mockService as any,
+          accounts,
+        ),
       );
 
       await waitFor(() => {
@@ -570,10 +697,19 @@ describe('useChartDataWithHistory', () => {
           sts: ItemEventStatus.Resolved,
         },
       ];
-      const mockService = createMockService({ historyItems: existingHistory as any });
+      const mockService = createMockService({
+        historyItems: existingHistory as any,
+      });
 
       const { result } = renderHook(() =>
-        useChartDataWithHistory([], 'monthly', 0, categories, mockService as any, accounts)
+        useChartDataWithHistory(
+          [],
+          'monthly',
+          0,
+          categories,
+          mockService as any,
+          accounts,
+        ),
       );
 
       await waitFor(() => {
@@ -608,10 +744,19 @@ describe('useChartDataWithHistory', () => {
           sts: ItemEventStatus.Resolved,
         },
       ];
-      const mockService = createMockService({ historyItems: existingHistory as any });
+      const mockService = createMockService({
+        historyItems: existingHistory as any,
+      });
 
       const { result } = renderHook(() =>
-        useChartDataWithHistory([], 'monthly', 0, categories, mockService as any, accounts)
+        useChartDataWithHistory(
+          [],
+          'monthly',
+          0,
+          categories,
+          mockService as any,
+          accounts,
+        ),
       );
 
       await waitFor(() => {
@@ -651,12 +796,21 @@ describe('useChartDataWithHistory', () => {
           sts: ItemEventStatus.Resolved,
         },
       ];
-      const mockService = createMockService({ historyItems: historyItems as any });
+      const mockService = createMockService({
+        historyItems: historyItems as any,
+      });
 
       const { result, rerender } = renderHook(
         ({ offset }) =>
-          useChartDataWithHistory([], 'monthly', offset, categories, mockService as any, accounts),
-        { initialProps: { offset: 0 } }
+          useChartDataWithHistory(
+            [],
+            'monthly',
+            offset,
+            categories,
+            mockService as any,
+            accounts,
+          ),
+        { initialProps: { offset: 0 } },
       );
 
       await waitFor(() => {
@@ -686,16 +840,27 @@ describe('useChartDataWithHistory', () => {
       });
 
       const undoMap = new Map([['item-undo_sch1_0', undoEvent]]);
-      const mockService = createMockService({ optimisticallyUnresolved: undoMap });
+      const mockService = createMockService({
+        optimisticallyUnresolved: undoMap,
+      });
 
       const { result } = renderHook(() =>
-        useChartDataWithHistory([], 'monthly', 0, categories, mockService as any, accounts)
+        useChartDataWithHistory(
+          [],
+          'monthly',
+          0,
+          categories,
+          mockService as any,
+          accounts,
+        ),
       );
 
       await waitFor(() => {
         // The undo event should appear in the merged events
-        const events = result.current.events.filter((e): e is ItemEvent => !e.header);
-        expect(events.some(e => e.item.id === 'item-undo')).toBe(true);
+        const events = result.current.events.filter(
+          (e): e is ItemEvent => !e.header,
+        );
+        expect(events.some((e) => e.item.id === 'item-undo')).toBe(true);
       });
     });
 
@@ -734,13 +899,22 @@ describe('useChartDataWithHistory', () => {
       });
 
       const { result } = renderHook(() =>
-        useChartDataWithHistory([], 'monthly', 0, categories, mockService as any, accounts)
+        useChartDataWithHistory(
+          [],
+          'monthly',
+          0,
+          categories,
+          mockService as any,
+          accounts,
+        ),
       );
 
       await waitFor(() => {
         // The history item should be filtered out (not appear as resolved)
-        const events = result.current.events.filter((e): e is ItemEvent => !e.header);
-        const undoItemEvents = events.filter(e => e.item.id === 'item-undo');
+        const events = result.current.events.filter(
+          (e): e is ItemEvent => !e.header,
+        );
+        const undoItemEvents = events.filter((e) => e.item.id === 'item-undo');
         // Should have 1 event (the undo event), and it should be scheduled, not resolved
         expect(undoItemEvents.length).toBe(1);
         expect(undoItemEvents[0].sts).toBe(ItemEventStatus.Scheduled);
@@ -767,17 +941,30 @@ describe('useChartDataWithHistory', () => {
       });
 
       const undoMap = new Map([['item-1_sch1_0', undoEvent]]);
-      const mockService = createMockService({ optimisticallyUnresolved: undoMap });
+      const mockService = createMockService({
+        optimisticallyUnresolved: undoMap,
+      });
 
       const { result } = renderHook(() =>
-        useChartDataWithHistory([scheduledEvent], 'monthly', 0, categories, mockService as any, accounts)
+        useChartDataWithHistory(
+          [scheduledEvent],
+          'monthly',
+          0,
+          categories,
+          mockService as any,
+          accounts,
+        ),
       );
 
       await waitFor(() => {
-        const events = result.current.events.filter((e): e is ItemEvent => !e.header);
-        const event = events.find(e => e.item.id === 'item-1');
+        const events = result.current.events.filter(
+          (e): e is ItemEvent => !e.header,
+        );
+        const event = events.find((e) => e.item.id === 'item-1');
         // The existing event's payOn should be updated to match the undo event's payOn
-        expect(event?.payOn.getTime()).toBe(new Date('2025-01-20T12:00:00').getTime());
+        expect(event?.payOn.getTime()).toBe(
+          new Date('2025-01-20T12:00:00').getTime(),
+        );
       });
     });
 
@@ -792,16 +979,27 @@ describe('useChartDataWithHistory', () => {
       });
 
       const undoMap = new Map([['item-1_sch1_0', undoEvent]]);
-      const mockService = createMockService({ optimisticallyUnresolved: undoMap });
+      const mockService = createMockService({
+        optimisticallyUnresolved: undoMap,
+      });
 
       const { result, rerender } = renderHook(
         ({ events }) =>
-          useChartDataWithHistory(events, 'monthly', 0, categories, mockService as any, accounts),
-        { initialProps: { events: [] as ItemEvent[] } }
+          useChartDataWithHistory(
+            events,
+            'monthly',
+            0,
+            categories,
+            mockService as any,
+            accounts,
+          ),
+        { initialProps: { events: [] as ItemEvent[] } },
       );
 
       await waitFor(() => {
-        expect(result.current.events.filter((e): e is ItemEvent => !e.header).length).toBe(1);
+        expect(
+          result.current.events.filter((e): e is ItemEvent => !e.header).length,
+        ).toBe(1);
       });
 
       // Now itemEvents includes the event (backend responded)
@@ -817,7 +1015,9 @@ describe('useChartDataWithHistory', () => {
 
       // The cleanup effect should call clearOptimisticUndo
       await waitFor(() => {
-        expect(mockService.clearOptimisticUndo).toHaveBeenCalledWith('item-1_sch1_0');
+        expect(mockService.clearOptimisticUndo).toHaveBeenCalledWith(
+          'item-1_sch1_0',
+        );
       });
     });
   });
@@ -842,10 +1042,19 @@ describe('useChartDataWithHistory', () => {
         },
       ];
 
-      const mockService = createMockService({ historyItems: historyItems as any });
+      const mockService = createMockService({
+        historyItems: historyItems as any,
+      });
 
       const { result } = renderHook(() =>
-        useChartDataWithHistory([], 'monthly', 0, categories, mockService as any, accounts)
+        useChartDataWithHistory(
+          [],
+          'monthly',
+          0,
+          categories,
+          mockService as any,
+          accounts,
+        ),
       );
 
       await waitFor(() => {
@@ -873,10 +1082,19 @@ describe('useChartDataWithHistory', () => {
         },
       ];
 
-      const mockService = createMockService({ historyItems: historyItems as any });
+      const mockService = createMockService({
+        historyItems: historyItems as any,
+      });
 
       const { result } = renderHook(() =>
-        useChartDataWithHistory([], 'monthly', 0, categories, mockService as any, accounts)
+        useChartDataWithHistory(
+          [],
+          'monthly',
+          0,
+          categories,
+          mockService as any,
+          accounts,
+        ),
       );
 
       await waitFor(() => {

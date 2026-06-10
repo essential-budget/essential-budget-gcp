@@ -80,7 +80,8 @@ export function useCategoryForm({
   budgetId,
 }: UseCategoryFormProps): UseCategoryFormResult {
   const [isDuplicateName, setIsDuplicateName] = useState(false);
-  const [originalFormData, setOriginalFormData] = useState<CategoryFormData | null>(null);
+  const [originalFormData, setOriginalFormData] =
+    useState<CategoryFormData | null>(null);
 
   const {
     formData,
@@ -92,17 +93,25 @@ export function useCategoryForm({
     resetTouched,
     markAsClosing,
     resetForm,
-  } = useFormState<CategoryFormData, CategoryTouchedFields>(DEFAULT_CATEGORY_FORM, DEFAULT_TOUCHED);
+  } = useFormState<CategoryFormData, CategoryTouchedFields>(
+    DEFAULT_CATEGORY_FORM,
+    DEFAULT_TOUCHED,
+  );
 
   // Check if the current category has children
   const hasChildren = useMemo(() => {
-    return isEditing && category ? categories.some((c) => c.par === category.id) : false;
+    return isEditing && category
+      ? categories.some((c) => c.par === category.id)
+      : false;
   }, [isEditing, category, categories]);
 
   // Compute inherited type and parent ID for new subcategories (memoized to avoid effect dependency on categories)
   const newCategoryDefaults = useMemo(() => {
     if (!parentCategory) {
-      return { parentId: '', inheritedType: EXPENSE_CATEGORY as 'E' | 'I' | 'T' };
+      return {
+        parentId: '',
+        inheritedType: EXPENSE_CATEGORY as 'E' | 'I' | 'T',
+      };
     }
 
     // If parentCategory itself has a parent, use its parent as the parent (flatten to 2 levels)
@@ -156,7 +165,17 @@ export function useCategoryForm({
       setIsDuplicateName(false);
       setOriginalFormData(null);
     }
-  }, [isOpen, isEditing, category, category?.nm, newCategoryDefaults, budgetId, resetForm, resetTouched, isClosingRef]);
+  }, [
+    isOpen,
+    isEditing,
+    category,
+    category?.nm,
+    newCategoryDefaults,
+    budgetId,
+    resetForm,
+    resetTouched,
+    isClosingRef,
+  ]);
 
   // Check for duplicate name
   useEffect(() => {
@@ -192,7 +211,14 @@ export function useCategoryForm({
       formData.icn !== originalFormData.icn ||
       formData.par !== originalFormData.par
     );
-  }, [formData.nm, formData.des, formData.typ, formData.icn, formData.par, originalFormData]);
+  }, [
+    formData.nm,
+    formData.des,
+    formData.typ,
+    formData.icn,
+    formData.par,
+    originalFormData,
+  ]);
 
   // Handle type change with proper type assertion
   const handleTypeChange = (value: string) => {
@@ -216,23 +242,26 @@ export function useCategoryForm({
   };
 
   // Handle parent change - auto-inherit type from new parent
-  const handleParentChange = useCallback((newParentId: string | undefined) => {
-    if (newParentId) {
-      const parent = categories.find((c) => c.id === newParentId);
-      if (parent) {
-        setFormData((prev) => ({
-          ...prev,
-          par: newParentId,
-          typ: parent.typ, // Inherit type from parent
-        }));
+  const handleParentChange = useCallback(
+    (newParentId: string | undefined) => {
+      if (newParentId) {
+        const parent = categories.find((c) => c.id === newParentId);
+        if (parent) {
+          setFormData((prev) => ({
+            ...prev,
+            par: newParentId,
+            typ: parent.typ, // Inherit type from parent
+          }));
+        } else {
+          setFormData((prev) => ({ ...prev, par: newParentId }));
+        }
       } else {
-        setFormData((prev) => ({ ...prev, par: newParentId }));
+        // Moving to top-level - keep current type
+        setFormData((prev) => ({ ...prev, par: '' }));
       }
-    } else {
-      // Moving to top-level - keep current type
-      setFormData((prev) => ({ ...prev, par: '' }));
-    }
-  }, [categories, setFormData]);
+    },
+    [categories, setFormData],
+  );
 
   // Check if current form data represents a subcategory
   const isSubcategory = useMemo(() => {

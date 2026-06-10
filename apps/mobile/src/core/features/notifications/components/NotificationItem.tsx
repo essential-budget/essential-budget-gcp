@@ -62,21 +62,36 @@ export function getNotificationIcon(
   isRead: boolean,
 ): { ionIcon?: string; icon?: string } {
   switch (type) {
-    case 'budget_invite': return { ionIcon: personAddOutline };
-    case 'budget_updated': return { ionIcon: pencilOutline };
-    case 'access_changed': return { ionIcon: shieldOutline };
-    case 'access_revoked': return { ionIcon: personRemoveOutline };
-    case 'budget_deleted': return { icon: 'Trash' };
-    case 'user_left': return { ionIcon: exitOutline };
-    case 'owner_demoted': return { ionIcon: shieldOutline };
-    case 'plaid_reauth_required': return { ionIcon: warningOutline };
-    case 'plaid_consent_expiring': return { ionIcon: hourglassOutline };
-    case 'plaid_connection_restored': return { ionIcon: checkmarkCircleOutline };
-    case 'bill_due_digest': return { ionIcon: calendarOutline };
-    case 'theme_published': return { ionIcon: colorPaletteOutline };
-    case 'icon_set_published': return { ionIcon: brushOutline };
-    case 'system': return { ionIcon: megaphoneOutline };
-    case 'app_update': return { ionIcon: refreshOutline };
+    case 'budget_invite':
+      return { ionIcon: personAddOutline };
+    case 'budget_updated':
+      return { ionIcon: pencilOutline };
+    case 'access_changed':
+      return { ionIcon: shieldOutline };
+    case 'access_revoked':
+      return { ionIcon: personRemoveOutline };
+    case 'budget_deleted':
+      return { icon: 'Trash' };
+    case 'user_left':
+      return { ionIcon: exitOutline };
+    case 'owner_demoted':
+      return { ionIcon: shieldOutline };
+    case 'plaid_reauth_required':
+      return { ionIcon: warningOutline };
+    case 'plaid_consent_expiring':
+      return { ionIcon: hourglassOutline };
+    case 'plaid_connection_restored':
+      return { ionIcon: checkmarkCircleOutline };
+    case 'bill_due_digest':
+      return { ionIcon: calendarOutline };
+    case 'theme_published':
+      return { ionIcon: colorPaletteOutline };
+    case 'icon_set_published':
+      return { ionIcon: brushOutline };
+    case 'system':
+      return { ionIcon: megaphoneOutline };
+    case 'app_update':
+      return { ionIcon: refreshOutline };
     default: {
       const _exhaustive: never = type;
       void _exhaustive;
@@ -206,7 +221,8 @@ export function getNotificationDescription(notification: Notification): string {
       const count = Array.isArray(digest.bills) ? digest.bills.length : 0;
       const leadDays = digest.leadDays ?? 3;
       const total = formatCents(digest.totalAmount ?? 0);
-      const window = leadDays === 1 ? 'tomorrow' : `in the next ${leadDays} days`;
+      const window =
+        leadDays === 1 ? 'tomorrow' : `in the next ${leadDays} days`;
       if (count === 0) return `No bills due ${window}`;
       return `${count} ${count === 1 ? 'bill' : 'bills'} due ${window} (${total})`;
     }
@@ -283,7 +299,8 @@ const NotificationItem: React.FC<NotificationItemProps> = ({
   const isBillDigest = notification.type === 'bill_due_digest';
   const data = notification.data as BudgetInviteData;
   const digestBills: BillDueDigestData['bills'] =
-    isBillDigest && Array.isArray((notification.data as Partial<BillDueDigestData>).bills)
+    isBillDigest &&
+    Array.isArray((notification.data as Partial<BillDueDigestData>).bills)
       ? (notification.data as BillDueDigestData).bills
       : [];
 
@@ -396,11 +413,15 @@ const NotificationItem: React.FC<NotificationItemProps> = ({
                       }}
                     >
                       <span className="bill-digest-name">{bill.itemName}</span>
-                      <span className="bill-digest-budget">{bill.budgetName}</span>
+                      <span className="bill-digest-budget">
+                        {bill.budgetName}
+                      </span>
                       <span className="bill-digest-due">
                         {format(parseISO(bill.dueDate), 'MMM d')}
                       </span>
-                      <span className="bill-digest-amount">{formatCents(bill.amount)}</span>
+                      <span className="bill-digest-amount">
+                        {formatCents(bill.amount)}
+                      </span>
                     </button>
                   </li>
                 ))}

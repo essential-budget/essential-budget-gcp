@@ -95,7 +95,9 @@ export class DateUtils {
   /**
    * Gets a date formatter for the specified format type using device locale
    */
-  private static getFormatterForStyle(formatType?: DateFormatType): Intl.DateTimeFormat {
+  private static getFormatterForStyle(
+    formatType?: DateFormatType,
+  ): Intl.DateTimeFormat {
     const dateStyle = formatType || 'short';
     return new Intl.DateTimeFormat(undefined, {
       dateStyle,
@@ -197,18 +199,25 @@ export class DateUtils {
    * @param locale - Optional specific locale string (overrides device locale if provided)
    * @returns Formatted date string, or 'Invalid Date' if the date is not valid.
    */
-  static formatDate(date: Date, formatType?: DateFormatType, locale?: string): string {
+  static formatDate(
+    date: Date,
+    formatType?: DateFormatType,
+    locale?: string,
+  ): string {
     if (!date || !(date instanceof Date) || isNaN(date.getTime())) {
       return 'Invalid Date';
     }
 
     // Validate formatType to ensure it's a valid dateStyle
     const validFormats: DateFormatType[] = ['short', 'medium', 'long'];
-    const safeFormatType = formatType && validFormats.includes(formatType) ? formatType : 'medium';
+    const safeFormatType =
+      formatType && validFormats.includes(formatType) ? formatType : 'medium';
 
     // If a specific locale is provided, create a locale-specific formatter
     if (locale && typeof locale === 'string' && locale.length > 0) {
-      return new Intl.DateTimeFormat(locale, { dateStyle: safeFormatType }).format(date);
+      return new Intl.DateTimeFormat(locale, {
+        dateStyle: safeFormatType,
+      }).format(date);
     }
 
     // Use the style-based formatter with device locale
@@ -228,9 +237,14 @@ export class DateUtils {
    * @param endDate - End date of the range
    * @param formatType - Date format preference ('short', 'medium', 'long'). Defaults to 'short'.
    */
-  static formatCompactDateRange(startDate: Date, endDate: Date, formatType?: DateFormatType): string {
+  static formatCompactDateRange(
+    startDate: Date,
+    endDate: Date,
+    formatType?: DateFormatType,
+  ): string {
     const validFormats: DateFormatType[] = ['short', 'medium', 'long'];
-    const safeFormatType = formatType && validFormats.includes(formatType) ? formatType : 'short';
+    const safeFormatType =
+      formatType && validFormats.includes(formatType) ? formatType : 'short';
 
     const startYear = startDate.getFullYear();
     const endYear = endDate.getFullYear();
@@ -247,15 +261,21 @@ export class DateUtils {
 
     // Same month and year: "Jan 20-27, 2025" or "January 20-27, 2025"
     if (startYear === endYear && startMonth === endMonth) {
-      const monthFormatter = new Intl.DateTimeFormat(undefined, { month: monthFormat });
+      const monthFormatter = new Intl.DateTimeFormat(undefined, {
+        month: monthFormat,
+      });
       const month = monthFormatter.format(startDate);
       return `${month} ${startDate.getDate()}-${endDate.getDate()}, ${startYear}`;
     }
 
     // Same year, different months: "Jan 20 - Feb 5, 2025" or "January 20 - February 5, 2025"
     if (startYear === endYear) {
-      const startMonthFormatter = new Intl.DateTimeFormat(undefined, { month: monthFormat });
-      const endMonthFormatter = new Intl.DateTimeFormat(undefined, { month: monthFormat });
+      const startMonthFormatter = new Intl.DateTimeFormat(undefined, {
+        month: monthFormat,
+      });
+      const endMonthFormatter = new Intl.DateTimeFormat(undefined, {
+        month: monthFormat,
+      });
       const startMonth = startMonthFormatter.format(startDate);
       const endMonth = endMonthFormatter.format(endDate);
       return `${startMonth} ${startDate.getDate()} - ${endMonth} ${endDate.getDate()}, ${startYear}`;
@@ -487,13 +507,17 @@ export class DateUtils {
 
     // If input is a plain date string (YYYY-MM-DD), parse it directly in the target timezone
     // to avoid timezone conversion issues
-    if (typeof dateInput === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dateInput)) {
+    if (
+      typeof dateInput === 'string' &&
+      /^\d{4}-\d{2}-\d{2}$/.test(dateInput)
+    ) {
       // Plain date string - interpret it as noon in the target timezone
       return fromZonedTime(`${dateInput}T12:00:00`, tz);
     }
 
     // For Date objects or ISO datetime strings, convert to user's timezone first
-    const date = typeof dateInput === 'string' ? new Date(dateInput) : dateInput;
+    const date =
+      typeof dateInput === 'string' ? new Date(dateInput) : dateInput;
 
     // Get the date as displayed in the user's timezone: "2025-10-11"
     const dateString = formatInTimeZone(date, tz, 'yyyy-MM-dd');
@@ -625,21 +649,20 @@ export class DateUtils {
 
     // Use date-fns format for all date components
     // These use local date components (not UTC) for consistent date representation
-    const isoDate = format(dateObj, 'yyyy-MM-dd');     // "2025-03-15"
-    const year = format(dateObj, 'yyyy');              // "2025"
-    const dayNum = format(dateObj, 'd');               // "15" (no leading zero)
-    const shortMonth = format(dateObj, 'MMM');         // "Mar"
-    const fullMonth = format(dateObj, 'MMMM');         // "March"
+    const isoDate = format(dateObj, 'yyyy-MM-dd'); // "2025-03-15"
+    const year = format(dateObj, 'yyyy'); // "2025"
+    const dayNum = format(dateObj, 'd'); // "15" (no leading zero)
+    const shortMonth = format(dateObj, 'MMM'); // "Mar"
+    const fullMonth = format(dateObj, 'MMMM'); // "March"
 
     // Combine formats (all using local date via date-fns)
     return [
-      isoDate,                            // "2025-03-15"
+      isoDate, // "2025-03-15"
       `${shortMonth} ${dayNum}, ${year}`, // "Mar 15, 2025" (no leading zero)
-      `${fullMonth} ${dayNum}, ${year}`,  // "March 15, 2025" (no leading zero)
-      year,                               // "2025"
-      shortMonth,                         // "Mar"
-      fullMonth,                          // "March"
+      `${fullMonth} ${dayNum}, ${year}`, // "March 15, 2025" (no leading zero)
+      year, // "2025"
+      shortMonth, // "Mar"
+      fullMonth, // "March"
     ].join(' ');
   }
-
 }

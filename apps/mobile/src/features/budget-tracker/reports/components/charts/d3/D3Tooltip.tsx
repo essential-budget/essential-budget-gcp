@@ -46,7 +46,7 @@ const D3Tooltip: React.FC<D3TooltipProps> = ({
 
     return {
       left: Math.max(10, Math.min(containerWidth - estimatedWidth - 10, left)),
-      top: Math.max(10, Math.min(containerHeight - estimatedHeight - 10, top))
+      top: Math.max(10, Math.min(containerHeight - estimatedHeight - 10, top)),
     };
   };
 
@@ -108,7 +108,10 @@ const D3Tooltip: React.FC<D3TooltipProps> = ({
 
     // Final safety bounds - only ensure within container, don't push down if already positioned
     const margin = 10;
-    left = Math.max(margin, Math.min(containerWidth - actualWidth - margin, left));
+    left = Math.max(
+      margin,
+      Math.min(containerWidth - actualWidth - margin, left),
+    );
     // Don't use Math.min here - it would undo our positioning logic above
     top = Math.max(margin, top);
 
@@ -137,7 +140,11 @@ const D3Tooltip: React.FC<D3TooltipProps> = ({
     transition: 'opacity 0.1s ease-in-out',
   };
 
-  return <div ref={tooltipRef} style={tooltipStyle}>{children}</div>;
+  return (
+    <div ref={tooltipRef} style={tooltipStyle}>
+      {children}
+    </div>
+  );
 };
 
 export default D3Tooltip;

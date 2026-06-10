@@ -136,7 +136,7 @@ export class NotificationRepository extends BaseRepository<Notification> {
     pgUserId: string,
     type: NotificationType,
     data: Record<string, unknown>,
-    firebaseUid?: string
+    firebaseUid?: string,
   ): Promise<Notification> {
     // row-security-ignore: Insert with explicit user_id from authorized context
     const [row] = await this.sqlClient<[NotificationRow]>`
@@ -163,16 +163,24 @@ export class NotificationRepository extends BaseRepository<Notification> {
       });
 
       redisService.publish('data-changes', event).catch((error) => {
-        console.error('[NotificationRepository] Failed to publish SSE event:', error);
+        console.error(
+          '[NotificationRepository] Failed to publish SSE event:',
+          error,
+        );
       });
     } else {
-      console.log('[NotificationRepository] No firebaseUid provided, skipping SSE event');
+      console.log(
+        '[NotificationRepository] No firebaseUid provided, skipping SSE event',
+      );
     }
 
     // Second delivery channel: web push. Fire-and-forget; a push failure
     // must never fail the mutation that created this notification.
     dispatchPushForNotification(pgUserId, notification).catch((error) => {
-      console.error('[NotificationRepository] Push dispatch failed (non-fatal):', error);
+      console.error(
+        '[NotificationRepository] Push dispatch failed (non-fatal):',
+        error,
+      );
     });
 
     return notification;
@@ -214,7 +222,10 @@ export class NotificationRepository extends BaseRepository<Notification> {
    * Check if a user has a pending (not actioned) budget invite notification for a specific budget
    * Used to prevent duplicate invite notifications
    */
-  async hasPendingBudgetInvite(userId: string, budgetId: string): Promise<boolean> {
+  async hasPendingBudgetInvite(
+    userId: string,
+    budgetId: string,
+  ): Promise<boolean> {
     // row-security-ignore: Query filtered by user_id from authorized context
     const [result] = await this.sqlClient<[{ exists: boolean }]>`
       SELECT EXISTS(
@@ -232,7 +243,10 @@ export class NotificationRepository extends BaseRepository<Notification> {
    * Mark pending budget invite notifications as actioned when a share is revoked.
    * This prevents stale notifications from blocking future invites.
    */
-  async markBudgetInviteAsActioned(userId: string, budgetId: string): Promise<void> {
+  async markBudgetInviteAsActioned(
+    userId: string,
+    budgetId: string,
+  ): Promise<void> {
     // row-security-ignore: Update filtered by user_id from authorized context
     const result = await this.sqlClient`
       UPDATE notifications
@@ -243,7 +257,9 @@ export class NotificationRepository extends BaseRepository<Notification> {
         AND actioned_at IS NULL
       RETURNING id
     `;
-    console.log(`[Notification] markBudgetInviteAsActioned: userId=${userId}, budgetId=${budgetId}, updated=${result.length} rows`);
+    console.log(
+      `[Notification] markBudgetInviteAsActioned: userId=${userId}, budgetId=${budgetId}, updated=${result.length} rows`,
+    );
   }
 
   /**
@@ -287,7 +303,9 @@ export class NotificationRepository extends BaseRepository<Notification> {
     `;
 
     if (result.length > 0) {
-      console.log(`[Notification] cleanupStaleBudgetInvites: userId=${userId}, cleaned=${result.length} stale notifications`);
+      console.log(
+        `[Notification] cleanupStaleBudgetInvites: userId=${userId}, cleaned=${result.length} stale notifications`,
+      );
     }
 
     return result.length;
@@ -314,14 +332,14 @@ export class NotificationRepository extends BaseRepository<Notification> {
     itemId: string,
     institutionName: string | null,
     reason: 'login_required' | 'permission_revoked',
-    firebaseUid?: string
+    firebaseUid?: string,
   ): Promise<void> {
     const bankName = institutionName || 'Your bank';
     await this.createPlaidNotificationIdempotent(
       pgUserId,
       'plaid_reauth_required',
       { itemId, institutionName: bankName, reason },
-      firebaseUid
+      firebaseUid,
     );
   }
 
@@ -340,7 +358,7 @@ export class NotificationRepository extends BaseRepository<Notification> {
     itemId: string,
     institutionName: string | null,
     expirationDate?: Date,
-    firebaseUid?: string
+    firebaseUid?: string,
   ): Promise<void> {
     const bankName = institutionName || 'Your bank';
     await this.createPlaidNotificationIdempotent(
@@ -351,7 +369,7 @@ export class NotificationRepository extends BaseRepository<Notification> {
         institutionName: bankName,
         expirationDate: expirationDate?.toISOString(),
       },
-      firebaseUid
+      firebaseUid,
     );
   }
 
@@ -364,7 +382,7 @@ export class NotificationRepository extends BaseRepository<Notification> {
    */
   async markPlaidNotificationsActioned(
     pgUserId: string,
-    itemId: string
+    itemId: string,
   ): Promise<void> {
     // row-security-ignore: Update filtered by authenticated user_id
     await this.sqlClient`
@@ -392,7 +410,7 @@ export class NotificationRepository extends BaseRepository<Notification> {
     pgUserId: string,
     itemId: string,
     institutionName: string | null,
-    firebaseUid?: string
+    firebaseUid?: string,
   ): Promise<void> {
     const bankName = institutionName || 'Your bank';
 
@@ -408,7 +426,7 @@ export class NotificationRepository extends BaseRepository<Notification> {
       pgUserId,
       'plaid_connection_restored',
       { itemId, institutionName: bankName },
-      firebaseUid
+      firebaseUid,
     );
   }
 
@@ -427,7 +445,7 @@ export class NotificationRepository extends BaseRepository<Notification> {
   async createBillDueDigestNotification(
     pgUserId: string,
     data: { digestDate: string } & Record<string, unknown>,
-    firebaseUid?: string
+    firebaseUid?: string,
   ): Promise<boolean> {
     if (typeof data?.digestDate !== 'string' || data.digestDate.length === 0) {
       throw new Error(
@@ -454,12 +472,18 @@ export class NotificationRepository extends BaseRepository<Notification> {
     if (firebaseUid) {
       const event = createNotificationChangeEvent(firebaseUid, notification);
       redisService.publish('data-changes', event).catch((error) => {
-        console.error('[NotificationRepository] Failed to publish SSE event:', error);
+        console.error(
+          '[NotificationRepository] Failed to publish SSE event:',
+          error,
+        );
       });
     }
 
     dispatchPushForNotification(pgUserId, notification).catch((error) => {
-      console.error('[NotificationRepository] Push dispatch failed (non-fatal):', error);
+      console.error(
+        '[NotificationRepository] Push dispatch failed (non-fatal):',
+        error,
+      );
     });
 
     return true;
@@ -490,7 +514,7 @@ export class NotificationRepository extends BaseRepository<Notification> {
     pgUserId: string,
     type: NotificationType,
     data: { itemId: string } & Record<string, unknown>,
-    firebaseUid?: string
+    firebaseUid?: string,
   ): Promise<void> {
     if (typeof data?.itemId !== 'string' || data.itemId.length === 0) {
       throw new Error(
@@ -520,14 +544,20 @@ export class NotificationRepository extends BaseRepository<Notification> {
     if (firebaseUid) {
       const event = createNotificationChangeEvent(firebaseUid, notification);
       redisService.publish('data-changes', event).catch((error) => {
-        console.error('[NotificationRepository] Failed to publish SSE event:', error);
+        console.error(
+          '[NotificationRepository] Failed to publish SSE event:',
+          error,
+        );
       });
     }
 
     // Push only fires when a row was actually inserted (we returned above
     // on conflict), so webhook retries cannot double-push. Fire-and-forget.
     dispatchPushForNotification(pgUserId, notification).catch((error) => {
-      console.error('[NotificationRepository] Push dispatch failed (non-fatal):', error);
+      console.error(
+        '[NotificationRepository] Push dispatch failed (non-fatal):',
+        error,
+      );
     });
   }
 }
@@ -536,7 +566,7 @@ export class NotificationRepository extends BaseRepository<Notification> {
  * Factory function to create a new NotificationRepository instance
  */
 export function createNotificationRepository(
-  options?: RepositoryOptions
+  options?: RepositoryOptions,
 ): NotificationRepository {
   return new NotificationRepository(options);
 }

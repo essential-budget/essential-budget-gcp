@@ -248,7 +248,9 @@ function findNextWeeklyOccurrenceWithInterval(
   const maxIterations = intervalWeeks * 52; // Safety limit (1 year of intervals)
 
   for (let i = 0; i < maxIterations; i++) {
-    if (isValidWeekForInterval(candidateDate, originalStartDate, intervalWeeks)) {
+    if (
+      isValidWeekForInterval(candidateDate, originalStartDate, intervalWeeks)
+    ) {
       return candidateDate;
     }
 
@@ -287,7 +289,7 @@ function isValidMonthForInterval(
   // Calculate if checkMonth aligns with the interval pattern
   // For example: original=2 (March), interval=3 (quarterly)
   // Valid months: 2, 5, 8, 11 (March, June, September, December)
-  const monthDiff = ((checkMonth - originalMonth) % 12 + 12) % 12;
+  const monthDiff = (((checkMonth - originalMonth) % 12) + 12) % 12;
   return monthDiff % interval === 0;
 }
 
@@ -561,7 +563,6 @@ export function correctScheduleStartDate(
       intervalWeeks,
       originalStartDate,
     );
-
   } else if (sanitizedSchedule.weekly === false) {
     // Monthly schedule
     const dts = sanitizedSchedule.dts;
@@ -584,7 +585,6 @@ export function correctScheduleStartDate(
       interval,
       originalMonth,
     );
-
   } else {
     // Unknown schedule type
     return sanitizedSchedule;

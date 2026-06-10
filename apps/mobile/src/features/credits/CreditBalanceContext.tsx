@@ -41,7 +41,9 @@ interface CreditBalanceContextValue {
 // CONTEXT
 // ============================================================================
 
-const CreditBalanceContext = createContext<CreditBalanceContextValue | null>(null);
+const CreditBalanceContext = createContext<CreditBalanceContextValue | null>(
+  null,
+);
 
 // ============================================================================
 // PROVIDER
@@ -51,7 +53,9 @@ interface CreditBalanceProviderProps {
   children: ReactNode;
 }
 
-export function CreditBalanceProvider({ children }: CreditBalanceProviderProps) {
+export function CreditBalanceProvider({
+  children,
+}: CreditBalanceProviderProps) {
   const { user } = useAuth();
   const isAuthenticated = !!user;
   const [balance, setBalance] = useState<CreditBalance | null>(null);
@@ -144,14 +148,24 @@ export function CreditBalanceProvider({ children }: CreditBalanceProviderProps) 
   useEffect(() => {
     if (!isAuthenticated) return;
 
-    const handleCreditBalanceChange = (event: { eventType: string; data?: CreditBalance }) => {
+    const handleCreditBalanceChange = (event: {
+      eventType: string;
+      data?: CreditBalance;
+    }) => {
       if (event.eventType === 'credit-balance' && event.data) {
-        console.info('[CreditBalance] SSE update received:', event.data.total, 'credits');
+        console.info(
+          '[CreditBalance] SSE update received:',
+          event.data.total,
+          'credits',
+        );
         setBalance(event.data);
       }
     };
 
-    const unsubscribe = dataSyncSSE.subscribe('credit-balance', handleCreditBalanceChange);
+    const unsubscribe = dataSyncSSE.subscribe(
+      'credit-balance',
+      handleCreditBalanceChange,
+    );
 
     return () => {
       unsubscribe();
@@ -179,8 +193,11 @@ export function CreditBalanceProvider({ children }: CreditBalanceProviderProps) 
 
   // Computed values
   const isLowBalance = useMemo(
-    () => balance !== null && balance.total > 0 && balance.total <= CREDIT_CONSTANTS.LOW_BALANCE_WARNING,
-    [balance]
+    () =>
+      balance !== null &&
+      balance.total > 0 &&
+      balance.total <= CREDIT_CONSTANTS.LOW_BALANCE_WARNING,
+    [balance],
   );
 
   const daysUntilExpiration = useMemo(() => {
@@ -192,8 +209,11 @@ export function CreditBalanceProvider({ children }: CreditBalanceProviderProps) 
   }, [balance?.nextExp]);
 
   const isExpiringSoon = useMemo(
-    () => daysUntilExpiration !== null && daysUntilExpiration <= CREDIT_CONSTANTS.EXPIRING_SOON_DAYS && daysUntilExpiration > 0,
-    [daysUntilExpiration]
+    () =>
+      daysUntilExpiration !== null &&
+      daysUntilExpiration <= CREDIT_CONSTANTS.EXPIRING_SOON_DAYS &&
+      daysUntilExpiration > 0,
+    [daysUntilExpiration],
   );
 
   const value: CreditBalanceContextValue = useMemo(
@@ -207,7 +227,16 @@ export function CreditBalanceProvider({ children }: CreditBalanceProviderProps) 
       isExpiringSoon,
       daysUntilExpiration,
     }),
-    [balance, isLoading, error, refresh, decrementCredits, isLowBalance, isExpiringSoon, daysUntilExpiration]
+    [
+      balance,
+      isLoading,
+      error,
+      refresh,
+      decrementCredits,
+      isLowBalance,
+      isExpiringSoon,
+      daysUntilExpiration,
+    ],
   );
 
   return (
@@ -225,7 +254,9 @@ export function useCreditBalance(): CreditBalanceContextValue {
   const context = useContext(CreditBalanceContext);
 
   if (!context) {
-    throw new Error('useCreditBalance must be used within a CreditBalanceProvider');
+    throw new Error(
+      'useCreditBalance must be used within a CreditBalanceProvider',
+    );
   }
 
   return context;

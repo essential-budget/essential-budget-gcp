@@ -17,13 +17,9 @@ interface ScheduleDeleteConfirmDialogProps {
  * Dialog to warn users before deleting a schedule that has customizations.
  * Shows the number of affected events and transactions that will be deleted.
  */
-const ScheduleDeleteConfirmDialog: React.FC<ScheduleDeleteConfirmDialogProps> = ({
-  isOpen,
-  onClose,
-  onConfirm,
-  analysis,
-  scheduleIndex,
-}) => {
+const ScheduleDeleteConfirmDialog: React.FC<
+  ScheduleDeleteConfirmDialogProps
+> = ({ isOpen, onClose, onConfirm, analysis, scheduleIndex }) => {
   const { currency } = useApp();
 
   const formatCurrencyAmount = (amountInCents: number): string => {
@@ -58,7 +54,9 @@ const ScheduleDeleteConfirmDialog: React.FC<ScheduleDeleteConfirmDialogProps> = 
               </li>
               {hasTransactions && (
                 <li>
-                  {analysis.transactionCount} transaction{analysis.transactionCount !== 1 ? 's' : ''} totaling {formatCurrencyAmount(analysis.transactionTotal)}
+                  {analysis.transactionCount} transaction
+                  {analysis.transactionCount !== 1 ? 's' : ''} totaling{' '}
+                  {formatCurrencyAmount(analysis.transactionTotal)}
                 </li>
               )}
             </ul>

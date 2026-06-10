@@ -62,7 +62,11 @@ interface IconMetadata {
 }
 
 /** Which step in the generation pipeline failed */
-type IconGenerationStep = 'text-moderation' | 'image-generation' | 'image-moderation' | 'svg-conversion';
+type IconGenerationStep =
+  | 'text-moderation'
+  | 'image-generation'
+  | 'image-moderation'
+  | 'svg-conversion';
 
 interface IconGenerationResponse {
   success: boolean;
@@ -147,7 +151,13 @@ export class IconSetApiService {
       this.iconSetsSubject.next(
         current.map((i) =>
           i.id === event.data!.id
-            ? { ...i, nm: event.data!.nm, desc: event.data!.desc, icnStyle: event.data!.icnStyle, pub: event.data!.pub }
+            ? {
+                ...i,
+                nm: event.data!.nm,
+                desc: event.data!.desc,
+                icnStyle: event.data!.icnStyle,
+                pub: event.data!.pub,
+              }
             : i,
         ),
       );
@@ -186,7 +196,10 @@ export class IconSetApiService {
       return { iconSets: this.iconSetsSubject.value };
     }
 
-    const response = await this.apiClient.request<IconSetListResponse>('GET', '/api/icon-sets');
+    const response = await this.apiClient.request<IconSetListResponse>(
+      'GET',
+      '/api/icon-sets',
+    );
     this.iconSetsSubject.next(response.iconSets);
     return response;
   }
@@ -227,7 +240,10 @@ export class IconSetApiService {
    * Get a single icon set by ID (with effective icons)
    */
   async get(iconSetId: string): Promise<IconSetResponse> {
-    return this.apiClient.request<IconSetResponse>('GET', `/api/icon-sets/${iconSetId}`);
+    return this.apiClient.request<IconSetResponse>(
+      'GET',
+      `/api/icon-sets/${iconSetId}`,
+    );
   }
 
   /**
@@ -235,7 +251,10 @@ export class IconSetApiService {
    * Lightweight endpoint for displaying icon set name in dialogs
    */
   async getMetadata(iconSetId: string): Promise<{ iconSet: IconSet }> {
-    return this.apiClient.request<{ iconSet: IconSet }>('GET', `/api/icon-sets/${iconSetId}/metadata`);
+    return this.apiClient.request<{ iconSet: IconSet }>(
+      'GET',
+      `/api/icon-sets/${iconSetId}/metadata`,
+    );
   }
 
   /**
@@ -251,16 +270,29 @@ export class IconSetApiService {
   /**
    * Create a new icon set
    */
-  async create(data: CreateIconSet, opts?: ApiCallOptions): Promise<{ iconSet: IconSet }> {
+  async create(
+    data: CreateIconSet,
+    opts?: ApiCallOptions,
+  ): Promise<{ iconSet: IconSet }> {
     const validationResult = CreateIconSetSchema.safeParse(data);
     if (!validationResult.success) {
-      console.error('[IconSetApiService.create] Validation failed:', validationResult.error);
-      throw new Error('Invalid icon set data. Please check all fields and try again.');
+      console.error(
+        '[IconSetApiService.create] Validation failed:',
+        validationResult.error,
+      );
+      throw new Error(
+        'Invalid icon set data. Please check all fields and try again.',
+      );
     }
 
-    const response = await this.apiClient.request<{ iconSet: IconSet }>('POST', '/api/icon-sets', data, {
-      correlationId: opts?.correlationId,
-    });
+    const response = await this.apiClient.request<{ iconSet: IconSet }>(
+      'POST',
+      '/api/icon-sets',
+      data,
+      {
+        correlationId: opts?.correlationId,
+      },
+    );
 
     // Update cache with new icon set
     const current = this.iconSetsSubject.value;
@@ -288,11 +320,20 @@ export class IconSetApiService {
   /**
    * Update an icon set
    */
-  async update(iconSetId: string, updates: UpdateIconSet, opts?: ApiCallOptions): Promise<{ iconSet: IconSet }> {
+  async update(
+    iconSetId: string,
+    updates: UpdateIconSet,
+    opts?: ApiCallOptions,
+  ): Promise<{ iconSet: IconSet }> {
     const validationResult = UpdateIconSetSchema.safeParse(updates);
     if (!validationResult.success) {
-      console.error('[IconSetApiService.update] Validation failed:', validationResult.error);
-      throw new Error('Invalid icon set data. Please check all fields and try again.');
+      console.error(
+        '[IconSetApiService.update] Validation failed:',
+        validationResult.error,
+      );
+      throw new Error(
+        'Invalid icon set data. Please check all fields and try again.',
+      );
     }
 
     const response = await this.apiClient.request<{ iconSet: IconSet }>(
@@ -321,9 +362,14 @@ export class IconSetApiService {
    * Delete an icon set (will fail if icon set is in use)
    */
   async delete(iconSetId: string, opts?: ApiCallOptions): Promise<void> {
-    await this.apiClient.request('DELETE', `/api/icon-sets/${iconSetId}`, undefined, {
-      correlationId: opts?.correlationId,
-    });
+    await this.apiClient.request(
+      'DELETE',
+      `/api/icon-sets/${iconSetId}`,
+      undefined,
+      {
+        correlationId: opts?.correlationId,
+      },
+    );
     this.removeFromCache(iconSetId);
   }
 
@@ -331,9 +377,14 @@ export class IconSetApiService {
    * Force delete an icon set even if it's in use
    */
   async deleteForce(iconSetId: string, opts?: ApiCallOptions): Promise<void> {
-    await this.apiClient.request('DELETE', `/api/icon-sets/${iconSetId}?force=true`, undefined, {
-      correlationId: opts?.correlationId,
-    });
+    await this.apiClient.request(
+      'DELETE',
+      `/api/icon-sets/${iconSetId}?force=true`,
+      undefined,
+      {
+        correlationId: opts?.correlationId,
+      },
+    );
     this.removeFromCache(iconSetId);
   }
 
@@ -351,40 +402,61 @@ export class IconSetApiService {
    * Get usage information for an icon set
    */
   async getUsage(iconSetId: string): Promise<IconSetUsageResponse> {
-    return this.apiClient.request<IconSetUsageResponse>('GET', `/api/icon-sets/${iconSetId}/usage`);
+    return this.apiClient.request<IconSetUsageResponse>(
+      'GET',
+      `/api/icon-sets/${iconSetId}/usage`,
+    );
   }
 
   /**
    * Revoke permissions on an icon set (becomes read-only)
    */
   async revoke(iconSetId: string, opts?: ApiCallOptions): Promise<void> {
-    await this.apiClient.request('POST', `/api/icon-sets/${iconSetId}/revoke`, undefined, {
-      correlationId: opts?.correlationId,
-    });
+    await this.apiClient.request(
+      'POST',
+      `/api/icon-sets/${iconSetId}/revoke`,
+      undefined,
+      {
+        correlationId: opts?.correlationId,
+      },
+    );
   }
 
   /**
    * Like an icon set
    */
   async like(iconSetId: string, opts?: ApiCallOptions): Promise<void> {
-    await this.apiClient.request('POST', `/api/icon-sets/${iconSetId}/like`, undefined, {
-      correlationId: opts?.correlationId,
-    });
+    await this.apiClient.request(
+      'POST',
+      `/api/icon-sets/${iconSetId}/like`,
+      undefined,
+      {
+        correlationId: opts?.correlationId,
+      },
+    );
   }
 
   /**
    * Unlike an icon set
    */
   async unlike(iconSetId: string, opts?: ApiCallOptions): Promise<void> {
-    await this.apiClient.request('DELETE', `/api/icon-sets/${iconSetId}/like`, undefined, {
-      correlationId: opts?.correlationId,
-    });
+    await this.apiClient.request(
+      'DELETE',
+      `/api/icon-sets/${iconSetId}/like`,
+      undefined,
+      {
+        correlationId: opts?.correlationId,
+      },
+    );
   }
 
   /**
    * Toggle bookmark on an icon set
    */
-  async toggleBookmark(iconSetId: string, opts?: ApiCallOptions): Promise<{ isBookmarked: boolean }> {
+  async toggleBookmark(
+    iconSetId: string,
+    opts?: ApiCallOptions,
+  ): Promise<{ isBookmarked: boolean }> {
     return this.apiClient.request<{ isBookmarked: boolean }>(
       'POST',
       `/api/icon-sets/${iconSetId}/bookmark`,
@@ -397,24 +469,38 @@ export class IconSetApiService {
    * Bookmark an icon set
    */
   async bookmark(iconSetId: string, opts?: ApiCallOptions): Promise<void> {
-    await this.apiClient.request('POST', `/api/icon-sets/${iconSetId}/bookmark`, undefined, {
-      correlationId: opts?.correlationId,
-    });
+    await this.apiClient.request(
+      'POST',
+      `/api/icon-sets/${iconSetId}/bookmark`,
+      undefined,
+      {
+        correlationId: opts?.correlationId,
+      },
+    );
   }
 
   /**
    * Remove bookmark from an icon set
    */
   async unbookmark(iconSetId: string, opts?: ApiCallOptions): Promise<void> {
-    await this.apiClient.request('DELETE', `/api/icon-sets/${iconSetId}/bookmark`, undefined, {
-      correlationId: opts?.correlationId,
-    });
+    await this.apiClient.request(
+      'DELETE',
+      `/api/icon-sets/${iconSetId}/bookmark`,
+      undefined,
+      {
+        correlationId: opts?.correlationId,
+      },
+    );
   }
 
   /**
    * Publish/unpublish an icon set
    */
-  async setPublished(iconSetId: string, published: boolean, opts?: ApiCallOptions): Promise<{ iconSet: IconSet }> {
+  async setPublished(
+    iconSetId: string,
+    published: boolean,
+    opts?: ApiCallOptions,
+  ): Promise<{ iconSet: IconSet }> {
     return this.update(iconSetId, { pub: published }, opts);
   }
 
@@ -425,11 +511,20 @@ export class IconSetApiService {
   /**
    * Add an icon to an icon set
    */
-  async addIcon(iconSetId: string, data: CreateIcon, opts?: ApiCallOptions): Promise<{ icon: IconItem }> {
+  async addIcon(
+    iconSetId: string,
+    data: CreateIcon,
+    opts?: ApiCallOptions,
+  ): Promise<{ icon: IconItem }> {
     const validationResult = CreateIconSchema.safeParse(data);
     if (!validationResult.success) {
-      console.error('[IconSetApiService.addIcon] Validation failed:', validationResult.error);
-      throw new Error('Invalid icon data. Please check all fields and try again.');
+      console.error(
+        '[IconSetApiService.addIcon] Validation failed:',
+        validationResult.error,
+      );
+      throw new Error(
+        'Invalid icon data. Please check all fields and try again.',
+      );
     }
 
     return this.apiClient.request<{ icon: IconItem }>(
@@ -469,10 +564,19 @@ export class IconSetApiService {
   /**
    * Delete an icon from an icon set
    */
-  async deleteIcon(iconSetId: string, iconKey: string, opts?: ApiCallOptions): Promise<void> {
-    await this.apiClient.request('DELETE', `/api/icon-sets/${iconSetId}/icons/${iconKey}`, undefined, {
-      correlationId: opts?.correlationId,
-    });
+  async deleteIcon(
+    iconSetId: string,
+    iconKey: string,
+    opts?: ApiCallOptions,
+  ): Promise<void> {
+    await this.apiClient.request(
+      'DELETE',
+      `/api/icon-sets/${iconSetId}/icons/${iconKey}`,
+      undefined,
+      {
+        correlationId: opts?.correlationId,
+      },
+    );
   }
 
   /**
@@ -581,7 +685,11 @@ export class IconSetApiService {
   /**
    * Hide an icon in a community set
    */
-  async hideIcon(iconSetId: string, iconKey: string, opts?: ApiCallOptions): Promise<void> {
+  async hideIcon(
+    iconSetId: string,
+    iconKey: string,
+    opts?: ApiCallOptions,
+  ): Promise<void> {
     await this.apiClient.request(
       'POST',
       `/api/icon-sets/${iconSetId}/overrides/${iconKey}`,
@@ -593,7 +701,11 @@ export class IconSetApiService {
   /**
    * Unhide an icon in a community set
    */
-  async unhideIcon(iconSetId: string, iconKey: string, opts?: ApiCallOptions): Promise<void> {
+  async unhideIcon(
+    iconSetId: string,
+    iconKey: string,
+    opts?: ApiCallOptions,
+  ): Promise<void> {
     await this.apiClient.request(
       'DELETE',
       `/api/icon-sets/${iconSetId}/overrides/${iconKey}`,
@@ -609,19 +721,37 @@ export class IconSetApiService {
   /**
    * Like an individual icon in a community icon set
    */
-  async likeIcon(iconSetId: string, iconId: string, opts?: ApiCallOptions): Promise<void> {
-    await this.apiClient.request('POST', `/api/icon-sets/${iconSetId}/icons/${iconId}/like`, undefined, {
-      correlationId: opts?.correlationId,
-    });
+  async likeIcon(
+    iconSetId: string,
+    iconId: string,
+    opts?: ApiCallOptions,
+  ): Promise<void> {
+    await this.apiClient.request(
+      'POST',
+      `/api/icon-sets/${iconSetId}/icons/${iconId}/like`,
+      undefined,
+      {
+        correlationId: opts?.correlationId,
+      },
+    );
   }
 
   /**
    * Unlike an individual icon
    */
-  async unlikeIcon(iconSetId: string, iconId: string, opts?: ApiCallOptions): Promise<void> {
-    await this.apiClient.request('DELETE', `/api/icon-sets/${iconSetId}/icons/${iconId}/like`, undefined, {
-      correlationId: opts?.correlationId,
-    });
+  async unlikeIcon(
+    iconSetId: string,
+    iconId: string,
+    opts?: ApiCallOptions,
+  ): Promise<void> {
+    await this.apiClient.request(
+      'DELETE',
+      `/api/icon-sets/${iconSetId}/icons/${iconId}/like`,
+      undefined,
+      {
+        correlationId: opts?.correlationId,
+      },
+    );
   }
 
   // =====================================================
@@ -632,7 +762,10 @@ export class IconSetApiService {
    * Get top-liked icons for a time period
    * @param period - 'day', 'week', 'month', or 'year'
    */
-  async getTopIcons(period: TimePeriod = DEFAULT_TIME_PERIOD, limit = 10): Promise<{
+  async getTopIcons(
+    period: TimePeriod = DEFAULT_TIME_PERIOD,
+    limit = 10,
+  ): Promise<{
     icons: Array<{
       id: string;
       iconSetId: string;
@@ -646,14 +779,20 @@ export class IconSetApiService {
       creatorUn: string | null;
     }>;
   }> {
-    return this.apiClient.request('GET', `/api/icon-sets/discover/icons?period=${period}&limit=${limit}`);
+    return this.apiClient.request(
+      'GET',
+      `/api/icon-sets/discover/icons?period=${period}&limit=${limit}`,
+    );
   }
 
   /**
    * Get top-liked icon sets for a time period
    * @param period - 'day', 'week', 'month', or 'year'
    */
-  async getTopIconSets(period: TimePeriod = DEFAULT_TIME_PERIOD, limit = 10): Promise<{
+  async getTopIconSets(
+    period: TimePeriod = DEFAULT_TIME_PERIOD,
+    limit = 10,
+  ): Promise<{
     iconSets: Array<{
       id: string;
       name: string;
@@ -667,6 +806,9 @@ export class IconSetApiService {
       previewIcons: Array<{ id: string; key: string; svg: string }>;
     }>;
   }> {
-    return this.apiClient.request('GET', `/api/icon-sets/discover/sets?period=${period}&limit=${limit}`);
+    return this.apiClient.request(
+      'GET',
+      `/api/icon-sets/discover/sets?period=${period}&limit=${limit}`,
+    );
   }
 }

@@ -21,19 +21,25 @@ vi.mock('../hooks/usePlaidReauth', () => ({
 }));
 
 const mockFetchWithAuth = vi.fn<
-  (input: string, init: { method: string; correlationId?: string }) => Promise<{ ok: boolean }>
+  (
+    input: string,
+    init: { method: string; correlationId?: string },
+  ) => Promise<{ ok: boolean }>
 >(async () => ({ ok: true }));
 vi.mock('@/services/api/fetchWithAuth', () => ({
-  fetchWithAuth: (input: string, init: { method: string; correlationId?: string }) =>
-    mockFetchWithAuth(input, init),
+  fetchWithAuth: (
+    input: string,
+    init: { method: string; correlationId?: string },
+  ) => mockFetchWithAuth(input, init),
 }));
 
-const mockRequest = vi.fn<
-  (
-    fn: (opts: { correlationId?: string }) => Promise<unknown>,
-    opts: Record<string, unknown>,
-  ) => Promise<unknown>
->();
+const mockRequest =
+  vi.fn<
+    (
+      fn: (opts: { correlationId?: string }) => Promise<unknown>,
+      opts: Record<string, unknown>,
+    ) => Promise<unknown>
+  >();
 vi.mock('@/core/hooks/useApiRequest', () => ({
   useApiRequest: () => ({ request: mockRequest, requestOrThrow: vi.fn() }),
 }));
@@ -71,7 +77,9 @@ vi.mock('@ionic/react', () => ({
     </button>
   ),
   IonContent: ({ children }: any) => <div>{children}</div>,
-  IonIcon: ({ icon }: any) => <span data-testid="ion-icon" data-icon={String(icon)} />,
+  IonIcon: ({ icon }: any) => (
+    <span data-testid="ion-icon" data-icon={String(icon)} />
+  ),
   IonItem: ({ children, className }: any) => (
     <div className={className}>{children}</div>
   ),
@@ -206,14 +214,18 @@ describe('ConnectedBanksSettings — per-row reauth affordance', () => {
 
     // Open the disconnect confirm dialog via the trash icon (mocked into a
     // plain button), then click the Disconnect action inside the dialog.
-    const disconnectIcons = screen.getAllByRole('button', { name: /Disconnect Chase/i });
+    const disconnectIcons = screen.getAllByRole('button', {
+      name: /Disconnect Chase/i,
+    });
     fireEvent.click(disconnectIcons[0]);
     const disconnectButton = await screen.findByText('Disconnect');
     fireEvent.click(disconnectButton.closest('button') ?? disconnectButton);
 
     expect(mockRequest).toHaveBeenCalledTimes(1);
     const callArgs = mockRequest.mock.calls[0];
-    const apiFn = callArgs[0] as (opts: { correlationId?: string }) => Promise<unknown>;
+    const apiFn = callArgs[0] as (opts: {
+      correlationId?: string;
+    }) => Promise<unknown>;
     const opts = callArgs[1] as Record<string, unknown>;
     expect(opts.context).toBe('disconnect bank');
     expect(opts.awaitSSEConfirmation).toBe(true);
@@ -229,7 +241,9 @@ describe('ConnectedBanksSettings — per-row reauth affordance', () => {
     const fetchArgs = mockFetchWithAuth.mock.calls[0];
     expect(fetchArgs[0]).toBe('/api/plaid/items/item-uuid');
     expect((fetchArgs[1] as { method: string }).method).toBe('DELETE');
-    expect((fetchArgs[1] as { correlationId: string }).correlationId).toBe('test-corr-id');
+    expect((fetchArgs[1] as { correlationId: string }).correlationId).toBe(
+      'test-corr-id',
+    );
   });
 
   it('surfaces a thrown error when the API responds non-OK (LOW 1)', async () => {
@@ -249,13 +263,17 @@ describe('ConnectedBanksSettings — per-row reauth affordance', () => {
       />,
     );
 
-    const disconnectIcons = screen.getAllByRole('button', { name: /Disconnect Chase/i });
+    const disconnectIcons = screen.getAllByRole('button', {
+      name: /Disconnect Chase/i,
+    });
     fireEvent.click(disconnectIcons[0]);
     const disconnectButton = await screen.findByText('Disconnect');
     fireEvent.click(disconnectButton.closest('button') ?? disconnectButton);
 
     const callArgs = mockRequest.mock.calls[0];
-    const apiFn = callArgs[0] as (opts: { correlationId?: string }) => Promise<unknown>;
+    const apiFn = callArgs[0] as (opts: {
+      correlationId?: string;
+    }) => Promise<unknown>;
     await expect(apiFn({ correlationId: 'corr-id' })).rejects.toThrow(
       /Failed to disconnect bank/i,
     );

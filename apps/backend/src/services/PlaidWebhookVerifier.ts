@@ -64,7 +64,10 @@ function extractKeyId(jwt: string): string | null {
 
     // Base64url decode
     const header = JSON.parse(
-      Buffer.from(headerPart.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString()
+      Buffer.from(
+        headerPart.replace(/-/g, '+').replace(/_/g, '/'),
+        'base64',
+      ).toString(),
     );
     return header.kid || null;
   } catch {
@@ -96,7 +99,7 @@ async function getPublicKey(keyId: string): Promise<CryptoKey | null> {
       jwk as unknown as JWK,
       { name: 'ECDSA', namedCurve: 'P-256' },
       true,
-      ['verify']
+      ['verify'],
     );
 
     // Cache the key
@@ -133,7 +136,7 @@ function base64urlDecode(str: string): Uint8Array {
  */
 export async function verifyPlaidWebhook(
   rawBody: string,
-  jwtToken: string
+  jwtToken: string,
 ): Promise<boolean> {
   try {
     // 1. Extract key ID from JWT header
@@ -167,7 +170,7 @@ export async function verifyPlaidWebhook(
       { name: 'ECDSA', hash: 'SHA-256' },
       publicKey,
       signature,
-      data
+      data,
     );
 
     if (!isValidSignature) {
@@ -177,7 +180,10 @@ export async function verifyPlaidWebhook(
 
     // 5. Decode payload and verify claims
     const payload = JSON.parse(
-      Buffer.from(payloadB64.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString()
+      Buffer.from(
+        payloadB64.replace(/-/g, '+').replace(/_/g, '/'),
+        'base64',
+      ).toString(),
     );
 
     return verifyPlaidWebhookClaims(payload, rawBody);
@@ -212,7 +218,7 @@ export async function verifyPlaidWebhook(
 export function verifyPlaidWebhookClaims(
   payload: { iat?: unknown; request_body_sha256?: unknown },
   rawBody: string,
-  now: number = Date.now()
+  now: number = Date.now(),
 ): boolean {
   const iat = payload.iat;
   if (typeof iat !== 'number') {
@@ -227,7 +233,9 @@ export function verifyPlaidWebhookClaims(
     return false;
   }
   if (issuedAt - now > sixtySecondsMs) {
-    console.warn('[PlaidWebhookVerifier] Token iat in the future beyond clock-skew tolerance');
+    console.warn(
+      '[PlaidWebhookVerifier] Token iat in the future beyond clock-skew tolerance',
+    );
     return false;
   }
 

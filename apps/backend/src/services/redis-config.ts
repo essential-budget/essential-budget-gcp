@@ -18,7 +18,7 @@ export interface RedisServiceConfig {
 }
 
 export function buildRedisConfig(
-  env: Record<string, string | undefined> = process.env
+  env: Record<string, string | undefined> = process.env,
 ): RedisServiceConfig {
   const disabled = env.REDIS_DISABLED === '1';
   return {

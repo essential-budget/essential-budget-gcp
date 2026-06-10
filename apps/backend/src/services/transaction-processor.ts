@@ -45,7 +45,7 @@ export interface PaddleTransaction {
 export interface ProcessTransactionParams {
   transaction: PaddleTransaction;
   pgUserId: string;
-  firebaseUid: string;  // Required for SSE routing
+  firebaseUid: string; // Required for SSE routing
   userEmail: string;
   requestId: string;
   ipAddress?: string;
@@ -96,9 +96,17 @@ function getCreditsForPriceId(priceId: string): number | null {
  * @returns Processing result with type and details
  */
 export async function processTransactionCompleted(
-  params: ProcessTransactionParams
+  params: ProcessTransactionParams,
 ): Promise<ProcessTransactionResult> {
-  const { transaction, pgUserId, firebaseUid, userEmail, requestId, ipAddress, userAgent } = params;
+  const {
+    transaction,
+    pgUserId,
+    firebaseUid,
+    userEmail,
+    requestId,
+    ipAddress,
+    userAgent,
+  } = params;
 
   // ================================================================
   // DISTINGUISH: Subscription payment vs One-time credit purchase
@@ -133,7 +141,9 @@ export async function processTransactionCompleted(
   const priceId = transaction.items?.[0]?.price?.id;
 
   if (!priceId) {
-    console.warn(`[${requestId}] Transaction ${transaction.id} has no price ID`);
+    console.warn(
+      `[${requestId}] Transaction ${transaction.id} has no price ID`,
+    );
     return { type: 'skipped', reason: 'no_price_id' };
   }
 
@@ -141,7 +151,10 @@ export async function processTransactionCompleted(
 
   if (credits === null) {
     // Not a known credit price - might be another product type
-    console.log(`[${requestId}] Unknown price ID (not a credit pack):`, priceId);
+    console.log(
+      `[${requestId}] Unknown price ID (not a credit pack):`,
+      priceId,
+    );
     return { type: 'skipped', reason: 'unknown_price_id' };
   }
 

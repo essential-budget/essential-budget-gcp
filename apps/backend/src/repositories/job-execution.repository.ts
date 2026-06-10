@@ -67,12 +67,18 @@ export interface JobExecutionRepository {
   /**
    * Get recent executions for a job
    */
-  getRecentExecutions(jobName: string, limit?: number): Promise<JobExecutionRecord[]>;
+  getRecentExecutions(
+    jobName: string,
+    limit?: number,
+  ): Promise<JobExecutionRecord[]>;
 
   /**
    * Cleanup old execution logs
    */
-  cleanup(succeededRetentionDays?: number, failedRetentionDays?: number): Promise<{
+  cleanup(
+    succeededRetentionDays?: number,
+    failedRetentionDays?: number,
+  ): Promise<{
     succeededDeleted: number;
     failedDeleted: number;
   }>;
@@ -109,7 +115,8 @@ export function createJobExecutionRepository(): JobExecutionRepository {
     },
 
     async failJob({ jobId, error, result }): Promise<void> {
-      const errorMessage = error instanceof Error ? error.message : String(error);
+      const errorMessage =
+        error instanceof Error ? error.message : String(error);
       const errorStack = error instanceof Error ? error.stack : undefined;
 
       await sql`
@@ -126,19 +133,23 @@ export function createJobExecutionRepository(): JobExecutionRepository {
       `;
     },
 
-    async getLastExecution(jobName: string): Promise<JobExecutionRecord | null> {
-      const [row] = await sql<Array<{
-        id: string;
-        job_name: string;
-        job_id: string;
-        status: JobStatus;
-        started_at: Date;
-        completed_at: Date | null;
-        duration_ms: number | null;
-        result: Record<string, unknown> | null;
-        error_message: string | null;
-        error_stack: string | null;
-      }>>`
+    async getLastExecution(
+      jobName: string,
+    ): Promise<JobExecutionRecord | null> {
+      const [row] = await sql<
+        Array<{
+          id: string;
+          job_name: string;
+          job_id: string;
+          status: JobStatus;
+          started_at: Date;
+          completed_at: Date | null;
+          duration_ms: number | null;
+          result: Record<string, unknown> | null;
+          error_message: string | null;
+          error_stack: string | null;
+        }>
+      >`
         SELECT id, job_name, job_id, status, started_at, completed_at,
                duration_ms, result, error_message, error_stack
         FROM job_execution_log
@@ -163,19 +174,24 @@ export function createJobExecutionRepository(): JobExecutionRepository {
       };
     },
 
-    async getRecentExecutions(jobName: string, limit = 10): Promise<JobExecutionRecord[]> {
-      const rows = await sql<Array<{
-        id: string;
-        job_name: string;
-        job_id: string;
-        status: JobStatus;
-        started_at: Date;
-        completed_at: Date | null;
-        duration_ms: number | null;
-        result: Record<string, unknown> | null;
-        error_message: string | null;
-        error_stack: string | null;
-      }>>`
+    async getRecentExecutions(
+      jobName: string,
+      limit = 10,
+    ): Promise<JobExecutionRecord[]> {
+      const rows = await sql<
+        Array<{
+          id: string;
+          job_name: string;
+          job_id: string;
+          status: JobStatus;
+          started_at: Date;
+          completed_at: Date | null;
+          duration_ms: number | null;
+          result: Record<string, unknown> | null;
+          error_message: string | null;
+          error_stack: string | null;
+        }>
+      >`
         SELECT id, job_name, job_id, status, started_at, completed_at,
                duration_ms, result, error_message, error_stack
         FROM job_execution_log
@@ -198,14 +214,19 @@ export function createJobExecutionRepository(): JobExecutionRepository {
       }));
     },
 
-    async cleanup(succeededRetentionDays = 90, failedRetentionDays = 180): Promise<{
+    async cleanup(
+      succeededRetentionDays = 90,
+      failedRetentionDays = 180,
+    ): Promise<{
       succeededDeleted: number;
       failedDeleted: number;
     }> {
-      const [result] = await sql<Array<{
-        succeeded_deleted: number;
-        failed_deleted: number;
-      }>>`
+      const [result] = await sql<
+        Array<{
+          succeeded_deleted: number;
+          failed_deleted: number;
+        }>
+      >`
         SELECT * FROM fn_cleanup_job_execution_logs(${succeededRetentionDays}, ${failedRetentionDays})
       `;
 

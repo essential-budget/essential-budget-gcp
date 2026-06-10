@@ -66,7 +66,9 @@ async function saveAIResponseLocally(
       JSON.stringify(jsonData, null, 2),
       'utf-8',
     );
-    console.log(`[AI Debug] [${correlationId}] Saved ${suffix} response to ${filename}`);
+    console.log(
+      `[AI Debug] [${correlationId}] Saved ${suffix} response to ${filename}`,
+    );
   } catch (err) {
     // Don't fail the request if file save fails
     console.warn(`[AI Debug] Failed to save response:`, err);
@@ -80,15 +82,19 @@ const FileSectionSchema = z.object({
   accountName: z.string().min(1).max(200),
   content: z.string().max(500_000),
   plaidAccountId: z.string().uuid().optional(),
-  recurringStreams: z.array(z.object({
-    streamId: z.string().max(200).optional(),
-    streamType: z.string().max(20).optional(),
-    merchantName: z.string().max(200).nullish(),
-    frequency: z.string().max(50).optional(),
-    lastAmount: z.number().optional(),
-    isActive: z.boolean().optional(),
-    categoryPrimary: z.string().max(100).nullish(),
-  })).optional(),
+  recurringStreams: z
+    .array(
+      z.object({
+        streamId: z.string().max(200).optional(),
+        streamType: z.string().max(20).optional(),
+        merchantName: z.string().max(200).nullish(),
+        frequency: z.string().max(50).optional(),
+        lastAmount: z.number().optional(),
+        isActive: z.boolean().optional(),
+        categoryPrimary: z.string().max(100).nullish(),
+      }),
+    )
+    .optional(),
 });
 
 const CreateWithAIRequestSchema = z.object({
@@ -149,7 +155,10 @@ budgetAIRoutes.post('/create-with-ai', async (c) => {
     const pgUser = await ensurePostgresUser(user.uid, user.email, options);
 
     // Rate limit: 20 AI budget creations per day per user
-    const rateLimitResult = await checkRateLimit(`ai-create-budget:${pgUser.id}`, RATE_LIMITS.AI_BUDGET_CREATE);
+    const rateLimitResult = await checkRateLimit(
+      `ai-create-budget:${pgUser.id}`,
+      RATE_LIMITS.AI_BUDGET_CREATE,
+    );
     if (!rateLimitResult.allowed) {
       throw new HTTPException(429, {
         message: `Too many requests. Please try again in ${Math.ceil(rateLimitResult.resetInSeconds / 60)} minutes.`,
@@ -202,14 +211,22 @@ budgetAIRoutes.post('/create-with-ai', async (c) => {
     // The validation schema (with preprocess) is used later to handle AI quirks
     let responseSchema: Record<string, unknown>;
     try {
-      responseSchema = z.toJSONSchema(aiBudgetDataRawSchema) as Record<string, unknown>;
+      responseSchema = z.toJSONSchema(aiBudgetDataRawSchema) as Record<
+        string,
+        unknown
+      >;
 
       // Debug: Log the generated schema to understand what Gemini is receiving
       const schemaStr = JSON.stringify(responseSchema, null, 2);
       console.log('[AI Create Budget] Generated JSON Schema:', schemaStr);
       console.log(
         '[AI Create Budget] Schema properties:',
-        Object.keys((responseSchema as Record<string, unknown>).properties as Record<string, unknown> || {}),
+        Object.keys(
+          ((responseSchema as Record<string, unknown>).properties as Record<
+            string,
+            unknown
+          >) || {},
+        ),
       );
 
       // If schema is empty, log the full schema to debug
@@ -229,7 +246,8 @@ budgetAIRoutes.post('/create-with-ai', async (c) => {
     }
 
     // Build deterministic items from Plaid recurring streams (if present)
-    const { preCreatedItems, preCreatedCategories } = buildPlaidStreamItems(fileSectionsTyped);
+    const { preCreatedItems, preCreatedCategories } =
+      buildPlaidStreamItems(fileSectionsTyped);
 
     const prompt = PromptGenerationService.generateBudgetPrompt(
       transactionText,
@@ -437,13 +455,24 @@ budgetAIRoutes.post('/create-with-ai', async (c) => {
     // Map plaidAccountId onto AI-generated accounts by position
     // File sections and AI accounts are 1:1 in order
     const sectionPlaidIds = fileSectionsTyped.map((s) => s.plaidAccountId);
-    console.log(`[AI Create Budget] [${correlationId}] Section plaidAccountIds:`, sectionPlaidIds);
-    console.log(`[AI Create Budget] [${correlationId}] AI account count: ${validationResult.data.accounts.length}, section count: ${fileSectionsTyped.length}`);
+    console.log(
+      `[AI Create Budget] [${correlationId}] Section plaidAccountIds:`,
+      sectionPlaidIds,
+    );
+    console.log(
+      `[AI Create Budget] [${correlationId}] AI account count: ${validationResult.data.accounts.length}, section count: ${fileSectionsTyped.length}`,
+    );
 
     // Merge pre-created Plaid items into AI response (if any)
-    const mergedData = mergePlaidItemsIntoAIResponse(validationResult.data, preCreatedItems, preCreatedCategories);
+    const mergedData = mergePlaidItemsIntoAIResponse(
+      validationResult.data,
+      preCreatedItems,
+      preCreatedCategories,
+    );
     if (preCreatedItems.length > 0) {
-      console.log(`[AI Create Budget] [${correlationId}] Merged ${preCreatedItems.length} Plaid stream items + ${validationResult.data.items.length} AI items`);
+      console.log(
+        `[AI Create Budget] [${correlationId}] Merged ${preCreatedItems.length} Plaid stream items + ${validationResult.data.items.length} AI items`,
+      );
     }
 
     // Post-process: enforce auto-pay rules that AI may ignore
@@ -470,7 +499,12 @@ budgetAIRoutes.post('/create-with-ai', async (c) => {
     };
 
     // Save modified response with metadata (development only)
-    await saveAIResponseLocally('budget', backupDataWithMetadata, correlationId, 'modified');
+    await saveAIResponseLocally(
+      'budget',
+      backupDataWithMetadata,
+      correlationId,
+      'modified',
+    );
 
     // Import budget directly to database
     const backupRepo = createBackupRepository(options);
@@ -495,7 +529,11 @@ budgetAIRoutes.post('/create-with-ai', async (c) => {
     }
 
     // Set reverse links (plaid_accounts → accounts) and seed balances
-    await linkPlaidAccountsAndSeedBalances(importResult.budgetId, pgUser.id, correlationId);
+    await linkPlaidAccountsAndSeedBalances(
+      importResult.budgetId,
+      pgUser.id,
+      correlationId,
+    );
 
     // Return success with budgetId
     return c.json({
@@ -544,20 +582,22 @@ budgetAIRoutes.post('/create-with-ai', async (c) => {
 });
 
 // Schema for scheduled item events sent from frontend for prompt generation
-const ScheduledItemEventSchema = z.object({
-  itemName: z.string().max(200).optional(),
-  nm: z.string().max(200).optional(),
-  amount: z.number().optional(),
-  amt: z.number().optional(),
-  date: z.string().max(30).optional(),
-  itemId: z.string().max(100).optional(),
-  pos: z.number().optional(),
-  trk: z.boolean().optional(),
-  bnk: z.string().max(200).optional(),
-  frequency: z.string().max(50).optional(),
-  periodStart: z.string().max(30).optional(),
-  periodEnd: z.string().max(30).optional(),
-}).passthrough(); // Allow additional fields from raw ItemEvent format
+const ScheduledItemEventSchema = z
+  .object({
+    itemName: z.string().max(200).optional(),
+    nm: z.string().max(200).optional(),
+    amount: z.number().optional(),
+    amt: z.number().optional(),
+    date: z.string().max(30).optional(),
+    itemId: z.string().max(100).optional(),
+    pos: z.number().optional(),
+    trk: z.boolean().optional(),
+    bnk: z.string().max(200).optional(),
+    frequency: z.string().max(50).optional(),
+    periodStart: z.string().max(30).optional(),
+    periodEnd: z.string().max(30).optional(),
+  })
+  .passthrough(); // Allow additional fields from raw ItemEvent format
 
 const AccountSectionSchema = z.object({
   accountId: z.string().max(100).optional(),
@@ -600,7 +640,10 @@ budgetAIRoutes.post('/match-transactions', async (c) => {
 
     // Rate limit: 50 per day per user (unchanged — deterministic is cheaper
     // but the same endpoint should have the same limit for now)
-    const matchRateLimitResult = await checkRateLimit(`ai-match-tx:${pgUser.id}`, RATE_LIMITS.AI_TRANSACTION_MATCH);
+    const matchRateLimitResult = await checkRateLimit(
+      `ai-match-tx:${pgUser.id}`,
+      RATE_LIMITS.AI_TRANSACTION_MATCH,
+    );
     if (!matchRateLimitResult.allowed) {
       throw new HTTPException(429, {
         message: `Too many requests. Please try again in ${Math.ceil(matchRateLimitResult.resetInSeconds / 60)} minutes.`,
@@ -645,15 +688,22 @@ budgetAIRoutes.post('/match-transactions', async (c) => {
             AND ba.accepted_at IS NOT NULL
         )
     `;
-    const existingHashSet = new Set(existingHashesResult.map((r) => (r as { hash: string }).hash));
-    console.log(`[Match Transactions] [${correlationId}] Found ${existingHashSet.size} existing transaction hashes for budget`);
+    const existingHashSet = new Set(
+      existingHashesResult.map((r) => (r as { hash: string }).hash),
+    );
+    console.log(
+      `[Match Transactions] [${correlationId}] Found ${existingHashSet.size} existing transaction hashes for budget`,
+    );
 
     // Parse CSV sections into structured transactions. Replaces the former
     // regex-based hash extraction (`/,"([a-f0-9]{16})"$/`) with the
     // structured `parseAutoResolveCsvSection` parser. Transactions without a
     // valid hash are skipped — same skip-without-crashing posture as before.
-    const { parseAutoResolveCsvSection } = await import('../services/auto-resolve.deterministic');
-    const autoResolveAccounts: import('../services/auto-resolve.deterministic').AutoResolveAccount[] = [];
+    const { parseAutoResolveCsvSection } = await import(
+      '../services/auto-resolve.deterministic'
+    );
+    const autoResolveAccounts: import('../services/auto-resolve.deterministic').AutoResolveAccount[] =
+      [];
     let totalTx = 0;
     let totalFiltered = 0;
 
@@ -661,22 +711,26 @@ budgetAIRoutes.post('/match-transactions', async (c) => {
       const parsedTxs = parseAutoResolveCsvSection(section.content || '');
       totalTx += parsedTxs.length;
       const newTxs = parsedTxs.filter((t) => {
-        if (existingHashSet.has(t.hash)) { totalFiltered++; return false; }
+        if (existingHashSet.has(t.hash)) {
+          totalFiltered++;
+          return false;
+        }
         return true;
       });
 
-      const events: import('../services/auto-resolve.deterministic').AutoResolveEvent[] = (section.scheduledItemEvents || []).map((e: any) => ({
-        itemId: e.itemId || e.item?.id || e.id || '',
-        pos: e.pos ?? 0,
-        trk: !!(e.trk || e.item?.trk),
-        amount: e.amount || e.amt || 0,
-        date: new Date(e.date || ''),
-        bnk: e.bnk || e.item?.bnk || null,
-        frequency: e.frequency || 'monthly',
-        periodStart: e.periodStart ? new Date(e.periodStart) : undefined,
-        periodEnd: e.periodEnd ? new Date(e.periodEnd) : undefined,
-        itemName: e.itemName || e.nm || '',
-      }));
+      const events: import('../services/auto-resolve.deterministic').AutoResolveEvent[] =
+        (section.scheduledItemEvents || []).map((e: any) => ({
+          itemId: e.itemId || e.item?.id || e.id || '',
+          pos: e.pos ?? 0,
+          trk: !!(e.trk || e.item?.trk),
+          amount: e.amount || e.amt || 0,
+          date: new Date(e.date || ''),
+          bnk: e.bnk || e.item?.bnk || null,
+          frequency: e.frequency || 'monthly',
+          periodStart: e.periodStart ? new Date(e.periodStart) : undefined,
+          periodEnd: e.periodEnd ? new Date(e.periodEnd) : undefined,
+          itemName: e.itemName || e.nm || '',
+        }));
 
       autoResolveAccounts.push({
         accountId: section.accountId || '',
@@ -686,22 +740,31 @@ budgetAIRoutes.post('/match-transactions', async (c) => {
       });
     }
 
-    console.log(`[Match Transactions] [${correlationId}] Parsed ${totalTx} txs, filtered ${totalFiltered} duplicates`);
+    console.log(
+      `[Match Transactions] [${correlationId}] Parsed ${totalTx} txs, filtered ${totalFiltered} duplicates`,
+    );
 
     // Check if all transactions were filtered out (all duplicates)
-    const hasNewTransactions = autoResolveAccounts.some((a) => a.transactions.length > 0);
+    const hasNewTransactions = autoResolveAccounts.some(
+      (a) => a.transactions.length > 0,
+    );
     if (!hasNewTransactions) {
-      console.log(`[Match Transactions] [${correlationId}] All transactions already processed - returning early`);
+      console.log(
+        `[Match Transactions] [${correlationId}] All transactions already processed - returning early`,
+      );
       return c.json({
         success: true,
         matches: {},
-        message: 'All transactions have already been processed. No new matches found.',
+        message:
+          'All transactions have already been processed. No new matches found.',
         filtered: totalFiltered,
       });
     }
 
     // Deterministic match
-    const { computeAutoResolveMatches } = await import('../services/auto-resolve.deterministic');
+    const { computeAutoResolveMatches } = await import(
+      '../services/auto-resolve.deterministic'
+    );
     const matchResult = computeAutoResolveMatches({
       accounts: autoResolveAccounts,
       existingHashes: existingHashSet,
@@ -711,9 +774,13 @@ budgetAIRoutes.post('/match-transactions', async (c) => {
       (sum, a) => sum + a.events.reduce((es, e) => es + e.matches.length, 0),
       0,
     );
-    console.log(`[Match Transactions] [${correlationId}] Deterministic match: ${matchCount} matches across ${matchResult.length} accounts`);
+    console.log(
+      `[Match Transactions] [${correlationId}] Deterministic match: ${matchCount} matches across ${matchResult.length} accounts`,
+    );
 
-    const { recordAutoResolveInvocation } = await import('../services/compare-budget.telemetry');
+    const { recordAutoResolveInvocation } = await import(
+      '../services/compare-budget.telemetry'
+    );
     recordAutoResolveInvocation({
       source: 'file',
       tier: 'integrated',
@@ -760,7 +827,9 @@ budgetAIRoutes.post('/ai-create', async (c) => {
       return c.json(
         {
           error: 'Invalid AI data structure',
-          details: validationResult.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`),
+          details: validationResult.error.issues.map(
+            (i) => `${i.path.join('.')}: ${i.message}`,
+          ),
         },
         400,
       );
@@ -769,7 +838,10 @@ budgetAIRoutes.post('/ai-create', async (c) => {
     const pgUser = await ensurePostgresUser(user.uid, user.email, options);
 
     // Rate limit: 20 budget imports per day per user
-    const aiCreateRateLimit = await checkRateLimit(`budget-import:${pgUser.id}`, RATE_LIMITS.BUDGET_IMPORT);
+    const aiCreateRateLimit = await checkRateLimit(
+      `budget-import:${pgUser.id}`,
+      RATE_LIMITS.BUDGET_IMPORT,
+    );
     if (!aiCreateRateLimit.allowed) {
       throw new HTTPException(429, {
         message: `Too many requests. Please try again in ${Math.ceil(aiCreateRateLimit.resetInSeconds / 60)} minutes.`,

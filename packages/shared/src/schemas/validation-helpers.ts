@@ -7,26 +7,154 @@ import { BudgetingIcons } from '../constants/BudgetingIcons';
 
 // Standard HTML color names (CSS Level 1-4)
 const HTML_COLOR_NAMES = [
-  'aliceblue', 'antiquewhite', 'aqua', 'aquamarine', 'azure', 'beige', 'bisque', 'black',
-  'blanchedalmond', 'blue', 'blueviolet', 'brown', 'burlywood', 'cadetblue', 'chartreuse',
-  'chocolate', 'coral', 'cornflowerblue', 'cornsilk', 'crimson', 'cyan', 'darkblue', 'darkcyan',
-  'darkgoldenrod', 'darkgray', 'darkgrey', 'darkgreen', 'darkkhaki', 'darkmagenta', 'darkolivegreen',
-  'darkorange', 'darkorchid', 'darkred', 'darksalmon', 'darkseagreen', 'darkslateblue', 'darkslategray',
-  'darkslategrey', 'darkturquoise', 'darkviolet', 'deeppink', 'deepskyblue', 'dimgray', 'dimgrey',
-  'dodgerblue', 'firebrick', 'floralwhite', 'forestgreen', 'fuchsia', 'gainsboro', 'ghostwhite',
-  'gold', 'goldenrod', 'gray', 'grey', 'green', 'greenyellow', 'honeydew', 'hotpink', 'indianred',
-  'indigo', 'ivory', 'khaki', 'lavender', 'lavenderblush', 'lawngreen', 'lemonchiffon', 'lightblue',
-  'lightcoral', 'lightcyan', 'lightgoldenrodyellow', 'lightgray', 'lightgrey', 'lightgreen', 'lightpink',
-  'lightsalmon', 'lightseagreen', 'lightskyblue', 'lightslategray', 'lightslategrey', 'lightsteelblue',
-  'lightyellow', 'lime', 'limegreen', 'linen', 'magenta', 'maroon', 'mediumaquamarine', 'mediumblue',
-  'mediumorchid', 'mediumpurple', 'mediumseagreen', 'mediumslateblue', 'mediumspringgreen', 'mediumturquoise',
-  'mediumvioletred', 'midnightblue', 'mintcream', 'mistyrose', 'moccasin', 'navajowhite', 'navy',
-  'oldlace', 'olive', 'olivedrab', 'orange', 'orangered', 'orchid', 'palegoldenrod', 'palegreen',
-  'paleturquoise', 'palevioletred', 'papayawhip', 'peachpuff', 'peru', 'pink', 'plum', 'powderblue',
-  'purple', 'rebeccapurple', 'red', 'rosybrown', 'royalblue', 'saddlebrown', 'salmon', 'sandybrown',
-  'seagreen', 'seashell', 'sienna', 'silver', 'skyblue', 'slateblue', 'slategray', 'slategrey', 'snow',
-  'springgreen', 'steelblue', 'tan', 'teal', 'thistle', 'tomato', 'turquoise', 'violet', 'wheat',
-  'white', 'whitesmoke', 'yellow', 'yellowgreen'
+  'aliceblue',
+  'antiquewhite',
+  'aqua',
+  'aquamarine',
+  'azure',
+  'beige',
+  'bisque',
+  'black',
+  'blanchedalmond',
+  'blue',
+  'blueviolet',
+  'brown',
+  'burlywood',
+  'cadetblue',
+  'chartreuse',
+  'chocolate',
+  'coral',
+  'cornflowerblue',
+  'cornsilk',
+  'crimson',
+  'cyan',
+  'darkblue',
+  'darkcyan',
+  'darkgoldenrod',
+  'darkgray',
+  'darkgrey',
+  'darkgreen',
+  'darkkhaki',
+  'darkmagenta',
+  'darkolivegreen',
+  'darkorange',
+  'darkorchid',
+  'darkred',
+  'darksalmon',
+  'darkseagreen',
+  'darkslateblue',
+  'darkslategray',
+  'darkslategrey',
+  'darkturquoise',
+  'darkviolet',
+  'deeppink',
+  'deepskyblue',
+  'dimgray',
+  'dimgrey',
+  'dodgerblue',
+  'firebrick',
+  'floralwhite',
+  'forestgreen',
+  'fuchsia',
+  'gainsboro',
+  'ghostwhite',
+  'gold',
+  'goldenrod',
+  'gray',
+  'grey',
+  'green',
+  'greenyellow',
+  'honeydew',
+  'hotpink',
+  'indianred',
+  'indigo',
+  'ivory',
+  'khaki',
+  'lavender',
+  'lavenderblush',
+  'lawngreen',
+  'lemonchiffon',
+  'lightblue',
+  'lightcoral',
+  'lightcyan',
+  'lightgoldenrodyellow',
+  'lightgray',
+  'lightgrey',
+  'lightgreen',
+  'lightpink',
+  'lightsalmon',
+  'lightseagreen',
+  'lightskyblue',
+  'lightslategray',
+  'lightslategrey',
+  'lightsteelblue',
+  'lightyellow',
+  'lime',
+  'limegreen',
+  'linen',
+  'magenta',
+  'maroon',
+  'mediumaquamarine',
+  'mediumblue',
+  'mediumorchid',
+  'mediumpurple',
+  'mediumseagreen',
+  'mediumslateblue',
+  'mediumspringgreen',
+  'mediumturquoise',
+  'mediumvioletred',
+  'midnightblue',
+  'mintcream',
+  'mistyrose',
+  'moccasin',
+  'navajowhite',
+  'navy',
+  'oldlace',
+  'olive',
+  'olivedrab',
+  'orange',
+  'orangered',
+  'orchid',
+  'palegoldenrod',
+  'palegreen',
+  'paleturquoise',
+  'palevioletred',
+  'papayawhip',
+  'peachpuff',
+  'peru',
+  'pink',
+  'plum',
+  'powderblue',
+  'purple',
+  'rebeccapurple',
+  'red',
+  'rosybrown',
+  'royalblue',
+  'saddlebrown',
+  'salmon',
+  'sandybrown',
+  'seagreen',
+  'seashell',
+  'sienna',
+  'silver',
+  'skyblue',
+  'slateblue',
+  'slategray',
+  'slategrey',
+  'snow',
+  'springgreen',
+  'steelblue',
+  'tan',
+  'teal',
+  'thistle',
+  'tomato',
+  'turquoise',
+  'violet',
+  'wheat',
+  'white',
+  'whitesmoke',
+  'yellow',
+  'yellowgreen',
 ];
 
 const validIconNames = Object.values(BudgetingIcons) as string[];
@@ -36,7 +164,7 @@ export const iconEnumValues = validIconNames as [string, ...string[]];
 
 // Create a case-insensitive lookup map: lowercase -> correct case
 const iconNameMap = new Map<string, string>(
-  validIconNames.map((name) => [name.toLowerCase(), name])
+  validIconNames.map((name) => [name.toLowerCase(), name]),
 );
 
 /**
@@ -45,33 +173,25 @@ const iconNameMap = new Map<string, string>(
  */
 export const colorOptionalSchema = z
   .string()
-  .refine(
-    (val) => {
-      if (!val || val === '') return true;
-      // Check if hex color
-      if (/^#[0-9A-Fa-f]{6}$/.test(val)) return true;
-      // Check if HTML color name (case-insensitive)
-      return HTML_COLOR_NAMES.includes(val.toLowerCase());
-    },
-    'Invalid color format. Must be a 6-digit hex color (e.g., #FF5733) or a standard HTML color name (e.g., red, blue, etc.)',
-  )
+  .refine((val) => {
+    if (!val || val === '') return true;
+    // Check if hex color
+    if (/^#[0-9A-Fa-f]{6}$/.test(val)) return true;
+    // Check if HTML color name (case-insensitive)
+    return HTML_COLOR_NAMES.includes(val.toLowerCase());
+  }, 'Invalid color format. Must be a 6-digit hex color (e.g., #FF5733) or a standard HTML color name (e.g., red, blue, etc.)')
   .optional();
 
 /**
  * Color validation - accepts hex color (#RRGGBB) or HTML color name
  * Required
  */
-export const colorRequiredSchema = z
-  .string()
-  .refine(
-    (val) => {
-      // Check if hex color
-      if (/^#[0-9A-Fa-f]{6}$/.test(val)) return true;
-      // Check if HTML color name (case-insensitive)
-      return HTML_COLOR_NAMES.includes(val.toLowerCase());
-    },
-    'Invalid color format. Must be a 6-digit hex color (e.g., #FF5733) or a standard HTML color name (e.g., red, blue, etc.)',
-  );
+export const colorRequiredSchema = z.string().refine((val) => {
+  // Check if hex color
+  if (/^#[0-9A-Fa-f]{6}$/.test(val)) return true;
+  // Check if HTML color name (case-insensitive)
+  return HTML_COLOR_NAMES.includes(val.toLowerCase());
+}, 'Invalid color format. Must be a 6-digit hex color (e.g., #FF5733) or a standard HTML color name (e.g., red, blue, etc.)');
 
 /**
  * Check if icon name is a custom icon reference (format: "custom:icon-key")
@@ -113,16 +233,14 @@ export const iconNameOptionalSchema = z
  * and will render with X fallback at display time.
  * Required - transforms to correct case for built-in icons
  */
-export const iconNameRequiredSchema = z
-  .string()
-  .transform((val) => {
-    // Custom icon references pass through unchanged
-    if (isCustomIconReference(val)) return val;
-    // Case-insensitive lookup and transform to correct case for known icons
-    // Unknown icons pass through unchanged (will show X fallback at render time)
-    const correctCase = iconNameMap.get(val.toLowerCase());
-    return correctCase || val;
-  });
+export const iconNameRequiredSchema = z.string().transform((val) => {
+  // Custom icon references pass through unchanged
+  if (isCustomIconReference(val)) return val;
+  // Case-insensitive lookup and transform to correct case for known icons
+  // Unknown icons pass through unchanged (will show X fallback at render time)
+  const correctCase = iconNameMap.get(val.toLowerCase());
+  return correctCase || val;
+});
 
 /**
  * Name validation - non-empty string with max length of 50 characters

@@ -72,6 +72,9 @@ jobs:
       - name: Lint
         run: bun run lint
 
+      - name: Format Check (Prettier)
+        run: bun run format:check
+
       - name: Type Check
         run: bun run type-check
 

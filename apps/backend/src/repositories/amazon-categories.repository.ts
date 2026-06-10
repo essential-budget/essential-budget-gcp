@@ -117,7 +117,10 @@ export class AmazonCategoriesRepository extends BaseRepository<AmazonCategory> {
     }
 
     return allMatches
-      .sort((a, b) => b.relevanceScore - a.relevanceScore || b.priority - a.priority)
+      .sort(
+        (a, b) =>
+          b.relevanceScore - a.relevanceScore || b.priority - a.priority,
+      )
       .slice(0, totalLimit);
   }
 
@@ -132,11 +135,14 @@ export class AmazonCategoriesRepository extends BaseRepository<AmazonCategory> {
     if (terms.length === 0) return [];
 
     // Map to accumulate scores per category
-    const categoryScores = new Map<string, {
-      category: MatchedAmazonCategory;
-      totalScore: number;
-      matchedTerms: string[];
-    }>();
+    const categoryScores = new Map<
+      string,
+      {
+        category: MatchedAmazonCategory;
+        totalScore: number;
+        matchedTerms: string[];
+      }
+    >();
 
     for (const { term, weight } of terms) {
       if (!term || term.trim().length < 2) continue;

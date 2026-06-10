@@ -9,8 +9,8 @@
  * Error categories for retry decision
  */
 export type ErrorCategory =
-  | 'transient'    // Retry: rate limits, timeouts, temporary failures
-  | 'permanent';   // No retry: auth, permissions, invalid input, moderation
+  | 'transient' // Retry: rate limits, timeouts, temporary failures
+  | 'permanent'; // No retry: auth, permissions, invalid input, moderation
 
 /**
  * Result of error classification
@@ -117,7 +117,10 @@ export function classifyError(error: unknown): ClassifiedError {
       message = errorObj.message;
     } else if (errorObj.error && typeof errorObj.error === 'object') {
       const nestedError = errorObj.error as Record<string, unknown>;
-      message = typeof nestedError.message === 'string' ? nestedError.message : JSON.stringify(error);
+      message =
+        typeof nestedError.message === 'string'
+          ? nestedError.message
+          : JSON.stringify(error);
     } else {
       message = JSON.stringify(error);
     }
@@ -208,11 +211,7 @@ export async function withRetry<T>(
   operation: () => Promise<T>,
   options: RetryOptions,
 ): Promise<RetryResult<T>> {
-  const {
-    operationName,
-    retryDelayMs = 1000,
-    logPrefix = '[Retry]',
-  } = options;
+  const { operationName, retryDelayMs = 1000, logPrefix = '[Retry]' } = options;
 
   let attempts = 0;
 

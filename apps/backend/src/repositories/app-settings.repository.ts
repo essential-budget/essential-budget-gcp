@@ -30,7 +30,7 @@ export interface AppSettingsRepository {
 // ============================================================================
 
 export function createAppSettingsRepository(
-  options?: AppSettingsRepositoryOptions
+  options?: AppSettingsRepositoryOptions,
 ): AppSettingsRepository {
   const client = options?.transactionClient || sql;
 

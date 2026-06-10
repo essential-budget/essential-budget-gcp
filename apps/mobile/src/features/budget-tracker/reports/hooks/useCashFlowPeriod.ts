@@ -79,7 +79,13 @@ export function useCashFlowPeriod({
         periodOffset,
         selectedPeriod === 'payperiod' ? payPeriodIncomeDates : undefined,
       ),
-    [selectedPeriod, itemEvents, categories, periodOffset, payPeriodIncomeDates],
+    [
+      selectedPeriod,
+      itemEvents,
+      categories,
+      periodOffset,
+      payPeriodIncomeDates,
+    ],
   );
 
   // Show inline banner when pay period boundaries shift automatically (e.g., after delete/undo of income event)

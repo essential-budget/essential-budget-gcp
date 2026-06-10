@@ -36,7 +36,9 @@ interface UsePlaidBalancesReturn {
  * @param enabled - When false, skips the initial fetch and returns empty results.
  */
 export function usePlaidBalances(enabled = true): UsePlaidBalancesReturn {
-  const [balances, setBalances] = useState<Map<string, PlaidBalance>>(new Map());
+  const [balances, setBalances] = useState<Map<string, PlaidBalance>>(
+    new Map(),
+  );
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<Error | null>(null);
   const [lastRefreshed, setLastRefreshed] = useState<Date | null>(null);

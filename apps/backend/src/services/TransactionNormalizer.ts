@@ -40,7 +40,8 @@ export interface NormalizedTransaction {
   hash: string; // SHA256 content hash
 }
 
-export interface NormalizedTransactionWithAccount extends NormalizedTransaction {
+export interface NormalizedTransactionWithAccount
+  extends NormalizedTransaction {
   plaidAccountId: string; // Our database account ID (UUID)
 }
 
@@ -54,7 +55,7 @@ export class TransactionNormalizer {
    */
   static async normalizePlaidTransaction(
     tx: PlaidRawTransaction,
-    currencyCode: string = 'USD'
+    currencyCode: string = 'USD',
   ): Promise<NormalizedTransaction> {
     // 1. Extract and clean description
     const rawDescription = tx.merchant_name || tx.name;
@@ -89,10 +90,12 @@ export class TransactionNormalizer {
    */
   static async normalizeTransactions(
     transactions: PlaidRawTransaction[],
-    currencyCode: string = 'USD'
+    currencyCode: string = 'USD',
   ): Promise<NormalizedTransaction[]> {
     const posted = transactions.filter((tx) => !tx.pending);
-    return Promise.all(posted.map((tx) => this.normalizePlaidTransaction(tx, currencyCode)));
+    return Promise.all(
+      posted.map((tx) => this.normalizePlaidTransaction(tx, currencyCode)),
+    );
   }
 
   /**
@@ -119,5 +122,4 @@ export class TransactionNormalizer {
     const zeroDecimalCurrencies = ['JPY', 'KRW', 'VND', 'CLP'];
     return zeroDecimalCurrencies.includes(currencyCode.toUpperCase()) ? 0 : 2;
   }
-
 }

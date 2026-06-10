@@ -1,5 +1,8 @@
 import { Hono } from 'hono';
-import { createAccountRepository, createBudgetRepository } from '../repositories';
+import {
+  createAccountRepository,
+  createBudgetRepository,
+} from '../repositories';
 import { authMiddleware } from '../middleware/auth';
 import { requireBudgetAccess } from '../utils/access-control';
 import { jsonValidator } from '../utils/validation-helpers';
@@ -29,35 +32,39 @@ const accountsApp = new Hono<{
 accountsApp.use('*', authMiddleware);
 
 // GET /api/budgets/:budgetId/accounts - Get all accounts for a budget
-accountsApp.get('/budgets/:budgetId/accounts', requireBudgetAccess(), async (c) => {
-  const budgetId = c.get('budgetId')!; // Set by middleware
-  const pgUserId = c.get('pgUserId')!;
-  const usePublicPath = c.get('usePublicPath');
-  const options = getRepositoryOptions(c);
+accountsApp.get(
+  '/budgets/:budgetId/accounts',
+  requireBudgetAccess(),
+  async (c) => {
+    const budgetId = c.get('budgetId')!; // Set by middleware
+    const pgUserId = c.get('pgUserId')!;
+    const usePublicPath = c.get('usePublicPath');
+    const options = getRepositoryOptions(c);
 
-  try {
-    const accountRepository = createAccountRepository(options);
+    try {
+      const accountRepository = createAccountRepository(options);
 
-    const accounts = usePublicPath
-      ? await accountRepository.findByPublicBudget(pgUserId, budgetId)
-      : await accountRepository.findByBudgetId(pgUserId, budgetId);
+      const accounts = usePublicPath
+        ? await accountRepository.findByPublicBudget(pgUserId, budgetId)
+        : await accountRepository.findByBudgetId(pgUserId, budgetId);
 
-    // Mask account names ONLY for public viewers (subscribers without
-    // budget_access). Owners and editors with direct access see the real
-    // DB names so they can manage accounts (the masked label is read-only
-    // because it's a derived display name, not the real identifier — an
-    // owner who only ever saw masked names couldn't add a new account or
-    // edit an existing one).
-    if (usePublicPath) {
-      return c.json({ accounts: maskAccountNames(accounts) });
+      // Mask account names ONLY for public viewers (subscribers without
+      // budget_access). Owners and editors with direct access see the real
+      // DB names so they can manage accounts (the masked label is read-only
+      // because it's a derived display name, not the real identifier — an
+      // owner who only ever saw masked names couldn't add a new account or
+      // edit an existing one).
+      if (usePublicPath) {
+        return c.json({ accounts: maskAccountNames(accounts) });
+      }
+
+      return c.json({ accounts });
+    } catch (error) {
+      console.error('Error fetching accounts:', error);
+      return c.json({ error: 'Failed to fetch accounts' }, 500);
     }
-
-    return c.json({ accounts });
-  } catch (error) {
-    console.error('Error fetching accounts:', error);
-    return c.json({ error: 'Failed to fetch accounts' }, 500);
-  }
-});
+  },
+);
 
 // POST /api/budgets/:budgetId/accounts - Create a new account
 accountsApp.post(
@@ -74,18 +81,27 @@ accountsApp.post(
       // Check resource limit
       const limitCheck = await checkResourceLimit(sql, budgetId, 'accounts');
       if (!limitCheck.allowed) {
-        return c.json({
-          error: `Account limit reached (${limitCheck.used}/${limitCheck.limit} per budget).`,
-        }, 429);
+        return c.json(
+          {
+            error: `Account limit reached (${limitCheck.used}/${limitCheck.limit} per budget).`,
+          },
+          429,
+        );
       }
 
       // Get current accounts to determine sort order if not provided
       if (validated.sort === undefined) {
         const accountRepository = createAccountRepository(options);
-        const existingAccounts = await accountRepository.findByBudgetId(pgUserId, budgetId);
-        validated.sort = existingAccounts.length > 0
-          ? Math.max(...existingAccounts.filter(a => a != null).map(a => a.sort)) + 1
-          : 100;
+        const existingAccounts = await accountRepository.findByBudgetId(
+          pgUserId,
+          budgetId,
+        );
+        validated.sort =
+          existingAccounts.length > 0
+            ? Math.max(
+                ...existingAccounts.filter((a) => a != null).map((a) => a.sort),
+              ) + 1
+            : 100;
       }
 
       const accountRepository = createAccountRepository(options);
@@ -103,7 +119,7 @@ accountsApp.post(
       console.error('Error creating account:', error);
       return c.json({ error: 'Failed to create account' }, 500);
     }
-  }
+  },
 );
 
 // PUT /api/budgets/:budgetId/accounts/:id - Update an account
@@ -129,7 +145,11 @@ accountsApp.put(
 
       const accountRepository = createAccountRepository(options);
 
-      const account = await accountRepository.update(pgUserId, accountId, updates);
+      const account = await accountRepository.update(
+        pgUserId,
+        accountId,
+        updates,
+      );
       if (!account) {
         return c.json({ error: 'Account not found' }, 404);
       }
@@ -145,24 +165,28 @@ accountsApp.put(
       console.error('Error updating account:', error);
       return c.json({ error: 'Failed to update account' }, 500);
     }
-  }
+  },
 );
 
 // DELETE /api/budgets/:budgetId/accounts/:id - Delete an account
-accountsApp.delete('/budgets/:budgetId/accounts/:id', requireBudgetAccess('edit'), async (c) => {
-  const accountId = c.req.param('id');
-  const pgUserId = c.get('pgUserId')!; // Set by middleware
-  const replacementAccountId = c.req.query('replacementAccountId'); // Optional replacement account
-  const options = getRepositoryOptions(c);
+accountsApp.delete(
+  '/budgets/:budgetId/accounts/:id',
+  requireBudgetAccess('edit'),
+  async (c) => {
+    const accountId = c.req.param('id');
+    const pgUserId = c.get('pgUserId')!; // Set by middleware
+    const replacementAccountId = c.req.query('replacementAccountId'); // Optional replacement account
+    const options = getRepositoryOptions(c);
 
-  try {
-    const accountRepository = createAccountRepository(options);
-    await accountRepository.delete(pgUserId, accountId, replacementAccountId);
-    return c.json({ success: true });
-  } catch (error) {
-    console.error('Error deleting account:', error);
-    return c.json({ error: 'Failed to delete account' }, 500);
-  }
-});
+    try {
+      const accountRepository = createAccountRepository(options);
+      await accountRepository.delete(pgUserId, accountId, replacementAccountId);
+      return c.json({ success: true });
+    } catch (error) {
+      console.error('Error deleting account:', error);
+      return c.json({ error: 'Failed to delete account' }, 500);
+    }
+  },
+);
 
 export default accountsApp;

@@ -7,15 +7,22 @@
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
 
 // Use vi.hoisted to create mocks that are available before module imports
-const { mockDataSyncSSE, mockEventAckService, mockRefetchRateLimiter, capturedHandlers } = vi.hoisted(() => {
+const {
+  mockDataSyncSSE,
+  mockEventAckService,
+  mockRefetchRateLimiter,
+  capturedHandlers,
+} = vi.hoisted(() => {
   const handlers = new Map<string, Array<(event: unknown) => void>>();
   return {
     mockDataSyncSSE: {
-      subscribe: vi.fn((eventType: string, handler: (event: unknown) => void) => {
-        const list = handlers.get(eventType) || [];
-        list.push(handler);
-        handlers.set(eventType, list);
-      }),
+      subscribe: vi.fn(
+        (eventType: string, handler: (event: unknown) => void) => {
+          const list = handlers.get(eventType) || [];
+          list.push(handler);
+          handlers.set(eventType, list);
+        },
+      ),
       isConnected: vi.fn().mockReturnValue(true),
       connect: vi.fn(),
       disconnect: vi.fn(),
@@ -32,10 +39,14 @@ const { mockDataSyncSSE, mockEventAckService, mockRefetchRateLimiter, capturedHa
 });
 
 // Helper to get captured SSE handler — fires ALL handlers for the event type
-function getSSEHandler(eventType: string): ((event: unknown) => void) | undefined {
+function getSSEHandler(
+  eventType: string,
+): ((event: unknown) => void) | undefined {
   const list = capturedHandlers.get(eventType);
   if (!list || list.length === 0) return undefined;
-  return (event: unknown) => { for (const h of list) h(event); };
+  return (event: unknown) => {
+    for (const h of list) h(event);
+  };
 }
 
 // Mock Firebase modules to prevent initialization errors
@@ -80,13 +91,27 @@ vi.mock('@my-eb-app/shared', () => ({
 // Import after mocks are set up
 import { EntityStateStore, type PendingOptimistic } from './EntityStateStore';
 import { initializeSSESync, _resetForTesting } from './sse-handlers';
-import type { Item, Account, Category, Budget, ItemEventChange } from '@my-eb-app/shared/types/budget-tracker';
+import type {
+  Item,
+  Account,
+  Category,
+  Budget,
+  ItemEventChange,
+} from '@my-eb-app/shared/types/budget-tracker';
 
 /**
  * Test helper: creates a minimal valid Item for testing
  * The Item type includes runtime-only properties (category, account) that must be present
  */
-function createTestItem(overrides: Partial<Item> & { id: string; nm: string; bgt: string; act: string; cat: string }): Item {
+function createTestItem(
+  overrides: Partial<Item> & {
+    id: string;
+    nm: string;
+    bgt: string;
+    act: string;
+    cat: string;
+  },
+): Item {
   const now = new Date().toISOString();
   const { id, nm, bgt, act, cat, ...rest } = overrides;
   const mockCategory: Category = {
@@ -127,7 +152,13 @@ function createTestItem(overrides: Partial<Item> & { id: string; nm: string; bgt
 /**
  * Test helper: creates a minimal valid ItemEventChange for testing
  */
-function createTestChange(overrides: Partial<ItemEventChange> & { itemId: string; schId: string; pos: number }): ItemEventChange {
+function createTestChange(
+  overrides: Partial<ItemEventChange> & {
+    itemId: string;
+    schId: string;
+    pos: number;
+  },
+): ItemEventChange {
   const now = new Date().toISOString();
   const { itemId, schId, pos, ...rest } = overrides;
   return {
@@ -225,7 +256,9 @@ describe('EntityStateStore - Optimistic Updates', () => {
         rollback: vi.fn(),
       });
 
-      const result = stateManager.confirmOptimistic(correlationId, { id: 'real-123' });
+      const result = stateManager.confirmOptimistic(correlationId, {
+        id: 'real-123',
+      });
 
       expect(result).toBe(true);
       expect(stateManager.hasPendingOptimistic(correlationId)).toBe(false);
@@ -379,7 +412,9 @@ describe('EntityStateStore - Optimistic Updates', () => {
 
   describe('rollbackOptimistic', () => {
     it('should not throw when no pending optimistic exists', () => {
-      expect(() => stateManager.rollbackOptimistic('nonexistent')).not.toThrow();
+      expect(() =>
+        stateManager.rollbackOptimistic('nonexistent'),
+      ).not.toThrow();
     });
 
     it('should call rollback function and remove pending', () => {
@@ -1307,7 +1342,9 @@ describe('EntityStateStore - Rollback Exception Safety', () => {
       entityType: 'item',
       operation: 'create',
       tempId: 'temp-1',
-      rollback: () => { throw new Error('Rollback 1 failed'); },
+      rollback: () => {
+        throw new Error('Rollback 1 failed');
+      },
     });
 
     const rollback2 = vi.fn();
@@ -1391,7 +1428,7 @@ describe('EntityStateStore - Concurrent Mutation State Integrity', () => {
       tempId: 'item-b',
       rollback: () => {
         const items = stateManager.currentItems ?? [];
-        stateManager.setItems(items.filter(i => i.id !== 'item-b'));
+        stateManager.setItems(items.filter((i) => i.id !== 'item-b'));
       },
     });
 
@@ -1409,4 +1446,3 @@ describe('EntityStateStore - Concurrent Mutation State Integrity', () => {
     expect(stateManager.pendingOptimisticCount).toBe(0);
   });
 });
-

@@ -13,7 +13,9 @@ import { fetchWithAuth } from '@/services/api/fetchWithAuth';
 export function getApiBaseUrl(): string {
   // VITE_BACKEND_URL is required, but empty string is valid for local dev with proxy
   if (import.meta.env.VITE_BACKEND_URL === undefined) {
-    throw new Error('VITE_BACKEND_URL environment variable is required. Please set it in your .env file.');
+    throw new Error(
+      'VITE_BACKEND_URL environment variable is required. Please set it in your .env file.',
+    );
   }
   // Empty string means use Vite proxy (same origin for local dev)
   return import.meta.env.VITE_BACKEND_URL || '';
@@ -60,7 +62,7 @@ export const API_CONFIG = {
   // Headers configuration
   headers: {
     'Content-Type': 'application/json',
-    'Accept': 'application/json',
+    Accept: 'application/json',
   },
 };
 
@@ -78,9 +80,12 @@ export function buildApiUrl(endpoint: string): string {
  */
 export async function checkApiHealth(): Promise<boolean> {
   try {
-    const response = await fetchWithAuth(buildApiUrl(API_CONFIG.endpoints.health), {
-      skipAuth: true,
-    });
+    const response = await fetchWithAuth(
+      buildApiUrl(API_CONFIG.endpoints.health),
+      {
+        skipAuth: true,
+      },
+    );
     return response.ok;
   } catch (error) {
     console.error('API health check failed:', error);

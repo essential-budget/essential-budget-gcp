@@ -58,7 +58,8 @@ export function calculateTrackingGroupTotals(
   const totalAbs = newAbsSum + existingAbsSum;
   const budgetAmount = Math.abs(eventBudgetAmount);
   const willResolve = totalAbs >= budgetAmount;
-  const progressPercentage = budgetAmount !== 0 ? (totalAbs / budgetAmount) * 100 : 0;
+  const progressPercentage =
+    budgetAmount !== 0 ? (totalAbs / budgetAmount) * 100 : 0;
 
   return {
     newAbsSum,

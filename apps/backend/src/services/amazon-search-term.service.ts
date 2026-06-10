@@ -45,7 +45,7 @@ export class AmazonSearchTermService {
       cat?: string;
     }>,
     categories: Array<{ id: string; nm: string; typ: 'I' | 'E' | 'T' }>,
-    accounts: Array<{ nm: string; bal: number }>
+    accounts: Array<{ nm: string; bal: number }>,
   ): SpendingSummary {
     // Get expense categories only
     const expenseCategories = categories
@@ -167,7 +167,7 @@ Generate 5-10 relevant Amazon search terms based on this spending data.`;
       if (!parsed.terms || !Array.isArray(parsed.terms)) {
         console.error(
           '[AmazonSearchTermService] Invalid response structure:',
-          parsed
+          parsed,
         );
         return { terms: [] };
       }
@@ -176,7 +176,7 @@ Generate 5-10 relevant Amazon search terms based on this spending data.`;
       const terms = parsed.terms
         .filter(
           (term: unknown): term is string =>
-            typeof term === 'string' && term.trim().length >= 2
+            typeof term === 'string' && term.trim().length >= 2,
         )
         .map((term: string) => term.trim().toLowerCase())
         .slice(0, 10); // Max 10 terms
@@ -185,7 +185,7 @@ Generate 5-10 relevant Amazon search terms based on this spending data.`;
     } catch (error) {
       console.error(
         '[AmazonSearchTermService] Failed to parse AI response:',
-        error
+        error,
       );
       console.error('[AmazonSearchTermService] Raw response:', aiResponse);
       return { terms: [] };

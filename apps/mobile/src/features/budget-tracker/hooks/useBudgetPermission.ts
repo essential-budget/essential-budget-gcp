@@ -45,7 +45,7 @@ export function useBudgetPermission(): UseBudgetPermissionReturn {
     const subscription = budgetTrackerService.budgetPermission$.subscribe(
       (perm: BudgetPermission) => {
         setPermission(perm);
-      }
+      },
     );
 
     return () => subscription.unsubscribe();

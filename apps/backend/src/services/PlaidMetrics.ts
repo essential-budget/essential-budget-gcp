@@ -16,7 +16,11 @@ export type PlaidApiEndpoint =
   | '/accounts/get'
   | '/item/remove';
 
-export type PlaidConnectionEvent = 'connected' | 'disconnected' | 'reauth_required' | 'reauth_completed';
+export type PlaidConnectionEvent =
+  | 'connected'
+  | 'disconnected'
+  | 'reauth_required'
+  | 'reauth_completed';
 
 export type PlaidErrorCode =
   | 'ITEM_LOGIN_REQUIRED'
@@ -34,7 +38,7 @@ export const plaidMetrics = {
     endpoint: PlaidApiEndpoint,
     success: boolean,
     durationMs: number,
-    errorCode?: PlaidErrorCode
+    errorCode?: PlaidErrorCode,
   ): void {
     const metric = {
       type: 'plaid_api_call',
@@ -56,7 +60,7 @@ export const plaidMetrics = {
   trackConnection(
     event: PlaidConnectionEvent,
     itemId: string,
-    institutionName?: string
+    institutionName?: string,
   ): void {
     const metric = {
       type: 'plaid_connection_event',
@@ -73,7 +77,11 @@ export const plaidMetrics = {
    * Track rate limit events
    * Use for alerting when approaching Plaid's limits
    */
-  trackRateLimit(endpoint: PlaidApiEndpoint, currentCount: number, limit: number): void {
+  trackRateLimit(
+    endpoint: PlaidApiEndpoint,
+    currentCount: number,
+    limit: number,
+  ): void {
     const metric = {
       type: 'plaid_rate_limit',
       endpoint,
@@ -96,7 +104,7 @@ export const plaidMetrics = {
     newTransactions: number,
     modifiedTransactions: number,
     removedTransactions: number,
-    durationMs: number
+    durationMs: number,
   ): void {
     const metric = {
       type: 'plaid_transaction_sync',
@@ -105,7 +113,8 @@ export const plaidMetrics = {
       newTransactions,
       modifiedTransactions,
       removedTransactions,
-      totalProcessed: newTransactions + modifiedTransactions + removedTransactions,
+      totalProcessed:
+        newTransactions + modifiedTransactions + removedTransactions,
       durationMs,
       timestamp: Date.now(),
     };
@@ -121,14 +130,15 @@ export const plaidMetrics = {
     accountCount: number,
     fromCache: number,
     fromApi: number,
-    durationMs: number
+    durationMs: number,
   ): void {
     const metric = {
       type: 'plaid_balance_fetch',
       accountCount,
       fromCache,
       fromApi,
-      cacheHitRate: accountCount > 0 ? Math.round((fromCache / accountCount) * 100) : 0,
+      cacheHitRate:
+        accountCount > 0 ? Math.round((fromCache / accountCount) * 100) : 0,
       durationMs,
       timestamp: Date.now(),
     };
@@ -140,7 +150,11 @@ export const plaidMetrics = {
    * Track encryption operations
    * Use for security auditing (without logging sensitive data)
    */
-  trackEncryption(operation: 'encrypt' | 'decrypt', success: boolean, durationMs: number): void {
+  trackEncryption(
+    operation: 'encrypt' | 'decrypt',
+    success: boolean,
+    durationMs: number,
+  ): void {
     const metric = {
       type: 'plaid_encryption',
       operation,

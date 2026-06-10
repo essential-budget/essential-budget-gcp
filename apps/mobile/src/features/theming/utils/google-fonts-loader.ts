@@ -101,7 +101,7 @@ export function loadGoogleFont(fontName: string): void {
 export function loadGoogleFonts(fontNames: string[]): void {
   // Filter to only non-system fonts that haven't been loaded
   const fontsToLoad = fontNames.filter(
-    name => !isSystemFont(name) && !loadedFonts.has(name)
+    (name) => !isSystemFont(name) && !loadedFonts.has(name),
   );
 
   if (fontsToLoad.length === 0) {
@@ -109,12 +109,10 @@ export function loadGoogleFonts(fontNames: string[]): void {
   }
 
   // Mark all as loading
-  fontsToLoad.forEach(name => loadedFonts.add(name));
+  fontsToLoad.forEach((name) => loadedFonts.add(name));
 
   // Build combined Google Fonts URL for efficiency
-  const families = fontsToLoad
-    .map(fontNameToGoogleParam)
-    .join('&family=');
+  const families = fontsToLoad.map(fontNameToGoogleParam).join('&family=');
 
   // Create single link element for all fonts
   const link = document.createElement('link');
@@ -130,7 +128,11 @@ export function loadGoogleFonts(fontNames: string[]): void {
  */
 export function preconnectGoogleFonts(): void {
   // Check if already preconnected
-  if (document.querySelector('link[href*="fonts.googleapis.com"][rel="preconnect"]')) {
+  if (
+    document.querySelector(
+      'link[href*="fonts.googleapis.com"][rel="preconnect"]',
+    )
+  ) {
     return;
   }
 
@@ -223,8 +225,16 @@ export function getCategoryDisplayName(category: FontCategory): string {
 /**
  * Get all font options as a flat array
  */
-export function getAllFontOptions(): Array<{ name: string; displayName: string; category: FontCategory }> {
-  const options: Array<{ name: string; displayName: string; category: FontCategory }> = [];
+export function getAllFontOptions(): Array<{
+  name: string;
+  displayName: string;
+  category: FontCategory;
+}> {
+  const options: Array<{
+    name: string;
+    displayName: string;
+    category: FontCategory;
+  }> = [];
   for (const [category, fonts] of Object.entries(FONT_PICKER_OPTIONS)) {
     for (const font of fonts) {
       options.push({ ...font, category: category as FontCategory });

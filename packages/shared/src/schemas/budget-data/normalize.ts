@@ -66,7 +66,10 @@ export function normalizeAIResponse(data: unknown): unknown {
 
   // Add default beg date if missing and this looks like a schedule object
   // (has amt or dys/dts fields which indicate it's a schedule)
-  if (!('beg' in result) && ('amt' in result || 'dys' in result || 'dts' in result)) {
+  if (
+    !('beg' in result) &&
+    ('amt' in result || 'dys' in result || 'dts' in result)
+  ) {
     result['beg'] = getTodayDateString();
   }
 
@@ -157,7 +160,7 @@ function normalizeIcon(value: string): string {
   // Check if it's a known icon (case-insensitive) and normalize case
   const lowerValue = trimmed.toLowerCase();
   const validIcon = iconEnumValues.find(
-    (icon) => icon.toLowerCase() === lowerValue
+    (icon) => icon.toLowerCase() === lowerValue,
   );
 
   // Return case-normalized icon if known, otherwise pass through unchanged

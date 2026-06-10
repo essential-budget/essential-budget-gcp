@@ -20,7 +20,10 @@ const NameWithBadgeCellRenderer: React.FC<ICellRendererParams> = (params) => {
   if (itemEvent?.periodStart && itemEvent?.periodEnd) {
     const startDate = DateUtils.toDateAtNoon(new Date(itemEvent.periodStart));
     const endDate = DateUtils.toDateAtNoon(new Date(itemEvent.periodEnd));
-    periodDays = Math.round((endDate.getTime() - startDate.getTime()) / (1000 * 60 * 60 * 24)) + 1;
+    periodDays =
+      Math.round(
+        (endDate.getTime() - startDate.getTime()) / (1000 * 60 * 60 * 24),
+      ) + 1;
   }
 
   const badgeText = formatBadgeText(number, periodDays);
@@ -44,8 +47,8 @@ const NameWithBadgeCellRenderer: React.FC<ICellRendererParams> = (params) => {
   // - Income: yellow until goal met, green at 100%+ (goal reached)
   // - Expense: green until limit, yellow at 100%, red when exceeded (over budget)
   const progressThresholds = isIncome
-    ? { success: 100, warning: 1 }  // Income: green at 100%+, yellow below
-    : { danger: 100.0001, warning: 100, success: 1 };  // Expense: red over 100%
+    ? { success: 100, warning: 1 } // Income: green at 100%+, yellow below
+    : { danger: 100.0001, warning: 100, success: 1 }; // Expense: red over 100%
 
   const nameElement = (
     <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -79,8 +82,12 @@ const NameWithBadgeCellRenderer: React.FC<ICellRendererParams> = (params) => {
             style={{
               fontSize: '0.75em',
               color: isIncome
-                ? (spendingProgress >= 100 ? 'var(--ion-color-success)' : 'var(--ion-color-medium)')
-                : (spendingProgress > 100 ? 'var(--ion-color-danger)' : 'var(--ion-color-medium)'),
+                ? spendingProgress >= 100
+                  ? 'var(--ion-color-success)'
+                  : 'var(--ion-color-medium)'
+                : spendingProgress > 100
+                  ? 'var(--ion-color-danger)'
+                  : 'var(--ion-color-medium)',
             }}
           >
             {hasTransactions

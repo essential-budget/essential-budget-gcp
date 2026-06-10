@@ -17,21 +17,31 @@ import type {
   AnalysisNewItem,
 } from '@my-eb-app/shared';
 import { frequencyToSchedule } from '../utils/frequencyToSchedule';
-import type { Item, Account, Category } from '@my-eb-app/shared/types/budget-tracker';
+import type {
+  Item,
+  Account,
+  Category,
+} from '@my-eb-app/shared/types/budget-tracker';
 import { useApiRequest } from '@/core/hooks/useApiRequest';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import './CompareBudgetResults.scss';
 
-
 const formatFrequency = (freq: string): string => {
   switch (freq) {
-    case 'weekly': return '/wk';
-    case 'biweekly': return '/2wk';
-    case 'semi_monthly': return '/2mo';
-    case 'monthly': return '/mo';
-    case 'quarterly': return '/qtr';
-    case 'annually': return '/yr';
-    default: return '';
+    case 'weekly':
+      return '/wk';
+    case 'biweekly':
+      return '/2wk';
+    case 'semi_monthly':
+      return '/2mo';
+    case 'monthly':
+      return '/mo';
+    case 'quarterly':
+      return '/qtr';
+    case 'annually':
+      return '/yr';
+    default:
+      return '';
   }
 };
 
@@ -44,9 +54,12 @@ export function buildCompareBudgetSummary(
   removalCount: number,
 ): string {
   const parts: string[] = [];
-  if (newCount > 0) parts.push(`${newCount} new charge${newCount === 1 ? '' : 's'}`);
-  if (updateCount > 0) parts.push(`${updateCount} budget update${updateCount === 1 ? '' : 's'}`);
-  if (removalCount > 0) parts.push(`${removalCount} inactive item${removalCount === 1 ? '' : 's'}`);
+  if (newCount > 0)
+    parts.push(`${newCount} new charge${newCount === 1 ? '' : 's'}`);
+  if (updateCount > 0)
+    parts.push(`${updateCount} budget update${updateCount === 1 ? '' : 's'}`);
+  if (removalCount > 0)
+    parts.push(`${removalCount} inactive item${removalCount === 1 ? '' : 's'}`);
   if (parts.length === 0) return '';
   if (parts.length === 1) return `Found ${parts[0]}.`;
   if (parts.length === 2) return `Found ${parts[0]} and ${parts[1]}.`;
@@ -79,37 +92,57 @@ export function CompareBudgetResults({
 }: CompareBudgetResultsProps) {
   const { budgetTrackerService } = useApp();
   const { request } = useApiRequest();
-  const [editingNewItem, setEditingNewItem] = useState<AnalysisNewItem | null>(null);
+  const [editingNewItem, setEditingNewItem] = useState<AnalysisNewItem | null>(
+    null,
+  );
   const [editingItemId, setEditingItemId] = useState<string | null>(null);
   const [dismissedNew, setDismissedNew] = useState<Set<number>>(new Set());
-  const [dismissedUpdates, setDismissedUpdates] = useState<Set<string>>(new Set());
-  const [dismissedRemovals, setDismissedRemovals] = useState<Set<string>>(new Set());
+  const [dismissedUpdates, setDismissedUpdates] = useState<Set<string>>(
+    new Set(),
+  );
+  const [dismissedRemovals, setDismissedRemovals] = useState<Set<string>>(
+    new Set(),
+  );
 
   const visibleNew = useMemo(
     () => (analysis.newItems ?? []).filter((_, i) => !dismissedNew.has(i)),
     [analysis.newItems, dismissedNew],
   );
   const visibleUpdates = useMemo(
-    () => (analysis.updates ?? []).filter((u) => !dismissedUpdates.has(u.itemId)),
+    () =>
+      (analysis.updates ?? []).filter((u) => !dismissedUpdates.has(u.itemId)),
     [analysis.updates, dismissedUpdates],
   );
   const visibleRemovals = useMemo(
-    () => (analysis.removals ?? []).filter((r) => !dismissedRemovals.has(r.itemId)),
+    () =>
+      (analysis.removals ?? []).filter((r) => !dismissedRemovals.has(r.itemId)),
     [analysis.removals, dismissedRemovals],
   );
 
-  const isEmpty = visibleNew.length === 0 && visibleUpdates.length === 0 && visibleRemovals.length === 0;
+  const isEmpty =
+    visibleNew.length === 0 &&
+    visibleUpdates.length === 0 &&
+    visibleRemovals.length === 0;
 
   const liveSummary = useMemo(
-    () => buildCompareBudgetSummary(visibleNew.length, visibleUpdates.length, visibleRemovals.length),
+    () =>
+      buildCompareBudgetSummary(
+        visibleNew.length,
+        visibleUpdates.length,
+        visibleRemovals.length,
+      ),
     [visibleNew.length, visibleUpdates.length, visibleRemovals.length],
   );
 
   // Pre-fill Item for "Add" flow
   const prefillItem = useMemo((): Item | undefined => {
     if (!editingNewItem) return undefined;
-    const schedule = frequencyToSchedule(editingNewItem.freq, editingNewItem.amt);
-    const accountId = accounts.find((a) => a.nm === editingNewItem.act)?.id || '';
+    const schedule = frequencyToSchedule(
+      editingNewItem.freq,
+      editingNewItem.amt,
+    );
+    const accountId =
+      accounts.find((a) => a.nm === editingNewItem.act)?.id || '';
 
     // Look up the AI-suggested category by name across the (potentially nested)
     // category tree. Match the item's typ to avoid an income item landing in
@@ -118,7 +151,8 @@ export function CompareBudgetResults({
     if (editingNewItem.cat) {
       const findByName = (cats: Category[]): Category | undefined => {
         for (const c of cats) {
-          if (c.nm === editingNewItem.cat && c.typ === editingNewItem.typ) return c;
+          if (c.nm === editingNewItem.cat && c.typ === editingNewItem.typ)
+            return c;
           const fromChild = c.children ? findByName(c.children) : undefined;
           if (fromChild) return fromChild;
         }
@@ -211,10 +245,17 @@ export function CompareBudgetResults({
 
       {isEmpty ? (
         <div className="compare-budget-empty">
-          <Icon ionIcon={checkmarkCircleOutline} size="2.5rem" color="var(--ion-color-success)" />
+          <Icon
+            ionIcon={checkmarkCircleOutline}
+            size="2.5rem"
+            color="var(--ion-color-success)"
+          />
           <IonText color="medium">
             <h3>Budget Up to Date</h3>
-            <p>No adjustments needed. Your budget aligns with your recent transaction activity.</p>
+            <p>
+              No adjustments needed. Your budget aligns with your recent
+              transaction activity.
+            </p>
           </IonText>
         </div>
       ) : (
@@ -224,7 +265,13 @@ export function CompareBudgetResults({
               <IonListHeader>
                 <IonLabel>New Items</IonLabel>
               </IonListHeader>
-              <IonNote style={{ padding: '0 16px 8px', display: 'block', fontSize: '0.8rem' }}>
+              <IonNote
+                style={{
+                  padding: '0 16px 8px',
+                  display: 'block',
+                  fontSize: '0.8rem',
+                }}
+              >
                 Recurring charges found in your transactions.
               </IonNote>
               {visibleNew.map((item, idx) => (
@@ -237,9 +284,21 @@ export function CompareBudgetResults({
                       {item.typ === 'I' ? ' · Income' : ''}
                       {item.trk ? ' · Tracking' : ''}
                     </p>
-                    <p style={{ fontSize: '0.75rem', color: 'var(--ion-color-medium)' }}>{item.reason}</p>
+                    <p
+                      style={{
+                        fontSize: '0.75rem',
+                        color: 'var(--ion-color-medium)',
+                      }}
+                    >
+                      {item.reason}
+                    </p>
                   </IonLabel>
-                  <IonButton slot="end" size="small" fill="outline" onClick={() => setEditingNewItem(item)}>
+                  <IonButton
+                    slot="end"
+                    size="small"
+                    fill="outline"
+                    onClick={() => setEditingNewItem(item)}
+                  >
                     Add
                   </IonButton>
                 </IonItem>
@@ -252,7 +311,13 @@ export function CompareBudgetResults({
               <IonListHeader>
                 <IonLabel>Amount Changes</IonLabel>
               </IonListHeader>
-              <IonNote style={{ padding: '0 16px 8px', display: 'block', fontSize: '0.8rem' }}>
+              <IonNote
+                style={{
+                  padding: '0 16px 8px',
+                  display: 'block',
+                  fontSize: '0.8rem',
+                }}
+              >
                 Your actual spending differs from your budget.
               </IonNote>
               {visibleUpdates.map((update) => {
@@ -265,23 +330,53 @@ export function CompareBudgetResults({
                     <IonLabel>
                       <h2>{item.nm}</h2>
                       <p>
-                        {NumberUtils.formatCurrency(update.currentAmt, currency)}
+                        {NumberUtils.formatCurrency(
+                          update.currentAmt,
+                          currency,
+                        )}
                         {' → '}
-                        <span style={{ color: isIncrease ? 'var(--ion-color-danger)' : 'var(--ion-color-success)' }}>
-                          {NumberUtils.formatCurrency(update.suggestedAmt, currency)}
+                        <span
+                          style={{
+                            color: isIncrease
+                              ? 'var(--ion-color-danger)'
+                              : 'var(--ion-color-success)',
+                          }}
+                        >
+                          {NumberUtils.formatCurrency(
+                            update.suggestedAmt,
+                            currency,
+                          )}
                         </span>
                         {' ('}
                         {isIncrease ? '+' : ''}
                         {NumberUtils.formatCurrency(diff, currency)}
                         {')'}
                       </p>
-                      <p style={{ fontSize: '0.75rem', color: 'var(--ion-color-medium)' }}>{update.reason}</p>
+                      <p
+                        style={{
+                          fontSize: '0.75rem',
+                          color: 'var(--ion-color-medium)',
+                        }}
+                      >
+                        {update.reason}
+                      </p>
                     </IonLabel>
                     <div slot="end" className="compare-budget-action-stack">
-                      <IonButton size="small" fill="outline" color="medium" onClick={() => setEditingItemId(update.itemId)}>
+                      <IonButton
+                        size="small"
+                        fill="outline"
+                        color="medium"
+                        onClick={() => setEditingItemId(update.itemId)}
+                      >
                         Review
                       </IonButton>
-                      <IonButton size="small" fill="outline" onClick={() => handleUpdateAccept(update.itemId, update.suggestedAmt)}>
+                      <IonButton
+                        size="small"
+                        fill="outline"
+                        onClick={() =>
+                          handleUpdateAccept(update.itemId, update.suggestedAmt)
+                        }
+                      >
                         Update
                       </IonButton>
                     </div>
@@ -296,7 +391,13 @@ export function CompareBudgetResults({
               <IonListHeader>
                 <IonLabel>Items to Review</IonLabel>
               </IonListHeader>
-              <IonNote style={{ padding: '0 16px 8px', display: 'block', fontSize: '0.8rem' }}>
+              <IonNote
+                style={{
+                  padding: '0 16px 8px',
+                  display: 'block',
+                  fontSize: '0.8rem',
+                }}
+              >
                 These items may no longer be active.
               </IonNote>
               {visibleRemovals.map((removal) => {
@@ -306,9 +407,22 @@ export function CompareBudgetResults({
                   <IonItem key={`remove-${removal.itemId}`}>
                     <IonLabel>
                       <h2>{item.nm}</h2>
-                      <p style={{ fontSize: '0.75rem', color: 'var(--ion-color-medium)' }}>{removal.reason}</p>
+                      <p
+                        style={{
+                          fontSize: '0.75rem',
+                          color: 'var(--ion-color-medium)',
+                        }}
+                      >
+                        {removal.reason}
+                      </p>
                     </IonLabel>
-                    <IonButton slot="end" size="small" fill="outline" color="medium" onClick={() => setEditingItemId(removal.itemId)}>
+                    <IonButton
+                      slot="end"
+                      size="small"
+                      fill="outline"
+                      color="medium"
+                      onClick={() => setEditingItemId(removal.itemId)}
+                    >
                       Review
                     </IonButton>
                   </IonItem>

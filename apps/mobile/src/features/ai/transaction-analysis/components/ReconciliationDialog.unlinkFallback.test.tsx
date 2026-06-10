@@ -1,10 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 
-const {
-  mockUsePlaidAccounts,
-  mockSubscriptionIsPremium,
-} = vi.hoisted(() => ({
+const { mockUsePlaidAccounts, mockSubscriptionIsPremium } = vi.hoisted(() => ({
   mockUsePlaidAccounts: vi.fn(),
   mockSubscriptionIsPremium: vi.fn(),
 }));
@@ -152,15 +149,13 @@ vi.mock('@/core/contexts/ThemeContext', () => ({
   useTheme: () => ({ palette: { pal: ['#000'] }, backgroundColor: '#fff' }),
 }));
 
-vi.mock(
-  '@/core/features/subscription/services/SubscriptionService',
-  () => ({
-    subscriptionService: { isPremium: () => mockSubscriptionIsPremium() },
-  }),
-);
+vi.mock('@/core/features/subscription/services/SubscriptionService', () => ({
+  subscriptionService: { isPremium: () => mockSubscriptionIsPremium() },
+}));
 
 vi.mock('@/core/components/StandardModalLayout', () => ({
-  default: ({ children, isOpen }: any) => (isOpen ? <div>{children}</div> : null),
+  default: ({ children, isOpen }: any) =>
+    isOpen ? <div>{children}</div> : null,
 }));
 
 vi.mock('@ionic/react', () => ({

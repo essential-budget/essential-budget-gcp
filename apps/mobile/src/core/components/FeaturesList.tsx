@@ -13,9 +13,14 @@ const FeaturesList: React.FC<FeaturesListProps> = ({
   color,
 }) => {
   if (variant === 'inline') {
-    const style = color ? { color, '--features-list-color': color } as React.CSSProperties : undefined;
+    const style = color
+      ? ({ color, '--features-list-color': color } as React.CSSProperties)
+      : undefined;
     return (
-      <div className={`features-list--inline${className ? ` ${className}` : ''}`} style={style}>
+      <div
+        className={`features-list--inline${className ? ` ${className}` : ''}`}
+        style={style}
+      >
         <span>Plan</span>
         <span className="features-list__bullet" />
         <span>Adapt</span>

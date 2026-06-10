@@ -58,7 +58,10 @@ notificationRoutes.get('/', async (c) => {
 
     // Check for pending app update if currentVersion provided
     if (currentVersion) {
-      const pendingUpdate = await appUpdateRepo.getPendingUpdate(pgUser.id, currentVersion);
+      const pendingUpdate = await appUpdateRepo.getPendingUpdate(
+        pgUser.id,
+        currentVersion,
+      );
 
       if (pendingUpdate) {
         // Create a notification-shaped object for the app update
@@ -85,10 +88,7 @@ notificationRoutes.get('/', async (c) => {
     return c.json(result);
   } catch (error) {
     console.error('Error fetching notifications:', error);
-    return c.json(
-      { error: 'Failed to fetch notifications' },
-      500
-    );
+    return c.json({ error: 'Failed to fetch notifications' }, 500);
   }
 });
 
@@ -109,10 +109,7 @@ notificationRoutes.get('/unread-count', async (c) => {
     return c.json({ count });
   } catch (error) {
     console.error('Error fetching unread count:', error);
-    return c.json(
-      { error: 'Failed to fetch unread count' },
-      500
-    );
+    return c.json({ error: 'Failed to fetch unread count' }, 500);
   }
 });
 
@@ -125,13 +122,19 @@ notificationRoutes.patch('/read', async (c) => {
   const options = getRepositoryOptions(c);
 
   try {
-    const body = await validateRequestBody(c, MarkNotificationsReadRequestSchema);
+    const body = await validateRequestBody(
+      c,
+      MarkNotificationsReadRequestSchema,
+    );
     if (!body) return;
 
     const pgUser = await ensurePostgresUser(user.uid, user.email!, options);
     const notificationRepo = createNotificationRepository(options);
 
-    const markedCount = await notificationRepo.markAsRead(pgUser.id, body.notificationIds);
+    const markedCount = await notificationRepo.markAsRead(
+      pgUser.id,
+      body.notificationIds,
+    );
 
     return c.json({
       success: true,
@@ -139,10 +142,7 @@ notificationRoutes.patch('/read', async (c) => {
     });
   } catch (error) {
     console.error('Error marking notifications as read:', error);
-    return c.json(
-      { error: 'Failed to mark notifications as read' },
-      500
-    );
+    return c.json({ error: 'Failed to mark notifications as read' }, 500);
   }
 });
 
@@ -157,7 +157,9 @@ notificationRoutes.get('/prefs', async (c) => {
 
   try {
     const pgUser = await ensurePostgresUser(user.uid, user.email!, options);
-    const prefs = await createNotificationPrefsRepository(options).get(pgUser.id);
+    const prefs = await createNotificationPrefsRepository(options).get(
+      pgUser.id,
+    );
     return c.json(prefs);
   } catch (error) {
     console.error('Error fetching notification prefs:', error);
@@ -210,10 +212,7 @@ notificationRoutes.post('/dismiss-app-update', async (c) => {
     return c.json({ success: true });
   } catch (error) {
     console.error('Error dismissing app update:', error);
-    return c.json(
-      { error: 'Failed to dismiss app update' },
-      500
-    );
+    return c.json({ error: 'Failed to dismiss app update' }, 500);
   }
 });
 

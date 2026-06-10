@@ -31,7 +31,6 @@ const QUALITY_CREDITS: Record<ImagenQuality, number> = {
   high: 3,
 };
 
-
 interface BatchGenerateDialogProps {
   isOpen: boolean;
   selectedIcons: IconRowData[];
@@ -50,7 +49,8 @@ export const BatchGenerateDialog: React.FC<BatchGenerateDialogProps> = ({
   onQualityChange,
 }) => {
   const [quality, setQuality] = useState<ImagenQuality>(initialQuality);
-  const { balance: creditBalance, isLoading: creditsLoading } = useCreditBalance();
+  const { balance: creditBalance, isLoading: creditsLoading } =
+    useCreditBalance();
 
   // Sync quality with parent when dialog opens
   useEffect(() => {

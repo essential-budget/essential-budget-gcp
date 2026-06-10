@@ -46,51 +46,56 @@ export interface IconButtonProps {
   showBadgeWhenZero?: boolean;
 }
 
-export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(({
-  icon,
-  ionIcon,
-  src,
-  onClick,
-  onMouseDown,
-  disabled = false,
-  ariaLabel,
-  title,
-  testId,
-  className = '',
-  id,
-  iconStyle,
-  onAnimationEnd,
-  style,
-  badgeCount,
-  badgeImportance,
-  showBadgeWhenZero,
-}, ref) => {
-  return (
-    <button
-      ref={ref}
-      id={id}
-      className={`eb-icon-button ${disabled ? 'disabled' : ''} ${className}`}
-      onClick={onClick}
-      onMouseDown={onMouseDown}
-      disabled={disabled}
-      aria-label={ariaLabel}
-      title={title || ariaLabel}
-      data-testid={testId}
-      onAnimationEnd={onAnimationEnd}
-      style={style}
-    >
-      <Icon
-        icon={icon}
-        ionIcon={ionIcon}
-        src={src}
-        style={iconStyle}
-        badgeCount={badgeCount}
-        badgeImportance={badgeImportance}
-        showBadgeWhenZero={showBadgeWhenZero}
-      />
-    </button>
-  );
-});
+export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(
+  (
+    {
+      icon,
+      ionIcon,
+      src,
+      onClick,
+      onMouseDown,
+      disabled = false,
+      ariaLabel,
+      title,
+      testId,
+      className = '',
+      id,
+      iconStyle,
+      onAnimationEnd,
+      style,
+      badgeCount,
+      badgeImportance,
+      showBadgeWhenZero,
+    },
+    ref,
+  ) => {
+    return (
+      <button
+        ref={ref}
+        id={id}
+        className={`eb-icon-button ${disabled ? 'disabled' : ''} ${className}`}
+        onClick={onClick}
+        onMouseDown={onMouseDown}
+        disabled={disabled}
+        aria-label={ariaLabel}
+        title={title || ariaLabel}
+        data-testid={testId}
+        onAnimationEnd={onAnimationEnd}
+        style={style}
+      >
+        <Icon
+          icon={icon}
+          ionIcon={ionIcon}
+          src={src}
+          style={iconStyle}
+          badgeCount={badgeCount}
+          badgeImportance={badgeImportance}
+          showBadgeWhenZero={showBadgeWhenZero}
+        />
+      </button>
+    );
+  },
+);
 
 IconButton.displayName = 'IconButton';
 

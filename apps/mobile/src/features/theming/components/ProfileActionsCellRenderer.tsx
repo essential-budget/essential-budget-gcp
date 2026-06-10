@@ -13,8 +13,16 @@ export interface ProfileActionsCellRendererProps extends ICellRendererParams {
   showNavigate?: boolean;
 }
 
-const ProfileActionsCellRenderer: React.FC<ProfileActionsCellRendererProps> = (props) => {
-  const { data, onToggleLike, onNavigate, isLikedField = 'isLiked', showNavigate = true } = props;
+const ProfileActionsCellRenderer: React.FC<ProfileActionsCellRendererProps> = (
+  props,
+) => {
+  const {
+    data,
+    onToggleLike,
+    onNavigate,
+    isLikedField = 'isLiked',
+    showNavigate = true,
+  } = props;
 
   if (!data || data.header) return null;
 

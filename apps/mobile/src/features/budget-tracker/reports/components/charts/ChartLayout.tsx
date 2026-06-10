@@ -530,15 +530,15 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
             >
               {legendWidth > 0 && (
                 <div
-                className="legend-content"
-                style={{
-                  minWidth: '20em',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  flex: '1 1 auto',
-                  minHeight: 0,
-                }}
-              >
+                  className="legend-content"
+                  style={{
+                    minWidth: '20em',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    flex: '1 1 auto',
+                    minHeight: 0,
+                  }}
+                >
                   {/* Legend Header */}
                   {legendHeader && (
                     <div style={{ flexShrink: 0, padding: '8px 16px 0 16px' }}>

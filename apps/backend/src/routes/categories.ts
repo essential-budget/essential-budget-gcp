@@ -26,27 +26,30 @@ const categoriesApp = new Hono<{
 // Apply auth middleware to all routes
 categoriesApp.use('*', authMiddleware);
 
-
 // GET /api/budgets/:budgetId/categories - Get all categories for a budget (with hierarchy)
-categoriesApp.get('/budgets/:budgetId/categories', requireBudgetAccess(), async (c) => {
-  const budgetId = c.get('budgetId');
-  const pgUserId = c.get('pgUserId');
-  const usePublicPath = c.get('usePublicPath');
+categoriesApp.get(
+  '/budgets/:budgetId/categories',
+  requireBudgetAccess(),
+  async (c) => {
+    const budgetId = c.get('budgetId');
+    const pgUserId = c.get('pgUserId');
+    const usePublicPath = c.get('usePublicPath');
 
-  try {
-    const options = getRepositoryOptions(c);
-    const categoryRepository = createCategoryRepository(options);
+    try {
+      const options = getRepositoryOptions(c);
+      const categoryRepository = createCategoryRepository(options);
 
-    const categories = usePublicPath
-      ? await categoryRepository.findByPublicBudget(pgUserId, budgetId)
-      : await categoryRepository.findByBudgetId(pgUserId, budgetId);
+      const categories = usePublicPath
+        ? await categoryRepository.findByPublicBudget(pgUserId, budgetId)
+        : await categoryRepository.findByBudgetId(pgUserId, budgetId);
 
-    return c.json({ categories });
-  } catch (error) {
-    console.error('Error fetching categories:', error);
-    return c.json({ error: 'Failed to fetch categories' }, 500);
-  }
-});
+      return c.json({ categories });
+    } catch (error) {
+      console.error('Error fetching categories:', error);
+      return c.json({ error: 'Failed to fetch categories' }, 500);
+    }
+  },
+);
 
 // POST /api/budgets/:budgetId/categories - Create a new category
 categoriesApp.post(
@@ -64,23 +67,32 @@ categoriesApp.post(
       // Check resource limit
       const limitCheck = await checkResourceLimit(sql, budgetId, 'categories');
       if (!limitCheck.allowed) {
-        return c.json({
-          error: `Category limit reached (${limitCheck.used}/${limitCheck.limit} per budget).`,
-        }, 429);
+        return c.json(
+          {
+            error: `Category limit reached (${limitCheck.used}/${limitCheck.limit} per budget).`,
+          },
+          429,
+        );
       }
 
       const categoryRepository = createCategoryRepository(options);
 
       // Get current categories to determine sort order if not provided
       if (validated.sort === undefined) {
-        const existingCategories = await categoryRepository.findByBudgetId(pgUserId, budgetId);
+        const existingCategories = await categoryRepository.findByBudgetId(
+          pgUserId,
+          budgetId,
+        );
         // If it has a parent, count siblings; otherwise count root categories
         const siblings = validated.par
-          ? existingCategories.filter(cat => cat.par === validated.par)
-          : existingCategories.filter(cat => !cat.par);
-        validated.sort = siblings.length > 0
-          ? Math.max(...siblings.filter(s => s != null).map(s => s.sort)) + 1
-          : 100;
+          ? existingCategories.filter((cat) => cat.par === validated.par)
+          : existingCategories.filter((cat) => !cat.par);
+        validated.sort =
+          siblings.length > 0
+            ? Math.max(
+                ...siblings.filter((s) => s != null).map((s) => s.sort),
+              ) + 1
+            : 100;
       }
 
       const category = await categoryRepository.create(pgUserId, {
@@ -98,7 +110,7 @@ categoriesApp.post(
       console.error('Error creating category:', error);
       return c.json({ error: 'Failed to create category' }, 500);
     }
-  }
+  },
 );
 
 // PUT /api/budgets/:budgetId/categories/:id - Update a category
@@ -115,7 +127,11 @@ categoriesApp.put(
       const options = getRepositoryOptions(c);
       const categoryRepository = createCategoryRepository(options);
 
-      const category = await categoryRepository.update(pgUserId, categoryId, validated);
+      const category = await categoryRepository.update(
+        pgUserId,
+        categoryId,
+        validated,
+      );
       if (!category) {
         return c.json({ error: 'Category not found' }, 404);
       }
@@ -129,25 +145,33 @@ categoriesApp.put(
       console.error('Error updating category:', error);
       return c.json({ error: 'Failed to update category' }, 500);
     }
-  }
+  },
 );
 
 // DELETE /api/budgets/:budgetId/categories/:id - Delete a category (and its children)
-categoriesApp.delete('/budgets/:budgetId/categories/:id', requireBudgetAccess('edit'), async (c) => {
-  const categoryId = c.req.param('id');
-  const pgUserId = c.get('pgUserId');
-  const replacementCategoryId = c.req.query('replacementCategoryId'); // Optional replacement category
+categoriesApp.delete(
+  '/budgets/:budgetId/categories/:id',
+  requireBudgetAccess('edit'),
+  async (c) => {
+    const categoryId = c.req.param('id');
+    const pgUserId = c.get('pgUserId');
+    const replacementCategoryId = c.req.query('replacementCategoryId'); // Optional replacement category
 
-  try {
-    const options = getRepositoryOptions(c);
-    const categoryRepository = createCategoryRepository(options);
+    try {
+      const options = getRepositoryOptions(c);
+      const categoryRepository = createCategoryRepository(options);
 
-    await categoryRepository.delete(pgUserId, categoryId, replacementCategoryId);
-    return c.json({ success: true });
-  } catch (error) {
-    console.error('Error deleting category:', error);
-    return c.json({ error: 'Failed to delete category' }, 500);
-  }
-});
+      await categoryRepository.delete(
+        pgUserId,
+        categoryId,
+        replacementCategoryId,
+      );
+      return c.json({ success: true });
+    } catch (error) {
+      console.error('Error deleting category:', error);
+      return c.json({ error: 'Failed to delete category' }, 500);
+    }
+  },
+);
 
 export default categoriesApp;

@@ -5,7 +5,11 @@
  * Separate from text generation to maintain single responsibility.
  */
 
-import { GoogleGenAI, PersonGeneration, SafetyFilterLevel } from '@google/genai';
+import {
+  GoogleGenAI,
+  PersonGeneration,
+  SafetyFilterLevel,
+} from '@google/genai';
 import AI_BACKEND_CONFIG from '../config/ai.config';
 import { getImageGenerationCost } from '../config/ai-pricing.config';
 import { withRetry } from './retry';
@@ -97,11 +101,16 @@ export class ImageGenerationProvider {
       return {
         success: false,
         images: [],
-        error: 'Image generation client not configured. Check GCP_PROJECT_ID and GCP_LOCATION.',
+        error:
+          'Image generation client not configured. Check GCP_PROJECT_ID and GCP_LOCATION.',
       };
     }
 
-    const { numberOfImages = 1, aspectRatio = '1:1', personGeneration = PersonGeneration.DONT_ALLOW } = config;
+    const {
+      numberOfImages = 1,
+      aspectRatio = '1:1',
+      personGeneration = PersonGeneration.DONT_ALLOW,
+    } = config;
 
     // Generate random seed for variation (Imagen uses same output for same prompt without seed)
     const seed = Math.floor(Math.random() * 2147483647);
@@ -110,7 +119,9 @@ export class ImageGenerationProvider {
     // Wrap the Imagen API call with retry logic
     const retryResult = await withRetry(
       async () => {
-        console.log(`[ImageGenerationProvider] Generating ${numberOfImages} image(s) with ${model}, seed=${seed}`);
+        console.log(
+          `[ImageGenerationProvider] Generating ${numberOfImages} image(s) with ${model}, seed=${seed}`,
+        );
 
         const response = await this.client!.models.generateImages({
           model,
@@ -134,15 +145,23 @@ export class ImageGenerationProvider {
 
         return response;
       },
-      { operationName: 'image-generation', logPrefix: '[ImageGenerationProvider]' },
+      {
+        operationName: 'image-generation',
+        logPrefix: '[ImageGenerationProvider]',
+      },
     );
 
     const responseTimeMs = Date.now() - startTime;
-    console.log(`[ImageGenerationProvider] Response received in ${responseTimeMs}ms`);
+    console.log(
+      `[ImageGenerationProvider] Response received in ${responseTimeMs}ms`,
+    );
 
     // Handle retry failure
     if (!retryResult.success) {
-      console.error('[ImageGenerationProvider] Generation failed after retry:', retryResult.error);
+      console.error(
+        '[ImageGenerationProvider] Generation failed after retry:',
+        retryResult.error,
+      );
 
       const message = retryResult.error || 'Unknown error';
 
@@ -181,7 +200,9 @@ export class ImageGenerationProvider {
     // Check for RAI-filtered images and return the reason
     for (const img of response.generatedImages) {
       if (img.raiFilteredReason) {
-        console.warn(`[ImageGenerationProvider] Image filtered: ${img.raiFilteredReason}`);
+        console.warn(
+          `[ImageGenerationProvider] Image filtered: ${img.raiFilteredReason}`,
+        );
         return {
           success: false,
           images: [],
@@ -214,9 +235,14 @@ export class ImageGenerationProvider {
    * @param prompt - The prompt describing the icon
    * @param quality - Quality level: 'fast' ($0.02), 'standard' ($0.04), or 'high' ($0.06)
    */
-  async generateIcon(prompt: string, quality: ImagenQuality = 'standard'): Promise<ImageGenerationResult> {
+  async generateIcon(
+    prompt: string,
+    quality: ImagenQuality = 'standard',
+  ): Promise<ImageGenerationResult> {
     const model = QUALITY_TO_MODEL[quality];
-    console.log(`[ImageGenerationProvider] Using model ${model} for quality "${quality}"`);
+    console.log(
+      `[ImageGenerationProvider] Using model ${model} for quality "${quality}"`,
+    );
 
     return this.generateImages(prompt, model, {
       numberOfImages: 1,

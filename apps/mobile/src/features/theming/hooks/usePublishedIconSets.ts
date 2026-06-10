@@ -60,7 +60,9 @@ export function usePublishedIconSets(
 
         setHasMore(response.iconSets.length === limit);
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to fetch icon sets');
+        setError(
+          err instanceof Error ? err.message : 'Failed to fetch icon sets',
+        );
         if (offset === 0) {
           setIconSets([]);
         }

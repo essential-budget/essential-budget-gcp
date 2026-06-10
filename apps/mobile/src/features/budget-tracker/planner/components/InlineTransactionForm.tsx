@@ -116,15 +116,10 @@ const InlineTransactionForm: React.FC<InlineTransactionFormProps> = ({
               onChange((prev) => ({ ...prev, date: value || '' }));
               onTouched((prev) => ({ ...prev, date: true }));
             }}
-            onFocus={() =>
-              onTouched((prev) => ({ ...prev, date: true }))
-            }
+            onFocus={() => onTouched((prev) => ({ ...prev, date: true }))}
             presentation="date"
           />
-          <FormError
-            message="Required"
-            show={touched.date && !formData.date}
-          />
+          <FormError message="Required" show={touched.date && !formData.date} />
         </div>
 
         <div style={{ flex: 1 }}>
@@ -134,9 +129,7 @@ const InlineTransactionForm: React.FC<InlineTransactionFormProps> = ({
             onIonChange={(e: CustomEvent<{ value: string }>) => {
               onChange((prev) => ({ ...prev, amount: e.detail.value }));
             }}
-            onIonBlur={() =>
-              onTouched((prev) => ({ ...prev, amount: true }))
-            }
+            onIonBlur={() => onTouched((prev) => ({ ...prev, amount: true }))}
             required={true}
             disabled={false}
             currency={currency}

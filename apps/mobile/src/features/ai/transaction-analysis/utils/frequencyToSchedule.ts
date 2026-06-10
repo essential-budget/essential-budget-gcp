@@ -1,12 +1,6 @@
 import { format } from 'date-fns';
-import {
-  DateUtils,
-  correctScheduleStartDate,
-} from '@my-eb-app/shared';
-import type {
-  AnalysisFrequency,
-  BaseFullSchedule,
-} from '@my-eb-app/shared';
+import { DateUtils, correctScheduleStartDate } from '@my-eb-app/shared';
+import type { AnalysisFrequency, BaseFullSchedule } from '@my-eb-app/shared';
 
 export interface PrefillSchedule {
   amt: number;
@@ -40,16 +34,63 @@ export function frequencyToSchedule(
   const absAmt = Math.round(Math.abs(amt));
 
   const scheduleMap: Record<AnalysisFrequency, PrefillSchedule> = {
-    weekly:       { amt: absAmt, rep: true, beg: today, weekly: true,  evy: 1,  dys: [2] },
-    biweekly:     { amt: absAmt, rep: true, beg: today, weekly: false, evy: 2,  dts: [1] },
-    semi_monthly: { amt: absAmt, rep: true, beg: today, weekly: false, evy: 1,  dts: [1, 15] },
-    monthly:      { amt: absAmt, rep: true, beg: today, weekly: false, evy: 1,  dts: [1] },
-    quarterly:    { amt: absAmt, rep: true, beg: today, weekly: false, evy: 3,  dts: [1] },
-    annually:     { amt: absAmt, rep: true, beg: today, weekly: false, evy: 12, dts: [1] },
+    weekly: {
+      amt: absAmt,
+      rep: true,
+      beg: today,
+      weekly: true,
+      evy: 1,
+      dys: [2],
+    },
+    biweekly: {
+      amt: absAmt,
+      rep: true,
+      beg: today,
+      weekly: false,
+      evy: 2,
+      dts: [1],
+    },
+    semi_monthly: {
+      amt: absAmt,
+      rep: true,
+      beg: today,
+      weekly: false,
+      evy: 1,
+      dts: [1, 15],
+    },
+    monthly: {
+      amt: absAmt,
+      rep: true,
+      beg: today,
+      weekly: false,
+      evy: 1,
+      dts: [1],
+    },
+    quarterly: {
+      amt: absAmt,
+      rep: true,
+      beg: today,
+      weekly: false,
+      evy: 3,
+      dts: [1],
+    },
+    annually: {
+      amt: absAmt,
+      rep: true,
+      beg: today,
+      weekly: false,
+      evy: 12,
+      dts: [1],
+    },
   };
-  const base =
-    scheduleMap[freq] ||
-    { amt: absAmt, rep: true, beg: today, weekly: false, evy: 1, dts: [1] };
+  const base = scheduleMap[freq] || {
+    amt: absAmt,
+    rep: true,
+    beg: today,
+    weekly: false,
+    evy: 1,
+    dts: [1],
+  };
 
   const corrected = correctScheduleStartDate({
     ...base,

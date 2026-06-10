@@ -108,9 +108,9 @@ export class GeminiProvider extends AIProvider {
 
     // Convert messages to Gemini format (with optional image support)
     const contents = conversationMessages.map((msg) => {
-      const parts: Array<{ text: string } | { inlineData: { mimeType: string; data: string } }> = [
-        { text: msg.content },
-      ];
+      const parts: Array<
+        { text: string } | { inlineData: { mimeType: string; data: string } }
+      > = [{ text: msg.content }];
 
       // Add image part if provided (for vision capabilities)
       if (msg.imageBase64) {
@@ -142,7 +142,9 @@ export class GeminiProvider extends AIProvider {
     // Add structured schema validation if provided (premium users)
     if (config?.responseSchema) {
       generationConfig.responseSchema = config.responseSchema;
-      console.log('[GeminiProvider] Using structured outputs with responseSchema');
+      console.log(
+        '[GeminiProvider] Using structured outputs with responseSchema',
+      );
     }
 
     // Wrap the Gemini API call with retry logic

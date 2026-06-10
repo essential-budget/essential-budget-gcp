@@ -48,8 +48,9 @@ export function getForecastEndDate(years: number): Date {
 export function getEffectiveForecastMonths(years: number): number {
   const now = new Date();
   const endDate = getForecastEndDate(years);
-  const monthsDiff = (endDate.getFullYear() - now.getFullYear()) * 12
-    + (endDate.getMonth() - now.getMonth());
+  const monthsDiff =
+    (endDate.getFullYear() - now.getFullYear()) * 12 +
+    (endDate.getMonth() - now.getMonth());
   return Math.max(1, monthsDiff);
 }
 

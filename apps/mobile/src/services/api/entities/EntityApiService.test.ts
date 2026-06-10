@@ -11,32 +11,30 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
 // Mock dependencies with vi.hoisted
-const {
-  mockApiClient,
-  mockStateManager,
-  mockEnhancedMutation,
-} = vi.hoisted(() => ({
-  mockApiClient: {
-    request: vi.fn(),
-    getInstance: vi.fn(),
-  },
-  mockStateManager: {
-    budgetId: 'budget-1',
-    currentItems: [] as any[],
-    currentAccounts: [] as any[],
-    currentSelectedItem: null as any,
-    currentSelectedAccount: null as any,
-    setItems: vi.fn(),
-    setAccounts: vi.fn(),
-    setSelectedItem: vi.fn(),
-    setSelectedAccount: vi.fn(),
-    trackOptimistic: vi.fn(),
-    getInstance: vi.fn(),
-  },
-  mockEnhancedMutation: {
-    executeMutation: vi.fn(),
-  },
-}));
+const { mockApiClient, mockStateManager, mockEnhancedMutation } = vi.hoisted(
+  () => ({
+    mockApiClient: {
+      request: vi.fn(),
+      getInstance: vi.fn(),
+    },
+    mockStateManager: {
+      budgetId: 'budget-1',
+      currentItems: [] as any[],
+      currentAccounts: [] as any[],
+      currentSelectedItem: null as any,
+      currentSelectedAccount: null as any,
+      setItems: vi.fn(),
+      setAccounts: vi.fn(),
+      setSelectedItem: vi.fn(),
+      setSelectedAccount: vi.fn(),
+      trackOptimistic: vi.fn(),
+      getInstance: vi.fn(),
+    },
+    mockEnhancedMutation: {
+      executeMutation: vi.fn(),
+    },
+  }),
+);
 
 vi.mock('firebase/app', () => ({
   initializeApp: vi.fn(() => ({})),
@@ -67,7 +65,9 @@ vi.mock('../EntityStateStore', () => ({
 }));
 
 vi.mock('@eb-app/sse-client', () => ({
-  MutationPipeline: class { executeMutation = mockEnhancedMutation.executeMutation; },
+  MutationPipeline: class {
+    executeMutation = mockEnhancedMutation.executeMutation;
+  },
 }));
 
 // Mock Zod schemas to always pass validation
@@ -106,14 +106,34 @@ describe('ItemApiService - Optimistic Updates', () => {
 
     mockStateManager.budgetId = 'budget-1';
     mockStateManager.currentItems = [
-      { id: 'item-1', nm: 'Test Item', bgt: 'budget-1', act: 'acc-1', cat: 'cat-1', upd: '2024-01-01', auto: false, sort: 1, sch: [] },
+      {
+        id: 'item-1',
+        nm: 'Test Item',
+        bgt: 'budget-1',
+        act: 'acc-1',
+        cat: 'cat-1',
+        upd: '2024-01-01',
+        auto: false,
+        sort: 1,
+        sch: [],
+      },
     ];
     mockStateManager.currentSelectedItem = null;
   });
 
   describe('createItem with optimistic updates', () => {
     it('adds temp item to state immediately when optimistic=true', async () => {
-      const newItem = { id: '', nm: 'New Item', bgt: 'budget-1', act: 'acc-1', cat: 'cat-1', upd: '', auto: false, sort: 1, sch: [] };
+      const newItem = {
+        id: '',
+        nm: 'New Item',
+        bgt: 'budget-1',
+        act: 'acc-1',
+        cat: 'cat-1',
+        upd: '',
+        auto: false,
+        sort: 1,
+        sch: [],
+      };
 
       mockApiClient.request.mockResolvedValue({ ...newItem, id: 'real-1' });
 
@@ -131,7 +151,17 @@ describe('ItemApiService - Optimistic Updates', () => {
     });
 
     it('registers SSE tracking with trackOptimistic', async () => {
-      const newItem = { id: '', nm: 'New Item', bgt: 'budget-1', act: 'acc-1', cat: 'cat-1', upd: '', auto: false, sort: 1, sch: [] };
+      const newItem = {
+        id: '',
+        nm: 'New Item',
+        bgt: 'budget-1',
+        act: 'acc-1',
+        cat: 'cat-1',
+        upd: '',
+        auto: false,
+        sort: 1,
+        sch: [],
+      };
       mockApiClient.request.mockResolvedValue({ ...newItem, id: 'real-1' });
 
       await itemService.createItem(newItem as any, {
@@ -139,15 +169,28 @@ describe('ItemApiService - Optimistic Updates', () => {
         correlationId: 'corr-123',
       });
 
-      expect(mockStateManager.trackOptimistic).toHaveBeenCalledWith('corr-123', expect.objectContaining({
-        entityType: 'item',
-        operation: 'create',
-        tempId: 'temp-corr-123',
-      }));
+      expect(mockStateManager.trackOptimistic).toHaveBeenCalledWith(
+        'corr-123',
+        expect.objectContaining({
+          entityType: 'item',
+          operation: 'create',
+          tempId: 'temp-corr-123',
+        }),
+      );
     });
 
     it('passes correlationId to API client', async () => {
-      const newItem = { id: '', nm: 'New Item', bgt: 'budget-1', act: 'acc-1', cat: 'cat-1', upd: '', auto: false, sort: 1, sch: [] };
+      const newItem = {
+        id: '',
+        nm: 'New Item',
+        bgt: 'budget-1',
+        act: 'acc-1',
+        cat: 'cat-1',
+        upd: '',
+        auto: false,
+        sort: 1,
+        sch: [],
+      };
       mockApiClient.request.mockResolvedValue({ ...newItem, id: 'real-1' });
 
       await itemService.createItem(newItem as any, {
@@ -164,7 +207,17 @@ describe('ItemApiService - Optimistic Updates', () => {
     });
 
     it('trackOptimistic rollback removes temp item', async () => {
-      const newItem = { id: '', nm: 'New Item', bgt: 'budget-1', act: 'acc-1', cat: 'cat-1', upd: '', auto: false, sort: 1, sch: [] };
+      const newItem = {
+        id: '',
+        nm: 'New Item',
+        bgt: 'budget-1',
+        act: 'acc-1',
+        cat: 'cat-1',
+        upd: '',
+        auto: false,
+        sort: 1,
+        sch: [],
+      };
       mockApiClient.request.mockResolvedValue({ ...newItem, id: 'real-1' });
 
       await itemService.createItem(newItem as any, {
@@ -173,7 +226,8 @@ describe('ItemApiService - Optimistic Updates', () => {
       });
 
       // Execute the rollback function that was registered
-      const rollbackFn = mockStateManager.trackOptimistic.mock.calls[0][1].rollback;
+      const rollbackFn =
+        mockStateManager.trackOptimistic.mock.calls[0][1].rollback;
       mockStateManager.currentItems = [
         ...mockStateManager.currentItems,
         { id: 'temp-corr-456', nm: 'New Item' },
@@ -182,7 +236,9 @@ describe('ItemApiService - Optimistic Updates', () => {
 
       // Rollback should remove the temp item
       const lastCallItems = mockStateManager.setItems.mock.lastCall![0];
-      expect(lastCallItems.find((i: any) => i.id === 'temp-corr-456')).toBeUndefined();
+      expect(
+        lastCallItems.find((i: any) => i.id === 'temp-corr-456'),
+      ).toBeUndefined();
     });
   });
 
@@ -296,15 +352,34 @@ describe('AccountApiService - Optimistic Updates', () => {
 
     mockStateManager.budgetId = 'budget-1';
     mockStateManager.currentAccounts = [
-      { id: 'acc-1', nm: 'Checking', bgt: 'budget-1', bal: 1000, sort: 1, typ: 'checking', upd: '2024-01-01' },
+      {
+        id: 'acc-1',
+        nm: 'Checking',
+        bgt: 'budget-1',
+        bal: 1000,
+        sort: 1,
+        typ: 'checking',
+        upd: '2024-01-01',
+      },
     ];
     mockStateManager.currentSelectedAccount = null;
   });
 
   describe('createAccount with optimistic updates', () => {
     it('adds temp account to state immediately', async () => {
-      const newAccount = { id: '', nm: 'Savings', bgt: 'budget-1', bal: 0, sort: 2, typ: 'savings' as const, upd: '' };
-      mockApiClient.request.mockResolvedValue({ ...newAccount, id: 'real-acc-1' });
+      const newAccount = {
+        id: '',
+        nm: 'Savings',
+        bgt: 'budget-1',
+        bal: 0,
+        sort: 2,
+        typ: 'savings' as const,
+        upd: '',
+      };
+      mockApiClient.request.mockResolvedValue({
+        ...newAccount,
+        id: 'real-acc-1',
+      });
 
       await accountService.createAccount(newAccount as any, {
         optimistic: true,
@@ -319,15 +394,27 @@ describe('AccountApiService - Optimistic Updates', () => {
     });
 
     it('registers rollback that removes temp account', async () => {
-      const newAccount = { id: '', nm: 'Savings', bgt: 'budget-1', bal: 0, sort: 2, typ: 'savings' as const, upd: '' };
-      mockApiClient.request.mockResolvedValue({ ...newAccount, id: 'real-acc-1' });
+      const newAccount = {
+        id: '',
+        nm: 'Savings',
+        bgt: 'budget-1',
+        bal: 0,
+        sort: 2,
+        typ: 'savings' as const,
+        upd: '',
+      };
+      mockApiClient.request.mockResolvedValue({
+        ...newAccount,
+        id: 'real-acc-1',
+      });
 
       await accountService.createAccount(newAccount as any, {
         optimistic: true,
         correlationId: 'corr-acc-2',
       });
 
-      const rollbackFn = mockStateManager.trackOptimistic.mock.calls[0][1].rollback;
+      const rollbackFn =
+        mockStateManager.trackOptimistic.mock.calls[0][1].rollback;
       mockStateManager.currentAccounts = [
         ...mockStateManager.currentAccounts,
         { id: 'temp-corr-acc-2', nm: 'Savings' },
@@ -335,7 +422,9 @@ describe('AccountApiService - Optimistic Updates', () => {
       rollbackFn();
 
       const lastCallAccounts = mockStateManager.setAccounts.mock.lastCall![0];
-      expect(lastCallAccounts.find((a: any) => a.id === 'temp-corr-acc-2')).toBeUndefined();
+      expect(
+        lastCallAccounts.find((a: any) => a.id === 'temp-corr-acc-2'),
+      ).toBeUndefined();
     });
   });
 
@@ -417,14 +506,13 @@ describe('AccountApiService - Optimistic Updates', () => {
         correlationId: 'corr-del-3',
       });
 
-      const rollbackFn = mockStateManager.trackOptimistic.mock.calls[0][1].rollback;
+      const rollbackFn =
+        mockStateManager.trackOptimistic.mock.calls[0][1].rollback;
       mockStateManager.currentAccounts = [];
       rollbackFn();
 
       expect(mockStateManager.setAccounts).toHaveBeenLastCalledWith(
-        expect.arrayContaining([
-          expect.objectContaining({ id: 'acc-1' }),
-        ]),
+        expect.arrayContaining([expect.objectContaining({ id: 'acc-1' })]),
       );
     });
   });

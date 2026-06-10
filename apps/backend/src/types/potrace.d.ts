@@ -39,7 +39,10 @@ declare module 'potrace' {
 
   class Potrace {
     setParameters(params: PotraceParameters): void;
-    loadImage(input: Buffer | string, callback: (err: Error | null) => void): void;
+    loadImage(
+      input: Buffer | string,
+      callback: (err: Error | null) => void,
+    ): void;
     getSVG(): string;
     getPathTag(): string;
     getSymbol(id: string): string;

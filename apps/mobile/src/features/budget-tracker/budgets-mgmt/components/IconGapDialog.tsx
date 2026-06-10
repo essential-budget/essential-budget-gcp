@@ -84,7 +84,13 @@ export function IconGapDialog({
           );
           setGenerated((prev) => new Set([...prev, icon.key]));
         } catch (err) {
-          setErrors((prev) => new Map([...prev, [icon.key, err instanceof Error ? err.message : 'Failed']]));
+          setErrors(
+            (prev) =>
+              new Map([
+                ...prev,
+                [icon.key, err instanceof Error ? err.message : 'Failed'],
+              ]),
+          );
         }
       }
 
@@ -108,10 +114,18 @@ export function IconGapDialog({
 
       try {
         const iconSetApi = IconSetApiService.getInstance();
-        await iconSetApi.generateIcon(iconSetId, iconKey, description, { noPadding: true });
+        await iconSetApi.generateIcon(iconSetId, iconKey, description, {
+          noPadding: true,
+        });
         setGenerated((prev) => new Set([...prev, iconKey]));
       } catch (err) {
-        setErrors((prev) => new Map([...prev, [iconKey, err instanceof Error ? err.message : 'Failed']]));
+        setErrors(
+          (prev) =>
+            new Map([
+              ...prev,
+              [iconKey, err instanceof Error ? err.message : 'Failed'],
+            ]),
+        );
       } finally {
         setGenerating(false);
       }
@@ -138,8 +152,8 @@ export function IconGapDialog({
             <h3>Icon Set Missing Icons</h3>
             <p>
               The icon set &quot;{iconSetName}&quot; is missing{' '}
-              {missingIcons.length} icon{missingIcons.length > 1 ? 's' : ''} used
-              by your categories.
+              {missingIcons.length} icon{missingIcons.length > 1 ? 's' : ''}{' '}
+              used by your categories.
             </p>
           </div>
         </div>
@@ -154,9 +168,15 @@ export function IconGapDialog({
               <IonItem key={icon.key} className="missing-icon-item">
                 <div className="icon-status" slot="start">
                   {isGenerated ? (
-                    <Icon ionIcon={checkmarkCircleOutline} color="var(--ion-color-success)" />
+                    <Icon
+                      ionIcon={checkmarkCircleOutline}
+                      color="var(--ion-color-success)"
+                    />
                   ) : error ? (
-                    <Icon ionIcon={alertCircleOutline} color="var(--ion-color-danger)" />
+                    <Icon
+                      ionIcon={alertCircleOutline}
+                      color="var(--ion-color-danger)"
+                    />
                   ) : (
                     <div className="icon-placeholder" />
                   )}

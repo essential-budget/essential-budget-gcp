@@ -45,7 +45,7 @@ describe('useCategoryForm - isDirty for Discard Changes prompt', () => {
     it('should have isDirty = false when modal opens with existing category', () => {
       const category = createMockCategory();
       const { result } = renderHook(() =>
-        useCategoryForm({ ...defaultProps, category })
+        useCategoryForm({ ...defaultProps, category }),
       );
 
       expect(result.current.isDirty).toBe(false);
@@ -53,7 +53,11 @@ describe('useCategoryForm - isDirty for Discard Changes prompt', () => {
 
     it('should have isDirty = false when modal opens for new category', () => {
       const { result } = renderHook(() =>
-        useCategoryForm({ ...defaultProps, category: undefined, isEditing: false })
+        useCategoryForm({
+          ...defaultProps,
+          category: undefined,
+          isEditing: false,
+        }),
       );
 
       expect(result.current.isDirty).toBe(false);
@@ -64,7 +68,7 @@ describe('useCategoryForm - isDirty for Discard Changes prompt', () => {
     it('should set isDirty = true when name is changed', () => {
       const category = createMockCategory({ nm: 'Original Name' });
       const { result } = renderHook(() =>
-        useCategoryForm({ ...defaultProps, category })
+        useCategoryForm({ ...defaultProps, category }),
       );
 
       expect(result.current.isDirty).toBe(false);
@@ -79,7 +83,7 @@ describe('useCategoryForm - isDirty for Discard Changes prompt', () => {
     it('should set isDirty = false when name is restored to original', () => {
       const category = createMockCategory({ nm: 'Original Name' });
       const { result } = renderHook(() =>
-        useCategoryForm({ ...defaultProps, category })
+        useCategoryForm({ ...defaultProps, category }),
       );
 
       act(() => {
@@ -88,7 +92,10 @@ describe('useCategoryForm - isDirty for Discard Changes prompt', () => {
       expect(result.current.isDirty).toBe(true);
 
       act(() => {
-        result.current.setFormData((prev) => ({ ...prev, nm: 'Original Name' }));
+        result.current.setFormData((prev) => ({
+          ...prev,
+          nm: 'Original Name',
+        }));
       });
       expect(result.current.isDirty).toBe(false);
     });
@@ -96,7 +103,7 @@ describe('useCategoryForm - isDirty for Discard Changes prompt', () => {
     it('should detect single character change in name', () => {
       const category = createMockCategory({ nm: 'Groceries' });
       const { result } = renderHook(() =>
-        useCategoryForm({ ...defaultProps, category })
+        useCategoryForm({ ...defaultProps, category }),
       );
 
       act(() => {
@@ -111,13 +118,16 @@ describe('useCategoryForm - isDirty for Discard Changes prompt', () => {
     it('should set isDirty = true when description is changed', () => {
       const category = createMockCategory({ des: 'Original description' });
       const { result } = renderHook(() =>
-        useCategoryForm({ ...defaultProps, category })
+        useCategoryForm({ ...defaultProps, category }),
       );
 
       expect(result.current.isDirty).toBe(false);
 
       act(() => {
-        result.current.setFormData((prev) => ({ ...prev, des: 'New description' }));
+        result.current.setFormData((prev) => ({
+          ...prev,
+          des: 'New description',
+        }));
       });
 
       expect(result.current.isDirty).toBe(true);
@@ -126,11 +136,14 @@ describe('useCategoryForm - isDirty for Discard Changes prompt', () => {
     it('should set isDirty = true when description is added to empty', () => {
       const category = createMockCategory({ des: '' });
       const { result } = renderHook(() =>
-        useCategoryForm({ ...defaultProps, category })
+        useCategoryForm({ ...defaultProps, category }),
       );
 
       act(() => {
-        result.current.setFormData((prev) => ({ ...prev, des: 'Added description' }));
+        result.current.setFormData((prev) => ({
+          ...prev,
+          des: 'Added description',
+        }));
       });
 
       expect(result.current.isDirty).toBe(true);
@@ -139,7 +152,7 @@ describe('useCategoryForm - isDirty for Discard Changes prompt', () => {
     it('should set isDirty = true when description is cleared', () => {
       const category = createMockCategory({ des: 'Has description' });
       const { result } = renderHook(() =>
-        useCategoryForm({ ...defaultProps, category })
+        useCategoryForm({ ...defaultProps, category }),
       );
 
       act(() => {
@@ -154,7 +167,7 @@ describe('useCategoryForm - isDirty for Discard Changes prompt', () => {
     it('should set isDirty = true when type changes from Expense to Income', () => {
       const category = createMockCategory({ typ: 'E' });
       const { result } = renderHook(() =>
-        useCategoryForm({ ...defaultProps, category })
+        useCategoryForm({ ...defaultProps, category }),
       );
 
       expect(result.current.isDirty).toBe(false);
@@ -169,7 +182,7 @@ describe('useCategoryForm - isDirty for Discard Changes prompt', () => {
     it('should set isDirty = true when type changes from Expense to Transfer', () => {
       const category = createMockCategory({ typ: 'E' });
       const { result } = renderHook(() =>
-        useCategoryForm({ ...defaultProps, category })
+        useCategoryForm({ ...defaultProps, category }),
       );
 
       act(() => {
@@ -182,7 +195,7 @@ describe('useCategoryForm - isDirty for Discard Changes prompt', () => {
     it('should set isDirty = true when type changes from Income to Expense', () => {
       const category = createMockCategory({ typ: 'I' });
       const { result } = renderHook(() =>
-        useCategoryForm({ ...defaultProps, category })
+        useCategoryForm({ ...defaultProps, category }),
       );
 
       act(() => {
@@ -195,7 +208,7 @@ describe('useCategoryForm - isDirty for Discard Changes prompt', () => {
     it('should set isDirty = false when type is restored to original', () => {
       const category = createMockCategory({ typ: 'E' });
       const { result } = renderHook(() =>
-        useCategoryForm({ ...defaultProps, category })
+        useCategoryForm({ ...defaultProps, category }),
       );
 
       act(() => {
@@ -214,13 +227,16 @@ describe('useCategoryForm - isDirty for Discard Changes prompt', () => {
     it('should set isDirty = true when icon is changed', () => {
       const category = createMockCategory({ icn: BudgetingIcons.FolderKanban });
       const { result } = renderHook(() =>
-        useCategoryForm({ ...defaultProps, category })
+        useCategoryForm({ ...defaultProps, category }),
       );
 
       expect(result.current.isDirty).toBe(false);
 
       act(() => {
-        result.current.setFormData((prev) => ({ ...prev, icn: BudgetingIcons.ShoppingCart }));
+        result.current.setFormData((prev) => ({
+          ...prev,
+          icn: BudgetingIcons.ShoppingCart,
+        }));
       });
 
       expect(result.current.isDirty).toBe(true);
@@ -229,16 +245,22 @@ describe('useCategoryForm - isDirty for Discard Changes prompt', () => {
     it('should set isDirty = false when icon is restored to original', () => {
       const category = createMockCategory({ icn: BudgetingIcons.FolderKanban });
       const { result } = renderHook(() =>
-        useCategoryForm({ ...defaultProps, category })
+        useCategoryForm({ ...defaultProps, category }),
       );
 
       act(() => {
-        result.current.setFormData((prev) => ({ ...prev, icn: BudgetingIcons.ShoppingCart }));
+        result.current.setFormData((prev) => ({
+          ...prev,
+          icn: BudgetingIcons.ShoppingCart,
+        }));
       });
       expect(result.current.isDirty).toBe(true);
 
       act(() => {
-        result.current.setFormData((prev) => ({ ...prev, icn: BudgetingIcons.FolderKanban }));
+        result.current.setFormData((prev) => ({
+          ...prev,
+          icn: BudgetingIcons.FolderKanban,
+        }));
       });
       expect(result.current.isDirty).toBe(false);
     });
@@ -248,13 +270,16 @@ describe('useCategoryForm - isDirty for Discard Changes prompt', () => {
     it('should set isDirty = true when parent category is set', () => {
       const category = createMockCategory({ par: '' });
       const { result } = renderHook(() =>
-        useCategoryForm({ ...defaultProps, category })
+        useCategoryForm({ ...defaultProps, category }),
       );
 
       expect(result.current.isDirty).toBe(false);
 
       act(() => {
-        result.current.setFormData((prev) => ({ ...prev, par: 'parent-cat-123' }));
+        result.current.setFormData((prev) => ({
+          ...prev,
+          par: 'parent-cat-123',
+        }));
       });
 
       expect(result.current.isDirty).toBe(true);
@@ -263,7 +288,7 @@ describe('useCategoryForm - isDirty for Discard Changes prompt', () => {
     it('should set isDirty = true when parent category is changed', () => {
       const category = createMockCategory({ par: 'parent-1' });
       const { result } = renderHook(() =>
-        useCategoryForm({ ...defaultProps, category })
+        useCategoryForm({ ...defaultProps, category }),
       );
 
       act(() => {
@@ -276,7 +301,7 @@ describe('useCategoryForm - isDirty for Discard Changes prompt', () => {
     it('should set isDirty = true when parent category is removed', () => {
       const category = createMockCategory({ par: 'parent-cat-123' });
       const { result } = renderHook(() =>
-        useCategoryForm({ ...defaultProps, category })
+        useCategoryForm({ ...defaultProps, category }),
       );
 
       act(() => {
@@ -289,7 +314,7 @@ describe('useCategoryForm - isDirty for Discard Changes prompt', () => {
     it('should set isDirty = false when parent is restored to original', () => {
       const category = createMockCategory({ par: 'parent-1' });
       const { result } = renderHook(() =>
-        useCategoryForm({ ...defaultProps, category })
+        useCategoryForm({ ...defaultProps, category }),
       );
 
       act(() => {
@@ -308,7 +333,7 @@ describe('useCategoryForm - isDirty for Discard Changes prompt', () => {
     it('should set isDirty = true when multiple fields are changed', () => {
       const category = createMockCategory();
       const { result } = renderHook(() =>
-        useCategoryForm({ ...defaultProps, category })
+        useCategoryForm({ ...defaultProps, category }),
       );
 
       act(() => {
@@ -326,7 +351,7 @@ describe('useCategoryForm - isDirty for Discard Changes prompt', () => {
     it('should remain isDirty = true if only some fields are restored', () => {
       const category = createMockCategory({ nm: 'Original', typ: 'E' });
       const { result } = renderHook(() =>
-        useCategoryForm({ ...defaultProps, category })
+        useCategoryForm({ ...defaultProps, category }),
       );
 
       act(() => {
@@ -352,7 +377,11 @@ describe('useCategoryForm - isDirty for Discard Changes prompt', () => {
   describe('New category (Add mode)', () => {
     it('should set isDirty = true when name is entered for new category', () => {
       const { result } = renderHook(() =>
-        useCategoryForm({ ...defaultProps, category: undefined, isEditing: false })
+        useCategoryForm({
+          ...defaultProps,
+          category: undefined,
+          isEditing: false,
+        }),
       );
 
       expect(result.current.isDirty).toBe(false);
@@ -366,7 +395,11 @@ describe('useCategoryForm - isDirty for Discard Changes prompt', () => {
 
     it('should set isDirty = false when name is cleared for new category', () => {
       const { result } = renderHook(() =>
-        useCategoryForm({ ...defaultProps, category: undefined, isEditing: false })
+        useCategoryForm({
+          ...defaultProps,
+          category: undefined,
+          isEditing: false,
+        }),
       );
 
       act(() => {
@@ -386,7 +419,7 @@ describe('useCategoryForm - isDirty for Discard Changes prompt', () => {
       const category = createMockCategory();
       const { result, rerender } = renderHook(
         (props) => useCategoryForm(props),
-        { initialProps: { ...defaultProps, category } }
+        { initialProps: { ...defaultProps, category } },
       );
 
       // Make a change
@@ -466,7 +499,10 @@ describe('useCategoryForm - Type Inheritance', () => {
   describe('handleParentChange - Type Inheritance', () => {
     it('should inherit type from parent when parent is set', () => {
       const category = createMockCategory({ par: '', typ: 'E' });
-      const incomeParent = createMockCategory({ id: 'income-parent', typ: 'I' });
+      const incomeParent = createMockCategory({
+        id: 'income-parent',
+        typ: 'I',
+      });
       const categories = [incomeParent];
       const props = { ...defaultProps, category, categories, isEditing: true };
       const { result } = renderHook(() => useCategoryForm(props));
@@ -483,7 +519,10 @@ describe('useCategoryForm - Type Inheritance', () => {
 
     it('should inherit Transfer type from parent', () => {
       const category = createMockCategory({ par: '', typ: 'E' });
-      const transferParent = createMockCategory({ id: 'transfer-parent', typ: 'T' });
+      const transferParent = createMockCategory({
+        id: 'transfer-parent',
+        typ: 'T',
+      });
       const categories = [transferParent];
       const props = { ...defaultProps, category, categories, isEditing: true };
       const { result } = renderHook(() => useCategoryForm(props));
@@ -512,8 +551,14 @@ describe('useCategoryForm - Type Inheritance', () => {
 
     it('should update type when switching between parents of different types', () => {
       const category = createMockCategory({ par: '', typ: 'E' });
-      const incomeParent = createMockCategory({ id: 'income-parent', typ: 'I' });
-      const expenseParent = createMockCategory({ id: 'expense-parent', typ: 'E' });
+      const incomeParent = createMockCategory({
+        id: 'income-parent',
+        typ: 'I',
+      });
+      const expenseParent = createMockCategory({
+        id: 'expense-parent',
+        typ: 'E',
+      });
       const categories = [incomeParent, expenseParent];
       const props = { ...defaultProps, category, categories, isEditing: true };
       const { result } = renderHook(() => useCategoryForm(props));
@@ -534,9 +579,18 @@ describe('useCategoryForm - Type Inheritance', () => {
 
   describe('New subcategory - Type Inheritance on Init', () => {
     it('should inherit type from parentCategory when creating new subcategory', () => {
-      const incomeParent = createMockCategory({ id: 'income-parent', typ: 'I', par: '' });
+      const incomeParent = createMockCategory({
+        id: 'income-parent',
+        typ: 'I',
+        par: '',
+      });
       const categories = [incomeParent];
-      const props = { ...defaultProps, parentCategory: incomeParent, categories, isEditing: false };
+      const props = {
+        ...defaultProps,
+        parentCategory: incomeParent,
+        categories,
+        isEditing: false,
+      };
       const { result } = renderHook(() => useCategoryForm(props));
 
       expect(result.current.formData.par).toBe('income-parent');
@@ -544,16 +598,29 @@ describe('useCategoryForm - Type Inheritance', () => {
     });
 
     it('should inherit Transfer type from parentCategory', () => {
-      const transferParent = createMockCategory({ id: 'transfer-parent', typ: 'T', par: '' });
+      const transferParent = createMockCategory({
+        id: 'transfer-parent',
+        typ: 'T',
+        par: '',
+      });
       const categories = [transferParent];
-      const props = { ...defaultProps, parentCategory: transferParent, categories, isEditing: false };
+      const props = {
+        ...defaultProps,
+        parentCategory: transferParent,
+        categories,
+        isEditing: false,
+      };
       const { result } = renderHook(() => useCategoryForm(props));
 
       expect(result.current.formData.typ).toBe('T');
     });
 
     it('should default to Expense type when no parentCategory', () => {
-      const props = { ...defaultProps, parentCategory: undefined, isEditing: false };
+      const props = {
+        ...defaultProps,
+        parentCategory: undefined,
+        isEditing: false,
+      };
       const { result } = renderHook(() => useCategoryForm(props));
 
       expect(result.current.formData.par).toBe('');
@@ -573,9 +640,17 @@ describe('useCategoryForm - Type Inheritance', () => {
 
     it('should be true for category with children', () => {
       const parentCat = createMockCategory({ id: 'parent-cat' });
-      const childCat = createMockCategory({ id: 'child-cat', par: 'parent-cat' });
+      const childCat = createMockCategory({
+        id: 'child-cat',
+        par: 'parent-cat',
+      });
       const categories = [parentCat, childCat];
-      const props = { ...defaultProps, category: parentCat, categories, isEditing: true };
+      const props = {
+        ...defaultProps,
+        category: parentCat,
+        categories,
+        isEditing: true,
+      };
       const { result } = renderHook(() => useCategoryForm(props));
 
       expect(result.current.hasChildren).toBe(true);
@@ -583,9 +658,17 @@ describe('useCategoryForm - Type Inheritance', () => {
 
     it('should be false when not editing', () => {
       const parentCat = createMockCategory({ id: 'parent-cat' });
-      const childCat = createMockCategory({ id: 'child-cat', par: 'parent-cat' });
+      const childCat = createMockCategory({
+        id: 'child-cat',
+        par: 'parent-cat',
+      });
       const categories = [parentCat, childCat];
-      const props = { ...defaultProps, category: parentCat, categories, isEditing: false };
+      const props = {
+        ...defaultProps,
+        category: parentCat,
+        categories,
+        isEditing: false,
+      };
       const { result } = renderHook(() => useCategoryForm(props));
 
       expect(result.current.hasChildren).toBe(false);

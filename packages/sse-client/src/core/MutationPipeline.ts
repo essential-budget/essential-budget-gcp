@@ -37,9 +37,10 @@ export class MutationPipeline {
   async executeMutation<T>(
     entityType: string,
     entityKey: string,
-    options: MutationOptions<T>
+    options: MutationOptions<T>,
   ): Promise<T> {
-    const { operation, validate, optimisticUpdate, apiCall, rollback } = options;
+    const { operation, validate, optimisticUpdate, apiCall, rollback } =
+      options;
 
     const entityId = entityKey.split(':').pop() || entityKey;
     const pendingKey = `${entityType}:${entityId}`;
@@ -81,7 +82,11 @@ export class MutationPipeline {
           return result;
         } catch (error) {
           // Check if safe to rollback
-          const canRollback = this.tracker.rollback(entityType, entityId, version);
+          const canRollback = this.tracker.rollback(
+            entityType,
+            entityId,
+            version,
+          );
 
           if (canRollback) {
             rollback();
@@ -94,7 +99,8 @@ export class MutationPipeline {
 
           // Sanitize and re-throw
           const sanitized = this.errorHandler.sanitize(error);
-          const sanitizedError = new Error(sanitized.message) as Error & SanitizedError;
+          const sanitizedError = new Error(sanitized.message) as Error &
+            SanitizedError;
           sanitizedError.code = sanitized.code;
           throw sanitizedError;
         }

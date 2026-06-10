@@ -13,7 +13,10 @@ import type {
   LineThickness,
   TimePeriod,
 } from '@my-eb-app/shared/schemas/budget-tracker';
-import { DEFAULT_CORNER_SMOOTHING, DEFAULT_TIME_PERIOD } from '@my-eb-app/shared/schemas/budget-tracker';
+import {
+  DEFAULT_CORNER_SMOOTHING,
+  DEFAULT_TIME_PERIOD,
+} from '@my-eb-app/shared/schemas/budget-tracker';
 import { createIconSetChangeEvent } from '../types/events';
 import { sanitizeSvg } from '../lib/svg-sanitizer';
 
@@ -126,7 +129,9 @@ export class IconSetRepository extends BaseRepository<IconSet> {
     // Use LEFT JOIN to handle icon sets where creator was deleted (creator_id = NULL)
     // row-security-ignore: Internal lookup for SSE event publishing - iconSetId already validated by caller
     // row-security-ignore: users table lookup for display name only
-    const [set] = await this.sqlClient<(IconSetRow & { username: string | null })[]>`
+    const [set] = await this.sqlClient<
+      (IconSetRow & { username: string | null })[]
+    >`
       SELECT s.*, u.username
       FROM icon_sets s
       LEFT JOIN users u ON u.id = s.creator_id
@@ -135,7 +140,10 @@ export class IconSetRepository extends BaseRepository<IconSet> {
 
     if (!set) return;
 
-    const iconSetData = this.transformToFrontend(set, set.username ?? undefined);
+    const iconSetData = this.transformToFrontend(
+      set,
+      set.username ?? undefined,
+    );
 
     const event = createIconSetChangeEvent(
       operation,
@@ -170,11 +178,18 @@ export class IconSetRepository extends BaseRepository<IconSet> {
   private async verifyOwnershipAndNotRevoked(
     userId: string,
     iconSetId: string,
-    operation: 'update' | 'delete' | 'add icons to' | 'update icons in' | 'delete icons from',
+    operation:
+      | 'update'
+      | 'delete'
+      | 'add icons to'
+      | 'update icons in'
+      | 'delete icons from',
     skipRevocationCheck = false,
   ): Promise<{ creator_id: string; is_revoked: boolean }> {
     // row-security-ignore: This IS the authorization check - verifies user owns the icon set
-    const [set] = await this.sqlClient<[{ creator_id: string; is_revoked: boolean } | undefined]>`
+    const [set] = await this.sqlClient<
+      [{ creator_id: string; is_revoked: boolean } | undefined]
+    >`
       SELECT creator_id, is_revoked FROM icon_sets WHERE id = ${iconSetId}
     `;
 
@@ -192,7 +207,10 @@ export class IconSetRepository extends BaseRepository<IconSet> {
   /**
    * Transform database row to frontend IconSet format
    */
-  private transformToFrontend(row: IconSetRow, creatorUsername?: string): IconSet {
+  private transformToFrontend(
+    row: IconSetRow,
+    creatorUsername?: string,
+  ): IconSet {
     return {
       id: row.id,
       creatorId: row.creator_id,
@@ -218,7 +236,11 @@ export class IconSetRepository extends BaseRepository<IconSet> {
    * Transform database row to lightweight list item format
    */
   private transformToListItem(
-    row: IconSetRow & { icon_count?: number; is_mine?: boolean; is_liked?: boolean },
+    row: IconSetRow & {
+      icon_count?: number;
+      is_mine?: boolean;
+      is_liked?: boolean;
+    },
     creatorUsername?: string,
   ): IconSetListItem {
     return {
@@ -248,7 +270,10 @@ export class IconSetRepository extends BaseRepository<IconSet> {
    * @param row The database row
    * @param creatorUsername Optional creator username (fetched via JOIN with users table)
    */
-  private transformIconToFrontend(row: IconItemRow, creatorUsername?: string): IconItem {
+  private transformIconToFrontend(
+    row: IconItemRow,
+    creatorUsername?: string,
+  ): IconItem {
     return {
       id: row.id,
       setId: row.icon_set_id,
@@ -264,7 +289,9 @@ export class IconSetRepository extends BaseRepository<IconSet> {
       ...(row.category && { cat: row.category }),
       ...(row.tags && row.tags.length > 0 && { tags: row.tags }),
       ...(row.expanded_description && { expDesc: row.expanded_description }),
-      ...(row.corner_smoothing !== null && { cornerSmoothing: row.corner_smoothing }),
+      ...(row.corner_smoothing !== null && {
+        cornerSmoothing: row.corner_smoothing,
+      }),
     };
   }
 
@@ -300,7 +327,9 @@ export class IconSetRepository extends BaseRepository<IconSet> {
   async findByUserId(userId: string): Promise<IconSetListItem[]> {
     // row-security-ignore: Owned data access - WHERE creator_id = userId
     // row-security-ignore: users table lookup for display name only
-    const result = await this.sqlClient<(IconSetRow & { username: string | null })[]>`
+    const result = await this.sqlClient<
+      (IconSetRow & { username: string | null })[]
+    >`
       SELECT
         s.*,
         u.username
@@ -313,16 +342,16 @@ export class IconSetRepository extends BaseRepository<IconSet> {
     // Get user's bookmarks for their icon sets
     let userBookmarks = new Set<string>();
     if (result.length > 0) {
-      const iconSetIds = result.map(r => r.id);
+      const iconSetIds = result.map((r) => r.id);
       // toctou-ignore: Read-only enrichment query for UI display - bookmarks don't affect authorization decisions
       const bookmarks = await this.sqlClient<Array<{ icon_set_id: string }>>`
         SELECT icon_set_id FROM icon_set_bookmarks
         WHERE user_id = ${userId} AND icon_set_id = ANY(${iconSetIds})
       `;
-      userBookmarks = new Set(bookmarks.map(b => b.icon_set_id));
+      userBookmarks = new Set(bookmarks.map((b) => b.icon_set_id));
     }
 
-    return result.map(row => ({
+    return result.map((row) => ({
       ...this.transformToListItem(
         { ...row, icon_count: row.icon_count ?? 0, is_mine: true },
         row.username || undefined,
@@ -338,7 +367,9 @@ export class IconSetRepository extends BaseRepository<IconSet> {
   async findById(iconSetId: string): Promise<IconSet | null> {
     // row-security-ignore: Public read - icon sets viewable by ID for SSE events and internal lookups
     // row-security-ignore: users table lookup for display name only
-    const [set] = await this.sqlClient<(IconSetRow & { username: string | null })[]>`
+    const [set] = await this.sqlClient<
+      (IconSetRow & { username: string | null })[]
+    >`
       SELECT s.*, u.username
       FROM icon_sets s
       LEFT JOIN users u ON u.id = s.creator_id
@@ -355,10 +386,15 @@ export class IconSetRepository extends BaseRepository<IconSet> {
    * Uses fn_user_can_view_icon_set to check implicit access via shared budgets
    * Uses LEFT JOIN to handle icon sets where creator was deleted (creator_id = NULL)
    */
-  async findByIdForUser(userId: string, iconSetId: string): Promise<IconSet | null> {
+  async findByIdForUser(
+    userId: string,
+    iconSetId: string,
+  ): Promise<IconSet | null> {
     // row-security-ignore: Access controlled by fn_user_can_view_icon_set - checks ownership, public, or shared budget access
     // row-security-ignore: users table lookup for display name only
-    const [set] = await this.sqlClient<(IconSetRow & { username: string | null })[]>`
+    const [set] = await this.sqlClient<
+      (IconSetRow & { username: string | null })[]
+    >`
       SELECT s.*, u.username
       FROM icon_sets s
       LEFT JOIN users u ON u.id = s.creator_id
@@ -376,57 +412,62 @@ export class IconSetRepository extends BaseRepository<IconSet> {
    * Optimized for the GET /api/icon-sets/:id endpoint - reduces 3 DB round-trips to 1
    * Returns null if user doesn't have access to the icon set
    */
-  async getIconSetWithIcons(userId: string, iconSetId: string): Promise<{
+  async getIconSetWithIcons(
+    userId: string,
+    iconSetId: string,
+  ): Promise<{
     iconSet: IconSet;
     icons: EffectiveIcon[];
     version: number;
   } | null> {
     // row-security-ignore: fn_get_icon_set_with_icons handles access control internally
-    const result = await this.sqlClient<Array<{
-      // Icon set metadata
-      set_id: string | null;
-      set_name: string | null;
-      set_description: string | null;
-      set_icon_style: string | null;
-      set_line_thickness: string | null;
-      set_corner_smoothing: number | null;
-      set_use_defaults: boolean | null;
-      set_is_public: boolean | null;
-      set_is_revoked: boolean | null;
-      set_like_count: number | null;
-      set_download_count: number | null;
-      set_creator_id: string | null;
-      set_creator_username: string | null;
-      set_created_at: Date | null;
-      set_updated_at: Date | null;
-      // Version info
-      base_version: number | null;
-      user_version: number | null;
-      cache_key: string | null;
-      // Icon data
-      icon_key: string | null;
-      icon_name: string | null;
-      icon_description: string | null;
-      icon_svg: string | null;
-      icon_status: string | null;
-      icon_is_override: boolean | null;
-      icon_is_addition: boolean | null;
-      icon_base_id: string | null;
-      icon_override_id: string | null;
-      icon_text_moderated_at: Date | null;
-      icon_moderated_at: Date | null;
-      icon_moderated_ai_prompt: string | null;
-      icon_creator_user_id: string | null;
-      icon_creator_username: string | null;
-      icon_created_at: Date | null;
-      icon_category: string | null;
-      icon_tags: string[] | null;
-      icon_expanded_description: string | null;
-      icon_corner_smoothing: number | null;
-      icon_id: string | null;
-      icon_like_count: number | null;
-      icon_is_liked: boolean | null;
-    }>>`
+    const result = await this.sqlClient<
+      Array<{
+        // Icon set metadata
+        set_id: string | null;
+        set_name: string | null;
+        set_description: string | null;
+        set_icon_style: string | null;
+        set_line_thickness: string | null;
+        set_corner_smoothing: number | null;
+        set_use_defaults: boolean | null;
+        set_is_public: boolean | null;
+        set_is_revoked: boolean | null;
+        set_like_count: number | null;
+        set_download_count: number | null;
+        set_creator_id: string | null;
+        set_creator_username: string | null;
+        set_created_at: Date | null;
+        set_updated_at: Date | null;
+        // Version info
+        base_version: number | null;
+        user_version: number | null;
+        cache_key: string | null;
+        // Icon data
+        icon_key: string | null;
+        icon_name: string | null;
+        icon_description: string | null;
+        icon_svg: string | null;
+        icon_status: string | null;
+        icon_is_override: boolean | null;
+        icon_is_addition: boolean | null;
+        icon_base_id: string | null;
+        icon_override_id: string | null;
+        icon_text_moderated_at: Date | null;
+        icon_moderated_at: Date | null;
+        icon_moderated_ai_prompt: string | null;
+        icon_creator_user_id: string | null;
+        icon_creator_username: string | null;
+        icon_created_at: Date | null;
+        icon_category: string | null;
+        icon_tags: string[] | null;
+        icon_expanded_description: string | null;
+        icon_corner_smoothing: number | null;
+        icon_id: string | null;
+        icon_like_count: number | null;
+        icon_is_liked: boolean | null;
+      }>
+    >`
       SELECT * FROM fn_get_icon_set_with_icons(${userId}::uuid, ${iconSetId}::uuid)
     `;
 
@@ -446,26 +487,34 @@ export class IconSetRepository extends BaseRepository<IconSet> {
       creatorId: metadataRow.set_creator_id,
       nm: metadataRow.set_name!,
       ...(metadataRow.set_description && { desc: metadataRow.set_description }),
-      ...(metadataRow.set_icon_style && { icnStyle: metadataRow.set_icon_style }),
+      ...(metadataRow.set_icon_style && {
+        icnStyle: metadataRow.set_icon_style,
+      }),
       lineThk: metadataRow.set_line_thickness as LineThickness,
-      cornerSmoothing: metadataRow.set_corner_smoothing ?? DEFAULT_CORNER_SMOOTHING,
+      cornerSmoothing:
+        metadataRow.set_corner_smoothing ?? DEFAULT_CORNER_SMOOTHING,
       useDef: metadataRow.set_use_defaults ?? false,
       pub: metadataRow.set_is_public ?? false,
       ...(metadataRow.set_is_revoked && { revoked: true }),
       likeCnt: metadataRow.set_like_count ?? 0,
       dlCnt: metadataRow.set_download_count ?? 0,
       ver: metadataRow.base_version ?? 1,
-      ...(metadataRow.set_creator_username && { creatorUn: metadataRow.set_creator_username }),
+      ...(metadataRow.set_creator_username && {
+        creatorUn: metadataRow.set_creator_username,
+      }),
       // Note: icons_updated_at not returned by combined function, use updated_at
-      icnUpd: metadataRow.set_updated_at?.toISOString() ?? new Date().toISOString(),
-      crt: metadataRow.set_created_at?.toISOString() ?? new Date().toISOString(),
-      upd: metadataRow.set_updated_at?.toISOString() ?? new Date().toISOString(),
+      icnUpd:
+        metadataRow.set_updated_at?.toISOString() ?? new Date().toISOString(),
+      crt:
+        metadataRow.set_created_at?.toISOString() ?? new Date().toISOString(),
+      upd:
+        metadataRow.set_updated_at?.toISOString() ?? new Date().toISOString(),
     };
 
     // Extract icons from remaining rows (skip first row which has null icon_key)
     const icons: EffectiveIcon[] = result
-      .filter(row => row.icon_key !== null)
-      .map(row => ({
+      .filter((row) => row.icon_key !== null)
+      .map((row) => ({
         ...(row.icon_id && { id: row.icon_id }),
         key: row.icon_key!,
         nm: row.icon_name!,
@@ -524,9 +573,14 @@ export class IconSetRepository extends BaseRepository<IconSet> {
    * Update an icon set
    * @throws Error if the icon set is revoked (cannot be modified after revocation, except for publishing)
    */
-  async update(userId: string, iconSetId: string, updates: UpdateIconSet): Promise<IconSet | null> {
+  async update(
+    userId: string,
+    iconSetId: string,
+    updates: UpdateIconSet,
+  ): Promise<IconSet | null> {
     // Allow publishing a revoked icon set (only pub field, nothing else)
-    const isPublishOnly = updates.pub === true &&
+    const isPublishOnly =
+      updates.pub === true &&
       updates.nm === undefined &&
       updates.desc === undefined &&
       updates.icnStyle === undefined &&
@@ -535,16 +589,25 @@ export class IconSetRepository extends BaseRepository<IconSet> {
       updates.useDef === undefined;
 
     // Verify ownership; skip revocation check if only publishing
-    await this.verifyOwnershipAndNotRevoked(userId, iconSetId, 'update', isPublishOnly);
+    await this.verifyOwnershipAndNotRevoked(
+      userId,
+      iconSetId,
+      'update',
+      isPublishOnly,
+    );
 
     const updateFields: Record<string, unknown> = {};
 
     if (updates.nm !== undefined) updateFields.name = updates.nm;
     if (updates.desc !== undefined) updateFields.description = updates.desc;
-    if (updates.icnStyle !== undefined) updateFields.icon_style = updates.icnStyle;
-    if (updates.lineThk !== undefined) updateFields.line_thickness = updates.lineThk;
-    if (updates.cornerSmoothing !== undefined) updateFields.corner_smoothing = updates.cornerSmoothing;
-    if (updates.useDef !== undefined) updateFields.use_defaults = updates.useDef;
+    if (updates.icnStyle !== undefined)
+      updateFields.icon_style = updates.icnStyle;
+    if (updates.lineThk !== undefined)
+      updateFields.line_thickness = updates.lineThk;
+    if (updates.cornerSmoothing !== undefined)
+      updateFields.corner_smoothing = updates.cornerSmoothing;
+    if (updates.useDef !== undefined)
+      updateFields.use_defaults = updates.useDef;
     if (updates.pub !== undefined) {
       updateFields.is_public = updates.pub;
       // Publishing also revokes edit/delete permissions
@@ -562,7 +625,12 @@ export class IconSetRepository extends BaseRepository<IconSet> {
     const setClauses = Object.entries(updateFields)
       .map(([key], idx) => `${key} = $${idx + 3}`)
       .join(', ');
-    const values = Object.values(updateFields) as (string | number | boolean | null)[];
+    const values = Object.values(updateFields) as (
+      | string
+      | number
+      | boolean
+      | null
+    )[];
 
     // sql-injection-ignore: setClauses built from validated field names; values are parameterized
     const result = await this.sqlClient.unsafe<IconSetRow[]>(
@@ -587,14 +655,18 @@ export class IconSetRepository extends BaseRepository<IconSet> {
     return this.executeInTransaction(async () => {
       // Lock and verify ownership inside transaction to prevent TOCTOU race condition
       // row-security-ignore: This IS the authorization check with FOR UPDATE lock
-      const [set] = await this.sqlClient<[{ creator_id: string; is_revoked: boolean } | undefined]>`
+      const [set] = await this.sqlClient<
+        [{ creator_id: string; is_revoked: boolean } | undefined]
+      >`
         SELECT creator_id, is_revoked FROM icon_sets
         WHERE id = ${iconSetId}
         FOR UPDATE
       `;
 
       if (!set || set.creator_id !== userId) {
-        throw new Error('Icon set not found or you do not have permission to delete it');
+        throw new Error(
+          'Icon set not found or you do not have permission to delete it',
+        );
       }
       if (set.is_revoked) {
         throw new Error('Cannot delete a revoked icon set');
@@ -634,41 +706,46 @@ export class IconSetRepository extends BaseRepository<IconSet> {
       ORDER BY name, key
     `;
 
-    return result.map(row => this.transformIconToFrontend(row));
+    return result.map((row) => this.transformIconToFrontend(row));
   }
 
   /**
    * Get effective icons for a user (base + overrides merged)
    */
-  async getEffectiveIcons(userId: string, iconSetId: string): Promise<EffectiveIcon[]> {
+  async getEffectiveIcons(
+    userId: string,
+    iconSetId: string,
+  ): Promise<EffectiveIcon[]> {
     // row-security-ignore: fn_get_effective_icons handles access control internally
-    const result = await this.sqlClient<Array<{
-      key: string;
-      name: string;
-      description: string;
-      svg: string | null;
-      status: string;
-      is_override: boolean;
-      is_addition: boolean;
-      base_icon_id: string | null;
-      override_id: string | null;
-      moderated_ai_prompt: string | null;
-      text_moderated_at: Date | null;
-      moderated_at: Date | null;
-      moderated_name: string | null;
-      moderated_description: string | null;
-      creator_user_id: string | null;
-      creator_username: string | null;
-      created_at: Date | null;
-      category: string | null;
-      tags: string[] | null;
-      expanded_description: string | null;
-      corner_smoothing: number | null;
-    }>>`
+    const result = await this.sqlClient<
+      Array<{
+        key: string;
+        name: string;
+        description: string;
+        svg: string | null;
+        status: string;
+        is_override: boolean;
+        is_addition: boolean;
+        base_icon_id: string | null;
+        override_id: string | null;
+        moderated_ai_prompt: string | null;
+        text_moderated_at: Date | null;
+        moderated_at: Date | null;
+        moderated_name: string | null;
+        moderated_description: string | null;
+        creator_user_id: string | null;
+        creator_username: string | null;
+        created_at: Date | null;
+        category: string | null;
+        tags: string[] | null;
+        expanded_description: string | null;
+        corner_smoothing: number | null;
+      }>
+    >`
       SELECT * FROM fn_get_effective_icons(${userId}, ${iconSetId})
     `;
 
-    return result.map(row => ({
+    return result.map((row) => ({
       key: row.key,
       nm: row.name,
       desc: row.description,
@@ -696,7 +773,11 @@ export class IconSetRepository extends BaseRepository<IconSet> {
    * Create an icon in a set
    * @throws Error if the icon set is revoked (cannot add icons after revocation)
    */
-  async createIcon(userId: string, iconSetId: string, data: CreateIcon): Promise<IconItem> {
+  async createIcon(
+    userId: string,
+    iconSetId: string,
+    data: CreateIcon,
+  ): Promise<IconItem> {
     // Verify ownership and that the set is not revoked
     await this.verifyOwnershipAndNotRevoked(userId, iconSetId, 'add icons to');
 
@@ -738,7 +819,11 @@ export class IconSetRepository extends BaseRepository<IconSet> {
     updates: UpdateIcon & { svg?: string },
   ): Promise<IconItem | null> {
     // Verify ownership and that the set is not revoked
-    await this.verifyOwnershipAndNotRevoked(userId, iconSetId, 'update icons in');
+    await this.verifyOwnershipAndNotRevoked(
+      userId,
+      iconSetId,
+      'update icons in',
+    );
 
     const updateFields: Record<string, unknown> = {};
     let useServerTimestamp = false;
@@ -767,7 +852,13 @@ export class IconSetRepository extends BaseRepository<IconSet> {
     const setClauses = fieldEntries
       .map(([key], idx) => `${key} = $${idx + 3}`)
       .join(', ');
-    const values = Object.values(updateFields) as (string | number | boolean | null | string[])[];
+    const values = Object.values(updateFields) as (
+      | string
+      | number
+      | boolean
+      | null
+      | string[]
+    )[];
 
     // Add server timestamp if needed (not as a parameter, directly in SQL)
     const timestampClause = useServerTimestamp ? ', generated_at = NOW()' : '';
@@ -873,9 +964,17 @@ export class IconSetRepository extends BaseRepository<IconSet> {
    * Delete an icon by key
    * @throws Error if the icon set is revoked (cannot delete icons after revocation)
    */
-  async deleteIconByKey(userId: string, iconSetId: string, iconKey: string): Promise<boolean> {
+  async deleteIconByKey(
+    userId: string,
+    iconSetId: string,
+    iconKey: string,
+  ): Promise<boolean> {
     // Verify ownership and that the set is not revoked
-    await this.verifyOwnershipAndNotRevoked(userId, iconSetId, 'delete icons from');
+    await this.verifyOwnershipAndNotRevoked(
+      userId,
+      iconSetId,
+      'delete icons from',
+    );
 
     // row-security-ignore: Ownership verified by verifyOwnershipAndNotRevoked above
     const result = await this.sqlClient`
@@ -898,7 +997,10 @@ export class IconSetRepository extends BaseRepository<IconSet> {
   /**
    * Get user's overrides for an icon set
    */
-  async findOverridesBySetId(userId: string, iconSetId: string): Promise<IconOverride[]> {
+  async findOverridesBySetId(
+    userId: string,
+    iconSetId: string,
+  ): Promise<IconOverride[]> {
     // row-security-ignore: Owned data access - WHERE user_id = userId
     const result = await this.sqlClient<IconOverrideRow[]>`
       SELECT * FROM user_icon_overrides
@@ -906,7 +1008,7 @@ export class IconSetRepository extends BaseRepository<IconSet> {
       ORDER BY name NULLS LAST, key
     `;
 
-    return result.map(row => this.transformOverrideToFrontend(row));
+    return result.map((row) => this.transformOverrideToFrontend(row));
   }
 
   /**
@@ -975,7 +1077,12 @@ export class IconSetRepository extends BaseRepository<IconSet> {
   /**
    * Hide an icon (create hidden override)
    */
-  async hideIcon(userId: string, iconSetId: string, baseIconId: string, key: string): Promise<void> {
+  async hideIcon(
+    userId: string,
+    iconSetId: string,
+    baseIconId: string,
+    key: string,
+  ): Promise<void> {
     // row-security-ignore: User-scoped data - INSERT uses authenticated userId
     await this.sqlClient`
       INSERT INTO user_icon_overrides (
@@ -992,7 +1099,11 @@ export class IconSetRepository extends BaseRepository<IconSet> {
   /**
    * Unhide an icon (remove hidden override)
    */
-  async unhideIcon(userId: string, iconSetId: string, baseIconId: string): Promise<void> {
+  async unhideIcon(
+    userId: string,
+    iconSetId: string,
+    baseIconId: string,
+  ): Promise<void> {
     // row-security-ignore: Owned data access - WHERE user_id = userId
     await this.sqlClient`
       UPDATE user_icon_overrides
@@ -1010,13 +1121,18 @@ export class IconSetRepository extends BaseRepository<IconSet> {
   /**
    * Get icon set version info for caching
    */
-  async getVersion(userId: string, iconSetId: string): Promise<IconSetVersion | null> {
+  async getVersion(
+    userId: string,
+    iconSetId: string,
+  ): Promise<IconSetVersion | null> {
     // row-security-ignore: fn_get_icon_set_version handles access control internally
-    const result = await this.sqlClient<Array<{
-      base_version: number;
-      user_version: number;
-      cache_key: string;
-    }>>`
+    const result = await this.sqlClient<
+      Array<{
+        base_version: number;
+        user_version: number;
+        cache_key: string;
+      }>
+    >`
       SELECT * FROM fn_get_icon_set_version(${userId}, ${iconSetId})
     `;
 
@@ -1042,21 +1158,23 @@ export class IconSetRepository extends BaseRepository<IconSet> {
     bookmarkedOnly?: boolean,
   ): Promise<{ iconSets: IconSetListItem[]; totalCount: number }> {
     // row-security-ignore: fn_search_public_icon_sets only returns public icon sets
-    const result = await this.sqlClient<Array<{
-      id: string;
-      name: string;
-      description: string | null;
-      icon_style: string | null;
-      icon_count: number;
-      creator_id: string;
-      creator_username: string | null;
-      like_count: number;
-      download_count: number;
-      created_at: Date;
-      is_liked: boolean;
-      is_bookmarked: boolean;
-      total_count: string;
-    }>>`
+    const result = await this.sqlClient<
+      Array<{
+        id: string;
+        name: string;
+        description: string | null;
+        icon_style: string | null;
+        icon_count: number;
+        creator_id: string;
+        creator_username: string | null;
+        like_count: number;
+        download_count: number;
+        created_at: Date;
+        is_liked: boolean;
+        is_bookmarked: boolean;
+        total_count: string;
+      }>
+    >`
       SELECT * FROM fn_search_public_icon_sets(
         ${userId},
         ${query || null},
@@ -1068,13 +1186,14 @@ export class IconSetRepository extends BaseRepository<IconSet> {
 
     // Filter by bookmarks if requested
     const rowsToProcess = bookmarkedOnly
-      ? result.filter(row => row.is_bookmarked)
+      ? result.filter((row) => row.is_bookmarked)
       : result;
 
     // Total count is included in each row via window function
-    const totalCount = result.length > 0 ? parseInt(result[0].total_count, 10) : 0;
+    const totalCount =
+      result.length > 0 ? parseInt(result[0].total_count, 10) : 0;
 
-    const iconSets = rowsToProcess.map(row => ({
+    const iconSets = rowsToProcess.map((row) => ({
       id: row.id,
       nm: row.name,
       desc: row.description,
@@ -1106,17 +1225,19 @@ export class IconSetRepository extends BaseRepository<IconSet> {
     sortBy: 'popular' | 'likes' = 'popular',
   ): Promise<IconSetListItem[]> {
     // row-security-ignore: fn_get_icon_sets_for_selection returns user's own + public sets
-    const result = await this.sqlClient<Array<{
-      id: string;
-      name: string;
-      description: string | null;
-      icon_style: string | null;
-      icon_count: string;
-      creator_username: string | null;
-      like_count: number;
-      is_mine: boolean;
-      is_liked: boolean;
-    }>>`
+    const result = await this.sqlClient<
+      Array<{
+        id: string;
+        name: string;
+        description: string | null;
+        icon_style: string | null;
+        icon_count: string;
+        creator_username: string | null;
+        like_count: number;
+        is_mine: boolean;
+        is_liked: boolean;
+      }>
+    >`
       SELECT * FROM fn_get_icon_sets_for_selection(
         ${userId},
         ${query || null},
@@ -1125,7 +1246,7 @@ export class IconSetRepository extends BaseRepository<IconSet> {
     `;
 
     const now = new Date().toISOString(); // Fallback when timestamps not returned by function
-    return result.map(row => ({
+    return result.map((row) => ({
       id: row.id,
       nm: row.name,
       desc: row.description,
@@ -1194,7 +1315,7 @@ export class IconSetRepository extends BaseRepository<IconSet> {
     const result = await this.sqlClient<Array<{ icon_set_id: string }>>`
       SELECT icon_set_id FROM icon_set_likes WHERE user_id = ${userId}
     `;
-    return result.map(row => row.icon_set_id);
+    return result.map((row) => row.icon_set_id);
   }
 
   // ============================================================================
@@ -1207,7 +1328,9 @@ export class IconSetRepository extends BaseRepository<IconSet> {
   async likeIconItem(userId: string, iconItemId: string): Promise<void> {
     // Verify icon belongs to a public icon set before allowing like
     // row-security-ignore: Check is for public content only
-    const [icon] = await this.sqlClient<[{ icon_set_id: string; is_public: boolean } | undefined]>`
+    const [icon] = await this.sqlClient<
+      [{ icon_set_id: string; is_public: boolean } | undefined]
+    >`
       SELECT i.icon_set_id, s.is_public
       FROM icon_set_items i
       JOIN icon_sets s ON s.id = i.icon_set_id
@@ -1266,35 +1389,39 @@ export class IconSetRepository extends BaseRepository<IconSet> {
     userId: string,
     period: TimePeriod = DEFAULT_TIME_PERIOD,
     limit: number = 10,
-  ): Promise<Array<{
-    id: string;
-    iconSetId: string;
-    iconSetName: string;
-    key: string;
-    name: string;
-    svg: string | null;
-    likeCnt: number;
-    periodLikes: number;
-    isLiked: boolean;
-    creatorUn: string | null;
-  }>> {
-    // row-security-ignore: Public content query with user-specific isLiked flag
-    const rows = await this.sqlClient<Array<{
+  ): Promise<
+    Array<{
       id: string;
-      icon_set_id: string;
-      icon_set_name: string;
+      iconSetId: string;
+      iconSetName: string;
       key: string;
       name: string;
       svg: string | null;
-      like_count: number;
-      period_likes: string;
-      is_liked: boolean;
-      creator_username: string | null;
-    }>>`
+      likeCnt: number;
+      periodLikes: number;
+      isLiked: boolean;
+      creatorUn: string | null;
+    }>
+  > {
+    // row-security-ignore: Public content query with user-specific isLiked flag
+    const rows = await this.sqlClient<
+      Array<{
+        id: string;
+        icon_set_id: string;
+        icon_set_name: string;
+        key: string;
+        name: string;
+        svg: string | null;
+        like_count: number;
+        period_likes: string;
+        is_liked: boolean;
+        creator_username: string | null;
+      }>
+    >`
       SELECT * FROM fn_get_top_icons(${userId}, ${period}, ${limit})
     `;
 
-    return rows.map(row => ({
+    return rows.map((row) => ({
       id: row.id,
       iconSetId: row.icon_set_id,
       iconSetName: row.icon_set_name,
@@ -1316,35 +1443,39 @@ export class IconSetRepository extends BaseRepository<IconSet> {
     userId: string,
     period: TimePeriod = DEFAULT_TIME_PERIOD,
     limit: number = 10,
-  ): Promise<Array<{
-    id: string;
-    name: string;
-    description: string | null;
-    iconStyle: string | null;
-    iconCount: number;
-    likeCnt: number;
-    periodLikes: number;
-    isLiked: boolean;
-    creatorUn: string | null;
-    previewIcons: Array<{ id: string; key: string; svg: string }>;
-  }>> {
-    // row-security-ignore: Public content query with user-specific isLiked flag
-    const rows = await this.sqlClient<Array<{
+  ): Promise<
+    Array<{
       id: string;
       name: string;
       description: string | null;
-      icon_style: string | null;
-      icon_count: number;
-      like_count: number;
-      period_likes: string;
-      is_liked: boolean;
-      creator_username: string | null;
-      preview_icons: Array<{ id: string; key: string; svg: string }> | null;
-    }>>`
+      iconStyle: string | null;
+      iconCount: number;
+      likeCnt: number;
+      periodLikes: number;
+      isLiked: boolean;
+      creatorUn: string | null;
+      previewIcons: Array<{ id: string; key: string; svg: string }>;
+    }>
+  > {
+    // row-security-ignore: Public content query with user-specific isLiked flag
+    const rows = await this.sqlClient<
+      Array<{
+        id: string;
+        name: string;
+        description: string | null;
+        icon_style: string | null;
+        icon_count: number;
+        like_count: number;
+        period_likes: string;
+        is_liked: boolean;
+        creator_username: string | null;
+        preview_icons: Array<{ id: string; key: string; svg: string }> | null;
+      }>
+    >`
       SELECT * FROM fn_get_top_icon_sets(${userId}, ${period}, ${limit})
     `;
 
-    return rows.map(row => ({
+    return rows.map((row) => ({
       id: row.id,
       name: row.name,
       description: row.description,
@@ -1371,7 +1502,11 @@ export class IconSetRepository extends BaseRepository<IconSet> {
   /**
    * Publish a customized icon set
    */
-  async publishIconSet(userId: string, iconSetId: string, newName: string): Promise<string> {
+  async publishIconSet(
+    userId: string,
+    iconSetId: string,
+    newName: string,
+  ): Promise<string> {
     // row-security-ignore: fn_publish_icon_set handles access control internally
     const result = await this.sqlClient<[{ fn_publish_icon_set: string }]>`
       SELECT fn_publish_icon_set(${userId}, ${iconSetId}, ${newName})
@@ -1398,17 +1533,22 @@ export class IconSetRepository extends BaseRepository<IconSet> {
    * Get icon set usage by budgets
    * Returns details about which budgets use this icon set
    */
-  async getUsage(userId: string, iconSetId: string): Promise<{
+  async getUsage(
+    userId: string,
+    iconSetId: string,
+  ): Promise<{
     totalBudgets: number;
     accessibleBudgets: Array<{ id: string; name: string }>;
     inaccessibleCount: number;
   }> {
     // row-security-ignore: fn_icon_set_usage handles access control internally
-    const result = await this.callFunction<{
-      total_budgets: string;
-      accessible_budgets: Array<{ id: string; name: string }> | null;
-      inaccessible_count: string;
-    }[]>('fn_icon_set_usage', [userId, iconSetId]);
+    const result = await this.callFunction<
+      {
+        total_budgets: string;
+        accessible_budgets: Array<{ id: string; name: string }> | null;
+        inaccessible_count: string;
+      }[]
+    >('fn_icon_set_usage', [userId, iconSetId]);
 
     if (!result || result.length === 0) {
       return { totalBudgets: 0, accessibleBudgets: [], inaccessibleCount: 0 };
@@ -1427,7 +1567,9 @@ export class IconSetRepository extends BaseRepository<IconSet> {
    */
   async isRevoked(iconSetId: string): Promise<boolean> {
     // row-security-ignore: Public metadata check - revocation status is not sensitive
-    const [result] = await this.sqlClient<[{ is_revoked: boolean } | undefined]>`
+    const [result] = await this.sqlClient<
+      [{ is_revoked: boolean } | undefined]
+    >`
       SELECT is_revoked FROM icon_sets WHERE id = ${iconSetId}
     `;
     return result?.is_revoked ?? false;
@@ -1438,7 +1580,10 @@ export class IconSetRepository extends BaseRepository<IconSet> {
    */
   async revoke(userId: string, iconSetId: string): Promise<boolean> {
     // row-security-ignore: fn_revoke_icon_set handles access control internally
-    const result = await this.callFunction<boolean>('fn_revoke_icon_set', [userId, iconSetId]);
+    const result = await this.callFunction<boolean>('fn_revoke_icon_set', [
+      userId,
+      iconSetId,
+    ]);
     return result;
   }
 
@@ -1470,24 +1615,26 @@ export class IconSetRepository extends BaseRepository<IconSet> {
   ): Promise<IconSetListItem[]> {
     // row-security-ignore: Public profile query - only returns is_public=TRUE icon sets
     // row-security-ignore: users table lookup for matching by username
-    const result = await this.sqlClient<Array<{
-      id: string;
-      name: string;
-      description: string | null;
-      icon_style: string | null;
-      line_thickness: LineThickness;
-      corner_smoothing: number;
-      is_public: boolean;
-      is_revoked: boolean;
-      like_count: number;
-      download_count: number;
-      version: number;
-      created_at: Date;
-      updated_at: Date;
-      icon_count: number;
-      creator_username: string | null;
-      is_liked: boolean;
-    }>>`
+    const result = await this.sqlClient<
+      Array<{
+        id: string;
+        name: string;
+        description: string | null;
+        icon_style: string | null;
+        line_thickness: LineThickness;
+        corner_smoothing: number;
+        is_public: boolean;
+        is_revoked: boolean;
+        like_count: number;
+        download_count: number;
+        version: number;
+        created_at: Date;
+        updated_at: Date;
+        icon_count: number;
+        creator_username: string | null;
+        is_liked: boolean;
+      }>
+    >`
       SELECT
         s.id,
         s.name,
@@ -1515,18 +1662,20 @@ export class IconSetRepository extends BaseRepository<IconSet> {
       ORDER BY s.like_count DESC, s.updated_at DESC
     `;
 
-    return result.map(row => this.transformToListItem(
-      {
-        ...row,
-        creator_id: '', // Not needed for list items
-        icons_updated_at: row.updated_at,
-        icon_count: row.icon_count ?? 0,
-        use_defaults: false, // Public icon sets don't use defaults
-        is_mine: false,
-        is_liked: row.is_liked,
-      },
-      row.creator_username || undefined,
-    ));
+    return result.map((row) =>
+      this.transformToListItem(
+        {
+          ...row,
+          creator_id: '', // Not needed for list items
+          icons_updated_at: row.updated_at,
+          icon_count: row.icon_count ?? 0,
+          use_defaults: false, // Public icon sets don't use defaults
+          is_mine: false,
+          is_liked: row.is_liked,
+        },
+        row.creator_username || undefined,
+      ),
+    );
   }
 
   /**
@@ -1573,7 +1722,10 @@ export class IconSetRepository extends BaseRepository<IconSet> {
   /**
    * Check if user has bookmarked an icon set
    */
-  async hasBookmarkedIconSet(userId: string, iconSetId: string): Promise<boolean> {
+  async hasBookmarkedIconSet(
+    userId: string,
+    iconSetId: string,
+  ): Promise<boolean> {
     // row-security-ignore: Owned data access - WHERE user_id = userId
     const [result] = await this.sqlClient<[{ exists: boolean }]>`
       SELECT EXISTS(
@@ -1592,7 +1744,7 @@ export class IconSetRepository extends BaseRepository<IconSet> {
     const result = await this.sqlClient<Array<{ icon_set_id: string }>>`
       SELECT icon_set_id FROM icon_set_bookmarks WHERE user_id = ${userId}
     `;
-    return result.map(row => row.icon_set_id);
+    return result.map((row) => row.icon_set_id);
   }
 
   /**
@@ -1641,26 +1793,30 @@ export class IconSetRepository extends BaseRepository<IconSet> {
   async getPopularPublic(
     limit: number,
     defaultIconSetId?: string | null,
-  ): Promise<Array<{
-    id: string;
-    nm: string;
-    desc?: string;
-    likeCnt: number;
-    dlCnt: number;
-    creatorUn?: string;
-  }>> {
+  ): Promise<
+    Array<{
+      id: string;
+      nm: string;
+      desc?: string;
+      likeCnt: number;
+      dlCnt: number;
+      creatorUn?: string;
+    }>
+  > {
     // Normalize undefined to null for SQL template
     const iconSetIdToUse = defaultIconSetId ?? null;
 
     // row-security-ignore: Public icon sets are intentionally world-readable
-    const rows = await this.sqlClient<Array<{
-      id: string;
-      name: string;
-      description: string | null;
-      like_count: number;
-      download_count: number;
-      creator_username: string | null;
-    }>>`
+    const rows = await this.sqlClient<
+      Array<{
+        id: string;
+        name: string;
+        description: string | null;
+        like_count: number;
+        download_count: number;
+        creator_username: string | null;
+      }>
+    >`
       SELECT
         s.id,
         s.name,
@@ -1678,25 +1834,29 @@ export class IconSetRepository extends BaseRepository<IconSet> {
       LIMIT ${limit}
     `;
 
-    return rows.map((row: {
-      id: string;
-      name: string;
-      description: string | null;
-      like_count: number;
-      download_count: number;
-      creator_username: string | null;
-    }) => ({
-      id: row.id,
-      nm: row.name,
-      ...(row.description && { desc: row.description }),
-      likeCnt: row.like_count,
-      dlCnt: row.download_count,
-      ...(row.creator_username && { creatorUn: row.creator_username }),
-    }));
+    return rows.map(
+      (row: {
+        id: string;
+        name: string;
+        description: string | null;
+        like_count: number;
+        download_count: number;
+        creator_username: string | null;
+      }) => ({
+        id: row.id,
+        nm: row.name,
+        ...(row.description && { desc: row.description }),
+        likeCnt: row.like_count,
+        dlCnt: row.download_count,
+        ...(row.creator_username && { creatorUn: row.creator_username }),
+      }),
+    );
   }
 }
 
 // Factory function to create repository with options
-export function createIconSetRepository(options?: RepositoryOptions): IconSetRepository {
+export function createIconSetRepository(
+  options?: RepositoryOptions,
+): IconSetRepository {
   return new IconSetRepository(options);
 }

@@ -1,10 +1,5 @@
 import React, { useState, useCallback, useEffect } from 'react';
-import {
-  IonButton,
-  IonIcon,
-  IonSpinner,
-  IonText,
-} from '@ionic/react';
+import { IonButton, IonIcon, IonSpinner, IonText } from '@ionic/react';
 import {
   checkmarkCircle,
   rocketOutline,
@@ -49,8 +44,12 @@ export function SubscribeToPremiumModal({
 
   const [isPurchasing, setIsPurchasing] = useState(false);
   const [purchaseComplete, setPurchaseComplete] = useState(false);
-  const [expandedFeatures, setExpandedFeatures] = useState<Set<string>>(new Set());
-  const [isFirstTimeSubscriber, setIsFirstTimeSubscriber] = useState<boolean | null>(null);
+  const [expandedFeatures, setExpandedFeatures] = useState<Set<string>>(
+    new Set(),
+  );
+  const [isFirstTimeSubscriber, setIsFirstTimeSubscriber] = useState<
+    boolean | null
+  >(null);
 
   // Check if user is a first-time subscriber when modal opens
   useEffect(() => {
@@ -64,7 +63,10 @@ export function SubscribeToPremiumModal({
         if (response.ok) {
           const status = await response.json();
           const isFirstTime = !status.receivedSignupCredits;
-          console.log('[Subscription] Status check:', { receivedSignupCredits: status.receivedSignupCredits, isFirstTime });
+          console.log('[Subscription] Status check:', {
+            receivedSignupCredits: status.receivedSignupCredits,
+            isFirstTime,
+          });
           setIsFirstTimeSubscriber(isFirstTime);
         } else {
           console.warn('[Subscription] Status check failed:', response.status);
@@ -72,7 +74,10 @@ export function SubscribeToPremiumModal({
           setIsFirstTimeSubscriber(true);
         }
       } catch (err) {
-        console.error('[Subscription] Failed to check subscription status:', err);
+        console.error(
+          '[Subscription] Failed to check subscription status:',
+          err,
+        );
         // Default to showing bonus if we can't determine
         setIsFirstTimeSubscriber(true);
       }
@@ -82,7 +87,7 @@ export function SubscribeToPremiumModal({
   }, [isOpen, user]);
 
   const toggleFeature = (featureId: string) => {
-    setExpandedFeatures(prev => {
+    setExpandedFeatures((prev) => {
       const next = new Set(prev);
       if (next.has(featureId)) {
         next.delete(featureId);
@@ -96,56 +101,76 @@ export function SubscribeToPremiumModal({
   /**
    * Handle checkout events from payment service abstraction
    */
-  const handleCheckoutEvent = useCallback(async (event: CheckoutEvent) => {
-    switch (event.type) {
-      case 'completed': {
-        console.log('[Subscription] Checkout completed:', event.transactionId);
+  const handleCheckoutEvent = useCallback(
+    async (event: CheckoutEvent) => {
+      switch (event.type) {
+        case 'completed': {
+          console.log(
+            '[Subscription] Checkout completed:',
+            event.transactionId,
+          );
 
-        if (!event.transactionId) {
-          paymentService.closeCheckout();
-          setPurchaseComplete(true);
+          if (!event.transactionId) {
+            paymentService.closeCheckout();
+            setPurchaseComplete(true);
+            setIsPurchasing(false);
+            subscriptionService.refreshSubscriptionStatus();
+            break;
+          }
+
+          try {
+            const result = await paymentService.waitForSubscriptionCompletion(
+              event.transactionId,
+            );
+            paymentService.closeCheckout();
+
+            if (result.success) {
+              console.log('[Subscription] Subscription confirmed:', result);
+              setPurchaseComplete(true);
+              subscriptionService.refreshSubscriptionStatus();
+            } else {
+              console.warn(
+                '[Subscription] Subscription not confirmed:',
+                result,
+              );
+              presentWarning(
+                result.error ||
+                  'Subscription activation delayed. Please refresh the page.',
+              );
+              // Still show success since payment went through
+              setPurchaseComplete(true);
+            }
+          } catch (err) {
+            console.error(
+              '[Subscription] Error waiting for subscription:',
+              err,
+            );
+            paymentService.closeCheckout();
+            // Payment completed, subscription will activate
+            setPurchaseComplete(true);
+          }
+
           setIsPurchasing(false);
-          subscriptionService.refreshSubscriptionStatus();
           break;
         }
 
-        try {
-          const result = await paymentService.waitForSubscriptionCompletion(event.transactionId);
-          paymentService.closeCheckout();
+        case 'closed':
+          console.log('[Subscription] Checkout closed');
+          setIsPurchasing(false);
+          break;
 
-          if (result.success) {
-            console.log('[Subscription] Subscription confirmed:', result);
-            setPurchaseComplete(true);
-            subscriptionService.refreshSubscriptionStatus();
-          } else {
-            console.warn('[Subscription] Subscription not confirmed:', result);
-            presentWarning(result.error || 'Subscription activation delayed. Please refresh the page.');
-            // Still show success since payment went through
-            setPurchaseComplete(true);
-          }
-        } catch (err) {
-          console.error('[Subscription] Error waiting for subscription:', err);
-          paymentService.closeCheckout();
-          // Payment completed, subscription will activate
-          setPurchaseComplete(true);
-        }
-
-        setIsPurchasing(false);
-        break;
+        case 'error':
+          console.error('[Subscription] Checkout error:', event.error);
+          presentError(
+            'Payment failed. Please try again or use a different payment method.',
+            'process subscription',
+          );
+          setIsPurchasing(false);
+          break;
       }
-
-      case 'closed':
-        console.log('[Subscription] Checkout closed');
-        setIsPurchasing(false);
-        break;
-
-      case 'error':
-        console.error('[Subscription] Checkout error:', event.error);
-        presentError('Payment failed. Please try again or use a different payment method.', 'process subscription');
-        setIsPurchasing(false);
-        break;
-    }
-  }, [presentError, presentWarning]);
+    },
+    [presentError, presentWarning],
+  );
 
   /**
    * Handle subscribe button click
@@ -171,7 +196,7 @@ export function SubscribeToPremiumModal({
         user.email,
         user.uid,
         handleCheckoutEvent,
-        { theme: isDark ? 'dark' : 'light' }
+        { theme: isDark ? 'dark' : 'light' },
       );
     } catch (err) {
       console.error('Subscribe failed:', err);
@@ -218,7 +243,11 @@ export function SubscribeToPremiumModal({
       >
         <div className="subscribe-success">
           <div className="subscribe-success__celebration">
-            <IonIcon icon={checkmarkCircle} color="success" className="subscribe-success__icon" />
+            <IonIcon
+              icon={checkmarkCircle}
+              color="success"
+              className="subscribe-success__icon"
+            />
             <IonText>
               <h2>You're now a Premium member!</h2>
               <p className="subscribe-success__subtitle">
@@ -229,9 +258,16 @@ export function SubscribeToPremiumModal({
 
           {isFirstTimeSubscriber && (
             <div className="subscribe-success__bonus">
-              <IonIcon icon={giftOutline} className="subscribe-success__bonus-icon" />
+              <IonIcon
+                icon={giftOutline}
+                className="subscribe-success__bonus-icon"
+              />
               <span>
-                As a new subscriber, <strong className="subscribe-success__bonus-highlight">{CREDIT_CONSTANTS.PREMIUM_SIGNUP_BONUS} icon credits</strong> have been added to your account!
+                As a new subscriber,{' '}
+                <strong className="subscribe-success__bonus-highlight">
+                  {CREDIT_CONSTANTS.PREMIUM_SIGNUP_BONUS} icon credits
+                </strong>{' '}
+                have been added to your account!
               </span>
             </div>
           )}
@@ -297,7 +333,12 @@ export function SubscribeToPremiumModal({
         {isFirstTimeSubscriber && (
           <div className="subscribe-modal__bonus">
             <span>
-              As a new subscriber, you'll receive <strong className="subscribe-modal__bonus-highlight">{CREDIT_CONSTANTS.PREMIUM_SIGNUP_BONUS} complimentary icon credits</strong> to generate custom category icons!
+              As a new subscriber, you'll receive{' '}
+              <strong className="subscribe-modal__bonus-highlight">
+                {CREDIT_CONSTANTS.PREMIUM_SIGNUP_BONUS} complimentary icon
+                credits
+              </strong>{' '}
+              to generate custom category icons!
             </span>
           </div>
         )}

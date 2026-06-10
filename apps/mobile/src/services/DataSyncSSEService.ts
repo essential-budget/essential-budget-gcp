@@ -6,7 +6,11 @@
  * reconnection with backoff, and message routing are handled by SSEClient.
  */
 
-import { SSEClient, type SSETransportFn, type SSECircuitBreaker } from '@eb-app/sse-client';
+import {
+  SSEClient,
+  type SSETransportFn,
+  type SSECircuitBreaker,
+} from '@eb-app/sse-client';
 import { fetchEventSource } from '@microsoft/fetch-event-source';
 import { auth } from '@/core/config/firebase-config';
 import { getApiBaseUrl } from '@/config/api';
@@ -56,7 +60,9 @@ const transport: SSETransportFn = (url, opts) =>
   fetchEventSource(url, {
     ...opts,
     openWhenHidden: true,
-    onopen: async (response) => { await opts.onopen(response); },
+    onopen: async (response) => {
+      await opts.onopen(response);
+    },
   });
 
 export class DataSyncSSEService {

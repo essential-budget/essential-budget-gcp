@@ -36,7 +36,9 @@ export function useHistoryDateRange(
   budgetTrackerService: IBudgetTrackerService | null,
   historyItems?: HistoryItem[],
 ): UseHistoryDateRangeResult {
-  const [dateRange, setDateRange] = useState<HistoryDateRange | undefined>(undefined);
+  const [dateRange, setDateRange] = useState<HistoryDateRange | undefined>(
+    undefined,
+  );
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -79,7 +81,11 @@ export function useHistoryDateRange(
           // Check if we're still on the same budget before setting error state
           if (budgetId === lastBudgetIdRef.current) {
             console.error('Failed to fetch history date range:', err);
-            setError(err instanceof Error ? err.message : 'Failed to fetch history date range');
+            setError(
+              err instanceof Error
+                ? err.message
+                : 'Failed to fetch history date range',
+            );
             setDateRange({ earliestDate: null, latestDate: null });
           }
         } finally {
@@ -110,10 +116,14 @@ export function useHistoryDateRange(
     // Update local state if we found an earlier date
     if (earliestInItems) {
       if (!dateRange.earliestDate || earliestInItems < dateRange.earliestDate) {
-        setDateRange((prev) => prev ? {
-          ...prev,
-          earliestDate: earliestInItems,
-        } : prev);
+        setDateRange((prev) =>
+          prev
+            ? {
+                ...prev,
+                earliestDate: earliestInItems,
+              }
+            : prev,
+        );
       }
     }
   }, [historyItems, dateRange]);

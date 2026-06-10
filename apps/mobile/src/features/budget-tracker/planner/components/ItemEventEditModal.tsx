@@ -163,8 +163,9 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
   // delete-confirmation prompt instead of its normal display. The
   // actual delete only fires when the user confirms — Cancel clears
   // this back to null and the row reappears unchanged.
-  const [pendingDeleteTransactionId, setPendingDeleteTransactionId] =
-    useState<string | null>(null);
+  const [pendingDeleteTransactionId, setPendingDeleteTransactionId] = useState<
+    string | null
+  >(null);
   const [transactionFormData, setTransactionFormData] =
     useState<TransactionFormData>({
       amount: '',
@@ -527,8 +528,9 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
 
           // Save other changes first (no SSE wait - the resolve below will confirm)
           await requestOrThrow(
-            (opts) => budgetTrackerService.saveItemEventChange(itemEvent, change, opts),
-            { context: 'save event change', showErrorToast: false }
+            (opts) =>
+              budgetTrackerService.saveItemEventChange(itemEvent, change, opts),
+            { context: 'save event change', showErrorToast: false },
           );
         }
 
@@ -540,13 +542,23 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
             optimistic: true,
             awaitSSEConfirmation: true,
             showErrorToast: false,
-          }
+          },
         );
       } else {
         // Standard save logic for non-resolving changes
         await requestOrThrow(
-          (opts) => handleItemEventChanges(change, itemEvent, budgetTrackerService, opts),
-          { context: 'save event change', awaitSSEConfirmation: true, showErrorToast: false }
+          (opts) =>
+            handleItemEventChanges(
+              change,
+              itemEvent,
+              budgetTrackerService,
+              opts,
+            ),
+          {
+            context: 'save event change',
+            awaitSSEConfirmation: true,
+            showErrorToast: false,
+          },
         );
       }
 
@@ -585,7 +597,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
           onClose();
         },
         onSettled: () => setIsSaving(false),
-      }
+      },
     );
   };
 
@@ -1166,9 +1178,9 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
                       </p>
                       <p>
                         <strong>Resolved:</strong> The event is closed. Saving
-                        with this status moves the event off the <em>Planner</em>{' '}
-                        and into your <em>History</em>, and applies its amount
-                        to your account balance.
+                        with this status moves the event off the{' '}
+                        <em>Planner</em> and into your <em>History</em>, and
+                        applies its amount to your account balance.
                       </p>
                     </>
                   }
@@ -1287,7 +1299,8 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
                                 itemEvent.amt,
                                 currency,
                               )}
-                              {calculateTransactionTotal() !== itemEvent.amt && (
+                              {calculateTransactionTotal() !==
+                                itemEvent.amt && (
                                 <span
                                   style={{
                                     color: isIncomeItem
@@ -1554,9 +1567,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
                                           // Don't delete immediately —
                                           // swap the row content for an
                                           // inline confirmation prompt.
-                                          setPendingDeleteTransactionId(
-                                            tx.id,
-                                          );
+                                          setPendingDeleteTransactionId(tx.id);
                                         }
                                       }}
                                     >

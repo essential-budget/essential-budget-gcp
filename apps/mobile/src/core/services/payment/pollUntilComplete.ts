@@ -113,7 +113,7 @@ const sleep = (ms: number): Promise<void> =>
 function calculateBackoff(
   baseInterval: number,
   consecutiveErrors: number,
-  maxInterval: number
+  maxInterval: number,
 ): number {
   if (consecutiveErrors === 0) {
     return baseInterval;
@@ -121,7 +121,7 @@ function calculateBackoff(
   // Exponential backoff: base * 1.5^errors, capped at max
   const backoff = Math.min(
     baseInterval * Math.pow(1.5, consecutiveErrors),
-    maxInterval
+    maxInterval,
   );
   return Math.round(backoff);
 }
@@ -161,7 +161,7 @@ function calculateBackoff(
  * ```
  */
 export async function pollUntilComplete<T>(
-  config: PollConfig<T>
+  config: PollConfig<T>,
 ): Promise<PollResult<T>> {
   const {
     checkFn,
@@ -195,7 +195,7 @@ export async function pollUntilComplete<T>(
 
       if (checkResult.done && checkResult.result !== undefined) {
         console.log(
-          `[Payment] ${label} completed via poll after ${elapsedMs}ms (${attempts} attempts)`
+          `[Payment] ${label} completed via poll after ${elapsedMs}ms (${attempts} attempts)`,
         );
         return {
           success: true,
@@ -208,15 +208,18 @@ export async function pollUntilComplete<T>(
 
       // Check returned an error but didn't throw
       if (checkResult.error) {
-        console.warn(`[Payment] ${label} check returned error: ${checkResult.error}`);
+        console.warn(
+          `[Payment] ${label} check returned error: ${checkResult.error}`,
+        );
       }
     } catch (error) {
       consecutiveErrors++;
       onPollError?.(error, attempts);
 
-      const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+      const errorMessage =
+        error instanceof Error ? error.message : 'Unknown error';
       console.warn(
-        `[Payment] ${label} poll attempt ${attempts} failed (${consecutiveErrors} consecutive): ${errorMessage}`
+        `[Payment] ${label} poll attempt ${attempts} failed (${consecutiveErrors} consecutive): ${errorMessage}`,
       );
 
       // Don't immediately fail - continue polling despite errors
@@ -227,7 +230,7 @@ export async function pollUntilComplete<T>(
     const nextInterval = calculateBackoff(
       pollIntervalMs,
       consecutiveErrors,
-      maxPollIntervalMs
+      maxPollIntervalMs,
     );
 
     // Check if waiting would exceed timeout
@@ -241,7 +244,7 @@ export async function pollUntilComplete<T>(
   // Polling timed out - attempt reconciliation
   const elapsedBeforeReconcile = Date.now() - startTime;
   console.log(
-    `[Payment] ${label} polling timed out after ${elapsedBeforeReconcile}ms (${attempts} attempts), attempting reconciliation`
+    `[Payment] ${label} polling timed out after ${elapsedBeforeReconcile}ms (${attempts} attempts), attempting reconciliation`,
   );
 
   try {
@@ -250,7 +253,7 @@ export async function pollUntilComplete<T>(
 
     if (reconcileResult.done && reconcileResult.result !== undefined) {
       console.log(
-        `[Payment] ${label} completed via reconciliation after ${totalElapsed}ms`
+        `[Payment] ${label} completed via reconciliation after ${totalElapsed}ms`,
       );
       return {
         success: true,
@@ -274,9 +277,12 @@ export async function pollUntilComplete<T>(
     };
   } catch (error) {
     const totalElapsed = Date.now() - startTime;
-    const errorMessage = error instanceof Error ? error.message : 'Reconciliation failed';
+    const errorMessage =
+      error instanceof Error ? error.message : 'Reconciliation failed';
 
-    console.error(`[Payment] ${label} reconciliation threw error: ${errorMessage}`);
+    console.error(
+      `[Payment] ${label} reconciliation threw error: ${errorMessage}`,
+    );
 
     return {
       success: false,

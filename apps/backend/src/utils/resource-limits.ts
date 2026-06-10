@@ -52,7 +52,9 @@ export async function checkResourceLimit(
   budgetId: string,
   resourceType: 'accounts' | 'categories' | 'items',
 ): Promise<LimitCheckResult> {
-  const [row] = await sql<Array<{ allowed: boolean; current_count: number; max_count: number }>>`
+  const [row] = await sql<
+    Array<{ allowed: boolean; current_count: number; max_count: number }>
+  >`
     SELECT * FROM fn_check_resource_count(${budgetId}::uuid, ${resourceType})
   `;
   return {

@@ -150,7 +150,7 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
           setBudgetToDelete(undefined);
         },
         onSettled: () => setIsDeleting(false),
-      }
+      },
     );
   };
 
@@ -167,25 +167,24 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
     const isPublic = budgetToDelete.acc === ACCESS_TYPE.PUBLIC;
 
     const apiCall = isPublic
-      ? (opts: ApiCallOptions) => budgetTrackerService.removePublicBudget(budgetToDelete.id, opts)
-      : (opts: ApiCallOptions) => budgetTrackerService.leaveBudget(budgetToDelete.id, opts);
+      ? (opts: ApiCallOptions) =>
+          budgetTrackerService.removePublicBudget(budgetToDelete.id, opts)
+      : (opts: ApiCallOptions) =>
+          budgetTrackerService.leaveBudget(budgetToDelete.id, opts);
 
-    await request(
-      apiCall,
-      {
-        context: 'leave budget',
-        optimistic: true,
-        awaitSSEConfirmation: true,
-        successMessage: isPublic
-          ? `Removed "${budgetName}" from your list`
-          : `Left "${budgetName}"`,
-        onSuccess: () => {
-          setShowLeaveDialog(false);
-          setBudgetToDelete(undefined);
-        },
-        onSettled: () => setIsLeaving(false),
-      }
-    );
+    await request(apiCall, {
+      context: 'leave budget',
+      optimistic: true,
+      awaitSSEConfirmation: true,
+      successMessage: isPublic
+        ? `Removed "${budgetName}" from your list`
+        : `Left "${budgetName}"`,
+      onSuccess: () => {
+        setShowLeaveDialog(false);
+        setBudgetToDelete(undefined);
+      },
+      onSettled: () => setIsLeaving(false),
+    });
   };
 
   const handleLeaveCancel = () => {
@@ -206,7 +205,7 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
         showErrorToast: false,
         optimistic: true,
         awaitSSEConfirmation: true,
-      }
+      },
     );
     setIsEditModalOpen(false);
     setBudgetToEdit(undefined);

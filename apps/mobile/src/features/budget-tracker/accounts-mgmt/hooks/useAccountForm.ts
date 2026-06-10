@@ -1,5 +1,8 @@
 import { useState, useEffect, useMemo } from 'react';
-import type { Account, AccountType } from '@my-eb-app/shared/types/budget-tracker';
+import type {
+  Account,
+  AccountType,
+} from '@my-eb-app/shared/types/budget-tracker';
 import { NumberUtils } from '@/core/utils/NumberUtils';
 import { useFormState } from '@/core/hooks/useFormState';
 import { BudgetingIcons } from '@/core/features/icons/generated/BudgetingIcons';
@@ -74,7 +77,8 @@ export function useAccountForm({
   budgetId,
 }: UseAccountFormProps): UseAccountFormResult {
   const [isDuplicateName, setIsDuplicateName] = useState(false);
-  const [originalFormData, setOriginalFormData] = useState<AccountFormData | null>(null);
+  const [originalFormData, setOriginalFormData] =
+    useState<AccountFormData | null>(null);
 
   const {
     formData,
@@ -86,7 +90,10 @@ export function useAccountForm({
     resetTouched,
     markAsClosing,
     resetForm,
-  } = useFormState<AccountFormData, AccountTouchedFields>(DEFAULT_ACCOUNT_FORM, DEFAULT_TOUCHED);
+  } = useFormState<AccountFormData, AccountTouchedFields>(
+    DEFAULT_ACCOUNT_FORM,
+    DEFAULT_TOUCHED,
+  );
 
   // Reset form when modal opens/closes
   useEffect(() => {
@@ -120,7 +127,16 @@ export function useAccountForm({
       setIsDuplicateName(false);
       setOriginalFormData(null);
     }
-  }, [isOpen, isEditing, account, currency, budgetId, resetForm, resetTouched, isClosingRef]);
+  }, [
+    isOpen,
+    isEditing,
+    account,
+    currency,
+    budgetId,
+    resetForm,
+    resetTouched,
+    isClosingRef,
+  ]);
 
   // Check for duplicate name
   useEffect(() => {
@@ -155,7 +171,14 @@ export function useAccountForm({
       formData.icn !== originalFormData.icn ||
       formData.typ !== originalFormData.typ
     );
-  }, [formData.nm, formData.des, formData.bal, formData.icn, formData.typ, originalFormData]);
+  }, [
+    formData.nm,
+    formData.des,
+    formData.bal,
+    formData.icn,
+    formData.typ,
+    originalFormData,
+  ]);
 
   return {
     formData,

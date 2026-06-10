@@ -25,7 +25,10 @@ interface UseIconSetResult {
   updateIconDescription: (iconKey: string, description: string) => void;
   addIcon: (icon: CreateIcon) => Promise<void>;
   deleteIcon: (iconKey: string) => Promise<void>;
-  overrideIcon: (iconKey: string, data: Partial<EffectiveIcon>) => Promise<void>;
+  overrideIcon: (
+    iconKey: string,
+    data: Partial<EffectiveIcon>,
+  ) => Promise<void>;
   hideIcon: (iconKey: string) => Promise<void>;
   unhideIcon: (iconKey: string) => Promise<void>;
 }
@@ -98,7 +101,9 @@ export function useIconSet(iconSetId: string | null): UseIconSetResult {
   const updateIconDescription = useCallback(
     (iconKey: string, description: string) => {
       setIcons((prev) =>
-        prev.map((icon) => (icon.key === iconKey ? { ...icon, desc: description } : icon)),
+        prev.map((icon) =>
+          icon.key === iconKey ? { ...icon, desc: description } : icon,
+        ),
       );
       setIsDirty(true);
     },

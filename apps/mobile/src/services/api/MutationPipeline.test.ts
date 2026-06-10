@@ -24,7 +24,9 @@ describe('MutationPipeline', () => {
           callOrder.push('api');
           return { id: 'a1', nm: 'Updated' };
         },
-        rollback: () => { callOrder.push('rollback'); },
+        rollback: () => {
+          callOrder.push('rollback');
+        },
       });
 
       expect(callOrder).toEqual(['optimistic', 'api']);
@@ -33,12 +35,16 @@ describe('MutationPipeline', () => {
     it('returns the API call result on success', async () => {
       const apiResult = { id: 'a1', nm: 'Server Value' };
 
-      const result = await service.executeMutation('account', 'budget:b1:account:a1', {
-        operation: 'test-op',
-        optimisticUpdate: () => ({ id: 'a1', nm: 'Optimistic' }),
-        apiCall: async () => apiResult,
-        rollback: () => {},
-      });
+      const result = await service.executeMutation(
+        'account',
+        'budget:b1:account:a1',
+        {
+          operation: 'test-op',
+          optimisticUpdate: () => ({ id: 'a1', nm: 'Optimistic' }),
+          apiCall: async () => apiResult,
+          rollback: () => {},
+        },
+      );
 
       expect(result).toBe(apiResult);
     });
@@ -69,7 +75,7 @@ describe('MutationPipeline', () => {
           optimisticUpdate: () => ({ id: 'a1', nm: '' }),
           apiCall,
           rollback: () => {},
-        })
+        }),
       ).rejects.toThrow('Validation failed');
 
       expect(apiCall).not.toHaveBeenCalled();
@@ -91,12 +97,16 @@ describe('MutationPipeline', () => {
     });
 
     it('proceeds without validation when no validator provided', async () => {
-      const result = await service.executeMutation('account', 'budget:b1:account:a1', {
-        operation: 'test-op',
-        optimisticUpdate: () => ({ id: 'a1' }),
-        apiCall: async () => ({ id: 'a1' }),
-        rollback: () => {},
-      });
+      const result = await service.executeMutation(
+        'account',
+        'budget:b1:account:a1',
+        {
+          operation: 'test-op',
+          optimisticUpdate: () => ({ id: 'a1' }),
+          apiCall: async () => ({ id: 'a1' }),
+          rollback: () => {},
+        },
+      );
 
       expect(result).toEqual({ id: 'a1' });
     });
@@ -110,9 +120,11 @@ describe('MutationPipeline', () => {
         service.executeMutation('account', 'budget:b1:account:a1', {
           operation: 'test-op',
           optimisticUpdate: () => ({ id: 'a1' }),
-          apiCall: async () => { throw new Error('Server error'); },
+          apiCall: async () => {
+            throw new Error('Server error');
+          },
           rollback,
-        })
+        }),
       ).rejects.toThrow();
 
       expect(rollback).toHaveBeenCalled();
@@ -132,38 +144,44 @@ describe('MutationPipeline', () => {
             throw new Error('Server error');
           },
           rollback,
-        })
+        }),
       ).rejects.toThrow();
 
       expect(rollback).not.toHaveBeenCalled();
     });
 
     it('re-throws VersionConflictError without sanitization', async () => {
-      const conflictError = new VersionConflictError(
-        'Version conflict',
-        5,
-        { id: 'a1', nm: 'Server Data', ver: 5 },
-      );
+      const conflictError = new VersionConflictError('Version conflict', 5, {
+        id: 'a1',
+        nm: 'Server Data',
+        ver: 5,
+      });
 
       await expect(
         service.executeMutation('account', 'budget:b1:account:a1', {
           operation: 'test-op',
           optimisticUpdate: () => ({ id: 'a1' }),
-          apiCall: async () => { throw conflictError; },
+          apiCall: async () => {
+            throw conflictError;
+          },
           rollback: () => {},
-        })
+        }),
       ).rejects.toBe(conflictError);
     });
 
     it('sanitizes non-VersionConflictError errors', async () => {
       const internalError = new Error('Internal DB error at /db/query.ts:123');
 
-      const thrown = await service.executeMutation('account', 'budget:b1:account:a1', {
-        operation: 'test-op',
-        optimisticUpdate: () => ({ id: 'a1' }),
-        apiCall: async () => { throw internalError; },
-        rollback: () => {},
-      }).catch((e: any) => e);
+      const thrown = await service
+        .executeMutation('account', 'budget:b1:account:a1', {
+          operation: 'test-op',
+          optimisticUpdate: () => ({ id: 'a1' }),
+          apiCall: async () => {
+            throw internalError;
+          },
+          rollback: () => {},
+        })
+        .catch((e: any) => e);
 
       // Should NOT contain internal path details
       expect(thrown).not.toBe(internalError);
@@ -175,26 +193,34 @@ describe('MutationPipeline', () => {
     it('serializes mutations for the same entity key', async () => {
       const callOrder: string[] = [];
 
-      const mutation1 = service.executeMutation('account', 'budget:b1:account:a1', {
-        operation: 'update-1',
-        optimisticUpdate: () => ({}),
-        apiCall: async () => {
-          await new Promise(r => setTimeout(r, 50));
-          callOrder.push('api-1-done');
-          return {};
+      const mutation1 = service.executeMutation(
+        'account',
+        'budget:b1:account:a1',
+        {
+          operation: 'update-1',
+          optimisticUpdate: () => ({}),
+          apiCall: async () => {
+            await new Promise((r) => setTimeout(r, 50));
+            callOrder.push('api-1-done');
+            return {};
+          },
+          rollback: () => {},
         },
-        rollback: () => {},
-      });
+      );
 
-      const mutation2 = service.executeMutation('account', 'budget:b1:account:a1', {
-        operation: 'update-2',
-        optimisticUpdate: () => ({}),
-        apiCall: async () => {
-          callOrder.push('api-2-done');
-          return {};
+      const mutation2 = service.executeMutation(
+        'account',
+        'budget:b1:account:a1',
+        {
+          operation: 'update-2',
+          optimisticUpdate: () => ({}),
+          apiCall: async () => {
+            callOrder.push('api-2-done');
+            return {};
+          },
+          rollback: () => {},
         },
-        rollback: () => {},
-      });
+      );
 
       await Promise.all([mutation1, mutation2]);
 
@@ -205,32 +231,42 @@ describe('MutationPipeline', () => {
     it('runs mutations for different entity keys in parallel', async () => {
       const callOrder: string[] = [];
       let resolve1: (() => void) | undefined;
-      const gate1 = new Promise<void>(r => { resolve1 = r; });
-
-      const mutation1 = service.executeMutation('account', 'budget:b1:account:a1', {
-        operation: 'update-a1',
-        optimisticUpdate: () => ({}),
-        apiCall: async () => {
-          callOrder.push('api-a1-start');
-          await gate1;
-          callOrder.push('api-a1-done');
-          return {};
-        },
-        rollback: () => {},
+      const gate1 = new Promise<void>((r) => {
+        resolve1 = r;
       });
+
+      const mutation1 = service.executeMutation(
+        'account',
+        'budget:b1:account:a1',
+        {
+          operation: 'update-a1',
+          optimisticUpdate: () => ({}),
+          apiCall: async () => {
+            callOrder.push('api-a1-start');
+            await gate1;
+            callOrder.push('api-a1-done');
+            return {};
+          },
+          rollback: () => {},
+        },
+      );
 
       // Give mutation1 time to start
-      await new Promise(r => setTimeout(r, 10));
+      await new Promise((r) => setTimeout(r, 10));
 
-      const mutation2 = service.executeMutation('account', 'budget:b1:account:a2', {
-        operation: 'update-a2',
-        optimisticUpdate: () => ({}),
-        apiCall: async () => {
-          callOrder.push('api-a2-done');
-          return {};
+      const mutation2 = service.executeMutation(
+        'account',
+        'budget:b1:account:a2',
+        {
+          operation: 'update-a2',
+          optimisticUpdate: () => ({}),
+          apiCall: async () => {
+            callOrder.push('api-a2-done');
+            return {};
+          },
+          rollback: () => {},
         },
-        rollback: () => {},
-      });
+      );
 
       await mutation2;
       // a2 should finish while a1 is still waiting
@@ -246,17 +282,26 @@ describe('MutationPipeline', () => {
   describe('isPending', () => {
     it('returns true while mutation is in progress', async () => {
       let resolveApi: (() => void) | undefined;
-      const apiGate = new Promise<void>(r => { resolveApi = r; });
-
-      const mutationPromise = service.executeMutation('account', 'budget:b1:account:a1', {
-        operation: 'test-op',
-        optimisticUpdate: () => ({}),
-        apiCall: async () => { await apiGate; return {}; },
-        rollback: () => {},
+      const apiGate = new Promise<void>((r) => {
+        resolveApi = r;
       });
 
+      const mutationPromise = service.executeMutation(
+        'account',
+        'budget:b1:account:a1',
+        {
+          operation: 'test-op',
+          optimisticUpdate: () => ({}),
+          apiCall: async () => {
+            await apiGate;
+            return {};
+          },
+          rollback: () => {},
+        },
+      );
+
       // Should be pending during API call
-      await new Promise(r => setTimeout(r, 10));
+      await new Promise((r) => setTimeout(r, 10));
       expect(service.isPending('account', 'a1')).toBe(true);
 
       resolveApi!();
@@ -267,24 +312,30 @@ describe('MutationPipeline', () => {
     });
 
     it('clears pending state even when mutation fails', async () => {
-      await service.executeMutation('account', 'budget:b1:account:a1', {
-        operation: 'test-op',
-        optimisticUpdate: () => ({}),
-        apiCall: async () => { throw new Error('fail'); },
-        rollback: () => {},
-      }).catch(() => {});
+      await service
+        .executeMutation('account', 'budget:b1:account:a1', {
+          operation: 'test-op',
+          optimisticUpdate: () => ({}),
+          apiCall: async () => {
+            throw new Error('fail');
+          },
+          rollback: () => {},
+        })
+        .catch(() => {});
 
       expect(service.isPending('account', 'a1')).toBe(false);
     });
 
     it('clears pending state when validation fails', async () => {
-      await service.executeMutation('account', 'budget:b1:account:a1', {
-        operation: 'test-op',
-        validate: () => false,
-        optimisticUpdate: () => ({}),
-        apiCall: async () => ({}),
-        rollback: () => {},
-      }).catch(() => {});
+      await service
+        .executeMutation('account', 'budget:b1:account:a1', {
+          operation: 'test-op',
+          validate: () => false,
+          optimisticUpdate: () => ({}),
+          apiCall: async () => ({}),
+          rollback: () => {},
+        })
+        .catch(() => {});
 
       expect(service.isPending('account', 'a1')).toBe(false);
     });
@@ -294,24 +345,34 @@ describe('MutationPipeline', () => {
     it('tracks multiple pending mutations', async () => {
       let resolveApi1: (() => void) | undefined;
       let resolveApi2: (() => void) | undefined;
-      const gate1 = new Promise<void>(r => { resolveApi1 = r; });
-      const gate2 = new Promise<void>(r => { resolveApi2 = r; });
+      const gate1 = new Promise<void>((r) => {
+        resolveApi1 = r;
+      });
+      const gate2 = new Promise<void>((r) => {
+        resolveApi2 = r;
+      });
 
       const m1 = service.executeMutation('account', 'budget:b1:account:a1', {
         operation: 'op-1',
         optimisticUpdate: () => ({}),
-        apiCall: async () => { await gate1; return {}; },
+        apiCall: async () => {
+          await gate1;
+          return {};
+        },
         rollback: () => {},
       });
 
       const m2 = service.executeMutation('item', 'budget:b1:item:i1', {
         operation: 'op-2',
         optimisticUpdate: () => ({}),
-        apiCall: async () => { await gate2; return {}; },
+        apiCall: async () => {
+          await gate2;
+          return {};
+        },
         rollback: () => {},
       });
 
-      await new Promise(r => setTimeout(r, 10));
+      await new Promise((r) => setTimeout(r, 10));
       expect(service.getPendingCount()).toBe(2);
 
       resolveApi1!();
@@ -328,16 +389,25 @@ describe('MutationPipeline', () => {
     it('clearScope removes queued mutations for that scope', async () => {
       const queue = service.getMutationQueue();
       let resolveApi: (() => void) | undefined;
-      const apiGate = new Promise<void>(r => { resolveApi = r; });
-
-      const mutationPromise = service.executeMutation('account', 'budget:b1:account:a1', {
-        operation: 'op-1',
-        optimisticUpdate: () => ({}),
-        apiCall: async () => { await apiGate; return {}; },
-        rollback: () => {},
+      const apiGate = new Promise<void>((r) => {
+        resolveApi = r;
       });
 
-      await new Promise(r => setTimeout(r, 10));
+      const mutationPromise = service.executeMutation(
+        'account',
+        'budget:b1:account:a1',
+        {
+          operation: 'op-1',
+          optimisticUpdate: () => ({}),
+          apiCall: async () => {
+            await apiGate;
+            return {};
+          },
+          rollback: () => {},
+        },
+      );
+
+      await new Promise((r) => setTimeout(r, 10));
       expect(queue.getTotalPendingCount()).toBe(1);
 
       queue.clearScope('budget:b1:');

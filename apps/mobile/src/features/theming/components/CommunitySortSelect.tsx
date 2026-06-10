@@ -8,18 +8,19 @@
  */
 
 import React, { useState, useId } from 'react';
-import {
-  IonPopover,
-  IonList,
-  IonItem,
-  IonLabel,
-} from '@ionic/react';
+import { IonPopover, IonList, IonItem, IonLabel } from '@ionic/react';
 import { filterOutline, checkmarkOutline } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
 import { IconButton } from '@/core/components/IconButton';
 import './CommunitySortSelect.scss';
 
-export type CommunitySortOption = 'all' | 'popular' | 'downloads' | 'recent' | 'likes' | 'bookmarked';
+export type CommunitySortOption =
+  | 'all'
+  | 'popular'
+  | 'downloads'
+  | 'recent'
+  | 'likes'
+  | 'bookmarked';
 
 const OPTIONS: { value: CommunitySortOption; label: string }[] = [
   { value: 'all', label: 'All' },
@@ -80,7 +81,11 @@ const CommunitySortSelect: React.FC<CommunitySortSelectProps> = ({
             >
               <IonLabel>{option.label}</IonLabel>
               {value === option.value && (
-                <Icon slot="end" ionIcon={checkmarkOutline} color="var(--ion-color-primary)" />
+                <Icon
+                  slot="end"
+                  ionIcon={checkmarkOutline}
+                  color="var(--ion-color-primary)"
+                />
               )}
             </IonItem>
           ))}

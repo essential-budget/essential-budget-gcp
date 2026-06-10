@@ -53,9 +53,9 @@ pushRoutes.post('/tokens', async (c) => {
       body.platform,
       userAgent,
     );
-    await createNotificationPrefsRepository(options).enablePushOnFirstRegistration(
-      pgUser.id,
-    );
+    await createNotificationPrefsRepository(
+      options,
+    ).enablePushOnFirstRegistration(pgUser.id);
 
     return c.json({ success: true });
   } catch (error) {

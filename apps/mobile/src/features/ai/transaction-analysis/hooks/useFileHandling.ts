@@ -17,9 +17,15 @@ export function useFileHandling(
 ) {
   const [transactionText, setTransactionText] = useState('');
   const [fileNames, setFileNames] = useState<string[]>([]);
-  const [accountNames, setAccountNames] = useState<{ [fileName: string]: string }>({});
-  const [fileContents, setFileContents] = useState<{ [fileName: string]: string }>({});
-  const [fileSizes, setFileSizes] = useState<{ [fileName: string]: number }>({});
+  const [accountNames, setAccountNames] = useState<{
+    [fileName: string]: string;
+  }>({});
+  const [fileContents, setFileContents] = useState<{
+    [fileName: string]: string;
+  }>({});
+  const [fileSizes, setFileSizes] = useState<{ [fileName: string]: number }>(
+    {},
+  );
   // Cache parsed transactions to avoid re-parsing and hash regeneration
   const [parsedTransactionsByFile, setParsedTransactionsByFile] = useState<{
     [fileName: string]: ParsedTransactionData[];
@@ -69,7 +75,9 @@ export function useFileHandling(
     }
 
     const hasDatePattern = lines.some((line) =>
-      /\d{1,2}[/\-.]\d{1,2}[/\-.]\d{2,4}|\d{4}[/\-.]\d{1,2}[/\-.]\d{1,2}/.test(line),
+      /\d{1,2}[/\-.]\d{1,2}[/\-.]\d{2,4}|\d{4}[/\-.]\d{1,2}[/\-.]\d{1,2}/.test(
+        line,
+      ),
     );
 
     const hasAmountPattern = lines.some((line) =>
@@ -115,7 +123,10 @@ export function useFileHandling(
     const maxTotalSize = 600 * 1024; // 600KB total
 
     const validFiles: File[] = [];
-    const fileContentArray: { normalizedContent: string; transactions: ParsedTransactionData[] }[] = [];
+    const fileContentArray: {
+      normalizedContent: string;
+      transactions: ParsedTransactionData[];
+    }[] = [];
 
     let currentTotalSize = 0;
     if (append) {
@@ -212,14 +223,18 @@ export function useFileHandling(
 
       const newFileContentsMap: { [fileName: string]: string } = {};
       const newFileSizesMap: { [fileName: string]: number } = {};
-      const newParsedTransactionsMap: { [fileName: string]: ParsedTransactionData[] } = {};
+      const newParsedTransactionsMap: {
+        [fileName: string]: ParsedTransactionData[];
+      } = {};
 
       for (let index = 0; index < validFiles.length; index++) {
         const file = validFiles[index];
-        newFileContentsMap[file.name] = fileContentArray[index].normalizedContent;
+        newFileContentsMap[file.name] =
+          fileContentArray[index].normalizedContent;
         newFileSizesMap[file.name] = file.size;
         // Cache the parsed transactions with their original hashes
-        newParsedTransactionsMap[file.name] = fileContentArray[index].transactions;
+        newParsedTransactionsMap[file.name] =
+          fileContentArray[index].transactions;
       }
 
       const newFileNamesList = validFiles.map((f) => f.name);

@@ -5,7 +5,10 @@
  * ALL routes are PREMIUM by default unless explicitly marked as free.
  */
 
-import { createSubscriptionRepository, type SubscriptionRepository } from '../../repositories/subscription.repository';
+import {
+  createSubscriptionRepository,
+  type SubscriptionRepository,
+} from '../../repositories/subscription.repository';
 import type { RepositoryOptions } from '../../repositories/base.repository';
 
 export type SubscriptionTier = 'free' | 'premium';
@@ -120,7 +123,8 @@ class SubscriptionService {
     // and JS Date objects compare their internal UTC timestamps
     if (subscription.status === 'canceled') {
       const stillInPaidPeriod =
-        subscription.currentPeriodEnd && subscription.currentPeriodEnd > new Date();
+        subscription.currentPeriodEnd &&
+        subscription.currentPeriodEnd > new Date();
 
       if (!stillInPaidPeriod) {
         return {
@@ -150,7 +154,9 @@ class SubscriptionService {
 /**
  * Factory function to create SubscriptionService with proper repository context
  */
-export function createSubscriptionService(options?: RepositoryOptions): SubscriptionService {
+export function createSubscriptionService(
+  options?: RepositoryOptions,
+): SubscriptionService {
   const repository = createSubscriptionRepository(options);
   return new SubscriptionService(repository);
 }

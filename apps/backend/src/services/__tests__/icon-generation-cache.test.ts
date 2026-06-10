@@ -60,7 +60,10 @@ describe('icon-generation-cache', () => {
 
   test('unknown/expired token returns null', async () => {
     expect(
-      await consumeGeneratedIcon('user-1', '00000000-0000-0000-0000-000000000000'),
+      await consumeGeneratedIcon(
+        'user-1',
+        '00000000-0000-0000-0000-000000000000',
+      ),
     ).toBeNull();
   });
 

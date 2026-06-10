@@ -45,7 +45,7 @@ describe('useAccountForm - isDirty for Discard Changes prompt', () => {
     it('should have isDirty = false when modal opens with existing account', () => {
       const account = createMockAccount();
       const { result } = renderHook(() =>
-        useAccountForm({ ...defaultProps, account })
+        useAccountForm({ ...defaultProps, account }),
       );
 
       expect(result.current.isDirty).toBe(false);
@@ -53,7 +53,11 @@ describe('useAccountForm - isDirty for Discard Changes prompt', () => {
 
     it('should have isDirty = false when modal opens for new account', () => {
       const { result } = renderHook(() =>
-        useAccountForm({ ...defaultProps, account: undefined, isEditing: false })
+        useAccountForm({
+          ...defaultProps,
+          account: undefined,
+          isEditing: false,
+        }),
       );
 
       expect(result.current.isDirty).toBe(false);
@@ -64,7 +68,7 @@ describe('useAccountForm - isDirty for Discard Changes prompt', () => {
     it('should set isDirty = true when name is changed', () => {
       const account = createMockAccount({ nm: 'Original Name' });
       const { result } = renderHook(() =>
-        useAccountForm({ ...defaultProps, account })
+        useAccountForm({ ...defaultProps, account }),
       );
 
       expect(result.current.isDirty).toBe(false);
@@ -79,7 +83,7 @@ describe('useAccountForm - isDirty for Discard Changes prompt', () => {
     it('should set isDirty = false when name is restored to original', () => {
       const account = createMockAccount({ nm: 'Original Name' });
       const { result } = renderHook(() =>
-        useAccountForm({ ...defaultProps, account })
+        useAccountForm({ ...defaultProps, account }),
       );
 
       act(() => {
@@ -88,7 +92,10 @@ describe('useAccountForm - isDirty for Discard Changes prompt', () => {
       expect(result.current.isDirty).toBe(true);
 
       act(() => {
-        result.current.setFormData((prev) => ({ ...prev, nm: 'Original Name' }));
+        result.current.setFormData((prev) => ({
+          ...prev,
+          nm: 'Original Name',
+        }));
       });
       expect(result.current.isDirty).toBe(false);
     });
@@ -96,7 +103,7 @@ describe('useAccountForm - isDirty for Discard Changes prompt', () => {
     it('should detect single character change in name', () => {
       const account = createMockAccount({ nm: 'Account' });
       const { result } = renderHook(() =>
-        useAccountForm({ ...defaultProps, account })
+        useAccountForm({ ...defaultProps, account }),
       );
 
       act(() => {
@@ -111,13 +118,16 @@ describe('useAccountForm - isDirty for Discard Changes prompt', () => {
     it('should set isDirty = true when description is changed', () => {
       const account = createMockAccount({ des: 'Original description' });
       const { result } = renderHook(() =>
-        useAccountForm({ ...defaultProps, account })
+        useAccountForm({ ...defaultProps, account }),
       );
 
       expect(result.current.isDirty).toBe(false);
 
       act(() => {
-        result.current.setFormData((prev) => ({ ...prev, des: 'New description' }));
+        result.current.setFormData((prev) => ({
+          ...prev,
+          des: 'New description',
+        }));
       });
 
       expect(result.current.isDirty).toBe(true);
@@ -126,11 +136,14 @@ describe('useAccountForm - isDirty for Discard Changes prompt', () => {
     it('should set isDirty = true when description is added to empty', () => {
       const account = createMockAccount({ des: '' });
       const { result } = renderHook(() =>
-        useAccountForm({ ...defaultProps, account })
+        useAccountForm({ ...defaultProps, account }),
       );
 
       act(() => {
-        result.current.setFormData((prev) => ({ ...prev, des: 'Added description' }));
+        result.current.setFormData((prev) => ({
+          ...prev,
+          des: 'Added description',
+        }));
       });
 
       expect(result.current.isDirty).toBe(true);
@@ -139,7 +152,7 @@ describe('useAccountForm - isDirty for Discard Changes prompt', () => {
     it('should set isDirty = true when description is cleared', () => {
       const account = createMockAccount({ des: 'Has description' });
       const { result } = renderHook(() =>
-        useAccountForm({ ...defaultProps, account })
+        useAccountForm({ ...defaultProps, account }),
       );
 
       act(() => {
@@ -154,7 +167,7 @@ describe('useAccountForm - isDirty for Discard Changes prompt', () => {
     it('should set isDirty = true when balance is changed', () => {
       const account = createMockAccount({ bal: 10000 });
       const { result } = renderHook(() =>
-        useAccountForm({ ...defaultProps, account })
+        useAccountForm({ ...defaultProps, account }),
       );
 
       expect(result.current.isDirty).toBe(false);
@@ -169,7 +182,7 @@ describe('useAccountForm - isDirty for Discard Changes prompt', () => {
     it('should set isDirty = true when balance sign changes', () => {
       const account = createMockAccount({ bal: 10000 });
       const { result } = renderHook(() =>
-        useAccountForm({ ...defaultProps, account })
+        useAccountForm({ ...defaultProps, account }),
       );
 
       act(() => {
@@ -182,7 +195,7 @@ describe('useAccountForm - isDirty for Discard Changes prompt', () => {
     it('should set isDirty = true when balance becomes zero', () => {
       const account = createMockAccount({ bal: 10000 });
       const { result } = renderHook(() =>
-        useAccountForm({ ...defaultProps, account })
+        useAccountForm({ ...defaultProps, account }),
       );
 
       act(() => {
@@ -197,13 +210,16 @@ describe('useAccountForm - isDirty for Discard Changes prompt', () => {
     it('should set isDirty = true when icon is changed', () => {
       const account = createMockAccount({ icn: BudgetingIcons.Landmark });
       const { result } = renderHook(() =>
-        useAccountForm({ ...defaultProps, account })
+        useAccountForm({ ...defaultProps, account }),
       );
 
       expect(result.current.isDirty).toBe(false);
 
       act(() => {
-        result.current.setFormData((prev) => ({ ...prev, icn: BudgetingIcons.Wallet }));
+        result.current.setFormData((prev) => ({
+          ...prev,
+          icn: BudgetingIcons.Wallet,
+        }));
       });
 
       expect(result.current.isDirty).toBe(true);
@@ -212,16 +228,22 @@ describe('useAccountForm - isDirty for Discard Changes prompt', () => {
     it('should set isDirty = false when icon is restored to original', () => {
       const account = createMockAccount({ icn: BudgetingIcons.Landmark });
       const { result } = renderHook(() =>
-        useAccountForm({ ...defaultProps, account })
+        useAccountForm({ ...defaultProps, account }),
       );
 
       act(() => {
-        result.current.setFormData((prev) => ({ ...prev, icn: BudgetingIcons.Wallet }));
+        result.current.setFormData((prev) => ({
+          ...prev,
+          icn: BudgetingIcons.Wallet,
+        }));
       });
       expect(result.current.isDirty).toBe(true);
 
       act(() => {
-        result.current.setFormData((prev) => ({ ...prev, icn: BudgetingIcons.Landmark }));
+        result.current.setFormData((prev) => ({
+          ...prev,
+          icn: BudgetingIcons.Landmark,
+        }));
       });
       expect(result.current.isDirty).toBe(false);
     });
@@ -231,7 +253,7 @@ describe('useAccountForm - isDirty for Discard Changes prompt', () => {
     it('should set isDirty = true when type changes from checking to savings', () => {
       const account = createMockAccount({ typ: 'checking' });
       const { result } = renderHook(() =>
-        useAccountForm({ ...defaultProps, account })
+        useAccountForm({ ...defaultProps, account }),
       );
 
       expect(result.current.isDirty).toBe(false);
@@ -246,7 +268,7 @@ describe('useAccountForm - isDirty for Discard Changes prompt', () => {
     it('should set isDirty = true when type changes from savings to checking', () => {
       const account = createMockAccount({ typ: 'savings' });
       const { result } = renderHook(() =>
-        useAccountForm({ ...defaultProps, account })
+        useAccountForm({ ...defaultProps, account }),
       );
 
       act(() => {
@@ -259,7 +281,7 @@ describe('useAccountForm - isDirty for Discard Changes prompt', () => {
     it('should set isDirty = false when type is restored to original', () => {
       const account = createMockAccount({ typ: 'checking' });
       const { result } = renderHook(() =>
-        useAccountForm({ ...defaultProps, account })
+        useAccountForm({ ...defaultProps, account }),
       );
 
       act(() => {
@@ -278,7 +300,7 @@ describe('useAccountForm - isDirty for Discard Changes prompt', () => {
     it('should set isDirty = true when multiple fields are changed', () => {
       const account = createMockAccount();
       const { result } = renderHook(() =>
-        useAccountForm({ ...defaultProps, account })
+        useAccountForm({ ...defaultProps, account }),
       );
 
       act(() => {
@@ -294,9 +316,12 @@ describe('useAccountForm - isDirty for Discard Changes prompt', () => {
     });
 
     it('should remain isDirty = true if only some fields are restored', () => {
-      const account = createMockAccount({ nm: 'Original', des: 'Original Desc' });
+      const account = createMockAccount({
+        nm: 'Original',
+        des: 'Original Desc',
+      });
       const { result } = renderHook(() =>
-        useAccountForm({ ...defaultProps, account })
+        useAccountForm({ ...defaultProps, account }),
       );
 
       act(() => {
@@ -316,7 +341,10 @@ describe('useAccountForm - isDirty for Discard Changes prompt', () => {
 
       // Restore description too
       act(() => {
-        result.current.setFormData((prev) => ({ ...prev, des: 'Original Desc' }));
+        result.current.setFormData((prev) => ({
+          ...prev,
+          des: 'Original Desc',
+        }));
       });
       expect(result.current.isDirty).toBe(false);
     });
@@ -325,7 +353,11 @@ describe('useAccountForm - isDirty for Discard Changes prompt', () => {
   describe('New account (Add mode)', () => {
     it('should set isDirty = true when name is entered for new account', () => {
       const { result } = renderHook(() =>
-        useAccountForm({ ...defaultProps, account: undefined, isEditing: false })
+        useAccountForm({
+          ...defaultProps,
+          account: undefined,
+          isEditing: false,
+        }),
       );
 
       expect(result.current.isDirty).toBe(false);
@@ -339,7 +371,11 @@ describe('useAccountForm - isDirty for Discard Changes prompt', () => {
 
     it('should set isDirty = false when name is cleared for new account', () => {
       const { result } = renderHook(() =>
-        useAccountForm({ ...defaultProps, account: undefined, isEditing: false })
+        useAccountForm({
+          ...defaultProps,
+          account: undefined,
+          isEditing: false,
+        }),
       );
 
       act(() => {
@@ -359,7 +395,7 @@ describe('useAccountForm - isDirty for Discard Changes prompt', () => {
       const account = createMockAccount();
       const { result, rerender } = renderHook(
         (props) => useAccountForm(props),
-        { initialProps: { ...defaultProps, account } }
+        { initialProps: { ...defaultProps, account } },
       );
 
       // Make a change

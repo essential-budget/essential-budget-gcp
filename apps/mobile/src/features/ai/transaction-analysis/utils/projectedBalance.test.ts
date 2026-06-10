@@ -54,7 +54,11 @@ describe('calculateTrackingGroupTotals', () => {
 
   it('skips matches with no transaction amount', () => {
     const totals = calculateTrackingGroupTotals(
-      [{ transaction: { amount: -1000 } }, { transaction: undefined }, { transaction: {} }],
+      [
+        { transaction: { amount: -1000 } },
+        { transaction: undefined },
+        { transaction: {} },
+      ],
       [],
       2000,
     );

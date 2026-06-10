@@ -33,11 +33,18 @@ export interface UseReconciliationLauncherReturn {
   /** User-triggered close. Dialog stays mounted while `aiLoading` is true. */
   close: () => void;
   /** Pass-through for `ReconciliationDialog`'s `onLoadingChange` prop. */
-  onLoadingChange: (isLoading: boolean, stage?: string, message?: string) => void;
+  onLoadingChange: (
+    isLoading: boolean,
+    stage?: string,
+    message?: string,
+  ) => void;
   /** Pass-through for `ReconciliationDialog`'s `onConfirm` prop. Calls `resolveItems` with the latest planner events. */
-  onConfirm: (
-    resolutions: any[],
-  ) => Promise<{ successCount: number; errorCount: number; errors: string[]; transactionsAdded: number }>;
+  onConfirm: (resolutions: any[]) => Promise<{
+    successCount: number;
+    errorCount: number;
+    errors: string[];
+    transactionsAdded: number;
+  }>;
 }
 
 /**
@@ -53,7 +60,8 @@ export function useReconciliationLauncher(
   const initialDefaultMode = options.initialDefaultMode ?? 'auto-resolve';
 
   const [isOpenedByUser, setIsOpenedByUser] = useState(false);
-  const [defaultMode, setDefaultMode] = useState<ReconciliationMode>(initialDefaultMode);
+  const [defaultMode, setDefaultMode] =
+    useState<ReconciliationMode>(initialDefaultMode);
   const [aiLoading, setAiLoading] = useState(false);
   const [aiLoadingStage, setAiLoadingStage] = useState('analyzing');
   const [aiLoadingMessage, setAiLoadingMessage] = useState('');

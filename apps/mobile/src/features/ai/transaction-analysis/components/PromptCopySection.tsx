@@ -41,7 +41,9 @@ export const PromptCopySection: React.FC<PromptCopySectionProps> = ({
             top: '8px',
             right: '8px',
             zIndex: 10,
-            color: copied ? 'var(--ion-color-success)' : 'var(--ion-color-primary)',
+            color: copied
+              ? 'var(--ion-color-success)'
+              : 'var(--ion-color-primary)',
           }}
         />
         <pre

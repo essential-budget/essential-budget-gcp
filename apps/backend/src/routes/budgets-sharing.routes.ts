@@ -147,7 +147,7 @@ budgetSharingRoutes.post(
                 'Budgets containing bank data from Plaid can only have one owner to ensure data access can be revoked. You may invite editors or viewers instead.',
               code: 'PLAID_SINGLE_OWNER_RESTRICTION',
             },
-            400
+            400,
           );
         }
       }
@@ -243,7 +243,11 @@ budgetSharingRoutes.post(
 
       // Validate owner permission - target user must be premium (if they exist)
       if (sharedWithUserId) {
-        await validateOwnerPermission(sharedWithUserId, body.permission, options);
+        await validateOwnerPermission(
+          sharedWithUserId,
+          body.permission,
+          options,
+        );
       }
 
       // budgetRepository already created above for rate limiting
@@ -407,9 +411,8 @@ budgetSharingRoutes.get('/:id/shares', requireBudgetAccess(), async (c) => {
     }
 
     // For non-owners, check visibility setting
-    const budgetSettings = await budgetRepository.getBudgetVisibilitySettings(
-      budgetId,
-    );
+    const budgetSettings =
+      await budgetRepository.getBudgetVisibilitySettings(budgetId);
 
     if (!budgetSettings) {
       return c.json({ error: 'Budget not found' }, 404);
@@ -473,9 +476,8 @@ budgetSharingRoutes.patch(
       const notificationRepository = createNotificationRepository(options);
 
       // Look up the shared user - findByIdentifier handles both Firebase UID and PostgreSQL UUID
-      const sharedPgUser = await userRepository.findByIdentifier(
-        shareUserIdentifier,
-      );
+      const sharedPgUser =
+        await userRepository.findByIdentifier(shareUserIdentifier);
 
       if (!sharedPgUser) {
         return c.json({ error: 'User not found' }, 404);
@@ -520,10 +522,11 @@ budgetSharingRoutes.patch(
           return c.json(
             {
               error: 'Cannot promote to owner on Plaid budgets',
-              details: 'Budgets containing bank data from Plaid can only have one owner.',
+              details:
+                'Budgets containing bank data from Plaid can only have one owner.',
               code: 'PLAID_SINGLE_OWNER_RESTRICTION',
             },
-            400
+            400,
           );
         }
       }
@@ -553,8 +556,8 @@ budgetSharingRoutes.patch(
         eventType: isPromotion
           ? 'owner_promoted'
           : isDemotion
-          ? 'owner_demoted'
-          : 'permission_changed',
+            ? 'owner_demoted'
+            : 'permission_changed',
         permissionLevel: body.permission,
         previousPermissionLevel: oldPermission || undefined,
         details: {
@@ -648,9 +651,8 @@ budgetSharingRoutes.delete(
       ]);
 
       // Try to find user by Firebase UID or PostgreSQL ID
-      const sharedPgUser = await userRepository.findByIdentifier(
-        shareUserIdentifier,
-      );
+      const sharedPgUser =
+        await userRepository.findByIdentifier(shareUserIdentifier);
 
       if (sharedPgUser) {
         // Check for accepted share first (for security validation)
@@ -670,7 +672,7 @@ budgetSharingRoutes.delete(
                   'As the owner of a budget with bank data, you cannot leave. You must delete the budget to remove your bank connection.',
                 code: 'PLAID_OWNER_CANNOT_LEAVE',
               },
-              400
+              400,
             );
           }
         }
@@ -724,7 +726,12 @@ budgetSharingRoutes.delete(
 
         // Send notification only for accepted shares (not pending invites)
         // Users who never accepted don't need "access revoked" notification
-        if (targetShare && sharedPgUser.id !== pgUserId && budget && currentUser) {
+        if (
+          targetShare &&
+          sharedPgUser.id !== pgUserId &&
+          budget &&
+          currentUser
+        ) {
           // Check if the removed user has blocked the actor - skip notification if blocked
           const blockedUserRepo = createBlockedUserRepository(options);
           const isBlockedByRemovedUser = await blockedUserRepo.isBlocked(
@@ -758,7 +765,9 @@ budgetSharingRoutes.delete(
 
         return c.json({
           success: true,
-          message: targetShare ? 'Share revoked successfully' : 'Invitation cancelled successfully',
+          message: targetShare
+            ? 'Share revoked successfully'
+            : 'Invitation cancelled successfully',
         });
       } else {
         // No user found - try deleting by email (for pending shares)

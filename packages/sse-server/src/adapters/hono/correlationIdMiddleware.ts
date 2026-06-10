@@ -34,7 +34,11 @@ function generateCorrelationId(): string {
 
 export function createCorrelationIdMiddleware(config?: CorrelationIdConfig) {
   const exemptPaths = config?.exemptPaths ?? [];
-  const headerNames = config?.headerNames ?? ['x-correlation-id', 'x-request-id', 'x-trace-id'];
+  const headerNames = config?.headerNames ?? [
+    'x-correlation-id',
+    'x-request-id',
+    'x-trace-id',
+  ];
 
   function isExemptPath(path: string): boolean {
     return exemptPaths.some((exempt) => path.startsWith(exempt));

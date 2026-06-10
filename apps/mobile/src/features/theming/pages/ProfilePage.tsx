@@ -671,14 +671,16 @@ const ProfilePage: React.FC = () => {
           id: 'like-iconset',
           icon: isIconSetLiked ? heart : heartOutline,
           label: isIconSetLiked ? 'Unlike' : 'Like',
-          onClick: () => selectedIconSet && handleToggleIconSetLike(selectedIconSet),
+          onClick: () =>
+            selectedIconSet && handleToggleIconSetLike(selectedIconSet),
           disabled: !selectedIconSet,
         },
         {
           id: 'bookmark-iconset',
           icon: isIconSetBookmarked ? bookmark : bookmarkOutline,
           label: isIconSetBookmarked ? 'Remove Bookmark' : 'Add Bookmark',
-          onClick: () => selectedIconSet && handleToggleIconSetBookmark(selectedIconSet),
+          onClick: () =>
+            selectedIconSet && handleToggleIconSetBookmark(selectedIconSet),
           disabled: !selectedIconSet,
         },
       );
@@ -697,7 +699,8 @@ const ProfilePage: React.FC = () => {
           id: 'bookmark-theme',
           icon: isThemeBookmarked ? bookmark : bookmarkOutline,
           label: isThemeBookmarked ? 'Remove Bookmark' : 'Add Bookmark',
-          onClick: () => selectedTheme && handleToggleThemeBookmark(selectedTheme),
+          onClick: () =>
+            selectedTheme && handleToggleThemeBookmark(selectedTheme),
           disabled: !selectedTheme,
         },
       );
@@ -708,9 +711,14 @@ const ProfilePage: React.FC = () => {
         id: 'open-budget',
         icon: openOutline,
         label: 'Open Budget',
-        onClick: () => selectedBudget && navigate(
-          ROUTES.BUDGET_TRACKER_PLANNER.replace(':budgetId', selectedBudget.id),
-        ),
+        onClick: () =>
+          selectedBudget &&
+          navigate(
+            ROUTES.BUDGET_TRACKER_PLANNER.replace(
+              ':budgetId',
+              selectedBudget.id,
+            ),
+          ),
         disabled: !selectedBudget,
       });
     }
@@ -1001,24 +1009,31 @@ const ProfilePage: React.FC = () => {
       )}
 
       {/* Icon Set View Modal - read-only view of icon set */}
-      {viewingIconSetId && (() => {
-        const viewingIconSet = iconSets.find(is => is.id === viewingIconSetId);
-        return (
-          <IconSetEditModal
-            isOpen={!!viewingIconSetId}
-            iconSetId={viewingIconSetId}
-            initialData={viewingIconSet ? {
-              nm: viewingIconSet.nm,
-              icnStyle: viewingIconSet.icnStyle,
-              lineThk: viewingIconSet.lineThk,
-              cornerSmoothing: viewingIconSet.cornerSmoothing,
-            } : undefined}
-            readOnly={true}
-            onClose={() => setViewingIconSetId(null)}
-            onSave={async () => {}}
-          />
-        );
-      })()}
+      {viewingIconSetId &&
+        (() => {
+          const viewingIconSet = iconSets.find(
+            (is) => is.id === viewingIconSetId,
+          );
+          return (
+            <IconSetEditModal
+              isOpen={!!viewingIconSetId}
+              iconSetId={viewingIconSetId}
+              initialData={
+                viewingIconSet
+                  ? {
+                      nm: viewingIconSet.nm,
+                      icnStyle: viewingIconSet.icnStyle,
+                      lineThk: viewingIconSet.lineThk,
+                      cornerSmoothing: viewingIconSet.cornerSmoothing,
+                    }
+                  : undefined
+              }
+              readOnly={true}
+              onClose={() => setViewingIconSetId(null)}
+              onSave={async () => {}}
+            />
+          );
+        })()}
     </>
   );
 };

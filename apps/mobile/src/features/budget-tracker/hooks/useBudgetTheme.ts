@@ -55,7 +55,7 @@ export function useBudgetTheme(): UseBudgetThemeResult {
         if (error instanceof SanitizedApiError && error.code === 'NOT_FOUND') {
           console.warn(
             `[useBudgetTheme] Theme ${themeId} not found - using default theme. ` +
-            `Budget has a stale theme reference that should be cleared.`
+              `Budget has a stale theme reference that should be cleared.`,
           );
           return null;
         }
@@ -122,16 +122,25 @@ export function useBudgetTheme(): UseBudgetThemeResult {
       .finally(() => {
         loadingRef.current = false;
       });
-  }, [selectedBudget?.id, selectedBudget?.thmId, customTheme.themeId, loadTheme, applyCustomTheme, clearCustomTheme]);
+  }, [
+    selectedBudget?.id,
+    selectedBudget?.thmId,
+    customTheme.themeId,
+    loadTheme,
+    applyCustomTheme,
+    clearCustomTheme,
+  ]);
 
   // Listen for theme update events from ThemeApiService (when a theme is edited and saved)
   useEffect(() => {
-    const subscription = themeApiRef.current.themeUpdated$.subscribe((updatedThemeId) => {
-      // If the updated theme is the currently active theme, refresh it
-      if (updatedThemeId && updatedThemeId === customTheme.themeId) {
-        refreshTheme();
-      }
-    });
+    const subscription = themeApiRef.current.themeUpdated$.subscribe(
+      (updatedThemeId) => {
+        // If the updated theme is the currently active theme, refresh it
+        if (updatedThemeId && updatedThemeId === customTheme.themeId) {
+          refreshTheme();
+        }
+      },
+    );
 
     return () => subscription.unsubscribe();
   }, [customTheme.themeId, refreshTheme]);

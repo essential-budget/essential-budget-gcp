@@ -7,7 +7,10 @@ interface LikedCellRendererProps {
   onClick?: (data: { id: string; isLiked?: boolean }) => void;
 }
 
-const LikedCellRenderer: React.FC<LikedCellRendererProps> = ({ data, onClick }) => {
+const LikedCellRenderer: React.FC<LikedCellRendererProps> = ({
+  data,
+  onClick,
+}) => {
   if (!data) return null;
 
   const isLiked = data.isLiked ?? false;

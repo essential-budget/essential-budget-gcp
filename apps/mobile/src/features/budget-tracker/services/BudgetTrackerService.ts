@@ -20,46 +20,27 @@ import {
   BehaviorSubject,
 } from 'rxjs';
 
-import {
-
-  User as FirebaseUser } from 'firebase/auth';
+import { User as FirebaseUser } from 'firebase/auth';
 
 import { ColDef } from 'ag-grid-community';
 
 import {
-
   Budget,
-
   Account,
-
   Category,
-
   Item,
-
   ItemEvent,
-
   ItemEventChange,
-
   HistoryItem,
-
   Schedule,
-
   PlannerHeaderType,
-
   GridItemEvent,
-
   User,
-
   ItemEventStatus,
-
   EXPENSE_CATEGORY,
-
   formatItemEventStatus,
-
   INCOME_CATEGORY,
-
   TRANSFER_CATEGORY,
-
 } from '@my-eb-app/shared/types/budget-tracker';
 
 import type { BudgetPermission } from '@my-eb-app/shared';
@@ -132,18 +113,27 @@ export class BudgetTrackerService implements IBudgetTrackerService {
   // Key format: `${itemId}_${schId}_${pos}` to uniquely identify event positions per schedule
   // (falls back to `${itemId}_${pos}` for old entries without schId)
   // Stores full ItemEvent so we can add it back if ItemEventState removes it before history confirms
-  private optimisticallyResolvedSubject = new BehaviorSubject<Map<string, ItemEvent>>(new Map());
-  public readonly optimisticallyResolved$ = this.optimisticallyResolvedSubject.asObservable();
+  private optimisticallyResolvedSubject = new BehaviorSubject<
+    Map<string, ItemEvent>
+  >(new Map());
+  public readonly optimisticallyResolved$ =
+    this.optimisticallyResolvedSubject.asObservable();
 
   // Optimistic undo tracking - stores events being undone to show as scheduled
   // Key format: `${itemId}_${schId}_${pos}` to uniquely identify event positions per schedule
   // Value: The ItemEvent to display as scheduled while undo is processing
-  private optimisticallyUnresolvedSubject = new BehaviorSubject<Map<string, ItemEvent>>(new Map());
-  public readonly optimisticallyUnresolved$ = this.optimisticallyUnresolvedSubject.asObservable();
+  private optimisticallyUnresolvedSubject = new BehaviorSubject<
+    Map<string, ItemEvent>
+  >(new Map());
+  public readonly optimisticallyUnresolved$ =
+    this.optimisticallyUnresolvedSubject.asObservable();
 
   // Public observables
   public readonly user$: Observable<User | null>;
-  public readonly budgetCreationUsage$: Observable<{ used: number; limit: number } | null>;
+  public readonly budgetCreationUsage$: Observable<{
+    used: number;
+    limit: number;
+  } | null>;
   public readonly budgets$: Observable<Budget[] | null>;
   public readonly selectedBudget$: Observable<Budget | null>;
   public readonly budgetPermission$: Observable<BudgetPermission>;
@@ -189,8 +179,8 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     this.forecastYears$ = this.forecastMonthsState.forecastYears$;
 
     // Initialize ResolvedHistoryCache with fetcher callback
-    this.resolvedHistoryCache = new ResolvedHistoryCache(
-      (year: number) => this.historyRepository.getResolvedItemsForYear(year),
+    this.resolvedHistoryCache = new ResolvedHistoryCache((year: number) =>
+      this.historyRepository.getResolvedItemsForYear(year),
     );
 
     // Initialize BudgetPermissionState with dependencies
@@ -229,7 +219,8 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       changes$: this.itemChangeRepository.changes$,
       getBudgetId: () => this.budgetId,
       getHeaderType: () => this.headerTypeState.getCurrentHeaderType(),
-      getForecastMonths: () => this.forecastMonthsState.getEffectiveForecastMonths(),
+      getForecastMonths: () =>
+        this.forecastMonthsState.getEffectiveForecastMonths(),
       isLoadingBudget: () => this.isLoadingBudget,
     });
     this.itemEvents$ = this.itemEventState.itemEvents$;
@@ -255,10 +246,16 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     this.subscriptions.push(
       this.apiService.historyItemsAdded$.subscribe({
         next: (items) => {
-          console.info(`[SSE] Event received: historyItemsAdded (${items.length} items)`);
-          const historyItems = items.filter((item) => item.sts === 'R' || item.sts === 'D');
+          console.info(
+            `[SSE] Event received: historyItemsAdded (${items.length} items)`,
+          );
+          const historyItems = items.filter(
+            (item) => item.sts === 'R' || item.sts === 'D',
+          );
           if (historyItems.length > 0) {
-            console.info(`[SSE] Event processed: forwarding ${historyItems.length} history items to cache`);
+            console.info(
+              `[SSE] Event processed: forwarding ${historyItems.length} history items to cache`,
+            );
             this.resolvedHistoryCache.addItems(historyItems);
           }
         },
@@ -270,15 +267,24 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       this.apiService.historyItemsRemoved$.subscribe({
         next: (ids) => {
           if (ids.length > 0) {
-            console.info(`[SSE] Event received: historyItemsRemoved (${ids.length} ids)`);
+            console.info(
+              `[SSE] Event received: historyItemsRemoved (${ids.length} ids)`,
+            );
 
             // Find items before removal to get their itemId_pos keys for optimistic state cleanup
             const itemsToRemove = this.resolvedHistoryCache.findItemsByIds(ids);
-            const keysToRemove = itemsToRemove.map((item) => `${item.itmId}_${item.pos}`);
+            const keysToRemove = itemsToRemove.map(
+              (item) => `${item.itmId}_${item.pos}`,
+            );
 
             // Clear optimistic resolved state for removed items
-            if (keysToRemove.length > 0 && this.optimisticallyResolvedSubject.value.size > 0) {
-              const currentMap = new Map(this.optimisticallyResolvedSubject.value);
+            if (
+              keysToRemove.length > 0 &&
+              this.optimisticallyResolvedSubject.value.size > 0
+            ) {
+              const currentMap = new Map(
+                this.optimisticallyResolvedSubject.value,
+              );
               let changed = false;
               for (const key of keysToRemove) {
                 if (currentMap.has(key)) {
@@ -315,7 +321,9 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     this.subscriptions.push(
       this.apiService.sseReconnected$.subscribe({
         next: () => {
-          console.info('[SSE] Reconnected: clearing cache and optimistic states');
+          console.info(
+            '[SSE] Reconnected: clearing cache and optimistic states',
+          );
           this.resolvedHistoryCache.clear();
           // Clear optimistic states to ensure consistency - API calls completed during disconnect
           if (this.optimisticallyResolvedSubject.value.size > 0) {
@@ -362,10 +370,22 @@ export class BudgetTrackerService implements IBudgetTrackerService {
    */
   private async generateScheduleHash(schedule: Schedule): Promise<string> {
     // Helper to normalize dates to noon UTC ISO string (matches backend format)
-    const toNoonUTC = (date: Date | string | undefined | null): Date | undefined | null => {
+    const toNoonUTC = (
+      date: Date | string | undefined | null,
+    ): Date | undefined | null => {
       if (!date) return date as undefined | null;
       const d = typeof date === 'string' ? new Date(date) : date;
-      return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 12, 0, 0, 0));
+      return new Date(
+        Date.UTC(
+          d.getUTCFullYear(),
+          d.getUTCMonth(),
+          d.getUTCDate(),
+          12,
+          0,
+          0,
+          0,
+        ),
+      );
     };
 
     // Extract only timing properties - must match backend exactly
@@ -410,7 +430,9 @@ export class BudgetTrackerService implements IBudgetTrackerService {
 
       // Check if referenced entities still exist by exact ID
       const [currentItem, currentAccount, currentCategory] = await Promise.all([
-        historyItem.itmId ? this.itemRepository.getById(historyItem.itmId) : null,
+        historyItem.itmId
+          ? this.itemRepository.getById(historyItem.itmId)
+          : null,
         historyItem.actId
           ? this.accountRepository.getById(historyItem.actId)
           : null,
@@ -442,8 +464,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       if (!historyItem.schHash) {
         return {
           canUndo: false,
-          reason:
-            'This event was created before undo support was introduced.',
+          reason: 'This event was created before undo support was introduced.',
         };
       }
 
@@ -457,7 +478,9 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       }
 
       // Find the specific schedule this history item belongs to
-      const currentSchedule = currentItem.sch?.find(s => s.id === historyItem.schId);
+      const currentSchedule = currentItem.sch?.find(
+        (s) => s.id === historyItem.schId,
+      );
       if (!currentSchedule) {
         return {
           canUndo: false,
@@ -466,7 +489,8 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       }
 
       // Check if schedule timing has been modified since resolution
-      const currentScheduleHash = await this.generateScheduleHash(currentSchedule);
+      const currentScheduleHash =
+        await this.generateScheduleHash(currentSchedule);
 
       if (historyItem.schHash !== currentScheduleHash) {
         return {
@@ -732,7 +756,11 @@ export class BudgetTrackerService implements IBudgetTrackerService {
 
     try {
       // Pass preserveExistingEvents=true to keep existing data visible while loading
-      await this.loadBudgetData(this.budgetId, true, this.lastBudgetSelectionOptions);
+      await this.loadBudgetData(
+        this.budgetId,
+        true,
+        this.lastBudgetSelectionOptions,
+      );
     } catch (error) {
       // Clear loading flag on error
       this.isLoadingBudget = false;
@@ -792,17 +820,22 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     }
   }
 
-  async saveBudget(budget: Budget, select: boolean = false, opts?: ApiCallOptions): Promise<void> {
+  async saveBudget(
+    budget: Budget,
+    select: boolean = false,
+    opts?: ApiCallOptions,
+  ): Promise<void> {
     try {
       // Check for duplicate name (create and update)
       const existingBudgets = await this.getBudgets();
       const duplicateBudget = existingBudgets.find(
         (b) =>
-          b.nm.toLowerCase() === budget.nm.toLowerCase() &&
-          b.id !== budget.id, // Exclude self if updating
+          b.nm.toLowerCase() === budget.nm.toLowerCase() && b.id !== budget.id, // Exclude self if updating
       );
       if (duplicateBudget) {
-        throw new Error(`A budget named "${budget.nm}" already exists in your list`);
+        throw new Error(
+          `A budget named "${budget.nm}" already exists in your list`,
+        );
       }
 
       await this.budgetRepository.saveBudget(budget, undefined, select, opts);
@@ -1021,7 +1054,10 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     }
   }
 
-  async removePublicBudget(budgetId: string, opts?: ApiCallOptions): Promise<void> {
+  async removePublicBudget(
+    budgetId: string,
+    opts?: ApiCallOptions,
+  ): Promise<void> {
     try {
       await this.budgetRepository.removePublicBudget(budgetId, opts);
     } catch (error) {
@@ -1080,7 +1116,11 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     this.accountRepository.selectAccount(accountId);
   }
 
-  async saveAccount(account: Account, select: boolean = false, opts?: ApiCallOptions): Promise<void> {
+  async saveAccount(
+    account: Account,
+    select: boolean = false,
+    opts?: ApiCallOptions,
+  ): Promise<void> {
     try {
       if (!this.budgetId) {
         throw new Error('No budget selected.');
@@ -1136,7 +1176,11 @@ export class BudgetTrackerService implements IBudgetTrackerService {
         throw new Error('Budget ID not set. Select a budget first.');
       }
       // Backend now handles account replacement in a single transaction with bulk SSE event
-      await this.apiService.deleteAccount(accountId, replacementAccountId, opts);
+      await this.apiService.deleteAccount(
+        accountId,
+        replacementAccountId,
+        opts,
+      );
     } catch (error) {
       await this.handleError(error as Error, {
         operation: 'deleteAccount',
@@ -1193,7 +1237,12 @@ export class BudgetTrackerService implements IBudgetTrackerService {
         );
       }
 
-      await this.categoryRepository.saveCategory(category, undefined, select, opts);
+      await this.categoryRepository.saveCategory(
+        category,
+        undefined,
+        select,
+        opts,
+      );
     } catch (error) {
       await this.handleError(error as Error, {
         operation: 'saveCategory',
@@ -1213,7 +1262,11 @@ export class BudgetTrackerService implements IBudgetTrackerService {
         throw new Error('Budget ID not set. Select a budget first.');
       }
       // Backend handles item reassignment/deletion atomically
-      await this.categoryRepository.delete(categoryId, replacementCategoryId, opts);
+      await this.categoryRepository.delete(
+        categoryId,
+        replacementCategoryId,
+        opts,
+      );
     } catch (error) {
       await this.handleError(error as Error, {
         operation: 'deleteCategory',
@@ -1349,7 +1402,11 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     await this.itemRepository.selectItem(itemId);
   }
 
-  async saveItem(item: Item, select: boolean = false, opts?: ApiCallOptions): Promise<void> {
+  async saveItem(
+    item: Item,
+    select: boolean = false,
+    opts?: ApiCallOptions,
+  ): Promise<void> {
     try {
       if (!this.budgetId) {
         throw new Error('Budget ID not set. Select a budget first.');
@@ -1584,7 +1641,8 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       // Don't re-sort by sort value - that would give us the old order before the drag
       const plannerEvents = this.getCurrentPlannerEvents();
       const draggedEvent = plannerEvents.find(
-        (e): e is ItemEvent => !('header' in e && e.header === true) && e.id === eventId,
+        (e): e is ItemEvent =>
+          !('header' in e && e.header === true) && e.id === eventId,
       );
 
       if (!draggedEvent) {
@@ -1594,18 +1652,19 @@ export class BudgetTrackerService implements IBudgetTrackerService {
 
       // Find all events on the target date in their VISUAL order (from planner events)
       // This preserves the order from the optimistic update
-      const allEventsOnTargetDate = plannerEvents
-        .filter((event): event is ItemEvent => {
+      const allEventsOnTargetDate = plannerEvents.filter(
+        (event): event is ItemEvent => {
           if ('header' in event && event.header === true) return false;
           const eventDate = DateUtils.toDateAtNoon(event.payOn);
           return eventDate.getTime() === targetDate.getTime();
-        });
+        },
+      );
 
       // Remove dragged event from list for calculation
       const eventsExcludingDragged = allEventsOnTargetDate.filter(
         (e) => e.id !== eventId,
       );
-      
+
       // Helper to get priority
       const getPriority = (type: string) => {
         if (type === INCOME_CATEGORY) return 0;
@@ -1616,7 +1675,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
 
       // Filter to find neighbors of the SAME priority group
       const samePriorityEvents = eventsExcludingDragged.filter(
-        e => getPriority(e.item.category?.typ || '') === movingPriority
+        (e) => getPriority(e.item.category?.typ || '') === movingPriority,
       );
 
       // Determine insertion logic
@@ -1629,62 +1688,70 @@ export class BudgetTrackerService implements IBudgetTrackerService {
           (e) => e.id === insertAfterEventId,
         );
       }
-      
+
       // Map the mixed insertion point to a logical insertion point in the same-priority list
-      
+
       if (samePriorityEvents.length === 0) {
         // No other events of this type on this date - use 1.0 as default
         newSort = 1.0;
       } else {
         // Find the nearest Same-Priority neighbors
-        
+
         // 1. Scan BACKWARDS from insertion point to find prevSame
         let prevSame: ItemEvent | undefined;
         if (insertAfterIndexMixed !== -1) {
-            for (let i = insertAfterIndexMixed; i >= 0; i--) {
-                const event = eventsExcludingDragged[i];
-                if (getPriority(event.item.category?.typ || '') === movingPriority) {
-                    prevSame = event;
-                    break;
-                }
+          for (let i = insertAfterIndexMixed; i >= 0; i--) {
+            const event = eventsExcludingDragged[i];
+            if (
+              getPriority(event.item.category?.typ || '') === movingPriority
+            ) {
+              prevSame = event;
+              break;
             }
+          }
         }
 
         // 2. Scan FORWARDS from insertion point to find nextSame
         let nextSame: ItemEvent | undefined;
         // Start from index + 1 (if index is -1, starts at 0, which is correct)
-        for (let i = insertAfterIndexMixed + 1; i < eventsExcludingDragged.length; i++) {
-            const event = eventsExcludingDragged[i];
-            if (getPriority(event.item.category?.typ || '') === movingPriority) {
-                nextSame = event;
-                break;
-            }
+        for (
+          let i = insertAfterIndexMixed + 1;
+          i < eventsExcludingDragged.length;
+          i++
+        ) {
+          const event = eventsExcludingDragged[i];
+          if (getPriority(event.item.category?.typ || '') === movingPriority) {
+            nextSame = event;
+            break;
+          }
         }
 
         // Calculate sort based on neighbors
         if (prevSame && nextSame) {
-            // Insert between two same-type events
-            newSort = (prevSame.sort + nextSame.sort) / 2;
+          // Insert between two same-type events
+          newSort = (prevSame.sort + nextSame.sort) / 2;
         } else if (prevSame) {
-            // Insert after the last same-type event (that we are visually after)
-            newSort = prevSame.sort + 1.0;
+          // Insert after the last same-type event (that we are visually after)
+          newSort = prevSame.sort + 1.0;
         } else if (nextSame) {
-            // Insert before the first same-type event (that we are visually before)
-            newSort = nextSame.sort - 1.0;
+          // Insert before the first same-type event (that we are visually before)
+          newSort = nextSame.sort - 1.0;
         } else {
-            // Should be covered by samePriorityEvents.length check, but fallback
-            // This happens if we dropped "between" events of OTHER types but there are 
-            // no same-type events around us? (Impossible if length > 0)
-             // Fallback: append to end of group
-             const last = samePriorityEvents[samePriorityEvents.length - 1];
-             newSort = last.sort + 1.0;
+          // Should be covered by samePriorityEvents.length check, but fallback
+          // This happens if we dropped "between" events of OTHER types but there are
+          // no same-type events around us? (Impossible if length > 0)
+          // Fallback: append to end of group
+          const last = samePriorityEvents[samePriorityEvents.length - 1];
+          newSort = last.sort + 1.0;
         }
       }
 
       // Build the change object - same pattern as reorderItemEvent for consistent optimistic updates
       const existingChange = this.itemChangeRepository
         .getCurrentChanges()
-        .find((c) => c.schId === draggedEvent.schId && c.pos === draggedEvent.pos);
+        .find(
+          (c) => c.schId === draggedEvent.schId && c.pos === draggedEvent.pos,
+        );
 
       const change: ItemEventChange = {
         ...existingChange,
@@ -1736,7 +1803,11 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     targetDate: Date,
     insertAfterEventId: string | null,
   ): void {
-    this.itemEventState.moveItemEventOptimistic(eventId, targetDate, insertAfterEventId);
+    this.itemEventState.moveItemEventOptimistic(
+      eventId,
+      targetDate,
+      insertAfterEventId,
+    );
   }
 
   async payItemEvent(opts?: ApiCallOptions): Promise<void> {
@@ -1843,7 +1914,11 @@ export class BudgetTrackerService implements IBudgetTrackerService {
 
       // Get the actual ItemEvent from the planner grid data
       // Must include schId to uniquely identify the event (item can have multiple schedules)
-      const itemEvent = this.getItemEventByIdAndPosition(itemId, position, schId);
+      const itemEvent = this.getItemEventByIdAndPosition(
+        itemId,
+        position,
+        schId,
+      );
 
       if (!itemEvent) {
         throw new Error(
@@ -1852,7 +1927,9 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       }
 
       // Check if already resolved (positions are per-schedule)
-      const schedule = itemEvent.item.sch?.find((s: Schedule) => s.id === itemEvent.schId);
+      const schedule = itemEvent.item.sch?.find(
+        (s: Schedule) => s.id === itemEvent.schId,
+      );
       if (schedule?.res?.includes(position)) {
         // Already resolved, skip
         return;
@@ -1864,7 +1941,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       if (isTransferCategory && !transferToAccountId) {
         throw new Error(
           'Cannot resolve transfer item: No destination account specified. ' +
-          'Please edit the item and select a destination account.',
+            'Please edit the item and select a destination account.',
         );
       }
 
@@ -1892,7 +1969,9 @@ export class BudgetTrackerService implements IBudgetTrackerService {
 
       // Clear from optimisticallyUnresolved if present (e.g., resolve after undo)
       if (this.optimisticallyUnresolvedSubject.value.has(eventKey)) {
-        const unresolvedMap = new Map(this.optimisticallyUnresolvedSubject.value);
+        const unresolvedMap = new Map(
+          this.optimisticallyUnresolvedSubject.value,
+        );
         unresolvedMap.delete(eventKey);
         this.optimisticallyUnresolvedSubject.next(unresolvedMap);
       }
@@ -1909,7 +1988,8 @@ export class BudgetTrackerService implements IBudgetTrackerService {
           const txs = itemEvent.change?.txs;
           if (txs && txs.length > 0) {
             actualAmount = txs.reduce(
-              (sum: number, tx: { amount: number }) => sum + Math.abs(tx.amount),
+              (sum: number, tx: { amount: number }) =>
+                sum + Math.abs(tx.amount),
               0,
             );
           }
@@ -1922,7 +2002,12 @@ export class BudgetTrackerService implements IBudgetTrackerService {
         // 4. Deletes change record
         // 5. Publishes SSE event with [item, history, account]
         // SSE historyItemsAdded$ will clear the optimistic state
-        await ApiService.getInstance().resolveItemEventAtomic(itemEvent, 'R', actualAmount, opts);
+        await ApiService.getInstance().resolveItemEventAtomic(
+          itemEvent,
+          'R',
+          actualAmount,
+          opts,
+        );
       } catch (apiError) {
         // Rollback optimistic update on failure
         const rollbackMap = new Map(this.optimisticallyResolvedSubject.value);
@@ -2143,7 +2228,10 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     }
   }
 
-  async deleteItemEvent(event: ItemEvent, opts?: ApiCallOptions): Promise<void> {
+  async deleteItemEvent(
+    event: ItemEvent,
+    opts?: ApiCallOptions,
+  ): Promise<void> {
     // Prevent duplicate operations
     if (this.isOperationInProgress) {
       return;
@@ -2203,7 +2291,11 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       if (!this.budgetId) {
         throw new Error('Budget ID not set. Select a budget first.');
       }
-      await this.itemChangeRepository.deleteChangeForPosition(itemId, position, opts);
+      await this.itemChangeRepository.deleteChangeForPosition(
+        itemId,
+        position,
+        opts,
+      );
     } catch (error) {
       await this.handleError(error as Error, {
         operation: 'deleteChangeForItemEvent',
@@ -2354,7 +2446,8 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       const eventKey = historyItem.schId
         ? `${itmIdKey}_${historyItem.schId}_${historyItem.pos}`
         : `${itmIdKey}_${historyItem.pos}`;
-      const resolvedEvent = this.optimisticallyResolvedSubject.value.get(eventKey);
+      const resolvedEvent =
+        this.optimisticallyResolvedSubject.value.get(eventKey);
 
       // Create the scheduled event to show during undo
       // Use the event from optimisticallyResolved if available (preserves full event data)
@@ -2406,7 +2499,9 @@ export class BudgetTrackerService implements IBudgetTrackerService {
           stsFormatted: 'Scheduled',
           dueOn,
           payOn,
-          adj: Math.round((payOn.getTime() - dueOn.getTime()) / (1000 * 60 * 60 * 24)),
+          adj: Math.round(
+            (payOn.getTime() - dueOn.getTime()) / (1000 * 60 * 60 * 24),
+          ),
           totals: [],
           item: {
             id: historyItem.itmId,
@@ -2559,7 +2654,10 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     headerType: PlannerHeaderType = PlannerHeaderType.PayPeriod,
     forecastMonths: number = 12,
   ): Promise<void> {
-    return this.itemEventState.recalculateItemEvents(headerType, forecastMonths);
+    return this.itemEventState.recalculateItemEvents(
+      headerType,
+      forecastMonths,
+    );
   }
 
   // Returns raw item events (no headers, includes resolved) - for general lookups
@@ -2583,44 +2681,42 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     const selectedBudget = await firstValueFrom(this.selectedBudget$);
 
     return events.map((itemEvent) => {
+      const row: Record<string, any> = {};
+      for (const col of columns) {
+        if (!col.headerName || !col.field) continue;
 
-        const row: Record<string, any> = {};
-        for (const col of columns) {
-          if (!col.headerName || !col.field) continue;
+        const name = col.headerName;
 
-          const name = col.headerName;
-
-          switch (col.field) {
-            case 'amt':
-              row[name] =
-                itemEvent.item.category.typ === EXPENSE_CATEGORY
-                  ? -itemEvent.effAmt
-                  : itemEvent.effAmt;
-              break;
-            case 'dueOn':
-              row[name] = DateUtils.formatDate(itemEvent.dueOn);
-              break;
-            case 'payOn':
-              row[name] = DateUtils.formatDate(itemEvent.payOn);
-              break;
-            case 'sts':
-              row[name] =
-                itemEvent.sts === formatItemEventStatus(itemEvent.sts);
-              break;
-            case 'totals':
-              accounts?.forEach((account, i) => {
-                row[account.nm] = NumberUtils.formatCurrency(
-                  itemEvent.totals[i].bal,
-                  selectedBudget?.cur ?? 'USD',
-                );
-              });
-              break;
-            default:
-              row[name] = itemEvent[col.field as keyof typeof itemEvent];
-          }
+        switch (col.field) {
+          case 'amt':
+            row[name] =
+              itemEvent.item.category.typ === EXPENSE_CATEGORY
+                ? -itemEvent.effAmt
+                : itemEvent.effAmt;
+            break;
+          case 'dueOn':
+            row[name] = DateUtils.formatDate(itemEvent.dueOn);
+            break;
+          case 'payOn':
+            row[name] = DateUtils.formatDate(itemEvent.payOn);
+            break;
+          case 'sts':
+            row[name] = itemEvent.sts === formatItemEventStatus(itemEvent.sts);
+            break;
+          case 'totals':
+            accounts?.forEach((account, i) => {
+              row[account.nm] = NumberUtils.formatCurrency(
+                itemEvent.totals[i].bal,
+                selectedBudget?.cur ?? 'USD',
+              );
+            });
+            break;
+          default:
+            row[name] = itemEvent[col.field as keyof typeof itemEvent];
         }
-        return row;
-      });
+      }
+      return row;
+    });
   }
 
   /**
@@ -2668,10 +2764,9 @@ export class BudgetTrackerService implements IBudgetTrackerService {
    * Does NOT switch the currently selected budget.
    */
   async getAccounts(budgetId: string): Promise<Account[]> {
-    const response = await ApiService.getInstance().request<{ accounts: Account[] }>(
-      'GET',
-      `/api/budgets/${budgetId}/accounts`,
-    );
+    const response = await ApiService.getInstance().request<{
+      accounts: Account[];
+    }>('GET', `/api/budgets/${budgetId}/accounts`);
     return response.accounts;
   }
 
@@ -2680,10 +2775,9 @@ export class BudgetTrackerService implements IBudgetTrackerService {
    * Does NOT switch the currently selected budget.
    */
   async getCategories(budgetId: string): Promise<Category[]> {
-    const response = await ApiService.getInstance().request<{ categories: Category[] }>(
-      'GET',
-      `/api/budgets/${budgetId}/categories`,
-    );
+    const response = await ApiService.getInstance().request<{
+      categories: Category[];
+    }>('GET', `/api/budgets/${budgetId}/categories`);
     return response.categories;
   }
 

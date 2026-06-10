@@ -1,6 +1,6 @@
 /**
  * Community Prices Service
- * 
+ *
  * Anonymous price sharing for grocery items.
  * No user data is stored - complete privacy preservation.
  */
@@ -78,7 +78,7 @@ export class CommunityPricesService {
    */
   async submitPrices(
     submission: PriceSubmission,
-    _userId?: string // Rate limiting handled by Cloud Armor
+    _userId?: string, // Rate limiting handled by Cloud Armor
   ): Promise<{ submitted: number; failed: number }> {
     const results = { submitted: 0, failed: 0 };
 
@@ -91,15 +91,20 @@ export class CommunityPricesService {
           unit: item.unit,
           merchant: this.normalizeMerchantName(submission.store),
           state: submission.location.state.toUpperCase(),
-          city: submission.privacySettings.shareCity ? submission.location.city : undefined,
-          zipPrefix: submission.privacySettings.shareZipPrefix 
-            ? submission.location.zipCode?.substring(0, 3) 
+          city: submission.privacySettings.shareCity
+            ? submission.location.city
             : undefined,
-          scannedDate: new Date()
+          zipPrefix: submission.privacySettings.shareZipPrefix
+            ? submission.location.zipCode?.substring(0, 3)
+            : undefined,
+          scannedDate: new Date(),
         };
 
         // TODO: Implement with PostgreSQL repository
-        console.log('Community price submission not yet implemented:', priceData);
+        console.log(
+          'Community price submission not yet implemented:',
+          priceData,
+        );
         throw new Error('Community price submission not yet implemented');
       } catch (error) {
         console.error(`Failed to submit price for ${item.productName}:`, error);
@@ -107,7 +112,9 @@ export class CommunityPricesService {
       }
     }
 
-    console.log(`Community prices submitted: ${results.submitted} success, ${results.failed} failed`);
+    console.log(
+      `Community prices submitted: ${results.submitted} success, ${results.failed} failed`,
+    );
 
     return results;
   }
@@ -119,12 +126,17 @@ export class CommunityPricesService {
   async getCommunityPrices(
     product: string,
     state: string,
-    city?: string
+    city?: string,
   ): Promise<PriceData[]> {
     const normalizedProduct = this.normalizeProductName(product);
-    
+
     // TODO: Implement with PostgreSQL repository
-    console.log('Getting community prices not yet implemented:', normalizedProduct, state, city);
+    console.log(
+      'Getting community prices not yet implemented:',
+      normalizedProduct,
+      state,
+      city,
+    );
 
     // const prices = await communityPricesRepository.getCommunityPrices(
     //   normalizedProduct,
@@ -149,7 +161,7 @@ export class CommunityPricesService {
   async comparePrices(
     userPrices: Array<{ product: string; price: number }>,
     state: string,
-    city?: string
+    city?: string,
   ): Promise<PriceComparison[]> {
     const comparisons: PriceComparison[] = [];
 
@@ -157,7 +169,7 @@ export class CommunityPricesService {
       const communityPrices = await this.getCommunityPrices(
         userItem.product,
         state,
-        city
+        city,
       );
 
       if (communityPrices.length === 0) {
@@ -170,23 +182,25 @@ export class CommunityPricesService {
           communityMax: 0,
           savings: 0,
           percentDifference: 0,
-          betterDeals: []
+          betterDeals: [],
         });
         continue;
       }
 
       const priceData = communityPrices[0];
       const savings = userItem.price - priceData.avgPrice;
-      const percentDiff = ((userItem.price - priceData.avgPrice) / priceData.avgPrice) * 100;
+      const percentDiff =
+        ((userItem.price - priceData.avgPrice) / priceData.avgPrice) * 100;
 
       // Find better deals
-      const betterDeals = priceData.priceByLocation
-        ?.filter(loc => loc.avgPrice < userItem.price)
-        .map(loc => ({
-          merchant: loc.state + (loc.city ? `, ${loc.city}` : ''),
-          price: loc.avgPrice
-        }))
-        .slice(0, 5) || [];
+      const betterDeals =
+        priceData.priceByLocation
+          ?.filter((loc) => loc.avgPrice < userItem.price)
+          .map((loc) => ({
+            merchant: loc.state + (loc.city ? `, ${loc.city}` : ''),
+            price: loc.avgPrice,
+          }))
+          .slice(0, 5) || [];
 
       comparisons.push({
         product: userItem.product,
@@ -196,7 +210,7 @@ export class CommunityPricesService {
         communityMax: priceData.maxPrice,
         savings,
         percentDifference: percentDiff,
-        betterDeals
+        betterDeals,
       });
     }
 
@@ -209,7 +223,7 @@ export class CommunityPricesService {
   async getPriceTrends(
     product: string,
     state: string,
-    days: number = 30
+    days: number = 30,
   ): Promise<{
     product: string;
     trends: Array<{
@@ -223,19 +237,19 @@ export class CommunityPricesService {
     priceChangePercent: number;
   }> {
     const prices = await this.getCommunityPrices(product, state);
-    
+
     if (prices.length === 0) {
       return {
         product,
         trends: [],
         priceChange: 0,
-        priceChangePercent: 0
+        priceChangePercent: 0,
       };
     }
 
     const currentPrice = prices[0].avgPrice;
     const historicalPrice = currentPrice * 0.95;
-    
+
     return {
       product,
       trends: [
@@ -244,18 +258,19 @@ export class CommunityPricesService {
           avgPrice: historicalPrice,
           minPrice: prices[0].minPrice * 0.95,
           maxPrice: prices[0].maxPrice * 0.95,
-          sampleCount: prices[0].sampleCount
+          sampleCount: prices[0].sampleCount,
         },
         {
           date: new Date().toISOString(),
           avgPrice: currentPrice,
           minPrice: prices[0].minPrice,
           maxPrice: prices[0].maxPrice,
-          sampleCount: prices[0].sampleCount
-        }
+          sampleCount: prices[0].sampleCount,
+        },
       ],
       priceChange: currentPrice - historicalPrice,
-      priceChangePercent: ((currentPrice - historicalPrice) / historicalPrice) * 100
+      priceChangePercent:
+        ((currentPrice - historicalPrice) / historicalPrice) * 100,
     };
   }
 
@@ -265,33 +280,37 @@ export class CommunityPricesService {
   async getBestDeals(
     products: string[],
     state: string,
-    city?: string
-  ): Promise<Array<{
-    product: string;
-    bestPrice: number;
-    bestMerchant: string;
-    avgPrice: number;
-    savings: number;
-  }>> {
+    city?: string,
+  ): Promise<
+    Array<{
+      product: string;
+      bestPrice: number;
+      bestMerchant: string;
+      avgPrice: number;
+      savings: number;
+    }>
+  > {
     const deals = [];
 
     for (const product of products) {
       const prices = await this.getCommunityPrices(product, state, city);
-      
+
       if (prices.length === 0) continue;
 
       const priceData = prices[0];
-      
+
       // Find best price from location data
       let bestPrice = priceData.minPrice;
       let bestMerchant = 'Various';
-      
+
       if (priceData.priceByLocation && priceData.priceByLocation.length > 0) {
-        const bestLocation = priceData.priceByLocation.reduce((min, loc) => 
-          loc.avgPrice < min.avgPrice ? loc : min
+        const bestLocation = priceData.priceByLocation.reduce((min, loc) =>
+          loc.avgPrice < min.avgPrice ? loc : min,
         );
         bestPrice = bestLocation.avgPrice;
-        bestMerchant = bestLocation.state + (bestLocation.city ? `, ${bestLocation.city}` : '');
+        bestMerchant =
+          bestLocation.state +
+          (bestLocation.city ? `, ${bestLocation.city}` : '');
       }
 
       deals.push({
@@ -299,7 +318,7 @@ export class CommunityPricesService {
         bestPrice,
         bestMerchant,
         avgPrice: priceData.avgPrice,
-        savings: priceData.avgPrice - bestPrice
+        savings: priceData.avgPrice - bestPrice,
       });
     }
 
@@ -351,15 +370,14 @@ export class CommunityPricesService {
    */
   private getReliabilityRating(
     sampleCount: number,
-    lastUpdated: Date
+    lastUpdated: Date,
   ): 'high' | 'medium' | 'low' {
     const daysSinceUpdate = Math.floor(
-      (Date.now() - new Date(lastUpdated).getTime()) / (1000 * 60 * 60 * 24)
+      (Date.now() - new Date(lastUpdated).getTime()) / (1000 * 60 * 60 * 24),
     );
 
     if (sampleCount >= 50 && daysSinceUpdate <= 7) return 'high';
     if (sampleCount >= 20 && daysSinceUpdate <= 14) return 'medium';
     return 'low';
   }
-
 }

@@ -40,7 +40,9 @@ describe('AI Transaction Matching Schema', () => {
       const response = aiTransactionMatchingResponseSchema.parse(validResponse);
       const transaction = response[0].events[0].matches[0];
 
-      expect(transaction.hash).toBe('abc123def456789012345678901234567890123456789012345678901234');
+      expect(transaction.hash).toBe(
+        'abc123def456789012345678901234567890123456789012345678901234',
+      );
     });
 
     it('should trim hash whitespace', () => {
@@ -71,7 +73,7 @@ describe('AI Transaction Matching Schema', () => {
               },
             ],
           },
-        ])
+        ]),
       ).toThrow();
     });
 
@@ -185,7 +187,9 @@ describe('AI Transaction Matching Schema', () => {
         },
       ]);
 
-      expect(response[0].events[0].itmId).toBe('550e8400-e29b-41d4-a716-446655440000');
+      expect(response[0].events[0].itmId).toBe(
+        '550e8400-e29b-41d4-a716-446655440000',
+      );
     });
 
     it('should reject negative pos', () => {
@@ -200,7 +204,7 @@ describe('AI Transaction Matching Schema', () => {
               },
             ],
           },
-        ])
+        ]),
       ).toThrow();
     });
 
@@ -349,7 +353,8 @@ describe('AI Transaction Matching Schema', () => {
         },
       ];
 
-      const result = aiTransactionMatchingResponseSchema.parse(aiQuirkyResponse);
+      const result =
+        aiTransactionMatchingResponseSchema.parse(aiQuirkyResponse);
 
       // Verify transformations
       expect(result[0].actId).toBe('uuid-account-1'); // Trimmed
@@ -398,7 +403,8 @@ describe('AI Transaction Matching Schema', () => {
         },
       ];
 
-      const result = aiTransactionMatchingResponseSchema.parse(realisticResponse);
+      const result =
+        aiTransactionMatchingResponseSchema.parse(realisticResponse);
 
       expect(result).toHaveLength(2);
       expect(result[0].events).toHaveLength(2);

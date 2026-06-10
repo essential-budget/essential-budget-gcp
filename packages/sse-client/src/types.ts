@@ -106,14 +106,17 @@ export interface OptimisticConfirmHandler {
 // === SSE TRANSPORT ===
 
 /** Transport function for SSE connections (e.g., wraps @microsoft/fetch-event-source) */
-export type SSETransportFn = (url: string, options: {
-  signal: AbortSignal;
-  headers: Record<string, string>;
-  onopen: (response: { ok: boolean; status: number }) => void | Promise<void>;
-  onmessage: (msg: { event?: string; data: string }) => void;
-  onerror: (error: unknown) => void;
-  onclose: () => void;
-}) => Promise<void>;
+export type SSETransportFn = (
+  url: string,
+  options: {
+    signal: AbortSignal;
+    headers: Record<string, string>;
+    onopen: (response: { ok: boolean; status: number }) => void | Promise<void>;
+    onmessage: (msg: { event?: string; data: string }) => void;
+    onerror: (error: unknown) => void;
+    onclose: () => void;
+  },
+) => Promise<void>;
 
 // === SSE CLIENT ===
 

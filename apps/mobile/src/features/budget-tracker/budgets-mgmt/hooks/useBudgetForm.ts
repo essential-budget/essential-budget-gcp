@@ -81,7 +81,10 @@ export function useBudgetForm({
     resetTouched,
     markAsClosing,
     resetForm,
-  } = useFormState<BudgetFormData, BudgetTouchedFields>(DEFAULT_BUDGET_FORM, DEFAULT_TOUCHED);
+  } = useFormState<BudgetFormData, BudgetTouchedFields>(
+    DEFAULT_BUDGET_FORM,
+    DEFAULT_TOUCHED,
+  );
 
   const clearForm = useCallback(() => {
     resetForm({

@@ -53,98 +53,110 @@ export function createUseApiRequest(config: UseApiRequestConfig) {
   return function useApiRequest(): UseApiRequestReturn {
     const feedback = config.feedbackProvider?.();
     const offline = config.offlineProvider?.();
-    const genCorrelationId = config.generateCorrelationId ?? defaultGenerateCorrelationId;
+    const genCorrelationId =
+      config.generateCorrelationId ?? defaultGenerateCorrelationId;
     const requestInFlightRef = useRef(false);
 
-    const executeRequest = useCallback(async <T>(
-      apiFn: (opts: ApiCallOptions) => Promise<T>,
-      options: UseApiRequestOptions<T>,
-      throwOnError: boolean,
-    ): Promise<T | null> => {
-      const {
-        context,
-        successMessage,
-        showErrorToast = true,
-        awaitSSEConfirmation = false,
-        sseRequiresScope = true,
-        onSuccess,
-        onVersionConflict,
-        onSettled,
-      } = options;
+    const executeRequest = useCallback(
+      async <T>(
+        apiFn: (opts: ApiCallOptions) => Promise<T>,
+        options: UseApiRequestOptions<T>,
+        throwOnError: boolean,
+      ): Promise<T | null> => {
+        const {
+          context,
+          successMessage,
+          showErrorToast = true,
+          awaitSSEConfirmation = false,
+          sseRequiresScope = true,
+          onSuccess,
+          onVersionConflict,
+          onSettled,
+        } = options;
 
-      // Offline guard
-      if (offline?.isOffline()) {
-        const msg = 'You are offline. Please check your connection and try again.';
-        if (showErrorToast) feedback?.showError?.(msg, context);
-        if (throwOnError) throw new Error(msg);
-        onSettled?.();
-        return null;
-      }
-
-      const correlationId = genCorrelationId();
-
-      // Register SSE tracking BEFORE the API call to prevent race conditions
-      if (awaitSSEConfirmation) {
-        config.confirmationTracker.trackMutation(
-          correlationId,
-          undefined,
-          sseRequiresScope,
-        );
-      }
-
-      try {
-        const result = await apiFn({ correlationId });
-
-        if (successMessage) {
-          feedback?.showSuccess?.(successMessage);
+        // Offline guard
+        if (offline?.isOffline()) {
+          const msg =
+            'You are offline. Please check your connection and try again.';
+          if (showErrorToast) feedback?.showError?.(msg, context);
+          if (throwOnError) throw new Error(msg);
+          onSettled?.();
+          return null;
         }
 
-        onSuccess?.(result);
-        return result;
-      } catch (error) {
-        // Cancel SSE tracking on error
+        const correlationId = genCorrelationId();
+
+        // Register SSE tracking BEFORE the API call to prevent race conditions
         if (awaitSSEConfirmation) {
-          config.confirmationTracker.cancelTracking(correlationId);
+          config.confirmationTracker.trackMutation(
+            correlationId,
+            undefined,
+            sseRequiresScope,
+          );
         }
 
-        // Handle version conflict
-        if (error instanceof VersionConflictError) {
-          if (onVersionConflict) {
-            onVersionConflict(error.currentVersion, error.currentData);
-          } else if (showErrorToast) {
-            feedback?.showVersionConflict?.(context);
+        try {
+          const result = await apiFn({ correlationId });
+
+          if (successMessage) {
+            feedback?.showSuccess?.(successMessage);
+          }
+
+          onSuccess?.(result);
+          return result;
+        } catch (error) {
+          // Cancel SSE tracking on error
+          if (awaitSSEConfirmation) {
+            config.confirmationTracker.cancelTracking(correlationId);
+          }
+
+          // Handle version conflict
+          if (error instanceof VersionConflictError) {
+            if (onVersionConflict) {
+              onVersionConflict(error.currentVersion, error.currentData);
+            } else if (showErrorToast) {
+              feedback?.showVersionConflict?.(context);
+            }
+
+            if (throwOnError) throw error;
+            return null;
+          }
+
+          // Handle regular errors
+          if (showErrorToast) {
+            const message =
+              (error as Error)?.message || 'An unexpected error occurred.';
+            feedback?.showError?.(message, context);
           }
 
           if (throwOnError) throw error;
           return null;
+        } finally {
+          onSettled?.();
         }
+      },
+      [feedback, offline, genCorrelationId],
+    );
 
-        // Handle regular errors
-        if (showErrorToast) {
-          const message = (error as Error)?.message || 'An unexpected error occurred.';
-          feedback?.showError?.(message, context);
-        }
+    const request = useCallback(
+      <T>(
+        apiFn: (opts: ApiCallOptions) => Promise<T>,
+        options: UseApiRequestOptions<T>,
+      ): Promise<T | null> => {
+        return executeRequest(apiFn, options, false);
+      },
+      [executeRequest],
+    );
 
-        if (throwOnError) throw error;
-        return null;
-      } finally {
-        onSettled?.();
-      }
-    }, [feedback, offline, genCorrelationId]);
-
-    const request = useCallback(<T>(
-      apiFn: (opts: ApiCallOptions) => Promise<T>,
-      options: UseApiRequestOptions<T>,
-    ): Promise<T | null> => {
-      return executeRequest(apiFn, options, false);
-    }, [executeRequest]);
-
-    const requestOrThrow = useCallback(<T>(
-      apiFn: (opts: ApiCallOptions) => Promise<T>,
-      options: UseApiRequestOptions<T>,
-    ): Promise<T> => {
-      return executeRequest(apiFn, options, true) as Promise<T>;
-    }, [executeRequest]);
+    const requestOrThrow = useCallback(
+      <T>(
+        apiFn: (opts: ApiCallOptions) => Promise<T>,
+        options: UseApiRequestOptions<T>,
+      ): Promise<T> => {
+        return executeRequest(apiFn, options, true) as Promise<T>;
+      },
+      [executeRequest],
+    );
 
     return { request, requestOrThrow };
   };

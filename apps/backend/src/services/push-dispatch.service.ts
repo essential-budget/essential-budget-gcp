@@ -1,7 +1,4 @@
-import type {
-  Notification,
-  NotificationType,
-} from '@my-eb-app/shared/schemas';
+import type { Notification, NotificationType } from '@my-eb-app/shared/schemas';
 import { resolveChannelPref } from '@my-eb-app/shared';
 import { getAdminMessaging } from '../lib/firebase-admin';
 import { checkRateLimit, type RateLimitConfig } from '../utils/rate-limiter';
@@ -53,7 +50,8 @@ export function buildBillDigestBody(data: Record<string, unknown>): string {
     ? (data.bills as Array<{ itemName?: unknown }>)
     : [];
   const leadDays = typeof data.leadDays === 'number' ? data.leadDays : 3;
-  const totalCents = typeof data.totalAmount === 'number' ? data.totalAmount : 0;
+  const totalCents =
+    typeof data.totalAmount === 'number' ? data.totalAmount : 0;
 
   const names = bills
     .map((bill) => asString(bill.itemName))
@@ -168,7 +166,8 @@ function defaultDeps(): PushDispatchDeps {
   return {
     getPrefs: (pgUserId) => prefsRepo.get(pgUserId),
     getTokens: (pgUserId) => tokenRepo.findByUserId(pgUserId),
-    deleteTokens: (pgUserId, tokens) => tokenRepo.deleteTokens(pgUserId, tokens),
+    deleteTokens: (pgUserId, tokens) =>
+      tokenRepo.deleteTokens(pgUserId, tokens),
     touchTokens: (pgUserId, tokens) => tokenRepo.touchTokens(pgUserId, tokens),
     checkCap: checkRateLimit,
     send: (message) => getAdminMessaging().sendEachForMulticast(message),

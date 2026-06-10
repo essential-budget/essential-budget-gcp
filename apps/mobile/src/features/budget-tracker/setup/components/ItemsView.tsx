@@ -36,7 +36,9 @@ const ItemsView: React.FC<ItemsViewProps> = ({ onReady }) => {
   const [selectedItem, setSelectedItem] = useState<Item | null>(null);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [itemToEdit, setItemToEdit] = useState<Item | undefined>(undefined);
-  const [openGridSettings, setOpenGridSettings] = useState<(() => void) | null>(null);
+  const [openGridSettings, setOpenGridSettings] = useState<(() => void) | null>(
+    null,
+  );
 
   // Subscribe to all required data using combineLatest to ensure sync
   useEffect(() => {
@@ -108,10 +110,9 @@ const ItemsView: React.FC<ItemsViewProps> = ({ onReady }) => {
   const handleReorder = async (draggedData: EntityWithId, toIndex: number) => {
     const item = draggedData as Item;
     if (item) {
-      await request(
-        () => budgetTrackerService.reorderItems(item.id, toIndex),
-        { context: 'reorder items' },
-      );
+      await request(() => budgetTrackerService.reorderItems(item.id, toIndex), {
+        context: 'reorder items',
+      });
     }
   };
 

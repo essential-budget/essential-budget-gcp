@@ -1,10 +1,5 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
-import {
-  IonList,
-  IonItem,
-  IonLabel,
-  IonSearchbar,
-} from '@ionic/react';
+import { IonList, IonItem, IonLabel, IonSearchbar } from '@ionic/react';
 import { addOutline, checkmarkOutline } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
 import { IconButton } from '@/core/components/IconButton';
@@ -129,29 +124,71 @@ export const SelectionModal: React.FC<SelectionModalProps> = ({
             )}
           </div>
         )}
-          <IonList className="selection-modal__list">
-            {/* Clear/None option */}
-            {clearOption && !searchText.trim() && (
+        <IonList className="selection-modal__list">
+          {/* Clear/None option */}
+          {clearOption && !searchText.trim() && (
+            <IonItem
+              button
+              onClick={() => handleSelect(clearOption.id)}
+              className={`selection-modal__item ${
+                selectedId === clearOption.id || !selectedId
+                  ? 'selection-modal__item--selected'
+                  : ''
+              }`}
+              detail={false}
+            >
+              {clearOption.icon && (
+                <BudgetIcon
+                  icon={clearOption.icon}
+                  color="var(--ion-color-medium)"
+                  slot="start"
+                  className="selection-modal__icon"
+                />
+              )}
+              <IonLabel>
+                <h2>{clearOption.label}</h2>
+              </IonLabel>
+              {(selectedId === clearOption.id || !selectedId) && (
+                <Icon
+                  ionIcon={checkmarkOutline}
+                  slot="end"
+                  color="var(--ion-color-primary)"
+                  className="selection-modal__checkmark"
+                />
+              )}
+            </IonItem>
+          )}
+          {filteredOptions.length === 0 ? (
+            <IonItem lines="none" className="selection-modal__empty">
+              <IonLabel color="medium">{emptyMessage}</IonLabel>
+            </IonItem>
+          ) : (
+            filteredOptions.map((option) => (
               <IonItem
+                key={option.id}
                 button
-                onClick={() => handleSelect(clearOption.id)}
+                onClick={() => handleSelect(option.id)}
                 className={`selection-modal__item ${
-                  selectedId === clearOption.id || !selectedId ? 'selection-modal__item--selected' : ''
+                  selectedId === option.id
+                    ? 'selection-modal__item--selected'
+                    : ''
                 }`}
                 detail={false}
+                style={option.indent ? { marginLeft: '24px' } : undefined}
               >
-                {clearOption.icon && (
+                {option.icon && (
                   <BudgetIcon
-                    icon={clearOption.icon}
-                    color="var(--ion-color-medium)"
+                    icon={option.icon}
+                    color={option.color || iconColor}
                     slot="start"
                     className="selection-modal__icon"
                   />
                 )}
                 <IonLabel>
-                  <h2>{clearOption.label}</h2>
+                  <h2>{option.label}</h2>
+                  {option.sublabel && <p>{option.sublabel}</p>}
                 </IonLabel>
-                {(selectedId === clearOption.id || !selectedId) && (
+                {selectedId === option.id && (
                   <Icon
                     ionIcon={checkmarkOutline}
                     slot="end"
@@ -160,47 +197,9 @@ export const SelectionModal: React.FC<SelectionModalProps> = ({
                   />
                 )}
               </IonItem>
-            )}
-            {filteredOptions.length === 0 ? (
-              <IonItem lines="none" className="selection-modal__empty">
-                <IonLabel color="medium">{emptyMessage}</IonLabel>
-              </IonItem>
-            ) : (
-              filteredOptions.map((option) => (
-                <IonItem
-                  key={option.id}
-                  button
-                  onClick={() => handleSelect(option.id)}
-                  className={`selection-modal__item ${
-                    selectedId === option.id ? 'selection-modal__item--selected' : ''
-                  }`}
-                  detail={false}
-                  style={option.indent ? { marginLeft: '24px' } : undefined}
-                >
-                  {option.icon && (
-                    <BudgetIcon
-                      icon={option.icon}
-                      color={option.color || iconColor}
-                      slot="start"
-                      className="selection-modal__icon"
-                    />
-                  )}
-                  <IonLabel>
-                    <h2>{option.label}</h2>
-                    {option.sublabel && <p>{option.sublabel}</p>}
-                  </IonLabel>
-                  {selectedId === option.id && (
-                    <Icon
-                      ionIcon={checkmarkOutline}
-                      slot="end"
-                      color="var(--ion-color-primary)"
-                      className="selection-modal__checkmark"
-                    />
-                  )}
-                </IonItem>
-              ))
-            )}
-          </IonList>
+            ))
+          )}
+        </IonList>
       </div>
     </StandardModalLayout>
   );

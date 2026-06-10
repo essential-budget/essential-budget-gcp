@@ -1,7 +1,4 @@
-import {
-  SubscriptionInfo,
-  SubscriptionStatus,
-} from '../types/subscription';
+import { SubscriptionInfo, SubscriptionStatus } from '../types/subscription';
 import { ApiClient } from '@/services/api/ApiClient';
 import type { Settings } from '@my-eb-app/shared/types/budget-tracker';
 

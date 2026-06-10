@@ -36,9 +36,11 @@ export const PERMISSION_LEVELS: Record<BudgetPermission, number> = {
  */
 export function hasPermission(
   userPermission: BudgetPermission,
-  requiredPermission: BudgetPermission
+  requiredPermission: BudgetPermission,
 ): boolean {
-  return PERMISSION_LEVELS[userPermission] >= PERMISSION_LEVELS[requiredPermission];
+  return (
+    PERMISSION_LEVELS[userPermission] >= PERMISSION_LEVELS[requiredPermission]
+  );
 }
 
 /**
@@ -52,7 +54,9 @@ export function hasPermission(
  * getPermissions('edit') // ['view', 'edit']
  * getPermissions('view') // ['view']
  */
-export function getPermissions(permission: BudgetPermission): BudgetPermission[] {
+export function getPermissions(
+  permission: BudgetPermission,
+): BudgetPermission[] {
   const level = PERMISSION_LEVELS[permission];
   return Object.entries(PERMISSION_LEVELS)
     .filter(([_, value]) => value <= level)

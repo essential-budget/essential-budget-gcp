@@ -88,14 +88,19 @@ const CategoriesToolbar = forwardRef<
 
     const categoryName = selectedCategory.nm;
     await request(
-      (opts) => budgetTrackerService.deleteCategory(selectedCategory.id, replacementCategoryId, opts),
+      (opts) =>
+        budgetTrackerService.deleteCategory(
+          selectedCategory.id,
+          replacementCategoryId,
+          opts,
+        ),
       {
         context: 'delete category',
         optimistic: true,
         awaitSSEConfirmation: true,
         successMessage: `Category "${categoryName}" deleted`,
         onSuccess: () => setIsDeleteDialogOpen(false),
-      }
+      },
     );
   };
 
@@ -117,12 +122,14 @@ const CategoriesToolbar = forwardRef<
         showErrorToast: false,
         optimistic: true,
         awaitSSEConfirmation: true,
-      }
+      },
     );
     setIsModalOpen(false);
     // Track category creation for onboarding analytics
     if (isCreating) {
-      OnboardingAnalytics.trackOnboardingStep('category_added', { categoryId: category.id });
+      OnboardingAnalytics.trackOnboardingStep('category_added', {
+        categoryId: category.id,
+      });
     }
   };
 

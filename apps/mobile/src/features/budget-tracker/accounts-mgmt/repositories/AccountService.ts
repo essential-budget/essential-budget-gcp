@@ -53,7 +53,11 @@ export interface AccountService extends Repository<Account> {
    * @param select Whether to select the account after saving
    * @param opts API call options (correlation ID for SSE tracking)
    */
-  saveAccount(account: Account, select?: boolean, opts?: ApiCallOptions): Promise<void>;
+  saveAccount(
+    account: Account,
+    select?: boolean,
+    opts?: ApiCallOptions,
+  ): Promise<void>;
 
   /**
    * Changes the sort order of an account

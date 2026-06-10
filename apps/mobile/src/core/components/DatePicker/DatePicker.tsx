@@ -1,9 +1,5 @@
 import React, { useId, useRef } from 'react';
-import {
-  IonDatetimeButton,
-  IonModal,
-  IonDatetime,
-} from '@ionic/react';
+import { IonDatetimeButton, IonModal, IonDatetime } from '@ionic/react';
 import { closeCircleOutline } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
 import './DatePicker.scss';
@@ -13,7 +9,13 @@ interface DatePickerProps {
   onChange: (value: string | undefined) => void;
   onFocus?: () => void;
   placeholder?: string;
-  presentation?: 'date' | 'time' | 'date-time' | 'month' | 'month-year' | 'year';
+  presentation?:
+    | 'date'
+    | 'time'
+    | 'date-time'
+    | 'month'
+    | 'month-year'
+    | 'year';
   disabled?: boolean;
   className?: string;
   clearable?: boolean;
@@ -72,7 +74,7 @@ const DatePicker: React.FC<DatePickerProps> = ({
   const handleDateChange = (e: CustomEvent) => {
     const newValue = e.detail.value?.toString();
     onChange(newValue);
-    
+
     // Close the modal after date selection
     if (modalRef.current) {
       modalRef.current.dismiss();
@@ -85,11 +87,15 @@ const DatePicker: React.FC<DatePickerProps> = ({
         datetime={datetimeId}
         onFocus={onFocus}
         disabled={disabled}
-        className={wide ? 'date-picker-button date-picker-button-wide' : 'date-picker-button'}
+        className={
+          wide
+            ? 'date-picker-button date-picker-button-wide'
+            : 'date-picker-button'
+        }
       >
         {!value && <span slot="date-target">{placeholder}</span>}
       </IonDatetimeButton>
-      
+
       {value && !disabled && clearable && (
         <span className="date-picker-clear-container" onClick={handleClear}>
           <Icon ionIcon={closeCircleOutline} className="date-picker-clear" />

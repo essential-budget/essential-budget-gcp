@@ -57,7 +57,11 @@ import plaidApp from './routes/plaid';
 import plaidWebhook from './routes/webhooks/plaid.webhook';
 
 // Import audit flush worker for stats
-import { startAuditFlushWorker, stopAuditFlushWorker, forceFlushAuditBuffer } from './workers/audit-flush';
+import {
+  startAuditFlushWorker,
+  stopAuditFlushWorker,
+  forceFlushAuditBuffer,
+} from './workers/audit-flush';
 
 import { securityMiddleware } from './middleware/security';
 import { correlationIdMiddleware } from './middleware/correlationId';

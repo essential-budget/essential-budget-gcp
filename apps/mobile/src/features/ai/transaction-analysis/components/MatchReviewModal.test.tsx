@@ -6,7 +6,9 @@ import React from 'react';
 vi.mock('firebase/app', () => ({ initializeApp: vi.fn(() => ({})) }));
 vi.mock('firebase/auth', () => ({
   getAuth: vi.fn(() => ({})),
-  GoogleAuthProvider: vi.fn().mockImplementation(() => ({ setCustomParameters: vi.fn() })),
+  GoogleAuthProvider: vi
+    .fn()
+    .mockImplementation(() => ({ setCustomParameters: vi.fn() })),
   connectAuthEmulator: vi.fn(),
 }));
 vi.mock('firebase/storage', () => ({ getStorage: vi.fn(() => ({})) }));
@@ -66,7 +68,9 @@ vi.mock('../utils/orphanMatchDiagnostic', () => ({
 import { MatchReviewModal, type TransactionMatch } from './MatchReviewModal';
 import type { ItemEvent } from '@my-eb-app/shared/types/budget-tracker';
 
-const buildMatch = (overrides: Partial<TransactionMatch> = {}): TransactionMatch => ({
+const buildMatch = (
+  overrides: Partial<TransactionMatch> = {},
+): TransactionMatch => ({
   itemId: 'item-1',
   eventPos: 1,
   transactionIndex: 0,
@@ -95,7 +99,7 @@ const buildEvent = (overrides: Partial<ItemEvent> = {}): ItemEvent =>
     nm: 'Walmart',
     amt: 16572,
     ...overrides,
-  } as unknown as ItemEvent);
+  }) as unknown as ItemEvent;
 
 describe('MatchReviewModal — projected balance', () => {
   beforeEach(() => {
@@ -326,7 +330,14 @@ describe('MatchReviewModal — selection counter (P2.6)', () => {
     // present in item.txHsh — the existingHashes filter at MatchReviewModal:202
     // drops the leaf from enhancedMatches, but its id may still be in
     // selectedMatchIds. The displayed count should follow the visible set.
-    const match = buildMatch({ transaction: { date: '2026-04-20', description: 'Walmart', amount: -16572, hash: 'h1' } });
+    const match = buildMatch({
+      transaction: {
+        date: '2026-04-20',
+        description: 'Walmart',
+        amount: -16572,
+        hash: 'h1',
+      },
+    });
     const eventNoHashes = buildEvent();
     const eventWithHash = buildEvent({
       item: {
@@ -545,7 +556,9 @@ describe('MatchReviewModal — invalid-match filter (no itemEvent)', () => {
     // and the success card render the count text — assert via findAllByText
     // and confirm at least one match (we don't care which).
     await screen.findByText('All Matches Resolved');
-    expect(screen.getAllByText(/1 of 2 transactions resolved/).length).toBeGreaterThan(0);
+    expect(
+      screen.getAllByText(/1 of 2 transactions resolved/).length,
+    ).toBeGreaterThan(0);
     expect(screen.getAllByText(/1 event resolved/).length).toBeGreaterThan(0);
   });
 });
@@ -591,13 +604,18 @@ describe('MatchReviewModal — SSE cascade after batch resolve (production scena
       transactionIndex: idx,
       confidence: 90,
       matchReason: 'exact_name' as const,
-      transaction: { date: '2026-04-20', description: `Walmart ${idx}`, amount, hash },
+      transaction: {
+        date: '2026-04-20',
+        description: `Walmart ${idx}`,
+        amount,
+        hash,
+      },
     });
     const matches = [
       buildWalmartMatch(0, -10000, 'h-a'), // selected
       buildWalmartMatch(1, -12000, 'h-b'), // selected
-      buildWalmartMatch(2, -8500, 'h-c'),  // NOT selected
-      buildWalmartMatch(3, -7300, 'h-d'),  // NOT selected
+      buildWalmartMatch(2, -8500, 'h-c'), // NOT selected
+      buildWalmartMatch(3, -7300, 'h-d'), // NOT selected
     ];
 
     // Backend response: 2 transactions added, 1 event resolved
@@ -660,7 +678,9 @@ describe('MatchReviewModal — SSE cascade after batch resolve (production scena
     expect(screen.queryByText('Item not found')).toBeNull();
     expect(screen.queryByText('Unknown Account')).toBeNull();
     await screen.findByText('All Matches Resolved');
-    expect(screen.getAllByText(/2 of 4 transactions resolved/).length).toBeGreaterThan(0);
+    expect(
+      screen.getAllByText(/2 of 4 transactions resolved/).length,
+    ).toBeGreaterThan(0);
     expect(screen.getAllByText(/1 event resolved/).length).toBeGreaterThan(0);
   });
 });
@@ -675,7 +695,12 @@ describe('MatchReviewModal — orphan diagnostic wiring', () => {
     const orphanMatch = buildMatch({
       itemId: 'item-gone',
       eventPos: 9,
-      transaction: { date: '2026-04-20', description: 'Walmart', amount: -8236, hash: 'orphan-hash-x' },
+      transaction: {
+        date: '2026-04-20',
+        description: 'Walmart',
+        amount: -8236,
+        hash: 'orphan-hash-x',
+      },
     });
 
     render(
@@ -705,7 +730,12 @@ describe('MatchReviewModal — orphan diagnostic wiring', () => {
     const orphanMatch = buildMatch({
       itemId: 'item-gone',
       eventPos: 9,
-      transaction: { date: '2026-04-20', description: 'Walmart', amount: -8236, hash: 'orphan-hash-y' },
+      transaction: {
+        date: '2026-04-20',
+        description: 'Walmart',
+        amount: -8236,
+        hash: 'orphan-hash-y',
+      },
     });
 
     const { rerender } = render(
@@ -762,9 +792,33 @@ describe('MatchReviewModal — counts use API result, not selection length', () 
     // event; backend adds all 3 transactions but only 1 event resolves
     // (the cumulative total crossed the budget). The summary must say
     // "3 ... transactions resolved • 1 event resolved" — never "3 events".
-    const m1 = buildMatch({ transactionIndex: 0, transaction: { date: '2026-04-20', description: 'Walmart 1', amount: -1000, hash: 'h-a' } });
-    const m2 = buildMatch({ transactionIndex: 1, transaction: { date: '2026-04-20', description: 'Walmart 2', amount: -2000, hash: 'h-b' } });
-    const m3 = buildMatch({ transactionIndex: 2, transaction: { date: '2026-04-20', description: 'Walmart 3', amount: -3000, hash: 'h-c' } });
+    const m1 = buildMatch({
+      transactionIndex: 0,
+      transaction: {
+        date: '2026-04-20',
+        description: 'Walmart 1',
+        amount: -1000,
+        hash: 'h-a',
+      },
+    });
+    const m2 = buildMatch({
+      transactionIndex: 1,
+      transaction: {
+        date: '2026-04-20',
+        description: 'Walmart 2',
+        amount: -2000,
+        hash: 'h-b',
+      },
+    });
+    const m3 = buildMatch({
+      transactionIndex: 2,
+      transaction: {
+        date: '2026-04-20',
+        description: 'Walmart 3',
+        amount: -3000,
+        hash: 'h-c',
+      },
+    });
     const trackingEvent = {
       item: {
         id: 'item-1',
@@ -807,7 +861,9 @@ describe('MatchReviewModal — counts use API result, not selection length', () 
     // Wait for the success card, then assert counts via getAllByText (the
     // count text appears in both the summary card and the success card).
     await screen.findByText('All Matches Resolved');
-    expect(screen.getAllByText(/3 of 3 transactions resolved/).length).toBeGreaterThan(0);
+    expect(
+      screen.getAllByText(/3 of 3 transactions resolved/).length,
+    ).toBeGreaterThan(0);
     expect(screen.getAllByText(/1 event resolved/).length).toBeGreaterThan(0);
     // Singular "event", not "events", when count is 1.
     expect(screen.queryByText(/1 events resolved/)).toBeNull();

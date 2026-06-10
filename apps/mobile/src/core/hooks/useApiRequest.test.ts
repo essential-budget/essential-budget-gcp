@@ -65,7 +65,11 @@ vi.mock('@/services/api/ApiErrorHandler', () => ({
 }));
 
 // Import after mocks
-import { useApiRequest, type ApiResult, type ApiCallOptions } from './useApiRequest';
+import {
+  useApiRequest,
+  type ApiResult,
+  type ApiCallOptions,
+} from './useApiRequest';
 
 describe('useApiRequest - Version Conflict Handling', () => {
   beforeEach(() => {
@@ -84,7 +88,7 @@ describe('useApiRequest - Version Conflict Handling', () => {
       const versionConflictError = new VersionConflictError(
         'Version conflict',
         5,
-        { id: 'item-1', name: 'Server Version', ver: 5 }
+        { id: 'item-1', name: 'Server Version', ver: 5 },
       );
 
       await act(async () => {
@@ -95,7 +99,7 @@ describe('useApiRequest - Version Conflict Handling', () => {
           {
             context: 'update item',
             onVersionConflict,
-          }
+          },
         );
       });
 
@@ -118,7 +122,7 @@ describe('useApiRequest - Version Conflict Handling', () => {
             context: 'update item',
             onVersionConflict: vi.fn(),
             showErrorToast: true,
-          }
+          },
         );
       });
 
@@ -138,7 +142,7 @@ describe('useApiRequest - Version Conflict Handling', () => {
           {
             context: 'update item',
             showErrorToast: true,
-          }
+          },
         );
       });
 
@@ -155,7 +159,7 @@ describe('useApiRequest - Version Conflict Handling', () => {
           async () => {
             throw new VersionConflictError('Conflict', 3, { id: 'test' });
           },
-          { context: 'test' }
+          { context: 'test' },
         );
       });
 
@@ -175,13 +179,13 @@ describe('useApiRequest - Version Conflict Handling', () => {
           {
             context: 'test',
             onError,
-          }
+          },
         );
       });
 
       expect(onError).toHaveBeenCalledWith(
         expect.objectContaining({ code: 'VERSION_CONFLICT' }),
-        false
+        false,
       );
     });
   });
@@ -194,7 +198,7 @@ describe('useApiRequest - Version Conflict Handling', () => {
       const versionConflictError = new VersionConflictError(
         'Version conflict',
         5,
-        { id: 'item-1' }
+        { id: 'item-1' },
       );
 
       await act(async () => {
@@ -206,8 +210,8 @@ describe('useApiRequest - Version Conflict Handling', () => {
             {
               context: 'update item',
               onVersionConflict,
-            }
-          )
+            },
+          ),
         ).rejects.toThrow(versionConflictError);
       });
 
@@ -233,14 +237,14 @@ describe('useApiRequest - Optimistic Update Rollback', () => {
           {
             context: 'create item',
             optimistic: true,
-          }
+          },
         );
       });
 
       // rollbackOptimistic should be called with the generated correlationId
       expect(mockRollbackOptimistic).toHaveBeenCalledTimes(1);
       expect(mockRollbackOptimistic).toHaveBeenCalledWith(
-        expect.stringMatching(/^\d+-[a-z0-9]+$/) // correlationId format
+        expect.stringMatching(/^\d+-[a-z0-9]+$/), // correlationId format
       );
     });
 
@@ -255,7 +259,7 @@ describe('useApiRequest - Optimistic Update Rollback', () => {
           {
             context: 'update item',
             optimistic: true,
-          }
+          },
         );
       });
 
@@ -273,7 +277,7 @@ describe('useApiRequest - Optimistic Update Rollback', () => {
           {
             context: 'create item',
             optimistic: false,
-          }
+          },
         );
       });
 
@@ -284,13 +288,10 @@ describe('useApiRequest - Optimistic Update Rollback', () => {
       const { result } = renderHook(() => useApiRequest());
 
       await act(async () => {
-        await result.current.request(
-          async () => ({ id: 'new-item' }),
-          {
-            context: 'create item',
-            optimistic: true,
-          }
-        );
+        await result.current.request(async () => ({ id: 'new-item' }), {
+          context: 'create item',
+          optimistic: true,
+        });
       });
 
       expect(mockRollbackOptimistic).not.toHaveBeenCalled();
@@ -311,7 +312,7 @@ describe('useApiRequest - Optimistic Update Rollback', () => {
         expect.objectContaining({
           correlationId: expect.stringMatching(/^\d+-[a-z0-9]+$/),
           optimistic: true,
-        })
+        }),
       );
     });
   });
@@ -329,8 +330,8 @@ describe('useApiRequest - Optimistic Update Rollback', () => {
             {
               context: 'create item',
               optimistic: true,
-            }
-          )
+            },
+          ),
         ).rejects.toThrow('API error');
       });
 
@@ -349,21 +350,18 @@ describe('useApiRequest - SSE Confirmation Tracking', () => {
       const { result } = renderHook(() => useApiRequest());
 
       await act(async () => {
-        await result.current.request(
-          async () => ({ id: 'new-item' }),
-          {
-            context: 'create item',
-            awaitSSEConfirmation: true,
-            sseConfirmationTimeoutMs: 3000,
-            sseRequiresBudget: true,
-          }
-        );
+        await result.current.request(async () => ({ id: 'new-item' }), {
+          context: 'create item',
+          awaitSSEConfirmation: true,
+          sseConfirmationTimeoutMs: 3000,
+          sseRequiresBudget: true,
+        });
       });
 
       expect(mockTrackMutation).toHaveBeenCalledWith(
         expect.stringMatching(/^\d+-[a-z0-9]+$/), // correlationId
         3000, // timeout
-        true // requiresBudget
+        true, // requiresBudget
       );
     });
 
@@ -371,13 +369,10 @@ describe('useApiRequest - SSE Confirmation Tracking', () => {
       const { result } = renderHook(() => useApiRequest());
 
       await act(async () => {
-        await result.current.request(
-          async () => ({ id: 'new-item' }),
-          {
-            context: 'create item',
-            awaitSSEConfirmation: false,
-          }
-        );
+        await result.current.request(async () => ({ id: 'new-item' }), {
+          context: 'create item',
+          awaitSSEConfirmation: false,
+        });
       });
 
       expect(mockTrackMutation).not.toHaveBeenCalled();
@@ -394,7 +389,7 @@ describe('useApiRequest - SSE Confirmation Tracking', () => {
           {
             context: 'create item',
             awaitSSEConfirmation: true,
-          }
+          },
         );
       });
 
@@ -408,20 +403,17 @@ describe('useApiRequest - SSE Confirmation Tracking', () => {
       const { result } = renderHook(() => useApiRequest());
 
       await act(async () => {
-        await result.current.request(
-          async () => ({ id: 'new-theme' }),
-          {
-            context: 'create theme',
-            awaitSSEConfirmation: true,
-            sseRequiresBudget: false,
-          }
-        );
+        await result.current.request(async () => ({ id: 'new-theme' }), {
+          context: 'create theme',
+          awaitSSEConfirmation: true,
+          sseRequiresBudget: false,
+        });
       });
 
       expect(mockTrackMutation).toHaveBeenCalledWith(
         expect.any(String),
         2000, // default timeout
-        false // requiresBudget
+        false, // requiresBudget
       );
     });
   });
@@ -461,14 +453,11 @@ describe('useApiRequest - Offline Handling', () => {
     const onSettled = vi.fn();
 
     await act(async () => {
-      await result.current.request(
-        async () => ({}),
-        {
-          context: 'test',
-          checkOffline: true,
-          onSettled,
-        }
-      );
+      await result.current.request(async () => ({}), {
+        context: 'test',
+        checkOffline: true,
+        onSettled,
+      });
     });
 
     expect(onSettled).toHaveBeenCalledTimes(1);
@@ -479,14 +468,11 @@ describe('useApiRequest - Offline Handling', () => {
     const { result } = renderHook(() => useApiRequest());
 
     await act(async () => {
-      await result.current.request(
-        async () => ({}),
-        {
-          context: 'test',
-          checkOffline: true,
-          optimistic: true,
-        }
-      );
+      await result.current.request(async () => ({}), {
+        context: 'test',
+        checkOffline: true,
+        optimistic: true,
+      });
     });
 
     // No rollback because offline check happens before API call
@@ -502,7 +488,9 @@ describe('useApiRequest - Callback Safety', () => {
 
   it('should still return result even if onSuccess throws', async () => {
     const { result } = renderHook(() => useApiRequest());
-    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const consoleError = vi
+      .spyOn(console, 'error')
+      .mockImplementation(() => {});
 
     let apiResult: ApiResult<{ id: string }>;
 
@@ -514,7 +502,7 @@ describe('useApiRequest - Callback Safety', () => {
           onSuccess: () => {
             throw new Error('Callback error');
           },
-        }
+        },
       );
     });
 
@@ -522,7 +510,7 @@ describe('useApiRequest - Callback Safety', () => {
     expect(apiResult!.data).toEqual({ id: 'new-item' });
     expect(consoleError).toHaveBeenCalledWith(
       'onSuccess callback threw:',
-      expect.any(Error)
+      expect.any(Error),
     );
 
     consoleError.mockRestore();
@@ -530,7 +518,9 @@ describe('useApiRequest - Callback Safety', () => {
 
   it('should still call onSettled even if onError throws', async () => {
     const { result } = renderHook(() => useApiRequest());
-    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const consoleError = vi
+      .spyOn(console, 'error')
+      .mockImplementation(() => {});
     const onSettled = vi.fn();
 
     await act(async () => {
@@ -544,14 +534,14 @@ describe('useApiRequest - Callback Safety', () => {
             throw new Error('onError callback error');
           },
           onSettled,
-        }
+        },
       );
     });
 
     expect(onSettled).toHaveBeenCalledTimes(1);
     expect(consoleError).toHaveBeenCalledWith(
       'onError callback threw:',
-      expect.any(Error)
+      expect.any(Error),
     );
 
     consoleError.mockRestore();
@@ -559,23 +549,22 @@ describe('useApiRequest - Callback Safety', () => {
 
   it('should catch and log onSettled errors', async () => {
     const { result } = renderHook(() => useApiRequest());
-    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const consoleError = vi
+      .spyOn(console, 'error')
+      .mockImplementation(() => {});
 
     await act(async () => {
-      await result.current.request(
-        async () => ({ id: 'test' }),
-        {
-          context: 'test',
-          onSettled: () => {
-            throw new Error('onSettled error');
-          },
-        }
-      );
+      await result.current.request(async () => ({ id: 'test' }), {
+        context: 'test',
+        onSettled: () => {
+          throw new Error('onSettled error');
+        },
+      });
     });
 
     expect(consoleError).toHaveBeenCalledWith(
       'onSettled callback threw:',
-      expect.any(Error)
+      expect.any(Error),
     );
 
     consoleError.mockRestore();
@@ -592,13 +581,10 @@ describe('useApiRequest - Success Toast', () => {
     const { result } = renderHook(() => useApiRequest());
 
     await act(async () => {
-      await result.current.request(
-        async () => ({}),
-        {
-          context: 'test',
-          successMessage: 'Item created!',
-        }
-      );
+      await result.current.request(async () => ({}), {
+        context: 'test',
+        successMessage: 'Item created!',
+      });
     });
 
     expect(mockPresentSuccess).toHaveBeenCalledWith('Item created!');
@@ -608,13 +594,10 @@ describe('useApiRequest - Success Toast', () => {
     const { result } = renderHook(() => useApiRequest());
 
     await act(async () => {
-      await result.current.request(
-        async () => ({ count: 5 }),
-        {
-          context: 'test',
-          successMessage: (data) => `Created ${data.count} items`,
-        }
-      );
+      await result.current.request(async () => ({ count: 5 }), {
+        context: 'test',
+        successMessage: (data) => `Created ${data.count} items`,
+      });
     });
 
     expect(mockPresentSuccess).toHaveBeenCalledWith('Created 5 items');
@@ -624,13 +607,10 @@ describe('useApiRequest - Success Toast', () => {
     const { result } = renderHook(() => useApiRequest());
 
     await act(async () => {
-      await result.current.request(
-        async () => ({}),
-        {
-          context: 'test',
-          // No successMessage
-        }
-      );
+      await result.current.request(async () => ({}), {
+        context: 'test',
+        // No successMessage
+      });
     });
 
     expect(mockPresentSuccess).not.toHaveBeenCalled();
@@ -689,7 +669,7 @@ describe('useApiRequest - Correlation ID Generation', () => {
     expect(apiFn).toHaveBeenCalledWith(
       expect.objectContaining({
         correlationId: undefined,
-      })
+      }),
     );
   });
 });
@@ -712,13 +692,13 @@ describe('useApiRequest - Regular Error Handling', () => {
         async () => {
           throw new Error('Network error');
         },
-        { context: 'save item' }
+        { context: 'save item' },
       );
     });
 
     expect(mockPresentApiError).toHaveBeenCalledWith(
       expect.any(Error),
-      'save item'
+      'save item',
     );
   });
 
@@ -730,7 +710,7 @@ describe('useApiRequest - Regular Error Handling', () => {
         async () => {
           throw new Error('Network error');
         },
-        { context: 'save item', showErrorToast: false }
+        { context: 'save item', showErrorToast: false },
       );
     });
 
@@ -748,18 +728,15 @@ describe('useApiRequest - Regular Error Handling', () => {
           async () => {
             throw new Error('Save failed');
           },
-          { context: 'save', onError, onSettled }
-        )
+          { context: 'save', onError, onSettled },
+        ),
       ).rejects.toThrow('Save failed');
     });
 
-    expect(mockPresentApiError).toHaveBeenCalledWith(
-      expect.any(Error),
-      'save'
-    );
+    expect(mockPresentApiError).toHaveBeenCalledWith(expect.any(Error), 'save');
     expect(onError).toHaveBeenCalledWith(
       expect.objectContaining({ message: 'Save failed' }),
-      false
+      false,
     );
     expect(onSettled).toHaveBeenCalledTimes(1);
   });
@@ -786,10 +763,10 @@ describe('useApiRequest - Regular Error Handling', () => {
 
     await act(async () => {
       await expect(
-        result.current.requestOrThrow(
-          async () => ({ id: 'test' }),
-          { context: 'test', checkOffline: true }
-        )
+        result.current.requestOrThrow(async () => ({ id: 'test' }), {
+          context: 'test',
+          checkOffline: true,
+        }),
       ).rejects.toThrow('You are offline');
     });
   });
@@ -815,10 +792,10 @@ describe('useApiRequest - Unmount Protection', () => {
 
     // Call request after unmount
     await act(async () => {
-      await requestFn(
-        async () => ({ id: 'test' }),
-        { context: 'test', successMessage: 'Success!' }
-      );
+      await requestFn(async () => ({ id: 'test' }), {
+        context: 'test',
+        successMessage: 'Success!',
+      });
     });
 
     expect(mockPresentSuccess).not.toHaveBeenCalled();
@@ -836,7 +813,7 @@ describe('useApiRequest - Unmount Protection', () => {
         async () => {
           throw new Error('Failed');
         },
-        { context: 'test' }
+        { context: 'test' },
       );
     });
 
@@ -853,10 +830,11 @@ describe('useApiRequest - Unmount Protection', () => {
     unmount();
 
     await act(async () => {
-      await requestFn(
-        async () => ({ id: 'test' }),
-        { context: 'test', onSuccess, onSettled }
-      );
+      await requestFn(async () => ({ id: 'test' }), {
+        context: 'test',
+        onSuccess,
+        onSettled,
+      });
     });
 
     // Callbacks fire regardless of mount state (for cleanup)

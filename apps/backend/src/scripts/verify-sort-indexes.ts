@@ -19,17 +19,19 @@ interface ExplainResult {
 async function analyzeQuery(
   description: string,
   query: string,
-  _expectedIndex?: string
+  _expectedIndex?: string,
 ): Promise<ExplainResult> {
   try {
     // Run EXPLAIN ANALYZE to get actual execution times
     // sql-injection-ignore: Development script for index verification - queries are hardcoded in this file
     const planRows = await sql`${sql.unsafe(`EXPLAIN ANALYZE ${query}`)}`;
-    const queryPlan = planRows.map((r: unknown) => (r as { 'QUERY PLAN': string })['QUERY PLAN']).join('\n');
+    const queryPlan = planRows
+      .map((r: unknown) => (r as { 'QUERY PLAN': string })['QUERY PLAN'])
+      .join('\n');
 
     // Check if an index scan is being used
-    const usesIndex = queryPlan.includes('Index Scan') ||
-                      queryPlan.includes('Index Only Scan');
+    const usesIndex =
+      queryPlan.includes('Index Scan') || queryPlan.includes('Index Only Scan');
 
     // Extract execution time
     const timeMatch = queryPlan.match(/Execution Time: ([\d.]+) ms/);
@@ -48,7 +50,7 @@ async function analyzeQuery(
       usesIndex,
       indexName,
       executionTime,
-      queryPlan
+      queryPlan,
     };
   } catch (error) {
     console.error(`Error analyzing query: ${description}`, error);
@@ -56,7 +58,7 @@ async function analyzeQuery(
       query,
       description,
       usesIndex: false,
-      queryPlan: `Error: ${error}`
+      queryPlan: `Error: ${error}`,
     };
   }
 }
@@ -91,155 +93,193 @@ async function verifyIndexes() {
   console.log('--------------------------------\n');
 
   // Test date DESC sort
-  results.push(await analyzeQuery(
-    'Items ordered by date DESC (recent first)',
-    `SELECT * FROM items WHERE user_id = '${userId}' ORDER BY date DESC LIMIT 20`,
-    'idx_items_user_date_desc'
-  ));
+  results.push(
+    await analyzeQuery(
+      'Items ordered by date DESC (recent first)',
+      `SELECT * FROM items WHERE user_id = '${userId}' ORDER BY date DESC LIMIT 20`,
+      'idx_items_user_date_desc',
+    ),
+  );
 
   // Test date ASC sort
-  results.push(await analyzeQuery(
-    'Items ordered by date ASC (oldest first)',
-    `SELECT * FROM items WHERE user_id = '${userId}' ORDER BY date ASC LIMIT 20`,
-    'idx_items_date_asc'
-  ));
+  results.push(
+    await analyzeQuery(
+      'Items ordered by date ASC (oldest first)',
+      `SELECT * FROM items WHERE user_id = '${userId}' ORDER BY date ASC LIMIT 20`,
+      'idx_items_date_asc',
+    ),
+  );
 
   // Test amount DESC sort
-  results.push(await analyzeQuery(
-    'Items ordered by amount DESC (largest first)',
-    `SELECT * FROM items ORDER BY amount DESC LIMIT 20`,
-    'idx_items_amount_desc'
-  ));
+  results.push(
+    await analyzeQuery(
+      'Items ordered by amount DESC (largest first)',
+      `SELECT * FROM items ORDER BY amount DESC LIMIT 20`,
+      'idx_items_amount_desc',
+    ),
+  );
 
   // Test amount ASC sort
-  results.push(await analyzeQuery(
-    'Items ordered by amount ASC (smallest first)',
-    `SELECT * FROM items ORDER BY amount ASC LIMIT 20`,
-    'idx_items_amount_asc'
-  ));
+  results.push(
+    await analyzeQuery(
+      'Items ordered by amount ASC (smallest first)',
+      `SELECT * FROM items ORDER BY amount ASC LIMIT 20`,
+      'idx_items_amount_asc',
+    ),
+  );
 
   // Test name sort
-  results.push(await analyzeQuery(
-    'Items ordered alphabetically by name',
-    `SELECT * FROM items ORDER BY name LIMIT 20`,
-    'idx_items_name'
-  ));
+  results.push(
+    await analyzeQuery(
+      'Items ordered alphabetically by name',
+      `SELECT * FROM items ORDER BY name LIMIT 20`,
+      'idx_items_name',
+    ),
+  );
 
   // Test created_at sort
-  results.push(await analyzeQuery(
-    'Items ordered by creation date (recent first)',
-    `SELECT * FROM items ORDER BY created_at DESC LIMIT 20`,
-    'idx_items_created_desc'
-  ));
+  results.push(
+    await analyzeQuery(
+      'Items ordered by creation date (recent first)',
+      `SELECT * FROM items ORDER BY created_at DESC LIMIT 20`,
+      'idx_items_created_desc',
+    ),
+  );
 
   // Test composite index with user and date
-  results.push(await analyzeQuery(
-    'User items with date sort (composite index)',
-    `SELECT * FROM items WHERE user_id = '${userId}' ORDER BY date DESC LIMIT 20`,
-    'idx_items_user_date_desc'
-  ));
+  results.push(
+    await analyzeQuery(
+      'User items with date sort (composite index)',
+      `SELECT * FROM items WHERE user_id = '${userId}' ORDER BY date DESC LIMIT 20`,
+      'idx_items_user_date_desc',
+    ),
+  );
 
   // 2. BUDGETS TABLE SORT INDEXES
   console.log('\n💰 2. BUDGETS TABLE SORT INDEXES\n');
   console.log('----------------------------------\n');
 
   // Test created_at DESC sort
-  results.push(await analyzeQuery(
-    'Budgets ordered by creation date',
-    `SELECT * FROM budgets ORDER BY created_at DESC LIMIT 20`,
-    'idx_budgets_created_desc'
-  ));
+  results.push(
+    await analyzeQuery(
+      'Budgets ordered by creation date',
+      `SELECT * FROM budgets ORDER BY created_at DESC LIMIT 20`,
+      'idx_budgets_created_desc',
+    ),
+  );
 
   // Test name sort
-  results.push(await analyzeQuery(
-    'Budgets ordered alphabetically',
-    `SELECT * FROM budgets ORDER BY name LIMIT 20`,
-    'idx_budgets_name'
-  ));
+  results.push(
+    await analyzeQuery(
+      'Budgets ordered alphabetically',
+      `SELECT * FROM budgets ORDER BY name LIMIT 20`,
+      'idx_budgets_name',
+    ),
+  );
 
   // Test amount sort
-  results.push(await analyzeQuery(
-    'Budgets ordered by amount (largest first)',
-    `SELECT * FROM budgets ORDER BY amount DESC LIMIT 20`,
-    'idx_budgets_amount_desc'
-  ));
+  results.push(
+    await analyzeQuery(
+      'Budgets ordered by amount (largest first)',
+      `SELECT * FROM budgets ORDER BY amount DESC LIMIT 20`,
+      'idx_budgets_amount_desc',
+    ),
+  );
 
   // Test composite user + created sort
-  results.push(await analyzeQuery(
-    'User budgets with date sort (composite)',
-    `SELECT * FROM budgets WHERE user_id = '${userId}' ORDER BY created_at DESC LIMIT 20`,
-    'idx_budgets_user_created'
-  ));
+  results.push(
+    await analyzeQuery(
+      'User budgets with date sort (composite)',
+      `SELECT * FROM budgets WHERE user_id = '${userId}' ORDER BY created_at DESC LIMIT 20`,
+      'idx_budgets_user_created',
+    ),
+  );
 
   // 3. ACCOUNTS TABLE SORT INDEXES
   console.log('\n🏦 3. ACCOUNTS TABLE SORT INDEXES\n');
   console.log('------------------------------------\n');
 
   // Test balance DESC sort
-  results.push(await analyzeQuery(
-    'Accounts ordered by balance (highest first)',
-    `SELECT * FROM accounts ORDER BY balance DESC LIMIT 20`,
-    'idx_accounts_balance_desc'
-  ));
+  results.push(
+    await analyzeQuery(
+      'Accounts ordered by balance (highest first)',
+      `SELECT * FROM accounts ORDER BY balance DESC LIMIT 20`,
+      'idx_accounts_balance_desc',
+    ),
+  );
 
   // Test balance ASC sort
-  results.push(await analyzeQuery(
-    'Accounts ordered by balance (lowest first)',
-    `SELECT * FROM accounts ORDER BY balance ASC LIMIT 20`,
-    'idx_accounts_balance_asc'
-  ));
+  results.push(
+    await analyzeQuery(
+      'Accounts ordered by balance (lowest first)',
+      `SELECT * FROM accounts ORDER BY balance ASC LIMIT 20`,
+      'idx_accounts_balance_asc',
+    ),
+  );
 
   // Test name sort
-  results.push(await analyzeQuery(
-    'Accounts ordered alphabetically',
-    `SELECT * FROM accounts ORDER BY name LIMIT 20`,
-    'idx_accounts_name'
-  ));
+  results.push(
+    await analyzeQuery(
+      'Accounts ordered alphabetically',
+      `SELECT * FROM accounts ORDER BY name LIMIT 20`,
+      'idx_accounts_name',
+    ),
+  );
 
   // Test active accounts by balance
-  results.push(await analyzeQuery(
-    'Active accounts by balance (partial index)',
-    `SELECT * FROM accounts WHERE is_active = true ORDER BY balance DESC LIMIT 20`,
-    'idx_accounts_active_balance'
-  ));
+  results.push(
+    await analyzeQuery(
+      'Active accounts by balance (partial index)',
+      `SELECT * FROM accounts WHERE is_active = true ORDER BY balance DESC LIMIT 20`,
+      'idx_accounts_active_balance',
+    ),
+  );
 
   // 4. CATEGORIES TABLE SORT INDEXES
   console.log('\n🏷️ 4. CATEGORIES TABLE SORT INDEXES\n');
   console.log('--------------------------------------\n');
 
   // Test custom sort order
-  results.push(await analyzeQuery(
-    'Categories with custom sort order',
-    `SELECT * FROM categories WHERE user_id = '${userId}' ORDER BY sort_order, name LIMIT 20`,
-    'idx_categories_user_sort'
-  ));
+  results.push(
+    await analyzeQuery(
+      'Categories with custom sort order',
+      `SELECT * FROM categories WHERE user_id = '${userId}' ORDER BY sort_order, name LIMIT 20`,
+      'idx_categories_user_sort',
+    ),
+  );
 
   // 5. TEST COMPLEX QUERIES WITH MULTIPLE SORTS
   console.log('\n🔄 5. COMPLEX MULTI-COLUMN SORTS\n');
   console.log('-----------------------------------\n');
 
   // Test multi-column sort
-  results.push(await analyzeQuery(
-    'Items by type and date (multi-column)',
-    `SELECT * FROM items WHERE user_id = '${userId}' ORDER BY type, date DESC LIMIT 20`,
-    'idx_items_user_type_date'
-  ));
+  results.push(
+    await analyzeQuery(
+      'Items by type and date (multi-column)',
+      `SELECT * FROM items WHERE user_id = '${userId}' ORDER BY type, date DESC LIMIT 20`,
+      'idx_items_user_type_date',
+    ),
+  );
 
   // Test category items sort
-  results.push(await analyzeQuery(
-    'Category items by date',
-    `SELECT * FROM items WHERE category_id IS NOT NULL ORDER BY category_id, date DESC LIMIT 20`,
-    'idx_items_category_date'
-  ));
+  results.push(
+    await analyzeQuery(
+      'Category items by date',
+      `SELECT * FROM items WHERE category_id IS NOT NULL ORDER BY category_id, date DESC LIMIT 20`,
+      'idx_items_category_date',
+    ),
+  );
 
   // PRINT RESULTS SUMMARY
   console.log('\n📊 VERIFICATION RESULTS SUMMARY\n');
   console.log('=================================\n');
 
-  const indexedQueries = results.filter(r => r.usesIndex);
-  const nonIndexedQueries = results.filter(r => !r.usesIndex);
+  const indexedQueries = results.filter((r) => r.usesIndex);
+  const nonIndexedQueries = results.filter((r) => !r.usesIndex);
 
-  console.log(`✅ Queries using indexes: ${indexedQueries.length}/${results.length}\n`);
+  console.log(
+    `✅ Queries using indexes: ${indexedQueries.length}/${results.length}\n`,
+  );
 
   if (indexedQueries.length > 0) {
     console.log('🎯 Indexed Queries:\n');
@@ -308,7 +348,9 @@ async function verifyIndexes() {
   `;
 
   if (unusedIndexes.length > 0) {
-    console.log('\n⚠️ UNUSED INDEXES (candidates for removal after 30 days):\n');
+    console.log(
+      '\n⚠️ UNUSED INDEXES (candidates for removal after 30 days):\n',
+    );
     console.table(unusedIndexes);
   }
 
@@ -327,7 +369,7 @@ async function verifyIndexes() {
   const noIndexResult = await analyzeQuery(
     'Items WITHOUT index (forced sequential scan)',
     `SELECT * FROM items ORDER BY date DESC LIMIT 20`,
-    'none'
+    'none',
   );
 
   // Re-enable index scans
@@ -338,13 +380,17 @@ async function verifyIndexes() {
   const withIndexResult = await analyzeQuery(
     'Items WITH index (normal operation)',
     `SELECT * FROM items ORDER BY date DESC LIMIT 20`,
-    'idx_items_date_desc'
+    'idx_items_date_desc',
   );
 
   if (noIndexResult.executionTime && withIndexResult.executionTime) {
     const speedup = noIndexResult.executionTime / withIndexResult.executionTime;
-    console.log(`🚀 Performance Improvement: ${speedup.toFixed(1)}x faster with index`);
-    console.log(`   Without index: ${noIndexResult.executionTime.toFixed(2)}ms`);
+    console.log(
+      `🚀 Performance Improvement: ${speedup.toFixed(1)}x faster with index`,
+    );
+    console.log(
+      `   Without index: ${noIndexResult.executionTime.toFixed(2)}ms`,
+    );
     console.log(`   With index: ${withIndexResult.executionTime.toFixed(2)}ms`);
   }
 
@@ -358,7 +404,7 @@ async function verifyIndexes() {
 }
 
 // Run verification
-verifyIndexes().catch(error => {
+verifyIndexes().catch((error) => {
   console.error('❌ Verification failed:', error);
   process.exit(1);
 });

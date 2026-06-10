@@ -55,7 +55,9 @@ interface UsePlaidLinkReturn {
  * );
  * ```
  */
-export function usePlaidLink(options: UsePlaidLinkOptions = {}): UsePlaidLinkReturn {
+export function usePlaidLink(
+  options: UsePlaidLinkOptions = {},
+): UsePlaidLinkReturn {
   const [linkToken, setLinkToken] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<Error | null>(null);
@@ -96,14 +98,17 @@ export function usePlaidLink(options: UsePlaidLinkOptions = {}): UsePlaidLinkRet
           throw new Error('Premium subscription required for bank connections');
         }
 
-        throw new Error(errorData.message || 'Failed to initialize bank connection');
+        throw new Error(
+          errorData.message || 'Failed to initialize bank connection',
+        );
       }
 
       const data: CreateLinkTokenResponse = await response.json();
       setLinkToken(data.linkToken);
       return data.linkToken;
     } catch (err) {
-      const fetchError = err instanceof Error ? err : new Error('Unknown error');
+      const fetchError =
+        err instanceof Error ? err : new Error('Unknown error');
       setError(fetchError);
       return null;
     } finally {
@@ -130,20 +135,23 @@ export function usePlaidLink(options: UsePlaidLinkOptions = {}): UsePlaidLinkRet
 
         if (!response.ok) {
           const errorData = await response.json().catch(() => ({}));
-          throw new Error(errorData.message || 'Failed to complete bank connection');
+          throw new Error(
+            errorData.message || 'Failed to complete bank connection',
+          );
         }
 
         const data: ExchangeTokenResponse = await response.json();
         return data;
       } catch (err) {
-        const exchangeError = err instanceof Error ? err : new Error('Unknown error');
+        const exchangeError =
+          err instanceof Error ? err : new Error('Unknown error');
         setError(exchangeError);
         return null;
       } finally {
         setLoading(false);
       }
     },
-    []
+    [],
   );
 
   /**
@@ -157,7 +165,7 @@ export function usePlaidLink(options: UsePlaidLinkOptions = {}): UsePlaidLinkRet
         onSuccessRef.current?.(response);
       }
     },
-    [exchangeToken]
+    [exchangeToken],
   );
 
   /**
@@ -166,7 +174,9 @@ export function usePlaidLink(options: UsePlaidLinkOptions = {}): UsePlaidLinkRet
   const handleExit: PlaidLinkOnExit = useCallback((plaidError) => {
     if (plaidError) {
       const exitError = new Error(
-        plaidError.display_message || plaidError.error_message || 'Plaid Link error'
+        plaidError.display_message ||
+          plaidError.error_message ||
+          'Plaid Link error',
       );
       setError(exitError);
       onExitRef.current?.(exitError);

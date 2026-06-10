@@ -114,9 +114,15 @@ const EBToolbar: React.FC<EBToolbarProps> = ({
   });
 
   // When overflow is disabled, show all items
-  const leftVisibleCount = disableOverflow ? leftItems.length : overflowResult.leftVisibleCount;
-  const rightVisibleCount = disableOverflow ? rightItems.length : overflowResult.rightVisibleCount;
-  const measurementReady = disableOverflow ? true : overflowResult.measurementReady;
+  const leftVisibleCount = disableOverflow
+    ? leftItems.length
+    : overflowResult.leftVisibleCount;
+  const rightVisibleCount = disableOverflow
+    ? rightItems.length
+    : overflowResult.rightVisibleCount;
+  const measurementReady = disableOverflow
+    ? true
+    : overflowResult.measurementReady;
 
   const renderButton = (item: EBToolbarItem) => {
     // Custom render function takes precedence
@@ -131,7 +137,9 @@ const EBToolbar: React.FC<EBToolbarProps> = ({
 
     // Default rendering requires an icon
     if (!item.icon) {
-      console.warn(`EBToolbarItem "${item.id}" has no icon and no render function`);
+      console.warn(
+        `EBToolbarItem "${item.id}" has no icon and no render function`,
+      );
       return null;
     }
 
@@ -214,13 +222,24 @@ const EBToolbar: React.FC<EBToolbarProps> = ({
               // Clicking anywhere on the item triggers a click on the inner button
               if (item.render) {
                 const handleItemClick = (e: React.MouseEvent) => {
-                  const button = (e.currentTarget as HTMLElement).querySelector('button');
+                  const button = (e.currentTarget as HTMLElement).querySelector(
+                    'button',
+                  );
                   button?.click();
                 };
                 return (
-                  <IonItem key={item.id} button detail={false} onClick={handleItemClick}>
+                  <IonItem
+                    key={item.id}
+                    button
+                    detail={false}
+                    onClick={handleItemClick}
+                  >
                     <div
-                      style={{ marginRight: '12px', display: 'flex', alignItems: 'center' }}
+                      style={{
+                        marginRight: '12px',
+                        display: 'flex',
+                        alignItems: 'center',
+                      }}
                       onClick={(e) => e.stopPropagation()}
                     >
                       {item.render()}
@@ -230,7 +249,8 @@ const EBToolbar: React.FC<EBToolbarProps> = ({
                 );
               }
 
-              const isPath = item.icon?.startsWith('/') || item.icon?.includes('.svg');
+              const isPath =
+                item.icon?.startsWith('/') || item.icon?.includes('.svg');
               const isLucide = item.isLucideIcon === true;
               return (
                 <IonItem
@@ -241,7 +261,9 @@ const EBToolbar: React.FC<EBToolbarProps> = ({
                     item.onClick?.(e);
                   }}
                   disabled={item.disabled}
-                  data-testid={item.testId ? `${item.testId}-overflow` : undefined}
+                  data-testid={
+                    item.testId ? `${item.testId}-overflow` : undefined
+                  }
                 >
                   {item.icon && (
                     <Icon

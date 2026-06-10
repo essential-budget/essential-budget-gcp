@@ -1,5 +1,9 @@
 import React, { useMemo, useState, useRef } from 'react';
-import { DataGrid, DataGridColumn, GridSettingsTab } from '@/core/components/DataGrid';
+import {
+  DataGrid,
+  DataGridColumn,
+  GridSettingsTab,
+} from '@/core/components/DataGrid';
 import {
   GridItemEvent,
   ItemEvent,
@@ -11,13 +15,12 @@ import { NumberUtils } from '@/core/utils/NumberUtils';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { useTheme } from '@/core/contexts/ThemeContext';
 import { getCategoryColor, type CategoryForColor } from '@my-eb-app/shared';
+import { IonPopover, IonContent, IonList, IonItem } from '@ionic/react';
 import {
-  IonPopover,
-  IonContent,
-  IonList,
-  IonItem,
-} from '@ionic/react';
-import { arrowUpOutline, arrowDownOutline, chevronDownOutline } from 'ionicons/icons';
+  arrowUpOutline,
+  arrowDownOutline,
+  chevronDownOutline,
+} from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
 
 // Type guard to check if an item is a header
@@ -388,7 +391,9 @@ const PlannerGrid: React.FC<PlannerGridProps> = ({
           id: currentCategory.id,
           typ: currentCategory.typ,
           sort: currentCategory.sort,
-          ...(currentCategory.par !== undefined && { par: currentCategory.par }),
+          ...(currentCategory.par !== undefined && {
+            par: currentCategory.par,
+          }),
         };
         dynamicColor = getCategoryColor(
           categoryForColor,

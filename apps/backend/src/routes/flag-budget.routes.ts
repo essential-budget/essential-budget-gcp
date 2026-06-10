@@ -3,7 +3,10 @@ import type { DecodedIdToken } from 'firebase-admin/auth';
 import { createFlaggedBudgetRepository } from '../repositories/flagged-budget.repository';
 import { createBlockedUserRepository } from '../repositories/blocked-user.repository';
 import { createBudgetRepository } from '../repositories/budget.repository';
-import { FlagBudgetRequestSchema, BudgetIdParamSchema } from '@my-eb-app/shared/schemas';
+import {
+  FlagBudgetRequestSchema,
+  BudgetIdParamSchema,
+} from '@my-eb-app/shared/schemas';
 import { getRepositoryOptions } from '../utils/repository-helpers';
 import { requireAuth } from '../middleware/auth';
 import { validateRequestBody } from '../utils/validation-helpers';
@@ -75,14 +78,11 @@ flagBudgetRoutes.post('/:id/flag', requireAuth, async (c) => {
     // Check if already flagged by this user
     const alreadyFlagged = await flaggedBudgetRepo.existsForUser(
       pgUserId,
-      budgetId
+      budgetId,
     );
 
     if (alreadyFlagged) {
-      return c.json(
-        { error: 'You have already flagged this budget' },
-        400
-      );
+      return c.json({ error: 'You have already flagged this budget' }, 400);
     }
 
     // Create the flag
@@ -91,28 +91,27 @@ flagBudgetRoutes.post('/:id/flag', requireAuth, async (c) => {
       budgetId,
       budgetOwnerId,
       body.reason,
-      body.comment
+      body.comment,
     );
 
     // Auto-block the budget owner
     const isAlreadyBlocked = await blockedUserRepo.blockExists(
       pgUserId,
-      budgetOwnerId
+      budgetOwnerId,
     );
 
     if (!isAlreadyBlocked) {
-      await blockedUserRepo.block(
-        pgUserId,
-        budgetOwnerId,
-        'flagged_budget'
-      );
+      await blockedUserRepo.block(pgUserId, budgetOwnerId, 'flagged_budget');
     }
 
-    return c.json({
-      success: true,
-      flag,
-      message: 'Budget flagged for review. The user has been blocked.',
-    }, 201);
+    return c.json(
+      {
+        success: true,
+        flag,
+        message: 'Budget flagged for review. The user has been blocked.',
+      },
+      201,
+    );
   } catch (error) {
     console.error('Error flagging budget:', error);
 
@@ -123,10 +122,7 @@ flagBudgetRoutes.post('/:id/flag', requireAuth, async (c) => {
       'code' in error &&
       error.code === '23505'
     ) {
-      return c.json(
-        { error: 'You have already flagged this budget' },
-        400
-      );
+      return c.json({ error: 'You have already flagged this budget' }, 400);
     }
 
     return c.json(
@@ -134,7 +130,7 @@ flagBudgetRoutes.post('/:id/flag', requireAuth, async (c) => {
         error: 'Failed to flag budget',
         details: error instanceof Error ? error.message : 'Unknown error',
       },
-      500
+      500,
     );
   }
 });

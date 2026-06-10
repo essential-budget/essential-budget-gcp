@@ -35,7 +35,11 @@ import {
   PlannerHeaderType as PlannerHeaderTypeEnum,
   ItemEventStatus,
 } from '@my-eb-app/shared/types/budget-tracker';
-import { calculateItemEvents, addPlannerHeaders, calculateRunningTotals } from '@my-eb-app/shared';
+import {
+  calculateItemEvents,
+  addPlannerHeaders,
+  calculateRunningTotals,
+} from '@my-eb-app/shared';
 
 /**
  * Dependencies required for ItemEventState
@@ -59,7 +63,9 @@ export class ItemEventState {
   // Raw events (includes resolved, no headers, no totals)
   private readonly itemEventsSubject = new BehaviorSubject<ItemEvent[]>([]);
   // Non-resolved events (resolved filtered out, totals calculated, no headers)
-  private readonly nonResolvedEventsSubject = new BehaviorSubject<ItemEvent[]>([]);
+  private readonly nonResolvedEventsSubject = new BehaviorSubject<ItemEvent[]>(
+    [],
+  );
   // Planner events (resolved filtered out, totals calculated, headers added)
   private readonly plannerEventsSubject = new BehaviorSubject<GridItemEvent[]>(
     [],
@@ -70,7 +76,8 @@ export class ItemEventState {
   // Raw events (includes resolved, no headers, no totals)
   public readonly itemEvents$ = this.itemEventsSubject.asObservable();
   // Non-resolved events (resolved filtered out, totals calculated, no headers)
-  public readonly nonResolvedEvents$ = this.nonResolvedEventsSubject.asObservable();
+  public readonly nonResolvedEvents$ =
+    this.nonResolvedEventsSubject.asObservable();
   // Planner events (resolved filtered out, totals calculated, headers added)
   public readonly plannerEvents$ = this.plannerEventsSubject.asObservable();
   public readonly selectedItemEvent$ =
@@ -262,7 +269,9 @@ export class ItemEventState {
 
     // Update chart events (totals will be recalculated on next full update)
     const currentChartEvents = this.nonResolvedEventsSubject.value;
-    const chartEventIndex = currentChartEvents.findIndex((e) => e.id === eventId);
+    const chartEventIndex = currentChartEvents.findIndex(
+      (e) => e.id === eventId,
+    );
     if (chartEventIndex !== -1) {
       const newChartEvents = [...currentChartEvents];
       newChartEvents[chartEventIndex] = updatedEvent;
@@ -446,7 +455,10 @@ export class ItemEventState {
           this.nonResolvedEventsSubject.next(nonResolvedEvents);
 
           // Add headers for planner display
-          const plannerEvents = addPlannerHeaders(nonResolvedEvents, headerType);
+          const plannerEvents = addPlannerHeaders(
+            nonResolvedEvents,
+            headerType,
+          );
           this.plannerEventsSubject.next(plannerEvents);
 
           // Update selected item event if one is currently selected

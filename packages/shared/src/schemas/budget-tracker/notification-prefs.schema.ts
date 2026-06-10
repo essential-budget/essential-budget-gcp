@@ -46,9 +46,13 @@ export const DeletePushTokenSchema = z.object({
   token: z.string().min(1).max(4096),
 });
 
-export type NotificationChannelPref = z.infer<typeof NotificationChannelPrefSchema>;
+export type NotificationChannelPref = z.infer<
+  typeof NotificationChannelPrefSchema
+>;
 export type NotificationPrefs = z.infer<typeof NotificationPrefsSchema>;
-export type UpdateNotificationPrefs = z.infer<typeof UpdateNotificationPrefsSchema>;
+export type UpdateNotificationPrefs = z.infer<
+  typeof UpdateNotificationPrefsSchema
+>;
 export type PushPlatform = z.infer<typeof PushPlatformSchema>;
 export type RegisterPushToken = z.infer<typeof RegisterPushTokenSchema>;
 export type DeletePushToken = z.infer<typeof DeletePushTokenSchema>;

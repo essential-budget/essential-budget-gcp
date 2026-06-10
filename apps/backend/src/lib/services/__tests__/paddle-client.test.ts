@@ -27,9 +27,9 @@ import { describe, it, expect, beforeEach, mock } from 'bun:test';
 process.env.PADDLE_API_KEY = process.env.PADDLE_API_KEY || 'test_key';
 process.env.PADDLE_ENVIRONMENT = process.env.PADDLE_ENVIRONMENT || 'sandbox';
 
-const cancelMock = mock<(id: string, opts: { effectiveFrom: string }) => Promise<unknown>>(
-  async () => ({}),
-);
+const cancelMock = mock<
+  (id: string, opts: { effectiveFrom: string }) => Promise<unknown>
+>(async () => ({}));
 
 mock.module('@paddle/paddle-node-sdk', () => ({
   Paddle: class {
@@ -51,7 +51,10 @@ describe('cancelPaddleSubscription', () => {
   });
 
   it('returns { ok: true } when Paddle accepts the cancel', async () => {
-    cancelMock.mockImplementation(async () => ({ id: 'sub_123', status: 'canceled' }));
+    cancelMock.mockImplementation(async () => ({
+      id: 'sub_123',
+      status: 'canceled',
+    }));
 
     const result = await cancelPaddleSubscription('sub_123');
 
@@ -60,13 +63,15 @@ describe('cancelPaddleSubscription', () => {
       expect(result.alreadyCanceled).toBeFalsy();
     }
     expect(cancelMock).toHaveBeenCalledTimes(1);
-    expect(cancelMock).toHaveBeenCalledWith('sub_123', { effectiveFrom: 'immediately' });
+    expect(cancelMock).toHaveBeenCalledWith('sub_123', {
+      effectiveFrom: 'immediately',
+    });
   });
 
   it('returns { ok: true, alreadyCanceled: true } when Paddle says the subscription is already canceled', async () => {
     // Paddle's error code for this scenario per their docs.
     const apiError: Error & { code: string } = Object.assign(
-      new Error('Action can\'t be performed on canceled subscription'),
+      new Error("Action can't be performed on canceled subscription"),
       { code: 'subscription_is_canceled_action_invalid' },
     );
     cancelMock.mockImplementation(async () => {

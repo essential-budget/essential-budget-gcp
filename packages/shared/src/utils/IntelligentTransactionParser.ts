@@ -12,7 +12,7 @@ export enum FieldType {
   BALANCE = 'balance',
   REFERENCE = 'reference',
   HASH = 'hash',
-  UNKNOWN = 'unknown'
+  UNKNOWN = 'unknown',
 }
 
 /**
@@ -33,9 +33,9 @@ export interface ColumnMap {
  * Parsed transaction with normalized data
  */
 export interface ParsedTransaction {
-  date: string;           // ISO format YYYY-MM-DD
+  date: string; // ISO format YYYY-MM-DD
   description: string;
-  amount: number;         // Negative for expenses, positive for income
+  amount: number; // Negative for expenses, positive for income
   balance?: number;
   reference?: string;
   hash: string;
@@ -76,14 +76,14 @@ export class IntelligentTransactionParser {
    * Common date formats to try
    */
   private static readonly DATE_FORMATS = [
-    /^\d{4}-\d{2}-\d{2}$/,                    // ISO: 2025-09-21
-    /^\d{1,2}\/\d{1,2}\/\d{4}$/,              // US: 9/21/2025 or 09/21/2025
-    /^\d{1,2}-\d{1,2}-\d{4}$/,                // US dash: 9-21-2025
-    /^\d{2}\/\d{2}\/\d{2}$/,                  // Short: 09/21/25
-    /^\d{1,2}\/\d{1,2}\/\d{2}$/,              // Short: 9/21/25
-    /^\d{2}\.\d{2}\.\d{4}$/,                  // European: 21.09.2025
-    /^\d{1,2}\s+\w{3}\s+\d{4}$/,              // 21 Sep 2025
-    /^\w{3}\s+\d{1,2},?\s+\d{4}$/,            // Sep 21, 2025
+    /^\d{4}-\d{2}-\d{2}$/, // ISO: 2025-09-21
+    /^\d{1,2}\/\d{1,2}\/\d{4}$/, // US: 9/21/2025 or 09/21/2025
+    /^\d{1,2}-\d{1,2}-\d{4}$/, // US dash: 9-21-2025
+    /^\d{2}\/\d{2}\/\d{2}$/, // Short: 09/21/25
+    /^\d{1,2}\/\d{1,2}\/\d{2}$/, // Short: 9/21/25
+    /^\d{2}\.\d{2}\.\d{4}$/, // European: 21.09.2025
+    /^\d{1,2}\s+\w{3}\s+\d{4}$/, // 21 Sep 2025
+    /^\w{3}\s+\d{1,2},?\s+\d{4}$/, // Sep 21, 2025
   ];
 
   /**
@@ -91,44 +91,118 @@ export class IntelligentTransactionParser {
    */
   private static readonly COLUMN_KEYWORDS = {
     date: [
-      'date', 'posted', 'posting', 'transaction date', 'trans date', 'datum',
+      'date',
+      'posted',
+      'posting',
+      'transaction date',
+      'trans date',
+      'datum',
       // Spanish
-      'fecha', 'fecha de transaccion', 'fecha transaccion', 'fecha de operacion', 'fecha operacion'
+      'fecha',
+      'fecha de transaccion',
+      'fecha transaccion',
+      'fecha de operacion',
+      'fecha operacion',
     ],
     description: [
-      'description', 'desc', 'payee', 'merchant', 'memo', 'details', 'narrative', 'particular',
-      'name',  // US Bank, PayPal use "Name" for description
+      'description',
+      'desc',
+      'payee',
+      'merchant',
+      'memo',
+      'details',
+      'narrative',
+      'particular',
+      'name', // US Bank, PayPal use "Name" for description
       // Spanish
-      'descripcion', 'concepto', 'detalle', 'detalles', 'beneficiario', 'comercio', 'movimiento'
+      'descripcion',
+      'concepto',
+      'detalle',
+      'detalles',
+      'beneficiario',
+      'comercio',
+      'movimiento',
     ],
     amount: [
-      'amount', 'amt', 'value', 'total', 'sum',
-      'gross',  // PayPal uses "Gross" for amount
+      'amount',
+      'amt',
+      'value',
+      'total',
+      'sum',
+      'gross', // PayPal uses "Gross" for amount
       // Spanish
-      'monto', 'importe', 'cantidad', 'valor'
+      'monto',
+      'importe',
+      'cantidad',
+      'valor',
     ],
     debit: [
-      'debit', 'withdrawal', 'withdrawals', 'charge', 'charges', 'expense', 'payment', 'out',
+      'debit',
+      'withdrawal',
+      'withdrawals',
+      'charge',
+      'charges',
+      'expense',
+      'payment',
+      'out',
       // Spanish
-      'debito', 'cargo', 'cargos', 'retiro', 'retiros', 'egreso', 'egresos', 'salida', 'salidas'
+      'debito',
+      'cargo',
+      'cargos',
+      'retiro',
+      'retiros',
+      'egreso',
+      'egresos',
+      'salida',
+      'salidas',
     ],
     credit: [
-      'credit', 'deposit', 'deposits', 'income', 'received', 'in',
+      'credit',
+      'deposit',
+      'deposits',
+      'income',
+      'received',
+      'in',
       // Spanish
-      'credito', 'abono', 'abonos', 'deposito', 'depositos', 'ingreso', 'ingresos', 'entrada', 'entradas'
+      'credito',
+      'abono',
+      'abonos',
+      'deposito',
+      'depositos',
+      'ingreso',
+      'ingresos',
+      'entrada',
+      'entradas',
     ],
     balance: [
-      'balance', 'running balance', 'closing balance', 'available', 'current balance',
-      'running bal', 'bal',  // Bank of America uses "Running Bal."
+      'balance',
+      'running balance',
+      'closing balance',
+      'available',
+      'current balance',
+      'running bal',
+      'bal', // Bank of America uses "Running Bal."
       // Spanish
-      'saldo', 'saldo disponible', 'saldo actual', 'saldo final'
+      'saldo',
+      'saldo disponible',
+      'saldo actual',
+      'saldo final',
     ],
     reference: [
-      'reference', 'ref', 'check', 'number', 'id', 'trans id', 'transaction id',
+      'reference',
+      'ref',
+      'check',
+      'number',
+      'id',
+      'trans id',
+      'transaction id',
       // Spanish
-      'referencia', 'folio', 'numero', 'num'
+      'referencia',
+      'folio',
+      'numero',
+      'num',
     ],
-    hash: ['hash', 'transaction hash', 'tx hash', 'txhash']
+    hash: ['hash', 'transaction hash', 'tx hash', 'txhash'],
   };
 
   /**
@@ -145,16 +219,20 @@ export class IntelligentTransactionParser {
     ];
 
     // Find delimiter with most consistent count across lines
-    const lines = firstFewLines.split('\n').filter(l => l.trim());
+    const lines = firstFewLines.split('\n').filter((l) => l.trim());
     let mostConsistent = ',';
     let bestScore = 0;
 
     for (const delim of delimiters) {
       if (delim.count === 0) continue;
 
-      const counts = lines.map(line => (line.match(new RegExp(`\\${delim.char}`, 'g')) || []).length);
+      const counts = lines.map(
+        (line) => (line.match(new RegExp(`\\${delim.char}`, 'g')) || []).length,
+      );
       const avgCount = counts.reduce((a, b) => a + b, 0) / counts.length;
-      const variance = counts.reduce((sum, c) => sum + Math.abs(c - avgCount), 0) / counts.length;
+      const variance =
+        counts.reduce((sum, c) => sum + Math.abs(c - avgCount), 0) /
+        counts.length;
 
       // Lower variance means more consistent
       const score = avgCount / (variance + 1);
@@ -209,7 +287,7 @@ export class IntelligentTransactionParser {
     const lower = header.toLowerCase().trim();
 
     for (const [type, keywords] of Object.entries(this.COLUMN_KEYWORDS)) {
-      if (keywords.some(keyword => lower.includes(keyword))) {
+      if (keywords.some((keyword) => lower.includes(keyword))) {
         return type as FieldType;
       }
     }
@@ -228,7 +306,7 @@ export class IntelligentTransactionParser {
     const trimmed = value.trim();
 
     // Check date patterns
-    if (this.DATE_FORMATS.some(pattern => pattern.test(trimmed))) {
+    if (this.DATE_FORMATS.some((pattern) => pattern.test(trimmed))) {
       return FieldType.DATE;
     }
 
@@ -288,15 +366,22 @@ export class IntelligentTransactionParser {
   /**
    * Analyze column patterns across multiple rows
    */
-  private static analyzeColumnPatterns(rows: string[][], startRow: number = 0): ColumnMap {
-    const columnCount = Math.max(...rows.map(r => r.length));
+  private static analyzeColumnPatterns(
+    rows: string[][],
+    startRow: number = 0,
+  ): ColumnMap {
+    const columnCount = Math.max(...rows.map((r) => r.length));
     const columnTypes: FieldType[][] = [];
 
     // Collect field types for each column
     for (let col = 0; col < columnCount; col++) {
       columnTypes[col] = [];
 
-      for (let row = startRow; row < Math.min(startRow + 10, rows.length); row++) {
+      for (
+        let row = startRow;
+        row < Math.min(startRow + 10, rows.length);
+        row++
+      ) {
         if (rows[row] && rows[row][col]) {
           const fieldType = this.detectFieldTypeFromValue(rows[row][col]);
           if (fieldType !== FieldType.UNKNOWN) {
@@ -309,7 +394,7 @@ export class IntelligentTransactionParser {
     // Determine most likely type for each column
     const columnMap: ColumnMap = {
       dateCol: -1,
-      descriptionCol: -1
+      descriptionCol: -1,
     };
 
     // Track numeric columns for debit/credit detection
@@ -359,11 +444,17 @@ export class IntelligentTransactionParser {
     // Handle numeric columns - detect balance by running total pattern, debit/credit by mutual exclusivity
     if (numericColumns.length >= 2) {
       // First, check if any column follows the running balance pattern: balance[n] = balance[n-1] + amount[n]
-      const balanceCol = this.detectBalanceColumn(numericColumns, rows, startRow);
+      const balanceCol = this.detectBalanceColumn(
+        numericColumns,
+        rows,
+        startRow,
+      );
       if (balanceCol !== -1) {
         columnMap.balanceCol = balanceCol;
         // Remove balance column from numeric columns
-        const amountCandidates = numericColumns.filter(col => col !== balanceCol);
+        const amountCandidates = numericColumns.filter(
+          (col) => col !== balanceCol,
+        );
         if (amountCandidates.length > 0) {
           numericColumns.length = 0;
           numericColumns.push(...amountCandidates);
@@ -376,14 +467,21 @@ export class IntelligentTransactionParser {
         const col2 = numericColumns[1];
 
         let mutuallyExclusive = true;
-        let col1EmptyCount = 0, col2EmptyCount = 0;
+        let col1EmptyCount = 0,
+          col2EmptyCount = 0;
         const rowsToCheck = Math.min(startRow + 10, rows.length);
 
         for (let r = startRow; r < rowsToCheck; r++) {
           const val1 = rows[r][col1]?.trim() || '';
           const val2 = rows[r][col2]?.trim() || '';
-          const hasVal1 = val1 !== '' && this.parseNumericValue(val1) !== 0 && !isNaN(this.parseNumericValue(val1));
-          const hasVal2 = val2 !== '' && this.parseNumericValue(val2) !== 0 && !isNaN(this.parseNumericValue(val2));
+          const hasVal1 =
+            val1 !== '' &&
+            this.parseNumericValue(val1) !== 0 &&
+            !isNaN(this.parseNumericValue(val1));
+          const hasVal2 =
+            val2 !== '' &&
+            this.parseNumericValue(val2) !== 0 &&
+            !isNaN(this.parseNumericValue(val2));
 
           if (hasVal1 && hasVal2) {
             mutuallyExclusive = false;
@@ -420,7 +518,11 @@ export class IntelligentTransactionParser {
    * Detect which column is the balance by checking for running total pattern.
    * Balance follows: balance[n] = balance[n-1] + amount[n]
    */
-  private static detectBalanceColumn(numericColumns: number[], rows: string[][], startRow: number): number {
+  private static detectBalanceColumn(
+    numericColumns: number[],
+    rows: string[][],
+    startRow: number,
+  ): number {
     if (numericColumns.length < 2) return -1;
 
     // Need at least 3 rows to detect the pattern
@@ -438,12 +540,19 @@ export class IntelligentTransactionParser {
         let matchCount = 0;
         const tolerance = 0.01; // Allow small rounding differences
 
-        for (let r = startRow + 1; r < Math.min(startRow + rowsToCheck, rows.length); r++) {
-          const prevBalance = this.parseNumericValue(rows[r - 1][balanceCol] || '');
+        for (
+          let r = startRow + 1;
+          r < Math.min(startRow + rowsToCheck, rows.length);
+          r++
+        ) {
+          const prevBalance = this.parseNumericValue(
+            rows[r - 1][balanceCol] || '',
+          );
           const currBalance = this.parseNumericValue(rows[r][balanceCol] || '');
           const amount = this.parseNumericValue(rows[r][amountCol] || '');
 
-          if (isNaN(prevBalance) || isNaN(currBalance) || isNaN(amount)) continue;
+          if (isNaN(prevBalance) || isNaN(currBalance) || isNaN(amount))
+            continue;
 
           const expectedBalance = prevBalance + amount;
           if (Math.abs(currBalance - expectedBalance) < tolerance) {
@@ -464,8 +573,14 @@ export class IntelligentTransactionParser {
   /**
    * Assign a column as amount, debit, or credit based on value patterns
    */
-  private static assignAmountColumn(col: number, rows: string[][], startRow: number, columnMap: ColumnMap): void {
-    let negCount = 0, posCount = 0;
+  private static assignAmountColumn(
+    col: number,
+    rows: string[][],
+    startRow: number,
+    columnMap: ColumnMap,
+  ): void {
+    let negCount = 0,
+      posCount = 0;
     for (let r = startRow; r < Math.min(startRow + 10, rows.length); r++) {
       const val = this.parseNumericValue(rows[r][col] || '0');
       if (val < 0) negCount++;
@@ -487,7 +602,7 @@ export class IntelligentTransactionParser {
   private static detectColumnsFromHeaders(headers: string[]): ColumnMap {
     const columnMap: ColumnMap = {
       dateCol: -1,
-      descriptionCol: -1
+      descriptionCol: -1,
     };
 
     // First pass: assign columns (first match wins for each type)
@@ -514,7 +629,8 @@ export class IntelligentTransactionParser {
           if (columnMap.balanceCol === undefined) columnMap.balanceCol = idx;
           break;
         case FieldType.REFERENCE:
-          if (columnMap.referenceCol === undefined) columnMap.referenceCol = idx;
+          if (columnMap.referenceCol === undefined)
+            columnMap.referenceCol = idx;
           break;
         case FieldType.HASH:
           if (columnMap.hashCol === undefined) columnMap.hashCol = idx;
@@ -536,7 +652,7 @@ export class IntelligentTransactionParser {
     for (const field of fields) {
       const lower = field.toLowerCase();
       for (const keywords of Object.values(this.COLUMN_KEYWORDS)) {
-        if (keywords.some(kw => lower.includes(kw))) {
+        if (keywords.some((kw) => lower.includes(kw))) {
           keywordCount++;
           break;
         }
@@ -552,7 +668,11 @@ export class IntelligentTransactionParser {
    * If any date has first segment > 12, it's DD/MM/YYYY (European).
    * If any date has second segment > 12, it's MM/DD/YYYY (US).
    */
-  private static detectDateFormat(rows: string[][], dateCol: number, startRow: number): 'MDY' | 'DMY' {
+  private static detectDateFormat(
+    rows: string[][],
+    dateCol: number,
+    startRow: number,
+  ): 'MDY' | 'DMY' {
     for (let r = startRow; r < Math.min(startRow + 50, rows.length); r++) {
       const dateStr = rows[r]?.[dateCol]?.trim();
       if (!dateStr) continue;
@@ -581,7 +701,10 @@ export class IntelligentTransactionParser {
   /**
    * Parse and validate date
    */
-  private static parseDate(dateStr: string, dateFormat: 'MDY' | 'DMY' = 'MDY'): string | null {
+  private static parseDate(
+    dateStr: string,
+    dateFormat: 'MDY' | 'DMY' = 'MDY',
+  ): string | null {
     if (!dateStr || !dateStr.trim()) return null;
 
     const trimmed = dateStr.trim();
@@ -606,7 +729,8 @@ export class IntelligentTransactionParser {
         const first = parseInt(slashMatch[1], 10);
         const second = parseInt(slashMatch[2], 10);
         const year = parseInt(slashMatch[3], 10);
-        const fullYear = year < 100 ? (year > 50 ? 1900 + year : 2000 + year) : year;
+        const fullYear =
+          year < 100 ? (year > 50 ? 1900 + year : 2000 + year) : year;
 
         let month: number, day: number;
 
@@ -672,11 +796,18 @@ export class IntelligentTransactionParser {
   /**
    * Extract amount from row based on column mapping
    */
-  private static extractAmount(fields: string[], columnMap: ColumnMap): number | null {
+  private static extractAmount(
+    fields: string[],
+    columnMap: ColumnMap,
+  ): number | null {
     let amount: number | null = null;
 
     // Check debit column
-    if (columnMap.debitCol !== undefined && columnMap.debitCol >= 0 && fields[columnMap.debitCol]) {
+    if (
+      columnMap.debitCol !== undefined &&
+      columnMap.debitCol >= 0 &&
+      fields[columnMap.debitCol]
+    ) {
       const debit = this.parseNumericValue(fields[columnMap.debitCol]);
       if (!isNaN(debit) && debit !== 0) {
         amount = -Math.abs(debit); // Debits are negative
@@ -684,7 +815,11 @@ export class IntelligentTransactionParser {
     }
 
     // Check credit column
-    if (columnMap.creditCol !== undefined && columnMap.creditCol >= 0 && fields[columnMap.creditCol]) {
+    if (
+      columnMap.creditCol !== undefined &&
+      columnMap.creditCol >= 0 &&
+      fields[columnMap.creditCol]
+    ) {
       const credit = this.parseNumericValue(fields[columnMap.creditCol]);
       if (!isNaN(credit) && credit !== 0) {
         amount = Math.abs(credit); // Credits are positive
@@ -692,7 +827,12 @@ export class IntelligentTransactionParser {
     }
 
     // Check general amount column (might have +/- or parentheses already)
-    if (amount === null && columnMap.amountCol !== undefined && columnMap.amountCol >= 0 && fields[columnMap.amountCol]) {
+    if (
+      amount === null &&
+      columnMap.amountCol !== undefined &&
+      columnMap.amountCol >= 0 &&
+      fields[columnMap.amountCol]
+    ) {
       const val = this.parseNumericValue(fields[columnMap.amountCol]);
       if (!isNaN(val) && val !== 0) {
         amount = val;
@@ -726,12 +866,12 @@ export class IntelligentTransactionParser {
       content = content.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
 
       // Split into lines and filter empty
-      const lines = content.split('\n').filter(line => line.trim());
+      const lines = content.split('\n').filter((line) => line.trim());
 
       if (lines.length === 0) {
         return {
           success: false,
-          error: 'File is empty or contains no valid data'
+          error: 'File is empty or contains no valid data',
         };
       }
 
@@ -739,7 +879,7 @@ export class IntelligentTransactionParser {
       const delimiter = this.detectDelimiter(content);
 
       // Parse all lines
-      const parsedRows = lines.map(line => this.parseLine(line, delimiter));
+      const parsedRows = lines.map((line) => this.parseLine(line, delimiter));
 
       // Find header row (may not be first row due to metadata)
       let hasHeaders = false;
@@ -760,26 +900,33 @@ export class IntelligentTransactionParser {
       if (columnMap.dateCol === -1) {
         return {
           success: false,
-          error: 'Could not identify date column. Please ensure your file contains transaction dates.'
+          error:
+            'Could not identify date column. Please ensure your file contains transaction dates.',
         };
       }
 
       if (columnMap.descriptionCol === -1) {
         return {
           success: false,
-          error: 'Could not identify description column. Please ensure your file contains transaction descriptions.'
+          error:
+            'Could not identify description column. Please ensure your file contains transaction descriptions.',
         };
       }
 
       if (!columnMap.amountCol && !columnMap.debitCol && !columnMap.creditCol) {
         return {
           success: false,
-          error: 'Could not identify amount columns. Please ensure your file contains transaction amounts.'
+          error:
+            'Could not identify amount columns. Please ensure your file contains transaction amounts.',
         };
       }
 
       // Detect date format (MM/DD vs DD/MM) by analyzing all dates
-      const dateFormat = this.detectDateFormat(parsedRows, columnMap.dateCol, startRow);
+      const dateFormat = this.detectDateFormat(
+        parsedRows,
+        columnMap.dateCol,
+        startRow,
+      );
 
       // Extract transactions
       const transactions: ParsedTransaction[] = [];
@@ -816,7 +963,11 @@ export class IntelligentTransactionParser {
 
         // Extract optional fields
         let balance: number | undefined;
-        if (columnMap.balanceCol !== undefined && columnMap.balanceCol >= 0 && fields[columnMap.balanceCol]) {
+        if (
+          columnMap.balanceCol !== undefined &&
+          columnMap.balanceCol >= 0 &&
+          fields[columnMap.balanceCol]
+        ) {
           const bal = this.parseNumericValue(fields[columnMap.balanceCol]);
           if (!isNaN(bal)) {
             balance = bal;
@@ -824,7 +975,11 @@ export class IntelligentTransactionParser {
         }
 
         let reference: string | undefined;
-        if (columnMap.referenceCol !== undefined && columnMap.referenceCol >= 0 && fields[columnMap.referenceCol]) {
+        if (
+          columnMap.referenceCol !== undefined &&
+          columnMap.referenceCol >= 0 &&
+          fields[columnMap.referenceCol]
+        ) {
           reference = fields[columnMap.referenceCol];
         }
 
@@ -834,7 +989,11 @@ export class IntelligentTransactionParser {
         // Use existing hash from column if available, otherwise generate from normalized data
         // This allows re-parsing of normalized CSV without losing hash consistency
         let hash: string;
-        if (columnMap.hashCol !== undefined && columnMap.hashCol >= 0 && fields[columnMap.hashCol]) {
+        if (
+          columnMap.hashCol !== undefined &&
+          columnMap.hashCol >= 0 &&
+          fields[columnMap.hashCol]
+        ) {
           hash = fields[columnMap.hashCol].trim();
         } else {
           // Generate hash from normalized data (not raw line) for consistency
@@ -855,14 +1014,14 @@ export class IntelligentTransactionParser {
           reference,
           hash,
           rawLine: rawLine.trim(),
-          index: transactions.length
+          index: transactions.length,
         });
       }
 
       if (transactions.length === 0) {
         return {
           success: false,
-          error: 'No valid transactions found. Please check your file format.'
+          error: 'No valid transactions found. Please check your file format.',
         };
       }
 
@@ -872,15 +1031,17 @@ export class IntelligentTransactionParser {
         detectedFormat: {
           delimiter,
           columns: columnMap,
-          hasHeaders
-        }
+          hasHeaders,
+        },
       };
-
     } catch (error) {
       console.error('Parse error:', error);
       return {
         success: false,
-        error: error instanceof Error ? error.message : 'An error occurred while parsing the file'
+        error:
+          error instanceof Error
+            ? error.message
+            : 'An error occurred while parsing the file',
       };
     }
   }

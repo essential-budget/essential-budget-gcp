@@ -45,7 +45,7 @@ export class AppUpdateRepository extends BaseRepository<AppUpdate> {
    */
   async getPendingUpdate(
     userId: string,
-    currentVersion: string
+    currentVersion: string,
   ): Promise<AppUpdate | null> {
     const rows = await this.sqlClient<AppUpdates[]>`
       SELECT * FROM fn_get_pending_app_update(${userId}, ${currentVersion})
@@ -79,9 +79,11 @@ export class AppUpdateRepository extends BaseRepository<AppUpdate> {
    */
   async registerVersion(
     version: string,
-    releaseNotes?: string
+    releaseNotes?: string,
   ): Promise<string> {
-    const [result] = await this.sqlClient<[{ fn_register_app_version: string }]>`
+    const [result] = await this.sqlClient<
+      [{ fn_register_app_version: string }]
+    >`
       SELECT fn_register_app_version(${version}, ${releaseNotes ?? null})
     `;
 
@@ -120,7 +122,7 @@ export class AppUpdateRepository extends BaseRepository<AppUpdate> {
  * Factory function to create a new AppUpdateRepository instance
  */
 export function createAppUpdateRepository(
-  options?: RepositoryOptions
+  options?: RepositoryOptions,
 ): AppUpdateRepository {
   return new AppUpdateRepository(options);
 }

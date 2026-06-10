@@ -61,9 +61,15 @@ describe('sw-cache-config', () => {
     });
 
     it('never matches API or app resources', () => {
-      expect(image.urlPattern.test('https://app.example.com/api/budgets')).toBe(false);
-      expect(image.urlPattern.test('https://app.example.com/assets/index.js')).toBe(false);
-      expect(image.urlPattern.test('https://app.example.com/index.html')).toBe(false);
+      expect(image.urlPattern.test('https://app.example.com/api/budgets')).toBe(
+        false,
+      );
+      expect(
+        image.urlPattern.test('https://app.example.com/assets/index.js'),
+      ).toBe(false);
+      expect(image.urlPattern.test('https://app.example.com/index.html')).toBe(
+        false,
+      );
     });
 
     it('keeps the previous expiration settings', () => {
@@ -95,7 +101,9 @@ describe('sw-cache-config', () => {
   it('only caches images and fonts, never API responses', () => {
     expect(STATIC_CACHE_ROUTES).toHaveLength(2);
     for (const route of STATIC_CACHE_ROUTES) {
-      expect(route.urlPattern.test('https://app.example.com/api/accounts')).toBe(false);
+      expect(
+        route.urlPattern.test('https://app.example.com/api/accounts'),
+      ).toBe(false);
     }
   });
 });

@@ -44,9 +44,23 @@ export function mapFrequencyToSchedule(
     case 'SEMI_MONTHLY':
       return { amt, rep: true, weekly: false, evy: 1, dts: [1, 15], beg };
     case 'MONTHLY':
-      return { amt, rep: true, weekly: false, evy: 1, dts: [dayOfMonth || 1], beg };
+      return {
+        amt,
+        rep: true,
+        weekly: false,
+        evy: 1,
+        dts: [dayOfMonth || 1],
+        beg,
+      };
     case 'ANNUALLY':
-      return { amt, rep: true, weekly: false, evy: 12, dts: [dayOfMonth || 1], beg };
+      return {
+        amt,
+        rep: true,
+        weekly: false,
+        evy: 12,
+        dts: [dayOfMonth || 1],
+        beg,
+      };
     default:
       return { amt, rep: false, on: beg };
   }

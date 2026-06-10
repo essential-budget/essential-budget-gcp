@@ -1,4 +1,10 @@
-import React, { createContext, useContext, useState, useCallback, ReactNode } from 'react';
+import React, {
+  createContext,
+  useContext,
+  useState,
+  useCallback,
+  ReactNode,
+} from 'react';
 
 export interface AppHeaderConfig {
   onSearch?: (query: string) => void;
@@ -20,9 +26,13 @@ interface AppHeaderContextType {
   setConfig: (config: AppHeaderConfig) => void;
 }
 
-const AppHeaderContext = createContext<AppHeaderContextType | undefined>(undefined);
+const AppHeaderContext = createContext<AppHeaderContextType | undefined>(
+  undefined,
+);
 
-export const AppHeaderProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
+export const AppHeaderProvider: React.FC<{ children: ReactNode }> = ({
+  children,
+}) => {
   const [config, setConfigState] = useState<AppHeaderConfig>({});
 
   const setConfig = useCallback((newConfig: AppHeaderConfig) => {

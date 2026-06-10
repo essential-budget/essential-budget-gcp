@@ -7,7 +7,12 @@
 
 import { Hono } from 'hono';
 import { authMiddleware } from '../middleware/auth';
-import { createBudgetRepository, createIconSetRepository, createThemeRepository, createUserRepository } from '../repositories';
+import {
+  createBudgetRepository,
+  createIconSetRepository,
+  createThemeRepository,
+  createUserRepository,
+} from '../repositories';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { getRepositoryOptions } from '../utils/repository-helpers';
 import { getCorrelationId } from '../middleware/correlationId';
@@ -48,7 +53,12 @@ profilesApp.get('/:username', async (c) => {
 
   try {
     const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
+    const pgUser = await ensurePostgresUser(
+      user.uid,
+      user.email,
+      options,
+      timezone,
+    );
 
     logger.debug('Fetching profile', { username });
 
@@ -59,24 +69,33 @@ profilesApp.get('/:username', async (c) => {
 
     // Get the public profile info for this username
     // Returns null if user not found or profile is hidden (for non-owners)
-    const profileInfo = await userRepository.getPublicProfile(username, pgUser.id);
+    const profileInfo = await userRepository.getPublicProfile(
+      username,
+      pgUser.id,
+    );
 
     if (!profileInfo) {
       return c.json({ error: 'Profile not found' }, 404);
     }
 
     // Only fetch content for visible tabs (and only if profile is visible)
-    const iconSets = profileInfo.profileVisible && profileInfo.visIconSets
-      ? await iconSetRepository.findPublishedByCreatorUsername(username, pgUser.id)
-      : [];
+    const iconSets =
+      profileInfo.profileVisible && profileInfo.visIconSets
+        ? await iconSetRepository.findPublishedByCreatorUsername(
+            username,
+            pgUser.id,
+          )
+        : [];
 
-    const themes = profileInfo.profileVisible && profileInfo.visThemes
-      ? await themeRepository.findPublishedByUsername(username, pgUser.id)
-      : [];
+    const themes =
+      profileInfo.profileVisible && profileInfo.visThemes
+        ? await themeRepository.findPublishedByUsername(username, pgUser.id)
+        : [];
 
-    const budgets = profileInfo.profileVisible && profileInfo.visBudgets
-      ? await budgetRepository.findPublicByUsername(username, pgUser.id)
-      : [];
+    const budgets =
+      profileInfo.profileVisible && profileInfo.visBudgets
+        ? await budgetRepository.findPublicByUsername(username, pgUser.id)
+        : [];
 
     logger.info('Profile fetched', {
       username,
@@ -118,12 +137,20 @@ profilesApp.post('/:username/icon-sets/:iconSetId/like', async (c) => {
 
   try {
     const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
+    const pgUser = await ensurePostgresUser(
+      user.uid,
+      user.email,
+      options,
+      timezone,
+    );
 
     const iconSetRepository = createIconSetRepository(options);
     await iconSetRepository.like(iconSetId, pgUser.id);
 
-    logger.info('Icon set liked from profile', { iconSetId, userId: pgUser.id });
+    logger.info('Icon set liked from profile', {
+      iconSetId,
+      userId: pgUser.id,
+    });
 
     return c.json({ success: true });
   } catch (error) {
@@ -146,12 +173,20 @@ profilesApp.delete('/:username/icon-sets/:iconSetId/like', async (c) => {
 
   try {
     const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
+    const pgUser = await ensurePostgresUser(
+      user.uid,
+      user.email,
+      options,
+      timezone,
+    );
 
     const iconSetRepository = createIconSetRepository(options);
     await iconSetRepository.unlike(iconSetId, pgUser.id);
 
-    logger.info('Icon set unliked from profile', { iconSetId, userId: pgUser.id });
+    logger.info('Icon set unliked from profile', {
+      iconSetId,
+      userId: pgUser.id,
+    });
 
     return c.json({ success: true });
   } catch (error) {
@@ -174,7 +209,12 @@ profilesApp.post('/:username/themes/:themeId/like', async (c) => {
 
   try {
     const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
+    const pgUser = await ensurePostgresUser(
+      user.uid,
+      user.email,
+      options,
+      timezone,
+    );
 
     const themeRepository = createThemeRepository(options);
     await themeRepository.like(themeId, pgUser.id);
@@ -202,7 +242,12 @@ profilesApp.delete('/:username/themes/:themeId/like', async (c) => {
 
   try {
     const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
+    const pgUser = await ensurePostgresUser(
+      user.uid,
+      user.email,
+      options,
+      timezone,
+    );
 
     const themeRepository = createThemeRepository(options);
     await themeRepository.unlike(themeId, pgUser.id);
@@ -230,7 +275,12 @@ profilesApp.post('/:username/budgets/:budgetId/like', async (c) => {
 
   try {
     const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
+    const pgUser = await ensurePostgresUser(
+      user.uid,
+      user.email,
+      options,
+      timezone,
+    );
 
     const budgetRepository = createBudgetRepository(options);
     await budgetRepository.likeBudget(pgUser.id, budgetId);
@@ -269,7 +319,12 @@ profilesApp.delete('/:username/budgets/:budgetId/like', async (c) => {
 
   try {
     const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
+    const pgUser = await ensurePostgresUser(
+      user.uid,
+      user.email,
+      options,
+      timezone,
+    );
 
     const budgetRepository = createBudgetRepository(options);
     await budgetRepository.unlikeBudget(pgUser.id, budgetId);

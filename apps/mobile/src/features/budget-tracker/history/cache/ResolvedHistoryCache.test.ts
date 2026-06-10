@@ -1,5 +1,16 @@
-import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest';
-import { ResolvedHistoryCache, type HistoryYearFetcher } from './ResolvedHistoryCache';
+import {
+  describe,
+  it,
+  expect,
+  vi,
+  beforeEach,
+  afterEach,
+  type Mock,
+} from 'vitest';
+import {
+  ResolvedHistoryCache,
+  type HistoryYearFetcher,
+} from './ResolvedHistoryCache';
 import type { HistoryItem } from '@my-eb-app/shared/types/budget-tracker';
 
 // Suppress console output during tests (the cache logs errors which is expected behavior)
@@ -124,7 +135,10 @@ describe('ResolvedHistoryCache', () => {
     });
 
     it('should return items for cached year', async () => {
-      const items = [createHistoryItem({ id: 'h1' }), createHistoryItem({ id: 'h2' })];
+      const items = [
+        createHistoryItem({ id: 'h1' }),
+        createHistoryItem({ id: 'h2' }),
+      ];
       mockFetcher.mockResolvedValueOnce(items);
 
       await cache.ensureYearCached(2025);
@@ -132,8 +146,12 @@ describe('ResolvedHistoryCache', () => {
     });
 
     it('should return combined items for multiple years', async () => {
-      const items2025 = [createHistoryItem({ id: 'h1', cre: new Date('2025-06-15') })];
-      const items2026 = [createHistoryItem({ id: 'h2', cre: new Date('2026-06-15') })];
+      const items2025 = [
+        createHistoryItem({ id: 'h1', cre: new Date('2025-06-15') }),
+      ];
+      const items2026 = [
+        createHistoryItem({ id: 'h2', cre: new Date('2026-06-15') }),
+      ];
       mockFetcher.mockResolvedValueOnce(items2025);
       mockFetcher.mockResolvedValueOnce(items2026);
 
@@ -263,14 +281,20 @@ describe('ResolvedHistoryCache', () => {
       mockFetcher.mockResolvedValueOnce([]);
       await cache.ensureYearCached(2025);
 
-      const newItem = createHistoryItem({ id: 'new-1', cre: new Date('2025-06-15') });
+      const newItem = createHistoryItem({
+        id: 'new-1',
+        cre: new Date('2025-06-15'),
+      });
       cache.addItems([newItem]);
 
       expect(cache.getItemsForYear(2025)).toContainEqual(newItem);
     });
 
     it('should not add duplicate items', async () => {
-      const existingItem = createHistoryItem({ id: 'h1', cre: new Date('2025-06-15') });
+      const existingItem = createHistoryItem({
+        id: 'h1',
+        cre: new Date('2025-06-15'),
+      });
       mockFetcher.mockResolvedValueOnce([existingItem]);
       await cache.ensureYearCached(2025);
 
@@ -290,8 +314,14 @@ describe('ResolvedHistoryCache', () => {
     });
 
     it('should remove items from cached years', async () => {
-      const item1 = createHistoryItem({ id: 'h1', cre: new Date('2025-06-15') });
-      const item2 = createHistoryItem({ id: 'h2', cre: new Date('2025-06-15') });
+      const item1 = createHistoryItem({
+        id: 'h1',
+        cre: new Date('2025-06-15'),
+      });
+      const item2 = createHistoryItem({
+        id: 'h2',
+        cre: new Date('2025-06-15'),
+      });
       mockFetcher.mockResolvedValueOnce([item1, item2]);
       await cache.ensureYearCached(2025);
 
@@ -303,8 +333,14 @@ describe('ResolvedHistoryCache', () => {
     });
 
     it('should remove items from multiple years', async () => {
-      const item2025 = createHistoryItem({ id: 'h1', cre: new Date('2025-06-15') });
-      const item2026 = createHistoryItem({ id: 'h2', cre: new Date('2026-06-15') });
+      const item2025 = createHistoryItem({
+        id: 'h1',
+        cre: new Date('2025-06-15'),
+      });
+      const item2026 = createHistoryItem({
+        id: 'h2',
+        cre: new Date('2026-06-15'),
+      });
       mockFetcher.mockResolvedValueOnce([item2025]);
       mockFetcher.mockResolvedValueOnce([item2026]);
       await cache.ensureYearsCached([2025, 2026]);
@@ -333,11 +369,16 @@ describe('ResolvedHistoryCache', () => {
       const fetchResultPromise = cache.ensureYearCached(2025);
 
       // SSE event arrives during fetch
-      const sseItem = createHistoryItem({ id: 'sse-item', cre: new Date('2025-06-15') });
+      const sseItem = createHistoryItem({
+        id: 'sse-item',
+        cre: new Date('2025-06-15'),
+      });
       cache.addItems([sseItem]);
 
       // Complete the fetch with different items
-      const fetchedItems = [createHistoryItem({ id: 'fetched-item', cre: new Date('2025-06-15') })];
+      const fetchedItems = [
+        createHistoryItem({ id: 'fetched-item', cre: new Date('2025-06-15') }),
+      ];
       resolveFirst!(fetchedItems);
 
       await fetchResultPromise;
@@ -363,7 +404,10 @@ describe('ResolvedHistoryCache', () => {
 
       // Complete fetch with item that should be removed
       const fetchedItems = [
-        createHistoryItem({ id: 'item-to-remove', cre: new Date('2025-06-15') }),
+        createHistoryItem({
+          id: 'item-to-remove',
+          cre: new Date('2025-06-15'),
+        }),
         createHistoryItem({ id: 'item-to-keep', cre: new Date('2025-06-15') }),
       ];
       resolveFirst!(fetchedItems);
@@ -387,11 +431,17 @@ describe('ResolvedHistoryCache', () => {
       const fetchResultPromise = cache.ensureYearCached(2025);
 
       // SSE event arrives during fetch with same ID
-      const sseItem = createHistoryItem({ id: 'same-id', cre: new Date('2025-06-15') });
+      const sseItem = createHistoryItem({
+        id: 'same-id',
+        cre: new Date('2025-06-15'),
+      });
       cache.addItems([sseItem]);
 
       // Fetch returns item with same ID
-      const fetchedItem = createHistoryItem({ id: 'same-id', cre: new Date('2025-06-15') });
+      const fetchedItem = createHistoryItem({
+        id: 'same-id',
+        cre: new Date('2025-06-15'),
+      });
       resolveFirst!([fetchedItem]);
 
       await fetchResultPromise;
@@ -467,8 +517,18 @@ describe('ResolvedHistoryCache', () => {
     });
 
     it('should find items by their IDs across cached years', async () => {
-      const item2025 = createHistoryItem({ id: 'h1', itmId: 'item-1', pos: 1, cre: new Date('2025-06-15') });
-      const item2026 = createHistoryItem({ id: 'h2', itmId: 'item-2', pos: 1, cre: new Date('2026-06-15') });
+      const item2025 = createHistoryItem({
+        id: 'h1',
+        itmId: 'item-1',
+        pos: 1,
+        cre: new Date('2025-06-15'),
+      });
+      const item2026 = createHistoryItem({
+        id: 'h2',
+        itmId: 'item-2',
+        pos: 1,
+        cre: new Date('2026-06-15'),
+      });
       mockFetcher.mockResolvedValueOnce([item2025]);
       mockFetcher.mockResolvedValueOnce([item2026]);
       await cache.ensureYearsCached([2025, 2026]);
@@ -491,7 +551,12 @@ describe('ResolvedHistoryCache', () => {
     });
 
     it('should return partial matches when some IDs exist', async () => {
-      const item = createHistoryItem({ id: 'h1', itmId: 'item-1', pos: 1, cre: new Date('2025-06-15') });
+      const item = createHistoryItem({
+        id: 'h1',
+        itmId: 'item-1',
+        pos: 1,
+        cre: new Date('2025-06-15'),
+      });
       mockFetcher.mockResolvedValueOnce([item]);
       await cache.ensureYearCached(2025);
 
@@ -502,7 +567,12 @@ describe('ResolvedHistoryCache', () => {
     });
 
     it('should return items with itmId and pos for optimistic state key generation', async () => {
-      const item = createHistoryItem({ id: 'h1', itmId: 'item-123', pos: 5, cre: new Date('2025-06-15') });
+      const item = createHistoryItem({
+        id: 'h1',
+        itmId: 'item-123',
+        pos: 5,
+        cre: new Date('2025-06-15'),
+      });
       mockFetcher.mockResolvedValueOnce([item]);
       await cache.ensureYearCached(2025);
 

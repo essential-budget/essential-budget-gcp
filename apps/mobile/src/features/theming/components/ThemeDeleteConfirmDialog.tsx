@@ -37,7 +37,10 @@ const ThemeDeleteConfirmDialog: React.FC<ThemeDeleteConfirmDialogProps> = ({
       isLoading={isDeleting}
       useReadableFonts
     >
-      <div className="ion-padding" style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+      <div
+        className="ion-padding"
+        style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}
+      >
         <IonText>
           <p style={{ margin: 0 }}>
             Are you sure you want to permanently delete "{theme.nm}"?
@@ -50,7 +53,10 @@ const ThemeDeleteConfirmDialog: React.FC<ThemeDeleteConfirmDialogProps> = ({
           </p>
         </IonText>
 
-        <div className="modal-delete-button-container" style={{ marginTop: '32px' }}>
+        <div
+          className="modal-delete-button-container"
+          style={{ marginTop: '32px' }}
+        >
           <IonButton
             fill="clear"
             color="danger"

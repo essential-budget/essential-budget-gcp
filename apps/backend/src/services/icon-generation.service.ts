@@ -242,9 +242,8 @@ export async function generateSingleIcon(
     console.log(
       `[IconGeneration] Running text moderation for: "${description}"`,
     );
-    const textModerationResult = await moderationProvider.moderateText(
-      description,
-    );
+    const textModerationResult =
+      await moderationProvider.moderateText(description);
 
     // Extract text moderation usage for billing
     const textModerationUsage = textModerationResult.usage;

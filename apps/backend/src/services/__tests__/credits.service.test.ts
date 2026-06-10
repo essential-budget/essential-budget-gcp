@@ -53,7 +53,9 @@ interface MockConsumeResult {
 }
 
 // Helper to create mock credit pack
-function createMockPack(overrides: Partial<MockCreditPack> = {}): MockCreditPack {
+function createMockPack(
+  overrides: Partial<MockCreditPack> = {},
+): MockCreditPack {
   return {
     id: 'pack-123',
     creditsPurchased: 100,
@@ -72,34 +74,70 @@ function createMockPack(overrides: Partial<MockCreditPack> = {}): MockCreditPack
 }
 
 // Helper to create mock repository
-function createMockCreditPackRepo(options: {
-  balance?: MockBalance;
-  consumeResult?: MockConsumeResult;
-  createResult?: MockCreditPack;
-} = {}) {
-  const defaultBalance: MockBalance = { total: 100, activePacks: 1, nextExp: null, packs: [] };
-  const defaultConsume: MockConsumeResult = { consumed: 1, packIds: ['pack-123'] };
+function createMockCreditPackRepo(
+  options: {
+    balance?: MockBalance;
+    consumeResult?: MockConsumeResult;
+    createResult?: MockCreditPack;
+  } = {},
+) {
+  const defaultBalance: MockBalance = {
+    total: 100,
+    activePacks: 1,
+    nextExp: null,
+    packs: [],
+  };
+  const defaultConsume: MockConsumeResult = {
+    consumed: 1,
+    packIds: ['pack-123'],
+  };
   const defaultCreate = createMockPack();
 
   return {
     findByTransactionId: mock((_txnId: string) => Promise.resolve(null)),
-    findByTransactionIdForUser: mock((_txnId: string, _userId: string) => Promise.resolve(null)),
-    findByUserId: mock((_userId: string) => Promise.resolve([] as MockCreditPack[])),
-    getBalance: mock((_userId: string) => Promise.resolve(options.balance ?? defaultBalance)),
-    findActiveByUserId: mock((_userId: string) => Promise.resolve([] as MockCreditPack[])),
-    create: mock((_params: unknown) => Promise.resolve(options.createResult ?? defaultCreate)),
-    consumeCredits: mock((_userId: string, _amount: number) => Promise.resolve(options.consumeResult ?? defaultConsume)),
-    revokeByTransactionId: mock((_txnId: string, _reason: string) => Promise.resolve({ creditsRevoked: 0, pgUserId: null as string | null, userEmail: null as string | null })),
-    revokeAllForUser: mock((_userId: string, _reason: string) => Promise.resolve(0)),
-    revokeBonusCreditsForUser: mock((_userId: string, _reason: string) => Promise.resolve(0)),
-    markExpiredPacks: mock(() => Promise.resolve({ count: 0, userIds: [] as string[] })),
+    findByTransactionIdForUser: mock((_txnId: string, _userId: string) =>
+      Promise.resolve(null),
+    ),
+    findByUserId: mock((_userId: string) =>
+      Promise.resolve([] as MockCreditPack[]),
+    ),
+    getBalance: mock((_userId: string) =>
+      Promise.resolve(options.balance ?? defaultBalance),
+    ),
+    findActiveByUserId: mock((_userId: string) =>
+      Promise.resolve([] as MockCreditPack[]),
+    ),
+    create: mock((_params: unknown) =>
+      Promise.resolve(options.createResult ?? defaultCreate),
+    ),
+    consumeCredits: mock((_userId: string, _amount: number) =>
+      Promise.resolve(options.consumeResult ?? defaultConsume),
+    ),
+    revokeByTransactionId: mock((_txnId: string, _reason: string) =>
+      Promise.resolve({
+        creditsRevoked: 0,
+        pgUserId: null as string | null,
+        userEmail: null as string | null,
+      }),
+    ),
+    revokeAllForUser: mock((_userId: string, _reason: string) =>
+      Promise.resolve(0),
+    ),
+    revokeBonusCreditsForUser: mock((_userId: string, _reason: string) =>
+      Promise.resolve(0),
+    ),
+    markExpiredPacks: mock(() =>
+      Promise.resolve({ count: 0, userIds: [] as string[] }),
+    ),
   };
 }
 
 function createMockAuditRepo() {
   return {
     log: mock((_params: unknown) => Promise.resolve('audit-123')),
-    findByUserId: mock((_userId: string, _limit?: number) => Promise.resolve([])),
+    findByUserId: mock((_userId: string, _limit?: number) =>
+      Promise.resolve([]),
+    ),
     findByTransactionId: mock((_txnId: string) => Promise.resolve([])),
   };
 }
@@ -107,7 +145,9 @@ function createMockAuditRepo() {
 function createMockBlocklistRepo() {
   return {
     isBlocked: mock((_userId: string) => Promise.resolve(false)),
-    block: mock((_userId: string, _reason: string, _blockedBy: string) => Promise.resolve()),
+    block: mock((_userId: string, _reason: string, _blockedBy: string) =>
+      Promise.resolve(),
+    ),
   };
 }
 
@@ -142,7 +182,9 @@ describe('Credits Service', () => {
       // These demonstrate the pack ordering - FIFO consumes from oldest first
       const _oldPack = createMockPack({
         id: 'old-pack',
-        purchasedAt: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString(),
+        purchasedAt: new Date(
+          Date.now() - 30 * 24 * 60 * 60 * 1000,
+        ).toISOString(),
       });
       const _newPack = createMockPack({
         id: 'new-pack',
@@ -192,7 +234,9 @@ describe('Credits Service', () => {
         eventData: {
           credits: 1,
           reason: 'Technical failure: AI generation timeout',
-          expiresAt: new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString(),
+          expiresAt: new Date(
+            Date.now() + 90 * 24 * 60 * 60 * 1000,
+          ).toISOString(),
         },
       });
 
@@ -295,9 +339,14 @@ describe('Credits Service', () => {
   describe('revokeCreditsOnSubscriptionCancel', () => {
     it('should revoke only bonus credits, not purchased credits', async () => {
       const mockRepo = createMockCreditPackRepo();
-      setMockImpl(mockRepo.revokeBonusCreditsForUser, () => Promise.resolve(100));
+      setMockImpl(mockRepo.revokeBonusCreditsForUser, () =>
+        Promise.resolve(100),
+      );
 
-      const creditsRevoked = await mockRepo.revokeBonusCreditsForUser('user-123', 'subscription_canceled');
+      const creditsRevoked = await mockRepo.revokeBonusCreditsForUser(
+        'user-123',
+        'subscription_canceled',
+      );
       expect(creditsRevoked).toBe(100);
     });
 
@@ -324,7 +373,10 @@ describe('Credits Service', () => {
       const mockRepo = createMockCreditPackRepo();
       setMockImpl(mockRepo.revokeAllForUser, () => Promise.resolve(500));
 
-      const creditsRevoked = await mockRepo.revokeAllForUser('user-123', 'account_deleted');
+      const creditsRevoked = await mockRepo.revokeAllForUser(
+        'user-123',
+        'account_deleted',
+      );
       expect(creditsRevoked).toBe(500);
     });
   });
@@ -335,22 +387,36 @@ describe('Credits Service', () => {
       const mockBlocklistRepo = createMockBlocklistRepo();
 
       setMockImpl(mockRepo.revokeByTransactionId, () =>
-        Promise.resolve({ creditsRevoked: 100, pgUserId: 'user-123', userEmail: 'test@example.com' })
+        Promise.resolve({
+          creditsRevoked: 100,
+          pgUserId: 'user-123',
+          userEmail: 'test@example.com',
+        }),
       );
 
-      const result = await mockRepo.revokeByTransactionId('txn_abc123', 'refund');
+      const result = await mockRepo.revokeByTransactionId(
+        'txn_abc123',
+        'refund',
+      );
       expect(result.creditsRevoked).toBe(100);
       expect(result.pgUserId).toBe('user-123');
 
       // Block user
       await mockBlocklistRepo.block('user-123', 'Refund processed', 'system');
-      expect(mockBlocklistRepo.block).toHaveBeenCalledWith('user-123', 'Refund processed', 'system');
+      expect(mockBlocklistRepo.block).toHaveBeenCalledWith(
+        'user-123',
+        'Refund processed',
+        'system',
+      );
     });
 
     it('should skip if transaction not found', async () => {
       const mockRepo = createMockCreditPackRepo();
 
-      const result = await mockRepo.revokeByTransactionId('txn_nonexistent', 'refund');
+      const result = await mockRepo.revokeByTransactionId(
+        'txn_nonexistent',
+        'refund',
+      );
       expect(result.creditsRevoked).toBe(0);
       expect(result.pgUserId).toBeNull();
     });
@@ -398,7 +464,11 @@ describe('Server-Side Credit Consumption Flow', () => {
 
     // Scenario: Credit consumed, then AI fails with technical error
     let creditConsumed = true;
-    const aiResult = { success: false, error: 'Model timeout', moderationRejection: false };
+    const aiResult = {
+      success: false,
+      error: 'Model timeout',
+      moderationRejection: false,
+    };
 
     // Technical failure = refund
     if (!aiResult.success && !aiResult.moderationRejection && creditConsumed) {
@@ -421,10 +491,15 @@ describe('Server-Side Credit Consumption Flow', () => {
   it('should NOT refund credit on content moderation rejection', async () => {
     // Scenario: Credit consumed, then content moderation rejects
     const creditConsumed = true;
-    const aiResult = { success: false, error: 'Explicit content detected', moderationRejection: true };
+    const aiResult = {
+      success: false,
+      error: 'Explicit content detected',
+      moderationRejection: true,
+    };
 
     // Content filter = NO refund (user's fault)
-    const shouldRefund = !aiResult.success && !aiResult.moderationRejection && creditConsumed;
+    const shouldRefund =
+      !aiResult.success && !aiResult.moderationRejection && creditConsumed;
     expect(shouldRefund).toBe(false);
   });
 

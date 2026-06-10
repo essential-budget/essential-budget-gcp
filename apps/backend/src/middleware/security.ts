@@ -9,10 +9,7 @@ export const securityMiddleware = createMiddleware(async (c: Context, next) => {
   // Check content length for file uploads (2MB limit by default)
   const contentLength = c.req.header('content-length');
   if (contentLength && parseInt(contentLength) > 2 * 1024 * 1024) {
-    return c.json(
-      { error: 'File size exceeds 2MB limit' },
-      413
-    );
+    return c.json({ error: 'File size exceeds 2MB limit' }, 413);
   }
 
   // Continue to next middleware/handler
@@ -28,7 +25,7 @@ export const securityMiddleware = createMiddleware(async (c: Context, next) => {
   // Content Security Policy for API responses
   c.header(
     'Content-Security-Policy',
-    "default-src 'self'; script-src 'none'; style-src 'none'; img-src 'none';"
+    "default-src 'self'; script-src 'none'; style-src 'none'; img-src 'none';",
   );
 });
 
@@ -37,14 +34,20 @@ export const securityMiddleware = createMiddleware(async (c: Context, next) => {
  */
 export function validateFileUpload(
   file: File,
-  allowedTypes: string[] = ['application/pdf', 'text/csv', 'application/json', 'image/jpeg', 'image/png'],
-  maxSize: number = 2 * 1024 * 1024 // 2MB
+  allowedTypes: string[] = [
+    'application/pdf',
+    'text/csv',
+    'application/json',
+    'image/jpeg',
+    'image/png',
+  ],
+  maxSize: number = 2 * 1024 * 1024, // 2MB
 ): { valid: boolean; error?: string } {
   // Check file size
   if (file.size > maxSize) {
     return {
       valid: false,
-      error: `File size ${(file.size / 1024 / 1024).toFixed(2)}MB exceeds maximum of ${(maxSize / 1024 / 1024).toFixed(2)}MB`
+      error: `File size ${(file.size / 1024 / 1024).toFixed(2)}MB exceeds maximum of ${(maxSize / 1024 / 1024).toFixed(2)}MB`,
     };
   }
 
@@ -52,18 +55,27 @@ export function validateFileUpload(
   if (!allowedTypes.includes(file.type)) {
     return {
       valid: false,
-      error: `File type ${file.type} is not allowed. Allowed types: ${allowedTypes.join(', ')}`
+      error: `File type ${file.type} is not allowed. Allowed types: ${allowedTypes.join(', ')}`,
     };
   }
 
   // Additional security checks
   const fileName = file.name.toLowerCase();
-  const dangerousExtensions = ['.exe', '.dll', '.bat', '.sh', '.app', '.dmg', '.msi', '.cmd'];
+  const dangerousExtensions = [
+    '.exe',
+    '.dll',
+    '.bat',
+    '.sh',
+    '.app',
+    '.dmg',
+    '.msi',
+    '.cmd',
+  ];
 
-  if (dangerousExtensions.some(ext => fileName.endsWith(ext))) {
+  if (dangerousExtensions.some((ext) => fileName.endsWith(ext))) {
     return {
       valid: false,
-      error: 'Potentially dangerous file type detected'
+      error: 'Potentially dangerous file type detected',
     };
   }
 
@@ -91,7 +103,7 @@ const FILE_SIGNATURES: Record<string, Uint8Array> = {
  */
 export function validateFileContent(
   buffer: Uint8Array,
-  declaredMimeType: string
+  declaredMimeType: string,
 ): boolean {
   const signature = FILE_SIGNATURES[declaredMimeType];
 

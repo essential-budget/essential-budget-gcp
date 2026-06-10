@@ -237,7 +237,13 @@ export const UsageWarningModal: React.FC<UsageWarningModalProps> = ({
                   {resourceType} will fall back to the default. This cannot be
                   undone.
                 </p>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '0.75rem',
+                  }}
+                >
                   <IonButton
                     expand="block"
                     color="danger"

@@ -42,8 +42,8 @@ const ProgressBar: React.FC<ProgressBarProps> = ({
 }) => {
   // Clamp value based on allowOverflow prop
   const clampedValue = allowOverflow
-    ? Math.max(0, value)  // Only ensure it's not negative
-    : Math.min(100, Math.max(0, value));  // Clamp between 0 and 100
+    ? Math.max(0, value) // Only ensure it's not negative
+    : Math.min(100, Math.max(0, value)); // Clamp between 0 and 100
 
   // For display, cap at 100% for the bar width but show actual percentage
   const barWidth = Math.min(100, clampedValue);

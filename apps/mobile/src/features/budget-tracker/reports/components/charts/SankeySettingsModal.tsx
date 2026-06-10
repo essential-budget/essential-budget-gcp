@@ -1,5 +1,11 @@
 import React from 'react';
-import { IonLabel, IonItem, IonList, IonListHeader, IonRange } from '@ionic/react';
+import {
+  IonLabel,
+  IonItem,
+  IonList,
+  IonListHeader,
+  IonRange,
+} from '@ionic/react';
 import { refreshOutline } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
 import { EBToggle } from '@/core/components/EBToggle';
@@ -237,7 +243,9 @@ export const SankeySettingsModal: React.FC<SankeySettingsModalProps> = ({
               value={percentDecimals}
               snaps
               ticks
-              onIonChange={(e) => onPercentDecimalsChange(e.detail.value as number)}
+              onIonChange={(e) =>
+                onPercentDecimalsChange(e.detail.value as number)
+              }
             />
           </IonItem>
         )}
@@ -304,7 +312,10 @@ export const SankeySettingsModal: React.FC<SankeySettingsModalProps> = ({
                       minEm + (newPercent / 100) * (maxEm - minEm);
                     onNodeWidthEmChange(newNodeWidthEm);
                     // Ensure column spacing stays above minimum (nodeWidth + 3em, min 6.25em)
-                    const minColumnSpacingEm = Math.max(6.25, newNodeWidthEm + 3);
+                    const minColumnSpacingEm = Math.max(
+                      6.25,
+                      newNodeWidthEm + 3,
+                    );
                     if (columnSpacingEm < minColumnSpacingEm) {
                       onColumnSpacingEmChange(minColumnSpacingEm);
                     }
@@ -403,7 +414,9 @@ export const SankeySettingsModal: React.FC<SankeySettingsModalProps> = ({
                       }
                     }}
                   >
-                    <IonLabel style={{ fontSize: '1rem' }}>{account.nm}</IonLabel>
+                    <IonLabel style={{ fontSize: '1rem' }}>
+                      {account.nm}
+                    </IonLabel>
                     <EBToggle slot="end" checked={isVisible} />
                   </IonItem>
                 );
@@ -463,7 +476,9 @@ export const SankeySettingsModal: React.FC<SankeySettingsModalProps> = ({
           <IonItem
             button
             style={{ paddingLeft: '40px' }}
-            onClick={() => onIncludeIncomeEventNameChange(!includeIncomeEventName)}
+            onClick={() =>
+              onIncludeIncomeEventNameChange(!includeIncomeEventName)
+            }
           >
             <IonLabel style={{ fontSize: '1rem' }}>Include event name</IonLabel>
             <EBToggle slot="end" checked={includeIncomeEventName} />

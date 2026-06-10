@@ -27,10 +27,12 @@ const DEFAULT_OPTIONS: Required<RetryOptions> = {
     if (err.code === 'ECONNRESET' || err.code === 'ETIMEDOUT') {
       return true;
     }
-    if (err.response?.status === 429) { // Rate limited
+    if (err.response?.status === 429) {
+      // Rate limited
       return true;
     }
-    if (err.response?.status && err.response.status >= 500) { // Server errors
+    if (err.response?.status && err.response.status >= 500) {
+      // Server errors
       return true;
     }
     return false;
@@ -39,9 +41,9 @@ const DEFAULT_OPTIONS: Required<RetryOptions> = {
     const err = error as { message?: string };
     logger.info(`Retrying operation (attempt ${attempt})`, {
       error: err.message || String(error),
-      nextDelayMs
+      nextDelayMs,
     });
-  }
+  },
 };
 
 /**
@@ -54,7 +56,7 @@ const DEFAULT_OPTIONS: Required<RetryOptions> = {
  */
 export async function withRetry<T>(
   fn: () => Promise<T>,
-  options: RetryOptions = {}
+  options: RetryOptions = {},
 ): Promise<T> {
   const opts = { ...DEFAULT_OPTIONS, ...options };
   let lastError: unknown;
@@ -73,9 +75,12 @@ export async function withRetry<T>(
 
       // Check if we have more retries
       if (attempt === opts.maxRetries) {
-        logger.error(`All retry attempts failed (${opts.maxRetries} attempts)`, {
-          error: error instanceof Error ? error.message : String(error)
-        });
+        logger.error(
+          `All retry attempts failed (${opts.maxRetries} attempts)`,
+          {
+            error: error instanceof Error ? error.message : String(error),
+          },
+        );
         throw error;
       }
 
@@ -105,10 +110,10 @@ export async function withRetry<T>(
  */
 export async function withRetryBatch<T>(
   operations: Array<() => Promise<T>>,
-  options: RetryOptions = {}
+  options: RetryOptions = {},
 ): Promise<Array<{ success: boolean; result?: T; error?: unknown }>> {
   const results = await Promise.allSettled(
-    operations.map(op => withRetry(op, options))
+    operations.map((op) => withRetry(op, options)),
   );
 
   return results.map((result) => {
@@ -124,7 +129,7 @@ export async function withRetryBatch<T>(
  * Sleep utility for delays
  */
 function sleep(ms: number): Promise<void> {
-  return new Promise(resolve => setTimeout(resolve, ms));
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 /**
@@ -137,7 +142,7 @@ export class RateLimiter {
 
   constructor(
     private maxConcurrent: number,
-    private minDelayMs: number = 100
+    private minDelayMs: number = 100,
   ) {}
 
   /**
@@ -146,7 +151,7 @@ export class RateLimiter {
   async execute<T>(fn: () => Promise<T>): Promise<T> {
     // Wait if we're at max concurrent
     while (this.running >= this.maxConcurrent) {
-      await new Promise<void>(resolve => {
+      await new Promise<void>((resolve) => {
         this.queue.push(resolve);
       });
     }
@@ -187,11 +192,12 @@ export const RETRY_CONFIGS = {
       if (err.statusCode === 429 || err.message?.includes('ratelimit')) {
         return true;
       }
-      if (err.statusCode === 503) { // Service unavailable
+      if (err.statusCode === 503) {
+        // Service unavailable
         return true;
       }
       return DEFAULT_OPTIONS.shouldRetry(error);
-    }
+    },
   },
 
   youtube: {
@@ -199,16 +205,20 @@ export const RETRY_CONFIGS = {
     initialDelayMs: 1000,
     shouldRetry: (error: unknown) => {
       // YouTube API specific error handling
-      const err = error as { code?: number; errors?: Array<{ reason?: string }> };
+      const err = error as {
+        code?: number;
+        errors?: Array<{ reason?: string }>;
+      };
       if (err.code === 403 && err.errors?.[0]?.reason === 'quotaExceeded') {
         logger.error('YouTube API quota exceeded - stopping retries');
         return false; // Don't retry quota errors
       }
-      if (err.code === 429) { // Rate limited
+      if (err.code === 429) {
+        // Rate limited
         return true;
       }
       return DEFAULT_OPTIONS.shouldRetry(error);
-    }
+    },
   },
 
   appStore: {
@@ -223,10 +233,13 @@ export const RETRY_CONFIGS = {
     shouldRetry: (error: unknown) => {
       // Don't retry on invalid prompts or content filtering
       const err = error as { message?: string };
-      if (err.message?.includes('invalid') || err.message?.includes('filtered')) {
+      if (
+        err.message?.includes('invalid') ||
+        err.message?.includes('filtered')
+      ) {
         return false;
       }
       return DEFAULT_OPTIONS.shouldRetry(error);
-    }
-  }
+    },
+  },
 };

@@ -27,7 +27,7 @@ import type {
   AIUsageStatsRow,
   AIUsageMonthlyRow,
   AIUsageByEndpointRow,
-  AIUsageByModelRow
+  AIUsageByModelRow,
 } from './ai-usage.types';
 
 export type UsageType = 'text' | 'image' | 'vision';
@@ -167,9 +167,16 @@ export class AIUsageRepository {
       `;
 
       const formatCost = (cents: number) => `$${(cents / 100).toFixed(4)}`;
-      const cacheInfo = usage.cacheHit ? ` - Cache HIT: ${usage.cachedTokens} tokens cached` : '';
-      const thinkingInfo = (usage.thinkingTokens || 0) > 0 ? `, Thinking: ${usage.thinkingTokens} tokens (billed in Output)` : '';
-      console.log(`[AI Usage] [${usage.correlationId || 'unknown'}] Recorded: user=${usage.userId}, endpoint=${usage.endpoint}, model=${usage.model}, requestId=${usage.requestId || 'none'} - Input: ${usage.promptTokens} tokens (${formatCost(usage.promptCostCents)}), Output: ${usage.completionTokens} tokens (${formatCost(usage.completionCostCents)})${thinkingInfo}, Total: ${usage.totalTokens} tokens (${formatCost(usage.totalCostCents)})${cacheInfo}`);
+      const cacheInfo = usage.cacheHit
+        ? ` - Cache HIT: ${usage.cachedTokens} tokens cached`
+        : '';
+      const thinkingInfo =
+        (usage.thinkingTokens || 0) > 0
+          ? `, Thinking: ${usage.thinkingTokens} tokens (billed in Output)`
+          : '';
+      console.log(
+        `[AI Usage] [${usage.correlationId || 'unknown'}] Recorded: user=${usage.userId}, endpoint=${usage.endpoint}, model=${usage.model}, requestId=${usage.requestId || 'none'} - Input: ${usage.promptTokens} tokens (${formatCost(usage.promptCostCents)}), Output: ${usage.completionTokens} tokens (${formatCost(usage.completionCostCents)})${thinkingInfo}, Total: ${usage.totalTokens} tokens (${formatCost(usage.totalCostCents)})${cacheInfo}`,
+      );
     } catch (error) {
       console.error('[AI Usage] Failed to record usage:', error);
       // Don't throw - we don't want to break the AI request if logging fails
@@ -220,7 +227,9 @@ export class AIUsageRepository {
       `;
 
       const formatCost = (cents: number) => `$${(cents / 100).toFixed(4)}`;
-      console.log(`[AI Usage] [${usage.correlationId || 'unknown'}] Recorded IMAGE: user=${usage.userId}, endpoint=${usage.endpoint}, model=${usage.model} - ${usage.imageCount} image(s) (${formatCost(usage.costCents)})`);
+      console.log(
+        `[AI Usage] [${usage.correlationId || 'unknown'}] Recorded IMAGE: user=${usage.userId}, endpoint=${usage.endpoint}, model=${usage.model} - ${usage.imageCount} image(s) (${formatCost(usage.costCents)})`,
+      );
     } catch (error) {
       console.error('[AI Usage] Failed to record image usage:', error);
       // Don't throw - we don't want to break the AI request if logging fails
@@ -246,7 +255,9 @@ export class AIUsageRepository {
     // Fetch updated quota and broadcast SSE event
     try {
       const budget = await this.checkMonthlyBudget(usage.userId, limitCents);
-      const percentUsed = Math.ceil((budget.usedCents / budget.limitCents) * 100);
+      const percentUsed = Math.ceil(
+        (budget.usedCents / budget.limitCents) * 100,
+      );
 
       // Use Firebase UID for event routing (SSE connections are keyed by Firebase UID)
       const event = createAiQuotaChangeEvent(
@@ -261,7 +272,9 @@ export class AIUsageRepository {
       );
 
       await redisService.publish('data-changes', event);
-      console.log(`[AI Usage] Published ai-quota SSE event for firebaseUid=${firebaseUid}, percentUsed=${percentUsed}%`);
+      console.log(
+        `[AI Usage] Published ai-quota SSE event for firebaseUid=${firebaseUid}, percentUsed=${percentUsed}%`,
+      );
     } catch (error) {
       console.error('[AI Usage] Failed to publish quota SSE event:', error);
       // Don't throw - SSE notification is best-effort
@@ -271,18 +284,23 @@ export class AIUsageRepository {
   /**
    * Check if user is within monthly AI budget
    */
-  async checkMonthlyBudget(userId: string, limitCents: number): Promise<MonthlyBudgetCheck> {
+  async checkMonthlyBudget(
+    userId: string,
+    limitCents: number,
+  ): Promise<MonthlyBudgetCheck> {
     try {
-      const result = await sql<Array<{
-        allowed: boolean;
-        used_cents: string;
-        limit_cents: string;
-        remaining_cents: string;
-        text_cost_cents: string;
-        image_cost_cents: string;
-        request_count: string;
-        image_count: string;
-      }>>`
+      const result = await sql<
+        Array<{
+          allowed: boolean;
+          used_cents: string;
+          limit_cents: string;
+          remaining_cents: string;
+          text_cost_cents: string;
+          image_cost_cents: string;
+          request_count: string;
+          image_count: string;
+        }>
+      >`
         SELECT * FROM fn_check_monthly_ai_budget(${userId}::UUID, ${limitCents})
       `;
 
@@ -375,7 +393,7 @@ export class AIUsageRepository {
   async getUserUsageHistory(
     userId: string,
     limit: number = 100,
-    offset: number = 0
+    offset: number = 0,
   ): Promise<AIUsageEntry[]> {
     // toctou-ignore: Read-only analytics query, not an authorization check
     const result = await sql<AIUsageRow[]>`
@@ -403,14 +421,17 @@ export class AIUsageRepository {
       OFFSET ${offset}
     `;
 
-    return result.map(row => ({
+    return result.map((row) => ({
       id: row.id,
       userId: row.user_id,
       endpoint: row.endpoint,
       model: row.model,
-      reasoningLevel: row.reasoning_level != null
-        ? AI_REASONING_LEVEL_BY_ID[row.reasoning_level as unknown as keyof typeof AI_REASONING_LEVEL_BY_ID] as AIReasoningLevelLabel
-        : undefined,
+      reasoningLevel:
+        row.reasoning_level != null
+          ? (AI_REASONING_LEVEL_BY_ID[
+              row.reasoning_level as unknown as keyof typeof AI_REASONING_LEVEL_BY_ID
+            ] as AIReasoningLevelLabel)
+          : undefined,
       promptTokens: row.prompt_tokens,
       completionTokens: row.completion_tokens,
       totalTokens: row.total_tokens,
@@ -431,13 +452,19 @@ export class AIUsageRepository {
   async getUserUsageStats(
     userId: string,
     startDate?: Date,
-    endDate?: Date
+    endDate?: Date,
   ): Promise<{
     totalRequests: number;
     totalTokens: number;
     totalCostCents: number;
-    byEndpoint: Record<string, { requests: number; tokens: number; costCents: number }>;
-    byModel: Record<string, { requests: number; tokens: number; costCents: number }>;
+    byEndpoint: Record<
+      string,
+      { requests: number; tokens: number; costCents: number }
+    >;
+    byModel: Record<
+      string,
+      { requests: number; tokens: number; costCents: number }
+    >;
   }> {
     // Get overall stats - use proper parameterized queries
     let overall: AIUsageStatsRow[];
@@ -604,29 +631,44 @@ export class AIUsageRepository {
       totalRequests: parseInt(overallRow?.total_requests || '0'),
       totalTokens: parseInt(overallRow?.total_tokens || '0'),
       totalCostCents: parseInt(overallRow?.total_cost_cents || '0'),
-      byEndpoint: byEndpoint.reduce((acc, row) => {
-        acc[row.endpoint] = {
-          requests: parseInt(row.requests),
-          tokens: parseInt(row.tokens),
-          costCents: parseInt(row.cost_cents),
-        };
-        return acc;
-      }, {} as Record<string, { requests: number; tokens: number; costCents: number }>),
-      byModel: byModel.reduce((acc, row) => {
-        acc[row.model] = {
-          requests: parseInt(row.requests),
-          tokens: parseInt(row.tokens),
-          costCents: parseInt(row.cost_cents),
-        };
-        return acc;
-      }, {} as Record<string, { requests: number; tokens: number; costCents: number }>),
+      byEndpoint: byEndpoint.reduce(
+        (acc, row) => {
+          acc[row.endpoint] = {
+            requests: parseInt(row.requests),
+            tokens: parseInt(row.tokens),
+            costCents: parseInt(row.cost_cents),
+          };
+          return acc;
+        },
+        {} as Record<
+          string,
+          { requests: number; tokens: number; costCents: number }
+        >,
+      ),
+      byModel: byModel.reduce(
+        (acc, row) => {
+          acc[row.model] = {
+            requests: parseInt(row.requests),
+            tokens: parseInt(row.tokens),
+            costCents: parseInt(row.cost_cents),
+          };
+          return acc;
+        },
+        {} as Record<
+          string,
+          { requests: number; tokens: number; costCents: number }
+        >,
+      ),
     };
   }
 
   /**
    * Check if user has exceeded monthly token limit
    */
-  async hasExceededMonthlyLimit(userId: string, limit: number): Promise<boolean> {
+  async hasExceededMonthlyLimit(
+    userId: string,
+    limit: number,
+  ): Promise<boolean> {
     const usage = await this.getUserMonthlyUsage(userId);
     return usage.totalTokens >= limit;
   }
@@ -661,7 +703,10 @@ export class AIUsageRepository {
    * Count monthly requests for a specific endpoint
    * Used to enforce per-endpoint rate limits (e.g., 20 username moderations per month)
    */
-  async countMonthlyRequestsByEndpoint(userId: string, endpoint: string): Promise<number> {
+  async countMonthlyRequestsByEndpoint(
+    userId: string,
+    endpoint: string,
+  ): Promise<number> {
     const result = await sql<[{ count: string }]>`
       SELECT COUNT(*)::TEXT as count
       FROM ai_usage
@@ -677,11 +722,9 @@ export class AIUsageRepository {
  * Factory function to create a new AIUsageRepository instance
  * PREFERRED: Use this in routes/services for proper request isolation
  */
-export function createAIUsageRepository(_options?: import('./base.repository').RepositoryOptions): AIUsageRepository {
+export function createAIUsageRepository(
+  _options?: import('./base.repository').RepositoryOptions,
+): AIUsageRepository {
   // AIUsageRepository doesn't extend BaseRepository and doesn't need options
   return new AIUsageRepository();
 }
-
-
-
-

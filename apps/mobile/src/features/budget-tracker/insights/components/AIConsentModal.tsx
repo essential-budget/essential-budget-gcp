@@ -8,11 +8,7 @@
  */
 
 import React, { useState } from 'react';
-import {
-  IonButton,
-  IonItem,
-  IonText,
-} from '@ionic/react';
+import { IonButton, IonItem, IonText } from '@ionic/react';
 import { Icon } from '@/core/components/Icon';
 import { EBToggle } from '@/core/components/EBToggle';
 import { sparklesOutline, shieldCheckmarkOutline } from 'ionicons/icons';
@@ -85,13 +81,17 @@ export const AIConsentModal: React.FC<AIConsentModalProps> = ({
             </ul>
             <p className="data-note">
               <small>
-                <strong>Note:</strong> We send a summary of your budget, not detailed transaction history.
+                <strong>Note:</strong> We send a summary of your budget, not
+                detailed transaction history.
               </small>
             </p>
           </div>
 
           <div className="privacy-section">
-            <Icon ionIcon={shieldCheckmarkOutline} color="var(--ion-color-success)" />
+            <Icon
+              ionIcon={shieldCheckmarkOutline}
+              color="var(--ion-color-success)"
+            />
             <div>
               <h3>How your data is used</h3>
               <p>

@@ -9,10 +9,7 @@ import {
   IonText,
   IonSpinner,
 } from '@ionic/react';
-import {
-  alertCircle,
-  addOutline,
-} from 'ionicons/icons';
+import { alertCircle, addOutline } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
 import { IconButton } from '@/core/components/IconButton/IconButton';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
@@ -29,7 +26,10 @@ import './ConnectedBanksSettings.scss';
  * disconnect is not budget-scoped (Plaid items belong to the user,
  * not a budget), so callers pass `sseRequiresBudget: false`.
  */
-async function deletePlaidItem(itemId: string, opts: ApiCallOptions): Promise<void> {
+async function deletePlaidItem(
+  itemId: string,
+  opts: ApiCallOptions,
+): Promise<void> {
   const response = await fetchWithAuth(`/api/plaid/items/${itemId}`, {
     method: 'DELETE',
     correlationId: opts.correlationId,
@@ -75,22 +75,23 @@ export function ConnectedBanksSettings({
     const institutionName = deleteConfirm.institutionName;
 
     setDeleting(true);
-    await request(
-      (opts) => deletePlaidItem(itemId, opts),
-      {
-        context: 'disconnect bank',
-        successMessage: `${institutionName || 'Bank'} disconnected`,
-        awaitSSEConfirmation: true,
-        sseRequiresBudget: false,
-        onSuccess: () => {
-          void refresh();
-        },
-        onSettled: () => {
-          setDeleting(false);
-          setDeleteConfirm({ isOpen: false, itemId: null, institutionName: null });
-        },
+    await request((opts) => deletePlaidItem(itemId, opts), {
+      context: 'disconnect bank',
+      successMessage: `${institutionName || 'Bank'} disconnected`,
+      awaitSSEConfirmation: true,
+      sseRequiresBudget: false,
+      onSuccess: () => {
+        void refresh();
       },
-    );
+      onSettled: () => {
+        setDeleting(false);
+        setDeleteConfirm({
+          isOpen: false,
+          itemId: null,
+          institutionName: null,
+        });
+      },
+    });
   };
 
   if (loading) {
@@ -136,7 +137,13 @@ export function ConnectedBanksSettings({
 
       <StandardModalLayout
         isOpen={deleteConfirm.isOpen}
-        onClose={() => setDeleteConfirm({ isOpen: false, itemId: null, institutionName: null })}
+        onClose={() =>
+          setDeleteConfirm({
+            isOpen: false,
+            itemId: null,
+            institutionName: null,
+          })
+        }
         canDismiss={!deleting}
         title="Disconnect Bank"
         useReadableFonts
@@ -145,10 +152,12 @@ export function ConnectedBanksSettings({
           <div className="ion-padding">
             <IonText>
               <p style={{ marginBottom: '1rem' }}>
-                Are you sure you want to disconnect <strong>{deleteConfirm.institutionName || 'this bank'}</strong>?
+                Are you sure you want to disconnect{' '}
+                <strong>{deleteConfirm.institutionName || 'this bank'}</strong>?
               </p>
               <p>
-                This will not delete your account balances or transaction history in the app. You can reconnect anytime.
+                This will not delete your account balances or transaction
+                history in the app. You can reconnect anytime.
               </p>
             </IonText>
 
@@ -162,7 +171,11 @@ export function ConnectedBanksSettings({
                 {deleting ? (
                   <IonSpinner slot="start" name="crescent" />
                 ) : (
-                  <Icon slot="start" icon="Trash" color="var(--ion-color-danger)" />
+                  <Icon
+                    slot="start"
+                    icon="Trash"
+                    color="var(--ion-color-danger)"
+                  />
                 )}
                 {deleting ? 'Disconnecting...' : 'Disconnect'}
               </IonButton>
@@ -182,14 +195,20 @@ interface PlaidItemRowProps {
   disabled?: boolean;
 }
 
-function PlaidItemRow({ item, onDelete, onRefresh, disabled }: PlaidItemRowProps) {
+function PlaidItemRow({
+  item,
+  onDelete,
+  onRefresh,
+  disabled,
+}: PlaidItemRowProps) {
   // Both requires_update (bank wants the user to log in again) and disabled
   // (the user revoked permission at the bank) share the Reconnect entry
   // point. usePlaidReauth attempts Plaid's update-mode flow first; if Plaid
   // rejects update mode (the documented set of unrecoverable codes lives in
   // apps/backend/src/utils/plaid-update-mode-recovery.ts), the hook surfaces
   // an actionable disconnect-and-re-add toast instead of failing silently.
-  const needsReauth = item.status === 'requires_update' || item.status === 'disabled';
+  const needsReauth =
+    item.status === 'requires_update' || item.status === 'disabled';
 
   const { startReauth, loading: reauthLoading } = usePlaidReauth({
     itemId: item.id,

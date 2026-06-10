@@ -45,7 +45,10 @@ describe('Sharing Security Rules (Pure Functions)', () => {
     // Exhaustive test: all permissions
     it('should only require premium for owner permission (exhaustive)', () => {
       const permissions: BudgetPermission[] = ['view', 'edit', 'owner'];
-      const results = permissions.map((p) => ({ permission: p, requiresPremium: requiresPremiumCheck(p) }));
+      const results = permissions.map((p) => ({
+        permission: p,
+        requiresPremium: requiresPremiumCheck(p),
+      }));
 
       expect(results).toEqual([
         { permission: 'view', requiresPremium: false },
@@ -65,32 +68,46 @@ describe('Sharing Security Rules (Pure Functions)', () => {
 
     describe('when target is owner', () => {
       it('should return true when actor modifies a different owner', () => {
-        expect(isAttemptingToModifyAnotherOwner(actorId, targetId, 'owner')).toBe(true);
+        expect(
+          isAttemptingToModifyAnotherOwner(actorId, targetId, 'owner'),
+        ).toBe(true);
       });
 
       it('should return false when actor modifies themselves', () => {
-        expect(isAttemptingToModifyAnotherOwner(actorId, actorId, 'owner')).toBe(false);
+        expect(
+          isAttemptingToModifyAnotherOwner(actorId, actorId, 'owner'),
+        ).toBe(false);
       });
     });
 
     describe('when target is not owner', () => {
       it('should return false when target is editor', () => {
-        expect(isAttemptingToModifyAnotherOwner(actorId, targetId, 'edit')).toBe(false);
+        expect(
+          isAttemptingToModifyAnotherOwner(actorId, targetId, 'edit'),
+        ).toBe(false);
       });
 
       it('should return false when target is viewer', () => {
-        expect(isAttemptingToModifyAnotherOwner(actorId, targetId, 'view')).toBe(false);
+        expect(
+          isAttemptingToModifyAnotherOwner(actorId, targetId, 'view'),
+        ).toBe(false);
       });
 
       it('should return false for self-modification as editor', () => {
-        expect(isAttemptingToModifyAnotherOwner(actorId, actorId, 'edit')).toBe(false);
+        expect(isAttemptingToModifyAnotherOwner(actorId, actorId, 'edit')).toBe(
+          false,
+        );
       });
     });
 
     // Edge case: same user ID format variations
     it('should correctly compare user IDs (case sensitive)', () => {
-      expect(isAttemptingToModifyAnotherOwner('User-123', 'user-123', 'owner')).toBe(true);
-      expect(isAttemptingToModifyAnotherOwner('user-123', 'user-123', 'owner')).toBe(false);
+      expect(
+        isAttemptingToModifyAnotherOwner('User-123', 'user-123', 'owner'),
+      ).toBe(true);
+      expect(
+        isAttemptingToModifyAnotherOwner('user-123', 'user-123', 'owner'),
+      ).toBe(false);
     });
   });
 
@@ -104,21 +121,29 @@ describe('Sharing Security Rules (Pure Functions)', () => {
 
     describe('when target is owner', () => {
       it('should return true when actor removes a different owner', () => {
-        expect(isAttemptingToRemoveAnotherOwner(actorId, targetId, 'owner')).toBe(true);
+        expect(
+          isAttemptingToRemoveAnotherOwner(actorId, targetId, 'owner'),
+        ).toBe(true);
       });
 
       it('should return false when actor removes themselves (self-leave)', () => {
-        expect(isAttemptingToRemoveAnotherOwner(actorId, actorId, 'owner')).toBe(false);
+        expect(
+          isAttemptingToRemoveAnotherOwner(actorId, actorId, 'owner'),
+        ).toBe(false);
       });
     });
 
     describe('when target is not owner', () => {
       it('should return false when target is editor', () => {
-        expect(isAttemptingToRemoveAnotherOwner(actorId, targetId, 'edit')).toBe(false);
+        expect(
+          isAttemptingToRemoveAnotherOwner(actorId, targetId, 'edit'),
+        ).toBe(false);
       });
 
       it('should return false when target is viewer', () => {
-        expect(isAttemptingToRemoveAnotherOwner(actorId, targetId, 'view')).toBe(false);
+        expect(
+          isAttemptingToRemoveAnotherOwner(actorId, targetId, 'view'),
+        ).toBe(false);
       });
     });
   });
@@ -149,7 +174,9 @@ describe('Sharing Security Rules (Pure Functions)', () => {
 
     describe('when modifying another user', () => {
       it('should return false when demoting another user', () => {
-        expect(isSelfDemotion(userId, otherUserId, 'owner', 'edit')).toBe(false);
+        expect(isSelfDemotion(userId, otherUserId, 'owner', 'edit')).toBe(
+          false,
+        );
       });
     });
 
@@ -166,7 +193,11 @@ describe('Sharing Security Rules (Pure Functions)', () => {
     // Exhaustive test matrix for self-modification
     it('should only detect owner->non-owner self-changes as demotion', () => {
       const permissions: BudgetPermission[] = ['view', 'edit', 'owner'];
-      const results: Array<{ from: BudgetPermission; to: BudgetPermission; isDemotion: boolean }> = [];
+      const results: Array<{
+        from: BudgetPermission;
+        to: BudgetPermission;
+        isDemotion: boolean;
+      }> = [];
 
       for (const from of permissions) {
         for (const to of permissions) {
@@ -265,13 +296,21 @@ describe('Sharing Security Rules (Pure Functions)', () => {
         // Actor is owner, target is owner, they are different people
         // The "cannot modify another owner" rule applies regardless of what permission
         // you're trying to change them to - the rule blocks ALL modifications
-        const cannotModify = isAttemptingToModifyAnotherOwner(actorId, targetId, 'owner');
+        const cannotModify = isAttemptingToModifyAnotherOwner(
+          actorId,
+          targetId,
+          'owner',
+        );
         expect(cannotModify).toBe(true);
 
         // Verify the rule is purely about the target's CURRENT permission being 'owner'
         // and the actor being a different person - not about what they're changing to
-        expect(isAttemptingToModifyAnotherOwner(actorId, targetId, 'edit')).toBe(false); // target is editor
-        expect(isAttemptingToModifyAnotherOwner(actorId, targetId, 'view')).toBe(false); // target is viewer
+        expect(
+          isAttemptingToModifyAnotherOwner(actorId, targetId, 'edit'),
+        ).toBe(false); // target is editor
+        expect(
+          isAttemptingToModifyAnotherOwner(actorId, targetId, 'view'),
+        ).toBe(false); // target is viewer
       });
     });
 

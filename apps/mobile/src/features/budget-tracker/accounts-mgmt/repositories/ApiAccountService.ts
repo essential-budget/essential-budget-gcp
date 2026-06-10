@@ -55,7 +55,11 @@ export class ApiAccountService implements AccountService {
 
   // ============= CRUD OPERATIONS =============
 
-  async saveAccount(account: Account, select?: boolean, opts?: ApiCallOptions): Promise<void> {
+  async saveAccount(
+    account: Account,
+    select?: boolean,
+    opts?: ApiCallOptions,
+  ): Promise<void> {
     if (!account.id) {
       // Create new account
       account.sort = account.sort || 1;

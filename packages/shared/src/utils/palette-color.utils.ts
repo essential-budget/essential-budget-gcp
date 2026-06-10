@@ -58,7 +58,10 @@ const INCOME_CATEGORY = 'I' as const;
 const EXPENSE_CATEGORY = 'E' as const;
 const TRANSFER_CATEGORY = 'T' as const;
 
-type CategoryType = typeof INCOME_CATEGORY | typeof EXPENSE_CATEGORY | typeof TRANSFER_CATEGORY;
+type CategoryType =
+  | typeof INCOME_CATEGORY
+  | typeof EXPENSE_CATEGORY
+  | typeof TRANSFER_CATEGORY;
 
 /**
  * Minimal category interface for color resolution
@@ -87,7 +90,10 @@ export function getTopLevelCategoryIndex(
 
   // Get all top-level E/T categories sorted by sort order
   const topLevelET = allCategories
-    .filter((c) => !c.par && (c.typ === EXPENSE_CATEGORY || c.typ === TRANSFER_CATEGORY))
+    .filter(
+      (c) =>
+        !c.par && (c.typ === EXPENSE_CATEGORY || c.typ === TRANSFER_CATEGORY),
+    )
     .sort((a, b) => a.sort - b.sort);
 
   return topLevelET.findIndex((c) => c.sort === category.sort);
@@ -100,10 +106,9 @@ export function getTopLevelCategoryIndex(
  * @param allCategories - All categories in the budget
  * @returns The top-level parent category, or the category itself if already top-level
  */
-export function findTopLevelParent<T extends CategoryForColor & { id?: string }>(
-  category: T,
-  allCategories: T[],
-): T {
+export function findTopLevelParent<
+  T extends CategoryForColor & { id?: string },
+>(category: T, allCategories: T[]): T {
   if (!category.par) {
     return category; // Already top-level
   }
@@ -219,7 +224,9 @@ export function resolveHistoricalColor(
  * @param allCategories - All categories in the budget
  * @returns Object with palIdx (null for income) and catPar (parent category ID or undefined)
  */
-export function getPaletteIndexForHistory<T extends CategoryForColor & { id?: string }>(
+export function getPaletteIndexForHistory<
+  T extends CategoryForColor & { id?: string },
+>(
   category: T,
   allCategories: T[],
 ): { palIdx: number | null; catPar: string | undefined } {

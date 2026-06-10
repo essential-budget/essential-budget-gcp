@@ -1,8 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import {
-  IonPage,
-  IonContent,
-} from '@ionic/react';
+import { IonPage, IonContent } from '@ionic/react';
 import {
   calculatorOutline,
   colorPaletteOutline,
@@ -15,7 +12,10 @@ import {
 import { ACCESS_TYPE } from '@my-eb-app/shared/schemas';
 import { useHistory } from 'react-router-dom';
 import { useApp } from '@/core/features/app/contexts/AppContext';
-import type { ThemeListItem, IconSetListItem } from '@my-eb-app/shared/schemas/budget-tracker';
+import type {
+  ThemeListItem,
+  IconSetListItem,
+} from '@my-eb-app/shared/schemas/budget-tracker';
 import AppHeader from '@/core/components/AppHeader/AppHeader';
 import DelayedSpinner from '@/core/components/DelayedSpinner';
 import OfflineMessage from '@/core/components/OfflineMessage';
@@ -38,7 +38,8 @@ const HomePage: React.FC = () => {
   const [themes, setThemes] = useState<ThemeListItem[] | null>(null);
   const [iconSets, setIconSets] = useState<IconSetListItem[] | null>(null);
   const [isBudgetSettingsOpen, setIsBudgetSettingsOpen] = useState(false);
-  const [budgetClickDestination, setBudgetClickDestination] = useState('planner');
+  const [budgetClickDestination, setBudgetClickDestination] =
+    useState('planner');
   const themeLoadStartedRef = useRef(false);
   const iconSetLoadStartedRef = useRef(false);
 
@@ -185,7 +186,10 @@ const HomePage: React.FC = () => {
   const notificationItems: HomeCardItem[] | null = useMemo(() => {
     // Show loading state while initially loading (notifications is null)
     if (notifications === null) return null;
-    return notifications.map((n) => ({ id: n.id, label: getNotificationTitle(n) }));
+    return notifications.map((n) => ({
+      id: n.id,
+      label: getNotificationTitle(n),
+    }));
   }, [notifications]);
 
   // Click handlers
@@ -193,18 +197,40 @@ const HomePage: React.FC = () => {
     const budgetId = item.id;
 
     if (budgetClickDestination === 'planner') {
-      history.push(ROUTES.BUDGET_TRACKER_PLANNER_VIEW.replace(':budgetId', budgetId).replace(':viewMode', 'grid'));
+      history.push(
+        ROUTES.BUDGET_TRACKER_PLANNER_VIEW.replace(
+          ':budgetId',
+          budgetId,
+        ).replace(':viewMode', 'grid'),
+      );
     } else if (budgetClickDestination === 'calendar') {
-      history.push(ROUTES.BUDGET_TRACKER_PLANNER_VIEW.replace(':budgetId', budgetId).replace(':viewMode', 'calendar'));
+      history.push(
+        ROUTES.BUDGET_TRACKER_PLANNER_VIEW.replace(
+          ':budgetId',
+          budgetId,
+        ).replace(':viewMode', 'calendar'),
+      );
     } else if (budgetClickDestination.startsWith('chart:')) {
       const chartId = budgetClickDestination.replace('chart:', '');
-      const route = chartId === 'subscriptions'
-        ? ROUTES.BUDGET_TRACKER_REPORTS_SUBSCRIPTIONS.replace(':budgetId', budgetId)
-        : ROUTES.BUDGET_TRACKER_REPORTS_CHART.replace(':budgetId', budgetId).replace(':chartName', chartId);
+      const route =
+        chartId === 'subscriptions'
+          ? ROUTES.BUDGET_TRACKER_REPORTS_SUBSCRIPTIONS.replace(
+              ':budgetId',
+              budgetId,
+            )
+          : ROUTES.BUDGET_TRACKER_REPORTS_CHART.replace(
+              ':budgetId',
+              budgetId,
+            ).replace(':chartName', chartId);
       history.push(route);
     } else {
       // Fallback to planner grid
-      history.push(ROUTES.BUDGET_TRACKER_PLANNER_VIEW.replace(':budgetId', budgetId).replace(':viewMode', 'grid'));
+      history.push(
+        ROUTES.BUDGET_TRACKER_PLANNER_VIEW.replace(
+          ':budgetId',
+          budgetId,
+        ).replace(':viewMode', 'grid'),
+      );
     }
   };
 

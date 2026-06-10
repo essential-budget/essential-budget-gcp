@@ -29,7 +29,13 @@ vi.mock('@/core/hooks/usePWAInstall', () => ({
 }));
 
 vi.mock('@/core/components/StandardModalLayout', () => ({
-  default: ({ isOpen, onClose, title, children, onSave }: {
+  default: ({
+    isOpen,
+    onClose,
+    title,
+    children,
+    onSave,
+  }: {
     isOpen: boolean;
     onClose: () => void;
     title: string;
@@ -121,7 +127,9 @@ describe('NotificationSettingsModal', () => {
     const { queryByLabelText, getByLabelText } = render(
       <NotificationSettingsModal isOpen onClose={vi.fn()} />,
     );
-    expect(getByLabelText('Budget invitations: push notification')).toBeInTheDocument();
+    expect(
+      getByLabelText('Budget invitations: push notification'),
+    ).toBeInTheDocument();
     expect(
       queryByLabelText('Bank connection restored: push notification'),
     ).not.toBeInTheDocument();
@@ -181,6 +189,8 @@ describe('NotificationSettingsModal', () => {
     const { getByLabelText } = render(
       <NotificationSettingsModal isOpen onClose={vi.fn()} />,
     );
-    expect(getByLabelText('Budget invitations: push notification')).toBeDisabled();
+    expect(
+      getByLabelText('Budget invitations: push notification'),
+    ).toBeDisabled();
   });
 });

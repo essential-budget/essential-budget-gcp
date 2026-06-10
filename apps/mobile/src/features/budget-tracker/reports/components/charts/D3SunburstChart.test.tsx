@@ -24,9 +24,14 @@ import D3SunburstChart from './D3SunburstChart';
 vi.mock('./ChartLayout', () => ({
   default: ({ chart, legend, isLoading, isEmpty, emptyMessage }: any) => {
     // Call chart function to get content
-    const chartContent = typeof chart === 'function' ? chart({ width: 400, height: 400 }) : chart;
+    const chartContent =
+      typeof chart === 'function' ? chart({ width: 400, height: 400 }) : chart;
     return (
-      <div data-testid="chart-layout" data-is-loading={isLoading} data-is-empty={isEmpty}>
+      <div
+        data-testid="chart-layout"
+        data-is-loading={isLoading}
+        data-is-empty={isEmpty}
+      >
         {isEmpty && <div data-testid="empty-message">{emptyMessage}</div>}
         <div data-testid="chart-container">{chartContent}</div>
         {legend && <div data-testid="legend-container">{legend}</div>}
@@ -37,11 +42,7 @@ vi.mock('./ChartLayout', () => ({
 
 // Mock TreeLegend - simpler mock that just renders a div
 vi.mock('./d3/TreeLegend', () => ({
-  default: ({
-    items,
-    selectedItemId,
-    formatValue,
-  }: any) => (
+  default: ({ items, selectedItemId, formatValue }: any) => (
     <div
       data-testid="tree-legend"
       data-selected-id={selectedItemId || ''}
@@ -80,7 +81,10 @@ vi.mock('d3-hierarchy', () => ({
     children: data?.children?.map((c: any) => ({
       data: c,
       value: c.value || 100,
-      children: c.children?.map((gc: any) => ({ data: gc, value: gc.value || 50 })),
+      children: c.children?.map((gc: any) => ({
+        data: gc,
+        value: gc.value || 50,
+      })),
     })),
     data,
     value: 1000,
@@ -223,7 +227,7 @@ describe('D3SunburstChart', () => {
         <D3SunburstChart
           {...defaultProps}
           data={{ id: 'root', name: 'Empty', children: [] }}
-        />
+        />,
       );
 
       expect(screen.getByTestId('chart-layout')).toBeInTheDocument();
@@ -233,28 +237,45 @@ describe('D3SunburstChart', () => {
   describe('Callbacks', () => {
     it('should accept onSegmentClick callback', () => {
       const onSegmentClick = vi.fn();
-      render(<D3SunburstChart {...defaultProps} onSegmentClick={onSegmentClick} />);
+      render(
+        <D3SunburstChart {...defaultProps} onSegmentClick={onSegmentClick} />,
+      );
 
       expect(screen.getByTestId('chart-container')).toBeInTheDocument();
     });
 
     it('should accept onSegmentDoubleClick callback', () => {
       const onSegmentDoubleClick = vi.fn();
-      render(<D3SunburstChart {...defaultProps} onSegmentDoubleClick={onSegmentDoubleClick} />);
+      render(
+        <D3SunburstChart
+          {...defaultProps}
+          onSegmentDoubleClick={onSegmentDoubleClick}
+        />,
+      );
 
       expect(screen.getByTestId('chart-container')).toBeInTheDocument();
     });
 
     it('should accept onLegendItemClick callback', () => {
       const onLegendItemClick = vi.fn();
-      render(<D3SunburstChart {...defaultProps} onLegendItemClick={onLegendItemClick} />);
+      render(
+        <D3SunburstChart
+          {...defaultProps}
+          onLegendItemClick={onLegendItemClick}
+        />,
+      );
 
       expect(screen.getByTestId('chart-container')).toBeInTheDocument();
     });
 
     it('should accept onLegendItemDoubleClick callback', () => {
       const onLegendItemDoubleClick = vi.fn();
-      render(<D3SunburstChart {...defaultProps} onLegendItemDoubleClick={onLegendItemDoubleClick} />);
+      render(
+        <D3SunburstChart
+          {...defaultProps}
+          onLegendItemDoubleClick={onLegendItemDoubleClick}
+        />,
+      );
 
       expect(screen.getByTestId('chart-container')).toBeInTheDocument();
     });

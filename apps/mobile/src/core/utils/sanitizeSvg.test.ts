@@ -13,7 +13,10 @@ describe('sanitizeSvg (H5/L12 — strips untrusted SVG vectors)', () => {
       'animate onbegin',
       '<svg><animate onbegin="alert(1)" attributeName="x"/></svg>',
     ],
-    ['js-protocol href on image', '<svg><image href="javascript:alert(1)"/></svg>'],
+    [
+      'js-protocol href on image',
+      '<svg><image href="javascript:alert(1)"/></svg>',
+    ],
     [
       'style @import',
       '<svg><style>@import "https://evil.example/x.css";</style><path d="M0 0"/></svg>',

@@ -1,4 +1,7 @@
-import type { Schedule, ScheduleBase } from '../schemas/budget-tracker/schedule.schema';
+import type {
+  Schedule,
+  ScheduleBase,
+} from '../schemas/budget-tracker/schedule.schema';
 import type { ItemEventChange } from '../schemas/budget-tracker/change.schema';
 
 /**
@@ -109,8 +112,14 @@ function isEndDateExtension(
 
     // End moved later = extension
     if (oldSchedule.end && newSchedule.end) {
-      const oldEnd = oldSchedule.end instanceof Date ? oldSchedule.end : new Date(oldSchedule.end);
-      const newEnd = newSchedule.end instanceof Date ? newSchedule.end : new Date(newSchedule.end);
+      const oldEnd =
+        oldSchedule.end instanceof Date
+          ? oldSchedule.end
+          : new Date(oldSchedule.end);
+      const newEnd =
+        newSchedule.end instanceof Date
+          ? newSchedule.end
+          : new Date(newSchedule.end);
       return newEnd > oldEnd;
     }
   }
@@ -134,7 +143,9 @@ export function analyzeScheduleChange(
   existingChanges: ItemEventChange[],
 ): ScheduleChangeAnalysis {
   // Filter to only changes for this specific schedule
-  const scheduleChanges = existingChanges.filter((c) => c.schId === oldSchedule.id);
+  const scheduleChanges = existingChanges.filter(
+    (c) => c.schId === oldSchedule.id,
+  );
 
   // No customizations = no warning needed
   if (scheduleChanges.length === 0) {
@@ -257,8 +268,14 @@ export function hasSignificantScheduleChange(
 
     // End date moved - check direction
     if (oldSchedule.end && newSchedule.end) {
-      const oldEnd = oldSchedule.end instanceof Date ? oldSchedule.end : new Date(oldSchedule.end);
-      const newEnd = newSchedule.end instanceof Date ? newSchedule.end : new Date(newSchedule.end);
+      const oldEnd =
+        oldSchedule.end instanceof Date
+          ? oldSchedule.end
+          : new Date(oldSchedule.end);
+      const newEnd =
+        newSchedule.end instanceof Date
+          ? newSchedule.end
+          : new Date(newSchedule.end);
       // Only significant if moved earlier
       if (newEnd < oldEnd) return true;
     }

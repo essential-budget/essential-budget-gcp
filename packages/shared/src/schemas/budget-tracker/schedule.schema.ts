@@ -22,7 +22,10 @@ export const ScheduleBaseSchema = z.object({
     .max(99, 'Frequency interval cannot exceed 99')
     .optional(),
   /** The date of a one-time occurrence */
-  on: z.date().or(z.string().transform(val => new Date(val))).optional(),
+  on: z
+    .date()
+    .or(z.string().transform((val) => new Date(val)))
+    .optional(),
   /** Monthly On Dates ("monthly on the 1st and the 15th") */
   dts: z
     .array(
@@ -33,18 +36,27 @@ export const ScheduleBaseSchema = z.object({
         .max(32, 'Date must be between 1 and 32 (32 = last day)'),
     )
     .min(1, 'At least one date must be selected for monthly schedules')
-    .max(32, 'Maximum 32 values allowed (1-31 for specific days, 32 for last day)')
+    .max(
+      32,
+      'Maximum 32 values allowed (1-31 for specific days, 32 for last day)',
+    )
     .optional()
     .refine(
       (dates) => !dates || dates.length === new Set(dates).size,
       'Duplicate dates are not allowed',
     ),
   /** Start Date */
-  beg: z.date().or(z.string().transform(val => new Date(val))).optional(),
+  beg: z
+    .date()
+    .or(z.string().transform((val) => new Date(val)))
+    .optional(),
   /** Has End */
   hasEnd: z.boolean().optional(),
   /** End Date */
-  end: z.date().or(z.string().transform(val => new Date(val))).optional(),
+  end: z
+    .date()
+    .or(z.string().transform((val) => new Date(val)))
+    .optional(),
   /** Weekdays 1=Sunday (1, 2, ...) */
   dys: z
     .array(
@@ -62,9 +74,18 @@ export const ScheduleBaseSchema = z.object({
       'Duplicate days are not allowed',
     ),
   /** For date controls - not for saving */
-  onDate: z.date().or(z.string().transform(val => new Date(val))).optional(),
-  begDate: z.date().or(z.string().transform(val => new Date(val))).optional(),
-  endDate: z.date().or(z.string().transform(val => new Date(val))).optional(),
+  onDate: z
+    .date()
+    .or(z.string().transform((val) => new Date(val)))
+    .optional(),
+  begDate: z
+    .date()
+    .or(z.string().transform((val) => new Date(val)))
+    .optional(),
+  endDate: z
+    .date()
+    .or(z.string().transform((val) => new Date(val)))
+    .optional(),
   /** Starting position for display - events show as startPos + calculated_position - 1 */
   startPos: z
     .number()

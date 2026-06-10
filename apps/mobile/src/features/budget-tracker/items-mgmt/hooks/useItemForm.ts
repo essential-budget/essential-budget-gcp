@@ -84,14 +84,23 @@ interface UseItemFormResult {
   isTransferType: boolean;
   scheduleKeys: ScheduleKey[];
   setFormData: React.Dispatch<React.SetStateAction<ItemFormData>>;
-  setField: <K extends keyof ItemFormData>(field: K, value: ItemFormData[K]) => void;
+  setField: <K extends keyof ItemFormData>(
+    field: K,
+    value: ItemFormData[K],
+  ) => void;
   markTouched: (field: keyof ItemTouchedFields) => void;
   markAllTouched: () => void;
   setHasAttemptedSave: (value: boolean) => void;
   markAsClosing: () => void;
   resetTouched: () => void;
-  handleScheduleChange: (index: number, schedule: ScheduleForItemUpdate) => void;
-  handleScheduleValidationChange: (index: number, errors: ScheduleValidationErrors) => void;
+  handleScheduleChange: (
+    index: number,
+    schedule: ScheduleForItemUpdate,
+  ) => void;
+  handleScheduleValidationChange: (
+    index: number,
+    errors: ScheduleValidationErrors,
+  ) => void;
   handleAddSchedule: () => string;
   handleDeleteSchedule: (index: number) => void;
   scheduleHasErrors: (index: number) => boolean;
@@ -106,7 +115,7 @@ export interface ScheduleKey {
 function createItemSnapshot(item: Item): Item {
   return {
     ...item,
-    sch: item.sch ? item.sch.map(s => ({ ...s })) : [],
+    sch: item.sch ? item.sch.map((s) => ({ ...s })) : [],
   };
 }
 
@@ -129,9 +138,13 @@ function itemToFormData(item: Item): ItemFormData {
 }
 
 /** Helper to create schedule keys from schedules */
-function createScheduleKeys(schedules: ScheduleForItemUpdate[] | undefined): ScheduleKey[] {
+function createScheduleKeys(
+  schedules: ScheduleForItemUpdate[] | undefined,
+): ScheduleKey[] {
   if (!schedules || schedules.length === 0) {
-    return [{ key: Math.random().toString(36).substring(2, 9), originalIndex: null }];
+    return [
+      { key: Math.random().toString(36).substring(2, 9), originalIndex: null },
+    ];
   }
   return schedules.map((_, i) => ({
     key: Math.random().toString(36).substring(2, 9),
@@ -176,7 +189,10 @@ export function useItemForm({
     setHasAttemptedSave,
     markAsClosing,
     resetForm,
-  } = useFormState<ItemFormData, ItemTouchedFields>(DEFAULT_ITEM_FORM, DEFAULT_TOUCHED);
+  } = useFormState<ItemFormData, ItemTouchedFields>(
+    DEFAULT_ITEM_FORM,
+    DEFAULT_TOUCHED,
+  );
 
   // Initialize form when modal opens, cleanup when it closes
   // IMPORTANT: Only depends on isOpen - we read item inside but don't react to its changes
@@ -250,7 +266,7 @@ export function useItemForm({
       const errors = scheduleValidationErrors[i];
       if (errors) {
         // Only count fields that have actual error messages
-        const hasRealError = Object.values(errors).some(msg => !!msg);
+        const hasRealError = Object.values(errors).some((msg) => !!msg);
         if (hasRealError) {
           return false;
         }
@@ -272,26 +288,37 @@ export function useItemForm({
       return true;
     }
 
-    const normalizeString = (val: string | null | undefined): string => val || '';
-    const normalizeBool = (val: boolean | null | undefined): boolean => val || false;
+    const normalizeString = (val: string | null | undefined): string =>
+      val || '';
+    const normalizeBool = (val: boolean | null | undefined): boolean =>
+      val || false;
 
     const nameChanged = formData.nm.trim() !== originalItem.nm.trim();
     const descChanged =
-      normalizeString(formData.des).trim() !== normalizeString(originalItem.des).trim();
+      normalizeString(formData.des).trim() !==
+      normalizeString(originalItem.des).trim();
     const accountChanged = formData.act !== originalItem.act;
     const categoryChanged = formData.cat !== originalItem.cat;
     const autoPayChanged = formData.auto !== originalItem.auto;
-    const trackSpendingChanged = normalizeBool(formData.trk) !== normalizeBool(originalItem.trk);
+    const trackSpendingChanged =
+      normalizeBool(formData.trk) !== normalizeBool(originalItem.trk);
     const bankNameChanged =
-      normalizeString(formData.bnk).trim() !== normalizeString(originalItem.bnk).trim();
+      normalizeString(formData.bnk).trim() !==
+      normalizeString(originalItem.bnk).trim();
 
-    const countChanged = formData.sch.length !== (originalItem.sch?.length || 0);
+    const countChanged =
+      formData.sch.length !== (originalItem.sch?.length || 0);
 
     // Normalize date to YYYY-MM-DD string for comparison (ignores time/timezone differences)
     const normalizeDate = (d: unknown): string | undefined => {
       if (!d) return undefined;
       // Handle Firestore Timestamp
-      if (typeof d === 'object' && d !== null && 'toMillis' in d && typeof (d as { toMillis: unknown }).toMillis === 'function') {
+      if (
+        typeof d === 'object' &&
+        d !== null &&
+        'toMillis' in d &&
+        typeof (d as { toMillis: unknown }).toMillis === 'function'
+      ) {
         const ms = (d as { toMillis: () => number }).toMillis();
         return new Date(ms).toISOString().split('T')[0];
       }
@@ -336,17 +363,26 @@ export function useItemForm({
           if (endNorm) normalized.end = endNorm;
 
           // Arrays - normalize undefined to empty, then stringify for stable comparison
-          normalized.dts = JSON.stringify([...(s.dts ?? [])].sort((a, b) => a - b));
-          normalized.dys = JSON.stringify([...(s.dys ?? [])].sort((a, b) => a - b));
-          normalized.res = JSON.stringify([...(s.res ?? [])].sort((a, b) => a - b));
-          normalized.del = JSON.stringify([...(s.del ?? [])].sort((a, b) => a - b));
+          normalized.dts = JSON.stringify(
+            [...(s.dts ?? [])].sort((a, b) => a - b),
+          );
+          normalized.dys = JSON.stringify(
+            [...(s.dys ?? [])].sort((a, b) => a - b),
+          );
+          normalized.res = JSON.stringify(
+            [...(s.res ?? [])].sort((a, b) => a - b),
+          );
+          normalized.del = JSON.stringify(
+            [...(s.del ?? [])].sort((a, b) => a - b),
+          );
 
           return normalized;
         }),
       );
     };
 
-    const schedulesChanged = serializeSchedule(formData.sch) !== serializeSchedule(originalItem.sch);
+    const schedulesChanged =
+      serializeSchedule(formData.sch) !== serializeSchedule(originalItem.sch);
 
     return (
       countChanged ||
@@ -377,13 +413,23 @@ export function useItemForm({
         formData.cat.length > 0
       );
     }
-  }, [isFormInitialized, isEditing, hasFieldChanges, formData.nm, formData.des, formData.act, formData.cat]);
+  }, [
+    isFormInitialized,
+    isEditing,
+    hasFieldChanges,
+    formData.nm,
+    formData.des,
+    formData.act,
+    formData.cat,
+  ]);
 
   // Calculate form validity
   const isFormValid = useMemo(() => {
-    const basicFields = !!formData.nm?.trim() && !!formData.act && !!formData.cat;
+    const basicFields =
+      !!formData.nm?.trim() && !!formData.act && !!formData.cat;
     const schedulesValid = allSchedulesValid();
-    const transferValid = !isTransferType || (!!formData.xfr && formData.act !== formData.xfr);
+    const transferValid =
+      !isTransferType || (!!formData.xfr && formData.act !== formData.xfr);
 
     // Note: We intentionally do NOT require hasSchedules > 0 here.
     // If user deletes all schedules, that's a valid change that should be saveable.
@@ -477,7 +523,7 @@ export function useItemForm({
       const errors = scheduleValidationErrors[index];
       if (!errors) return false;
       // Check if any error message is non-empty (consistent with allSchedulesValid)
-      return Object.values(errors).some(msg => !!msg);
+      return Object.values(errors).some((msg) => !!msg);
     },
     [scheduleValidationErrors],
   );

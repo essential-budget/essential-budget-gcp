@@ -25,12 +25,19 @@ describe('buildRedisConfig', () => {
   });
 
   test('connects lazily in development, eagerly in production', () => {
-    expect(buildRedisConfig({ NODE_ENV: 'development' }).lazyConnect).toBe(true);
-    expect(buildRedisConfig({ NODE_ENV: 'production' }).lazyConnect).toBe(false);
+    expect(buildRedisConfig({ NODE_ENV: 'development' }).lazyConnect).toBe(
+      true,
+    );
+    expect(buildRedisConfig({ NODE_ENV: 'production' }).lazyConnect).toBe(
+      false,
+    );
   });
 
   test('REDIS_DISABLED=1 disables and forces lazyConnect even in production', () => {
-    const config = buildRedisConfig({ REDIS_DISABLED: '1', NODE_ENV: 'production' });
+    const config = buildRedisConfig({
+      REDIS_DISABLED: '1',
+      NODE_ENV: 'production',
+    });
     expect(config.disabled).toBe(true);
     expect(config.lazyConnect).toBe(true);
   });

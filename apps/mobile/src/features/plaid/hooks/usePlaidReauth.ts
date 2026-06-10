@@ -78,7 +78,6 @@ export function usePlaidReauth({
     };
   }, [cancelWatchdog]);
 
-
   /**
    * Fetches a refresh link token for update mode.
    *
@@ -95,54 +94,55 @@ export function usePlaidReauth({
     | { kind: 'ok'; linkToken: string }
     | { kind: 'needs_fresh_link' };
 
-  const fetchRefreshToken = useCallback(async (): Promise<RefreshTokenResult> => {
-    const response = await fetchWithAuth('/api/plaid/refresh-link-token', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ itemId }),
-    });
+  const fetchRefreshToken =
+    useCallback(async (): Promise<RefreshTokenResult> => {
+      const response = await fetchWithAuth('/api/plaid/refresh-link-token', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ itemId }),
+      });
 
-    if (response.status === 422) {
-      const errorData = (await response.json().catch(() => ({}))) as {
-        code?: string;
-      };
-      if (errorData.code === 'NEEDS_FRESH_LINK') {
-        return { kind: 'needs_fresh_link' };
-      }
-    }
-
-    if (!response.ok) {
-      // 400 here means our payload didn't match the backend schema (the
-      // route uses jsonValidator). That's a client / data-shape bug, not
-      // something the user can resolve by typing a different password.
-      // Surface a friendly retry-or-contact-support message instead of
-      // leaking a backend "Invalid input" string.
-      if (response.status === 400) {
-        throw new Error(
-          'We could not start the bank reconnection. Please refresh and try again, or contact support if it keeps happening.',
-        );
+      if (response.status === 422) {
+        const errorData = (await response.json().catch(() => ({}))) as {
+          code?: string;
+        };
+        if (errorData.code === 'NEEDS_FRESH_LINK') {
+          return { kind: 'needs_fresh_link' };
+        }
       }
 
-      const errorData = (await response.json().catch(() => ({}))) as {
-        error?: unknown;
-        message?: unknown;
-      };
-      // Defensive: if the backend response carries an object instead of a
-      // string (e.g. a leaked ZodError), `new Error(obj)` would coerce to
-      // "[object Object]" in the toast. Only treat string fields as
-      // user-facing messages; otherwise fall through to the generic copy.
-      const apiMessage =
-        typeof errorData.error === 'string'
-          ? errorData.error
-          : typeof errorData.message === 'string'
-          ? errorData.message
-          : null;
-      throw new Error(apiMessage ?? 'Failed to start re-authentication');
-    }
+      if (!response.ok) {
+        // 400 here means our payload didn't match the backend schema (the
+        // route uses jsonValidator). That's a client / data-shape bug, not
+        // something the user can resolve by typing a different password.
+        // Surface a friendly retry-or-contact-support message instead of
+        // leaking a backend "Invalid input" string.
+        if (response.status === 400) {
+          throw new Error(
+            'We could not start the bank reconnection. Please refresh and try again, or contact support if it keeps happening.',
+          );
+        }
 
-    const data = (await response.json()) as { linkToken: string };
-    return { kind: 'ok', linkToken: data.linkToken };
-  }, [itemId]);
+        const errorData = (await response.json().catch(() => ({}))) as {
+          error?: unknown;
+          message?: unknown;
+        };
+        // Defensive: if the backend response carries an object instead of a
+        // string (e.g. a leaked ZodError), `new Error(obj)` would coerce to
+        // "[object Object]" in the toast. Only treat string fields as
+        // user-facing messages; otherwise fall through to the generic copy.
+        const apiMessage =
+          typeof errorData.error === 'string'
+            ? errorData.error
+            : typeof errorData.message === 'string'
+              ? errorData.message
+              : null;
+        throw new Error(apiMessage ?? 'Failed to start re-authentication');
+      }
+
+      const data = (await response.json()) as { linkToken: string };
+      return { kind: 'ok', linkToken: data.linkToken };
+    }, [itemId]);
 
   /**
    * Verifies the re-authentication was successful and surfaces any
@@ -197,56 +197,54 @@ export function usePlaidReauth({
   /**
    * Handles successful Plaid Link completion
    */
-  const handleSuccess: PlaidLinkOnSuccess = useCallback(
-    async () => {
-      // In update mode, Plaid Link doesn't return a new public token
-      // We just need to verify the update was successful
-      cancelWatchdog();
-      setLoading(true);
+  const handleSuccess: PlaidLinkOnSuccess = useCallback(async () => {
+    // In update mode, Plaid Link doesn't return a new public token
+    // We just need to verify the update was successful
+    cancelWatchdog();
+    setLoading(true);
 
-      try {
-        const result = await verifyUpdate();
+    try {
+      const result = await verifyUpdate();
 
-        if (result.verified) {
-          await presentToast({
-            message: 'Bank connection updated successfully',
-            color: 'success',
-            duration: 3000,
-          });
-          // KEEP 10: if the backend filtered any accounts for unsupported
-          // subtypes, surface that as a follow-up info toast so the
-          // user understands why their selected count and the linked
-          // count don't match. Supported subtypes are checking and
-          // savings (depository accounts).
-          if (result.unsupportedAccounts.length > 0) {
-            const count = result.unsupportedAccounts.length;
-            const noun = count === 1 ? 'account' : 'accounts';
-            await presentToast({
-              message: `${count} ${noun} could not be linked because the type isn't supported. Only checking and savings accounts are supported.`,
-              color: 'warning',
-              duration: 7000,
-            });
-          }
-          onSuccessRef.current?.();
-        } else {
-          throw new Error('Re-authentication could not be verified');
-        }
-      } catch (err) {
-        const verifyError = err instanceof Error ? err : new Error('Unknown error');
-        setError(verifyError);
-        onErrorRef.current?.(verifyError);
+      if (result.verified) {
         await presentToast({
-          message: verifyError.message,
-          color: 'danger',
-          duration: 4000,
+          message: 'Bank connection updated successfully',
+          color: 'success',
+          duration: 3000,
         });
-      } finally {
-        setLoading(false);
-        setLinkToken(null);
+        // KEEP 10: if the backend filtered any accounts for unsupported
+        // subtypes, surface that as a follow-up info toast so the
+        // user understands why their selected count and the linked
+        // count don't match. Supported subtypes are checking and
+        // savings (depository accounts).
+        if (result.unsupportedAccounts.length > 0) {
+          const count = result.unsupportedAccounts.length;
+          const noun = count === 1 ? 'account' : 'accounts';
+          await presentToast({
+            message: `${count} ${noun} could not be linked because the type isn't supported. Only checking and savings accounts are supported.`,
+            color: 'warning',
+            duration: 7000,
+          });
+        }
+        onSuccessRef.current?.();
+      } else {
+        throw new Error('Re-authentication could not be verified');
       }
-    },
-    [verifyUpdate, presentToast, cancelWatchdog]
-  );
+    } catch (err) {
+      const verifyError =
+        err instanceof Error ? err : new Error('Unknown error');
+      setError(verifyError);
+      onErrorRef.current?.(verifyError);
+      await presentToast({
+        message: verifyError.message,
+        color: 'danger',
+        duration: 4000,
+      });
+    } finally {
+      setLoading(false);
+      setLinkToken(null);
+    }
+  }, [verifyUpdate, presentToast, cancelWatchdog]);
 
   // Configure Plaid Link for update mode
   const plaidConfig: PlaidLinkOptions = {
@@ -255,7 +253,11 @@ export function usePlaidReauth({
     onExit: (plaidError) => {
       cancelWatchdog();
       if (plaidError) {
-        setError(new Error(plaidError.display_message || 'Re-authentication cancelled'));
+        setError(
+          new Error(
+            plaidError.display_message || 'Re-authentication cancelled',
+          ),
+        );
       }
       setLoading(false);
       setLinkToken(null);
@@ -293,7 +295,7 @@ export function usePlaidReauth({
         setLoading(false);
         await presentToast({
           message:
-            'This bank can\'t be reconnected automatically. Tap the trash icon to disconnect it, then tap the plus icon to add it again.',
+            "This bank can't be reconnected automatically. Tap the trash icon to disconnect it, then tap the plus icon to add it again.",
           color: 'warning',
           duration: 7000,
         });
@@ -320,7 +322,8 @@ export function usePlaidReauth({
       }, PLAID_LINK_READY_TIMEOUT_MS);
       // The useEffect above will handle opening when ready becomes true
     } catch (err) {
-      const startError = err instanceof Error ? err : new Error('Unknown error');
+      const startError =
+        err instanceof Error ? err : new Error('Unknown error');
       setError(startError);
       setLoading(false);
       await presentToast({

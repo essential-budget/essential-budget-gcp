@@ -8,6 +8,8 @@
   "scripts": {
     "build": "turbo run build",
     "lint": "turbo run lint",
+    "format": "prettier --write \"apps/*/src/**/*.{ts,tsx}\" \"packages/*/src/**/*.{ts,tsx}\"",
+    "format:check": "prettier --check --cache \"apps/*/src/**/*.{ts,tsx}\" \"packages/*/src/**/*.{ts,tsx}\"",
     "type-check": "turbo run type-check",
     "test": "turbo run test",
     "test:integration": "cd apps/backend && bun test:integration",
@@ -49,6 +51,7 @@
     "eslint-plugin-unused-imports": "^4.3.0",
     "knip": "^5.70.2",
     "pgsql-ast-parser": "^12.0.1",
+    "prettier": "^3.6.2",
     "ts-morph": "^27.0.2",
     "turbo": "^2.6.0",
     "typescript": "^5.9.3"

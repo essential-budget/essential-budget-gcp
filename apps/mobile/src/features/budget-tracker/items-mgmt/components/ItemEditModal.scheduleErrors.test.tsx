@@ -11,15 +11,12 @@ vi.mock('../hooks/useItemForm', () => ({
   useItemForm: mockUseItemForm,
 }));
 
-vi.mock(
-  '@/features/budget-tracker/items-mgmt/components/ScheduleForm',
-  () => ({
-    default: (props: any) => {
-      mockScheduleFormProps(props);
-      return <div data-testid="schedule-form-stub" />;
-    },
-  }),
-);
+vi.mock('@/features/budget-tracker/items-mgmt/components/ScheduleForm', () => ({
+  default: (props: any) => {
+    mockScheduleFormProps(props);
+    return <div data-testid="schedule-form-stub" />;
+  },
+}));
 
 vi.mock('@/core/hooks/useApiRequest', () => ({
   useApiRequest: () => ({ request: vi.fn(), requestOrThrow: vi.fn() }),
@@ -82,11 +79,14 @@ vi.mock('@/core/components/FieldLabel', () => ({
 }));
 
 vi.mock('@/core/components/EBToggle', () => ({
-  EBToggle: ({ checked }: any) => <input type="checkbox" defaultChecked={checked} />,
+  EBToggle: ({ checked }: any) => (
+    <input type="checkbox" defaultChecked={checked} />
+  ),
 }));
 
 vi.mock('@/core/components/StandardModalLayout', () => ({
-  default: ({ children, isOpen }: any) => (isOpen ? <div>{children}</div> : null),
+  default: ({ children, isOpen }: any) =>
+    isOpen ? <div>{children}</div> : null,
 }));
 
 vi.mock('@/core/components/SelectionModal', () => ({
@@ -229,7 +229,9 @@ describe('ItemEditModal — schedule error visibility', () => {
     );
     expect(mockScheduleFormProps).toHaveBeenCalled();
     const lastProps =
-      mockScheduleFormProps.mock.calls[mockScheduleFormProps.mock.calls.length - 1][0];
+      mockScheduleFormProps.mock.calls[
+        mockScheduleFormProps.mock.calls.length - 1
+      ][0];
     expect(lastProps.validateOnMount).toBe(true);
   });
 
@@ -241,7 +243,9 @@ describe('ItemEditModal — schedule error visibility', () => {
       }),
     );
     const lastProps =
-      mockScheduleFormProps.mock.calls[mockScheduleFormProps.mock.calls.length - 1][0];
+      mockScheduleFormProps.mock.calls[
+        mockScheduleFormProps.mock.calls.length - 1
+      ][0];
     expect(lastProps.validateOnMount).toBe(true);
   });
 
@@ -253,7 +257,9 @@ describe('ItemEditModal — schedule error visibility', () => {
       }),
     );
     const lastProps =
-      mockScheduleFormProps.mock.calls[mockScheduleFormProps.mock.calls.length - 1][0];
+      mockScheduleFormProps.mock.calls[
+        mockScheduleFormProps.mock.calls.length - 1
+      ][0];
     expect(lastProps.validateOnMount).toBe(false);
   });
 });
@@ -264,8 +270,13 @@ describe('ItemEditModal — Delete button visibility (P2.1)', () => {
     mockScheduleFormProps.mockReset();
   });
 
-  const renderWithItem = (item: Item | undefined, formOverrides: Record<string, unknown> = {}) => {
-    mockUseItemForm.mockReturnValue(baseFormReturn({ isEditing: !!item, ...formOverrides }));
+  const renderWithItem = (
+    item: Item | undefined,
+    formOverrides: Record<string, unknown> = {},
+  ) => {
+    mockUseItemForm.mockReturnValue(
+      baseFormReturn({ isEditing: !!item, ...formOverrides }),
+    );
     return render(
       <ItemEditModal
         isOpen={true}
@@ -306,7 +317,9 @@ describe('ItemEditModal — Delete button visibility (P2.1)', () => {
       auto: false,
       sort: 1,
       upd: '2026-05-01',
-      sch: [{ id: 'sch-1', amt: 9791, rep: true, weekly: false, evy: 1, dts: [1] }],
+      sch: [
+        { id: 'sch-1', amt: 9791, rep: true, weekly: false, evy: 1, dts: [1] },
+      ],
     } as Item;
     renderWithItem(savedItem);
     expect(screen.getByText('Delete Item')).toBeTruthy();

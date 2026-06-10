@@ -221,11 +221,21 @@ export interface ApiRequestOptions<T = unknown> {
  * ```
  */
 export function useApiRequest() {
-  const { guardOffline, presentSuccess, presentApiError, presentVersionConflict } = useAppToast();
+  const {
+    guardOffline,
+    presentSuccess,
+    presentApiError,
+    presentVersionConflict,
+  } = useAppToast();
 
   // Track mount status to prevent toasts after unmount
   const mountedRef = useRef(true);
-  useEffect(() => () => { mountedRef.current = false; }, []);
+  useEffect(
+    () => () => {
+      mountedRef.current = false;
+    },
+    [],
+  );
 
   /**
    * Internal shared implementation for both request() and requestOrThrow().
@@ -253,7 +263,8 @@ export function useApiRequest() {
     } = options;
 
     // Generate correlation ID if tracking SSE confirmation or using optimistic updates
-    const correlationId = (awaitSSEConfirmation || optimistic) ? generateCorrelationId() : undefined;
+    const correlationId =
+      awaitSSEConfirmation || optimistic ? generateCorrelationId() : undefined;
 
     // Pre-flight offline check
     if (checkOffline && guardOffline()) {
@@ -261,10 +272,20 @@ export function useApiRequest() {
         message: 'You are offline. Please check your internet connection.',
         code: 'OFFLINE',
       };
-      try { onError?.(error, true); } catch (e) { console.error('onError callback threw:', e); }
-      try { onSettled?.(); } catch (e) { console.error('onSettled callback threw:', e); }
+      try {
+        onError?.(error, true);
+      } catch (e) {
+        console.error('onError callback threw:', e);
+      }
+      try {
+        onSettled?.();
+      } catch (e) {
+        console.error('onSettled callback threw:', e);
+      }
       if (mode === 'throw') {
-        const offlineError = new Error(error.message) as Error & { code: string };
+        const offlineError = new Error(error.message) as Error & {
+          code: string;
+        };
         offlineError.code = 'OFFLINE';
         throw offlineError;
       }
@@ -274,7 +295,11 @@ export function useApiRequest() {
     // Register SSE tracking BEFORE the API call to prevent race conditions
     // where the SSE event arrives before tracking is registered
     if (awaitSSEConfirmation && correlationId) {
-      mutationConfirmationTracker.trackMutation(correlationId, sseConfirmationTimeoutMs, sseRequiresBudget);
+      mutationConfirmationTracker.trackMutation(
+        correlationId,
+        sseConfirmationTimeoutMs,
+        sseRequiresBudget,
+      );
     }
 
     try {
@@ -286,9 +311,10 @@ export function useApiRequest() {
       // SSE cancellation or optimistic rollback on an otherwise successful API call
       if (successMessage && mountedRef.current) {
         try {
-          const message = typeof successMessage === 'function'
-            ? successMessage(data)
-            : successMessage;
+          const message =
+            typeof successMessage === 'function'
+              ? successMessage(data)
+              : successMessage;
           presentSuccess(message);
         } catch (e) {
           console.error('successMessage callback threw:', e);
@@ -296,7 +322,11 @@ export function useApiRequest() {
       }
 
       // Callbacks fire regardless of mount state (callers may need cleanup)
-      try { onSuccess?.(data); } catch (e) { console.error('onSuccess callback threw:', e); }
+      try {
+        onSuccess?.(data);
+      } catch (e) {
+        console.error('onSuccess callback threw:', e);
+      }
       if (mode === 'throw') return data;
       return { ok: true, data, error: null };
     } catch (rawError) {
@@ -326,7 +356,11 @@ export function useApiRequest() {
           message: rawError.message,
           code: 'VERSION_CONFLICT',
         };
-        try { onError?.(error, false); } catch (e) { console.error('onError callback threw:', e); }
+        try {
+          onError?.(error, false);
+        } catch (e) {
+          console.error('onError callback threw:', e);
+        }
         if (mode === 'throw') throw rawError;
         return { ok: false, data: null, error, offline: false };
       }
@@ -338,11 +372,19 @@ export function useApiRequest() {
         presentApiError(rawError, context);
       }
 
-      try { onError?.(error, false); } catch (e) { console.error('onError callback threw:', e); }
+      try {
+        onError?.(error, false);
+      } catch (e) {
+        console.error('onError callback threw:', e);
+      }
       if (mode === 'throw') throw rawError;
       return { ok: false, data: null, error, offline: false };
     } finally {
-      try { onSettled?.(); } catch (e) { console.error('onSettled callback threw:', e); }
+      try {
+        onSettled?.();
+      } catch (e) {
+        console.error('onSettled callback threw:', e);
+      }
     }
   }
 
@@ -353,11 +395,11 @@ export function useApiRequest() {
   const request = useCallback(
     async <T>(
       fn: ((opts: ApiCallOptions) => Promise<T>) | (() => Promise<T>),
-      options: ApiRequestOptions<T>
+      options: ApiRequestOptions<T>,
     ): Promise<ApiResult<T>> => {
       return executeRequest(fn, options, 'return') as Promise<ApiResult<T>>;
     },
-    [guardOffline, presentSuccess, presentApiError, presentVersionConflict]
+    [guardOffline, presentSuccess, presentApiError, presentVersionConflict],
   );
 
   /**
@@ -367,11 +409,11 @@ export function useApiRequest() {
   const requestOrThrow = useCallback(
     async <T>(
       fn: ((opts: ApiCallOptions) => Promise<T>) | (() => Promise<T>),
-      options: ApiRequestOptions<T>
+      options: ApiRequestOptions<T>,
     ): Promise<T> => {
       return executeRequest(fn, options, 'throw') as Promise<T>;
     },
-    [guardOffline, presentSuccess, presentApiError, presentVersionConflict]
+    [guardOffline, presentSuccess, presentApiError, presentVersionConflict],
   );
 
   return { request, requestOrThrow };
@@ -385,4 +427,5 @@ export function useApiRequest() {
  * type Items = ExtractApiData<typeof result>; // Item[]
  * ```
  */
-export type ExtractApiData<R> = R extends ApiResult<infer T, unknown> ? T : never;
+export type ExtractApiData<R> =
+  R extends ApiResult<infer T, unknown> ? T : never;

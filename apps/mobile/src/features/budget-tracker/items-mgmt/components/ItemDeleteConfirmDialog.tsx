@@ -49,8 +49,8 @@ const ItemDeleteConfirmDialog: React.FC<ItemDeleteConfirmDialogProps> = ({
   useEffect(() => {
     if (isOpen && item) {
       // Aggregate resolved/deleted positions from all schedules
-      const resolvedCount = item.sch?.flatMap(s => s.res || []).length || 0;
-      const deletedCount = item.sch?.flatMap(s => s.del || []).length || 0;
+      const resolvedCount = item.sch?.flatMap((s) => s.res || []).length || 0;
+      const deletedCount = item.sch?.flatMap((s) => s.del || []).length || 0;
       const totalEvents = resolvedCount + deletedCount;
       const hasPaymentHistory = totalEvents > 0;
       const scheduleCount = item.sch?.length || 0;
@@ -147,7 +147,12 @@ const ItemDeleteConfirmDialog: React.FC<ItemDeleteConfirmDialogProps> = ({
 
   if (!analysis) {
     return (
-      <StandardModalLayout isOpen={isOpen} onClose={onClose} title="Delete Item" useReadableFonts>
+      <StandardModalLayout
+        isOpen={isOpen}
+        onClose={onClose}
+        title="Delete Item"
+        useReadableFonts
+      >
         <IonContent>
           <div className="ion-padding">
             <IonText>
@@ -160,7 +165,12 @@ const ItemDeleteConfirmDialog: React.FC<ItemDeleteConfirmDialogProps> = ({
   }
 
   return (
-    <StandardModalLayout isOpen={isOpen} onClose={onClose} title="Delete Item" useReadableFonts>
+    <StandardModalLayout
+      isOpen={isOpen}
+      onClose={onClose}
+      title="Delete Item"
+      useReadableFonts
+    >
       <IonContent>
         <div className="ion-padding">
           {/* Warning */}

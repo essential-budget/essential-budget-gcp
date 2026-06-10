@@ -252,7 +252,8 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
 
     // Settings modal state
     const [isSettingsOpen, setIsSettingsOpen] = useState(false);
-    const [isAggregatedPeriodInfoOpen, setIsAggregatedPeriodInfoOpen] = useState(false);
+    const [isAggregatedPeriodInfoOpen, setIsAggregatedPeriodInfoOpen] =
+      useState(false);
     const [showTrendLine, setShowTrendLine] = useState(true);
     const [normalizeBarHeights, setNormalizeBarHeights] = useState(true);
     // Fixed Y-axis width to prevent re-render/shift on load
@@ -1223,7 +1224,9 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
                 item.children = data.events
                   .sort((a, b) => a.payOn.getTime() - b.payOn.getTime())
                   .map((event) => {
-                    const isPaid = event.sts === ItemEventStatus.Paid || event.sts === ItemEventStatus.Resolved;
+                    const isPaid =
+                      event.sts === ItemEventStatus.Paid ||
+                      event.sts === ItemEventStatus.Resolved;
                     return {
                       id: `${itemId}__event__${event.id}`,
                       name: `${formatEventDate(event.payOn)}${isPaid ? ' ✓' : ''}`,
@@ -1676,7 +1679,13 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
               .append('path')
               .attr(
                 'd',
-                createTopRoundedRectPath(0, barTop, barWidth, barHeight, cornerRadius),
+                createTopRoundedRectPath(
+                  0,
+                  barTop,
+                  barWidth,
+                  barHeight,
+                  cornerRadius,
+                ),
               );
           }
         } else {
@@ -1853,7 +1862,13 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
               .append('path')
               .attr(
                 'd',
-                createTopRoundedRectPath(0, barTop, barWidth, barHeight, cornerRadius),
+                createTopRoundedRectPath(
+                  0,
+                  barTop,
+                  barWidth,
+                  barHeight,
+                  cornerRadius,
+                ),
               );
           }
         } else {
@@ -2276,7 +2291,6 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
             .delay((_d, i) => 1000 + i * 50)
             .attr('r', 4);
         }
-
       } else {
         // Remove trend line elements when hidden
         g.selectAll('path.line-net').remove();
@@ -2745,7 +2759,9 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
                     )}
                     {hoveredSegmentInfo.segment.event.sts ===
                       ItemEventStatus.Deleted && (
-                      <span style={{ color: 'var(--ion-color-danger)' }}>✗</span>
+                      <span style={{ color: 'var(--ion-color-danger)' }}>
+                        ✗
+                      </span>
                     )}
                   </div>
                   <div
@@ -2984,7 +3000,13 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
               onResetZoom={resetZoom}
               style={{ paddingLeft: '24px' }}
             />
-            <IonListHeader style={{ fontSize: '1.125rem', fontWeight: 500, marginTop: '8px' }}>
+            <IonListHeader
+              style={{
+                fontSize: '1.125rem',
+                fontWeight: 500,
+                marginTop: '8px',
+              }}
+            >
               Display Options
             </IonListHeader>
             <IonItem

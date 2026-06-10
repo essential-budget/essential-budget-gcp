@@ -14,4 +14,3 @@ export { PlaidBalanceDisplay } from './components/PlaidBalanceDisplay';
 export { UpdateBalanceDialog } from './components/UpdateBalanceDialog';
 export { AccountPlaidSection } from './components/AccountPlaidSection';
 export { ConnectedBanksSettings } from './components/ConnectedBanksSettings';
-

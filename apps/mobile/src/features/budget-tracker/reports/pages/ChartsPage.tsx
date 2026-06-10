@@ -48,7 +48,10 @@ import ChartToolbar from '../components/ChartToolbar';
 import { PeriodType } from '../components/charts/PeriodSelector';
 import { chartTypes } from '../constants/chartTypes';
 import { usePlaidAccess } from '@/features/plaid';
-import { ReconciliationDialog, useReconciliationLauncher } from '@/features/ai/transaction-analysis';
+import {
+  ReconciliationDialog,
+  useReconciliationLauncher,
+} from '@/features/ai/transaction-analysis';
 import { subscriptionService } from '@/core/features/subscription/services/SubscriptionService';
 import AccountEditModal from '@/features/budget-tracker/accounts-mgmt/components/AccountEditModal';
 import CategoryEditModal from '@/features/budget-tracker/categories-mgmt/components/CategoryEditModal';
@@ -101,11 +104,15 @@ const ChartsPage: React.FC = () => {
 
   // URL is the source of truth for selected chart
   // Detect subscriptions route (has its own path, not under /charts/:chartName)
-  const isSubscriptionsRoute = window.location.pathname.endsWith('/subscriptions');
+  const isSubscriptionsRoute =
+    window.location.pathname.endsWith('/subscriptions');
   // Fall back to default chart if subscriptions URL is accessed without access
-  const selectedChart = (isSubscriptionsRoute && !isPlaidAvailable)
-    ? DEFAULT_CHART
-    : (isSubscriptionsRoute ? 'subscriptions' : (chartName || DEFAULT_CHART));
+  const selectedChart =
+    isSubscriptionsRoute && !isPlaidAvailable
+      ? DEFAULT_CHART
+      : isSubscriptionsRoute
+        ? 'subscriptions'
+        : chartName || DEFAULT_CHART;
 
   // Track if we've done URL normalization (entering via /reports without chartName)
   const hasNormalizedUrl = useRef(!!chartName || isSubscriptionsRoute);
@@ -163,12 +170,20 @@ const ChartsPage: React.FC = () => {
       hasNormalizedUrl.current = true;
       StorageUtils.getSelectedChart().then((savedChart) => {
         // Fall back to default if saved chart is subscriptions but not available for this budget
-        const chartToUse = (savedChart === 'subscriptions' && !isPlaidAvailable)
-          ? DEFAULT_CHART
-          : (savedChart || DEFAULT_CHART);
-        const normalizedRoute = chartToUse === 'subscriptions'
-          ? ROUTES.BUDGET_TRACKER_REPORTS_SUBSCRIPTIONS.replace(':budgetId', budgetId)
-          : ROUTES.BUDGET_TRACKER_REPORTS_CHART.replace(':budgetId', budgetId).replace(':chartName', chartToUse);
+        const chartToUse =
+          savedChart === 'subscriptions' && !isPlaidAvailable
+            ? DEFAULT_CHART
+            : savedChart || DEFAULT_CHART;
+        const normalizedRoute =
+          chartToUse === 'subscriptions'
+            ? ROUTES.BUDGET_TRACKER_REPORTS_SUBSCRIPTIONS.replace(
+                ':budgetId',
+                budgetId,
+              )
+            : ROUTES.BUDGET_TRACKER_REPORTS_CHART.replace(
+                ':budgetId',
+                budgetId,
+              ).replace(':chartName', chartToUse);
         replace(normalizedRoute);
       });
     }
@@ -185,9 +200,16 @@ const ChartsPage: React.FC = () => {
 
       StorageUtils.saveSelectedChart(chartId);
 
-      const route = chartId === 'subscriptions'
-        ? ROUTES.BUDGET_TRACKER_REPORTS_SUBSCRIPTIONS.replace(':budgetId', budgetId)
-        : ROUTES.BUDGET_TRACKER_REPORTS_CHART.replace(':budgetId', budgetId).replace(':chartName', chartId);
+      const route =
+        chartId === 'subscriptions'
+          ? ROUTES.BUDGET_TRACKER_REPORTS_SUBSCRIPTIONS.replace(
+              ':budgetId',
+              budgetId,
+            )
+          : ROUTES.BUDGET_TRACKER_REPORTS_CHART.replace(
+              ':budgetId',
+              budgetId,
+            ).replace(':chartName', chartId);
       navigate(route);
     },
     [budgetId, navigate, periodOffset],
@@ -525,16 +547,13 @@ const ChartsPage: React.FC = () => {
     if (selection.type === 'itemEvent' || selection.type === 'event') {
       const itemEvent = selection.entity as ItemEvent;
       budgetTrackerService.selectItemEvent(itemEvent);
-      await request(
-        (opts) => budgetTrackerService.payItemEvent(opts),
-        {
-          context:
-            itemEvent.sts === ItemEventStatus.Paid
-              ? 'mark as unpaid'
-              : 'mark as paid',
-          awaitSSEConfirmation: true,
-        }
-      );
+      await request((opts) => budgetTrackerService.payItemEvent(opts), {
+        context:
+          itemEvent.sts === ItemEventStatus.Paid
+            ? 'mark as unpaid'
+            : 'mark as paid',
+        awaitSSEConfirmation: true,
+      });
     }
   }, [
     sankeySelection,
@@ -572,14 +591,11 @@ const ChartsPage: React.FC = () => {
       } else {
         budgetTrackerService.selectItemEvent(event);
         await new Promise((resolve) => setTimeout(resolve, 50));
-        await request(
-          (opts) => budgetTrackerService.resolveItemEvent(opts),
-          {
-            context: 'resolve',
-            optimistic: true,
-            awaitSSEConfirmation: true,
-          }
-        );
+        await request((opts) => budgetTrackerService.resolveItemEvent(opts), {
+          context: 'resolve',
+          optimistic: true,
+          awaitSSEConfirmation: true,
+        });
       }
     }
   }, [
@@ -653,7 +669,7 @@ const ChartsPage: React.FC = () => {
             successMessage: `Item "${itemName}" deleted`,
             optimistic: true,
             awaitSSEConfirmation: true,
-          }
+          },
         );
         break;
       }
@@ -668,7 +684,7 @@ const ChartsPage: React.FC = () => {
             successMessage: `Event "${eventName}" deleted`,
             optimistic: true,
             awaitSSEConfirmation: true,
-          }
+          },
         );
         break;
       }
@@ -695,7 +711,7 @@ const ChartsPage: React.FC = () => {
           awaitSSEConfirmation: true,
           onSuccess: () => setEditingAccount(null),
           onSettled: () => setIsSavingAccount(false),
-        }
+        },
       );
     },
     [budgetTrackerService, request],
@@ -711,7 +727,7 @@ const ChartsPage: React.FC = () => {
           awaitSSEConfirmation: true,
           onSuccess: () => setEditingCategory(null),
           onSettled: () => setIsSavingCategory(false),
-        }
+        },
       );
     },
     [budgetTrackerService, request],
@@ -722,7 +738,12 @@ const ChartsPage: React.FC = () => {
       if (!deletingCategory) return;
       const categoryName = deletingCategory.nm;
       await request(
-        (opts) => budgetTrackerService.deleteCategory(deletingCategory.id!, replacementCategoryId, opts),
+        (opts) =>
+          budgetTrackerService.deleteCategory(
+            deletingCategory.id!,
+            replacementCategoryId,
+            opts,
+          ),
         {
           context: 'delete category',
           successMessage: `Category "${categoryName}" deleted`,
@@ -734,7 +755,7 @@ const ChartsPage: React.FC = () => {
             setSunburstSelection(null);
             setUpcomingExpenseSelection(null);
           },
-        }
+        },
       );
     },
     [deletingCategory, budgetTrackerService, request],
@@ -749,7 +770,12 @@ const ChartsPage: React.FC = () => {
       const accountName = deletingAccount.nm;
 
       await request(
-        (opts) => budgetTrackerService.deleteAccount(deletingAccount.id!, replacementAccountId, opts),
+        (opts) =>
+          budgetTrackerService.deleteAccount(
+            deletingAccount.id!,
+            replacementAccountId,
+            opts,
+          ),
         {
           context: 'delete account',
           successMessage: `Account "${accountName}" deleted`,
@@ -770,7 +796,7 @@ const ChartsPage: React.FC = () => {
               navigate(setupRoute);
             }
           },
-        }
+        },
       );
     },
     [
@@ -1251,7 +1277,7 @@ const ChartsPage: React.FC = () => {
                       context: 'resolve',
                       optimistic: true,
                       awaitSSEConfirmation: true,
-                    }
+                    },
                   );
                 }
               }}

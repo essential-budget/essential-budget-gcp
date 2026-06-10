@@ -77,7 +77,12 @@ export interface ItemService extends Repository<Item> {
    * @param select Whether to select the item after saving
    * @param opts API call options (correlation ID for SSE tracking)
    */
-  saveItem(item: Item, batch?: unknown, select?: boolean, opts?: ApiCallOptions): Promise<void>;
+  saveItem(
+    item: Item,
+    batch?: unknown,
+    select?: boolean,
+    opts?: ApiCallOptions,
+  ): Promise<void>;
 
   /**
    * Deletes an item

@@ -1,7 +1,10 @@
 import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import type { DecodedIdToken } from 'firebase-admin/auth';
-import { createItemRepository, createCategoryRepository } from '../repositories';
+import {
+  createItemRepository,
+  createCategoryRepository,
+} from '../repositories';
 import type { Item, Category } from '@my-eb-app/shared/types/budget-tracker';
 import { createTrackedAIProvider } from '../lib/services/ai-provider-tracked.service';
 import {
@@ -66,7 +69,12 @@ budgetAnalyzeRoutes.post('/:budgetId/analyze', async (c) => {
   const budgetId = c.req.param('budgetId');
 
   // Validate UUID format
-  if (!budgetId || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(budgetId)) {
+  if (
+    !budgetId ||
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+      budgetId,
+    )
+  ) {
     return c.json({ error: 'Invalid budget ID format' }, 400);
   }
 
@@ -75,10 +83,15 @@ budgetAnalyzeRoutes.post('/:budgetId/analyze', async (c) => {
     const options = getRepositoryOptions(c);
     const pgUser = await ensurePostgresUser(user.uid, user.email, options);
 
-    console.log(`[Budget Analyze] [${correlationId}] Request for budget: ${budgetId}`);
+    console.log(
+      `[Budget Analyze] [${correlationId}] Request for budget: ${budgetId}`,
+    );
 
     // Rate limit: 5 requests/minute per user (endpoint triggers Plaid API calls)
-    const rateLimitResult = await checkRateLimit(`analyze:${pgUser.id}`, RATE_LIMITS.BUDGET_ANALYSIS);
+    const rateLimitResult = await checkRateLimit(
+      `analyze:${pgUser.id}`,
+      RATE_LIMITS.BUDGET_ANALYSIS,
+    );
     if (!rateLimitResult.allowed) {
       throw new HTTPException(429, {
         message: `Too many requests. Please try again in ${rateLimitResult.resetInSeconds} seconds.`,
@@ -99,15 +112,24 @@ budgetAnalyzeRoutes.post('/:budgetId/analyze', async (c) => {
     await rejectPlaidBudgetIfNotAuthorized(budgetId, pgUser.id);
 
     // Check for file-uploaded transactions in request body
-    let fileTransactions: z.infer<typeof AnalyzeTransactionSchema>[] | null = null;
+    let fileTransactions: z.infer<typeof AnalyzeTransactionSchema>[] | null =
+      null;
     const contentType = c.req.header('content-type') || '';
     if (contentType.includes('application/json')) {
       try {
         const body = await c.req.json();
         if (body?.transactions && Array.isArray(body.transactions)) {
-          const parsed = z.array(AnalyzeTransactionSchema).safeParse(body.transactions);
+          const parsed = z
+            .array(AnalyzeTransactionSchema)
+            .safeParse(body.transactions);
           if (!parsed.success) {
-            return c.json({ error: 'Invalid transactions format', details: parsed.error.issues }, 400);
+            return c.json(
+              {
+                error: 'Invalid transactions format',
+                details: parsed.error.issues,
+              },
+              400,
+            );
           }
           fileTransactions = parsed.data;
         }
@@ -119,7 +141,8 @@ budgetAnalyzeRoutes.post('/:budgetId/analyze', async (c) => {
     // Determine routing: Plaid-deterministic if any active linked account AND
     // no file upload override. File upload always wins when present.
     const linkState = await getBudgetPlaidLinkState(budgetId, pgUser.id);
-    const useDeterministicPlaid = !fileTransactions && linkState.activeLinkedAccountCount > 0;
+    const useDeterministicPlaid =
+      !fileTransactions && linkState.activeLinkedAccountCount > 0;
 
     const hashOnly = c.req.query('hashOnly') === 'true';
     const promptOnly = c.req.query('promptOnly') === 'true';
@@ -140,7 +163,9 @@ budgetAnalyzeRoutes.post('/:budgetId/analyze', async (c) => {
     // Load budget items / categories (shared by all paths)
     const itemRepo = createItemRepository(options);
     const budgetItemsRaw = await itemRepo.findByBudgetId(pgUser.id, budgetId);
-    const validBudgetItems = budgetItemsRaw.filter((item): item is Item => item !== null);
+    const validBudgetItems = budgetItemsRaw.filter(
+      (item): item is Item => item !== null,
+    );
     const categoryRepo = createCategoryRepository(options);
     const categoryTree = await categoryRepo.findByBudgetId(pgUser.id, budgetId);
 
@@ -150,7 +175,11 @@ budgetAnalyzeRoutes.post('/:budgetId/analyze', async (c) => {
     let plaidDataCache: PlaidAnalysisData | null | undefined;
     const getPlaidData = async (): Promise<PlaidAnalysisData | null> => {
       if (plaidDataCache !== undefined) return plaidDataCache;
-      plaidDataCache = await syncPlaidDataForAnalysis(pgUser.id, budgetId, correlationId);
+      plaidDataCache = await syncPlaidDataForAnalysis(
+        pgUser.id,
+        budgetId,
+        correlationId,
+      );
       return plaidDataCache;
     };
 
@@ -161,7 +190,9 @@ budgetAnalyzeRoutes.post('/:budgetId/analyze', async (c) => {
       const plaidData = await getPlaidData();
       if (!plaidData) {
         return c.json({
-          newItems: [], updates: [], removals: [],
+          newItems: [],
+          updates: [],
+          removals: [],
           summary: 'No bank accounts linked to this budget.',
           analysisPath: 'plaid-deterministic' satisfies CompareBudgetPath,
         });
@@ -173,7 +204,10 @@ budgetAnalyzeRoutes.post('/:budgetId/analyze', async (c) => {
       // proxy on the deterministic path.
       const deterministicHashInput = JSON.stringify({
         items: validBudgetItems
-          .map((i) => `${i.id}:${i.ver ?? 0}:${i.sch?.[0]?.amt ?? 0}:${i.bnk ?? ''}:${i.plaidStreamId ?? ''}:${i.trk ?? false}`)
+          .map(
+            (i) =>
+              `${i.id}:${i.ver ?? 0}:${i.sch?.[0]?.amt ?? 0}:${i.bnk ?? ''}:${i.plaidStreamId ?? ''}:${i.trk ?? false}`,
+          )
           .sort(),
         streams: plaidData.analysisStreams
           .map((s) => `${s.streamId}:${s.lastAmount}:${s.status}`)
@@ -182,17 +216,25 @@ budgetAnalyzeRoutes.post('/:budgetId/analyze', async (c) => {
         syncOk: `${plaidData.syncStatus.recurringSyncSucceededForAllItems}:${plaidData.syncStatus.transactionSyncSucceededForAllItems}`,
       });
       const crypto = await import('crypto');
-      const dataHash = crypto.createHash('sha256').update(deterministicHashInput).digest('hex').substring(0, 16);
+      const dataHash = crypto
+        .createHash('sha256')
+        .update(deterministicHashInput)
+        .digest('hex')
+        .substring(0, 16);
 
       if (hashOnly) {
         return c.json({
-          newItems: [], updates: [], removals: [], summary: '',
+          newItems: [],
+          updates: [],
+          removals: [],
+          summary: '',
           dataHash,
           analysisPath: 'plaid-deterministic' satisfies CompareBudgetPath,
         });
       }
 
-      const items: CompareBudgetItem[] = validBudgetItems.map(toCompareBudgetItem);
+      const items: CompareBudgetItem[] =
+        validBudgetItems.map(toCompareBudgetItem);
       const result = computeCompareBudgetForPlaid({
         budgetItems: items,
         streams: plaidData.analysisStreams,
@@ -214,7 +256,11 @@ budgetAnalyzeRoutes.post('/:budgetId/analyze', async (c) => {
         source: 'plaid',
         tier: 'integrated',
         path: 'plaid-deterministic',
-        hasResults: result.newItems.length + result.updates.length + result.removals.length > 0,
+        hasResults:
+          result.newItems.length +
+            result.updates.length +
+            result.removals.length >
+          0,
         findingCounts: {
           new: result.newItems.length,
           update: result.updates.length,
@@ -241,13 +287,21 @@ budgetAnalyzeRoutes.post('/:budgetId/analyze', async (c) => {
     // Build account context (file path builds from input; non-Plaid no-file
     // path queries budget accounts directly).
     let accountSections: Array<{ accountName: string; transactions: string }>;
-    let promptStreams: Array<{ streamId: string; merchant: string; frequency: string; amount: number; accountName: string }>;
+    let promptStreams: Array<{
+      streamId: string;
+      merchant: string;
+      frequency: string;
+      amount: number;
+      accountName: string;
+    }>;
     let accountIdToName: Map<string, string>;
     let accountNameToId: Map<string, string>;
     let fileTxByBudgetAccountId: CompareBudgetTransaction[] = [];
 
     if (fileTransactions) {
-      console.log(`[Budget Analyze] [${correlationId}] Using ${fileTransactions.length} file-uploaded transactions`);
+      console.log(
+        `[Budget Analyze] [${correlationId}] Using ${fileTransactions.length} file-uploaded transactions`,
+      );
 
       const budgetAccounts = await sql<Array<{ id: string; name: string }>>`
         SELECT a.id, a.name FROM accounts a
@@ -284,7 +338,9 @@ budgetAnalyzeRoutes.post('/:budgetId/analyze', async (c) => {
       const plaidData = await getPlaidData(); // may be null
       if (!plaidData) {
         return c.json({
-          newItems: [], updates: [], removals: [],
+          newItems: [],
+          updates: [],
+          removals: [],
           summary: 'No bank accounts linked to this budget.',
           analysisPath: 'ai' satisfies CompareBudgetPath,
         });
@@ -292,7 +348,9 @@ budgetAnalyzeRoutes.post('/:budgetId/analyze', async (c) => {
       accountSections = plaidData.accountSections;
       promptStreams = plaidData.promptStreams;
       accountIdToName = plaidData.accountIdToName;
-      accountNameToId = new Map(Array.from(accountIdToName.entries()).map(([id, name]) => [name, id]));
+      accountNameToId = new Map(
+        Array.from(accountIdToName.entries()).map(([id, name]) => [name, id]),
+      );
       fileTxByBudgetAccountId = plaidData.recentTransactions.map((t) => ({
         budgetAccountId: t.budgetAccountId,
         date: t.date,
@@ -304,8 +362,12 @@ budgetAnalyzeRoutes.post('/:budgetId/analyze', async (c) => {
     // Deterministic suppression (file path): items that match transactions
     // by bnk/nm in the same account must NOT be sent to the AI as "new
     // candidates" — that's the v2.2 file-path bug.
-    const compareItems: CompareBudgetItem[] = validBudgetItems.map(toCompareBudgetItem);
-    const filteredFileTxs = filterTransactionsForAIPrompt(fileTxByBudgetAccountId, compareItems);
+    const compareItems: CompareBudgetItem[] =
+      validBudgetItems.map(toCompareBudgetItem);
+    const filteredFileTxs = filterTransactionsForAIPrompt(
+      fileTxByBudgetAccountId,
+      compareItems,
+    );
 
     // Rebuild AI prompt input from the filtered transaction set.
     if (fileTransactions) {
@@ -319,10 +381,12 @@ budgetAnalyzeRoutes.post('/:budgetId/analyze', async (c) => {
         lines.push(`${dateStr},${tx.description},${amountDollars}`);
         txByAccountName.set(accountName, lines);
       }
-      accountSections = Array.from(txByAccountName.entries()).map(([accountName, lines]) => ({
-        accountName,
-        transactions: lines.join('\n'),
-      }));
+      accountSections = Array.from(txByAccountName.entries()).map(
+        ([accountName, lines]) => ({
+          accountName,
+          transactions: lines.join('\n'),
+        }),
+      );
     } else {
       const txByAccountName = new Map<string, string[]>();
       for (const tx of filteredFileTxs) {
@@ -334,15 +398,19 @@ budgetAnalyzeRoutes.post('/:budgetId/analyze', async (c) => {
         lines.push(`${dateStr},${tx.description},${amountDollars}`);
         txByAccountName.set(accountName, lines);
       }
-      accountSections = Array.from(txByAccountName.entries()).map(([accountName, lines]) => ({
-        accountName,
-        transactions: lines.join('\n'),
-      }));
+      accountSections = Array.from(txByAccountName.entries()).map(
+        ([accountName, lines]) => ({
+          accountName,
+          transactions: lines.join('\n'),
+        }),
+      );
     }
 
     if (accountSections.length === 0 && fileTransactions) {
       return c.json({
-        newItems: [], updates: [], removals: [],
+        newItems: [],
+        updates: [],
+        removals: [],
         summary: 'No new transactions to analyze.',
         analysisPath: 'file-hybrid' satisfies CompareBudgetPath,
       });
@@ -374,7 +442,11 @@ budgetAnalyzeRoutes.post('/:budgetId/analyze', async (c) => {
     }));
 
     // Flatten category tree
-    const promptCategories: Array<{ name: string; parentName?: string | null; type: 'I' | 'E' | 'T' }> = [];
+    const promptCategories: Array<{
+      name: string;
+      parentName?: string | null;
+      type: 'I' | 'E' | 'T';
+    }> = [];
     const collectCategories = (cats: Category[], parentName?: string) => {
       for (const cat of cats) {
         promptCategories.push({ name: cat.nm, parentName, type: cat.typ });
@@ -392,12 +464,25 @@ budgetAnalyzeRoutes.post('/:budgetId/analyze', async (c) => {
     );
 
     const crypto = await import('crypto');
-    const dataHash = crypto.createHash('sha256').update(prompt).digest('hex').substring(0, 16);
+    const dataHash = crypto
+      .createHash('sha256')
+      .update(prompt)
+      .digest('hex')
+      .substring(0, 16);
 
-    const analysisPath: CompareBudgetPath = fileTransactions ? 'file-hybrid' : 'ai';
+    const analysisPath: CompareBudgetPath = fileTransactions
+      ? 'file-hybrid'
+      : 'ai';
 
     if (hashOnly) {
-      return c.json({ newItems: [], updates: [], removals: [], summary: '', dataHash, analysisPath });
+      return c.json({
+        newItems: [],
+        updates: [],
+        removals: [],
+        summary: '',
+        dataHash,
+        analysisPath,
+      });
     }
 
     if (promptOnly) {
@@ -409,7 +494,10 @@ budgetAnalyzeRoutes.post('/:budgetId/analyze', async (c) => {
       pgUser.id,
       'budget-analyze',
       [
-        { role: 'system', content: PromptGenerationService.getBudgetAnalysisSystemContext() },
+        {
+          role: 'system',
+          content: PromptGenerationService.getBudgetAnalysisSystemContext(),
+        },
         { role: 'user', content: prompt },
       ],
       'high',
@@ -420,24 +508,44 @@ budgetAnalyzeRoutes.post('/:budgetId/analyze', async (c) => {
     );
 
     if (!aiResponse?.content) {
-      console.warn(`[Budget Analyze] [${correlationId}] AI returned empty content`);
-      return c.json({ error: 'Analysis returned no results. Please try again.' }, 502);
+      console.warn(
+        `[Budget Analyze] [${correlationId}] AI returned empty content`,
+      );
+      return c.json(
+        { error: 'Analysis returned no results. Please try again.' },
+        502,
+      );
     }
 
     let parsed: Record<string, unknown>;
     try {
-      const cleaned = aiResponse.content.replace(/```json?\s*/g, '').replace(/```\s*/g, '').trim();
+      const cleaned = aiResponse.content
+        .replace(/```json?\s*/g, '')
+        .replace(/```\s*/g, '')
+        .trim();
       parsed = JSON.parse(cleaned);
     } catch {
-      console.warn(`[Budget Analyze] [${correlationId}] Failed to parse AI response as JSON`);
-      return c.json({ error: 'Analysis failed to parse. Please try again.' }, 502);
+      console.warn(
+        `[Budget Analyze] [${correlationId}] Failed to parse AI response as JSON`,
+      );
+      return c.json(
+        { error: 'Analysis failed to parse. Please try again.' },
+        502,
+      );
     }
 
     const validation = BudgetAnalysisAIResponseSchema.safeParse(parsed);
     if (!validation.success) {
-      const issues = validation.error.issues.map((i) => `${i.path.join('.') || '<root>'}: ${i.message}`);
-      console.warn(`[Budget Analyze] [${correlationId}] Validation failed: ${JSON.stringify(issues)}`);
-      return c.json({ error: 'Analysis produced invalid results. Please try again.' }, 502);
+      const issues = validation.error.issues.map(
+        (i) => `${i.path.join('.') || '<root>'}: ${i.message}`,
+      );
+      console.warn(
+        `[Budget Analyze] [${correlationId}] Validation failed: ${JSON.stringify(issues)}`,
+      );
+      return c.json(
+        { error: 'Analysis produced invalid results. Please try again.' },
+        502,
+      );
     }
 
     const validItemIds = new Set(validBudgetItems.map((i) => i.id));
@@ -449,27 +557,43 @@ budgetAnalyzeRoutes.post('/:budgetId/analyze', async (c) => {
     // deterministic versions. AI keeps responsibility ONLY for new-item
     // periodicity detection on the post-suppression remainder.
     if (fileTransactions) {
-      result.updates = computeAmountChangesForFile(compareItems, fileTxByBudgetAccountId);
-      result.removals = computeInactiveForFile(compareItems, fileTxByBudgetAccountId);
+      result.updates = computeAmountChangesForFile(
+        compareItems,
+        fileTxByBudgetAccountId,
+      );
+      result.removals = computeInactiveForFile(
+        compareItems,
+        fileTxByBudgetAccountId,
+      );
     } else {
       // Non-Plaid without file = pure AI path (legacy). Stream-active
       // protection from §4 Phase 1 still applies.
       const activeStreamIds = new Set(promptStreams.map((s) => s.streamId));
       const streamLinkedItemIds = new Set(
         validBudgetItems
-          .filter((i) => i.plaidStreamId && activeStreamIds.has(i.plaidStreamId))
+          .filter(
+            (i) => i.plaidStreamId && activeStreamIds.has(i.plaidStreamId),
+          )
           .map((i) => i.id),
       );
-      result.removals = result.removals.filter((r) => !streamLinkedItemIds.has(r.itemId));
+      result.removals = result.removals.filter(
+        (r) => !streamLinkedItemIds.has(r.itemId),
+      );
     }
 
-    console.log(`[Budget Analyze] [${correlationId}] ${analysisPath}: ${result.newItems.length} new, ${result.updates.length} updates, ${result.removals.length} removals`);
+    console.log(
+      `[Budget Analyze] [${correlationId}] ${analysisPath}: ${result.newItems.length} new, ${result.updates.length} updates, ${result.removals.length} removals`,
+    );
 
     recordCompareBudgetInvocation({
       source: fileTransactions ? 'file' : 'plaid',
       tier: 'integrated',
       path: analysisPath,
-      hasResults: result.newItems.length + result.updates.length + result.removals.length > 0,
+      hasResults:
+        result.newItems.length +
+          result.updates.length +
+          result.removals.length >
+        0,
       findingCounts: {
         new: result.newItems.length,
         update: result.updates.length,

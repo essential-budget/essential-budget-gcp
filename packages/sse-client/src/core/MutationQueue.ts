@@ -32,11 +32,13 @@ export class MutationQueue {
 
     this.queues.set(entityKey, newQueue);
 
-    newQueue.finally(() => {
-      if (this.queues.get(entityKey) === newQueue) {
-        this.queues.delete(entityKey);
-      }
-    }).catch(() => {});
+    newQueue
+      .finally(() => {
+        if (this.queues.get(entityKey) === newQueue) {
+          this.queues.delete(entityKey);
+        }
+      })
+      .catch(() => {});
 
     return newQueue;
   }
@@ -52,7 +54,7 @@ export class MutationQueue {
         keysToDelete.push(key);
       }
     }
-    keysToDelete.forEach(key => this.queues.delete(key));
+    keysToDelete.forEach((key) => this.queues.delete(key));
   }
 
   /**

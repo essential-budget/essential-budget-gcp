@@ -180,7 +180,10 @@ async function authenticateAndGetUser(c: Context): Promise<{
     console.error('Token verification failed:', error);
     throw new HTTPException(401, {
       message: 'Invalid authentication',
-      cause: { code: 'AUTH_INVALID', userMessage: 'Your session has expired. Please sign in again.' },
+      cause: {
+        code: 'AUTH_INVALID',
+        userMessage: 'Your session has expired. Please sign in again.',
+      },
     });
   }
   const afterTokenVerify = Date.now();
@@ -290,7 +293,9 @@ export const requireAuth = createMiddleware<{
   } catch (error) {
     // Convert HTTPException to JSON response format for backwards compatibility
     if (error instanceof HTTPException) {
-      const cause = error.cause as { code?: string; userMessage?: string } | undefined;
+      const cause = error.cause as
+        | { code?: string; userMessage?: string }
+        | undefined;
       return c.json(
         {
           error: error.message,
@@ -363,7 +368,9 @@ export const requirePremium = createMiddleware<{
   } catch (error) {
     // Convert HTTPException to JSON response format for backwards compatibility
     if (error instanceof HTTPException) {
-      const cause = error.cause as { code?: string; userMessage?: string } | undefined;
+      const cause = error.cause as
+        | { code?: string; userMessage?: string }
+        | undefined;
       return c.json(
         {
           error: error.message,

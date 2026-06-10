@@ -38,7 +38,9 @@ export class CannotRemoveOwnerError extends SharingError {
   readonly code = 'CANNOT_REMOVE_OWNER';
 
   constructor() {
-    super('Owners cannot remove other owners. They can only remove themselves.');
+    super(
+      'Owners cannot remove other owners. They can only remove themselves.',
+    );
   }
 }
 

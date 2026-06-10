@@ -96,7 +96,10 @@ import { sql } from '../db/config';
 import { statsAggregationService } from '../services/stats-aggregation';
 import { gcloudLogsService } from '../services/gcloud-logs';
 import { redisService } from '../services/redis';
-import { createGoogleFontsRepository, createAppUpdateRepository } from '../repositories';
+import {
+  createGoogleFontsRepository,
+  createAppUpdateRepository,
+} from '../repositories';
 import { createJobExecutionRepository } from '../repositories/job-execution.repository';
 import { RegisterAppVersionRequestSchema } from '@my-eb-app/shared/schemas';
 import { createAppUpdateChangeEvent } from '../types/events';
@@ -121,8 +124,14 @@ app.use('*', async (c, next) => {
     return c.json({ error: 'Server misconfiguration' }, 500);
   }
 
-  if (!authHeader || authHeader.length !== expectedAuth.length ||
-      !timingSafeEqual(new TextEncoder().encode(authHeader), new TextEncoder().encode(expectedAuth))) {
+  if (
+    !authHeader ||
+    authHeader.length !== expectedAuth.length ||
+    !timingSafeEqual(
+      new TextEncoder().encode(authHeader),
+      new TextEncoder().encode(expectedAuth),
+    )
+  ) {
     console.warn('[Cron Jobs] Unauthorized cron job attempt');
     return c.json({ error: 'Unauthorized' }, 401);
   }
@@ -192,7 +201,9 @@ app.delete('/inactive-accounts', async (c) => {
       await sql.begin(async (tx) => {
         await tx`DELETE FROM users WHERE id = ${user.id}`;
         deletedCount++;
-        console.log(`[inactive-accounts] Deleted: ${user.email} (last login: ${user.last_login})`);
+        console.log(
+          `[inactive-accounts] Deleted: ${user.email} (last login: ${user.last_login})`,
+        );
       });
     }
 
@@ -270,10 +281,14 @@ app.delete('/revoked-resources', async (c) => {
 
     // Log details for audit purposes
     if (deletedThemes.length > 0) {
-      console.log(`[revoked-resources] Deleted themes: ${deletedThemes.map((t) => `${t.name} (${t.id})`).join(', ')}`);
+      console.log(
+        `[revoked-resources] Deleted themes: ${deletedThemes.map((t) => `${t.name} (${t.id})`).join(', ')}`,
+      );
     }
     if (deletedIconSets.length > 0) {
-      console.log(`[revoked-resources] Deleted icon sets: ${deletedIconSets.map((s) => `${s.name} (${s.id})`).join(', ')}`);
+      console.log(
+        `[revoked-resources] Deleted icon sets: ${deletedIconSets.map((s) => `${s.name} (${s.id})`).join(', ')}`,
+      );
     }
 
     return {
@@ -320,7 +335,8 @@ app.delete('/stats-aggregates', async (c) => {
 app.delete('/user-behavior-analytics', async (c) => {
   return runJob(c, 'user-behavior-analytics', async () => {
     // row-security-ignore: Cron job - calling cleanup function, protected by CRON_AUTH_TOKEN middleware
-    const result = await sql`SELECT fn_cleanup_old_user_behavior_analytics(180)`;
+    const result =
+      await sql`SELECT fn_cleanup_old_user_behavior_analytics(180)`;
     const deletedCount = result[0].fn_cleanup_old_user_behavior_analytics;
 
     return { recordsDeleted: deletedCount };
@@ -393,12 +409,16 @@ app.post('/plaid-partition-management', async (c) => {
 app.post('/stats-hourly', async (c) => {
   return runJob(c, 'stats-hourly', async () => {
     // Aggregate audit_logs and clean up old entries
-    const { metrics, auditLogsDeleted } = await statsAggregationService.aggregateHourly();
+    const { metrics, auditLogsDeleted } =
+      await statsAggregationService.aggregateHourly();
 
     // Aggregate backend errors from GCloud Logs for the last hour
     const hourAgo = new Date(Date.now() - 60 * 60 * 1000);
     const twoHoursAgo = new Date(hourAgo.getTime() - 60 * 60 * 1000);
-    const errorResult = await gcloudLogsService.aggregateErrorCounts(twoHoursAgo, hourAgo);
+    const errorResult = await gcloudLogsService.aggregateErrorCounts(
+      twoHoursAgo,
+      hourAgo,
+    );
 
     // Store error count in stats_aggregates
     // row-security-ignore: Cron job - aggregating stats, protected by CRON_AUTH_TOKEN middleware
@@ -422,7 +442,8 @@ app.post('/stats-hourly', async (c) => {
  */
 app.post('/stats-daily', async (c) => {
   return runJob(c, 'stats-daily', async () => {
-    const { metrics, cleanedUp } = await statsAggregationService.aggregateDaily();
+    const { metrics, cleanedUp } =
+      await statsAggregationService.aggregateDaily();
 
     return {
       metricsAggregated: metrics,
@@ -436,7 +457,8 @@ app.post('/stats-daily', async (c) => {
  */
 app.post('/stats-weekly', async (c) => {
   return runJob(c, 'stats-weekly', async () => {
-    const { metrics, cleanedUp } = await statsAggregationService.aggregateWeekly();
+    const { metrics, cleanedUp } =
+      await statsAggregationService.aggregateWeekly();
 
     return {
       metricsAggregated: metrics,
@@ -450,7 +472,8 @@ app.post('/stats-weekly', async (c) => {
  */
 app.post('/stats-monthly', async (c) => {
   return runJob(c, 'stats-monthly', async () => {
-    const { metrics, cleanedUp } = await statsAggregationService.aggregateMonthly();
+    const { metrics, cleanedUp } =
+      await statsAggregationService.aggregateMonthly();
 
     return {
       metricsAggregated: metrics,
@@ -530,13 +553,17 @@ app.post('/register-app-version', async (c) => {
     const appUpdateRepo = createAppUpdateRepository();
     const updateId = await appUpdateRepo.registerVersion(version, releaseNotes);
 
-    console.log(`[CI/CD] App version ${version} registered with ID: ${updateId}`);
+    console.log(
+      `[CI/CD] App version ${version} registered with ID: ${updateId}`,
+    );
 
     // Broadcast app-update event to ALL connected users via Redis Pub/Sub
     const event = createAppUpdateChangeEvent(version, releaseNotes);
     try {
       await redisService.publish('data-changes', event);
-      console.log(`[CI/CD] App update event published to Redis for version ${version}`);
+      console.log(
+        `[CI/CD] App update event published to Redis for version ${version}`,
+      );
     } catch (error) {
       console.error('[CI/CD] Failed to publish app update event:', error);
       // Don't fail the request - version was registered successfully

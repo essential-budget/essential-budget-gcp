@@ -48,7 +48,7 @@ export class PlaidRateLimiter {
 
       if (count > limit) {
         console.warn(
-          `[PlaidRateLimiter] Rate limit exceeded for ${endpoint}: ${count}/${limit}`
+          `[PlaidRateLimiter] Rate limit exceeded for ${endpoint}: ${count}/${limit}`,
         );
         return false;
       }
@@ -89,7 +89,10 @@ export class PlaidRateLimiter {
    * @param endpoint - The Plaid API endpoint
    * @param maxRetries - Maximum retry attempts (default 5)
    */
-  async waitForRateLimit(endpoint: string, maxRetries: number = 5): Promise<void> {
+  async waitForRateLimit(
+    endpoint: string,
+    maxRetries: number = 5,
+  ): Promise<void> {
     // First attempt: use checkRateLimit which increments the counter
     const allowed = await this.checkRateLimit(endpoint);
     if (allowed) {
@@ -101,7 +104,7 @@ export class PlaidRateLimiter {
     for (let attempt = 1; attempt <= maxRetries; attempt++) {
       const delay = Math.pow(2, attempt - 1) * 1000;
       console.log(
-        `[PlaidRateLimiter] Rate limited on ${endpoint}, waiting ${delay}ms (attempt ${attempt}/${maxRetries})`
+        `[PlaidRateLimiter] Rate limited on ${endpoint}, waiting ${delay}ms (attempt ${attempt}/${maxRetries})`,
       );
       await this.sleep(delay);
 
@@ -116,7 +119,7 @@ export class PlaidRateLimiter {
     }
 
     throw new PlaidRateLimitExceededError(
-      `Rate limit exceeded for ${endpoint} after ${maxRetries} retries`
+      `Rate limit exceeded for ${endpoint} after ${maxRetries} retries`,
     );
   }
 

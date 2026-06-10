@@ -40,7 +40,8 @@ export function maskAccountNames(accounts: Account[]): Account[] {
       typeCounters[typ] = (typeCounters[typ] || 0) + 1;
       const counter = typeCounters[typ];
 
-      const maskedName = totalOfType === 1 ? typeName : `${typeName} ${counter}`;
+      const maskedName =
+        totalOfType === 1 ? typeName : `${typeName} ${counter}`;
 
       // Also strip description for privacy
       const { des: _des, ...rest } = account;
@@ -68,12 +69,12 @@ export function stripBankFields(items: (Item | null)[]): Item[] {
 export function transformSchedule(
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   schedule: any[],
-  toBackend: boolean
+  toBackend: boolean,
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
 ): any[] {
   if (!Array.isArray(schedule)) return [];
 
-  return schedule.map(sch => {
+  return schedule.map((sch) => {
     if (toBackend) {
       // Convert from frontend format to PostgreSQL
       return {
@@ -110,12 +111,12 @@ export function transformSchedule(
 export function transformTransactionHashes(
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   hashes: any[],
-  toBackend: boolean
+  toBackend: boolean,
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
 ): any[] {
   if (!Array.isArray(hashes)) return [];
 
-  return hashes.map(hash => {
+  return hashes.map((hash) => {
     if (toBackend) {
       // Convert from frontend format
       return {
@@ -137,7 +138,7 @@ export function transformTransactionHashes(
  */
 export function transformItemData(
   item: Record<string, unknown>,
-  toBackend: boolean
+  toBackend: boolean,
 ): Record<string, unknown> {
   const transformed = { ...item };
 
@@ -145,7 +146,10 @@ export function transformItemData(
   if (item.sch || item.schedules) {
     const scheduleField = toBackend ? 'sch' : 'schedules';
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    transformed.schedules = transformSchedule(item[scheduleField] as any[], toBackend);
+    transformed.schedules = transformSchedule(
+      item[scheduleField] as any[],
+      toBackend,
+    );
     if (toBackend && item.sch) {
       delete transformed.sch;
     }
@@ -155,7 +159,10 @@ export function transformItemData(
   if (item.txHsh || item.transaction_hashes) {
     const hashField = toBackend ? 'txHsh' : 'transaction_hashes';
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    transformed.transaction_hashes = transformTransactionHashes(item[hashField] as any[], toBackend);
+    transformed.transaction_hashes = transformTransactionHashes(
+      item[hashField] as any[],
+      toBackend,
+    );
     if (toBackend && item.txHsh) {
       delete transformed.txHsh;
     }
@@ -186,7 +193,9 @@ export function transformItemData(
 /**
  * Sanitize data for PostgreSQL insertion
  */
-export function sanitizeForPostgres(data: Record<string, unknown>): Record<string, unknown> {
+export function sanitizeForPostgres(
+  data: Record<string, unknown>,
+): Record<string, unknown> {
   const sanitized: Record<string, unknown> = {};
 
   for (const [key, value] of Object.entries(data)) {
@@ -198,7 +207,7 @@ export function sanitizeForPostgres(data: Record<string, unknown>): Record<strin
     // Handle arrays
     if (Array.isArray(value)) {
       // PostgreSQL arrays need proper formatting
-      sanitized[key] = value.map(item => {
+      sanitized[key] = value.map((item) => {
         if (typeof item === 'object' && item !== null) {
           return JSON.stringify(item);
         }
@@ -225,7 +234,7 @@ export function sanitizeForPostgres(data: Record<string, unknown>): Record<strin
 export function validateTransformedData(
   data: Record<string, unknown>,
   requiredFields: string[],
-  optionalFields: string[] = []
+  optionalFields: string[] = [],
 ): { valid: boolean; errors: string[] } {
   const errors: string[] = [];
 

@@ -61,7 +61,10 @@ describe('buildOsNotification', () => {
     expect(spec.title).toBe('Budget invitation');
     expect(spec.options.body).toBe('Sam invited you to "Home".');
     expect(spec.options.tag).toBe('budget-invite');
-    expect(spec.options.data).toEqual({ url: '/notifications', notificationId: 'n-1' });
+    expect(spec.options.data).toEqual({
+      url: '/notifications',
+      notificationId: 'n-1',
+    });
   });
 
   it('falls back to the type as collapse tag, then a generic tag', () => {

@@ -53,11 +53,7 @@ const SvgPreviewCellRenderer: React.FC<SvgPreviewCellRendererProps> = (
         height: '100%',
       }}
     >
-      <Icon
-        svg={svgContent}
-        width={size}
-        color="currentColor"
-      />
+      <Icon svg={svgContent} width={size} color="currentColor" />
     </div>
   );
 };

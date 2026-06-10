@@ -85,7 +85,11 @@ export async function runPlaidPartitionManagement(
     const match = row.partition_name.match(/(\d{4})_(\d{2})$/);
     if (!match) continue;
 
-    const partitionDate = new Date(parseInt(match[1]), parseInt(match[2]) - 1, 1);
+    const partitionDate = new Date(
+      parseInt(match[1]),
+      parseInt(match[2]) - 1,
+      1,
+    );
     if (partitionDate < cutoff) {
       const safeName = `plaid_synced_transactions_${match[1]}_${match[2]}`;
       await sql`SELECT fn_drop_plaid_partition(${safeName})`;
@@ -103,7 +107,7 @@ export async function runPlaidPartitionManagement(
   if (defaultPartitionRows > 0) {
     console.warn(
       `[plaid-partition-management] WARNING: ${defaultPartitionRows} rows in DEFAULT partition. ` +
-      `Transactions exist with dates outside defined partition ranges.`,
+        `Transactions exist with dates outside defined partition ranges.`,
     );
   }
 

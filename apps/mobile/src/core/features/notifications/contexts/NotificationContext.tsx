@@ -111,7 +111,7 @@ interface NotificationContextType {
     notificationId: string,
     inviteId: string,
     action: InviteAction,
-    blockUser?: boolean
+    blockUser?: boolean,
   ) => Promise<void>;
 
   /**
@@ -122,7 +122,7 @@ interface NotificationContextType {
    */
   bulkRespondToInvites: (
     action: InviteAction,
-    invites: Array<{ notificationId: string; inviteId: string }>
+    invites: Array<{ notificationId: string; inviteId: string }>,
   ) => Promise<{ succeeded: number; failed: number }>;
 
   /**
@@ -161,7 +161,7 @@ interface NotificationContextType {
 }
 
 const NotificationContext = createContext<NotificationContextType | undefined>(
-  undefined
+  undefined,
 );
 
 export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
@@ -170,7 +170,9 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
   const { user } = useAuth();
   const { isUserSynced } = useApp();
   // Use null to distinguish "not yet loaded" from "loaded but empty"
-  const [notifications, setNotifications] = useState<Notification[] | null>(null);
+  const [notifications, setNotifications] = useState<Notification[] | null>(
+    null,
+  );
   const [unreadCount, setUnreadCount] = useState(0);
   const [isPanelOpen, setIsPanelOpen] = useState(false);
   const [shouldAnimateBadge, setShouldAnimateBadge] = useState(false);
@@ -204,139 +206,163 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
    * @param triggerAnimationOnAppUpdate - If true, triggers badge animation when app_update is found
    * @returns true if the fetch succeeded, false otherwise.
    */
-  const refreshNotifications = useCallback(async (triggerAnimationOnAppUpdate = false): Promise<boolean> => {
-    if (!user) {
-      setNotifications(null);
-      setUnreadCount(0);
-      setIsLoading(false);
-      return false;
-    }
+  const refreshNotifications = useCallback(
+    async (triggerAnimationOnAppUpdate = false): Promise<boolean> => {
+      if (!user) {
+        setNotifications(null);
+        setUnreadCount(0);
+        setIsLoading(false);
+        return false;
+      }
 
-    // Coalesce concurrent callers — they'd be fetching identical data.
-    if (inFlightRefresh.current) {
-      return inFlightRefresh.current;
-    }
+      // Coalesce concurrent callers — they'd be fetching identical data.
+      if (inFlightRefresh.current) {
+        return inFlightRefresh.current;
+      }
 
-    const doFetch = async (): Promise<boolean> => {
-      try {
-        // Only show loading spinner on initial load
-        // Background refreshes (SSE reconnect) shouldn't show loading
-        if (!initialLoadDone.current) {
-          setIsLoading(true);
-        }
-        const currentVersion = getCurrentVersion();
-        const response = await notificationApi.getNotifications(currentVersion);
+      const doFetch = async (): Promise<boolean> => {
+        try {
+          // Only show loading spinner on initial load
+          // Background refreshes (SSE reconnect) shouldn't show loading
+          if (!initialLoadDone.current) {
+            setIsLoading(true);
+          }
+          const currentVersion = getCurrentVersion();
+          const response =
+            await notificationApi.getNotifications(currentVersion);
 
-        // Filter out app_update notifications where the user already has the new version
-        // This handles the case where browser cache served an old bundle when the notification was created,
-        // but now the user has the new version (e.g., after a hard refresh)
-        // Note: We intentionally do NOT dismiss these in the database - that would create a row per user per release
-        const filteredNotifications = response.notifications.filter(n => {
-          if (n.type === 'app_update') {
-            const updateData = n.data as { newVersion?: string };
-            if (updateData.newVersion === currentVersion) {
-              return false;
+          // Filter out app_update notifications where the user already has the new version
+          // This handles the case where browser cache served an old bundle when the notification was created,
+          // but now the user has the new version (e.g., after a hard refresh)
+          // Note: We intentionally do NOT dismiss these in the database - that would create a row per user per release
+          const filteredNotifications = response.notifications.filter((n) => {
+            if (n.type === 'app_update') {
+              const updateData = n.data as { newVersion?: string };
+              if (updateData.newVersion === currentVersion) {
+                return false;
+              }
+            }
+            return true;
+          });
+
+          // Adjust unread count if we filtered any app_update notifications
+          const filteredCount =
+            response.notifications.length - filteredNotifications.length;
+          const adjustedUnreadCount = Math.max(
+            0,
+            response.unreadCount - filteredCount,
+          );
+
+          setNotifications(filteredNotifications);
+          setUnreadCount(adjustedUnreadCount);
+          lastSuccessfulRefreshAt.current = Date.now();
+
+          // Check for app_update notification and trigger animation if requested
+          if (triggerAnimationOnAppUpdate) {
+            const hasAppUpdate = filteredNotifications.some(
+              (n) => n.type === 'app_update',
+            );
+            if (hasAppUpdate) {
+              setShouldAnimateBadge(true);
             }
           }
           return true;
-        });
-
-        // Adjust unread count if we filtered any app_update notifications
-        const filteredCount = response.notifications.length - filteredNotifications.length;
-        const adjustedUnreadCount = Math.max(0, response.unreadCount - filteredCount);
-
-        setNotifications(filteredNotifications);
-        setUnreadCount(adjustedUnreadCount);
-        lastSuccessfulRefreshAt.current = Date.now();
-
-        // Check for app_update notification and trigger animation if requested
-        if (triggerAnimationOnAppUpdate) {
-          const hasAppUpdate = filteredNotifications.some(n => n.type === 'app_update');
-          if (hasAppUpdate) {
-            setShouldAnimateBadge(true);
-          }
+        } catch (error) {
+          console.error(
+            '[NotificationContext] Failed to fetch notifications:',
+            error,
+          );
+          return false;
+        } finally {
+          setIsLoading(false);
         }
-        return true;
-      } catch (error) {
-        console.error('[NotificationContext] Failed to fetch notifications:', error);
-        return false;
-      } finally {
-        setIsLoading(false);
-      }
-    };
+      };
 
-    const promise = doFetch();
-    inFlightRefresh.current = promise;
-    try {
-      return await promise;
-    } finally {
-      if (inFlightRefresh.current === promise) {
-        inFlightRefresh.current = null;
+      const promise = doFetch();
+      inFlightRefresh.current = promise;
+      try {
+        return await promise;
+      } finally {
+        if (inFlightRefresh.current === promise) {
+          inFlightRefresh.current = null;
+        }
       }
-    }
-  }, [user]);
+    },
+    [user],
+  );
 
   /**
    * Handle new notification from SSE
    * The SSE service passes the entire event object, not just data
    */
-  const handleNewNotification = useCallback(async (event: { data: { notification: Notification } }) => {
-    const notification = event.data?.notification;
+  const handleNewNotification = useCallback(
+    async (event: { data: { notification: Notification } }) => {
+      const notification = event.data?.notification;
 
-    if (!notification) {
-      console.error('[NotificationContext] Received notification event without notification data:', event);
-      return;
-    }
-
-    setNotifications((prev) => {
-      // If not yet loaded, start with empty array
-      let updated = [notification, ...(prev ?? [])];
-
-      // When access is revoked, also mark any pending budget_invite for the same budget as actioned
-      // This prevents stale invite notifications with Accept/Decline buttons that no longer work
-      if (notification.type === 'access_revoked' && notification.data?.budgetId) {
-        const budgetId = notification.data.budgetId as string;
-        updated = updated.map((n) =>
-          n.type === 'budget_invite' &&
-          n.data?.budgetId === budgetId &&
-          !n.actionedAt
-            ? { ...n, actionedAt: new Date().toISOString() }
-            : n
+      if (!notification) {
+        console.error(
+          '[NotificationContext] Received notification event without notification data:',
+          event,
         );
+        return;
       }
 
-      // Maintain max 100
-      if (updated.length > 100) {
-        updated.pop();
-      }
-      return updated;
-    });
+      setNotifications((prev) => {
+        // If not yet loaded, start with empty array
+        let updated = [notification, ...(prev ?? [])];
 
-    // Increment unread count
-    setUnreadCount((prev) => prev + 1);
+        // When access is revoked, also mark any pending budget_invite for the same budget as actioned
+        // This prevents stale invite notifications with Accept/Decline buttons that no longer work
+        if (
+          notification.type === 'access_revoked' &&
+          notification.data?.budgetId
+        ) {
+          const budgetId = notification.data.budgetId as string;
+          updated = updated.map((n) =>
+            n.type === 'budget_invite' &&
+            n.data?.budgetId === budgetId &&
+            !n.actionedAt
+              ? { ...n, actionedAt: new Date().toISOString() }
+              : n,
+          );
+        }
 
-    // Trigger badge animation (bell icon will ring)
-    setShouldAnimateBadge(true);
-
-    // In-app alert: a toast when the type's inApp channel is on (channel
-    // matrix defaults apply while prefs are loading or unset). The row and
-    // badge above are unconditional; the pref controls the toast only.
-    // View navigates via the bridge: this provider mounts above the
-    // router, so it cannot call useNavigation itself.
-    if (resolveChannelPref(notification.type, prefsRef.current?.types).inApp) {
-      presentToast({
-        message: getNotificationToastMessage(notification),
-        color: 'medium',
-        duration: 3000,
-        buttons: [
-          {
-            text: 'View',
-            handler: () => requestNavigation(ROUTES.USER_NOTIFICATIONS),
-          },
-        ],
+        // Maintain max 100
+        if (updated.length > 100) {
+          updated.pop();
+        }
+        return updated;
       });
-    }
-  }, [presentToast]);
+
+      // Increment unread count
+      setUnreadCount((prev) => prev + 1);
+
+      // Trigger badge animation (bell icon will ring)
+      setShouldAnimateBadge(true);
+
+      // In-app alert: a toast when the type's inApp channel is on (channel
+      // matrix defaults apply while prefs are loading or unset). The row and
+      // badge above are unconditional; the pref controls the toast only.
+      // View navigates via the bridge: this provider mounts above the
+      // router, so it cannot call useNavigation itself.
+      if (
+        resolveChannelPref(notification.type, prefsRef.current?.types).inApp
+      ) {
+        presentToast({
+          message: getNotificationToastMessage(notification),
+          color: 'medium',
+          duration: 3000,
+          buttons: [
+            {
+              text: 'View',
+              handler: () => requestNavigation(ROUTES.USER_NOTIFICATIONS),
+            },
+          ],
+        });
+      }
+    },
+    [presentToast],
+  );
 
   /**
    * Subscribe to SSE notifications when user logs in
@@ -374,21 +400,30 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
         .getPrefs()
         .then(setPrefs)
         .catch((error) => {
-          console.warn('[NotificationContext] Failed to load alert prefs:', error);
+          console.warn(
+            '[NotificationContext] Failed to load alert prefs:',
+            error,
+          );
         });
     }
 
     // Subscribe to notification events from SSE
     // The backend will emit 'notification' event type with the new notification
-    const unsubscribeNotification = dataSyncSSE.subscribe('notification', handleNewNotification);
+    const unsubscribeNotification = dataSyncSSE.subscribe(
+      'notification',
+      handleNewNotification,
+    );
 
     // Subscribe to app-update events from SSE
     // When a new version is deployed, CI/CD registers it and broadcasts via SSE
-    const unsubscribeAppUpdate = dataSyncSSE.subscribe('app-update', async () => {
-      // Refresh notifications to get the app_update notification from the backend
-      // This ensures the notification has the proper format for display
-      await refreshNotifications(true);
-    });
+    const unsubscribeAppUpdate = dataSyncSSE.subscribe(
+      'app-update',
+      async () => {
+        // Refresh notifications to get the app_update notification from the backend
+        // This ensures the notification has the proper format for display
+        await refreshNotifications(true);
+      },
+    );
 
     // Subscribe to SSE reconnection events
     // When backend deploys, SSE connections drop and reconnect
@@ -409,17 +444,20 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
     // Later reconnects (network blip, post-deploy) land outside the window
     // and outside any in-flight refresh, so they run normally.
     const SYSTEM_CONNECTED_SKIP_WINDOW_MS = 3000;
-    const unsubscribeConnected = dataSyncSSE.subscribe('system.connected', async () => {
-      if (inFlightRefresh.current) {
-        const succeeded = await inFlightRefresh.current;
-        if (succeeded) return;
-      }
-      const sinceLastRefresh = Date.now() - lastSuccessfulRefreshAt.current;
-      if (sinceLastRefresh < SYSTEM_CONNECTED_SKIP_WINDOW_MS) {
-        return;
-      }
-      await refreshNotifications(true);
-    });
+    const unsubscribeConnected = dataSyncSSE.subscribe(
+      'system.connected',
+      async () => {
+        if (inFlightRefresh.current) {
+          const succeeded = await inFlightRefresh.current;
+          if (succeeded) return;
+        }
+        const sinceLastRefresh = Date.now() - lastSuccessfulRefreshAt.current;
+        if (sinceLastRefresh < SYSTEM_CONNECTED_SKIP_WINDOW_MS) {
+          return;
+        }
+        await refreshNotifications(true);
+      },
+    );
 
     return () => {
       unsubscribeNotification();
@@ -485,12 +523,13 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
       await notificationApi.markAsRead(notificationIds);
 
       // Update local state
-      setNotifications((prev) =>
-        prev?.map((n) =>
-          notificationIds.includes(n.id)
-            ? { ...n, readAt: new Date().toISOString() }
-            : n
-        ) ?? null
+      setNotifications(
+        (prev) =>
+          prev?.map((n) =>
+            notificationIds.includes(n.id)
+              ? { ...n, readAt: new Date().toISOString() }
+              : n,
+          ) ?? null,
       );
 
       // Update unread count
@@ -506,9 +545,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
    */
   const markAllAsRead = useCallback(async () => {
     if (!notifications) return;
-    const unreadIds = notifications
-      .filter((n) => !n.readAt)
-      .map((n) => n.id);
+    const unreadIds = notifications.filter((n) => !n.readAt).map((n) => n.id);
 
     if (unreadIds.length > 0) {
       await markAsRead(unreadIds);
@@ -523,44 +560,56 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
       notificationId: string,
       inviteId: string,
       action: InviteAction,
-      blockUser?: boolean
+      blockUser?: boolean,
     ) => {
       try {
         // Pass notificationId so backend can mark the correct notification as actioned
-        await notificationApi.respondToInvite(inviteId, action, blockUser, notificationId);
+        await notificationApi.respondToInvite(
+          inviteId,
+          action,
+          blockUser,
+          notificationId,
+        );
 
         // Determine the response action for display
-        const responseAction: NotificationResponseAction = action === 'accept'
-          ? 'accepted'
-          : blockUser
-            ? 'declined_blocked'
-            : 'declined';
+        const responseAction: NotificationResponseAction =
+          action === 'accept'
+            ? 'accepted'
+            : blockUser
+              ? 'declined_blocked'
+              : 'declined';
 
         // Update notification as actioned locally (optimistic update)
-        setNotifications((prev) =>
-          prev?.map((n) =>
-            n.id === notificationId
-              ? {
-                  ...n,
-                  readAt: n.readAt ?? new Date().toISOString(),
-                  actionedAt: new Date().toISOString(),
-                  responseAction,
-                }
-              : n
-          ) ?? null
+        setNotifications(
+          (prev) =>
+            prev?.map((n) =>
+              n.id === notificationId
+                ? {
+                    ...n,
+                    readAt: n.readAt ?? new Date().toISOString(),
+                    actionedAt: new Date().toISOString(),
+                    responseAction,
+                  }
+                : n,
+            ) ?? null,
         );
 
         // Update unread count if notification was unread
-        const notification = notifications?.find((n) => n.id === notificationId);
+        const notification = notifications?.find(
+          (n) => n.id === notificationId,
+        );
         if (notification && !notification.readAt) {
           setUnreadCount((prev) => Math.max(0, prev - 1));
         }
       } catch (error) {
-        console.error('[NotificationContext] Failed to respond to invite:', error);
+        console.error(
+          '[NotificationContext] Failed to respond to invite:',
+          error,
+        );
         throw error;
       }
     },
-    [notifications]
+    [notifications],
   );
 
   /**
@@ -569,35 +618,42 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
   const bulkRespondToInvites = useCallback(
     async (
       action: InviteAction,
-      invites: Array<{ notificationId: string; inviteId: string }>
+      invites: Array<{ notificationId: string; inviteId: string }>,
     ): Promise<{ succeeded: number; failed: number }> => {
       try {
         const result = await notificationApi.bulkRespondToInvites(
           action,
-          invites.map((i) => ({ inviteId: i.inviteId, notificationId: i.notificationId }))
+          invites.map((i) => ({
+            inviteId: i.inviteId,
+            notificationId: i.notificationId,
+          })),
         );
 
         // Determine the response action for display (bulk doesn't support blocking)
-        const responseAction: NotificationResponseAction = action === 'accept' ? 'accepted' : 'declined';
+        const responseAction: NotificationResponseAction =
+          action === 'accept' ? 'accepted' : 'declined';
 
         // Update notifications as actioned locally for succeeded ones
         const notificationIds = invites.map((i) => i.notificationId);
-        setNotifications((prev) =>
-          prev?.map((n) =>
-            notificationIds.includes(n.id)
-              ? {
-                  ...n,
-                  readAt: n.readAt ?? new Date().toISOString(),
-                  actionedAt: new Date().toISOString(),
-                  responseAction,
-                }
-              : n
-          ) ?? null
+        setNotifications(
+          (prev) =>
+            prev?.map((n) =>
+              notificationIds.includes(n.id)
+                ? {
+                    ...n,
+                    readAt: n.readAt ?? new Date().toISOString(),
+                    actionedAt: new Date().toISOString(),
+                    responseAction,
+                  }
+                : n,
+            ) ?? null,
         );
 
         // Update unread count
         const unreadCount = invites.filter((i) => {
-          const notification = notifications?.find((n) => n.id === i.notificationId);
+          const notification = notifications?.find(
+            (n) => n.id === i.notificationId,
+          );
           return notification && !notification.readAt;
         }).length;
         if (unreadCount > 0) {
@@ -606,11 +662,14 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
 
         return { succeeded: result.succeeded, failed: result.failed };
       } catch (error) {
-        console.error('[NotificationContext] Failed to bulk respond to invites:', error);
+        console.error(
+          '[NotificationContext] Failed to bulk respond to invites:',
+          error,
+        );
         throw error;
       }
     },
-    [notifications]
+    [notifications],
   );
 
   /**
@@ -663,11 +722,14 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
       if ('serviceWorker' in navigator) {
         const registrations = await navigator.serviceWorker.getRegistrations();
         if (registrations.length > 0) {
-          await Promise.all(registrations.map(r => r.unregister()));
+          await Promise.all(registrations.map((r) => r.unregister()));
         }
       }
     } catch (error) {
-      console.warn('[NotificationContext] Failed to unregister service workers:', error);
+      console.warn(
+        '[NotificationContext] Failed to unregister service workers:',
+        error,
+      );
       // Continue with reload anyway - better to try than to leave user stuck
     }
 
@@ -717,7 +779,9 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
 export const useNotifications = (): NotificationContextType => {
   const context = useContext(NotificationContext);
   if (context === undefined) {
-    throw new Error('useNotifications must be used within a NotificationProvider');
+    throw new Error(
+      'useNotifications must be used within a NotificationProvider',
+    );
   }
   return context;
 };

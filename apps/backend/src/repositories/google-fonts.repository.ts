@@ -77,14 +77,19 @@ export class GoogleFontsRepository extends BaseRepository<GoogleFontRow> {
       const fonts = await this.loadFontListFromDb();
 
       // Populate cache (don't await - fire and forget)
-      redis.set(REDIS_FONTS_KEY, JSON.stringify(fonts), 'EX', REDIS_FONTS_TTL).catch((err) => {
-        console.error('[GoogleFonts] Failed to cache font list:', err);
-      });
+      redis
+        .set(REDIS_FONTS_KEY, JSON.stringify(fonts), 'EX', REDIS_FONTS_TTL)
+        .catch((err) => {
+          console.error('[GoogleFonts] Failed to cache font list:', err);
+        });
 
       return fonts;
     } catch (error) {
       // Redis unavailable - fall back to database
-      console.warn('[GoogleFonts] Redis unavailable, falling back to DB:', error);
+      console.warn(
+        '[GoogleFonts] Redis unavailable, falling back to DB:',
+        error,
+      );
       return this.loadFontListFromDb();
     }
   }
@@ -97,7 +102,7 @@ export class GoogleFontsRepository extends BaseRepository<GoogleFontRow> {
     const rows = await this.sqlClient<GoogleFontRow[]>`
       SELECT family FROM google_fonts ORDER BY family
     `;
-    return rows.map(r => r.family);
+    return rows.map((r) => r.family);
   }
 
   /**
@@ -168,7 +173,7 @@ export class GoogleFontsRepository extends BaseRepository<GoogleFontRow> {
 
     // Case-insensitive lookup in cached font list
     const fonts = await this.getCachedFontList();
-    return fonts.find(f => f.toLowerCase() === lowerFont) ?? null;
+    return fonts.find((f) => f.toLowerCase() === lowerFont) ?? null;
   }
 
   /**
@@ -178,7 +183,10 @@ export class GoogleFontsRepository extends BaseRepository<GoogleFontRow> {
    * If the google_fonts table is empty (no sync has run), accepts all fonts
    * and logs a warning. This allows development without Google Fonts API key.
    */
-  async normalizeFonts(fontNames: string[], defaultFont: string): Promise<Record<string, string>> {
+  async normalizeFonts(
+    fontNames: string[],
+    defaultFont: string,
+  ): Promise<Record<string, string>> {
     const result: Record<string, string> = {};
 
     // Get cached font list once for efficiency
@@ -186,14 +194,16 @@ export class GoogleFontsRepository extends BaseRepository<GoogleFontRow> {
 
     // If no fonts cached, accept all fonts (with warning) - allows dev without API key
     if (fonts.length === 0) {
-      console.warn('[GoogleFonts] Font cache is empty - skipping validation. Run sync-google-fonts cron job to enable font validation.');
+      console.warn(
+        '[GoogleFonts] Font cache is empty - skipping validation. Run sync-google-fonts cron job to enable font validation.',
+      );
       for (const font of fontNames) {
         result[font] = font; // Accept as-is
       }
       return result;
     }
 
-    const fontLowerMap = new Map(fonts.map(f => [f.toLowerCase(), f]));
+    const fontLowerMap = new Map(fonts.map((f) => [f.toLowerCase(), f]));
 
     for (const font of fontNames) {
       // Check system fonts first
@@ -282,10 +292,12 @@ export class GoogleFontsRepository extends BaseRepository<GoogleFontRow> {
 
     const response = await globalThis.fetch(url);
     if (!response.ok) {
-      throw new Error(`Google Fonts API error: ${response.status} ${response.statusText}`);
+      throw new Error(
+        `Google Fonts API error: ${response.status} ${response.statusText}`,
+      );
     }
 
-    const data = await response.json() as GoogleFontsApiResponse;
+    const data = (await response.json()) as GoogleFontsApiResponse;
     const fonts = data.items;
 
     if (!fonts || fonts.length === 0) {
@@ -302,7 +314,7 @@ export class GoogleFontsRepository extends BaseRepository<GoogleFontRow> {
     const batchSize = 100;
     for (let i = 0; i < fonts.length; i += batchSize) {
       const batch = fonts.slice(i, i + batchSize);
-      const values = batch.map(font => ({
+      const values = batch.map((font) => ({
         family: font.family,
         category: font.category,
         variants: font.variants,
@@ -324,6 +336,8 @@ export class GoogleFontsRepository extends BaseRepository<GoogleFontRow> {
 /**
  * Factory function to create GoogleFontsRepository
  */
-export function createGoogleFontsRepository(options?: RepositoryOptions): GoogleFontsRepository {
+export function createGoogleFontsRepository(
+  options?: RepositoryOptions,
+): GoogleFontsRepository {
   return new GoogleFontsRepository(options);
 }

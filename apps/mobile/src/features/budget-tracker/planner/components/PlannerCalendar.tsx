@@ -104,15 +104,21 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
     const dropTargetDateRef = useRef<Date | null>(null);
     const dropInsertAfterEventIdRef = useRef<string | null>(null); // Event ID to insert after (null = insert at start)
     const dropHandledRef = useRef<boolean>(false); // Prevent duplicate onReorder calls
-    const edgeScrollTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null); // Pending edge scroll (cancelled on drop)
+    const edgeScrollTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
+      null,
+    ); // Pending edge scroll (cancelled on drop)
     const [isCalendarReady, setIsCalendarReady] = React.useState(false);
 
     // Track event being saved - disables dragging and shows spinner until recalculation completes
-    const [savingEventId, setSavingEventId] = React.useState<string | null>(null);
+    const [savingEventId, setSavingEventId] = React.useState<string | null>(
+      null,
+    );
     const skipNextEventsUpdateRef = useRef(false);
     // FLIP animation: store pre-recalculation position for smooth reorder animation
-    const preRecalcPositionRef = useRef<{ eventId: string; rect: DOMRect } | null>(null);
-
+    const preRecalcPositionRef = useRef<{
+      eventId: string;
+      rect: DOMRect;
+    } | null>(null);
 
     // Clear saving state when events prop updates from recalculation (not optimistic update)
     // Skip the first update (optimistic) and clear on the second (recalculation)
@@ -125,7 +131,9 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
 
           // Wait for FullCalendar to render the event at its new position
           requestAnimationFrame(() => {
-            const eventEl = document.querySelector(`[data-event-id="${savingEventId}"]`) as HTMLElement;
+            const eventEl = document.querySelector(
+              `[data-event-id="${savingEventId}"]`,
+            ) as HTMLElement;
             if (eventEl) {
               preRecalcPositionRef.current = {
                 eventId: savingEventId,
@@ -144,7 +152,9 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
 
             // Use requestAnimationFrame to ensure DOM has updated
             requestAnimationFrame(() => {
-              const eventEl = document.querySelector(`[data-event-id="${eventId}"]`) as HTMLElement;
+              const eventEl = document.querySelector(
+                `[data-event-id="${eventId}"]`,
+              ) as HTMLElement;
               if (eventEl) {
                 const newRect = eventEl.getBoundingClientRect();
                 const deltaY = oldRect.top - newRect.top;
@@ -152,7 +162,9 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
                 // Only animate if position actually changed
                 if (Math.abs(deltaY) > 5) {
                   // Elevate the event above others during animation
-                  const harness = eventEl.closest('.fc-daygrid-event-harness') as HTMLElement;
+                  const harness = eventEl.closest(
+                    '.fc-daygrid-event-harness',
+                  ) as HTMLElement;
                   if (harness) {
                     harness.style.zIndex = '100';
                     harness.style.position = 'relative';
@@ -166,7 +178,8 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
                   void eventEl.offsetHeight;
 
                   // Animate to final sorted position (500ms to match AG Grid row animation)
-                  eventEl.style.transition = 'transform 0.5s cubic-bezier(0.4, 0, 0.2, 1)';
+                  eventEl.style.transition =
+                    'transform 0.5s cubic-bezier(0.4, 0, 0.2, 1)';
                   eventEl.style.transform = '';
 
                   // Clean up after animation
@@ -304,18 +317,25 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
 
     // Cache for calendar events - keyed by event ID for O(1) lookup
     // This allows incremental updates instead of full recalculation
-    const calendarEventsCacheRef = useRef<Map<string, CalendarEvent>>(new Map());
-    const lastCategoryColorMapRef = useRef<typeof categoryColorMap | null>(null);
+    const calendarEventsCacheRef = useRef<Map<string, CalendarEvent>>(
+      new Map(),
+    );
+    const lastCategoryColorMapRef = useRef<typeof categoryColorMap | null>(
+      null,
+    );
 
     // Convert GridItemEvents to FullCalendar events
     // Uses caching to avoid O(n) recalculation on every render
     const calendarEvents = useMemo((): CalendarEvent[] => {
       const cache = calendarEventsCacheRef.current;
       const defaultColor = palette.pal[0];
-      const defaultTextColor = isLightBackground(defaultColor) ? '#000000' : '#ffffff';
+      const defaultTextColor = isLightBackground(defaultColor)
+        ? '#000000'
+        : '#ffffff';
 
       // Check if we need a full rebuild (category colors changed)
-      const needsFullRebuild = lastCategoryColorMapRef.current !== categoryColorMap;
+      const needsFullRebuild =
+        lastCategoryColorMapRef.current !== categoryColorMap;
       if (needsFullRebuild) {
         cache.clear();
         lastCategoryColorMapRef.current = categoryColorMap;
@@ -333,87 +353,109 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
       });
 
       // Process each event
-      eventsById.forEach(({ event: itemEvent, index: originalIndex }, eventId) => {
-        currentIds.add(eventId);
+      eventsById.forEach(
+        ({ event: itemEvent, index: originalIndex }, eventId) => {
+          currentIds.add(eventId);
 
-        // Check if we can use cached version
-        // CRITICAL: Must check ALL properties that affect the CalendarEvent output
-        const cached = cache.get(eventId);
-        const isSelected = eventId === selectedItemEvent?.id;
-        const wasSelected = cached?.borderColor === '#fbbf24';
+          // Check if we can use cached version
+          // CRITICAL: Must check ALL properties that affect the CalendarEvent output
+          const cached = cache.get(eventId);
+          const isSelected = eventId === selectedItemEvent?.id;
+          const wasSelected = cached?.borderColor === '#fbbf24';
 
-        const needsUpdate = !cached ||
-          needsFullRebuild ||
-          // Core event properties
-          cached.order !== originalIndex ||
-          cached.start.getTime() !== new Date(itemEvent.payOn).setHours(12, 0, 0, 0) ||
-          cached.extendedProps.amount !== Math.abs(itemEvent.remAmt) ||
-          cached.extendedProps.isPaid !== (itemEvent.sts === ItemEventStatus.Paid) ||
-          // Display properties
-          cached.extendedProps.originalEvent.displayName !== itemEvent.displayName ||
-          // Category properties (affects color and isIncome)
-          cached.extendedProps.originalEvent.item?.category?.id !== itemEvent.item?.category?.id ||
-          cached.extendedProps.originalEvent.item?.category?.typ !== itemEvent.item?.category?.typ ||
-          cached.extendedProps.categoryName !== itemEvent.item?.category?.nm ||
-          // Account properties
-          cached.extendedProps.accountName !== itemEvent.item?.account?.nm ||
-          // Period properties
-          cached.extendedProps.originalEvent.periodStart !== itemEvent.periodStart ||
-          cached.extendedProps.originalEvent.periodEnd !== itemEvent.periodEnd ||
-          // Selection state (affects border color)
-          isSelected !== wasSelected ||
-          // Original index changed (need new object for immutability)
-          cached.extendedProps.originalIndex !== originalIndex;
+          const needsUpdate =
+            !cached ||
+            needsFullRebuild ||
+            // Core event properties
+            cached.order !== originalIndex ||
+            cached.start.getTime() !==
+              new Date(itemEvent.payOn).setHours(12, 0, 0, 0) ||
+            cached.extendedProps.amount !== Math.abs(itemEvent.remAmt) ||
+            cached.extendedProps.isPaid !==
+              (itemEvent.sts === ItemEventStatus.Paid) ||
+            // Display properties
+            cached.extendedProps.originalEvent.displayName !==
+              itemEvent.displayName ||
+            // Category properties (affects color and isIncome)
+            cached.extendedProps.originalEvent.item?.category?.id !==
+              itemEvent.item?.category?.id ||
+            cached.extendedProps.originalEvent.item?.category?.typ !==
+              itemEvent.item?.category?.typ ||
+            cached.extendedProps.categoryName !==
+              itemEvent.item?.category?.nm ||
+            // Account properties
+            cached.extendedProps.accountName !== itemEvent.item?.account?.nm ||
+            // Period properties
+            cached.extendedProps.originalEvent.periodStart !==
+              itemEvent.periodStart ||
+            cached.extendedProps.originalEvent.periodEnd !==
+              itemEvent.periodEnd ||
+            // Selection state (affects border color)
+            isSelected !== wasSelected ||
+            // Original index changed (need new object for immutability)
+            cached.extendedProps.originalIndex !== originalIndex;
 
-        if (!needsUpdate && cached) {
-          return;
-        }
+          if (!needsUpdate && cached) {
+            return;
+          }
 
-        // Build new calendar event
-        const isIncome = itemEvent.item?.category?.typ === 'I';
-        // Calendar shows the remaining-projection amount: the portion of
-        // this event that the running balance still has to absorb. For
-        // tracking events with transactions, this is `budget − Σ|tx|`
-        // (zero if over-budget); for everything else it equals the
-        // budgeted amount.
-        const amount = Math.abs(itemEvent.remAmt);
-        const categoryId = itemEvent.item?.category?.id;
-        const colorData = categoryId ? categoryColorMap.get(categoryId) : null;
-        const color = colorData?.color ?? defaultColor;
-        const textColor = colorData?.textColor ?? defaultTextColor;
-        const borderColor = itemEvent.id === selectedItemEvent?.id ? '#fbbf24' : color;
-        const payOn = DateUtils.toDateAtNoon(itemEvent.payOn);
+          // Build new calendar event
+          const isIncome = itemEvent.item?.category?.typ === 'I';
+          // Calendar shows the remaining-projection amount: the portion of
+          // this event that the running balance still has to absorb. For
+          // tracking events with transactions, this is `budget − Σ|tx|`
+          // (zero if over-budget); for everything else it equals the
+          // budgeted amount.
+          const amount = Math.abs(itemEvent.remAmt);
+          const categoryId = itemEvent.item?.category?.id;
+          const colorData = categoryId
+            ? categoryColorMap.get(categoryId)
+            : null;
+          const color = colorData?.color ?? defaultColor;
+          const textColor = colorData?.textColor ?? defaultTextColor;
+          const borderColor =
+            itemEvent.id === selectedItemEvent?.id ? '#fbbf24' : color;
+          const payOn = DateUtils.toDateAtNoon(itemEvent.payOn);
 
-        let periodDays: number | undefined;
-        if (itemEvent.periodStart && itemEvent.periodEnd) {
-          const startDate = DateUtils.toDateAtNoon(new Date(itemEvent.periodStart));
-          const endDate = DateUtils.toDateAtNoon(new Date(itemEvent.periodEnd));
-          periodDays = Math.round((endDate.getTime() - startDate.getTime()) / (1000 * 60 * 60 * 24)) + 1;
-        }
+          let periodDays: number | undefined;
+          if (itemEvent.periodStart && itemEvent.periodEnd) {
+            const startDate = DateUtils.toDateAtNoon(
+              new Date(itemEvent.periodStart),
+            );
+            const endDate = DateUtils.toDateAtNoon(
+              new Date(itemEvent.periodEnd),
+            );
+            periodDays =
+              Math.round(
+                (endDate.getTime() - startDate.getTime()) /
+                  (1000 * 60 * 60 * 24),
+              ) + 1;
+          }
 
-        const calEvent: CalendarEvent = {
-          id: itemEvent.id,
-          title: `${NumberUtils.formatCurrency(itemEvent.remAmt, currency)} - ${itemEvent.displayName}`,
-          start: payOn,
-          allDay: true,
-          color: color,
-          borderColor: borderColor,
-          textColor: textColor,
-          order: originalIndex, // Use array position from ItemEventCalculator (the single source of truth for sorting)
-          extendedProps: {
-            originalEvent: itemEvent,
-            originalIndex: originalIndex,
-            amount: amount,
-            isIncome: isIncome,
-            isPaid: itemEvent.sts === ItemEventStatus.Paid,
-            categoryName: itemEvent.item?.category?.nm,
-            accountName: itemEvent.item?.account?.nm,
-            periodDays,
-          },
-        };
+          const calEvent: CalendarEvent = {
+            id: itemEvent.id,
+            title: `${NumberUtils.formatCurrency(itemEvent.remAmt, currency)} - ${itemEvent.displayName}`,
+            start: payOn,
+            allDay: true,
+            color: color,
+            borderColor: borderColor,
+            textColor: textColor,
+            order: originalIndex, // Use array position from ItemEventCalculator (the single source of truth for sorting)
+            extendedProps: {
+              originalEvent: itemEvent,
+              originalIndex: originalIndex,
+              amount: amount,
+              isIncome: isIncome,
+              isPaid: itemEvent.sts === ItemEventStatus.Paid,
+              categoryName: itemEvent.item?.category?.nm,
+              accountName: itemEvent.item?.account?.nm,
+              periodDays,
+            },
+          };
 
-        cache.set(eventId, calEvent);
-      });
+          cache.set(eventId, calEvent);
+        },
+      );
 
       // Remove stale entries from cache
       for (const cachedId of cache.keys()) {
@@ -517,65 +559,81 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
             }}
           >
             <div
-            style={{
-              flex: 1,
-              minWidth: 0,
-              display: 'flex',
-              alignItems: 'flex-start',
-            }}
-          >
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div className="fc-event-amount" style={{ display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
-                <span>
-                  {isIncome ? '+' : ''}
-                  {formattedAmount}
-                </span>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
-                  <PositionBadge
-                    text={badgeText}
+              style={{
+                flex: 1,
+                minWidth: 0,
+                display: 'flex',
+                alignItems: 'flex-start',
+              }}
+            >
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div
+                  className="fc-event-amount"
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    gap: '8px',
+                  }}
+                >
+                  <span>
+                    {isIncome ? '+' : ''}
+                    {formattedAmount}
+                  </span>
+                  <div
                     style={{
-                      '--background': 'transparent',
-                      '--color': textColor,
-                      border: `1px solid ${textColor}`,
-                    } as React.CSSProperties}
-                  />
-                  {/* Paid checkmark - in top right corner */}
-                  {isPaid && (
-                    <Icon
-                      ionIcon={checkmarkOutline}
-                      size="1rem"
-                      style={{ color: textColor, flexShrink: 0 }}
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '4px',
+                      flexShrink: 0,
+                    }}
+                  >
+                    <PositionBadge
+                      text={badgeText}
+                      style={
+                        {
+                          '--background': 'transparent',
+                          '--color': textColor,
+                          border: `1px solid ${textColor}`,
+                        } as React.CSSProperties
+                      }
                     />
-                  )}
+                    {/* Paid checkmark - in top right corner */}
+                    {isPaid && (
+                      <Icon
+                        ionIcon={checkmarkOutline}
+                        size="1rem"
+                        style={{ color: textColor, flexShrink: 0 }}
+                      />
+                    )}
+                  </div>
+                </div>
+                <div className="fc-event-title">
+                  <span>{name}</span>
                 </div>
               </div>
-              <div className="fc-event-title">
-                <span>{name}</span>
-              </div>
             </div>
-          </div>
           </div>
         </>
       );
     };
 
     // Add data-event-id attribute to event elements for FLIP animation targeting
-    const handleEventDidMount = useCallback((info: { event: { id: string }; el: HTMLElement }) => {
-      info.el.setAttribute('data-event-id', info.event.id);
-    }, []);
+    const handleEventDidMount = useCallback(
+      (info: { event: { id: string }; el: HTMLElement }) => {
+        info.el.setAttribute('data-event-id', info.event.id);
+      },
+      [],
+    );
 
     // Handle date navigation
-    const handleDatesSet = useCallback(
-      () => {
-        // Extract and emit the calendar title
-        if (onTitleChange && calendarRef.current) {
-          const calendarApi = calendarRef.current.getApi();
-          const title = calendarApi.view.title;
-          onTitleChange(title);
-        }
-      },
-      [onTitleChange],
-    );
+    const handleDatesSet = useCallback(() => {
+      // Extract and emit the calendar title
+      if (onTitleChange && calendarRef.current) {
+        const calendarApi = calendarRef.current.getApi();
+        const title = calendarApi.view.title;
+        onTitleChange(title);
+      }
+    }, [onTitleChange]);
 
     // Handle drag start - store the dragged event and track mouse position
     const handleEventDragStart = useCallback((info: any) => {
@@ -607,7 +665,8 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
         const computedStyle = window.getComputedStyle(draggedHarness);
         draggedHarness.dataset.originalHeight = computedStyle.height;
         draggedHarness.dataset.originalMarginTop = computedStyle.marginTop;
-        draggedHarness.dataset.originalMarginBottom = computedStyle.marginBottom;
+        draggedHarness.dataset.originalMarginBottom =
+          computedStyle.marginBottom;
 
         // Collapse to zero height to remove from layout
         draggedHarness.style.setProperty('height', '0', 'important');
@@ -632,14 +691,18 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
         if (!isDragging) return;
 
         // Edge scroll detection - trigger calendar navigation when near screen edges
-        const calendarEl = document.querySelector('.planner-calendar') as HTMLElement | null;
+        const calendarEl = document.querySelector(
+          '.planner-calendar',
+        ) as HTMLElement | null;
         if (calendarEl) {
           const calendarRect = calendarEl.getBoundingClientRect();
           const now = Date.now();
 
           // Check if 33% of the event is past the left or right edge of calendar
           // Find the mirror element (the visual representation being dragged)
-          const mirrorEl = document.querySelector('.fc-event-mirror') as HTMLElement | null;
+          const mirrorEl = document.querySelector(
+            '.fc-event-mirror',
+          ) as HTMLElement | null;
           let nearLeftEdge = false;
           let nearRightEdge = false;
 
@@ -668,7 +731,11 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
           }
 
           // Schedule page after delay (cancelled if user drops before timeout)
-          if ((nearLeftEdge || nearRightEdge) && !edgeScrollTimeoutRef.current && now - lastEdgeScrollTime > EDGE_SCROLL_DELAY) {
+          if (
+            (nearLeftEdge || nearRightEdge) &&
+            !edgeScrollTimeoutRef.current &&
+            now - lastEdgeScrollTime > EDGE_SCROLL_DELAY
+          ) {
             const direction = nearLeftEdge ? 'left' : 'right';
 
             edgeScrollTimeoutRef.current = setTimeout(() => {
@@ -691,7 +758,11 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
                 }
               }
             }, 300); // Short delay to allow dropping before page
-          } else if (!nearLeftEdge && !nearRightEdge && edgeScrollTimeoutRef.current) {
+          } else if (
+            !nearLeftEdge &&
+            !nearRightEdge &&
+            edgeScrollTimeoutRef.current
+          ) {
             // Cancel pending page if moved away from edge
             clearTimeout(edgeScrollTimeoutRef.current);
             edgeScrollTimeoutRef.current = null;
@@ -703,14 +774,18 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
         // stale after programmatic scroll (prev/next API calls) during drag. FullCalendar
         // doesn't update its internal drag tracking after API-triggered view changes.
         // Using elementsFromPoint is more reliable as it always reflects actual cursor position.
-        const elementsUnderCursor = document.elementsFromPoint(e.clientX, e.clientY);
+        const elementsUnderCursor = document.elementsFromPoint(
+          e.clientX,
+          e.clientY,
+        );
         const dayCell = elementsUnderCursor.find((el) =>
           el.classList.contains('fc-daygrid-day'),
         ) as HTMLElement | undefined;
         const popoverBody = elementsUnderCursor.find((el) =>
           el.classList.contains('fc-popover-body'),
         ) as HTMLElement | undefined;
-        const dropContainer: HTMLElement | null = popoverBody || dayCell || null;
+        const dropContainer: HTMLElement | null =
+          popoverBody || dayCell || null;
 
         // If we moved to a different container, clean up previous and update highlight
         if (dropContainer !== lastDayCell) {
@@ -761,7 +836,6 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
           lastDayCell = dropContainer;
           lastInsertIndex = -1;
         }
-
 
         if (dropContainer) {
           // Get all event harnesses in this container (not the hidden ones)
@@ -887,10 +961,16 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
                 if (harnesses.length > 0) {
                   const firstHarness = harnesses[0];
                   const computedStyle = window.getComputedStyle(firstHarness);
-                  firstHarness.dataset.originalMarginTop = computedStyle.marginTop;
-                  const currentMargin = parseFloat(firstHarness.dataset.originalMarginTop) || 0;
+                  firstHarness.dataset.originalMarginTop =
+                    computedStyle.marginTop;
+                  const currentMargin =
+                    parseFloat(firstHarness.dataset.originalMarginTop) || 0;
                   const newMargin = currentMargin + gapSize;
-                  firstHarness.style.setProperty('margin-top', `${newMargin}px`, 'important');
+                  firstHarness.style.setProperty(
+                    'margin-top',
+                    `${newMargin}px`,
+                    'important',
+                  );
                   firstHarness.classList.add('fc-event-shift-down');
                 }
               } else if (insertIndex === harnesses.length) {
@@ -898,20 +978,32 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
                 const lastIndex = harnesses.length - 1;
                 const lastHarness = harnesses[lastIndex];
                 const computedStyle = window.getComputedStyle(lastHarness);
-                lastHarness.dataset.originalMarginBottom = computedStyle.marginBottom;
-                const currentMargin = parseFloat(lastHarness.dataset.originalMarginBottom) || 0;
+                lastHarness.dataset.originalMarginBottom =
+                  computedStyle.marginBottom;
+                const currentMargin =
+                  parseFloat(lastHarness.dataset.originalMarginBottom) || 0;
                 const newMargin = currentMargin + gapSize;
-                lastHarness.style.setProperty('margin-bottom', `${newMargin}px`, 'important');
+                lastHarness.style.setProperty(
+                  'margin-bottom',
+                  `${newMargin}px`,
+                  'important',
+                );
                 lastHarness.classList.add('fc-event-shift-down');
               } else {
                 // Inserting in the middle - add margin-bottom to the event before the insertion point
                 const eventBeforeIndex = insertIndex - 1;
                 const eventBefore = harnesses[eventBeforeIndex];
                 const computedStyle = window.getComputedStyle(eventBefore);
-                eventBefore.dataset.originalMarginBottom = computedStyle.marginBottom;
-                const currentMargin = parseFloat(eventBefore.dataset.originalMarginBottom) || 0;
+                eventBefore.dataset.originalMarginBottom =
+                  computedStyle.marginBottom;
+                const currentMargin =
+                  parseFloat(eventBefore.dataset.originalMarginBottom) || 0;
                 const newMargin = currentMargin + gapSize;
-                eventBefore.style.setProperty('margin-bottom', `${newMargin}px`, 'important');
+                eventBefore.style.setProperty(
+                  'margin-bottom',
+                  `${newMargin}px`,
+                  'important',
+                );
                 eventBefore.classList.add('fc-event-shift-down');
               }
             }
@@ -947,11 +1039,19 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
             const harness = el as HTMLElement;
             harness.style.setProperty('transition', 'none', 'important');
             if (harness.dataset.originalMarginTop) {
-              harness.style.setProperty('margin-top', harness.dataset.originalMarginTop, 'important');
+              harness.style.setProperty(
+                'margin-top',
+                harness.dataset.originalMarginTop,
+                'important',
+              );
               delete harness.dataset.originalMarginTop;
             }
             if (harness.dataset.originalMarginBottom) {
-              harness.style.setProperty('margin-bottom', harness.dataset.originalMarginBottom, 'important');
+              harness.style.setProperty(
+                'margin-bottom',
+                harness.dataset.originalMarginBottom,
+                'important',
+              );
               delete harness.dataset.originalMarginBottom;
             }
             harness.classList.remove('fc-event-shift-down');
@@ -1098,13 +1198,12 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
 
           if (onReorder) {
             // Call synchronously - optimistic update happens immediately
-            performReorder(
-              originalEvent,
-              trackedDate,
-              insertAfterEventId,
-            );
+            performReorder(originalEvent, trackedDate, insertAfterEventId);
           }
-        } else if (trackedDate && originalDate.getTime() !== trackedDate.getTime()) {
+        } else if (
+          trackedDate &&
+          originalDate.getTime() !== trackedDate.getTime()
+        ) {
           // Cross-date drag - let eventDrop handle it (uses our tracked date, not FullCalendar's)
           // Don't set dropHandledRef.current = true, so eventDrop will fire
         }

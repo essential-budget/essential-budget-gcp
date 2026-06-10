@@ -338,11 +338,12 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
       cat: formData.cat,
       xfr: formData.xfr,
       auto: formData.auto,
-      sort: isEditing && item!.id
-        ? item!.sort
-        : itemsToCheck.length > 0
-          ? Math.max(...itemsToCheck.map((i) => i.sort)) + 1
-          : 100,
+      sort:
+        isEditing && item!.id
+          ? item!.sort
+          : itemsToCheck.length > 0
+            ? Math.max(...itemsToCheck.map((i) => i.sort)) + 1
+            : 100,
       bnk: formData.bnk?.trim() || undefined,
       trk: formData.trk || false,
       sch: formData.sch as Item['sch'],
@@ -353,11 +354,13 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
 
     resetTouched();
     markAsClosing();
-    
+
     // Find removed schedules that had IDs (i.e., existed in DB)
     // We need to clean up their customizations
     const originalSchedules = item?.sch || [];
-    const currentScheduleIds = new Set(baseItem.sch.map((s) => s.id).filter(Boolean));
+    const currentScheduleIds = new Set(
+      baseItem.sch.map((s) => s.id).filter(Boolean),
+    );
     const removedScheduleIds = originalSchedules
       .filter((s) => s.id && !currentScheduleIds.has(s.id))
       .map((s) => s.id!);
@@ -365,12 +368,18 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
     // Save item with SSE confirmation tracking
     await requestOrThrow(
       (opts) => budgetTrackerService.saveItem(baseItem, true, opts),
-      { context: 'save item', awaitSSEConfirmation: true, showErrorToast: false }
+      {
+        context: 'save item',
+        awaitSSEConfirmation: true,
+        showErrorToast: false,
+      },
     );
 
     // Track item creation for onboarding analytics (only for new items)
     if (!isEditing) {
-      OnboardingAnalytics.trackOnboardingStep('item_added', { itemId: baseItem.id });
+      OnboardingAnalytics.trackOnboardingStep('item_added', {
+        itemId: baseItem.id,
+      });
     }
 
     // Clean up customizations for deleted schedules (fire-and-forget)
@@ -428,7 +437,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
           onClose();
         },
         onSettled: () => setIsSaving(false),
-      }
+      },
     );
   };
 
@@ -459,7 +468,11 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
     }
     await requestOrThrow(
       (opts) => budgetTrackerService.saveCategory(category, true, opts),
-      { context: 'save category', awaitSSEConfirmation: true, showErrorToast: false }
+      {
+        context: 'save category',
+        awaitSSEConfirmation: true,
+        showErrorToast: false,
+      },
     );
     // Close create modal but keep selection modal open so user can select the new category
     setShowCreateCategory(false);
@@ -473,7 +486,11 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
   const handleSaveAccount = async (account: Account) => {
     await requestOrThrow(
       (opts) => budgetTrackerService.saveAccount(account, true, opts),
-      { context: 'save account', awaitSSEConfirmation: true, showErrorToast: false }
+      {
+        context: 'save account',
+        awaitSSEConfirmation: true,
+        showErrorToast: false,
+      },
     );
     // Close create modal but keep selection modal open so user can select the new account
     setShowCreateAccount(false);
@@ -607,8 +624,8 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
                   liveCategories.find((c) => c.id === formData.cat) && (
                     <BudgetIcon
                       icon={
-                        liveCategories.find((c) => c.id === formData.cat)?.icn ||
-                        'FolderKanban'
+                        liveCategories.find((c) => c.id === formData.cat)
+                          ?.icn || 'FolderKanban'
                       }
                       color={selectedCategoryColor}
                     />
@@ -661,8 +678,8 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
                       liveAccounts.find((a) => a.id === formData.act) && (
                         <BudgetIcon
                           icon={
-                            liveAccounts.find((a) => a.id === formData.act)?.icn ||
-                            'Wallet'
+                            liveAccounts.find((a) => a.id === formData.act)
+                              ?.icn || 'Wallet'
                           }
                           color={selectedAccountColor}
                         />
@@ -712,8 +729,8 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
                       liveAccounts.find((a) => a.id === formData.xfr) && (
                         <BudgetIcon
                           icon={
-                            liveAccounts.find((a) => a.id === formData.xfr)?.icn ||
-                            'Wallet'
+                            liveAccounts.find((a) => a.id === formData.xfr)
+                              ?.icn || 'Wallet'
                           }
                           color={selectedTransferAccountColor}
                         />
@@ -774,8 +791,8 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
                     liveAccounts.find((a) => a.id === formData.act) && (
                       <BudgetIcon
                         icon={
-                          liveAccounts.find((a) => a.id === formData.act)?.icn ||
-                          'Wallet'
+                          liveAccounts.find((a) => a.id === formData.act)
+                            ?.icn || 'Wallet'
                         }
                         color={selectedAccountColor}
                       />
@@ -970,7 +987,9 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
                     onValidationChange={(errors) =>
                       handleScheduleValidationChange(index, errors)
                     }
-                    validateOnMount={hasAttemptedSave || scheduleHasErrors(index)}
+                    validateOnMount={
+                      hasAttemptedSave || scheduleHasErrors(index)
+                    }
                     disabled={isReadOnly}
                     isTracking={formData.trk || false}
                     eventChangesCount={eventChangesCount}

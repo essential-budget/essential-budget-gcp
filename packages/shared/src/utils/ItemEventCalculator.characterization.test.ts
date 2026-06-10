@@ -211,20 +211,25 @@ describe('ItemEventCalculator characterization (frozen at 2026-06-09 UTC)', () =
 
   it('biweekly interval (every 2 weeks) and quarterly interval (every 3 months)', () => {
     const items = [
-      makeItem('item-pay', 'Paycheck', [
-        {
-          id: 'sch-pay',
-          amt: 250_000,
-          rep: true,
-          weekly: true,
-          evy: 2,
-          dys: [6],
-          beg: noon('2026-06-05'),
-          res: [],
-          del: [],
-          startPos: 1,
-        },
-      ], incomeCategory),
+      makeItem(
+        'item-pay',
+        'Paycheck',
+        [
+          {
+            id: 'sch-pay',
+            amt: 250_000,
+            rep: true,
+            weekly: true,
+            evy: 2,
+            dys: [6],
+            beg: noon('2026-06-05'),
+            res: [],
+            del: [],
+            startPos: 1,
+          },
+        ],
+        incomeCategory,
+      ),
       makeItem('item-water', 'Water Bill', [
         {
           id: 'sch-water',
@@ -376,20 +381,25 @@ describe('ItemEventCalculator characterization (frozen at 2026-06-09 UTC)', () =
 
   it('income sign vs expense sign in a mixed set, sorted output', () => {
     const items = [
-      makeItem('item-salary', 'Salary', [
-        {
-          id: 'sch-salary',
-          amt: 300_000,
-          rep: true,
-          weekly: false,
-          evy: 1,
-          dts: [1],
-          beg: noon('2026-06-01'),
-          res: [],
-          del: [],
-          startPos: 1,
-        },
-      ], incomeCategory),
+      makeItem(
+        'item-salary',
+        'Salary',
+        [
+          {
+            id: 'sch-salary',
+            amt: 300_000,
+            rep: true,
+            weekly: false,
+            evy: 1,
+            dts: [1],
+            beg: noon('2026-06-01'),
+            res: [],
+            del: [],
+            startPos: 1,
+          },
+        ],
+        incomeCategory,
+      ),
       makeItem('item-rent2', 'Rent', [
         {
           id: 'sch-rent2',

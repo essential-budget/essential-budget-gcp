@@ -288,9 +288,7 @@ export const SubscriptionManagement: React.FC = () => {
             )} */}
               {isPremium && status?.manualPremiumOverride !== true && (
                 <>
-                  {hasConnectedAccounts && (
-                    <PlaidCancellationWarning />
-                  )}
+                  {hasConnectedAccounts && <PlaidCancellationWarning />}
                   <a
                     onClick={handleManageSubscription}
                     style={{

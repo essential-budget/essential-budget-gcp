@@ -613,9 +613,14 @@ export class DeterministicOffersRepository extends BaseRepository<unknown> {
    * @param budgetId - Budget ID to analyze
    * @returns Array of search terms with weights, sorted by weight desc
    */
-  async getWeightedSearchTerms(pgUserId: string, budgetId: string): Promise<WeightedSearchTerm[]> {
+  async getWeightedSearchTerms(
+    pgUserId: string,
+    budgetId: string,
+  ): Promise<WeightedSearchTerm[]> {
     // Get expense categories with item count as weight factor
-    const categories = await this.sqlClient<Array<{ name: string; item_count: string }>>`
+    const categories = await this.sqlClient<
+      Array<{ name: string; item_count: string }>
+    >`
       SELECT c.name, COUNT(i.id)::text as item_count
       FROM categories c
       INNER JOIN budget_access ba ON ba.budget_id = c.budget_id
@@ -632,7 +637,9 @@ export class DeterministicOffersRepository extends BaseRepository<unknown> {
 
     // Get top 25 expense items by monthly amount
     // Amount is in schedules table, recurrence is is_weekly + interval_every
-    const items = await this.sqlClient<Array<{ name: string; category_name: string; monthly_amount: string }>>`
+    const items = await this.sqlClient<
+      Array<{ name: string; category_name: string; monthly_amount: string }>
+    >`
       SELECT DISTINCT ON (i.id)
         i.name,
         c.name as category_name,
@@ -676,16 +683,19 @@ export class DeterministicOffersRepository extends BaseRepository<unknown> {
     }
 
     // Add item names with weight based on monthly amount (max 8)
-    const maxAmount = items.length > 0
-      ? Math.max(...items.map(i => parseFloat(i.monthly_amount)))
-      : 1;
+    const maxAmount =
+      items.length > 0
+        ? Math.max(...items.map((i) => parseFloat(i.monthly_amount)))
+        : 1;
 
     for (const item of items) {
       const normalized = item.name.toLowerCase().trim();
       if (!seenTerms.has(normalized)) {
         seenTerms.add(normalized);
         // Weight 1-8 based on relative amount
-        const relativeWeight = Math.ceil((parseFloat(item.monthly_amount) / maxAmount) * 8);
+        const relativeWeight = Math.ceil(
+          (parseFloat(item.monthly_amount) / maxAmount) * 8,
+        );
         terms.push({
           term: item.name,
           weight: Math.max(1, relativeWeight),

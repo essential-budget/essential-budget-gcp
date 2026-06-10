@@ -363,4 +363,3 @@ export async function getPerformanceMetrics(): Promise<{
 
   return await response.json();
 }
-

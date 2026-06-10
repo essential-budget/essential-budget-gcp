@@ -569,7 +569,9 @@ const IconsPage: React.FC = () => {
 
     // Check if it's a default icon (not saved to database)
     if (isDefaultIcon(selectedIcon)) {
-      presentWarning('Default icons cannot be deleted. Generate a custom icon first.');
+      presentWarning(
+        'Default icons cannot be deleted. Generate a custom icon first.',
+      );
       return;
     }
 
@@ -584,7 +586,8 @@ const IconsPage: React.FC = () => {
           handler: () => {
             setIsDeleting(true);
             request(
-              (opts) => iconSetApi.deleteIcon(iconSetId, selectedIcon.key, opts),
+              (opts) =>
+                iconSetApi.deleteIcon(iconSetId, selectedIcon.key, opts),
               {
                 context: 'delete icon',
                 successMessage: 'Icon deleted successfully',
@@ -595,7 +598,7 @@ const IconsPage: React.FC = () => {
                   fetchIconSet();
                 },
                 onSettled: () => setIsDeleting(false),
-              }
+              },
             );
           },
         },
@@ -656,7 +659,9 @@ const IconsPage: React.FC = () => {
         }
 
         presentSuccess(
-          iconExistsInDb ? 'Icon updated successfully' : 'Icon added successfully',
+          iconExistsInDb
+            ? 'Icon updated successfully'
+            : 'Icon added successfully',
         );
 
         // Reload icons

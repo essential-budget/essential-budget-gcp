@@ -29,7 +29,9 @@ export type PlaidTransactionsResult =
 
 interface UsePlaidTransactionsReturn {
   /** Fetches transactions for selected accounts */
-  fetchTransactions: (options: FetchTransactionsOptions) => Promise<PlaidTransactionsResult>;
+  fetchTransactions: (
+    options: FetchTransactionsOptions,
+  ) => Promise<PlaidTransactionsResult>;
   /** Whether transactions are being fetched */
   loading: boolean;
   /** Error from fetching */
@@ -62,11 +64,15 @@ interface UsePlaidTransactionsReturn {
 export function usePlaidTransactions(): UsePlaidTransactionsReturn {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<PlaidTransactionError | null>(null);
-  const [lastResponse, setLastResponse] = useState<TransactionSyncResponse | null>(null);
-  const { presentSuccess, presentWarning, presentError, presentInfo } = useAppToast();
+  const [lastResponse, setLastResponse] =
+    useState<TransactionSyncResponse | null>(null);
+  const { presentSuccess, presentWarning, presentError, presentInfo } =
+    useAppToast();
 
   const fetchTransactions = useCallback(
-    async (options: FetchTransactionsOptions): Promise<PlaidTransactionsResult> => {
+    async (
+      options: FetchTransactionsOptions,
+    ): Promise<PlaidTransactionsResult> => {
       if (options.accountIds.length === 0) {
         const err: PlaidTransactionError = {
           type: 'GENERIC',
@@ -125,7 +131,10 @@ export function usePlaidTransactions(): UsePlaidTransactionsReturn {
           // Older callers expected a JSON-encoded `message` field; that
           // contract was never produced by the route and the fall-through
           // silently dropped the prompt. Read the flat shape directly.
-          if (response.status === 409 && errorData.code === 'ITEM_LOGIN_REQUIRED') {
+          if (
+            response.status === 409 &&
+            errorData.code === 'ITEM_LOGIN_REQUIRED'
+          ) {
             const err: PlaidTransactionError = {
               type: 'ITEM_LOGIN_REQUIRED',
               message: `Your ${errorData.institutionName || 'bank'} connection needs to be updated`,
@@ -150,7 +159,10 @@ export function usePlaidTransactions(): UsePlaidTransactionsReturn {
           // Generic error
           const err: PlaidTransactionError = {
             type: 'GENERIC',
-            message: errorData.error || errorData.message || 'Failed to fetch transactions',
+            message:
+              errorData.error ||
+              errorData.message ||
+              'Failed to fetch transactions',
           };
           setError(err);
           return { kind: 'error', error: err };
@@ -163,7 +175,7 @@ export function usePlaidTransactions(): UsePlaidTransactionsReturn {
         if (!options.suppressToast) {
           if (data.summary.newCount > 0) {
             presentSuccess(
-              `Found ${data.summary.newCount} new transaction${data.summary.newCount === 1 ? '' : 's'}`
+              `Found ${data.summary.newCount} new transaction${data.summary.newCount === 1 ? '' : 's'}`,
             );
           } else {
             presentInfo('No new transactions found');
@@ -172,7 +184,8 @@ export function usePlaidTransactions(): UsePlaidTransactionsReturn {
 
         return { kind: 'ok', data };
       } catch (rawErr) {
-        const fetchError = rawErr instanceof Error ? rawErr : new Error('Unknown error');
+        const fetchError =
+          rawErr instanceof Error ? rawErr : new Error('Unknown error');
         const err: PlaidTransactionError = {
           type: 'GENERIC',
           message: fetchError.message,
@@ -184,7 +197,7 @@ export function usePlaidTransactions(): UsePlaidTransactionsReturn {
         setLoading(false);
       }
     },
-    [presentSuccess, presentWarning, presentError, presentInfo]
+    [presentSuccess, presentWarning, presentError, presentInfo],
   );
 
   const resetError = useCallback(() => {

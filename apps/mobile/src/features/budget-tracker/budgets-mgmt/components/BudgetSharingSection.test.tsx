@@ -38,9 +38,15 @@ const {
 });
 
 vi.mock('@ionic/react', () => ({
-  IonButton: ({ children, onClick }: any) => <button onClick={onClick}>{children}</button>,
+  IonButton: ({ children, onClick }: any) => (
+    <button onClick={onClick}>{children}</button>
+  ),
   IonInput: ({ value, onIonInput, placeholder }: any) => (
-    <input value={value || ''} placeholder={placeholder} onChange={(e) => onIonInput?.({ detail: { value: e.target.value } })} />
+    <input
+      value={value || ''}
+      placeholder={placeholder}
+      onChange={(e) => onIonInput?.({ detail: { value: e.target.value } })}
+    />
   ),
   IonSelect: ({ children, value, onIonChange, className, ...rest }: any) => (
     <select
@@ -52,7 +58,9 @@ vi.mock('@ionic/react', () => ({
       {children}
     </select>
   ),
-  IonSelectOption: ({ children, value }: any) => <option value={value}>{children}</option>,
+  IonSelectOption: ({ children, value }: any) => (
+    <option value={value}>{children}</option>
+  ),
   IonNote: ({ children }: any) => <span>{children}</span>,
   IonSpinner: () => <span data-testid="spinner" />,
   useIonAlert: () => [mockPresentAlert],
@@ -81,7 +89,11 @@ vi.mock('@/core/components/IconButton', () => ({
 
 vi.mock('@/core/components/EBToggle', () => ({
   EBToggle: ({ checked, onIonChange }: any) => (
-    <input type="checkbox" checked={!!checked} onChange={(e) => onIonChange?.({ detail: { checked: e.target.checked } })} />
+    <input
+      type="checkbox"
+      checked={!!checked}
+      onChange={(e) => onIonChange?.({ detail: { checked: e.target.checked } })}
+    />
   ),
 }));
 
@@ -128,22 +140,26 @@ const baseBudget = {
   shrVis: false,
 } as any;
 
-function setShares(shares: Array<{
-  id: string;
-  shared_with_user_id: string;
-  shared_with_email: string;
-  shared_by_user_id: string;
-  permission: 'view' | 'edit' | 'owner';
-  accepted_at: string | null;
-}>) {
+function setShares(
+  shares: Array<{
+    id: string;
+    shared_with_user_id: string;
+    shared_with_email: string;
+    shared_by_user_id: string;
+    permission: 'view' | 'edit' | 'owner';
+    accepted_at: string | null;
+  }>,
+) {
   mockGetBudgetShares.mockResolvedValue(shares);
   // useApiRequest's `request(fn, { onSuccess })` pattern: invoke onSuccess with the result.
-  mockRequest.mockImplementation(async (fn: () => Promise<unknown>, opts: any) => {
-    const result = await fn();
-    if (opts?.onSuccess) await opts.onSuccess(result);
-    if (opts?.onSettled) await opts.onSettled();
-    return result;
-  });
+  mockRequest.mockImplementation(
+    async (fn: () => Promise<unknown>, opts: any) => {
+      const result = await fn();
+      if (opts?.onSuccess) await opts.onSuccess(result);
+      if (opts?.onSettled) await opts.onSettled();
+      return result;
+    },
+  );
   mockBudgetTrackerService.getBudgetShares = mockGetBudgetShares;
 }
 
@@ -186,8 +202,12 @@ describe('BudgetSharingSection — sole-owner demote alert', () => {
       expect(selects.length).toBeGreaterThan(0);
     });
 
-    const permissionSelects = container!.querySelectorAll('select.permission-select');
-    const ownerRowSelect = permissionSelects[permissionSelects.length - 1] as HTMLSelectElement;
+    const permissionSelects = container!.querySelectorAll(
+      'select.permission-select',
+    );
+    const ownerRowSelect = permissionSelects[
+      permissionSelects.length - 1
+    ] as HTMLSelectElement;
 
     await act(async () => {
       fireEvent.change(ownerRowSelect, { target: { value: 'edit' } });
@@ -241,7 +261,9 @@ describe('BudgetSharingSection — sole-owner demote alert', () => {
       expect(selects.length).toBeGreaterThanOrEqual(2);
     });
 
-    const permissionSelects = container!.querySelectorAll('select.permission-select');
+    const permissionSelects = container!.querySelectorAll(
+      'select.permission-select',
+    );
     const myRow = Array.from(permissionSelects).find((sel) => {
       const row = sel.closest('.share-row');
       return row?.textContent?.includes('me@example.com');

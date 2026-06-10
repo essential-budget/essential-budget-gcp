@@ -106,7 +106,8 @@ describe('usePlaidReauth — refresh-link-token response handling', () => {
     mockFetch.mockResolvedValueOnce({
       ok: false,
       status: 500,
-      json: () => Promise.resolve({ message: 'Failed to initialize re-authentication' }),
+      json: () =>
+        Promise.resolve({ message: 'Failed to initialize re-authentication' }),
     });
 
     const { result } = renderHook(() =>
@@ -165,7 +166,11 @@ describe('usePlaidReauth — refresh-link-token response handling', () => {
         Promise.resolve({
           error: 'Invalid input',
           details: [
-            { path: ['itemId'], code: 'invalid_format', message: 'Invalid item ID format' },
+            {
+              path: ['itemId'],
+              code: 'invalid_format',
+              message: 'Invalid item ID format',
+            },
           ],
         }),
     });
@@ -356,8 +361,7 @@ describe('usePlaidReauth — Plaid Link ready watchdog (KEEP 9)', () => {
       mockFetch.mockResolvedValueOnce({
         ok: true,
         status: 200,
-        json: () =>
-          Promise.resolve({ success: true, status: 'active' }),
+        json: () => Promise.resolve({ success: true, status: 'active' }),
       });
 
       const { result } = renderHook(() =>
@@ -419,7 +423,11 @@ describe('usePlaidReauth — unsupported-subtype info toast (KEEP 10)', () => {
           status: 'active',
           unsupportedAccountCount: 2,
           unsupportedAccounts: [
-            { plaidAccountId: 'acct_1', name: 'Investment', subtype: 'brokerage' },
+            {
+              plaidAccountId: 'acct_1',
+              name: 'Investment',
+              subtype: 'brokerage',
+            },
             { plaidAccountId: 'acct_2', name: 'Loan', subtype: 'student' },
           ],
         }),

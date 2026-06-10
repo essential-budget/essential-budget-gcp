@@ -17,7 +17,9 @@ import { ItemEventStatus } from '@my-eb-app/shared/types/budget-tracker';
 import { DateUtils } from '@my-eb-app/shared';
 
 // Helper to create a minimal ItemEvent for testing
-function createItemEvent(overrides: Partial<ItemEvent> & { item: Partial<ItemEvent['item']> }): ItemEvent {
+function createItemEvent(
+  overrides: Partial<ItemEvent> & { item: Partial<ItemEvent['item']> },
+): ItemEvent {
   return {
     header: false,
     id: 'event-1',
@@ -159,7 +161,9 @@ describe('chartDataMerger', () => {
       const result = mergeResolvedItemsIntoEvents(itemEvents, historyItems);
 
       // payOn is normalized to local noon for consistent period boundary comparison
-      expect(result[0].payOn).toEqual(DateUtils.toDateAtNoon(new Date('2025-09-05')));
+      expect(result[0].payOn).toEqual(
+        DateUtils.toDateAtNoon(new Date('2025-09-05')),
+      );
       expect(result[0].pdOn).toEqual(new Date('2025-09-05'));
     });
 
@@ -191,7 +195,12 @@ describe('chartDataMerger', () => {
     it('should match by itemId AND position (different positions are different events)', () => {
       const itemEvents = [
         createItemEvent({ item: { id: 'item1' }, pos: 0, amt: 100 }),
-        createItemEvent({ item: { id: 'item1' }, pos: 1, amt: 200, id: 'event-2' }),
+        createItemEvent({
+          item: { id: 'item1' },
+          pos: 1,
+          amt: 200,
+          id: 'event-2',
+        }),
       ];
 
       const historyItems = [
@@ -201,8 +210,8 @@ describe('chartDataMerger', () => {
       const result = mergeResolvedItemsIntoEvents(itemEvents, historyItems);
 
       expect(result).toHaveLength(2);
-      expect(result.find(e => e.pos === 0)?.amt).toBe(100); // Unchanged
-      expect(result.find(e => e.pos === 1)?.amt).toBe(250); // Updated
+      expect(result.find((e) => e.pos === 0)?.amt).toBe(100); // Unchanged
+      expect(result.find((e) => e.pos === 1)?.amt).toBe(250); // Updated
     });
 
     it('should match by itemId, schId, AND position (one-time schedules with same pos but different schId)', () => {
@@ -241,8 +250,8 @@ describe('chartDataMerger', () => {
 
       expect(result).toHaveLength(2);
 
-      const eventA = result.find(e => e.schId === 'schedule-A');
-      const eventB = result.find(e => e.schId === 'schedule-B');
+      const eventA = result.find((e) => e.schId === 'schedule-A');
+      const eventB = result.find((e) => e.schId === 'schedule-B');
 
       // Event A should be updated from history (resolved)
       expect(eventA?.amt).toBe(1100);
@@ -299,8 +308,8 @@ describe('chartDataMerger', () => {
       expect(result).toHaveLength(2);
 
       // Each event should be updated with its corresponding history
-      const eventA = result.find(e => e.schId === 'schedule-A');
-      const eventB = result.find(e => e.schId === 'schedule-B');
+      const eventA = result.find((e) => e.schId === 'schedule-A');
+      const eventB = result.find((e) => e.schId === 'schedule-B');
 
       expect(eventA?.amt).toBe(1100);
       expect(eventB?.amt).toBe(2100);
@@ -348,8 +357,8 @@ describe('chartDataMerger', () => {
       const result = mergeResolvedItemsIntoEvents(itemEvents, historyItems);
 
       expect(result).toHaveLength(2);
-      expect(result.find(e => e.item.id === 'item1')?.amt).toBe(150);
-      expect(result.find(e => e.item.id === 'item2')?.amt).toBe(200);
+      expect(result.find((e) => e.item.id === 'item1')?.amt).toBe(150);
+      expect(result.find((e) => e.item.id === 'item2')?.amt).toBe(200);
     });
 
     it('should sort results by payOn date', () => {
@@ -455,7 +464,12 @@ describe('chartDataMerger', () => {
         }),
       ];
 
-      const result = mergeResolvedItemsIntoEvents([], historyItems, [], categories);
+      const result = mergeResolvedItemsIntoEvents(
+        [],
+        historyItems,
+        [],
+        categories,
+      );
 
       // Should use the current category from lookup, not history data
       expect(result[0].item.category?.id).toBe('cat1');
@@ -465,7 +479,14 @@ describe('chartDataMerger', () => {
 
     it('should fall back to name+type lookup when ID not found', () => {
       const categories: Category[] = [
-        { id: 'new-cat-id', nm: 'Groceries', typ: 'E', bgt: '', upd: '', sort: 0 },
+        {
+          id: 'new-cat-id',
+          nm: 'Groceries',
+          typ: 'E',
+          bgt: '',
+          upd: '',
+          sort: 0,
+        },
       ];
 
       const historyItems = [
@@ -476,7 +497,12 @@ describe('chartDataMerger', () => {
         }),
       ];
 
-      const result = mergeResolvedItemsIntoEvents([], historyItems, [], categories);
+      const result = mergeResolvedItemsIntoEvents(
+        [],
+        historyItems,
+        [],
+        categories,
+      );
 
       // Should find by name+type and use current category
       expect(result[0].item.category?.id).toBe('new-cat-id');
@@ -590,12 +616,19 @@ describe('chartDataMerger', () => {
 
     it('should find existing account by ID', () => {
       const accounts: Account[] = [
-        { id: 'acc1', nm: 'Checking', bal: 1000, bgt: '', des: '', sort: 0, typ: 'checking', upd: '' },
+        {
+          id: 'acc1',
+          nm: 'Checking',
+          bal: 1000,
+          bgt: '',
+          des: '',
+          sort: 0,
+          typ: 'checking',
+          upd: '',
+        },
       ];
 
-      const itemEvents = [
-        createItemEvent({ item: { id: 'item1' } }),
-      ];
+      const itemEvents = [createItemEvent({ item: { id: 'item1' } })];
 
       const historyItems = [
         createHistoryItem({
@@ -605,16 +638,19 @@ describe('chartDataMerger', () => {
         }),
       ];
 
-      const result = mergeResolvedItemsIntoEvents(itemEvents, historyItems, accounts, []);
+      const result = mergeResolvedItemsIntoEvents(
+        itemEvents,
+        historyItems,
+        accounts,
+        [],
+      );
 
       expect(result[0].item.account?.id).toBe('acc1');
       expect(result[0].item.account?.nm).toBe('Checking'); // Uses current name
     });
 
     it('should create placeholder account when not found', () => {
-      const itemEvents = [
-        createItemEvent({ item: { id: 'item1' } }),
-      ];
+      const itemEvents = [createItemEvent({ item: { id: 'item1' } })];
 
       const historyItems = [
         createHistoryItem({
@@ -624,16 +660,19 @@ describe('chartDataMerger', () => {
         }),
       ];
 
-      const result = mergeResolvedItemsIntoEvents(itemEvents, historyItems, [], []);
+      const result = mergeResolvedItemsIntoEvents(
+        itemEvents,
+        historyItems,
+        [],
+        [],
+      );
 
       expect(result[0].item.account?.id).toBe('deleted-acc');
       expect(result[0].item.account?.nm).toBe('Deleted Account');
     });
 
     it('should use "Deleted Account" when actNm is missing for deleted account', () => {
-      const itemEvents = [
-        createItemEvent({ item: { id: 'item1' } }),
-      ];
+      const itemEvents = [createItemEvent({ item: { id: 'item1' } })];
 
       const historyItems = [
         createHistoryItem({
@@ -643,7 +682,12 @@ describe('chartDataMerger', () => {
         }),
       ];
 
-      const result = mergeResolvedItemsIntoEvents(itemEvents, historyItems, [], []);
+      const result = mergeResolvedItemsIntoEvents(
+        itemEvents,
+        historyItems,
+        [],
+        [],
+      );
 
       expect(result[0].item.account?.nm).toBe('Deleted Account');
     });
@@ -654,7 +698,16 @@ describe('chartDataMerger', () => {
 
     it('should find existing account for new events from history', () => {
       const accounts: Account[] = [
-        { id: 'acc1', nm: 'Checking', bal: 1000, bgt: '', des: '', sort: 0, typ: 'checking', upd: '' },
+        {
+          id: 'acc1',
+          nm: 'Checking',
+          bal: 1000,
+          bgt: '',
+          des: '',
+          sort: 0,
+          typ: 'checking',
+          upd: '',
+        },
       ];
 
       const historyItems = [
@@ -665,7 +718,12 @@ describe('chartDataMerger', () => {
         }),
       ];
 
-      const result = mergeResolvedItemsIntoEvents([], historyItems, accounts, []);
+      const result = mergeResolvedItemsIntoEvents(
+        [],
+        historyItems,
+        accounts,
+        [],
+      );
 
       expect(result[0].item.account?.id).toBe('acc1');
       expect(result[0].item.account?.nm).toBe('Checking');
@@ -756,7 +814,9 @@ describe('chartDataMerger', () => {
       const result = mergeResolvedItemsIntoEvents([], historyItems);
 
       // payOn is normalized to local noon for consistent period boundary comparison
-      expect(result[0].payOn).toEqual(DateUtils.toDateAtNoon(new Date('2025-09-01')));
+      expect(result[0].payOn).toEqual(
+        DateUtils.toDateAtNoon(new Date('2025-09-01')),
+      );
     });
 
     it('should use payOn for new events when payOn is provided', () => {
@@ -772,7 +832,9 @@ describe('chartDataMerger', () => {
       const result = mergeResolvedItemsIntoEvents([], historyItems);
 
       // payOn is normalized to local noon for consistent period boundary comparison
-      expect(result[0].payOn).toEqual(DateUtils.toDateAtNoon(new Date('2025-09-05')));
+      expect(result[0].payOn).toEqual(
+        DateUtils.toDateAtNoon(new Date('2025-09-05')),
+      );
     });
 
     it('should handle history item with schId', () => {
@@ -989,7 +1051,9 @@ describe('chartDataMerger', () => {
 
       expect(result).toHaveLength(1);
       // payOn should be corrected from allHistoryLookup
-      expect(result[0].payOn).toEqual(DateUtils.toDateAtNoon(new Date('2025-08-20')));
+      expect(result[0].payOn).toEqual(
+        DateUtils.toDateAtNoon(new Date('2025-08-20')),
+      );
       expect(result[0].fromHistory).toBe(true);
       expect(result[0].historyId).toBe('history-aug');
     });
@@ -1017,10 +1081,18 @@ describe('chartDataMerger', () => {
         ],
       ]);
 
-      const result = mergeResolvedItemsIntoEvents(itemEvents, [], [], [], allHistoryLookup);
+      const result = mergeResolvedItemsIntoEvents(
+        itemEvents,
+        [],
+        [],
+        [],
+        allHistoryLookup,
+      );
 
       expect(result).toHaveLength(1);
-      expect(result[0].payOn).toEqual(DateUtils.toDateAtNoon(new Date('2025-08-10')));
+      expect(result[0].payOn).toEqual(
+        DateUtils.toDateAtNoon(new Date('2025-08-10')),
+      );
       expect(result[0].fromHistory).toBe(true);
     });
 
@@ -1047,7 +1119,13 @@ describe('chartDataMerger', () => {
         ],
       ]);
 
-      const result = mergeResolvedItemsIntoEvents(itemEvents, [], [], [], allHistoryLookup);
+      const result = mergeResolvedItemsIntoEvents(
+        itemEvents,
+        [],
+        [],
+        [],
+        allHistoryLookup,
+      );
 
       expect(result).toHaveLength(1);
       // payOn should NOT be changed for scheduled events
@@ -1102,7 +1180,9 @@ describe('chartDataMerger', () => {
 
       expect(result).toHaveLength(1);
       // Should use period-filtered history, not allHistoryLookup
-      expect(result[0].payOn).toEqual(DateUtils.toDateAtNoon(new Date('2025-09-18')));
+      expect(result[0].payOn).toEqual(
+        DateUtils.toDateAtNoon(new Date('2025-09-18')),
+      );
       expect(result[0].amt).toBe(150);
       expect(result[0].historyId).toBe('history-correct');
     });
@@ -1118,7 +1198,13 @@ describe('chartDataMerger', () => {
       ];
 
       // No period-filtered history, no allHistoryLookup
-      const result = mergeResolvedItemsIntoEvents(itemEvents, [], [], [], undefined);
+      const result = mergeResolvedItemsIntoEvents(
+        itemEvents,
+        [],
+        [],
+        [],
+        undefined,
+      );
 
       expect(result).toHaveLength(1);
       // Should keep original payOn
@@ -1149,7 +1235,13 @@ describe('chartDataMerger', () => {
         ],
       ]);
 
-      const result = mergeResolvedItemsIntoEvents(itemEvents, [], [], [], allHistoryLookup);
+      const result = mergeResolvedItemsIntoEvents(
+        itemEvents,
+        [],
+        [],
+        [],
+        allHistoryLookup,
+      );
 
       expect(result).toHaveLength(1);
       // Should keep original payOn when history has no payOn
@@ -1211,7 +1303,13 @@ describe('chartDataMerger', () => {
         ],
       ]);
 
-      const result = mergeResolvedItemsIntoEvents(itemEvents, [], [], [], allHistoryLookup);
+      const result = mergeResolvedItemsIntoEvents(
+        itemEvents,
+        [],
+        [],
+        [],
+        allHistoryLookup,
+      );
 
       // Results are sorted by payOn date
       expect(result).toHaveLength(3);
@@ -1220,10 +1318,14 @@ describe('chartDataMerger', () => {
       const item2Event = result.find((e) => e.item.id === 'item2');
       const item3Event = result.find((e) => e.item.id === 'item3');
 
-      expect(item1Event?.payOn).toEqual(DateUtils.toDateAtNoon(new Date('2025-08-10')));
+      expect(item1Event?.payOn).toEqual(
+        DateUtils.toDateAtNoon(new Date('2025-08-10')),
+      );
       expect(item1Event?.fromHistory).toBe(true);
 
-      expect(item2Event?.payOn).toEqual(DateUtils.toDateAtNoon(new Date('2025-08-15')));
+      expect(item2Event?.payOn).toEqual(
+        DateUtils.toDateAtNoon(new Date('2025-08-15')),
+      );
       expect(item2Event?.fromHistory).toBe(true);
 
       // Scheduled event should NOT be corrected
@@ -1326,7 +1428,11 @@ describe('chartDataMerger', () => {
 
     it('should exclude scheduled income events that have deleted history records', () => {
       const incomeEvent = createIncomeEvent({
-        item: { id: 'income-item-1', category: incomeCategory, cat: 'income-cat' },
+        item: {
+          id: 'income-item-1',
+          category: incomeCategory,
+          cat: 'income-cat',
+        },
         pos: 1,
       });
 
@@ -1351,7 +1457,11 @@ describe('chartDataMerger', () => {
 
     it('should NOT exclude expense events even if they have deleted history records', () => {
       const expenseEvent = createExpenseEvent({
-        item: { id: 'expense-item-1', category: expenseCategory, cat: 'expense-cat' },
+        item: {
+          id: 'expense-item-1',
+          category: expenseCategory,
+          cat: 'expense-cat',
+        },
         pos: 1,
       });
 
@@ -1376,7 +1486,11 @@ describe('chartDataMerger', () => {
 
     it('should exclude income events with ItemEventStatus.Deleted', () => {
       const deletedIncomeEvent = createIncomeEvent({
-        item: { id: 'income-item-1', category: incomeCategory, cat: 'income-cat' },
+        item: {
+          id: 'income-item-1',
+          category: incomeCategory,
+          cat: 'income-cat',
+        },
         pos: 1,
         sts: ItemEventStatus.Deleted,
       });
@@ -1392,7 +1506,11 @@ describe('chartDataMerger', () => {
 
     it('should exclude income events where schedule.del includes the raw position', () => {
       const incomeEventWithDelSchedule = createIncomeEvent({
-        item: { id: 'income-item-1', category: incomeCategory, cat: 'income-cat' },
+        item: {
+          id: 'income-item-1',
+          category: incomeCategory,
+          cat: 'income-cat',
+        },
         pos: 3, // Display position
         schedule: {
           startPos: 1,
@@ -1411,7 +1529,11 @@ describe('chartDataMerger', () => {
 
     it('should NOT exclude income events where schedule.del does not include the raw position', () => {
       const incomeEvent = createIncomeEvent({
-        item: { id: 'income-item-1', category: incomeCategory, cat: 'income-cat' },
+        item: {
+          id: 'income-item-1',
+          category: incomeCategory,
+          cat: 'income-cat',
+        },
         pos: 3,
         schedule: {
           startPos: 1,
@@ -1507,7 +1629,11 @@ describe('chartDataMerger', () => {
 
     it('should NOT add resolved income if already in itemEvents (avoid duplicates)', () => {
       const existingIncomeEvent = createIncomeEvent({
-        item: { id: 'income-item-1', category: incomeCategory, cat: 'income-cat' },
+        item: {
+          id: 'income-item-1',
+          category: incomeCategory,
+          cat: 'income-cat',
+        },
         pos: 1,
       });
 
@@ -1539,14 +1665,22 @@ describe('chartDataMerger', () => {
     it('should handle mix: keep scheduled income, exclude deleted, add resolved historical', () => {
       // Scheduled income that's still valid
       const validIncome = createIncomeEvent({
-        item: { id: 'valid-income', category: incomeCategory, cat: 'income-cat' },
+        item: {
+          id: 'valid-income',
+          category: incomeCategory,
+          cat: 'income-cat',
+        },
         pos: 1,
         payOn: new Date('2025-02-15'),
       });
 
       // Scheduled income that has been deleted
       const deletedScheduledIncome = createIncomeEvent({
-        item: { id: 'deleted-income', category: incomeCategory, cat: 'income-cat' },
+        item: {
+          id: 'deleted-income',
+          category: incomeCategory,
+          cat: 'income-cat',
+        },
         pos: 1,
         payOn: new Date('2025-01-29'),
       });
@@ -1612,7 +1746,9 @@ describe('chartDataMerger', () => {
 
       expect(result).toHaveLength(1);
       // Should use payOn (not due) for the event's payOn date
-      expect(result[0].payOn).toEqual(DateUtils.toDateAtNoon(new Date('2025-01-20')));
+      expect(result[0].payOn).toEqual(
+        DateUtils.toDateAtNoon(new Date('2025-01-20')),
+      );
     });
 
     it('should fallback to due date when payOn is not set', () => {
@@ -1636,7 +1772,9 @@ describe('chartDataMerger', () => {
 
       expect(result).toHaveLength(1);
       // Should fallback to due date
-      expect(result[0].payOn).toEqual(DateUtils.toDateAtNoon(new Date('2025-01-15')));
+      expect(result[0].payOn).toEqual(
+        DateUtils.toDateAtNoon(new Date('2025-01-15')),
+      );
     });
 
     it('should create placeholder category when not found in categories list', () => {
@@ -1708,8 +1846,16 @@ describe('chartDataMerger', () => {
 
     it('should filter out resolved events', () => {
       const events: GridItemEvent[] = [
-        createItemEvent({ id: 'scheduled', sts: ItemEventStatus.Scheduled, item: {} }),
-        createItemEvent({ id: 'resolved', sts: ItemEventStatus.Resolved, item: {} }),
+        createItemEvent({
+          id: 'scheduled',
+          sts: ItemEventStatus.Scheduled,
+          item: {},
+        }),
+        createItemEvent({
+          id: 'resolved',
+          sts: ItemEventStatus.Resolved,
+          item: {},
+        }),
       ];
 
       const result = filterScheduledEvents(events);
@@ -1721,8 +1867,16 @@ describe('chartDataMerger', () => {
     it('should filter out both headers and resolved events', () => {
       const events: GridItemEvent[] = [
         { header: true, payOn: new Date('2025-01-15') } as GridItemEvent,
-        createItemEvent({ id: 'scheduled', sts: ItemEventStatus.Scheduled, item: {} }),
-        createItemEvent({ id: 'resolved', sts: ItemEventStatus.Resolved, item: {} }),
+        createItemEvent({
+          id: 'scheduled',
+          sts: ItemEventStatus.Scheduled,
+          item: {},
+        }),
+        createItemEvent({
+          id: 'resolved',
+          sts: ItemEventStatus.Resolved,
+          item: {},
+        }),
         createItemEvent({ id: 'paid', sts: ItemEventStatus.Paid, item: {} }),
       ];
 
@@ -1735,7 +1889,11 @@ describe('chartDataMerger', () => {
     it('should return empty array when all events are headers or resolved', () => {
       const events: GridItemEvent[] = [
         { header: true, payOn: new Date('2025-01-15') } as GridItemEvent,
-        createItemEvent({ id: 'resolved', sts: ItemEventStatus.Resolved, item: {} }),
+        createItemEvent({
+          id: 'resolved',
+          sts: ItemEventStatus.Resolved,
+          item: {},
+        }),
       ];
 
       const result = filterScheduledEvents(events);

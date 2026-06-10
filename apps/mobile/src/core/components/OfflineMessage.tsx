@@ -19,7 +19,7 @@ interface OfflineMessageProps {
  */
 const OfflineMessage: React.FC<OfflineMessageProps> = ({
   title = "You're offline",
-  message = "Check your internet connection and try again.",
+  message = 'Check your internet connection and try again.',
   onRetry,
 }) => {
   return (

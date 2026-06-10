@@ -115,7 +115,11 @@ export class ItemRepository extends BaseRepository<Item> {
    * @param budgetId Optional budget ID for defense-in-depth filtering
    */
   async findById(pgUserId: string, itemId: string, budgetId?: string) {
-    const itemWithRelations = await this.getItemWithRelationsHelper(pgUserId, itemId, budgetId);
+    const itemWithRelations = await this.getItemWithRelationsHelper(
+      pgUserId,
+      itemId,
+      budgetId,
+    );
     if (!itemWithRelations) return null;
 
     // Transform to frontend format
@@ -167,7 +171,11 @@ export class ItemRepository extends BaseRepository<Item> {
    * @param accountId Account ID to find items for
    */
   async findByAccountId(pgUserId: string, budgetId: string, accountId: string) {
-    const items = await this.queryFindByAccountId(pgUserId, budgetId, accountId);
+    const items = await this.queryFindByAccountId(
+      pgUserId,
+      budgetId,
+      accountId,
+    );
     if (items.length === 0) return [];
 
     // Get all relations using batched queries (8 queries total vs N*7)
@@ -184,8 +192,16 @@ export class ItemRepository extends BaseRepository<Item> {
    * @param budgetId Budget ID
    * @param accountId Account ID to find items for
    */
-  async findByPublicBudgetAccountId(pgUserId: string, budgetId: string, accountId: string) {
-    const items = await this.queryFindByPublicBudgetAccountId(pgUserId, budgetId, accountId);
+  async findByPublicBudgetAccountId(
+    pgUserId: string,
+    budgetId: string,
+    accountId: string,
+  ) {
+    const items = await this.queryFindByPublicBudgetAccountId(
+      pgUserId,
+      budgetId,
+      accountId,
+    );
     if (items.length === 0) return [];
 
     const itemsWithRelations =
@@ -201,8 +217,16 @@ export class ItemRepository extends BaseRepository<Item> {
    * @param budgetId Budget ID
    * @param categoryId Category ID to find items for
    */
-  async findByCategoryId(pgUserId: string, budgetId: string, categoryId: string) {
-    const items = await this.queryFindByCategoryId(pgUserId, budgetId, categoryId);
+  async findByCategoryId(
+    pgUserId: string,
+    budgetId: string,
+    categoryId: string,
+  ) {
+    const items = await this.queryFindByCategoryId(
+      pgUserId,
+      budgetId,
+      categoryId,
+    );
     if (items.length === 0) return [];
 
     // Get all relations using batched queries (8 queries total vs N*7)
@@ -219,8 +243,16 @@ export class ItemRepository extends BaseRepository<Item> {
    * @param budgetId Budget ID
    * @param categoryId Category ID to find items for
    */
-  async findByPublicBudgetCategoryId(pgUserId: string, budgetId: string, categoryId: string) {
-    const items = await this.queryFindByPublicBudgetCategoryId(pgUserId, budgetId, categoryId);
+  async findByPublicBudgetCategoryId(
+    pgUserId: string,
+    budgetId: string,
+    categoryId: string,
+  ) {
+    const items = await this.queryFindByPublicBudgetCategoryId(
+      pgUserId,
+      budgetId,
+      categoryId,
+    );
     if (items.length === 0) return [];
 
     const itemsWithRelations =
@@ -236,12 +268,12 @@ export class ItemRepository extends BaseRepository<Item> {
   async create(pgUserId: string, budgetId: string, data: FrontendItemData) {
     try {
       return await this.executeInTransaction(async () => {
-      // Extract schedules from data
-      const { sch, ...itemData } = data;
+        // Extract schedules from data
+        const { sch, ...itemData } = data;
 
-      // Atomic INSERT with RLS check AND resource limit check in WHERE clause
-      // This prevents TOCTOU race conditions - both checks happen atomically
-      const [item] = await this.sqlClient`
+        // Atomic INSERT with RLS check AND resource limit check in WHERE clause
+        // This prevents TOCTOU race conditions - both checks happen atomically
+        const [item] = await this.sqlClient`
         INSERT INTO items (
           budget_id, account_id, category_id, transfer_to_account_id, name, description,
           bank_description, plaid_stream_id, track_actuals, auto_pay, sort_order
@@ -263,18 +295,18 @@ export class ItemRepository extends BaseRepository<Item> {
         RETURNING *
       `;
 
-      if (!item) {
-        // Permission was verified by requireBudgetAccess middleware, so this must be limit
-        throw new Error('Item limit reached (250 per budget).');
-      }
+        if (!item) {
+          // Permission was verified by requireBudgetAccess middleware, so this must be limit
+          throw new Error('Item limit reached (250 per budget).');
+        }
 
-      // Create schedules if provided and collect them
-      const createdSchedules: DbSchedule[] = [];
-      if (sch && Array.isArray(sch)) {
-        for (const schedule of sch) {
-          // Create schedule using this.sqlClient to respect transactions
-          // row-security-ignore: INSERT with item_id from verified item
-          const [createdSchedule] = await this.sqlClient`
+        // Create schedules if provided and collect them
+        const createdSchedules: DbSchedule[] = [];
+        if (sch && Array.isArray(sch)) {
+          for (const schedule of sch) {
+            // Create schedule using this.sqlClient to respect transactions
+            // row-security-ignore: INSERT with item_id from verified item
+            const [createdSchedule] = await this.sqlClient`
             INSERT INTO schedules (
               item_id, amount, is_repeating, is_weekly, interval_every,
               one_time_date, start_date, has_end, end_date, starting_position
@@ -290,123 +322,123 @@ export class ItemRepository extends BaseRepository<Item> {
             RETURNING *
           `;
 
-          // Insert monthly dates if provided (bulk insert for performance)
-          const monthlyDates = schedule.dts || [];
-          if (monthlyDates.length > 0) {
-            // row-security-ignore: INSERT with schedule_id from verified schedule
-            await this.sqlClient`
+            // Insert monthly dates if provided (bulk insert for performance)
+            const monthlyDates = schedule.dts || [];
+            if (monthlyDates.length > 0) {
+              // row-security-ignore: INSERT with schedule_id from verified schedule
+              await this.sqlClient`
               INSERT INTO schedule_monthly_dates (schedule_id, day_of_month)
               SELECT ${createdSchedule.id}::uuid, unnest(${monthlyDates}::int[])
             `;
-          }
+            }
 
-          // Insert week days if provided (bulk insert for performance)
-          const weekDays = schedule.dys || [];
-          if (weekDays.length > 0) {
-            await this.sqlClient`
+            // Insert week days if provided (bulk insert for performance)
+            const weekDays = schedule.dys || [];
+            if (weekDays.length > 0) {
+              await this.sqlClient`
               INSERT INTO schedule_weekdays (schedule_id, day_of_week)
               SELECT ${createdSchedule.id}::uuid, unnest(${weekDays}::int[])
             `;
+            }
+
+            // Build schedule object with monthly_dates and week_days
+            createdSchedules.push({
+              ...createdSchedule,
+              monthly_dates: monthlyDates,
+              week_days: weekDays,
+            } as DbSchedule);
           }
-
-          // Build schedule object with monthly_dates and week_days
-          createdSchedules.push({
-            ...createdSchedule,
-            monthly_dates: monthlyDates,
-            week_days: weekDays,
-          } as DbSchedule);
         }
-      }
-      // toctou-ignore: All operations above are within executeInTransaction() which provides ACID guarantees
+        // toctou-ignore: All operations above are within executeInTransaction() which provides ACID guarantees
 
-      // Fetch category and account within the transaction
-      // row-security-ignore: Called after route-level authorization verifies budget access
-      const [category, account] = await Promise.all([
-        item.category_id
-          // row-security-ignore: category_id from item just inserted with verified budget_id above
-          ? this.sqlClient<
-              DbCategory[]
-            >`SELECT * FROM categories WHERE id = ${item.category_id}`.then(
-              (rows) => rows[0] || null,
-            )
-          : Promise.resolve(null),
-        item.account_id
-          // row-security-ignore: account_id from item just inserted with verified budget_id above
-          ? this.sqlClient<
-              DbAccount[]
-            >`SELECT * FROM accounts WHERE id = ${item.account_id}`.then(
-              (rows) => rows[0] || null,
-            )
-          : Promise.resolve(null),
-      ]);
+        // Fetch category and account within the transaction
+        // row-security-ignore: Called after route-level authorization verifies budget access
+        const [category, account] = await Promise.all([
+          item.category_id
+            ? // row-security-ignore: category_id from item just inserted with verified budget_id above
+              this.sqlClient<
+                DbCategory[]
+              >`SELECT * FROM categories WHERE id = ${item.category_id}`.then(
+                (rows) => rows[0] || null,
+              )
+            : Promise.resolve(null),
+          item.account_id
+            ? // row-security-ignore: account_id from item just inserted with verified budget_id above
+              this.sqlClient<
+                DbAccount[]
+              >`SELECT * FROM accounts WHERE id = ${item.account_id}`.then(
+                (rows) => rows[0] || null,
+              )
+            : Promise.resolve(null),
+        ]);
 
-      console.log('*** ItemRepository.create: Item returned from DB:', {
-        id: item.id,
-        name: item.name,
-        transfer_to_account_id: item.transfer_to_account_id,
-        account_id: item.account_id,
-      });
+        console.log('*** ItemRepository.create: Item returned from DB:', {
+          id: item.id,
+          name: item.name,
+          transfer_to_account_id: item.transfer_to_account_id,
+          account_id: item.account_id,
+        });
 
-      // Build item with relations object directly from created data (transaction-safe)
-      const itemWithRelations: DbItemWithRelations = {
-        id: item.id,
-        budget_id: item.budget_id,
-        account_id: item.account_id,
-        category_id: item.category_id,
-        transfer_to_account_id: item.transfer_to_account_id,
-        name: item.name,
-        description: item.description,
-        bank_description: item.bank_description,
-        track_actuals: item.track_actuals,
-        auto_pay: item.auto_pay,
-        sort_order: item.sort_order,
-        version: item.version ?? 1, // New items start at version 1
-        created_at: item.created_at,
-        updated_at: item.updated_at,
-        schedules: createdSchedules, // New schedules have empty res and del arrays
-        transaction_hashes: [],
-        category: category as DbCategory | null,
-        account: account as DbAccount | null,
-      };
+        // Build item with relations object directly from created data (transaction-safe)
+        const itemWithRelations: DbItemWithRelations = {
+          id: item.id,
+          budget_id: item.budget_id,
+          account_id: item.account_id,
+          category_id: item.category_id,
+          transfer_to_account_id: item.transfer_to_account_id,
+          name: item.name,
+          description: item.description,
+          bank_description: item.bank_description,
+          track_actuals: item.track_actuals,
+          auto_pay: item.auto_pay,
+          sort_order: item.sort_order,
+          version: item.version ?? 1, // New items start at version 1
+          created_at: item.created_at,
+          updated_at: item.updated_at,
+          schedules: createdSchedules, // New schedules have empty res and del arrays
+          transaction_hashes: [],
+          category: category as DbCategory | null,
+          account: account as DbAccount | null,
+        };
 
-      console.log('*** ItemRepository.create: itemWithRelations built:', {
-        id: itemWithRelations.id,
-        transfer_to_account_id: itemWithRelations.transfer_to_account_id,
-      });
+        console.log('*** ItemRepository.create: itemWithRelations built:', {
+          id: itemWithRelations.id,
+          transfer_to_account_id: itemWithRelations.transfer_to_account_id,
+        });
 
-      // Transform to frontend format
-      const frontendItem = this.transformToFrontend(itemWithRelations);
+        // Transform to frontend format
+        const frontendItem = this.transformToFrontend(itemWithRelations);
 
-      console.log('*** ItemRepository.create: Frontend item transformed:', {
-        id: frontendItem?.id,
-        nm: frontendItem?.nm,
-        xfr: frontendItem?.xfr,
-        act: frontendItem?.act,
-      });
+        console.log('*** ItemRepository.create: Frontend item transformed:', {
+          id: frontendItem?.id,
+          nm: frontendItem?.nm,
+          xfr: frontendItem?.xfr,
+          act: frontendItem?.act,
+        });
 
-      // Get shared users for SSE event distribution
-      const sharedUsers = await this.getBudgetUserIds(pgUserId, budgetId);
+        // Get shared users for SSE event distribution
+        const sharedUsers = await this.getBudgetUserIds(pgUserId, budgetId);
 
-      // Publish event (will be queued in transaction)
-      // MUST use Firebase UID for SSE routing (SSE connections are keyed by Firebase UID)
-      if (!this.firebaseUid) {
-        throw new Error(
-          '[ITEM CREATE] Missing firebaseUid in repository options. SSE events require Firebase UID.',
+        // Publish event (will be queued in transaction)
+        // MUST use Firebase UID for SSE routing (SSE connections are keyed by Firebase UID)
+        if (!this.firebaseUid) {
+          throw new Error(
+            '[ITEM CREATE] Missing firebaseUid in repository options. SSE events require Firebase UID.',
+          );
+        }
+        await this.publishEvent(
+          createItemEvent(
+            'create',
+            this.firebaseUid,
+            budgetId,
+            item.id,
+            frontendItem as Item,
+            this.correlationId,
+            sharedUsers,
+          ),
         );
-      }
-      await this.publishEvent(
-        createItemEvent(
-          'create',
-          this.firebaseUid,
-          budgetId,
-          item.id,
-          frontendItem as Item,
-          this.correlationId,
-          sharedUsers,
-        ),
-      );
 
-      return frontendItem;
+        return frontendItem;
       });
     } catch (error: unknown) {
       // Handle unique constraint violation for item name
@@ -416,7 +448,9 @@ export class ItemRepository extends BaseRepository<Item> {
         'code' in error &&
         error.code === '23505'
       ) {
-        throw new Error(`An item named "${data.nm}" already exists in this budget`);
+        throw new Error(
+          `An item named "${data.nm}" already exists in this budget`,
+        );
       }
       throw error;
     }
@@ -439,7 +473,8 @@ export class ItemRepository extends BaseRepository<Item> {
     if (data.cat !== undefined) updateData.category_id = data.cat;
     if (data.xfr !== undefined) updateData.transfer_to_account_id = data.xfr;
     if (data.bnk !== undefined) updateData.bank_description = data.bnk;
-    if (data.plaidStreamId !== undefined) updateData.plaid_stream_id = data.plaidStreamId;
+    if (data.plaidStreamId !== undefined)
+      updateData.plaid_stream_id = data.plaidStreamId;
     if (data.trk !== undefined) updateData.track_actuals = data.trk;
     if (data.auto !== undefined) updateData.auto_pay = data.auto;
     if (data.sort !== undefined) updateData.sort_order = data.sort;
@@ -453,9 +488,11 @@ export class ItemRepository extends BaseRepository<Item> {
 
     try {
       return await this.executeInTransaction(async () => {
-      // Defense-in-depth: Lock item with RLS check embedded in WHERE clause
-      // Also fetch version for optimistic locking check
-      const [existingItem] = await this.sqlClient<Array<{ budget_id: string; version: number }>>`
+        // Defense-in-depth: Lock item with RLS check embedded in WHERE clause
+        // Also fetch version for optimistic locking check
+        const [existingItem] = await this.sqlClient<
+          Array<{ budget_id: string; version: number }>
+        >`
         SELECT i.budget_id, i.version FROM items i
         WHERE i.id = ${itemId}
           AND EXISTS (
@@ -467,139 +504,155 @@ export class ItemRepository extends BaseRepository<Item> {
           )
         FOR UPDATE OF i
       `;
-      if (!existingItem) {
-        throw new Error('Item not found or access denied');
-      }
+        if (!existingItem) {
+          throw new Error('Item not found or access denied');
+        }
 
-      // Optimistic locking: verify version matches if provided
-      if (expectedVersion !== undefined && existingItem.version !== expectedVersion) {
-        // Fetch current item data for conflict response
-        const currentItem = await this.findById(pgUserId, itemId);
-        throw new VersionConflictError(
-          'Item was modified by another user. Please refresh and try again.',
-          existingItem.version,
-          currentItem,
-        );
-      }
+        // Optimistic locking: verify version matches if provided
+        if (
+          expectedVersion !== undefined &&
+          existingItem.version !== expectedVersion
+        ) {
+          // Fetch current item data for conflict response
+          const currentItem = await this.findById(pgUserId, itemId);
+          throw new VersionConflictError(
+            'Item was modified by another user. Please refresh and try again.',
+            existingItem.version,
+            currentItem,
+          );
+        }
 
-      const budgetId = existingItem.budget_id;
+        const budgetId = existingItem.budget_id;
 
-      // SMART CASCADE: Only delete related data for schedules with TIMING changes
-      // Non-timing changes (like amount-only) preserve customizations
-      if (schedulesChanged && data.sch) {
-        // Fetch existing schedules to compare timing
-        // row-security-ignore: item already verified with RLS at line 433-444; schedules inherit via item_id
-        const existingSchedules = await this.sqlClient<Array<{
-          id: string;
-          is_repeating: boolean;
-          is_weekly: boolean;
-          interval_every: number | null;
-          one_time_date: Date | null;
-          start_date: Date | null;
-          end_date: Date | null;
-        }>>`
+        // SMART CASCADE: Only delete related data for schedules with TIMING changes
+        // Non-timing changes (like amount-only) preserve customizations
+        if (schedulesChanged && data.sch) {
+          // Fetch existing schedules to compare timing
+          // row-security-ignore: item already verified with RLS at line 433-444; schedules inherit via item_id
+          const existingSchedules = await this.sqlClient<
+            Array<{
+              id: string;
+              is_repeating: boolean;
+              is_weekly: boolean;
+              interval_every: number | null;
+              one_time_date: Date | null;
+              start_date: Date | null;
+              end_date: Date | null;
+            }>
+          >`
           SELECT s.id, s.is_repeating, s.is_weekly, s.interval_every,
                  s.one_time_date, s.start_date, s.end_date
           FROM schedules s
           WHERE s.item_id = ${itemId}
         `;
 
-        // Also get monthly_dates and week_days for existing schedules
-        // row-security-ignore: item already verified with RLS at line 433-444; schedules inherit via item_id
-        const existingMonthlyDates = await this.sqlClient<Array<{ schedule_id: string; day_of_month: number }>>`
+          // Also get monthly_dates and week_days for existing schedules
+          // row-security-ignore: item already verified with RLS at line 433-444; schedules inherit via item_id
+          const existingMonthlyDates = await this.sqlClient<
+            Array<{ schedule_id: string; day_of_month: number }>
+          >`
           SELECT smd.schedule_id, smd.day_of_month
           FROM schedule_monthly_dates smd
           INNER JOIN schedules s ON s.id = smd.schedule_id
           WHERE s.item_id = ${itemId}
         `;
-        // row-security-ignore: item already verified with RLS at line 433-444; schedules inherit via item_id
-        const existingWeekDays = await this.sqlClient<Array<{ schedule_id: string; day_of_week: number }>>`
+          // row-security-ignore: item already verified with RLS at line 433-444; schedules inherit via item_id
+          const existingWeekDays = await this.sqlClient<
+            Array<{ schedule_id: string; day_of_week: number }>
+          >`
           SELECT sw.schedule_id, sw.day_of_week
           FROM schedule_weekdays sw
           INNER JOIN schedules s ON s.id = sw.schedule_id
           WHERE s.item_id = ${itemId}
         `;
 
-        // Build map of existing schedules with their timing data
-        const existingScheduleMap = new Map<string, {
-          amt: number;
-          rep: boolean;
-          weekly: boolean;
-          evy: number;
-          on?: Date;
-          beg?: Date;
-          end?: Date;
-          dts: number[];
-          dys: number[];
-        }>();
+          // Build map of existing schedules with their timing data
+          const existingScheduleMap = new Map<
+            string,
+            {
+              amt: number;
+              rep: boolean;
+              weekly: boolean;
+              evy: number;
+              on?: Date;
+              beg?: Date;
+              end?: Date;
+              dts: number[];
+              dys: number[];
+            }
+          >();
 
-        for (const sch of existingSchedules) {
-          const dts = existingMonthlyDates
-            .filter(d => d.schedule_id === sch.id)
-            .map(d => d.day_of_month)
-            .sort((a, b) => a - b);
-          const dys = existingWeekDays
-            .filter(d => d.schedule_id === sch.id)
-            .map(d => d.day_of_week)
-            .sort((a, b) => a - b);
+          for (const sch of existingSchedules) {
+            const dts = existingMonthlyDates
+              .filter((d) => d.schedule_id === sch.id)
+              .map((d) => d.day_of_month)
+              .sort((a, b) => a - b);
+            const dys = existingWeekDays
+              .filter((d) => d.schedule_id === sch.id)
+              .map((d) => d.day_of_week)
+              .sort((a, b) => a - b);
 
-          existingScheduleMap.set(sch.id, {
-            amt: 0, // Not used for timing comparison
-            rep: sch.is_repeating ?? false, // Coerce NULL to false for comparison
-            weekly: sch.is_weekly ?? false, // Coerce NULL to false for comparison
-            evy: sch.interval_every ?? 1,
-            on: sch.one_time_date ?? undefined,
-            beg: sch.start_date ?? undefined,
-            end: sch.end_date ?? undefined,
-            dts,
-            dys,
-          });
-        }
-
-        // Identify schedules with timing changes or being deleted
-        const scheduleIdsWithTimingChanges: string[] = [];
-        const incomingScheduleIds = new Set(data.sch.filter(s => s.id).map(s => s.id as string));
-
-        // Check for deleted schedules (exist in DB but not in incoming)
-        for (const existingId of existingScheduleMap.keys()) {
-          if (!incomingScheduleIds.has(existingId)) {
-            scheduleIdsWithTimingChanges.push(existingId);
+            existingScheduleMap.set(sch.id, {
+              amt: 0, // Not used for timing comparison
+              rep: sch.is_repeating ?? false, // Coerce NULL to false for comparison
+              weekly: sch.is_weekly ?? false, // Coerce NULL to false for comparison
+              evy: sch.interval_every ?? 1,
+              on: sch.one_time_date ?? undefined,
+              beg: sch.start_date ?? undefined,
+              end: sch.end_date ?? undefined,
+              dts,
+              dys,
+            });
           }
-        }
 
-        // Check for timing changes in updated schedules
-        for (const newSch of data.sch) {
-          if (!newSch.id) continue; // New schedules don't have existing data to clear
-          const existing = existingScheduleMap.get(newSch.id);
-          if (!existing) continue;
-
-          // Normalize incoming schedule for comparison
-          // Note: amt is required by the type but not used for timing comparison
-          const normalizedNew = {
-            amt: newSch.amt ?? 0,
-            rep: newSch.rep ?? false,
-            weekly: Boolean(('wkly' in newSch && newSch.wkly) || newSch.weekly),
-            evy: newSch.evy ?? 1,
-            on: newSch.on,
-            beg: newSch.beg,
-            end: newSch.end,
-            dts: (newSch.dts ?? []).sort((a, b) => a - b),
-            dys: (newSch.dys ?? []).sort((a, b) => a - b),
-          };
-
-          if (hasSignificantScheduleChange(existing, normalizedNew)) {
-            scheduleIdsWithTimingChanges.push(newSch.id);
-          }
-        }
-
-        // Only cascade delete for schedules with timing changes
-        if (scheduleIdsWithTimingChanges.length > 0) {
-          console.log(
-            `[Item Update] ${scheduleIdsWithTimingChanges.length} schedule(s) have timing changes for item ${itemId}, cascading delete`,
+          // Identify schedules with timing changes or being deleted
+          const scheduleIdsWithTimingChanges: string[] = [];
+          const incomingScheduleIds = new Set(
+            data.sch.filter((s) => s.id).map((s) => s.id as string),
           );
 
-          // Get IDs of changes to be deleted for SSE notification
-          const changesToDelete = await this.sqlClient<Array<{ id: string }>>`
+          // Check for deleted schedules (exist in DB but not in incoming)
+          for (const existingId of existingScheduleMap.keys()) {
+            if (!incomingScheduleIds.has(existingId)) {
+              scheduleIdsWithTimingChanges.push(existingId);
+            }
+          }
+
+          // Check for timing changes in updated schedules
+          for (const newSch of data.sch) {
+            if (!newSch.id) continue; // New schedules don't have existing data to clear
+            const existing = existingScheduleMap.get(newSch.id);
+            if (!existing) continue;
+
+            // Normalize incoming schedule for comparison
+            // Note: amt is required by the type but not used for timing comparison
+            const normalizedNew = {
+              amt: newSch.amt ?? 0,
+              rep: newSch.rep ?? false,
+              weekly: Boolean(
+                ('wkly' in newSch && newSch.wkly) || newSch.weekly,
+              ),
+              evy: newSch.evy ?? 1,
+              on: newSch.on,
+              beg: newSch.beg,
+              end: newSch.end,
+              dts: (newSch.dts ?? []).sort((a, b) => a - b),
+              dys: (newSch.dys ?? []).sort((a, b) => a - b),
+            };
+
+            if (hasSignificantScheduleChange(existing, normalizedNew)) {
+              scheduleIdsWithTimingChanges.push(newSch.id);
+            }
+          }
+
+          // Only cascade delete for schedules with timing changes
+          if (scheduleIdsWithTimingChanges.length > 0) {
+            console.log(
+              `[Item Update] ${scheduleIdsWithTimingChanges.length} schedule(s) have timing changes for item ${itemId}, cascading delete`,
+            );
+
+            // Get IDs of changes to be deleted for SSE notification
+            const changesToDelete = await this.sqlClient<Array<{ id: string }>>`
             SELECT iec.id FROM item_event_changes iec
             INNER JOIN budget_access ba ON ba.budget_id = iec.budget_id
             WHERE iec.schedule_id = ANY(${scheduleIdsWithTimingChanges}::uuid[])
@@ -608,9 +661,9 @@ export class ItemRepository extends BaseRepository<Item> {
               AND ba.accepted_at IS NOT NULL
           `;
 
-          // Only delete active transactions for affected schedules
-          // toctou-ignore: DELETE with atomic EXISTS check embedded
-          await this.sqlClient`
+            // Only delete active transactions for affected schedules
+            // toctou-ignore: DELETE with atomic EXISTS check embedded
+            await this.sqlClient`
             DELETE FROM transactions t
             WHERE t.schedule_id = ANY(${scheduleIdsWithTimingChanges}::uuid[])
               AND t.in_history = false
@@ -624,9 +677,9 @@ export class ItemRepository extends BaseRepository<Item> {
               )
           `;
 
-          // Clean up transaction hashes for affected schedules
-          // toctou-ignore: DELETE with atomic EXISTS check embedded
-          await this.sqlClient`
+            // Clean up transaction hashes for affected schedules
+            // toctou-ignore: DELETE with atomic EXISTS check embedded
+            await this.sqlClient`
             DELETE FROM transaction_hashes th
             WHERE th.item_id = ${itemId}
               AND EXISTS (
@@ -639,9 +692,9 @@ export class ItemRepository extends BaseRepository<Item> {
               )
           `;
 
-          // Delete item_event_changes for affected schedules
-          // toctou-ignore: DELETE with atomic EXISTS check embedded
-          await this.sqlClient`
+            // Delete item_event_changes for affected schedules
+            // toctou-ignore: DELETE with atomic EXISTS check embedded
+            await this.sqlClient`
             DELETE FROM item_event_changes iec
             WHERE iec.schedule_id = ANY(${scheduleIdsWithTimingChanges}::uuid[])
               AND iec.budget_id = ${budgetId}
@@ -654,36 +707,42 @@ export class ItemRepository extends BaseRepository<Item> {
               )
           `;
 
-          // Publish delete event for changes if any were deleted
-          if (changesToDelete.length > 0 && this.firebaseUid) {
-            const changeIds = changesToDelete.map(c => c.id);
-            const sharedUsers = await this.getBudgetUserIds(pgUserId, budgetId);
-
-            await this.publishEvent(
-              createCompositeEvent(
-                'deleted',
-                changeIds.map(id => ({ entityType: 'item-event', entityId: id })),
+            // Publish delete event for changes if any were deleted
+            if (changesToDelete.length > 0 && this.firebaseUid) {
+              const changeIds = changesToDelete.map((c) => c.id);
+              const sharedUsers = await this.getBudgetUserIds(
+                pgUserId,
                 budgetId,
-                this.firebaseUid,
-                this.correlationId,
-                undefined,
-                sharedUsers
-              )
+              );
+
+              await this.publishEvent(
+                createCompositeEvent(
+                  'deleted',
+                  changeIds.map((id) => ({
+                    entityType: 'item-event',
+                    entityId: id,
+                  })),
+                  budgetId,
+                  this.firebaseUid,
+                  this.correlationId,
+                  undefined,
+                  sharedUsers,
+                ),
+              );
+            }
+          } else {
+            console.log(
+              `[Item Update] No timing changes detected for item ${itemId}, preserving customizations`,
             );
           }
-        } else {
-          console.log(
-            `[Item Update] No timing changes detected for item ${itemId}, preserving customizations`,
-          );
         }
-      }
 
-      // Update item fields if any
-      if (Object.keys(updateData).length > 0) {
-        const { sql } = await import('../db/config');
-        // Defense-in-depth: RLS check embedded in WHERE clause
-        // toctou-ignore: UPDATE with atomic EXISTS check embedded
-        const [updated] = await this.sqlClient`
+        // Update item fields if any
+        if (Object.keys(updateData).length > 0) {
+          const { sql } = await import('../db/config');
+          // Defense-in-depth: RLS check embedded in WHERE clause
+          // toctou-ignore: UPDATE with atomic EXISTS check embedded
+          const [updated] = await this.sqlClient`
           UPDATE items i
           SET ${sql(
             updateData,
@@ -699,24 +758,26 @@ export class ItemRepository extends BaseRepository<Item> {
             )
           RETURNING *
         `;
-        if (!updated) return null;
-      }
+          if (!updated) return null;
+        }
 
-      // Update schedules if provided
-      if (schedulesChanged && data.sch) {
-        console.log(`[Item Update] Updating schedules for item ${itemId}`);
+        // Update schedules if provided
+        if (schedulesChanged && data.sch) {
+          console.log(`[Item Update] Updating schedules for item ${itemId}`);
 
-        // Separate schedules into updates (have ID) and creates (no ID)
-        const schedulesToUpdate = data.sch.filter((s) => s.id);
-        const schedulesToCreate = data.sch.filter((s) => !s.id);
-        const scheduleIdsToKeep = schedulesToUpdate.map((s) => s.id as string);
+          // Separate schedules into updates (have ID) and creates (no ID)
+          const schedulesToUpdate = data.sch.filter((s) => s.id);
+          const schedulesToCreate = data.sch.filter((s) => !s.id);
+          const scheduleIdsToKeep = schedulesToUpdate.map(
+            (s) => s.id as string,
+          );
 
-        // Delete schedules not being kept (user explicitly provided sch array, so honor it)
-        // Security: Authorization check embedded in DELETE WHERE clause (atomic operation)
-        if (scheduleIdsToKeep.length > 0) {
-          // Keep specified schedules, delete the rest
-          // toctou-ignore: authorization check is embedded in the DELETE WHERE clause
-          await this.sqlClient`
+          // Delete schedules not being kept (user explicitly provided sch array, so honor it)
+          // Security: Authorization check embedded in DELETE WHERE clause (atomic operation)
+          if (scheduleIdsToKeep.length > 0) {
+            // Keep specified schedules, delete the rest
+            // toctou-ignore: authorization check is embedded in the DELETE WHERE clause
+            await this.sqlClient`
             DELETE FROM schedules s
             WHERE s.item_id = ${itemId}
               AND s.id != ALL(${scheduleIdsToKeep}::uuid[])
@@ -728,10 +789,10 @@ export class ItemRepository extends BaseRepository<Item> {
                   AND ba.permission IN ('owner', 'edit')
               )
           `;
-        } else {
-          // No existing schedules to keep - delete all (user removed them or sent empty array)
-          // toctou-ignore: authorization check is embedded in the DELETE WHERE clause
-          await this.sqlClient`
+          } else {
+            // No existing schedules to keep - delete all (user removed them or sent empty array)
+            // toctou-ignore: authorization check is embedded in the DELETE WHERE clause
+            await this.sqlClient`
             DELETE FROM schedules s
             WHERE s.item_id = ${itemId}
               AND EXISTS (
@@ -742,16 +803,16 @@ export class ItemRepository extends BaseRepository<Item> {
                   AND ba.permission IN ('owner', 'edit')
               )
           `;
-        }
+          }
 
-        // Update existing schedules in place (preserves ID, res, del)
-        for (const schedule of schedulesToUpdate) {
-          // schedule.id is guaranteed to exist (filtered above)
-          const scheduleId = schedule.id as string;
+          // Update existing schedules in place (preserves ID, res, del)
+          for (const schedule of schedulesToUpdate) {
+            // schedule.id is guaranteed to exist (filtered above)
+            const scheduleId = schedule.id as string;
 
-          // Update the schedule - item_id check ensures schedule belongs to this item
-          // row-security-ignore: schedule ownership verified by item_id constraint
-          const [updatedSchedule] = await this.sqlClient<{ id: string }[]>`
+            // Update the schedule - item_id check ensures schedule belongs to this item
+            // row-security-ignore: schedule ownership verified by item_id constraint
+            const [updatedSchedule] = await this.sqlClient<{ id: string }[]>`
             UPDATE schedules SET
               amount = ${schedule.amt},
               is_repeating = ${schedule.rep || false},
@@ -766,59 +827,59 @@ export class ItemRepository extends BaseRepository<Item> {
             RETURNING id
           `;
 
-          // Skip child table updates if schedule doesn't belong to this item
-          if (!updatedSchedule) {
-            console.warn(
-              `[Item Update] Schedule ${scheduleId} not found for item ${itemId} - skipping`,
-            );
-            continue;
-          }
+            // Skip child table updates if schedule doesn't belong to this item
+            if (!updatedSchedule) {
+              console.warn(
+                `[Item Update] Schedule ${scheduleId} not found for item ${itemId} - skipping`,
+              );
+              continue;
+            }
 
-          // Replace monthly_dates (delete old, insert new)
-          // row-security-ignore: schedule_id verified by UPDATE above
-          await this.sqlClient`
-            DELETE FROM schedule_monthly_dates WHERE schedule_id = ${scheduleId}
-          `;
-          const monthlyDates = schedule.dts || [];
-          if (monthlyDates.length > 0) {
+            // Replace monthly_dates (delete old, insert new)
             // row-security-ignore: schedule_id verified by UPDATE above
             await this.sqlClient`
+            DELETE FROM schedule_monthly_dates WHERE schedule_id = ${scheduleId}
+          `;
+            const monthlyDates = schedule.dts || [];
+            if (monthlyDates.length > 0) {
+              // row-security-ignore: schedule_id verified by UPDATE above
+              await this.sqlClient`
               INSERT INTO schedule_monthly_dates (schedule_id, day_of_month)
               SELECT ${scheduleId}::uuid, unnest(${monthlyDates}::int[])
             `;
-          }
+            }
 
-          // row-security-ignore: schedule_id verified by UPDATE above
-          // Replace weekdays (delete old, insert new)
-          await this.sqlClient`
+            // row-security-ignore: schedule_id verified by UPDATE above
+            // Replace weekdays (delete old, insert new)
+            await this.sqlClient`
             DELETE FROM schedule_weekdays WHERE schedule_id = ${scheduleId}
           `;
-          const weekDays = schedule.dys || [];
-          if (weekDays.length > 0) {
-            // row-security-ignore: schedule_id verified by UPDATE above
-            // toctou-ignore: Delete-then-insert is within executeInTransaction(); item row locked with FOR UPDATE at start of update()
-            await this.sqlClient`
+            const weekDays = schedule.dys || [];
+            if (weekDays.length > 0) {
+              // row-security-ignore: schedule_id verified by UPDATE above
+              // toctou-ignore: Delete-then-insert is within executeInTransaction(); item row locked with FOR UPDATE at start of update()
+              await this.sqlClient`
               INSERT INTO schedule_weekdays (schedule_id, day_of_week)
               SELECT ${scheduleId}::uuid, unnest(${weekDays}::int[])
             `;
+            }
+
+            // Sync positions if provided (res/del arrays)
+            const hasResolvedUpdate = schedule.res !== undefined;
+            const hasDeletedUpdate = schedule.del !== undefined;
+            if (hasResolvedUpdate || hasDeletedUpdate) {
+              await this.syncSchedulePositions(
+                scheduleId,
+                schedule.res || [],
+                schedule.del || [],
+              );
+            }
           }
 
-          // Sync positions if provided (res/del arrays)
-          const hasResolvedUpdate = schedule.res !== undefined;
-          const hasDeletedUpdate = schedule.del !== undefined;
-          if (hasResolvedUpdate || hasDeletedUpdate) {
-            await this.syncSchedulePositions(
-              scheduleId,
-              schedule.res || [],
-              schedule.del || [],
-            );
-          }
-        }
-
-        // Create new schedules (no ID provided)
-        for (const schedule of schedulesToCreate) {
-          // row-security-ignore: INSERT with verified item_id
-          const [createdSchedule] = await this.sqlClient`
+          // Create new schedules (no ID provided)
+          for (const schedule of schedulesToCreate) {
+            // row-security-ignore: INSERT with verified item_id
+            const [createdSchedule] = await this.sqlClient`
             INSERT INTO schedules (
               item_id, amount, is_repeating, is_weekly, interval_every,
               one_time_date, start_date, has_end, end_date, starting_position
@@ -834,56 +895,60 @@ export class ItemRepository extends BaseRepository<Item> {
             RETURNING *
           `;
 
-          const monthlyDates = schedule.dts || [];
-          if (monthlyDates.length > 0) {
-            // row-security-ignore: schedule_id from INSERT above (owned by verified item_id)
-            await this.sqlClient`
+            const monthlyDates = schedule.dts || [];
+            if (monthlyDates.length > 0) {
+              // row-security-ignore: schedule_id from INSERT above (owned by verified item_id)
+              await this.sqlClient`
               INSERT INTO schedule_monthly_dates (schedule_id, day_of_month)
               SELECT ${createdSchedule.id}::uuid, unnest(${monthlyDates}::int[])
             `;
-          }
+            }
 
-          const weekDays = schedule.dys || [];
-          if (weekDays.length > 0) {
-            // row-security-ignore: schedule_id from INSERT above (owned by verified item_id)
-            await this.sqlClient`
+            const weekDays = schedule.dys || [];
+            if (weekDays.length > 0) {
+              // row-security-ignore: schedule_id from INSERT above (owned by verified item_id)
+              await this.sqlClient`
               INSERT INTO schedule_weekdays (schedule_id, day_of_week)
               SELECT ${createdSchedule.id}::uuid, unnest(${weekDays}::int[])
             `;
+            }
           }
         }
-      }
 
-      // Fetch item with all relations using this.sqlClient within transaction
-      const itemWithRelations = await this.getItemWithRelationsHelper(pgUserId, itemId, budgetId);
-      const frontendItem = this.transformToFrontend(itemWithRelations);
-
-      // Get shared users for SSE event distribution
-      const sharedUsers = await this.getBudgetUserIds(
-        pgUserId,
-        itemWithRelations!.budget_id,
-      );
-
-      // Publish event (will be queued in transaction)
-      // MUST use Firebase UID for SSE routing (SSE connections are keyed by Firebase UID)
-      if (!this.firebaseUid) {
-        throw new Error(
-          '[ITEM UPDATE] Missing firebaseUid in repository options. SSE events require Firebase UID.',
-        );
-      }
-      await this.publishEvent(
-        createItemEvent(
-          'update',
-          this.firebaseUid,
-          itemWithRelations!.budget_id,
+        // Fetch item with all relations using this.sqlClient within transaction
+        const itemWithRelations = await this.getItemWithRelationsHelper(
+          pgUserId,
           itemId,
-          frontendItem as Item,
-          this.correlationId,
-          sharedUsers,
-        ),
-      );
+          budgetId,
+        );
+        const frontendItem = this.transformToFrontend(itemWithRelations);
 
-      return frontendItem;
+        // Get shared users for SSE event distribution
+        const sharedUsers = await this.getBudgetUserIds(
+          pgUserId,
+          itemWithRelations!.budget_id,
+        );
+
+        // Publish event (will be queued in transaction)
+        // MUST use Firebase UID for SSE routing (SSE connections are keyed by Firebase UID)
+        if (!this.firebaseUid) {
+          throw new Error(
+            '[ITEM UPDATE] Missing firebaseUid in repository options. SSE events require Firebase UID.',
+          );
+        }
+        await this.publishEvent(
+          createItemEvent(
+            'update',
+            this.firebaseUid,
+            itemWithRelations!.budget_id,
+            itemId,
+            frontendItem as Item,
+            this.correlationId,
+            sharedUsers,
+          ),
+        );
+
+        return frontendItem;
       });
     } catch (error: unknown) {
       // Handle unique constraint violation for item name
@@ -893,7 +958,9 @@ export class ItemRepository extends BaseRepository<Item> {
         'code' in error &&
         error.code === '23505'
       ) {
-        throw new Error(`An item named "${data.nm}" already exists in this budget`);
+        throw new Error(
+          `An item named "${data.nm}" already exists in this budget`,
+        );
       }
       throw error;
     }
@@ -908,7 +975,12 @@ export class ItemRepository extends BaseRepository<Item> {
     scheduleId: string,
     position: number,
   ) {
-    await this.addScheduleResolvedPosition(pgUserId, budgetId, scheduleId, position);
+    await this.addScheduleResolvedPosition(
+      pgUserId,
+      budgetId,
+      scheduleId,
+      position,
+    );
   }
 
   /**
@@ -920,7 +992,12 @@ export class ItemRepository extends BaseRepository<Item> {
     scheduleId: string,
     position: number,
   ) {
-    await this.addScheduleDeletedPosition(pgUserId, budgetId, scheduleId, position);
+    await this.addScheduleDeletedPosition(
+      pgUserId,
+      budgetId,
+      scheduleId,
+      position,
+    );
   }
 
   /**
@@ -1399,7 +1476,10 @@ export class ItemRepository extends BaseRepository<Item> {
     return result[0] || null;
   }
 
-  private async queryFindByBudgetId(pgUserId: string, budgetId: string): Promise<DbItem[]> {
+  private async queryFindByBudgetId(
+    pgUserId: string,
+    budgetId: string,
+  ): Promise<DbItem[]> {
     // Defense-in-depth: RLS via INNER JOIN budget_access
     return await this.sqlClient<DbItem[]>`
       SELECT i.* FROM items i
@@ -1411,7 +1491,10 @@ export class ItemRepository extends BaseRepository<Item> {
     `;
   }
 
-  private async queryFindByPublicBudget(pgUserId: string, budgetId: string): Promise<DbItem[]> {
+  private async queryFindByPublicBudget(
+    pgUserId: string,
+    budgetId: string,
+  ): Promise<DbItem[]> {
     // Public budget access: RLS via INNER JOIN public_budget_users
     return await this.sqlClient<DbItem[]>`
       SELECT i.* FROM items i
@@ -1613,13 +1696,27 @@ export class ItemRepository extends BaseRepository<Item> {
    */
   private async attachScheduleMetadata<T extends { id: string }>(
     schedules: T[],
-  ): Promise<Array<T & { monthly_dates: number[]; week_days: number[]; res: number[]; del: number[] }>> {
+  ): Promise<
+    Array<
+      T & {
+        monthly_dates: number[];
+        week_days: number[];
+        res: number[];
+        del: number[];
+      }
+    >
+  > {
     if (schedules.length === 0) return [];
 
     const scheduleIds = schedules.map((s) => s.id);
 
     // row-security-ignore: scheduleIds come from budget-scoped parent queries; schedule_* tables are children of schedules which are budget-scoped via items
-    const [allMonthlyDates, allWeekDays, allResolvedPositions, allDeletedPositions] = await Promise.all([
+    const [
+      allMonthlyDates,
+      allWeekDays,
+      allResolvedPositions,
+      allDeletedPositions,
+    ] = await Promise.all([
       // row-security-ignore: schedule_monthly_dates is child of schedules; scheduleIds from budget-scoped parent data
       this.sqlClient<Array<{ schedule_id: string; day_of_month: number }>>`
         SELECT schedule_id, day_of_month FROM schedule_monthly_dates
@@ -1692,9 +1789,11 @@ export class ItemRepository extends BaseRepository<Item> {
       Array<{ id: string; item_id: string } & Record<string, unknown>>
     >`
       SELECT s.* FROM schedules s
-      ${budgetId
-        ? this.sqlClient`INNER JOIN items i ON i.id = s.item_id AND i.budget_id = ${budgetId}`
-        : this.sqlClient``
+      ${
+        budgetId
+          ? this
+              .sqlClient`INNER JOIN items i ON i.id = s.item_id AND i.budget_id = ${budgetId}`
+          : this.sqlClient``
       }
       WHERE s.item_id = ${itemId}
       ORDER BY s.created_at
@@ -1703,15 +1802,20 @@ export class ItemRepository extends BaseRepository<Item> {
     return this.attachScheduleMetadata(schedules);
   }
 
-  private async findTransactionHashesByItemId(itemId: string, budgetId?: string) {
+  private async findTransactionHashesByItemId(
+    itemId: string,
+    budgetId?: string,
+  ) {
     // When budgetId is provided, verify item belongs to budget (defense-in-depth)
     // row-security-ignore: Called after route-level authorization verifies budget access
     return await this.sqlClient`
       SELECT th.hash, th.processed_date, th.created_at
       FROM transaction_hashes th
-      ${budgetId
-        ? this.sqlClient`INNER JOIN items i ON i.id = th.item_id AND i.budget_id = ${budgetId}`
-        : this.sqlClient``
+      ${
+        budgetId
+          ? this
+              .sqlClient`INNER JOIN items i ON i.id = th.item_id AND i.budget_id = ${budgetId}`
+          : this.sqlClient``
       }
       WHERE th.item_id = ${itemId}
       ORDER BY th.created_at DESC
@@ -1732,38 +1836,40 @@ export class ItemRepository extends BaseRepository<Item> {
 
     // Phase 1: Fetch schedules and other relations in parallel
     // row-security-ignore: itemIds come from budget-scoped parent queries (queryFindByBudgetId, etc.)
-    const [
-      allSchedules,
-      allTransactionHashes,
-      allCategories,
-      allAccounts,
-    ] = await Promise.all([
-      // Schedules for all items
-      // row-security-ignore: schedules is child of items; itemIds from budget-scoped parent data
-      this.sqlClient<
-        Array<DbSchedule & { item_id: string }>
-      >`SELECT * FROM schedules WHERE item_id = ANY(${itemIds}::uuid[]) ORDER BY created_at`,
+    const [allSchedules, allTransactionHashes, allCategories, allAccounts] =
+      await Promise.all([
+        // Schedules for all items
+        // row-security-ignore: schedules is child of items; itemIds from budget-scoped parent data
+        this.sqlClient<
+          Array<DbSchedule & { item_id: string }>
+        >`SELECT * FROM schedules WHERE item_id = ANY(${itemIds}::uuid[]) ORDER BY created_at`,
 
-      // Transaction hashes for all items
-      // row-security-ignore: transaction_hashes is child of items; itemIds from budget-scoped parent data
-      this.sqlClient<
-        Array<{ item_id: string; id: string; hash: string; processed_date: Date; created_at: Date }>
-      >`SELECT item_id, id, hash, processed_date, created_at
+        // Transaction hashes for all items
+        // row-security-ignore: transaction_hashes is child of items; itemIds from budget-scoped parent data
+        this.sqlClient<
+          Array<{
+            item_id: string;
+            id: string;
+            hash: string;
+            processed_date: Date;
+            created_at: Date;
+          }>
+        >`SELECT item_id, id, hash, processed_date, created_at
         FROM transaction_hashes
         WHERE item_id = ANY(${itemIds}::uuid[]) ORDER BY created_at DESC`,
 
-      // All unique categories
-      // row-security-ignore: category_ids extracted from budget-scoped items; categories are budget-scoped
-      this.sqlClient<DbCategory[]>`
+        // All unique categories
+        // row-security-ignore: category_ids extracted from budget-scoped items; categories are budget-scoped
+        this.sqlClient<DbCategory[]>`
         SELECT DISTINCT c.* FROM categories c
         WHERE c.id = ANY(${items.map((i) => i.category_id).filter(Boolean)}::uuid[])`,
 
-      // All unique accounts
-      // row-security-ignore: account_ids extracted from budget-scoped items; accounts are budget-scoped
-      this.sqlClient<DbAccount[]>`
+        // All unique accounts
+        // row-security-ignore: account_ids extracted from budget-scoped items; accounts are budget-scoped
+        this.sqlClient<DbAccount[]>`
         SELECT DISTINCT a.* FROM accounts a
         WHERE a.id = ANY(${items.map((i) => i.account_id).filter(Boolean)}::uuid[])`,
-    ]);
+      ]);
 
     // Phase 2: Attach schedule metadata using shared helper (eliminates duplicate code)
     const schedulesWithData = await this.attachScheduleMetadata(allSchedules);
@@ -1813,8 +1919,12 @@ export class ItemRepository extends BaseRepository<Item> {
       updated_at: item.updated_at,
       schedules: schedulesByItem.get(item.id) || [], // Schedules include res and del arrays
       transaction_hashes: hashesByItem.get(item.id) || [],
-      category: item.category_id ? categoriesById.get(item.category_id) || null : null,
-      account: item.account_id ? accountsById.get(item.account_id) || null : null,
+      category: item.category_id
+        ? categoriesById.get(item.category_id) || null
+        : null,
+      account: item.account_id
+        ? accountsById.get(item.account_id) || null
+        : null,
     }));
   }
 
@@ -1830,31 +1940,28 @@ export class ItemRepository extends BaseRepository<Item> {
     const itemBudgetId = budgetId || item.budget_id;
 
     // Related data fetch - categories/accounts already RLS protected via item being RLS verified
-    const [
-      schedules,
-      transactionHashes,
-      category,
-      account,
-    ] = await Promise.all([
-      this.findSchedulesByItemId(itemId, itemBudgetId),
-      this.findTransactionHashesByItemId(itemId, itemBudgetId),
-      item.category_id
-        // category_id from RLS-verified item; budget_id filter provides defense-in-depth
-        ? this.sqlClient<
-            DbCategory[]
-          >`SELECT * FROM categories WHERE id = ${item.category_id} AND budget_id = ${itemBudgetId}`.then(
-            (rows) => rows[0] || null,
-          )
-        : Promise.resolve(null),
-      item.account_id
-        // account_id from RLS-verified item; budget_id filter provides defense-in-depth
-        ? this.sqlClient<
-            DbAccount[]
-          >`SELECT * FROM accounts WHERE id = ${item.account_id} AND budget_id = ${itemBudgetId}`.then(
-            (rows) => rows[0] || null,
-          )
-        : Promise.resolve(null),
-    ]);
+    const [schedules, transactionHashes, category, account] = await Promise.all(
+      [
+        this.findSchedulesByItemId(itemId, itemBudgetId),
+        this.findTransactionHashesByItemId(itemId, itemBudgetId),
+        item.category_id
+          ? // category_id from RLS-verified item; budget_id filter provides defense-in-depth
+            this.sqlClient<
+              DbCategory[]
+            >`SELECT * FROM categories WHERE id = ${item.category_id} AND budget_id = ${itemBudgetId}`.then(
+              (rows) => rows[0] || null,
+            )
+          : Promise.resolve(null),
+        item.account_id
+          ? // account_id from RLS-verified item; budget_id filter provides defense-in-depth
+            this.sqlClient<
+              DbAccount[]
+            >`SELECT * FROM accounts WHERE id = ${item.account_id} AND budget_id = ${itemBudgetId}`.then(
+              (rows) => rows[0] || null,
+            )
+          : Promise.resolve(null),
+      ],
+    );
 
     return {
       id: item.id,
@@ -2047,7 +2154,10 @@ export class ItemRepository extends BaseRepository<Item> {
    * @param pgUserId - PostgreSQL user ID to verify caller access
    * @param budgetId - Budget ID to get users for
    */
-  private async getBudgetUserIds(pgUserId: string, budgetId: string): Promise<string[]> {
+  private async getBudgetUserIds(
+    pgUserId: string,
+    budgetId: string,
+  ): Promise<string[]> {
     // Check if budget is public (with RLS verification that caller has access)
     const [budget] = await this.sqlClient<Array<{ access_type: number }>>`
       SELECT b.access_type FROM budgets b

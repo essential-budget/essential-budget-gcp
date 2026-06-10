@@ -94,7 +94,8 @@ export class SubscriptionService {
    */
   hydrateFromBootstrap(data: BootstrapSubscriptionData): void {
     const isPremium = data.isPremium;
-    const tier = (data.subscriptionTier || (isPremium ? 'premium' : 'free')) as SubscriptionTier;
+    const tier = (data.subscriptionTier ||
+      (isPremium ? 'premium' : 'free')) as SubscriptionTier;
 
     const status: SubscriptionStatus = {
       tier,
@@ -299,7 +300,8 @@ export class SubscriptionService {
         this.handleSubscriptionChange(event.data);
 
         // ACK the event to prevent replay on reconnect
-        const eventId = (event as { metadata?: { eventId?: string } })?.metadata?.eventId;
+        const eventId = (event as { metadata?: { eventId?: string } })?.metadata
+          ?.eventId;
         if (eventId) {
           eventAckService.queueAck(eventId);
         }
@@ -333,7 +335,6 @@ export class SubscriptionService {
   async refreshSubscriptionStatus(): Promise<void> {
     await this.fetchSubscriptionStatus();
   }
-
 
   /**
    * Handle checkout cancellation

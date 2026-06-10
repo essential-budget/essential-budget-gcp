@@ -11,13 +11,15 @@ function createMockBudget(id: string) {
 }
 
 // Helper to create a mock BudgetTrackerService
-function createMockService(options: {
-  budgetId?: string;
-  dateRange?: { earliestDate: Date | null; latestDate: Date | null };
-  fetchError?: Error;
-} = {}) {
+function createMockService(
+  options: {
+    budgetId?: string;
+    dateRange?: { earliestDate: Date | null; latestDate: Date | null };
+    fetchError?: Error;
+  } = {},
+) {
   const budgetSubject = new BehaviorSubject(
-    options.budgetId ? createMockBudget(options.budgetId) : null
+    options.budgetId ? createMockBudget(options.budgetId) : null,
   );
 
   const defaultDateRange = options.dateRange ?? {
@@ -78,12 +80,12 @@ describe('useHistoryDateRange', () => {
       });
 
       const { result } = renderHook(() =>
-        useHistoryDateRange(mockService as any)
+        useHistoryDateRange(mockService as any),
       );
 
       await waitFor(() => {
         expect(result.current.earliestHistoryDate).toEqual(
-          DateUtils.toDateAtNoon('2024-03-01')
+          DateUtils.toDateAtNoon('2024-03-01'),
         );
       });
 
@@ -94,7 +96,7 @@ describe('useHistoryDateRange', () => {
       const mockService = createMockService({ budgetId: 'budget-1' });
 
       const { result } = renderHook(() =>
-        useHistoryDateRange(mockService as any)
+        useHistoryDateRange(mockService as any),
       );
 
       // Initially undefined while loading
@@ -111,7 +113,7 @@ describe('useHistoryDateRange', () => {
       });
 
       const { result } = renderHook(() =>
-        useHistoryDateRange(mockService as any)
+        useHistoryDateRange(mockService as any),
       );
 
       await waitFor(() => {
@@ -156,7 +158,7 @@ describe('useHistoryDateRange', () => {
       };
 
       const { result } = renderHook(() =>
-        useHistoryDateRange(mockService as any)
+        useHistoryDateRange(mockService as any),
       );
 
       // Wait for first fetch to start
@@ -184,7 +186,7 @@ describe('useHistoryDateRange', () => {
 
       await waitFor(() => {
         expect(result.current.earliestHistoryDate).toEqual(
-          DateUtils.toDateAtNoon('2024-06-01')
+          DateUtils.toDateAtNoon('2024-06-01'),
         );
       });
 
@@ -201,7 +203,7 @@ describe('useHistoryDateRange', () => {
 
       // The stale response should be ignored - date should still be from budget-2
       expect(result.current.earliestHistoryDate).toEqual(
-        DateUtils.toDateAtNoon('2024-06-01')
+        DateUtils.toDateAtNoon('2024-06-01'),
       );
     });
 
@@ -209,7 +211,7 @@ describe('useHistoryDateRange', () => {
       const mockService = createMockService({ budgetId: 'budget-1' });
 
       const { result } = renderHook(() =>
-        useHistoryDateRange(mockService as any)
+        useHistoryDateRange(mockService as any),
       );
 
       await waitFor(() => {
@@ -234,7 +236,7 @@ describe('useHistoryDateRange', () => {
       });
 
       const { result } = renderHook(() =>
-        useHistoryDateRange(mockService as any)
+        useHistoryDateRange(mockService as any),
       );
 
       await waitFor(() => {
@@ -249,7 +251,7 @@ describe('useHistoryDateRange', () => {
       const mockService = createMockService({ budgetId: undefined });
 
       const { result } = renderHook(() =>
-        useHistoryDateRange(mockService as any)
+        useHistoryDateRange(mockService as any),
       );
 
       expect(result.current.earliestHistoryDate).toBeUndefined();
@@ -275,13 +277,13 @@ describe('useHistoryDateRange', () => {
       ];
 
       const { result } = renderHook(() =>
-        useHistoryDateRange(mockService as any, historyItems)
+        useHistoryDateRange(mockService as any, historyItems),
       );
 
       await waitFor(() => {
         // Should update to March 15 (earlier than June 1)
         expect(result.current.earliestHistoryDate).toEqual(
-          DateUtils.toDateAtNoon('2024-03-15')
+          DateUtils.toDateAtNoon('2024-03-15'),
         );
       });
     });
@@ -303,13 +305,13 @@ describe('useHistoryDateRange', () => {
       ];
 
       const { result } = renderHook(() =>
-        useHistoryDateRange(mockService as any, historyItems)
+        useHistoryDateRange(mockService as any, historyItems),
       );
 
       await waitFor(() => {
         // Should stay at March 1 (earlier than June 15)
         expect(result.current.earliestHistoryDate).toEqual(
-          DateUtils.toDateAtNoon('2024-03-01')
+          DateUtils.toDateAtNoon('2024-03-01'),
         );
       });
     });
@@ -332,13 +334,13 @@ describe('useHistoryDateRange', () => {
       ];
 
       const { result } = renderHook(() =>
-        useHistoryDateRange(mockService as any, historyItems)
+        useHistoryDateRange(mockService as any, historyItems),
       );
 
       await waitFor(() => {
         // Should update to February 1 (using due date)
         expect(result.current.earliestHistoryDate).toEqual(
-          DateUtils.toDateAtNoon('2024-02-01')
+          DateUtils.toDateAtNoon('2024-02-01'),
         );
       });
     });
@@ -369,13 +371,13 @@ describe('useHistoryDateRange', () => {
       ];
 
       const { result } = renderHook(() =>
-        useHistoryDateRange(mockService as any, historyItems)
+        useHistoryDateRange(mockService as any, historyItems),
       );
 
       await waitFor(() => {
         // Should update to February 1 (earliest of the three)
         expect(result.current.earliestHistoryDate).toEqual(
-          DateUtils.toDateAtNoon('2024-02-01')
+          DateUtils.toDateAtNoon('2024-02-01'),
         );
       });
     });
@@ -392,12 +394,12 @@ describe('useHistoryDateRange', () => {
       // Start with no history items
       const { result, rerender } = renderHook(
         ({ items }) => useHistoryDateRange(mockService as any, items),
-        { initialProps: { items: [] as HistoryItem[] } }
+        { initialProps: { items: [] as HistoryItem[] } },
       );
 
       await waitFor(() => {
         expect(result.current.earliestHistoryDate).toEqual(
-          DateUtils.toDateAtNoon('2024-06-01')
+          DateUtils.toDateAtNoon('2024-06-01'),
         );
       });
 
@@ -413,7 +415,7 @@ describe('useHistoryDateRange', () => {
       await waitFor(() => {
         // Should update to March 15
         expect(result.current.earliestHistoryDate).toEqual(
-          DateUtils.toDateAtNoon('2024-03-15')
+          DateUtils.toDateAtNoon('2024-03-15'),
         );
       });
     });
@@ -428,13 +430,13 @@ describe('useHistoryDateRange', () => {
       });
 
       const { result } = renderHook(() =>
-        useHistoryDateRange(mockService as any, [])
+        useHistoryDateRange(mockService as any, []),
       );
 
       await waitFor(() => {
         // Should use API date (no local updates)
         expect(result.current.earliestHistoryDate).toEqual(
-          DateUtils.toDateAtNoon('2024-06-01')
+          DateUtils.toDateAtNoon('2024-06-01'),
         );
       });
     });

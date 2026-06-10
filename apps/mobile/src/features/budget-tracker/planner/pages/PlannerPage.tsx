@@ -42,7 +42,10 @@ import { SearchUtils } from '@/core/utils/SearchUtils';
 import { useAppHeaderConfig } from '@/core/components/AppHeader/AppHeaderContext';
 import ItemEditModal from '@/features/budget-tracker/items-mgmt/components/ItemEditModal';
 import AccountForm from '@/features/budget-tracker/accounts-mgmt/components/AccountEditModal';
-import { ReconciliationDialog, useReconciliationLauncher } from '@/features/ai/transaction-analysis';
+import {
+  ReconciliationDialog,
+  useReconciliationLauncher,
+} from '@/features/ai/transaction-analysis';
 import { DateUtils } from '@my-eb-app/shared';
 import { ApiUserRepository } from '@/core/features/user-account/repositories/ApiUserRepository';
 import { useBudgetPermission } from '@/features/budget-tracker/hooks/useBudgetPermission';
@@ -103,7 +106,8 @@ interface RouteParams {
 const DEFAULT_VIEW_MODE = 'grid';
 
 const PlannerPage: React.FC = () => {
-  const { currency, canAccessPremiumFeatures, settings, refreshSettings } = useApp();
+  const { currency, canAccessPremiumFeatures, settings, refreshSettings } =
+    useApp();
   const { permission, canEditContent } = useBudgetPermission();
   const { canUsePlaid: isPlaidAvailable } = usePlaidAccess();
   const { setConfig } = useAppHeaderConfig();
@@ -112,9 +116,11 @@ const PlannerPage: React.FC = () => {
 
   // URL is the source of truth for view mode (like ChartsPage pattern)
   const viewMode: 'grid' | 'calendar' =
-    viewModeParam === 'calendar' ? 'calendar' :
-    viewModeParam === 'grid' ? 'grid' :
-    (StorageUtils.getPlannerViewModeSync() || DEFAULT_VIEW_MODE);
+    viewModeParam === 'calendar'
+      ? 'calendar'
+      : viewModeParam === 'grid'
+        ? 'grid'
+        : StorageUtils.getPlannerViewModeSync() || DEFAULT_VIEW_MODE;
 
   const { budgetTrackerService } = useApp();
   const { request } = useApiRequest();
@@ -151,7 +157,9 @@ const PlannerPage: React.FC = () => {
   });
 
   const [shouldScrollToSelection, setShouldScrollToSelection] = useState(false);
-  const [openGridSettings, setOpenGridSettings] = useState<(() => void) | null>(null);
+  const [openGridSettings, setOpenGridSettings] = useState<(() => void) | null>(
+    null,
+  );
 
   // Use ref to track previous viewMode for detecting changes
   const prevViewModeRef = useRef(viewMode);
@@ -210,7 +218,6 @@ const PlannerPage: React.FC = () => {
     return firstEvent?.totals?.map((t) => t.nm).join(',') || '';
   }, [itemEvents]);
 
-
   // Important: Only call setSelectedHeaderType in subscription
   // to stay in sync with the BudgetTrackerService state
   const [selectedHeaderType, setSelectedHeaderType] = useState<
@@ -227,7 +234,6 @@ const PlannerPage: React.FC = () => {
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [items, setItems] = useState<Item[]>([]);
-
 
   // State for AccountEditModal (opened via double-click on account header)
   const [isAccountEditModalOpen, setIsAccountEditModalOpen] = useState(false);
@@ -267,7 +273,7 @@ const PlannerPage: React.FC = () => {
           context: 'save account',
           awaitSSEConfirmation: true,
           onSettled: () => setIsAccountSaving(false),
-        }
+        },
       );
     },
     [budgetTrackerService, request],
@@ -275,7 +281,12 @@ const PlannerPage: React.FC = () => {
 
   const allColumns: DataGridColumn[] = useMemo(
     () => getColumns(itemEvents, currency, accounts, handleAccountDoubleClick),
-    [totalsSignature, currency, accountBalancesSignature, handleAccountDoubleClick],
+    [
+      totalsSignature,
+      currency,
+      accountBalancesSignature,
+      handleAccountDoubleClick,
+    ],
   );
 
   // Create a search function with formatted category type for searching "Income", "Expense", "Transfer"
@@ -401,7 +412,6 @@ const PlannerPage: React.FC = () => {
     };
   }, []);
 
-  
   /**
    * Synchronizes planner state with itemEvents$ observable stream.
    *
@@ -418,7 +428,6 @@ const PlannerPage: React.FC = () => {
       budgetTrackerService.headerType$.subscribe((headerType) => {
         setSelectedHeaderType(headerType);
       }),
-
 
       budgetTrackerService.selectedItemEvent$.subscribe((itemEvent) =>
         setSelectedItemEvent(itemEvent),
@@ -564,14 +573,16 @@ const PlannerPage: React.FC = () => {
     await StorageUtils.set('plannerViewMode', mode);
 
     // Navigate to the appropriate route - the useEffect will handle selection preservation
-    const route = ROUTES.BUDGET_TRACKER_PLANNER_VIEW
-      .replace(':budgetId', budgetId)
-      .replace(':viewMode', mode);
+    const route = ROUTES.BUDGET_TRACKER_PLANNER_VIEW.replace(
+      ':budgetId',
+      budgetId,
+    ).replace(':viewMode', mode);
     history.replace(route);
   };
 
   // Transaction reconciliation (owners or premium editors)
-  const canReconcile = permission === 'owner' || (canEditContent && canAccessPremiumFeatures);
+  const canReconcile =
+    permission === 'owner' || (canEditContent && canAccessPremiumFeatures);
   const handleReconcile = () => {
     if (canReconcile) reconciliation.open('auto-resolve');
   };
@@ -644,8 +655,7 @@ const PlannerPage: React.FC = () => {
 
   // In calendar view, show empty calendar instead of "No Results" message
   // The calendar provides useful context (dates, navigation) even with no events
-  const showEmptyMessage =
-    eventsToDisplay?.length === 0 && viewMode === 'grid';
+  const showEmptyMessage = eventsToDisplay?.length === 0 && viewMode === 'grid';
 
   return (
     <>
@@ -701,65 +711,68 @@ const PlannerPage: React.FC = () => {
               {viewMode === 'grid' ? (
                 <>
                   <PlannerGrid
-                      events={eventsToDisplay}
-                      categories={categories}
-                      selectedItemEvent={selectedItemEvent ?? undefined}
-                      columns={allColumns}
-                      onReorder={canEditContent ? handleReorder : undefined}
-                      onSelect={handleSelected}
-                      onRowDoubleClick={handleRowDoubleClick}
-                      disableDragging={!canEditContent || filteredCount > 0}
-                      scrollToSelection={shouldScrollToSelection}
-                      onSettingsReady={(openFn) => setOpenGridSettings(() => openFn)}
-                      settingsAdditionalTabs={settingsAdditionalTabs}
-                    />
-                  </>
-                ) : viewMode === 'calendar' ? (
-                  <PlannerCalendar
-                    ref={calendarRef}
                     events={eventsToDisplay}
                     categories={categories}
                     selectedItemEvent={selectedItemEvent ?? undefined}
+                    columns={allColumns}
+                    onReorder={canEditContent ? handleReorder : undefined}
                     onSelect={handleSelected}
-                    onDoubleClick={handleRowDoubleClick}
-                    maxEventsPerDay={maxEventsPerDay}
-                    onReorder={
-                      canEditContent
-                        ? (eventId, targetDate, insertAfterEventId) => {
-                            // 1. Apply optimistic update and force synchronous React render
-                            // flushSync ensures React renders before this returns, so
-                            // PlannerCalendar can call info.revert() with correct state
-                            flushSync(() => {
-                              budgetTrackerService.moveItemEventOptimistic(
-                                eventId,
-                                targetDate,
-                                insertAfterEventId,
-                              );
-                            });
+                    onRowDoubleClick={handleRowDoubleClick}
+                    disableDragging={!canEditContent || filteredCount > 0}
+                    scrollToSelection={shouldScrollToSelection}
+                    onSettingsReady={(openFn) =>
+                      setOpenGridSettings(() => openFn)
+                    }
+                    settingsAdditionalTabs={settingsAdditionalTabs}
+                  />
+                </>
+              ) : viewMode === 'calendar' ? (
+                <PlannerCalendar
+                  ref={calendarRef}
+                  events={eventsToDisplay}
+                  categories={categories}
+                  selectedItemEvent={selectedItemEvent ?? undefined}
+                  onSelect={handleSelected}
+                  onDoubleClick={handleRowDoubleClick}
+                  maxEventsPerDay={maxEventsPerDay}
+                  onReorder={
+                    canEditContent
+                      ? (eventId, targetDate, insertAfterEventId) => {
+                          // 1. Apply optimistic update and force synchronous React render
+                          // flushSync ensures React renders before this returns, so
+                          // PlannerCalendar can call info.revert() with correct state
+                          flushSync(() => {
+                            budgetTrackerService.moveItemEventOptimistic(
+                              eventId,
+                              targetDate,
+                              insertAfterEventId,
+                            );
+                          });
 
-                            // 2. Persist to backend with SSE confirmation tracking
-                            // UI already updated via optimistic update above
-                            // On timeout/error, SSE reconnect + refetch will restore correct state
-                            request(
-                              (opts) => budgetTrackerService.reorderItemEventToDate(
+                          // 2. Persist to backend with SSE confirmation tracking
+                          // UI already updated via optimistic update above
+                          // On timeout/error, SSE reconnect + refetch will restore correct state
+                          request(
+                            (opts) =>
+                              budgetTrackerService.reorderItemEventToDate(
                                 eventId,
                                 targetDate,
                                 insertAfterEventId,
                                 opts,
                               ),
-                              {
-                                context: 'reorder item event',
-                                awaitSSEConfirmation: true,
-                              }
-                            );
-                          }
-                        : undefined
-                    }
-                    currency={currency}
-                    onTitleChange={setCalendarTitle}
-                    hideTitle={!isMobile}
-                  />
-                ) : null}
+                            {
+                              context: 'reorder item event',
+                              awaitSSEConfirmation: true,
+                            },
+                          );
+                        }
+                      : undefined
+                  }
+                  currency={currency}
+                  onTitleChange={setCalendarTitle}
+                  hideTitle={!isMobile}
+                />
+              ) : null}
             </div>
           )}
         </div>

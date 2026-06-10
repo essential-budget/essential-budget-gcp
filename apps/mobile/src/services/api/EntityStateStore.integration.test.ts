@@ -23,15 +23,22 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
 // ── Hoisted mocks ────────────────────────────────────────────────
 
-const { mockDataSyncSSE, mockEventAckService, mockRefetchRateLimiter, capturedHandlers } = vi.hoisted(() => {
+const {
+  mockDataSyncSSE,
+  mockEventAckService,
+  mockRefetchRateLimiter,
+  capturedHandlers,
+} = vi.hoisted(() => {
   const handlers = new Map<string, Array<(event: unknown) => void>>();
   return {
     mockDataSyncSSE: {
-      subscribe: vi.fn((eventType: string, handler: (event: unknown) => void) => {
-        const list = handlers.get(eventType) || [];
-        list.push(handler);
-        handlers.set(eventType, list);
-      }),
+      subscribe: vi.fn(
+        (eventType: string, handler: (event: unknown) => void) => {
+          const list = handlers.get(eventType) || [];
+          list.push(handler);
+          handlers.set(eventType, list);
+        },
+      ),
       isConnected: vi.fn().mockReturnValue(true),
       connect: vi.fn(),
       disconnect: vi.fn(),
@@ -50,7 +57,9 @@ const { mockDataSyncSSE, mockEventAckService, mockRefetchRateLimiter, capturedHa
 function fireSSE(eventType: string, event: unknown): void {
   const list = capturedHandlers.get(eventType);
   if (!list || list.length === 0) {
-    throw new Error(`No handler registered for "${eventType}". Registered: ${[...capturedHandlers.keys()].join(', ')}`);
+    throw new Error(
+      `No handler registered for "${eventType}". Registered: ${[...capturedHandlers.keys()].join(', ')}`,
+    );
   }
   for (const handler of list) {
     handler(event);
@@ -100,7 +109,13 @@ vi.mock('@my-eb-app/shared', () => ({
 
 import { EntityStateStore } from './EntityStateStore';
 import { initializeSSESync, _resetForTesting } from './sse-handlers';
-import type { Item, Account, Category, Budget, ItemEventChange } from '@my-eb-app/shared/types/budget-tracker';
+import type {
+  Item,
+  Account,
+  Category,
+  Budget,
+  ItemEventChange,
+} from '@my-eb-app/shared/types/budget-tracker';
 
 // ── Test helpers ────────────────────────────────────────────────
 
@@ -117,7 +132,9 @@ function createTestBudget(overrides: Partial<Budget> & { id: string }): Budget {
   } as Budget;
 }
 
-function createTestAccount(overrides: Partial<Account> & { id: string }): Account {
+function createTestAccount(
+  overrides: Partial<Account> & { id: string },
+): Account {
   return {
     nm: 'Test Account',
     bgt: BUDGET_ID,
@@ -130,7 +147,9 @@ function createTestAccount(overrides: Partial<Account> & { id: string }): Accoun
   } as Account;
 }
 
-function createTestCategory(overrides: Partial<Category> & { id: string }): Category {
+function createTestCategory(
+  overrides: Partial<Category> & { id: string },
+): Category {
   return {
     nm: 'Test Category',
     bgt: BUDGET_ID,
@@ -162,7 +181,13 @@ function createTestItem(overrides: Partial<Item> & { id: string }): Item {
   } as Item;
 }
 
-function createTestChange(overrides: Partial<ItemEventChange> & { itemId: string; schId: string; pos: number }): ItemEventChange {
+function createTestChange(
+  overrides: Partial<ItemEventChange> & {
+    itemId: string;
+    schId: string;
+    pos: number;
+  },
+): ItemEventChange {
   return {
     id: `change-${overrides.schId}-${overrides.pos}`,
     budgetId: BUDGET_ID,
@@ -229,7 +254,9 @@ describe('EntityStateStore - SSE Event Flow Integration', () => {
       });
 
       expect(stateManager.currentBudgets).toHaveLength(2);
-      expect(stateManager.currentBudgets!.find(b => b.id === 'b-new')).toBeTruthy();
+      expect(
+        stateManager.currentBudgets!.find((b) => b.id === 'b-new'),
+      ).toBeTruthy();
     });
 
     it('budget.updated merges data into existing budget', () => {
@@ -284,7 +311,9 @@ describe('EntityStateStore - SSE Event Flow Integration', () => {
       stateManager.setSelectedBudget(budget);
 
       let revokedId: string | undefined;
-      stateManager.budgetAccessRevoked$.subscribe(id => { revokedId = id; });
+      stateManager.budgetAccessRevoked$.subscribe((id) => {
+        revokedId = id;
+      });
 
       fireSSE('budget', {
         eventType: 'budget',
@@ -338,7 +367,9 @@ describe('EntityStateStore - SSE Event Flow Integration', () => {
     });
 
     it('account.updated replaces existing account', () => {
-      stateManager.setAccounts([createTestAccount({ id: 'a-1', nm: 'Old', ver: 1 })]);
+      stateManager.setAccounts([
+        createTestAccount({ id: 'a-1', nm: 'Old', ver: 1 }),
+      ]);
 
       fireSSE('account', {
         eventType: 'account',
@@ -353,7 +384,9 @@ describe('EntityStateStore - SSE Event Flow Integration', () => {
     });
 
     it('account.updated with stale version is skipped', () => {
-      stateManager.setAccounts([createTestAccount({ id: 'a-1', nm: 'Current', ver: 5 })]);
+      stateManager.setAccounts([
+        createTestAccount({ id: 'a-1', nm: 'Current', ver: 5 }),
+      ]);
 
       fireSSE('account', {
         eventType: 'account',
@@ -401,7 +434,9 @@ describe('EntityStateStore - SSE Event Flow Integration', () => {
       ]);
 
       let deletedId: string | undefined;
-      stateManager.itemDeleted$.subscribe(id => { deletedId = id; });
+      stateManager.itemDeleted$.subscribe((id) => {
+        deletedId = id;
+      });
 
       fireSSE('item', {
         eventType: 'item',
@@ -440,7 +475,9 @@ describe('EntityStateStore - SSE Event Flow Integration', () => {
   describe('budget ID guard', () => {
     it('events for non-selected budget are ignored', () => {
       stateManager.budgetId = BUDGET_ID;
-      stateManager.setAccounts([createTestAccount({ id: 'a-1', nm: 'Original' })]);
+      stateManager.setAccounts([
+        createTestAccount({ id: 'a-1', nm: 'Original' }),
+      ]);
 
       // Fire event for a different budget
       fireSSE('account', {
@@ -456,7 +493,9 @@ describe('EntityStateStore - SSE Event Flow Integration', () => {
     });
 
     it('events with no budgetId pass for budget-type events', () => {
-      stateManager.setBudgets([createTestBudget({ id: 'b-1', nm: 'Old', ver: 1 })]);
+      stateManager.setBudgets([
+        createTestBudget({ id: 'b-1', nm: 'Old', ver: 1 }),
+      ]);
 
       // Budget events don't use shouldProcessEvent (they manage their own list)
       fireSSE('budget', {
@@ -479,7 +518,9 @@ describe('EntityStateStore - SSE Event Flow Integration', () => {
     });
 
     it('category.updated with stale version is skipped', () => {
-      stateManager.setCategories([createTestCategory({ id: 'c-1', nm: 'Current', ver: 5 })]);
+      stateManager.setCategories([
+        createTestCategory({ id: 'c-1', nm: 'Current', ver: 5 }),
+      ]);
 
       fireSSE('category', {
         eventType: 'category',
@@ -494,7 +535,9 @@ describe('EntityStateStore - SSE Event Flow Integration', () => {
     });
 
     it('item.updated with stale version is skipped', () => {
-      stateManager.setItems([createTestItem({ id: 'i-1', nm: 'Current', ver: 5 })]);
+      stateManager.setItems([
+        createTestItem({ id: 'i-1', nm: 'Current', ver: 5 }),
+      ]);
 
       fireSSE('item', {
         eventType: 'item',
@@ -509,7 +552,9 @@ describe('EntityStateStore - SSE Event Flow Integration', () => {
     });
 
     it('item-event.updated with stale version is skipped', () => {
-      stateManager.setChanges([createTestChange({ itemId: 'i-1', schId: 's-1', pos: 0, ver: 5 })]);
+      stateManager.setChanges([
+        createTestChange({ itemId: 'i-1', schId: 's-1', pos: 0, ver: 5 }),
+      ]);
 
       fireSSE('item-event', {
         eventType: 'item-event',
@@ -525,7 +570,13 @@ describe('EntityStateStore - SSE Event Flow Integration', () => {
     });
 
     it('event with undefined version is allowed (backwards compat)', () => {
-      stateManager.setItems([createTestItem({ id: 'i-1', nm: 'Old', ver: undefined as unknown as number })]);
+      stateManager.setItems([
+        createTestItem({
+          id: 'i-1',
+          nm: 'Old',
+          ver: undefined as unknown as number,
+        }),
+      ]);
 
       fireSSE('item', {
         eventType: 'item',
@@ -533,7 +584,11 @@ describe('EntityStateStore - SSE Event Flow Integration', () => {
         entityId: 'i-1',
         budgetId: BUDGET_ID,
         timestamp: NOW,
-        data: createTestItem({ id: 'i-1', nm: 'New', ver: undefined as unknown as number }),
+        data: createTestItem({
+          id: 'i-1',
+          nm: 'New',
+          ver: undefined as unknown as number,
+        }),
       });
 
       expect(stateManager.currentItems![0].nm).toBe('New');
@@ -639,7 +694,10 @@ describe('EntityStateStore - SSE Event Flow Integration', () => {
         rollback: vi.fn(),
       });
 
-      const realAccount = createTestAccount({ id: 'real-a', nm: 'Real Account' });
+      const realAccount = createTestAccount({
+        id: 'real-a',
+        nm: 'Real Account',
+      });
       fireSSE('account', {
         eventType: 'account',
         operation: 'created',
@@ -663,10 +721,19 @@ describe('EntityStateStore - SSE Event Flow Integration', () => {
     });
 
     it('category.created triggers hierarchy rebuild with parent-child relationships', () => {
-      const parent = createTestCategory({ id: 'c-parent', nm: 'Parent', sort: 1 });
+      const parent = createTestCategory({
+        id: 'c-parent',
+        nm: 'Parent',
+        sort: 1,
+      });
       stateManager.setCategories([parent]);
 
-      const child = createTestCategory({ id: 'c-child', nm: 'Child', sort: 2, par: 'c-parent' });
+      const child = createTestCategory({
+        id: 'c-child',
+        nm: 'Child',
+        sort: 2,
+        par: 'c-parent',
+      });
       fireSSE('category', {
         eventType: 'category',
         operation: 'created',
@@ -680,14 +747,19 @@ describe('EntityStateStore - SSE Event Flow Integration', () => {
       expect(categories).toHaveLength(2);
 
       // Parent should have child in its children array
-      const parentCat = categories.find(c => c.id === 'c-parent')!;
+      const parentCat = categories.find((c) => c.id === 'c-parent')!;
       expect(parentCat.children).toHaveLength(1);
       expect(parentCat.children![0].id).toBe('c-child');
     });
 
     it('category.updated rebuilds hierarchy', () => {
       const parent = createTestCategory({ id: 'c-parent', sort: 1, ver: 1 });
-      const child = createTestCategory({ id: 'c-child', sort: 2, par: 'c-parent', ver: 1 });
+      const child = createTestCategory({
+        id: 'c-child',
+        sort: 2,
+        par: 'c-parent',
+        ver: 1,
+      });
       stateManager.setCategories([parent, child]);
 
       fireSSE('category', {
@@ -696,11 +768,17 @@ describe('EntityStateStore - SSE Event Flow Integration', () => {
         entityId: 'c-child',
         budgetId: BUDGET_ID,
         timestamp: NOW,
-        data: createTestCategory({ id: 'c-child', nm: 'Updated Child', sort: 2, par: 'c-parent', ver: 2 }),
+        data: createTestCategory({
+          id: 'c-child',
+          nm: 'Updated Child',
+          sort: 2,
+          par: 'c-parent',
+          ver: 2,
+        }),
       });
 
       const cats = stateManager.currentCategories!;
-      const parentCat = cats.find(c => c.id === 'c-parent')!;
+      const parentCat = cats.find((c) => c.id === 'c-parent')!;
       expect(parentCat.children).toHaveLength(1);
       expect(parentCat.children![0].nm).toBe('Updated Child');
     });
@@ -720,7 +798,7 @@ describe('EntityStateStore - SSE Event Flow Integration', () => {
         data: createTestCategory({ id: 'c-2', sort: 2 }),
       });
 
-      const ids = stateManager.currentCategories!.map(c => c.id);
+      const ids = stateManager.currentCategories!.map((c) => c.id);
       expect(ids).toEqual(['c-1', 'c-2', 'c-3']);
     });
   });
@@ -750,10 +828,20 @@ describe('EntityStateStore - SSE Event Flow Integration', () => {
     });
 
     it('item-event.updated upserts by schId+pos', () => {
-      const existing = createTestChange({ itemId: 'i-1', schId: 's-1', pos: 0, ver: 1 });
+      const existing = createTestChange({
+        itemId: 'i-1',
+        schId: 's-1',
+        pos: 0,
+        ver: 1,
+      });
       stateManager.setChanges([existing]);
 
-      const updated = createTestChange({ itemId: 'i-1', schId: 's-1', pos: 0, ver: 2 });
+      const updated = createTestChange({
+        itemId: 'i-1',
+        schId: 's-1',
+        pos: 0,
+        ver: 2,
+      });
       fireSSE('item-event', {
         eventType: 'item-event',
         operation: 'updated',
@@ -827,8 +915,16 @@ describe('EntityStateStore - SSE Event Flow Integration', () => {
         budgetId: BUDGET_ID,
         timestamp: NOW,
         changes: [
-          { entityType: 'account', entityId: 'a-1', data: createTestAccount({ id: 'a-1', nm: 'New1', bal: 150 }) },
-          { entityType: 'account', entityId: 'a-2', data: createTestAccount({ id: 'a-2', nm: 'New2', bal: 250 }) },
+          {
+            entityType: 'account',
+            entityId: 'a-1',
+            data: createTestAccount({ id: 'a-1', nm: 'New1', bal: 150 }),
+          },
+          {
+            entityType: 'account',
+            entityId: 'a-2',
+            data: createTestAccount({ id: 'a-2', nm: 'New2', bal: 250 }),
+          },
         ],
       });
 
@@ -837,7 +933,9 @@ describe('EntityStateStore - SSE Event Flow Integration', () => {
     });
 
     it('bulk event for wrong budget is ignored', () => {
-      stateManager.setAccounts([createTestAccount({ id: 'a-1', nm: 'Original' })]);
+      stateManager.setAccounts([
+        createTestAccount({ id: 'a-1', nm: 'Original' }),
+      ]);
 
       fireSSE('bulk', {
         eventType: 'bulk',
@@ -845,7 +943,11 @@ describe('EntityStateStore - SSE Event Flow Integration', () => {
         budgetId: 'different-budget',
         timestamp: NOW,
         changes: [
-          { entityType: 'account', entityId: 'a-1', data: createTestAccount({ id: 'a-1', nm: 'Changed' }) },
+          {
+            entityType: 'account',
+            entityId: 'a-1',
+            data: createTestAccount({ id: 'a-1', nm: 'Changed' }),
+          },
         ],
       });
 
@@ -861,9 +963,7 @@ describe('EntityStateStore - SSE Event Flow Integration', () => {
         operation: 'updated',
         budgetId: BUDGET_ID,
         timestamp: NOW,
-        changes: [
-          { entityType: 'item', entityId: 'i-1', data: updatedItem },
-        ],
+        changes: [{ entityType: 'item', entityId: 'i-1', data: updatedItem }],
       });
 
       expect(stateManager.currentItems![0].nm).toBe('New');
@@ -905,7 +1005,9 @@ describe('EntityStateStore - SSE Event Flow Integration', () => {
     });
 
     it('composite update with data upserts items', () => {
-      stateManager.setItems([createTestItem({ id: 'i-1', nm: 'Old', sort: 1 })]);
+      stateManager.setItems([
+        createTestItem({ id: 'i-1', nm: 'Old', sort: 1 }),
+      ]);
 
       const updatedItem = createTestItem({ id: 'i-1', nm: 'Updated', sort: 1 });
       const newItem = createTestItem({ id: 'i-new', nm: 'New Item', sort: 2 });
@@ -920,8 +1022,12 @@ describe('EntityStateStore - SSE Event Flow Integration', () => {
       });
 
       expect(stateManager.currentItems).toHaveLength(2);
-      expect(stateManager.currentItems!.find(i => i.id === 'i-1')!.nm).toBe('Updated');
-      expect(stateManager.currentItems!.find(i => i.id === 'i-new')!.nm).toBe('New Item');
+      expect(stateManager.currentItems!.find((i) => i.id === 'i-1')!.nm).toBe(
+        'Updated',
+      );
+      expect(stateManager.currentItems!.find((i) => i.id === 'i-new')!.nm).toBe(
+        'New Item',
+      );
     });
 
     it('composite with changeRecords removes matching changes', () => {
@@ -981,10 +1087,14 @@ describe('EntityStateStore - SSE Event Flow Integration', () => {
 
     it('composite with history emits historyItemsRemoved and historyItemsAdded', () => {
       const removedIds: string[][] = [];
-      stateManager.historyItemsRemoved$.subscribe(ids => removedIds.push(ids));
+      stateManager.historyItemsRemoved$.subscribe((ids) =>
+        removedIds.push(ids),
+      );
 
       let addedItems: unknown[] = [];
-      stateManager.historyItemsAdded$.subscribe(items => { addedItems = items; });
+      stateManager.historyItemsAdded$.subscribe((items) => {
+        addedItems = items;
+      });
 
       fireSSE('composite', {
         eventType: 'composite',
@@ -993,9 +1103,7 @@ describe('EntityStateStore - SSE Event Flow Integration', () => {
         timestamp: NOW,
         affectedEntities: { history: ['h-1', 'h-2'] },
         data: {
-          history: [
-            { id: 'h-3', dt: '2026-01-01', itemNm: 'Test' },
-          ],
+          history: [{ id: 'h-3', dt: '2026-01-01', itemNm: 'Test' }],
         },
       });
 
@@ -1011,7 +1119,9 @@ describe('EntityStateStore - SSE Event Flow Integration', () => {
   describe('reconnection handling', () => {
     it('system.connected emits sseReconnected$', () => {
       let reconnected = false;
-      stateManager.sseReconnected$.subscribe(() => { reconnected = true; });
+      stateManager.sseReconnected$.subscribe(() => {
+        reconnected = true;
+      });
 
       fireSSE('system.connected', {});
 
@@ -1023,7 +1133,9 @@ describe('EntityStateStore - SSE Event Flow Integration', () => {
       stateManager.setSelectedBudget(createTestBudget({ id: BUDGET_ID }));
 
       let refreshRequired = false;
-      stateManager.budgetRefreshRequired$.subscribe(() => { refreshRequired = true; });
+      stateManager.budgetRefreshRequired$.subscribe(() => {
+        refreshRequired = true;
+      });
 
       fireSSE('system.connected', {});
 
@@ -1033,7 +1145,9 @@ describe('EntityStateStore - SSE Event Flow Integration', () => {
     it('system.connected does NOT emit budgetRefreshRequired$ if no budget selected', () => {
       // No budgetId set, no selectedBudget
       let refreshRequired = false;
-      stateManager.budgetRefreshRequired$.subscribe(() => { refreshRequired = true; });
+      stateManager.budgetRefreshRequired$.subscribe(() => {
+        refreshRequired = true;
+      });
 
       fireSSE('system.connected', {});
 
@@ -1048,7 +1162,9 @@ describe('EntityStateStore - SSE Event Flow Integration', () => {
       stateManager.setAccounts([createTestAccount({ id: 'a-1' })]);
       stateManager.setCategories([createTestCategory({ id: 'c-1' })]);
       stateManager.setItems([createTestItem({ id: 'i-1' })]);
-      stateManager.setChanges([createTestChange({ itemId: 'i-1', schId: 's-1', pos: 0 })]);
+      stateManager.setChanges([
+        createTestChange({ itemId: 'i-1', schId: 's-1', pos: 0 }),
+      ]);
 
       fireSSE('system.heartbeatStale', {});
 
@@ -1068,7 +1184,9 @@ describe('EntityStateStore - SSE Event Flow Integration', () => {
       stateManager.budgetId = BUDGET_ID;
 
       let refreshRequired = false;
-      stateManager.budgetRefreshRequired$.subscribe(() => { refreshRequired = true; });
+      stateManager.budgetRefreshRequired$.subscribe(() => {
+        refreshRequired = true;
+      });
 
       mockRefetchRateLimiter.canRefetch.mockReturnValue(true);
 
@@ -1082,7 +1200,9 @@ describe('EntityStateStore - SSE Event Flow Integration', () => {
       stateManager.budgetId = BUDGET_ID;
 
       let refreshRequired = false;
-      stateManager.budgetRefreshRequired$.subscribe(() => { refreshRequired = true; });
+      stateManager.budgetRefreshRequired$.subscribe(() => {
+        refreshRequired = true;
+      });
 
       mockRefetchRateLimiter.canRefetch.mockReturnValue(false);
 
@@ -1097,13 +1217,20 @@ describe('EntityStateStore - SSE Event Flow Integration', () => {
   describe('AI quota and icon generation events', () => {
     it('ai-quota event emits aiQuotaRefresh$', () => {
       let refreshed = false;
-      stateManager.aiQuotaRefresh$.subscribe(() => { refreshed = true; });
+      stateManager.aiQuotaRefresh$.subscribe(() => {
+        refreshed = true;
+      });
 
       fireSSE('ai-quota', {
         eventType: 'ai-quota',
         operation: 'updated',
         timestamp: NOW,
-        data: { percentUsed: 50, usedCents: 100, limitCents: 200, remainingCents: 100 },
+        data: {
+          percentUsed: 50,
+          usedCents: 100,
+          limitCents: 200,
+          remainingCents: 100,
+        },
       });
 
       expect(refreshed).toBe(true);
@@ -1111,7 +1238,9 @@ describe('EntityStateStore - SSE Event Flow Integration', () => {
 
     it('icon-generation-progress event emits iconGenerationProgress$', () => {
       let progressEvent: unknown;
-      stateManager.iconGenerationProgress$.subscribe(e => { progressEvent = e; });
+      stateManager.iconGenerationProgress$.subscribe((e) => {
+        progressEvent = e;
+      });
 
       const event = {
         eventType: 'icon-generation-progress',
@@ -1176,7 +1305,9 @@ describe('EntityStateStore - SSE Event Flow Integration', () => {
 
     it('out-of-order event triggers refetch and is ignored', () => {
       let refreshRequired = false;
-      stateManager.budgetRefreshRequired$.subscribe(() => { refreshRequired = true; });
+      stateManager.budgetRefreshRequired$.subscribe(() => {
+        refreshRequired = true;
+      });
 
       // First event establishes timestamp
       stateManager.setItems([createTestItem({ id: 'i-1', nm: 'Original' })]);

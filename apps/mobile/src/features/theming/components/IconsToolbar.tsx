@@ -77,7 +77,14 @@ const IconsToolbar: React.FC<IconsToolbarProps> = ({
     });
 
     return items;
-  }, [onOpenGridSettings, onDownload, onEdit, selectedIcon, readOnly, rowCount]);
+  }, [
+    onOpenGridSettings,
+    onDownload,
+    onEdit,
+    selectedIcon,
+    readOnly,
+    rowCount,
+  ]);
 
   // Build right toolbar items
   const rightItems = useMemo((): EBToolbarItem[] => {

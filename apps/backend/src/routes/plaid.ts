@@ -13,10 +13,7 @@ import { jsonValidator } from '../utils/validation-helpers';
 import { HTTPException } from 'hono/http-exception';
 import { z } from 'zod';
 import { ExchangeTokenRequestSchema } from '@my-eb-app/shared/schemas';
-import {
-  PlaidService,
-  PlaidApiError,
-} from '../services/PlaidService';
+import { PlaidService, PlaidApiError } from '../services/PlaidService';
 import { createPlaidRepository } from '../repositories/plaid.repository';
 import { transaction } from '../db/config';
 import { getPlaidRateLimiter } from '../services/PlaidRateLimiter';
@@ -47,7 +44,10 @@ const app = new Hono<{ Variables: PremiumVariables | AuthVariables }>();
 // Schema for create-link-token request
 const CreateLinkTokenRequestSchema = z.object({
   /** Number of months of transaction history to fetch (3, 6, or 12). Default: 6 */
-  transactionMonths: z.union([z.literal(3), z.literal(6), z.literal(12)]).optional().default(6),
+  transactionMonths: z
+    .union([z.literal(3), z.literal(6), z.literal(12)])
+    .optional()
+    .default(6),
 });
 
 // ============================================
@@ -55,132 +55,146 @@ const CreateLinkTokenRequestSchema = z.object({
 // ============================================
 // Creates a Plaid Link token for bank connection
 // Premium: REQUIRED (new connections need premium)
-app.post('/create-link-token', requirePremium, jsonValidator(CreateLinkTokenRequestSchema), async (c) => {
-  const pgUserId = c.get('pgUserId')!;
-  const { transactionMonths } = c.req.valid('json');
+app.post(
+  '/create-link-token',
+  requirePremium,
+  jsonValidator(CreateLinkTokenRequestSchema),
+  async (c) => {
+    const pgUserId = c.get('pgUserId')!;
+    const { transactionMonths } = c.req.valid('json');
 
-  // Convert months to days (approximate: 30 days per month)
-  const daysRequested = transactionMonths * 30;
+    // Convert months to days (approximate: 30 days per month)
+    const daysRequested = transactionMonths * 30;
 
-  try {
-    const rateLimiter = getPlaidRateLimiter();
-    const plaidService = new PlaidService(rateLimiter);
-    const { linkToken, expiration } = await plaidService.createLinkToken(pgUserId, daysRequested);
+    try {
+      const rateLimiter = getPlaidRateLimiter();
+      const plaidService = new PlaidService(rateLimiter);
+      const { linkToken, expiration } = await plaidService.createLinkToken(
+        pgUserId,
+        daysRequested,
+      );
 
-    return c.json({
-      linkToken,
-      expiration,
-    });
-  } catch (error) {
-    console.error('[Plaid] Failed to create link token:', error);
-
-    if (error instanceof PlaidApiError) {
-      throw new HTTPException(500, {
-        message: 'Failed to initialize bank connection',
+      return c.json({
+        linkToken,
+        expiration,
       });
-    }
+    } catch (error) {
+      console.error('[Plaid] Failed to create link token:', error);
 
-    throw error;
-  }
-});
+      if (error instanceof PlaidApiError) {
+        throw new HTTPException(500, {
+          message: 'Failed to initialize bank connection',
+        });
+      }
+
+      throw error;
+    }
+  },
+);
 
 // ============================================
 // POST /api/plaid/exchange-token
 // ============================================
 // Exchanges public token for access token after Plaid Link success
 // Premium: REQUIRED (new connections need premium)
-app.post('/exchange-token', requirePremium, jsonValidator(ExchangeTokenRequestSchema), async (c) => {
-  const pgUserId = c.get('pgUserId')!;
-  const { publicToken } = c.req.valid('json');
+app.post(
+  '/exchange-token',
+  requirePremium,
+  jsonValidator(ExchangeTokenRequestSchema),
+  async (c) => {
+    const pgUserId = c.get('pgUserId')!;
+    const { publicToken } = c.req.valid('json');
 
-  try {
-    const rateLimiter = getPlaidRateLimiter();
-    const plaidService = new PlaidService(rateLimiter);
+    try {
+      const rateLimiter = getPlaidRateLimiter();
+      const plaidService = new PlaidService(rateLimiter);
 
-    // 1. Exchange public token for access token (Plaid API call - outside transaction)
-    const { accessToken, itemId: plaidItemId } = await plaidService.exchangePublicToken(publicToken);
+      // 1. Exchange public token for access token (Plaid API call - outside transaction)
+      const { accessToken, itemId: plaidItemId } =
+        await plaidService.exchangePublicToken(publicToken);
 
-    // 2. Fetch institution info, including logo (Plaid API call - outside transaction)
-    const { institutionId, institutionName, institutionLogo } =
-      await plaidService.getInstitution(accessToken);
+      // 2. Fetch institution info, including logo (Plaid API call - outside transaction)
+      const { institutionId, institutionName, institutionLogo } =
+        await plaidService.getInstitution(accessToken);
 
-    // 3. Fetch accounts from Plaid (Plaid API call - outside transaction)
-    const plaidAccounts = await plaidService.getAccounts(accessToken);
+      // 3. Fetch accounts from Plaid (Plaid API call - outside transaction)
+      const plaidAccounts = await plaidService.getAccounts(accessToken);
 
-    // 4. Store item, accounts, and institution metadata in database atomically
-    const { item, accounts } = await transaction(async (txClient) => {
-      const plaidRepo = createPlaidRepository(txClient);
+      // 4. Store item, accounts, and institution metadata in database atomically
+      const { item, accounts } = await transaction(async (txClient) => {
+        const plaidRepo = createPlaidRepository(txClient);
 
-      // Cache institution metadata (logo etc.) keyed by institution_id so
-      // every user that connects through the same bank shares one row.
-      if (institutionId) {
-        await plaidRepo.upsertInstitution({
+        // Cache institution metadata (logo etc.) keyed by institution_id so
+        // every user that connects through the same bank shares one row.
+        if (institutionId) {
+          await plaidRepo.upsertInstitution({
+            institutionId,
+            name: institutionName,
+            logo: institutionLogo,
+            primaryColor: null,
+            url: null,
+          });
+        }
+
+        // Store item (access token will be encrypted)
+        const newItem = await plaidRepo.createItem(
+          pgUserId,
+          accessToken,
+          plaidItemId,
           institutionId,
-          name: institutionName,
-          logo: institutionLogo,
-          primaryColor: null,
-          url: null,
-        });
-      }
+          institutionName,
+        );
 
-      // Store item (access token will be encrypted)
-      const newItem = await plaidRepo.createItem(
-        pgUserId,
-        accessToken,
-        plaidItemId,
-        institutionId,
-        institutionName
-      );
+        // Store accounts
+        const newAccounts = await plaidRepo.createAccounts(
+          pgUserId,
+          newItem.id,
+          plaidAccounts.map((a) => ({
+            accountId: a.accountId,
+            name: a.name,
+            officialName: a.officialName,
+            type: a.type,
+            subtype: a.subtype,
+            mask: a.mask,
+          })),
+        );
 
-      // Store accounts
-      const newAccounts = await plaidRepo.createAccounts(
-        pgUserId,
-        newItem.id,
-        plaidAccounts.map((a) => ({
-          accountId: a.accountId,
+        return { item: newItem, accounts: newAccounts };
+      });
+
+      // 5. Return response
+      return c.json({
+        itemId: item.id,
+        plaidItemId: item.item_id,
+        institutionName: item.institution_name,
+        accounts: accounts.map((a) => ({
+          id: a.id,
+          plaidAccountId: a.account_id,
           name: a.name,
-          officialName: a.officialName,
+          officialName: a.official_name,
           type: a.type,
           subtype: a.subtype,
           mask: a.mask,
-        }))
-      );
+        })),
+      });
+    } catch (error) {
+      console.error('[Plaid] Failed to exchange token:', error);
 
-      return { item: newItem, accounts: newAccounts };
-    });
-
-    // 5. Return response
-    return c.json({
-      itemId: item.id,
-      plaidItemId: item.item_id,
-      institutionName: item.institution_name,
-      accounts: accounts.map((a) => ({
-        id: a.id,
-        plaidAccountId: a.account_id,
-        name: a.name,
-        officialName: a.official_name,
-        type: a.type,
-        subtype: a.subtype,
-        mask: a.mask,
-      })),
-    });
-  } catch (error) {
-    console.error('[Plaid] Failed to exchange token:', error);
-
-    if (error instanceof PlaidApiError) {
-      if (error.code === 'INVALID_PUBLIC_TOKEN') {
-        throw new HTTPException(400, {
-          message: 'Invalid or expired connection token',
+      if (error instanceof PlaidApiError) {
+        if (error.code === 'INVALID_PUBLIC_TOKEN') {
+          throw new HTTPException(400, {
+            message: 'Invalid or expired connection token',
+          });
+        }
+        throw new HTTPException(500, {
+          message: 'Failed to complete bank connection',
         });
       }
-      throw new HTTPException(500, {
-        message: 'Failed to complete bank connection',
-      });
-    }
 
-    throw error;
-  }
-});
+      throw error;
+    }
+  },
+);
 
 // ============================================
 // GET /api/plaid/accounts
@@ -200,7 +214,9 @@ app.get('/accounts', requirePremium, async (c) => {
     // institution_id referenced by this user's items. The cache is shared
     // across all users that connect through the same bank.
     const distinctInstitutionIds = Array.from(
-      new Set(items.map((i) => i.institution_id).filter((id): id is string => !!id))
+      new Set(
+        items.map((i) => i.institution_id).filter((id): id is string => !!id),
+      ),
     );
     const cached = await plaidRepo.getInstitutionsByIds(distinctInstitutionIds);
 
@@ -211,18 +227,28 @@ app.get('/accounts', requirePremium, async (c) => {
     // when a user has many un-cached items, and the negative-cache
     // marker prevents a Plaid outage from forcing a re-fetch on every
     // subsequent request. See `services/PlaidInstitutionBackfill.ts`.
-    const idsToBackfill = selectInstitutionsToBackfill(distinctInstitutionIds, cached);
+    const idsToBackfill = selectInstitutionsToBackfill(
+      distinctInstitutionIds,
+      cached,
+    );
     if (idsToBackfill.length > 0) {
       const rateLimiter = getPlaidRateLimiter();
       const plaidService = new PlaidService(rateLimiter);
-      await backfillInstitutions(idsToBackfill, cached, plaidService, plaidRepo);
+      await backfillInstitutions(
+        idsToBackfill,
+        cached,
+        plaidService,
+        plaidRepo,
+      );
     }
 
     // Get accounts for each item
     const itemsWithAccounts = await Promise.all(
       items.map(async (item) => {
         const accounts = await plaidRepo.getAccountsByItemId(pgUserId, item.id);
-        const institution = item.institution_id ? cached.get(item.institution_id) : undefined;
+        const institution = item.institution_id
+          ? cached.get(item.institution_id)
+          : undefined;
         const logo = institution?.logo;
         // Surface the logo only when we have a non-empty base64 string.
         // Empty string ("we tried, none available") becomes null here.
@@ -250,7 +276,7 @@ app.get('/accounts', requirePremium, async (c) => {
             lastFetchedAt: a.last_fetched_at?.toISOString() ?? null,
           })),
         };
-      })
+      }),
     );
 
     return c.json({

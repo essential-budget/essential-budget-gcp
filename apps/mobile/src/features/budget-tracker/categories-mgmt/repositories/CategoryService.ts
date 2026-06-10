@@ -42,7 +42,11 @@ export interface CategoryService extends Repository<Category> {
    * @param replacementCategoryId Optional replacement category for items
    * @param opts API call options (correlation ID for SSE tracking)
    */
-  delete(id: string, replacementCategoryId?: string, opts?: ApiCallOptions): Promise<void>;
+  delete(
+    id: string,
+    replacementCategoryId?: string,
+    opts?: ApiCallOptions,
+  ): Promise<void>;
 
   /**
    * Loads categories for a specific budget into the observable stream
@@ -56,7 +60,12 @@ export interface CategoryService extends Repository<Category> {
    * @param select Whether to select the category after saving
    * @param opts API call options (correlation ID for SSE tracking)
    */
-  saveCategory(category: Category, batch?: unknown, select?: boolean, opts?: ApiCallOptions): Promise<void>;
+  saveCategory(
+    category: Category,
+    batch?: unknown,
+    select?: boolean,
+    opts?: ApiCallOptions,
+  ): Promise<void>;
 
   /**
    * Selects a category

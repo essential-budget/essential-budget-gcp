@@ -11,7 +11,7 @@ const bulkResolutionApp = new Hono<{
     budgetId?: string;
     pgUserId?: string;
     correlationId?: string;
-  }
+  };
 }>();
 
 // Apply auth middleware
@@ -33,22 +33,29 @@ bulkResolutionApp.post(
 
       // BACKEND VALIDATION - validate matches array
       // Note: budgetId comes from route params, not request body
-      const validationResult = BulkResolveTransactionsSchema.omit({ budgetId: true }).safeParse(body);
+      const validationResult = BulkResolveTransactionsSchema.omit({
+        budgetId: true,
+      }).safeParse(body);
 
       if (!validationResult.success) {
-        console.error('[Bulk Resolution] Validation failed:', validationResult.error);
+        console.error(
+          '[Bulk Resolution] Validation failed:',
+          validationResult.error,
+        );
         return c.json(
           {
             error: 'Invalid request data',
-            details: validationResult.error.issues
+            details: validationResult.error.issues,
           },
-          400
+          400,
         );
       }
 
       const { matches } = validationResult.data;
 
-      console.log(`[Bulk Resolution] [${correlationId}] Processing ${matches.length} matches for budget ${budgetId}`);
+      console.log(
+        `[Bulk Resolution] [${correlationId}] Processing ${matches.length} matches for budget ${budgetId}`,
+      );
 
       // Call atomic operation
       const result = await atomicOperations.bulkResolveTransactions(
@@ -71,12 +78,9 @@ bulkResolutionApp.post(
       return c.json(result);
     } catch (error) {
       console.error('[Bulk Resolution] Error:', error);
-      return c.json(
-        { error: 'Failed to process bulk resolution' },
-        500
-      );
+      return c.json({ error: 'Failed to process bulk resolution' }, 500);
     }
-  }
+  },
 );
 
 export default bulkResolutionApp;

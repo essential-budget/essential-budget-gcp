@@ -58,14 +58,16 @@ function sanitizeErrorMessage(err: unknown): string {
   }
 
   // If message is already user-friendly (no technical patterns), return it
-  const hasTechnicalPatterns = /\b(at\s+\S+:\d+|Error:|TypeError:|ReferenceError:|http[s]?:\/\/|\/api\/|[a-f0-9]{8,})/i.test(message);
+  const hasTechnicalPatterns =
+    /\b(at\s+\S+:\d+|Error:|TypeError:|ReferenceError:|http[s]?:\/\/|\/api\/|[a-f0-9]{8,})/i.test(
+      message,
+    );
   if (!hasTechnicalPatterns && message.length < 200) {
     return message;
   }
 
   return 'An unexpected error occurred. Please try again.';
 }
-
 
 /** AI-suggested metadata for icons */
 interface IconMetadata {
@@ -100,9 +102,20 @@ interface UseIconGenerationResult {
   clearError: () => void;
   /** Reset all generation state - call when dialog opens to ensure clean state */
   resetGeneration: () => void;
-  generateIcon: (iconKey: string, description: string, style?: string) => Promise<string | null>;
-  generateIcons: (icons: Array<{ key: string; description: string }>, style?: string) => Promise<void>;
-  generateSingleIcon: (description: string, style?: string, cornerSmoothing?: number) => Promise<GeneratedIcon | null>;
+  generateIcon: (
+    iconKey: string,
+    description: string,
+    style?: string,
+  ) => Promise<string | null>;
+  generateIcons: (
+    icons: Array<{ key: string; description: string }>,
+    style?: string,
+  ) => Promise<void>;
+  generateSingleIcon: (
+    description: string,
+    style?: string,
+    cornerSmoothing?: number,
+  ) => Promise<GeneratedIcon | null>;
 }
 
 const INITIAL_PROGRESS: ProgressState = {
@@ -121,7 +134,8 @@ export function useIconGeneration(
 ): UseIconGenerationResult {
   const [generatingKey, setGeneratingKey] = useState<string | null>(null);
   const [isGenerating, setIsGenerating] = useState(false);
-  const [generationProgress, setGenerationProgress] = useState<ProgressState>(INITIAL_PROGRESS);
+  const [generationProgress, setGenerationProgress] =
+    useState<ProgressState>(INITIAL_PROGRESS);
   const [lastError, setLastError] = useState<GenerationError | null>(null);
 
   const iconSetApiRef = useRef(IconSetApiService.getInstance());
@@ -137,7 +151,7 @@ export function useIconGeneration(
 
   // Create progress manager with state callback
   const progressManagerRef = useRef(
-    createProgressManager((state) => setGenerationProgress(state))
+    createProgressManager((state) => setGenerationProgress(state)),
   );
 
   // Subscribe to SSE progress events for the current icon set
@@ -145,8 +159,8 @@ export function useIconGeneration(
     if (!iconSetId) return;
 
     // Subscribe to icon generation progress events
-    progressSubscriptionRef.current = apiServiceRef.current.iconGenerationProgress$.subscribe(
-      (event) => {
+    progressSubscriptionRef.current =
+      apiServiceRef.current.iconGenerationProgress$.subscribe((event) => {
         // Only process events for our icon set
         if (event.iconSetId !== iconSetId) return;
 
@@ -157,12 +171,15 @@ export function useIconGeneration(
 
         // Handle retry events (e.g., text detected in image, regenerating)
         if (event.status === 'retry') {
-          progressManagerRef.current.restartFromStep(event.step as GenerationStep);
+          progressManagerRef.current.restartFromStep(
+            event.step as GenerationStep,
+          );
         } else {
-          progressManagerRef.current.markStepComplete(event.step as GenerationStep);
+          progressManagerRef.current.markStepComplete(
+            event.step as GenerationStep,
+          );
         }
-      }
-    );
+      });
 
     return () => {
       progressSubscriptionRef.current?.unsubscribe();
@@ -202,7 +219,11 @@ export function useIconGeneration(
   }, []);
 
   const generateIcon = useCallback(
-    async (iconKey: string, description: string, style?: string): Promise<string | null> => {
+    async (
+      iconKey: string,
+      description: string,
+      style?: string,
+    ): Promise<string | null> => {
       if (!iconSetId) return null;
 
       setGeneratingKey(iconKey);
@@ -234,7 +255,10 @@ export function useIconGeneration(
   );
 
   const generateIcons = useCallback(
-    async (icons: Array<{ key: string; description: string }>, style?: string): Promise<void> => {
+    async (
+      icons: Array<{ key: string; description: string }>,
+      style?: string,
+    ): Promise<void> => {
       if (!iconSetId || icons.length === 0) return;
 
       setIsGenerating(true);
@@ -260,7 +284,11 @@ export function useIconGeneration(
   );
 
   const generateSingleIcon = useCallback(
-    async (description: string, style?: string, cornerSmoothing?: number): Promise<GeneratedIcon | null> => {
+    async (
+      description: string,
+      style?: string,
+      cornerSmoothing?: number,
+    ): Promise<GeneratedIcon | null> => {
       if (!iconSetId) return null;
 
       // Abort any previous in-flight request
@@ -285,12 +313,12 @@ export function useIconGeneration(
       try {
         // Race between API call and timeout
         const result = await Promise.race([
-          iconSetApiRef.current.generateIcon(
-            iconSetId,
-            '_temp',
-            description,
-            { style, quality: imagenQuality, noPadding: true, cornerSmoothing },
-          ),
+          iconSetApiRef.current.generateIcon(iconSetId, '_temp', description, {
+            style,
+            quality: imagenQuality,
+            noPadding: true,
+            cornerSmoothing,
+          }),
           timeoutPromise,
         ]);
 
@@ -304,7 +332,8 @@ export function useIconGeneration(
         }
 
         // Handle failure
-        const errorMessage = result.error || 'Generation failed. Please try again.';
+        const errorMessage =
+          result.error || 'Generation failed. Please try again.';
         const failedStep = result.failedStep || 'text-moderation';
 
         // Format user-friendly error message
@@ -328,7 +357,9 @@ export function useIconGeneration(
 
         // Check if this is an insufficient credits error
         const errorMessage = err instanceof Error ? err.message : '';
-        const isInsufficientCredits = errorMessage.toLowerCase().includes('insufficient credits');
+        const isInsufficientCredits = errorMessage
+          .toLowerCase()
+          .includes('insufficient credits');
 
         const displayMessage = isTimeout
           ? 'Icon generation timed out. Please try again.'

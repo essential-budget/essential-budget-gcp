@@ -92,7 +92,9 @@ class AIClientService {
   constructor() {
     // VITE_BACKEND_URL is required, but empty string is valid for local dev with proxy
     if (import.meta.env.VITE_BACKEND_URL === undefined) {
-      throw new Error('VITE_BACKEND_URL environment variable is required. Please set it in your .env file.');
+      throw new Error(
+        'VITE_BACKEND_URL environment variable is required. Please set it in your .env file.',
+      );
     }
     // Empty string means use Vite proxy (same origin for local dev)
     this.baseUrl = import.meta.env.VITE_BACKEND_URL || '';
@@ -121,10 +123,13 @@ class AIClientService {
    * Used by ai-assistant feature for real-time responses
    */
   async *streamCompletion(request: AIRequest): AsyncGenerator<string> {
-    const response = await fetchWithAuth(`${this.baseUrl}/ai-assistant/chat/stream`, {
-      method: 'POST',
-      body: JSON.stringify(request),
-    });
+    const response = await fetchWithAuth(
+      `${this.baseUrl}/ai-assistant/chat/stream`,
+      {
+        method: 'POST',
+        body: JSON.stringify(request),
+      },
+    );
 
     if (!response.ok) {
       const error = await response.json();
@@ -193,19 +198,22 @@ class AIClientService {
    * Used by price-intelligence feature
    */
   async generateGroceryList(request: GroceryListRequest): Promise<any> {
-    const response = await fetchWithAuth(`${this.baseUrl}/grocery-lists/generate`, {
-      method: 'POST',
-      body: JSON.stringify({
-        timeframe: request.timeframe,
-        includesSuggestions: request.includeSuggestions,
-        useCommunityPrices: request.useCommunityPrices,
-        aiSettings: {
-          // Provider is always Gemini, regardless of settings
-          provider: 'gemini',
-          reasoningLevel: request.settings?.reasoningLevel || 'low',
-        },
-      }),
-    });
+    const response = await fetchWithAuth(
+      `${this.baseUrl}/grocery-lists/generate`,
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          timeframe: request.timeframe,
+          includesSuggestions: request.includeSuggestions,
+          useCommunityPrices: request.useCommunityPrices,
+          aiSettings: {
+            // Provider is always Gemini, regardless of settings
+            provider: 'gemini',
+            reasoningLevel: request.settings?.reasoningLevel || 'low',
+          },
+        }),
+      },
+    );
 
     if (!response.ok) {
       const error = await response.json();
@@ -223,16 +231,19 @@ class AIClientService {
     transactions: string,
     settings?: AISettings,
   ): Promise<any> {
-    const response = await fetchWithAuth(`${this.baseUrl}/ai-assistant/analyze`, {
-      method: 'POST',
-      body: JSON.stringify({
-        data: transactions,
-        type: 'bank_transactions',
-        settings,
-        // Temperature is controlled by backend based on task type
-        // Backend knows optimal temperature for each use case
-      }),
-    });
+    const response = await fetchWithAuth(
+      `${this.baseUrl}/ai-assistant/analyze`,
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          data: transactions,
+          type: 'bank_transactions',
+          settings,
+          // Temperature is controlled by backend based on task type
+          // Backend knows optimal temperature for each use case
+        }),
+      },
+    );
 
     if (!response.ok) {
       const error = await response.json();
@@ -264,7 +275,9 @@ class AIClientService {
     remaining: number;
     resetAt: Date;
   }> {
-    const response = await fetchWithAuth(`${this.baseUrl}/ai-assistant/rate-limit`);
+    const response = await fetchWithAuth(
+      `${this.baseUrl}/ai-assistant/rate-limit`,
+    );
 
     if (!response.ok) {
       const error = await response.json();

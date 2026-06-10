@@ -19,8 +19,10 @@ import { describe, it, expect, beforeEach, mock, spyOn } from 'bun:test';
 // Env vars the transitive imports (db/config, env config, redis) read at
 // module load. We don't actually use the values; setting them avoids the
 // `getRequiredEnv` throws that would block module loading.
-process.env.FIREBASE_PROJECT_ID = process.env.FIREBASE_PROJECT_ID || 'test-project';
-process.env.DATABASE_URL = process.env.DATABASE_URL || 'postgresql://localhost:5432/unused';
+process.env.FIREBASE_PROJECT_ID =
+  process.env.FIREBASE_PROJECT_ID || 'test-project';
+process.env.DATABASE_URL =
+  process.env.DATABASE_URL || 'postgresql://localhost:5432/unused';
 process.env.FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:3000';
 // Force NODE_ENV=development + PLAID_ENV=sandbox so the route's signature
 // check is skipped. Lets the schema-validation tests below exercise the
@@ -72,13 +74,15 @@ const createPlaidConnectionRestoredNotification = mock<
   ) => Promise<void>
 >(async () => undefined);
 
-const publishPlaidEvent = mock<(event: unknown) => Promise<void>>(async () => undefined);
-const transactionRunner = mock<(fn: (tx: unknown) => Promise<void>) => Promise<void>>(
-  async (fn) => {
-    // Pass-through: the handler is under test, the transaction wrapper itself isn't.
-    await fn({});
-  },
+const publishPlaidEvent = mock<(event: unknown) => Promise<void>>(
+  async () => undefined,
 );
+const transactionRunner = mock<
+  (fn: (tx: unknown) => Promise<void>) => Promise<void>
+>(async (fn) => {
+  // Pass-through: the handler is under test, the transaction wrapper itself isn't.
+  await fn({});
+});
 
 // Stub for the route handler's getItemByPlaidItemIdForWebhook lookup.
 // Default to "item not found" so the route exits early; specific tests
@@ -105,7 +109,11 @@ mock.module('../../../repositories/notification.repository', () => ({
 
 mock.module('../../../services/PlaidEventPublisher', () => ({
   publishPlaidEvent,
-  createPlaidItemUpdatedEvent: (firebaseUid: string, itemId: string, status: string) => ({
+  createPlaidItemUpdatedEvent: (
+    firebaseUid: string,
+    itemId: string,
+    status: string,
+  ) => ({
     firebaseUid,
     itemId,
     status,
@@ -127,7 +135,9 @@ mock.module('../../../db/config', () => ({
   closeConnection: async () => undefined,
 }));
 
-const { handleItemWebhook, default: plaidWebhookApp } = await import('../plaid.webhook');
+const { handleItemWebhook, default: plaidWebhookApp } = await import(
+  '../plaid.webhook'
+);
 
 const ITEM = {
   id: 'item-uuid',
@@ -231,8 +241,10 @@ describe('handleItemWebhook', () => {
 
         // Structured warn log emitted with field metadata so monitoring
         // can surface schema drift.
-        const malformedCall = warnSpy.mock.calls.find((call) =>
-          typeof call[0] === 'string' && call[0].includes('Malformed date field'),
+        const malformedCall = warnSpy.mock.calls.find(
+          (call) =>
+            typeof call[0] === 'string' &&
+            call[0].includes('Malformed date field'),
         );
         expect(malformedCall).toBeDefined();
         const meta = malformedCall?.[1] as Record<string, unknown> | undefined;
@@ -336,7 +348,11 @@ describe('handleItemWebhook', () => {
       );
 
       expect(updateItemStatus).toHaveBeenCalledTimes(1);
-      expect(updateItemStatus.mock.calls[0]).toEqual([PG_USER, ITEM.id, 'disabled']);
+      expect(updateItemStatus.mock.calls[0]).toEqual([
+        PG_USER,
+        ITEM.id,
+        'disabled',
+      ]);
 
       expect(createPlaidReauthNotification).toHaveBeenCalledTimes(1);
       const args = createPlaidReauthNotification.mock.calls[0];
@@ -352,14 +368,23 @@ describe('handleItemWebhook', () => {
         ITEM,
         baseBody({
           webhook_code: 'ERROR',
-          error: { error_code: 'ITEM_LOGIN_REQUIRED', error_type: 'ITEM_ERROR' },
+          error: {
+            error_code: 'ITEM_LOGIN_REQUIRED',
+            error_type: 'ITEM_ERROR',
+          },
         }),
         PG_USER,
         FIREBASE_UID,
       );
 
-      expect(updateItemStatus.mock.calls[0]).toEqual([PG_USER, ITEM.id, 'requires_update']);
-      expect(createPlaidReauthNotification.mock.calls[0][3]).toBe('login_required');
+      expect(updateItemStatus.mock.calls[0]).toEqual([
+        PG_USER,
+        ITEM.id,
+        'requires_update',
+      ]);
+      expect(createPlaidReauthNotification.mock.calls[0][3]).toBe(
+        'login_required',
+      );
     });
 
     it('maps INVALID_CREDENTIALS to requires_update (recoverable via Link update mode)', async () => {
@@ -368,14 +393,23 @@ describe('handleItemWebhook', () => {
         ITEM,
         baseBody({
           webhook_code: 'ERROR',
-          error: { error_code: 'INVALID_CREDENTIALS', error_type: 'ITEM_ERROR' },
+          error: {
+            error_code: 'INVALID_CREDENTIALS',
+            error_type: 'ITEM_ERROR',
+          },
         }),
         PG_USER,
         FIREBASE_UID,
       );
 
-      expect(updateItemStatus.mock.calls[0]).toEqual([PG_USER, ITEM.id, 'requires_update']);
-      expect(createPlaidReauthNotification.mock.calls[0][3]).toBe('login_required');
+      expect(updateItemStatus.mock.calls[0]).toEqual([
+        PG_USER,
+        ITEM.id,
+        'requires_update',
+      ]);
+      expect(createPlaidReauthNotification.mock.calls[0][3]).toBe(
+        'login_required',
+      );
     });
 
     it('maps PASSWORD_RESET_REQUIRED to requires_update', async () => {
@@ -384,7 +418,10 @@ describe('handleItemWebhook', () => {
         ITEM,
         baseBody({
           webhook_code: 'ERROR',
-          error: { error_code: 'PASSWORD_RESET_REQUIRED', error_type: 'ITEM_ERROR' },
+          error: {
+            error_code: 'PASSWORD_RESET_REQUIRED',
+            error_type: 'ITEM_ERROR',
+          },
         }),
         PG_USER,
         FIREBASE_UID,
@@ -404,8 +441,14 @@ describe('handleItemWebhook', () => {
         FIREBASE_UID,
       );
 
-      expect(updateItemStatus.mock.calls[0]).toEqual([PG_USER, ITEM.id, 'disabled']);
-      expect(createPlaidReauthNotification.mock.calls[0][3]).toBe('permission_revoked');
+      expect(updateItemStatus.mock.calls[0]).toEqual([
+        PG_USER,
+        ITEM.id,
+        'disabled',
+      ]);
+      expect(createPlaidReauthNotification.mock.calls[0][3]).toBe(
+        'permission_revoked',
+      );
     });
 
     it('maps ACCESS_NOT_GRANTED to disabled (terminal, user must re-link)', async () => {
@@ -430,7 +473,10 @@ describe('handleItemWebhook', () => {
           ITEM,
           baseBody({
             webhook_code: 'ERROR',
-            error: { error_code: 'BRAND_NEW_PLAID_CODE', error_type: 'ITEM_ERROR' },
+            error: {
+              error_code: 'BRAND_NEW_PLAID_CODE',
+              error_type: 'ITEM_ERROR',
+            },
           }),
           PG_USER,
           FIREBASE_UID,
@@ -439,8 +485,10 @@ describe('handleItemWebhook', () => {
         expect(updateItemStatus).not.toHaveBeenCalled();
         expect(createPlaidReauthNotification).not.toHaveBeenCalled();
 
-        const unmappedCall = warnSpy.mock.calls.find((call) =>
-          typeof call[0] === 'string' && call[0].includes('unmapped error_code'),
+        const unmappedCall = warnSpy.mock.calls.find(
+          (call) =>
+            typeof call[0] === 'string' &&
+            call[0].includes('unmapped error_code'),
         );
         expect(unmappedCall).toBeDefined();
         const meta = unmappedCall?.[1] as Record<string, unknown> | undefined;
@@ -463,8 +511,10 @@ describe('handleItemWebhook', () => {
           FIREBASE_UID,
         );
         expect(updateItemStatus).not.toHaveBeenCalled();
-        const unmappedCall = warnSpy.mock.calls.find((call) =>
-          typeof call[0] === 'string' && call[0].includes('unmapped error_code'),
+        const unmappedCall = warnSpy.mock.calls.find(
+          (call) =>
+            typeof call[0] === 'string' &&
+            call[0].includes('unmapped error_code'),
         );
         expect(unmappedCall).toBeDefined();
       } finally {
@@ -484,8 +534,14 @@ describe('handleItemWebhook', () => {
       );
 
       expect(updateItemStatus).toHaveBeenCalledTimes(1);
-      expect(updateItemStatus.mock.calls[0]).toEqual([PG_USER, ITEM.id, 'active']);
-      expect(createPlaidConnectionRestoredNotification).toHaveBeenCalledTimes(1);
+      expect(updateItemStatus.mock.calls[0]).toEqual([
+        PG_USER,
+        ITEM.id,
+        'active',
+      ]);
+      expect(createPlaidConnectionRestoredNotification).toHaveBeenCalledTimes(
+        1,
+      );
     });
   });
 });
@@ -511,8 +567,10 @@ describe('POST /api/webhooks/plaid (route handler, KEEP 7)', () => {
       expect(body).toEqual({ error: 'Invalid webhook payload' });
 
       // Structured warn log emitted with metadata for monitoring.
-      const schemaCall = warnSpy.mock.calls.find((call) =>
-        typeof call[0] === 'string' && call[0].includes('Schema validation failed'),
+      const schemaCall = warnSpy.mock.calls.find(
+        (call) =>
+          typeof call[0] === 'string' &&
+          call[0].includes('Schema validation failed'),
       );
       expect(schemaCall).toBeDefined();
       const meta = schemaCall?.[1] as Record<string, unknown> | undefined;
@@ -532,8 +590,9 @@ describe('POST /api/webhooks/plaid (route handler, KEEP 7)', () => {
         body: 'not-json{',
       });
       expect(response.status).toBe(422);
-      const jsonCall = warnSpy.mock.calls.find((call) =>
-        typeof call[0] === 'string' && call[0].includes('Invalid JSON'),
+      const jsonCall = warnSpy.mock.calls.find(
+        (call) =>
+          typeof call[0] === 'string' && call[0].includes('Invalid JSON'),
       );
       expect(jsonCall).toBeDefined();
     } finally {

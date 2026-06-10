@@ -53,18 +53,29 @@ const DeleteAccountConfirmDialog: React.FC<DeleteAccountConfirmDialogProps> = ({
               <strong>The following will NOT be deleted:</strong>
             </p>
             <ul style={{ marginBottom: '1rem', paddingLeft: '1.5rem' }}>
-              <li>Shared budgets that have other owners (your access will be removed)</li>
+              <li>
+                Shared budgets that have other owners (your access will be
+                removed)
+              </li>
               <li>
                 Published themes and icon sets (will remain in the community as
                 &quot;Unknown User&quot;)
               </li>
-              <li>Audit logs (e.g., UGC consent records for legal compliance)</li>
+              <li>
+                Audit logs (e.g., UGC consent records for legal compliance)
+              </li>
             </ul>
             <p>Are you sure you want to delete your account?</p>
           </IonText>
 
           {/* Delete button */}
-          <div style={{ marginTop: '2rem', display: 'flex', justifyContent: 'center' }}>
+          <div
+            style={{
+              marginTop: '2rem',
+              display: 'flex',
+              justifyContent: 'center',
+            }}
+          >
             <IonButton
               className="responsive-button"
               color="danger"

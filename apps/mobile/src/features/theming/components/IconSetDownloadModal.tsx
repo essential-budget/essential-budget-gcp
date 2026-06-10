@@ -104,8 +104,8 @@ export const IconSetDownloadModal: React.FC<IconSetDownloadModalProps> = ({
 
           <IonItem lines="none">
             <IonNote style={{ marginTop: '16px', marginBottom: '16px' }}>
-              This will export your icon set to a ZIP file containing a
-              manifest and all SVG icons. You can use your icons however you'd like.
+              This will export your icon set to a ZIP file containing a manifest
+              and all SVG icons. You can use your icons however you'd like.
             </IonNote>
           </IonItem>
         </IonList>

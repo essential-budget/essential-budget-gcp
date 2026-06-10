@@ -1,6 +1,11 @@
 import { sql } from '../db/config';
 import type postgres from 'postgres';
-import { CREDIT_CONSTANTS, type CreditPack, type CreditBalance, type CreditPackSource } from '@my-eb-app/shared';
+import {
+  CREDIT_CONSTANTS,
+  type CreditPack,
+  type CreditBalance,
+  type CreditPackSource,
+} from '@my-eb-app/shared';
 
 // ============================================================================
 // TYPES
@@ -12,8 +17,8 @@ export interface CreditPackRepositoryOptions {
 }
 
 export interface CreateCreditPackParams {
-  userId: string;          // pgUserId
-  userEmail: string;       // Snapshot for audit trail (survives account deletion)
+  userId: string; // pgUserId
+  userEmail: string; // Snapshot for audit trail (survives account deletion)
   creditsPurchased: number;
   priceId: string;
   amountPaid: number;
@@ -23,8 +28,8 @@ export interface CreateCreditPackParams {
 }
 
 export interface ConsumeCreditsResult {
-  consumed: number;        // Actual credits consumed
-  packIds: string[];       // IDs of packs credits were taken from
+  consumed: number; // Actual credits consumed
+  packIds: string[]; // IDs of packs credits were taken from
 }
 
 // ============================================================================
@@ -34,7 +39,10 @@ export interface ConsumeCreditsResult {
 export interface CreditPackRepository {
   // Queries
   findByUserId(pgUserId: string): Promise<CreditPack[]>;
-  findActiveByUserId(pgUserId: string, forUpdate?: boolean): Promise<CreditPack[]>;
+  findActiveByUserId(
+    pgUserId: string,
+    forUpdate?: boolean,
+  ): Promise<CreditPack[]>;
   getBalance(pgUserId: string): Promise<CreditBalance>;
   findByTransactionId(transactionId: string): Promise<CreditPack | null>;
   /**
@@ -42,12 +50,25 @@ export interface CreditPackRepository {
    * Returns the pack only if it exists AND belongs to the specified user.
    * More efficient than findByTransactionId + findByUserId for ownership checks.
    */
-  findByTransactionIdForUser(transactionId: string, pgUserId: string): Promise<CreditPack | null>;
+  findByTransactionIdForUser(
+    transactionId: string,
+    pgUserId: string,
+  ): Promise<CreditPack | null>;
 
   // Mutations
   create(params: CreateCreditPackParams): Promise<CreditPack>;
-  consumeCredits(pgUserId: string, amount: number): Promise<ConsumeCreditsResult>;
-  revokeByTransactionId(transactionId: string, reason: string): Promise<{ creditsRevoked: number; pgUserId: string | null; userEmail: string | null }>;
+  consumeCredits(
+    pgUserId: string,
+    amount: number,
+  ): Promise<ConsumeCreditsResult>;
+  revokeByTransactionId(
+    transactionId: string,
+    reason: string,
+  ): Promise<{
+    creditsRevoked: number;
+    pgUserId: string | null;
+    userEmail: string | null;
+  }>;
   revokeAllForUser(pgUserId: string, reason: string): Promise<number>;
   revokeBonusCreditsForUser(pgUserId: string, reason: string): Promise<number>;
   markExpiredPacks(): Promise<{ count: number; userIds: string[] }>;
@@ -57,7 +78,9 @@ export interface CreditPackRepository {
 // IMPLEMENTATION
 // ============================================================================
 
-export function createCreditPackRepository(options?: CreditPackRepositoryOptions): CreditPackRepository {
+export function createCreditPackRepository(
+  options?: CreditPackRepositoryOptions,
+): CreditPackRepository {
   // Use transaction client if provided, otherwise use default sql
   const client = options?.transactionClient || sql;
 
@@ -93,7 +116,10 @@ export function createCreditPackRepository(options?: CreditPackRepositoryOptions
      *
      * @param forUpdate - If true, locks rows with FOR UPDATE (use within transaction)
      */
-    async findActiveByUserId(pgUserId: string, forUpdate = false): Promise<CreditPack[]> {
+    async findActiveByUserId(
+      pgUserId: string,
+      forUpdate = false,
+    ): Promise<CreditPack[]> {
       // Single source of truth for "active pack" filter logic
       // Used by: getBalance, consumeCredits, UI display
       const rows = forUpdate
@@ -163,7 +189,9 @@ export function createCreditPackRepository(options?: CreditPackRepositoryOptions
     /**
      * Find pack by Paddle transaction ID (for idempotency and refunds)
      */
-    async findByTransactionId(transactionId: string): Promise<CreditPack | null> {
+    async findByTransactionId(
+      transactionId: string,
+    ): Promise<CreditPack | null> {
       const [row] = await client`
         SELECT
           id,
@@ -190,7 +218,10 @@ export function createCreditPackRepository(options?: CreditPackRepositoryOptions
      * More efficient than findByTransactionId + findByUserId for ownership verification.
      * Returns null if pack doesn't exist or doesn't belong to user.
      */
-    async findByTransactionIdForUser(transactionId: string, pgUserId: string): Promise<CreditPack | null> {
+    async findByTransactionIdForUser(
+      transactionId: string,
+      pgUserId: string,
+    ): Promise<CreditPack | null> {
       const [row] = await client`
         SELECT
           id,
@@ -277,14 +308,20 @@ export function createCreditPackRepository(options?: CreditPackRepositoryOptions
      * Uses FOR UPDATE to prevent TOCTOU race conditions.
      * All queries include user_id for RLS.
      */
-    async consumeCredits(pgUserId: string, amount: number): Promise<ConsumeCreditsResult> {
+    async consumeCredits(
+      pgUserId: string,
+      amount: number,
+    ): Promise<ConsumeCreditsResult> {
       // Get active packs with row locking - reuses findActiveByUserId filter logic
       // forUpdate=true locks rows to prevent TOCTOU race conditions
       const packs = await this.findActiveByUserId(pgUserId, true);
 
       // Sum available credits after locking (prevents race condition). If
       // we can't serve the full request, refuse without mutating anything.
-      const totalAvailable = packs.reduce((sum, p) => sum + p.creditsRemaining, 0);
+      const totalAvailable = packs.reduce(
+        (sum, p) => sum + p.creditsRemaining,
+        0,
+      );
       if (totalAvailable < amount) {
         return {
           consumed: 0,
@@ -327,8 +364,12 @@ export function createCreditPackRepository(options?: CreditPackRepositoryOptions
      */
     async revokeByTransactionId(
       transactionId: string,
-      reason: string
-    ): Promise<{ creditsRevoked: number; pgUserId: string | null; userEmail: string | null }> {
+      reason: string,
+    ): Promise<{
+      creditsRevoked: number;
+      pgUserId: string | null;
+      userEmail: string | null;
+    }> {
       const [result] = await client`
         UPDATE credit_packs
         SET
@@ -365,14 +406,20 @@ export function createCreditPackRepository(options?: CreditPackRepositoryOptions
         RETURNING credits_remaining
       `;
 
-      return (result as unknown as { credits_remaining: number }[]).reduce((sum, r) => sum + r.credits_remaining, 0);
+      return (result as unknown as { credits_remaining: number }[]).reduce(
+        (sum, r) => sum + r.credits_remaining,
+        0,
+      );
     },
 
     /**
      * Revoke only subscription bonus packs (for subscription cancel)
      * Does NOT revoke purchased credits - those belong to the user
      */
-    async revokeBonusCreditsForUser(pgUserId: string, reason: string): Promise<number> {
+    async revokeBonusCreditsForUser(
+      pgUserId: string,
+      reason: string,
+    ): Promise<number> {
       const result = await client`
         UPDATE credit_packs
         SET
@@ -385,7 +432,10 @@ export function createCreditPackRepository(options?: CreditPackRepositoryOptions
         RETURNING credits_remaining
       `;
 
-      return (result as unknown as { credits_remaining: number }[]).reduce((sum, r) => sum + r.credits_remaining, 0);
+      return (result as unknown as { credits_remaining: number }[]).reduce(
+        (sum, r) => sum + r.credits_remaining,
+        0,
+      );
     },
 
     /**
@@ -404,7 +454,11 @@ export function createCreditPackRepository(options?: CreditPackRepositoryOptions
         RETURNING user_id
       `;
 
-      const uniqueUserIds = [...new Set((expired as unknown as { user_id: string }[]).map((r) => r.user_id))];
+      const uniqueUserIds = [
+        ...new Set(
+          (expired as unknown as { user_id: string }[]).map((r) => r.user_id),
+        ),
+      ];
 
       return {
         count: expired.length,

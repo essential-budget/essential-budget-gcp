@@ -64,7 +64,7 @@ export interface DatabaseHealth {
       sizeMB: number;
       rowEstimate: number;
     }>;
-    skipped?: boolean;  // True if storage queries were skipped for performance
+    skipped?: boolean; // True if storage queries were skipped for performance
   };
   performance: {
     cacheHitRatio: number;
@@ -237,7 +237,10 @@ class StatsRedisService {
   /**
    * Get real-time count for the last N minutes
    */
-  public async getRealtimeCount(metric: CounterMetric, minutes: number): Promise<number> {
+  public async getRealtimeCount(
+    metric: CounterMetric,
+    minutes: number,
+  ): Promise<number> {
     const buckets = getLastNMinuteBuckets(minutes);
     const keys = buckets.map((b) => `${COUNTER_PREFIX}:${metric}:${b}`);
 
@@ -246,7 +249,10 @@ class StatsRedisService {
     const redis = redisService.getPublisher();
     const values = await redis.mget(...keys);
 
-    return values.reduce((sum, val) => sum + (parseInt(val || '0', 10) || 0), 0);
+    return values.reduce(
+      (sum, val) => sum + (parseInt(val || '0', 10) || 0),
+      0,
+    );
   }
 
   // ============================================
@@ -269,7 +275,10 @@ class StatsRedisService {
   /**
    * Get unique count for a specific month
    */
-  public async getUniqueCount(metric: UniqueMetric, yearMonth: string): Promise<number> {
+  public async getUniqueCount(
+    metric: UniqueMetric,
+    yearMonth: string,
+  ): Promise<number> {
     const key = `${HLL_PREFIX}:${metric}:${yearMonth}`;
     const redis = redisService.getPublisher();
     return await redis.pfcount(key);
@@ -278,7 +287,10 @@ class StatsRedisService {
   /**
    * Get unique counts for the last N months
    */
-  public async getMonthlyUniqueCounts(metric: UniqueMetric, months: number): Promise<MonthlyCount[]> {
+  public async getMonthlyUniqueCounts(
+    metric: UniqueMetric,
+    months: number,
+  ): Promise<MonthlyCount[]> {
     const results: MonthlyCount[] = [];
     const now = new Date();
 

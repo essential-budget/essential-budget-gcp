@@ -20,8 +20,7 @@ export const errors = {
   /**
    * 403 Forbidden - User authenticated but not allowed to access resource
    */
-  forbidden: (message = 'Access denied') =>
-    new HTTPException(403, { message }),
+  forbidden: (message = 'Access denied') => new HTTPException(403, { message }),
 
   /**
    * 404 Not Found - Resource does not exist
@@ -32,8 +31,7 @@ export const errors = {
   /**
    * 409 Conflict - Request conflicts with current state (e.g., duplicate entry)
    */
-  conflict: (message: string) =>
-    new HTTPException(409, { message }),
+  conflict: (message: string) => new HTTPException(409, { message }),
 
   /**
    * 500 Internal Server Error - Unexpected server-side error

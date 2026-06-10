@@ -80,7 +80,7 @@ const InfoPopover: React.FC<InfoPopoverProps> = ({
 
   // Scale iconSize with font scale factor
   const scaledIconSize = iconSize * getFontScaleFactor();
-  const scaledButtonSize = scaledIconSize + (16 * getFontScaleFactor());
+  const scaledButtonSize = scaledIconSize + 16 * getFontScaleFactor();
 
   return (
     <>

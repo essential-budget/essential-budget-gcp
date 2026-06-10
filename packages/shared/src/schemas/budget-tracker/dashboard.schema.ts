@@ -12,13 +12,15 @@ export const CategoryTotalSchema = z.object({
 });
 
 // DashboardScope enum
-export const DashboardScopeSchema = z.enum(['0', '1', '2']).transform(val => parseInt(val));
+export const DashboardScopeSchema = z
+  .enum(['0', '1', '2'])
+  .transform((val) => parseInt(val));
 
 // DashboardRange schema
 export const DashboardRangeSchema = z.object({
   title: z.string(),
-  fromDate: z.date().or(z.string().transform(val => new Date(val))),
-  toDate: z.date().or(z.string().transform(val => new Date(val))),
+  fromDate: z.date().or(z.string().transform((val) => new Date(val))),
+  toDate: z.date().or(z.string().transform((val) => new Date(val))),
   isCurrent: z.boolean(),
 });
 

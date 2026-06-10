@@ -2,7 +2,11 @@ import { Hono } from 'hono';
 import JSZip from 'jszip';
 import { createIconSetRepository } from '../repositories';
 import { authMiddleware } from '../middleware/auth';
-import type { IconSetBackupManifest, IconSetBackupIcon, IconItem } from '@my-eb-app/shared/schemas/budget-tracker';
+import type {
+  IconSetBackupManifest,
+  IconSetBackupIcon,
+  IconItem,
+} from '@my-eb-app/shared/schemas/budget-tracker';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { TraceLogger } from '../utils/logger';
 import { getRepositoryOptions } from '../utils/repository-helpers';
@@ -67,12 +71,17 @@ export interface GalleryMetadata {
 /**
  * Generates an HTML gallery page for the icon set
  */
-export function generateGalleryHtml(metadata: GalleryMetadata, icons: IconItem[]): string {
+export function generateGalleryHtml(
+  metadata: GalleryMetadata,
+  icons: IconItem[],
+): string {
   const iconsWithSvg = icons.filter((icon) => icon.svg);
   const escapedName = escapeHtml(metadata.name);
   const escapedDesc = metadata.desc ? escapeHtml(metadata.desc) : '';
   const escapedStyle = metadata.style ? escapeHtml(metadata.style) : '';
-  const escapedCreator = metadata.creatorUn ? escapeHtml(metadata.creatorUn) : '';
+  const escapedCreator = metadata.creatorUn
+    ? escapeHtml(metadata.creatorUn)
+    : '';
 
   const lineThicknessLabel: Record<string, string> = {
     thin: 'Thin',
@@ -197,7 +206,9 @@ export function generateGalleryHtml(metadata: GalleryMetadata, icons: IconItem[]
       ${iconCards}
     </div>
 
-    ${iconsWithSvg.length === 0 ? `
+    ${
+      iconsWithSvg.length === 0
+        ? `
     <div class="text-center py-16">
       <div class="w-16 h-16 mx-auto mb-4 text-gray-300 dark:text-gray-600">
         <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -207,7 +218,9 @@ export function generateGalleryHtml(metadata: GalleryMetadata, icons: IconItem[]
       <h3 class="text-lg font-medium text-gray-900 dark:text-white mb-1">No icons yet</h3>
       <p class="text-gray-500 dark:text-gray-400">This icon set doesn't have any generated icons.</p>
     </div>
-    ` : ''}
+    `
+        : ''
+    }
   </main>
 
   <!-- Footer -->
@@ -338,7 +351,12 @@ iconSetDownloadRoutes.get('/:id/download', async (c) => {
 
   try {
     const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
+    const pgUser = await ensurePostgresUser(
+      user.uid,
+      user.email,
+      options,
+      timezone,
+    );
 
     logger.debug('Downloading icon set', { iconSetId });
 
@@ -363,7 +381,8 @@ iconSetDownloadRoutes.get('/:id/download', async (c) => {
     const icons = await iconSetRepository.findIconsBySetId(iconSetId);
 
     // Increment download count and get the new value
-    const downloadCount = await iconSetRepository.incrementDownloadCount(iconSetId);
+    const downloadCount =
+      await iconSetRepository.incrementDownloadCount(iconSetId);
 
     // Create ZIP file
     const zip = new JSZip();
@@ -380,13 +399,15 @@ iconSetDownloadRoutes.get('/:id/download', async (c) => {
         cornerSmoothing: iconSet.cornerSmoothing,
         useDef: iconSet.useDef,
       },
-      icons: icons.map((icon): IconSetBackupIcon => ({
-        key: icon.key,
-        nm: icon.nm,
-        desc: icon.desc,
-        creator: icon.creator ?? undefined,
-        crt: icon.crt,
-      })),
+      icons: icons.map(
+        (icon): IconSetBackupIcon => ({
+          key: icon.key,
+          nm: icon.nm,
+          desc: icon.desc,
+          creator: icon.creator ?? undefined,
+          crt: icon.crt,
+        }),
+      ),
     };
     zip.file('manifest.json', JSON.stringify(manifest, null, 2));
 
@@ -425,7 +446,10 @@ iconSetDownloadRoutes.get('/:id/download', async (c) => {
     const date = new Date().toISOString().split('T')[0];
     const fileName = `${safeName}_icons_${date}.zip`;
 
-    logger.info('Icon set download prepared', { iconSetId, iconCount: icons.length });
+    logger.info('Icon set download prepared', {
+      iconSetId,
+      iconCount: icons.length,
+    });
 
     // Return ZIP file
     return new Response(zipBuffer, {

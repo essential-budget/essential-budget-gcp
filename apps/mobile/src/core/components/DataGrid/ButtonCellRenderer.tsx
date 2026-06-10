@@ -21,7 +21,20 @@ export interface ButtonCellRendererProps extends ICellRendererParams {
 }
 
 const ButtonCellRenderer: React.FC<ButtonCellRendererProps> = (props) => {
-  const { data, node, buttonText, icon, iconFunction, iconSrc, ariaLabel, onClick, isLoading, isDisabled, isRowSelected, selectedRowKey } = props;
+  const {
+    data,
+    node,
+    buttonText,
+    icon,
+    iconFunction,
+    iconSrc,
+    ariaLabel,
+    onClick,
+    isLoading,
+    isDisabled,
+    isRowSelected,
+    selectedRowKey,
+  } = props;
 
   // Determine the icon to use - dynamic function takes precedence
   const resolvedIcon = iconFunction ? iconFunction(data) : icon;

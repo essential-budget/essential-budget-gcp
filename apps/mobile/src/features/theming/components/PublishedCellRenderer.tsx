@@ -6,7 +6,9 @@ interface PublishedCellRendererProps {
   data: { pub?: boolean };
 }
 
-const PublishedCellRenderer: React.FC<PublishedCellRendererProps> = ({ data }) => {
+const PublishedCellRenderer: React.FC<PublishedCellRendererProps> = ({
+  data,
+}) => {
   if (!data?.pub) return null;
 
   return (
@@ -18,11 +20,7 @@ const PublishedCellRenderer: React.FC<PublishedCellRendererProps> = ({ data }) =
         height: '100%',
       }}
     >
-      <Icon
-        ionIcon={globeOutline}
-        size="1.25rem"
-        style={{ opacity: 0.8 }}
-      />
+      <Icon ionIcon={globeOutline} size="1.25rem" style={{ opacity: 0.8 }} />
     </div>
   );
 };

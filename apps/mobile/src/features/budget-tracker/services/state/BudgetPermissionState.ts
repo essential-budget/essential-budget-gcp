@@ -29,12 +29,17 @@ export interface BudgetPermissionStateDependencies {
  * State manager for budget permissions
  */
 export class BudgetPermissionState {
-  private readonly permissionSubject = new BehaviorSubject<PermissionLevel>('owner');
+  private readonly permissionSubject = new BehaviorSubject<PermissionLevel>(
+    'owner',
+  );
   public readonly permission$ = this.permissionSubject.asObservable();
 
   private subscription?: Subscription;
   private deps: BudgetPermissionStateDependencies;
-  private hydratedPermission: { budgetId: string; permission: PermissionLevel } | null = null;
+  private hydratedPermission: {
+    budgetId: string;
+    permission: PermissionLevel;
+  } | null = null;
 
   constructor(deps: BudgetPermissionStateDependencies) {
     this.deps = deps;

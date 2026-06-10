@@ -25,7 +25,15 @@ export interface AccountsToolbarRef {
 }
 
 const AccountsToolbar = forwardRef<AccountsToolbarRef, AccountsToolbarProps>(
-  ({ accounts = [], selectedAccount = undefined, onOpenGridSettings, rowCount = 0 }, ref) => {
+  (
+    {
+      accounts = [],
+      selectedAccount = undefined,
+      onOpenGridSettings,
+      rowCount = 0,
+    },
+    ref,
+  ) => {
     const { budgetTrackerService } = useApp();
     const { canEditContent } = useBudgetPermission();
     const [presentAlert] = useIonAlert();
@@ -85,13 +93,18 @@ const AccountsToolbar = forwardRef<AccountsToolbarRef, AccountsToolbarProps>(
       if (!selectedAccount) return;
 
       await request(
-        (opts) => budgetTrackerService.deleteAccount(selectedAccount.id, replacementAccountId, opts),
+        (opts) =>
+          budgetTrackerService.deleteAccount(
+            selectedAccount.id,
+            replacementAccountId,
+            opts,
+          ),
         {
           context: 'delete account',
           optimistic: true,
           awaitSSEConfirmation: true,
           onSuccess: () => setIsDeleteDialogOpen(false),
-        }
+        },
       );
     };
 
@@ -104,12 +117,14 @@ const AccountsToolbar = forwardRef<AccountsToolbarRef, AccountsToolbarProps>(
           showErrorToast: false,
           optimistic: true,
           awaitSSEConfirmation: true,
-        }
+        },
       );
       setIsModalOpen(false);
       // Track account creation for onboarding analytics
       if (isCreating) {
-        OnboardingAnalytics.trackOnboardingStep('account_added', { accountId: account.id });
+        OnboardingAnalytics.trackOnboardingStep('account_added', {
+          accountId: account.id,
+        });
       }
     };
 

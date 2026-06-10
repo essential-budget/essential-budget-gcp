@@ -90,7 +90,11 @@ export interface ItemChangeService extends Repository<ItemEventChange> {
    * @param position Position in the item's schedule
    * @param opts API call options (correlation ID for SSE tracking)
    */
-  deleteChangeForPosition(itemId: string, position: number, opts?: ApiCallOptions): Promise<void>;
+  deleteChangeForPosition(
+    itemId: string,
+    position: number,
+    opts?: ApiCallOptions,
+  ): Promise<void>;
 
   /**
    * Gets the number of changes for an item
@@ -109,7 +113,10 @@ export interface ItemChangeService extends Repository<ItemEventChange> {
    * @param scheduleId Schedule ID
    * @param opts API call options (correlation ID for SSE tracking)
    */
-  deleteChangesForSchedule(scheduleId: string, opts?: ApiCallOptions): Promise<void>;
+  deleteChangesForSchedule(
+    scheduleId: string,
+    opts?: ApiCallOptions,
+  ): Promise<void>;
 
   /**
    * Reorders an item event by creating or updating ItemEventChanges
@@ -132,7 +139,10 @@ export interface ItemChangeService extends Repository<ItemEventChange> {
    * @param changes Array of changes to upsert
    * @param opts API call options (correlation ID for SSE tracking)
    */
-  bulkUpsertChanges(changes: ItemEventChange[], opts?: ApiCallOptions): Promise<void>;
+  bulkUpsertChanges(
+    changes: ItemEventChange[],
+    opts?: ApiCallOptions,
+  ): Promise<void>;
 
   /**
    * Releases resources

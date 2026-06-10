@@ -1,7 +1,13 @@
 import { initializePaddle, type Paddle } from '@paddle/paddle-js';
 import { fetchWithAuth } from '@/services/api/fetchWithAuth';
 import { pollUntilComplete } from './pollUntilComplete';
-import type { PaymentService, CheckoutEventCallback, CheckoutOptions, PurchaseResult, SubscriptionResult } from './PaymentService';
+import type {
+  PaymentService,
+  CheckoutEventCallback,
+  CheckoutOptions,
+  PurchaseResult,
+  SubscriptionResult,
+} from './PaymentService';
 
 // Payment timing constants
 const SSE_PROPAGATION_DELAY_MS = 1000; // Delay after reconciliation to let SSE propagate
@@ -19,7 +25,9 @@ export class PaddlePaymentService implements PaymentService {
     if (this.initialized) return;
 
     const clientToken = import.meta.env.VITE_PADDLE_CLIENT_TOKEN;
-    const environment = import.meta.env.VITE_PADDLE_ENVIRONMENT as 'sandbox' | 'production';
+    const environment = import.meta.env.VITE_PADDLE_ENVIRONMENT as
+      | 'sandbox'
+      | 'production';
 
     if (!clientToken) {
       throw new Error('VITE_PADDLE_CLIENT_TOKEN is not configured');
@@ -64,7 +72,7 @@ export class PaddlePaymentService implements PaymentService {
     userEmail: string,
     userId: string,
     onEvent: CheckoutEventCallback,
-    options?: CheckoutOptions
+    options?: CheckoutOptions,
   ): void {
     if (!this.paddle) {
       throw new Error('Paddle not initialized');
@@ -110,7 +118,7 @@ export class PaddlePaymentService implements PaymentService {
    */
   async waitForPurchaseCompletion(
     transactionId: string,
-    options: { maxWaitMs?: number; pollIntervalMs?: number } = {}
+    options: { maxWaitMs?: number; pollIntervalMs?: number } = {},
   ): Promise<PurchaseResult> {
     const { maxWaitMs = 30000, pollIntervalMs = 3000 } = options;
 
@@ -161,8 +169,12 @@ export class PaddlePaymentService implements PaymentService {
   /**
    * Check if a purchase has been processed (fast DB lookup)
    */
-  private async checkPurchaseStatus(transactionId: string): Promise<PurchaseResult> {
-    const response = await fetchWithAuth(`/api/credits/purchase-status/${transactionId}`);
+  private async checkPurchaseStatus(
+    transactionId: string,
+  ): Promise<PurchaseResult> {
+    const response = await fetchWithAuth(
+      `/api/credits/purchase-status/${transactionId}`,
+    );
 
     if (!response.ok) {
       throw new Error(`Failed to check purchase status: ${response.status}`);
@@ -174,15 +186,25 @@ export class PaddlePaymentService implements PaymentService {
   /**
    * Fetch transaction from Paddle API and process it
    */
-  private async reconcilePurchase(transactionId: string): Promise<PurchaseResult> {
-    const response = await fetchWithAuth(`/api/credits/reconcile/${transactionId}`, {
-      method: 'POST',
-    });
+  private async reconcilePurchase(
+    transactionId: string,
+  ): Promise<PurchaseResult> {
+    const response = await fetchWithAuth(
+      `/api/credits/reconcile/${transactionId}`,
+      {
+        method: 'POST',
+      },
+    );
 
     if (!response.ok) {
-      const error = await response.json().catch(() => ({ error: 'Unknown error' }));
+      const error = await response
+        .json()
+        .catch(() => ({ error: 'Unknown error' }));
       console.error('[Payment] Reconciliation failed:', error);
-      return { found: false, error: error.error || 'Failed to reconcile purchase' };
+      return {
+        found: false,
+        error: error.error || 'Failed to reconcile purchase',
+      };
     }
 
     return response.json();
@@ -199,7 +221,7 @@ export class PaddlePaymentService implements PaymentService {
    */
   async waitForSubscriptionCompletion(
     transactionId: string,
-    options: { maxWaitMs?: number; pollIntervalMs?: number } = {}
+    options: { maxWaitMs?: number; pollIntervalMs?: number } = {},
   ): Promise<SubscriptionResult> {
     const { maxWaitMs = 30000, pollIntervalMs = 2000 } = options;
 
@@ -242,7 +264,7 @@ export class PaddlePaymentService implements PaymentService {
         // First, try to reconcile the transaction from Paddle API
         const reconcileResponse = await fetchWithAuth(
           `/api/credits/reconcile/${transactionId}`,
-          { method: 'POST' }
+          { method: 'POST' },
         );
 
         if (!reconcileResponse.ok) {
@@ -262,7 +284,9 @@ export class PaddlePaymentService implements PaymentService {
         }
 
         // Reconciliation succeeded - give SSE a moment to propagate, then verify status
-        await new Promise((resolve) => setTimeout(resolve, SSE_PROPAGATION_DELAY_MS));
+        await new Promise((resolve) =>
+          setTimeout(resolve, SSE_PROPAGATION_DELAY_MS),
+        );
 
         const statusResponse = await fetchWithAuth('/api/subscription/status');
 
@@ -304,7 +328,9 @@ export class PaddlePaymentService implements PaymentService {
     // Return failure result with diagnostic info
     return {
       success: false,
-      error: pollResult.error || 'Subscription activation is taking longer than expected. Please refresh the page.',
+      error:
+        pollResult.error ||
+        'Subscription activation is taking longer than expected. Please refresh the page.',
       source: pollResult.source,
       pollAttempts: pollResult.attempts,
       confirmationTimeMs: pollResult.elapsedMs,

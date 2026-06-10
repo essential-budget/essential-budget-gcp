@@ -27,7 +27,11 @@ interface AISettingsProps {
   onUpdate?: () => void;
 }
 
-const AISettings: React.FC<AISettingsProps> = ({ user, settings, onUpdate }) => {
+const AISettings: React.FC<AISettingsProps> = ({
+  user,
+  settings,
+  onUpdate,
+}) => {
   const { user: authUser } = useAuth();
   const [aiEnabled, setAiEnabled] = useState<boolean>(true); // Default to enabled
   const [reasoningLevel, setReasoningLevel] = useState<
@@ -135,7 +139,11 @@ const AISettings: React.FC<AISettingsProps> = ({ user, settings, onUpdate }) => 
               onIonChange={(e) => handleAiToggle(e.detail.checked)}
             />
             {!isPremium && (
-              <Icon ionIcon={lockClosedOutline} slot="end" color="var(--ion-color-medium)" />
+              <Icon
+                ionIcon={lockClosedOutline}
+                slot="end"
+                color="var(--ion-color-medium)"
+              />
             )}
           </IonItem>
         </div>
@@ -240,12 +248,15 @@ const AISettings: React.FC<AISettingsProps> = ({ user, settings, onUpdate }) => 
             text: 'Upgrade - $11.99/month',
             handler: async () => {
               // Check if running on localhost
-              const isLocalhost = window.location.hostname === 'localhost' ||
-                                 window.location.hostname === '127.0.0.1' ||
-                                 window.location.hostname.startsWith('192.168.');
+              const isLocalhost =
+                window.location.hostname === 'localhost' ||
+                window.location.hostname === '127.0.0.1' ||
+                window.location.hostname.startsWith('192.168.');
 
               if (isLocalhost) {
-                setErrorMessage('Paddle is not configured for local testing. Please test subscription features on the deployed staging or production environment.');
+                setErrorMessage(
+                  'Paddle is not configured for local testing. Please test subscription features on the deployed staging or production environment.',
+                );
                 setShowErrorToast(true);
                 return;
               }
@@ -263,7 +274,7 @@ const AISettings: React.FC<AISettingsProps> = ({ user, settings, onUpdate }) => 
                         setErrorMessage('Payment failed. Please try again.');
                         setShowErrorToast(true);
                       }
-                    }
+                    },
                   );
                 } catch (error) {
                   console.error('Error opening checkout:', error);
@@ -271,7 +282,9 @@ const AISettings: React.FC<AISettingsProps> = ({ user, settings, onUpdate }) => 
                   setShowErrorToast(true);
                 }
               } else {
-                setErrorMessage('Subscription configuration error. Please contact support.');
+                setErrorMessage(
+                  'Subscription configuration error. Please contact support.',
+                );
                 setShowErrorToast(true);
               }
             },

@@ -23,10 +23,7 @@ import {
   handleItemEventUpdate,
   handleHistoryUpdate,
 } from './SSEEntitySync';
-import {
-  handleBulkUpdate,
-  handleCompositeUpdate,
-} from './SSEBatchSync';
+import { handleBulkUpdate, handleCompositeUpdate } from './SSEBatchSync';
 import { initializeMutationConfirmationTracker } from '../../sse/MutationConfirmationTracker';
 
 let initialized = false;
@@ -50,8 +47,12 @@ export function initializeSSESync(): void {
   // System events
   dataSyncSSE.subscribe('system.connected', () => handleReconnection(store));
   dataSyncSSE.subscribe('system.heartbeat', () => handleHeartbeat(store));
-  dataSyncSSE.subscribe('system.heartbeatStale', () => handleHeartbeatStale(store));
-  dataSyncSSE.subscribe('system.pendingEventsFailed', () => handlePendingEventsFailed(store));
+  dataSyncSSE.subscribe('system.heartbeatStale', () =>
+    handleHeartbeatStale(store),
+  );
+  dataSyncSSE.subscribe('system.pendingEventsFailed', () =>
+    handlePendingEventsFailed(store),
+  );
 
   // Entity CRUD events
   dataSyncSSE.subscribe('budget', (e) => handleBudgetUpdate(store, e));
@@ -67,7 +68,9 @@ export function initializeSSESync(): void {
 
   // Misc events
   dataSyncSSE.subscribe('ai-quota', (e) => handleAiQuotaUpdate(store, e));
-  dataSyncSSE.subscribe('icon-generation-progress', (e) => handleIconGenerationProgress(store, e));
+  dataSyncSSE.subscribe('icon-generation-progress', (e) =>
+    handleIconGenerationProgress(store, e),
+  );
 
   // Mutation confirmation tracking
   initializeMutationConfirmationTracker();

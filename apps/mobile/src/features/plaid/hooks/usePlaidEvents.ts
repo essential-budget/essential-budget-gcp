@@ -53,14 +53,14 @@ export function usePlaidEvents() {
         });
       }
     },
-    [presentToast]
+    [presentToast],
   );
 
   const handlePlaidBalanceUpdated = useCallback(
     async (_data: PlaidBalanceUpdatedData) => {
       await refreshBalancesRef.current();
     },
-    []
+    [],
   );
 
   const handlePlaidItemUpdated = useCallback(
@@ -74,39 +74,43 @@ export function usePlaidEvents() {
         });
       } else if (data.status === 'disabled') {
         await presentToast({
-          message: 'A bank revoked access. Reconnect from Settings to resume syncing.',
+          message:
+            'A bank revoked access. Reconnect from Settings to resume syncing.',
           color: 'warning',
           duration: 5000,
         });
       }
     },
-    [presentToast]
+    [presentToast],
   );
 
-  const handlePlaidItemDeleted = useCallback(async (_data: PlaidItemDeletedData) => {
-    await refreshAccountsRef.current();
-  }, []);
+  const handlePlaidItemDeleted = useCallback(
+    async (_data: PlaidItemDeletedData) => {
+      await refreshAccountsRef.current();
+    },
+    [],
+  );
 
   useEffect(() => {
     // Subscribe to Plaid SSE events
     const unsubTransactions = dataSyncSSE.subscribe(
       'plaid_transactions_fetched',
-      (event) => handlePlaidTransactionsFetched(event.data || event)
+      (event) => handlePlaidTransactionsFetched(event.data || event),
     );
 
     const unsubBalance = dataSyncSSE.subscribe(
       'plaid_balance_updated',
-      (event) => handlePlaidBalanceUpdated(event.data || event)
+      (event) => handlePlaidBalanceUpdated(event.data || event),
     );
 
     const unsubItemUpdated = dataSyncSSE.subscribe(
       'plaid_item_updated',
-      (event) => handlePlaidItemUpdated(event.data || event)
+      (event) => handlePlaidItemUpdated(event.data || event),
     );
 
     const unsubItemDeleted = dataSyncSSE.subscribe(
       'plaid_item_deleted',
-      (event) => handlePlaidItemDeleted(event.data || event)
+      (event) => handlePlaidItemDeleted(event.data || event),
     );
 
     return () => {

@@ -1,6 +1,10 @@
 import React from 'react';
 import { IonButton } from '@ionic/react';
-import { informationCircleOutline, warningOutline, alertCircleOutline } from 'ionicons/icons';
+import {
+  informationCircleOutline,
+  warningOutline,
+  alertCircleOutline,
+} from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import './CustomDialog.scss';

@@ -64,7 +64,7 @@ export async function runMigrations() {
   await createMigrationsTable();
 
   const executed = await getMigrationsExecuted();
-  const executedNames = new Set(executed.map(m => m.name));
+  const executedNames = new Set(executed.map((m) => m.name));
 
   // Support both unbundled (src/db/migrate.ts) and bundled (dist/migrate.js) paths
   const migrationsDir = import.meta.dir.endsWith('/dist')
@@ -72,7 +72,7 @@ export async function runMigrations() {
     : join(import.meta.dir, '../../migrations'); // unbundled: src/db/ -> migrations/
   console.log(`📂 Looking for migrations in: ${migrationsDir}`);
   const files = await readdir(migrationsDir);
-  const sqlFiles = files.filter(f => f.endsWith('.sql')).sort();
+  const sqlFiles = files.filter((f) => f.endsWith('.sql')).sort();
 
   let migrationsRun = 0;
 
@@ -83,7 +83,7 @@ export async function runMigrations() {
       const content = buffer.toString('utf-8');
 
       // Execute the migration in a transaction
-      await sql.begin(async sql => {
+      await sql.begin(async (sql) => {
         // Check if db_owner role exists before trying to switch to it
         // This avoids aborting the transaction with a failed SET ROLE
         // toctou-ignore: Not an auth check - just checking if db_owner role exists before SET ROLE
@@ -99,7 +99,9 @@ export async function runMigrations() {
           // Use SET LOCAL so it only lasts for this transaction
           await sql`SET LOCAL ROLE db_owner`;
         } else {
-          console.log(`ℹ️  Running migration as current user (db_owner role does not exist yet)`);
+          console.log(
+            `ℹ️  Running migration as current user (db_owner role does not exist yet)`,
+          );
         }
 
         // sql-injection-ignore: Migration content is trusted SQL from version-controlled files
@@ -142,7 +144,7 @@ export async function rollbackLastMigration() {
 if (import.meta.main) {
   runMigrations()
     .then(() => sql.end())
-    .catch(error => {
+    .catch((error) => {
       console.error('Migration failed:', error);
       sql.end();
       process.exit(1);

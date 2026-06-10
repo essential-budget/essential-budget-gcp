@@ -124,7 +124,9 @@ export class SSEClient {
     // `abortController` catches racers that arrive AFTER we've assigned it
     // (eagerly, see below); `isConnecting` is a belt-and-suspenders flag.
     if (this.abortController || this.isConnecting) {
-      console.debug('[SSE-Client] connect() bailed at guard (already connecting/connected)');
+      console.debug(
+        '[SSE-Client] connect() bailed at guard (already connecting/connected)',
+      );
       return;
     }
     if (typeof document !== 'undefined' && document.hidden) return;
@@ -141,7 +143,9 @@ export class SSEClient {
     // `abortController` and exit at Guard 1.
     const currentAbortController = new AbortController();
     this.abortController = currentAbortController;
-    console.debug('[SSE-Client] connect() acquired abortController, awaiting token');
+    console.debug(
+      '[SSE-Client] connect() acquired abortController, awaiting token',
+    );
 
     try {
       const token = await this.config.auth.getToken();
@@ -152,7 +156,9 @@ export class SSEClient {
         currentAbortController.signal.aborted ||
         this.abortController !== currentAbortController
       ) {
-        console.debug('[SSE-Client] connect() bailed at re-entrancy check (superseded during token lookup)');
+        console.debug(
+          '[SSE-Client] connect() bailed at re-entrancy check (superseded during token lookup)',
+        );
         return;
       }
       if (!token) {
@@ -162,60 +168,69 @@ export class SSEClient {
         return;
       }
 
-      const url = typeof this.config.url === 'function'
-        ? this.config.url()
-        : this.config.url;
+      const url =
+        typeof this.config.url === 'function'
+          ? this.config.url()
+          : this.config.url;
 
       const headers: Record<string, string> = {
         Authorization: `Bearer ${token}`,
         ...this.config.headers,
       };
 
-      await this.config.transport(url, {
-        signal: currentAbortController.signal,
-        headers,
+      await this.config
+        .transport(url, {
+          signal: currentAbortController.signal,
+          headers,
 
-        onopen: (response) => {
-          if (currentAbortController.signal.aborted) {
-            throw new Error('Connection aborted during handshake');
-          }
+          onopen: (response) => {
+            if (currentAbortController.signal.aborted) {
+              throw new Error('Connection aborted during handshake');
+            }
 
-          if (response.ok) {
-            this.onConnectionEstablished();
-          } else if (response.status >= 400 && response.status < 500 && response.status !== 429) {
-            throw new Error(`SSE client error: ${response.status}`);
-          } else {
-            throw new Error(`SSE server error: ${response.status}`);
-          }
-        },
+            if (response.ok) {
+              this.onConnectionEstablished();
+            } else if (
+              response.status >= 400 &&
+              response.status < 500 &&
+              response.status !== 429
+            ) {
+              throw new Error(`SSE client error: ${response.status}`);
+            } else {
+              throw new Error(`SSE server error: ${response.status}`);
+            }
+          },
 
-        onmessage: (msg) => {
-          this.handleRawMessage(msg);
-        },
+          onmessage: (msg) => {
+            this.handleRawMessage(msg);
+          },
 
-        onerror: (err) => {
-          if (!currentAbortController.signal.aborted) {
-            this.config.onError?.(err);
-          }
-          throw err;
-        },
+          onerror: (err) => {
+            if (!currentAbortController.signal.aborted) {
+              this.config.onError?.(err);
+            }
+            throw err;
+          },
 
-        onclose: () => { /* triggers reconnection via catch */ },
-      }).catch((error) => {
-        // Ignore errors from stale connections
-        if (this.abortController !== currentAbortController) return;
+          onclose: () => {
+            /* triggers reconnection via catch */
+          },
+        })
+        .catch((error) => {
+          // Ignore errors from stale connections
+          if (this.abortController !== currentAbortController) return;
 
-        const isIntentionalAbort =
-          (error as { name?: string })?.name === 'AbortError' ||
-          currentAbortController.signal.aborted;
-        if (isIntentionalAbort) return;
+          const isIntentionalAbort =
+            (error as { name?: string })?.name === 'AbortError' ||
+            currentAbortController.signal.aborted;
+          if (isIntentionalAbort) return;
 
-        this.connectedFlag = false;
-        this.isConnecting = false;
-        this.abortController = null;
-        this.circuitBreaker.onFailure();
-        this.scheduleReconnect();
-      });
+          this.connectedFlag = false;
+          this.isConnecting = false;
+          this.abortController = null;
+          this.circuitBreaker.onFailure();
+          this.scheduleReconnect();
+        });
     } catch {
       this.connectedFlag = false;
       this.isConnecting = false;
@@ -227,7 +242,9 @@ export class SSEClient {
 
   /** Disconnect from SSE */
   disconnect(reason?: string): void {
-    console.debug(`[SSE-Client] disconnect() called (reason=${reason ?? 'user-action'})`);
+    console.debug(
+      `[SSE-Client] disconnect() called (reason=${reason ?? 'user-action'})`,
+    );
     this.disconnectReason = reason ?? 'user-action';
     this.connectionTracker.onDisconnected();
     this.heartbeatMonitor.stop();
@@ -249,7 +266,9 @@ export class SSEClient {
     this.connectedFlag = false;
     this.isConnecting = false;
 
-    const intentional = ['tab-hidden', 'inactivity'].includes(this.disconnectReason);
+    const intentional = ['tab-hidden', 'inactivity'].includes(
+      this.disconnectReason,
+    );
     if (intentional) {
       this.reconnectDelay = this.config.reconnectBackoff?.initial ?? 1000;
       this.reconnectAttempts = 0;
@@ -264,7 +283,9 @@ export class SSEClient {
   /** Register handler for ALL data change events (useful for confirmation tracking) */
   onAny(handler: SSEEventHandler): () => void {
     this.anyHandlers.add(handler);
-    return () => { this.anyHandlers.delete(handler); };
+    return () => {
+      this.anyHandlers.delete(handler);
+    };
   }
 
   /** Acknowledge receipt of an event (delegates to config.onAcknowledge) */
@@ -289,17 +310,26 @@ export class SSEClient {
 
   /** Register handler for reconnection (fires when connection re-establishes) */
   onReconnect(handler: () => void): () => void {
-    return this.subscribe('system.connected', handler as (data: unknown) => void);
+    return this.subscribe(
+      'system.connected',
+      handler as (data: unknown) => void,
+    );
   }
 
   /** Register handler for heartbeat staleness detection */
   onHeartbeatStale(handler: () => void): () => void {
-    return this.subscribe('system.heartbeatStale', handler as (data: unknown) => void);
+    return this.subscribe(
+      'system.heartbeatStale',
+      handler as (data: unknown) => void,
+    );
   }
 
   /** Wait for connection to be ready */
   async waitForConnection(timeoutMs = 5000): Promise<boolean> {
-    return this.connectionTracker.waitForReady(() => this.isConnected, timeoutMs);
+    return this.connectionTracker.waitForReady(
+      () => this.isConnected,
+      timeoutMs,
+    );
   }
 
   /** Get the server-assigned connection ID */
@@ -390,7 +420,10 @@ export class SSEClient {
     }
   }
 
-  private handleEventMessage(eventType: string, data: Record<string, unknown>): void {
+  private handleEventMessage(
+    eventType: string,
+    data: Record<string, unknown>,
+  ): void {
     if (eventType === 'connected' || data.type === 'connected') {
       this.connectionId = (data.connectionId as string) || null;
       this.notifyListeners('system.connected', data);
@@ -413,7 +446,11 @@ export class SSEClient {
   }
 
   private handleMessage(data: Record<string, unknown>): void {
-    if (data.type === 'connected' || data.type === 'heartbeat' || data.type === 'shutdown') {
+    if (
+      data.type === 'connected' ||
+      data.type === 'heartbeat' ||
+      data.type === 'shutdown'
+    ) {
       this.handleSystemEvent(data);
       return;
     }
@@ -455,7 +492,11 @@ export class SSEClient {
     }
 
     for (const handler of this.anyHandlers) {
-      try { handler(event); } catch { /* listener errors don't propagate */ }
+      try {
+        handler(event);
+      } catch {
+        /* listener errors don't propagate */
+      }
     }
   }
 
@@ -463,7 +504,11 @@ export class SSEClient {
     const handlers = this.listeners.get(pattern);
     if (handlers) {
       for (const handler of handlers) {
-        try { handler(data); } catch { /* listener errors don't propagate */ }
+        try {
+          handler(data);
+        } catch {
+          /* listener errors don't propagate */
+        }
       }
     }
   }
@@ -492,7 +537,9 @@ export class SSEClient {
     const disconnectedDuration = Date.now() - this.disconnectedSince.getTime();
     this.reconnectAttempts++;
 
-    const intentional = ['tab-hidden', 'inactivity'].includes(this.disconnectReason ?? '');
+    const intentional = ['tab-hidden', 'inactivity'].includes(
+      this.disconnectReason ?? '',
+    );
     if (!intentional && disconnectedDuration > this.notifyThresholdMs) {
       this.currentState = 'reconnecting-notify';
       this.notifyListeners('system.connection-state', {

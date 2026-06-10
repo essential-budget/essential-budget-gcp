@@ -195,13 +195,27 @@ export function ThemePickerModal({
 
         {/* Search Bar and Filters (Community only) */}
         {segment === 'community' && (
-          <div style={{ display: 'flex', alignItems: 'center', padding: '0 12px', gap: '8px' }}>
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              padding: '0 12px',
+              gap: '8px',
+            }}
+          >
             <IonSearchbar
               value={searchQuery}
               onIonInput={(e) => setSearchQuery(e.detail.value || '')}
               placeholder="Search themes..."
               debounce={0}
-              style={{ padding: 0, margin: 0, flex: 1, '--box-shadow': 'none' } as React.CSSProperties}
+              style={
+                {
+                  padding: 0,
+                  margin: 0,
+                  flex: 1,
+                  '--box-shadow': 'none',
+                } as React.CSSProperties
+              }
             />
             <IconButton
               id="theme-filter-button"
@@ -296,7 +310,9 @@ export function ThemePickerModal({
                         style={{ width: '50px', margin: 0 }}
                       >
                         <Icon
-                          ionIcon={theme.isBookmarked ? bookmark : bookmarkOutline}
+                          ionIcon={
+                            theme.isBookmarked ? bookmark : bookmarkOutline
+                          }
                           color={
                             theme.isBookmarked
                               ? 'var(--ion-color-primary)'

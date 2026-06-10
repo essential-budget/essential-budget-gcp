@@ -148,8 +148,14 @@ const TreeLegendItemComponent: React.FC<TreeLegendItemProps> = ({
                 }}
               />
               <Icon
-                ionIcon={isExpanded ? chevronDownOutline : chevronForwardOutline}
-                style={{ fontSize: `${iconSize}px`, position: 'relative', zIndex: 1 }}
+                ionIcon={
+                  isExpanded ? chevronDownOutline : chevronForwardOutline
+                }
+                style={{
+                  fontSize: `${iconSize}px`,
+                  position: 'relative',
+                  zIndex: 1,
+                }}
               />
             </>
           )}
@@ -229,7 +235,10 @@ const TreeLegendItemComponent: React.FC<TreeLegendItemProps> = ({
               {displayName}
             </span>
             {positionBadge && (
-              <PositionBadge position={positionBadge} style={{ flexShrink: 0 }} />
+              <PositionBadge
+                position={positionBadge}
+                style={{ flexShrink: 0 }}
+              />
             )}
           </div>
 

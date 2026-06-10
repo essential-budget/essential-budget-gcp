@@ -53,7 +53,9 @@ app.get('/sys-check-7f3x9k', requireSysCheckKey, async (c) => {
 
     // Test Redis connection and get memory stats
     const redisOk = await redisService.isHealthy();
-    let redisMemory: Awaited<ReturnType<typeof redisService.getMemoryStats>> | null = null;
+    let redisMemory: Awaited<
+      ReturnType<typeof redisService.getMemoryStats>
+    > | null = null;
     try {
       redisMemory = await redisService.getMemoryStats();
     } catch {
@@ -66,7 +68,10 @@ app.get('/sys-check-7f3x9k', requireSysCheckKey, async (c) => {
 
     // Cloud Run instance capacity
     // Max instances configured in Cloud Run (default 100 per backend-details.md)
-    const maxInstances = parseInt(process.env.CLOUD_RUN_MAX_INSTANCES || '100', 10);
+    const maxInstances = parseInt(
+      process.env.CLOUD_RUN_MAX_INSTANCES || '100',
+      10,
+    );
     const activeInstances = instanceStats.length;
     const availableInstances = maxInstances - activeInstances;
 
@@ -100,20 +105,27 @@ app.get('/sys-check-7f3x9k', requireSysCheckKey, async (c) => {
     const rssMB = memoryUsage.rss / 1024 / 1024;
     const heapUsedMB = memoryUsage.heapUsed / 1024 / 1024;
     const heapTotalMB = memoryUsage.heapTotal / 1024 / 1024;
-    console.log(`[Memory] RSS: ${rssMB.toFixed(1)}MB, Heap: ${heapUsedMB.toFixed(1)}/${heapTotalMB.toFixed(1)}MB (${((heapUsedMB / heapTotalMB) * 100).toFixed(0)}%), Uptime: ${uptimeString}, Connections: ${globalStats.total}`);
+    console.log(
+      `[Memory] RSS: ${rssMB.toFixed(1)}MB, Heap: ${heapUsedMB.toFixed(1)}/${heapTotalMB.toFixed(1)}MB (${((heapUsedMB / heapTotalMB) * 100).toFixed(0)}%), Uptime: ${uptimeString}, Connections: ${globalStats.total}`,
+    );
 
     // Determine overall health status
     const isHealthy = databaseOk && redisOk;
 
     // Build alerts array with actionable guidance
-    const alerts: Array<{ level: 'critical' | 'warning' | 'info'; message: string; action: string }> = [];
+    const alerts: Array<{
+      level: 'critical' | 'warning' | 'info';
+      message: string;
+      action: string;
+    }> = [];
 
     // Critical: Database issues
     if (!databaseOk) {
       alerts.push({
         level: 'critical',
         message: 'PostgreSQL database is not responding',
-        action: 'Check Cloud SQL instance status in GCP Console. Verify DATABASE_URL and IAM permissions.',
+        action:
+          'Check Cloud SQL instance status in GCP Console. Verify DATABASE_URL and IAM permissions.',
       });
     }
 
@@ -122,7 +134,8 @@ app.get('/sys-check-7f3x9k', requireSysCheckKey, async (c) => {
       alerts.push({
         level: 'critical',
         message: 'Redis is not responding',
-        action: 'Check Cloud Memorystore instance in GCP Console. SSE events will not propagate across instances.',
+        action:
+          'Check Cloud Memorystore instance in GCP Console. SSE events will not propagate across instances.',
       });
     }
 
@@ -133,19 +146,24 @@ app.get('/sys-check-7f3x9k', requireSysCheckKey, async (c) => {
       alerts.push({
         level: 'warning',
         message: `High process memory: ${rssMB.toFixed(0)} MB RSS`,
-        action: 'Approaching Cloud Run memory limit (512MB). May cause OOM restarts. Consider scaling up instance memory.',
+        action:
+          'Approaching Cloud Run memory limit (512MB). May cause OOM restarts. Consider scaling up instance memory.',
       });
     }
 
     // Warning: Connection imbalance (one instance has > 70% of connections)
     if (instanceStats.length > 1 && globalStats.total > 10) {
-      const maxInstanceConnections = Math.max(...instanceStats.map(i => i.connections));
-      const connectionSharePercent = (maxInstanceConnections / globalStats.total) * 100;
+      const maxInstanceConnections = Math.max(
+        ...instanceStats.map((i) => i.connections),
+      );
+      const connectionSharePercent =
+        (maxInstanceConnections / globalStats.total) * 100;
       if (connectionSharePercent > 70) {
         alerts.push({
           level: 'warning',
           message: `Connection imbalance: One instance has ${connectionSharePercent.toFixed(0)}% of all connections`,
-          action: 'Load balancer may not be distributing SSE connections evenly. Check Cloud Run session affinity settings.',
+          action:
+            'Load balancer may not be distributing SSE connections evenly. Check Cloud Run session affinity settings.',
         });
       }
     }
@@ -155,7 +173,8 @@ app.get('/sys-check-7f3x9k', requireSysCheckKey, async (c) => {
       alerts.push({
         level: 'warning',
         message: `Instance just started ${uptimeString} ago`,
-        action: 'If seeing frequent restarts, check Cloud Run logs for crash reasons. May indicate OOM or startup failures.',
+        action:
+          'If seeing frequent restarts, check Cloud Run logs for crash reasons. May indicate OOM or startup failures.',
       });
     }
 
@@ -164,7 +183,8 @@ app.get('/sys-check-7f3x9k', requireSysCheckKey, async (c) => {
       alerts.push({
         level: 'warning',
         message: `Redis memory usage high: ${redisMemory.usagePercent}% (${redisMemory.usedMemory} of ${redisMemory.maxMemory})`,
-        action: 'Consider upgrading Cloud Memorystore tier or reviewing key expiration policies.',
+        action:
+          'Consider upgrading Cloud Memorystore tier or reviewing key expiration policies.',
       });
     }
 
@@ -174,7 +194,8 @@ app.get('/sys-check-7f3x9k', requireSysCheckKey, async (c) => {
       alerts.push({
         level: 'warning',
         message: `Cloud Run nearing instance limit: ${activeInstances}/${maxInstances} instances (${instanceUsagePercent.toFixed(0)}%)`,
-        action: 'Consider increasing max instances in Cloud Run configuration to handle traffic spikes.',
+        action:
+          'Consider increasing max instances in Cloud Run configuration to handle traffic spikes.',
       });
     }
 
@@ -183,7 +204,8 @@ app.get('/sys-check-7f3x9k', requireSysCheckKey, async (c) => {
       alerts.push({
         level: 'info',
         message: 'Single instance running - no redundancy',
-        action: 'Normal during low traffic. Cloud Run will auto-scale when needed.',
+        action:
+          'Normal during low traffic. Cloud Run will auto-scale when needed.',
       });
     }
 
@@ -192,7 +214,8 @@ app.get('/sys-check-7f3x9k', requireSysCheckKey, async (c) => {
       alerts.push({
         level: 'info',
         message: 'Paddle payment integration not configured',
-        action: 'Set PADDLE_API_KEY secret if subscription features are needed.',
+        action:
+          'Set PADDLE_API_KEY secret if subscription features are needed.',
       });
     }
 
@@ -226,19 +249,21 @@ app.get('/sys-check-7f3x9k', requireSysCheckKey, async (c) => {
         uniqueUsers: globalStats.uniqueUsers,
         instances: instanceStats,
       },
-      redis: redisMemory ? {
-        status: redisOk ? 'operational' : 'degraded',
-        memoryUsed: redisMemory.usedMemory,
-        memoryTotal: redisMemory.maxMemory,
-        memoryAvailable: redisMemory.availableMemory,
-        memoryUsagePercent: redisMemory.usagePercent,
-      } : {
-        status: redisOk ? 'operational' : 'degraded',
-        memoryUsed: 'unknown',
-        memoryTotal: 'unknown',
-        memoryAvailable: 'unknown',
-        memoryUsagePercent: null,
-      },
+      redis: redisMemory
+        ? {
+            status: redisOk ? 'operational' : 'degraded',
+            memoryUsed: redisMemory.usedMemory,
+            memoryTotal: redisMemory.maxMemory,
+            memoryAvailable: redisMemory.availableMemory,
+            memoryUsagePercent: redisMemory.usagePercent,
+          }
+        : {
+            status: redisOk ? 'operational' : 'degraded',
+            memoryUsed: 'unknown',
+            memoryTotal: 'unknown',
+            memoryAvailable: 'unknown',
+            memoryUsagePercent: null,
+          },
       instance: {
         id: process.env.K_REVISION || 'local',
         service: process.env.K_SERVICE || 'backend',
@@ -256,9 +281,9 @@ app.get('/sys-check-7f3x9k', requireSysCheckKey, async (c) => {
       version: '1.0.0',
       alerts: alerts.length > 0 ? alerts : undefined,
       alertsSummary: {
-        critical: alerts.filter(a => a.level === 'critical').length,
-        warning: alerts.filter(a => a.level === 'warning').length,
-        info: alerts.filter(a => a.level === 'info').length,
+        critical: alerts.filter((a) => a.level === 'critical').length,
+        warning: alerts.filter((a) => a.level === 'warning').length,
+        info: alerts.filter((a) => a.level === 'info').length,
       },
     });
   } catch (error) {
@@ -281,9 +306,8 @@ app.get('/auth-verify-9m2p4v', requireAuth, async (c) => {
 
   try {
     const subscriptionService = createSubscriptionService();
-    const subscriptionStatus = await subscriptionService.getSubscriptionStatus(
-      pgUserId,
-    );
+    const subscriptionStatus =
+      await subscriptionService.getSubscriptionStatus(pgUserId);
 
     return c.json({
       authenticated: true,

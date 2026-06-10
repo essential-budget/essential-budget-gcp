@@ -16,7 +16,12 @@ export function getInputReady(
   fileNames: string[],
   accountNames: Record<string, string>,
 ): boolean {
-  if (mode === 'compare-budget' && isLinkedPlaidBudget && effectiveUseIntegratedAI) return true;
+  if (
+    mode === 'compare-budget' &&
+    isLinkedPlaidBudget &&
+    effectiveUseIntegratedAI
+  )
+    return true;
   if (isLinkedPlaidBudget) return !!effectiveUseIntegratedAI;
   const allFilesNamed = fileNames.every((f) => accountNames[f]?.trim());
   return !!(transactionText.trim() && allFilesNamed);

@@ -1,7 +1,4 @@
-import {
-  IonLabel,
-  IonItem,
-} from '@ionic/react';
+import { IonLabel, IonItem } from '@ionic/react';
 import { EBCheckbox } from '@/core/components/EBCheckbox';
 
 import './CheckboxSelector.scss';
@@ -22,10 +19,7 @@ const CheckboxSelector: React.FC<CheckboxSelectorProps> = ({
   className = '',
 }) => {
   return (
-    <IonItem
-      className={`checkbox-selector ${className}`}
-      lines={lines}
-    >
+    <IonItem className={`checkbox-selector ${className}`} lines={lines}>
       <div className="checkbox-container">
         <IonLabel className="checkbox-label">{label}</IonLabel>
         <EBCheckbox

@@ -105,7 +105,11 @@ export const GridSettingsDialog: React.FC<GridSettingsDialogProps> = ({
           <IonRadio slot="start" value="flex" />
           <IonLabel>Flex Columns</IonLabel>
         </IonItem>
-        <IonItem lines="full" button onClick={() => onSizingModeChange('autoSize')}>
+        <IonItem
+          lines="full"
+          button
+          onClick={() => onSizingModeChange('autoSize')}
+        >
           <IonRadio slot="start" value="autoSize" />
           <IonLabel>Fixed Width Columns</IonLabel>
         </IonItem>
@@ -143,10 +147,7 @@ export const GridSettingsDialog: React.FC<GridSettingsDialogProps> = ({
             }}
           >
             <IonReorder slot="start">
-              <div
-                onMouseDown={handleDragStart}
-                onTouchStart={handleDragStart}
-              >
+              <div onMouseDown={handleDragStart} onTouchStart={handleDragStart}>
                 <GripHorizontal
                   className="grip-handle"
                   style={{ color: 'var(--ion-color-medium)' }}

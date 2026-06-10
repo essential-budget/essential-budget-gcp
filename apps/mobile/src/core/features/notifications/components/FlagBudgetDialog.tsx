@@ -67,7 +67,9 @@ export const FlagBudgetDialog: React.FC<FlagBudgetDialogProps> = ({
   }, [onDismiss]);
 
   // Validate form
-  const isValid = selectedReason !== null && (selectedReason !== 'other' || comment.trim().length > 0);
+  const isValid =
+    selectedReason !== null &&
+    (selectedReason !== 'other' || comment.trim().length > 0);
 
   // Submit flag
   const handleSubmit = useCallback(async () => {
@@ -80,11 +82,12 @@ export const FlagBudgetDialog: React.FC<FlagBudgetDialogProps> = ({
       await notificationApi.flagBudget(
         budgetId,
         selectedReason,
-        comment.trim() || undefined
+        comment.trim() || undefined,
       );
 
       presentToast({
-        message: 'Budget reported. The owner has been blocked from sending you invites.',
+        message:
+          'Budget reported. The owner has been blocked from sending you invites.',
         duration: 4000,
         color: 'success',
       });
@@ -97,7 +100,14 @@ export const FlagBudgetDialog: React.FC<FlagBudgetDialogProps> = ({
     } finally {
       setIsSubmitting(false);
     }
-  }, [budgetId, selectedReason, comment, presentToast, onFlagged, handleDismiss]);
+  }, [
+    budgetId,
+    selectedReason,
+    comment,
+    presentToast,
+    onFlagged,
+    handleDismiss,
+  ]);
 
   const titleContent = (
     <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -117,77 +127,77 @@ export const FlagBudgetDialog: React.FC<FlagBudgetDialogProps> = ({
       useReadableFonts
     >
       <div className="flag-budget-content ion-padding">
-          <p className="flag-budget-intro">
-            Report &quot;{budgetName}&quot; for violating our community guidelines.
-            This will also block the owner from sending you future invites.
-          </p>
+        <p className="flag-budget-intro">
+          Report &quot;{budgetName}&quot; for violating our community
+          guidelines. This will also block the owner from sending you future
+          invites.
+        </p>
 
-          <IonList>
-            <IonRadioGroup
-              value={selectedReason}
-              onIonChange={(e) => setSelectedReason(e.detail.value)}
-            >
-              {FLAG_REASONS.map((reason) => (
-                <IonItem key={reason} lines="full">
-                  <IonLabel>{FlagReasonLabels[reason]}</IonLabel>
-                  <IonRadio slot="start" value={reason} disabled={isSubmitting} />
-                </IonItem>
-              ))}
-            </IonRadioGroup>
-          </IonList>
+        <IonList>
+          <IonRadioGroup
+            value={selectedReason}
+            onIonChange={(e) => setSelectedReason(e.detail.value)}
+          >
+            {FLAG_REASONS.map((reason) => (
+              <IonItem key={reason} lines="full">
+                <IonLabel>{FlagReasonLabels[reason]}</IonLabel>
+                <IonRadio slot="start" value={reason} disabled={isSubmitting} />
+              </IonItem>
+            ))}
+          </IonRadioGroup>
+        </IonList>
 
-          <div className="comment-section">
-            <IonLabel position="stacked">
-              Additional details {selectedReason === 'other' && <span className="required">*</span>}
-            </IonLabel>
-            <IonTextarea
-              value={comment}
-              onIonInput={(e) => setComment(e.detail.value || '')}
-              placeholder={
-                selectedReason === 'other'
-                  ? 'Please describe the issue (required)'
-                  : 'Provide additional context (optional)'
-              }
-              maxlength={1000}
-              rows={4}
-              disabled={isSubmitting}
-            />
-            <IonNote color="medium">
-              {comment.length}/1000 characters
-            </IonNote>
-          </div>
+        <div className="comment-section">
+          <IonLabel position="stacked">
+            Additional details{' '}
+            {selectedReason === 'other' && <span className="required">*</span>}
+          </IonLabel>
+          <IonTextarea
+            value={comment}
+            onIonInput={(e) => setComment(e.detail.value || '')}
+            placeholder={
+              selectedReason === 'other'
+                ? 'Please describe the issue (required)'
+                : 'Provide additional context (optional)'
+            }
+            maxlength={1000}
+            rows={4}
+            disabled={isSubmitting}
+          />
+          <IonNote color="medium">{comment.length}/1000 characters</IonNote>
+        </div>
 
-          {error && (
-            <IonNote color="danger" className="error-message">
-              {error}
-            </IonNote>
-          )}
+        {error && (
+          <IonNote color="danger" className="error-message">
+            {error}
+          </IonNote>
+        )}
 
-          <div className="dialog-footer">
-            <IonButton
-              fill="outline"
-              color="medium"
-              onClick={handleDismiss}
-              disabled={isSubmitting}
-            >
-              Cancel
-            </IonButton>
-            <IonButton
-              fill="solid"
-              color="danger"
-              onClick={handleSubmit}
-              disabled={!isValid || isSubmitting}
-            >
-              {isSubmitting ? (
-                <>
-                  <IonSpinner name="dots" />
-                  Reporting...
-                </>
-              ) : (
-                'Report Budget'
-              )}
-            </IonButton>
-          </div>
+        <div className="dialog-footer">
+          <IonButton
+            fill="outline"
+            color="medium"
+            onClick={handleDismiss}
+            disabled={isSubmitting}
+          >
+            Cancel
+          </IonButton>
+          <IonButton
+            fill="solid"
+            color="danger"
+            onClick={handleSubmit}
+            disabled={!isValid || isSubmitting}
+          >
+            {isSubmitting ? (
+              <>
+                <IonSpinner name="dots" />
+                Reporting...
+              </>
+            ) : (
+              'Report Budget'
+            )}
+          </IonButton>
+        </div>
       </div>
     </StandardModalLayout>
   );

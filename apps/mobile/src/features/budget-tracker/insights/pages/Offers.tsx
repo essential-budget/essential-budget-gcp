@@ -151,9 +151,9 @@ const OffersPage: React.FC = () => {
         <p className="affiliate-explanation">
           <LegalText>
             Your support through these links keeps Essential Budget free and
-            continuously improving. As an Amazon Associate we earn from qualifying
-            purchases at no extra cost to you. Thank you for being part of our
-            journey to make budgeting accessible to all.
+            continuously improving. As an Amazon Associate we earn from
+            qualifying purchases at no extra cost to you. Thank you for being
+            part of our journey to make budgeting accessible to all.
           </LegalText>
         </p>
 

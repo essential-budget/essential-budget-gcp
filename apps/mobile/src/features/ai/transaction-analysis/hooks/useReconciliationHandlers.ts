@@ -11,13 +11,20 @@ import { validateAIResponse } from '../utils/validateAIResponse';
 
 // --- Constants ---
 
-const FILE_REQUIRED_ERROR = 'Please upload a bank transaction file (CSV, TSV, or TXT)';
+const FILE_REQUIRED_ERROR =
+  'Please upload a bank transaction file (CSV, TSV, or TXT)';
 
 // --- Pure functions ---
 
 /** Validate that transaction files have been uploaded. Returns true if valid. */
-function requireFileContent(text: string, setError: (msg: string) => void): boolean {
-  if (text.trim()) { setError(''); return true; }
+function requireFileContent(
+  text: string,
+  setError: (msg: string) => void,
+): boolean {
+  if (text.trim()) {
+    setError('');
+    return true;
+  }
   setError(FILE_REQUIRED_ERROR);
   return false;
 }
@@ -34,7 +41,11 @@ function collectExistingHashes(plannerItems: ItemEvent[]): Set<string> {
 }
 
 /** Resolve a budget account name by ID, or return the fallback. */
-function resolveAccountName(accountId: string | undefined, accounts: any[], fallback: string): string {
+function resolveAccountName(
+  accountId: string | undefined,
+  accounts: any[],
+  fallback: string,
+): string {
   if (!accountId) return fallback;
   return accounts.find((a: any) => a.id === accountId)?.nm ?? fallback;
 }
@@ -47,7 +58,11 @@ export function buildFileTransactions(
   budgetAccounts: any[],
 ): FileTransaction[] {
   return fileNames.flatMap((fileName) => {
-    const accountName = resolveAccountName(accountNames[fileName], budgetAccounts, fileName);
+    const accountName = resolveAccountName(
+      accountNames[fileName],
+      budgetAccounts,
+      fileName,
+    );
     return (parsedByFile[fileName] || []).map((tx: any) => ({
       accountName,
       date: tx.date,
@@ -67,12 +82,20 @@ function buildAutoResolvePromptSections(
   existingHashes: Set<string>,
 ) {
   return fileNames.map((fileName, index) => {
-    const accountName = resolveAccountName(accountNames[fileName], budgetAccounts, `Account ${index + 1}`);
+    const accountName = resolveAccountName(
+      accountNames[fileName],
+      budgetAccounts,
+      `Account ${index + 1}`,
+    );
     const unique = (parsedByFile[fileName] || []).filter(
       (tx: any) => !tx.hash || !existingHashes.has(tx.hash),
     );
     const header = 'Date,Description,Amount,Hash';
-    const lines = unique.map((tx: any) => `${tx.date},"${tx.description}",${tx.amount},"${tx.hash}"`).join('\n');
+    const lines = unique
+      .map(
+        (tx: any) => `${tx.date},"${tx.description}",${tx.amount},"${tx.hash}"`,
+      )
+      .join('\n');
     return {
       fileName,
       accountId: accountNames[fileName],
@@ -86,8 +109,19 @@ function buildAutoResolvePromptSections(
 // --- Planner result handling ---
 
 interface PlannerResultHandlers {
-  setError: (error: { title: string; message: string; isRetryable: boolean; originalError: string }) => void;
-  showInfo: (title: string, message: string, type: 'info' | 'success' | 'warning', actionLabel?: string, onAction?: () => void) => void;
+  setError: (error: {
+    title: string;
+    message: string;
+    isRetryable: boolean;
+    originalError: string;
+  }) => void;
+  showInfo: (
+    title: string,
+    message: string,
+    type: 'info' | 'success' | 'warning',
+    actionLabel?: string,
+    onAction?: () => void,
+  ) => void;
   closeInfo: () => void;
   reprocessWithoutDuplicateFilter: () => void;
   openMatchReview: (matches: any[], transactions: any[]) => void;
@@ -109,8 +143,16 @@ export function handlePlannerResult(
   }
 
   if ('error' in result) {
-    const message = typeof result.error === 'string' ? result.error : 'An error occurred processing the transactions';
-    ui.setError({ title: 'Transaction Processing Error', message, isRetryable: false, originalError: message });
+    const message =
+      typeof result.error === 'string'
+        ? result.error
+        : 'An error occurred processing the transactions';
+    ui.setError({
+      title: 'Transaction Processing Error',
+      message,
+      isRetryable: false,
+      originalError: message,
+    });
     return;
   }
 
@@ -120,7 +162,10 @@ export function handlePlannerResult(
       `${result.message}\n\nIf you skipped some matches last time, you can re-run matching on all transactions.`,
       'info',
       'Match All Transactions',
-      () => { ui.closeInfo(); ui.reprocessWithoutDuplicateFilter(); },
+      () => {
+        ui.closeInfo();
+        ui.reprocessWithoutDuplicateFilter();
+      },
     );
     return;
   }
@@ -131,7 +176,9 @@ export function handlePlannerResult(
   }
 
   const matches = Array.isArray(result.matches) ? result.matches : [];
-  const transactions = Array.isArray(result.transactions) ? result.transactions : [];
+  const transactions = Array.isArray(result.transactions)
+    ? result.transactions
+    : [];
 
   if (matches.length > 0) {
     setInitialMatchCount(matches.length);
@@ -163,7 +210,9 @@ interface AIProcessors {
   processAIResponse: (response: string) => Promise<void>;
   processTransactionMatching: (config?: any) => Promise<void>;
   startAnalysis: (fileTransactions?: FileTransaction[]) => Promise<any>;
-  generateAnalysisPrompt: (fileTransactions?: FileTransaction[]) => Promise<string | null>;
+  generateAnalysisPrompt: (
+    fileTransactions?: FileTransaction[],
+  ) => Promise<string | null>;
   fetchPlaidTransactions: (...args: any[]) => Promise<any>;
 }
 
@@ -181,7 +230,11 @@ interface UseReconciliationHandlersConfig {
   budgetAccounts: any[];
   plannerItems: ItemEvent[];
   linkedPlaidAccountIds: string[];
-  onLoadingChange?: (isLoading: boolean, stage?: string, message?: string) => void;
+  onLoadingChange?: (
+    isLoading: boolean,
+    stage?: string,
+    message?: string,
+  ) => void;
   file: FileState;
   ai: AIProcessors;
   workflow: WorkflowActions;
@@ -191,22 +244,36 @@ interface UseReconciliationHandlersConfig {
  * Encapsulates mode-aware business logic for the reconciliation dialog:
  * prompt generation, response validation, and integrated AI dispatch.
  */
-export function useReconciliationHandlers(config: UseReconciliationHandlersConfig) {
+export function useReconciliationHandlers(
+  config: UseReconciliationHandlersConfig,
+) {
   const {
-    mode, transactionSource, items, budgetAccounts, plannerItems,
-    linkedPlaidAccountIds, onLoadingChange, file, ai, workflow,
+    mode,
+    transactionSource,
+    items,
+    budgetAccounts,
+    plannerItems,
+    linkedPlaidAccountIds,
+    onLoadingChange,
+    file,
+    ai,
+    workflow,
   } = config;
 
-  const [compareBudgetAnalysis, setCompareBudgetAnalysis] = useState<BudgetAnalysisResponse | null>(null);
+  const [compareBudgetAnalysis, setCompareBudgetAnalysis] =
+    useState<BudgetAnalysisResponse | null>(null);
   const isAutoResolve = mode === 'auto-resolve';
 
   /** Live-validate AI response text as the user types. Returns null if not parseable yet. */
-  const validateResponse = useCallback((value: string) => {
-    if (!value.trim()) return undefined;
-    return isAutoResolve
-      ? validateAIResponse(value, aiTransactionMatchingResponseSchema)
-      : validateAIResponse(value, BudgetAnalysisAIResponseSchema);
-  }, [isAutoResolve]);
+  const validateResponse = useCallback(
+    (value: string) => {
+      if (!value.trim()) return undefined;
+      return isAutoResolve
+        ? validateAIResponse(value, aiTransactionMatchingResponseSchema)
+        : validateAIResponse(value, BudgetAnalysisAIResponseSchema);
+    },
+    [isAutoResolve],
+  );
 
   /** Generate a BYOAI prompt for the current mode. */
   const generatePrompt = useCallback(async () => {
@@ -215,52 +282,79 @@ export function useReconciliationHandlers(config: UseReconciliationHandlersConfi
     try {
       if (isAutoResolve) {
         const sections = buildAutoResolvePromptSections(
-          file.fileNames, file.accountNames, file.parsedTransactionsByFile,
-          budgetAccounts, plannerItems, collectExistingHashes(plannerItems),
+          file.fileNames,
+          file.accountNames,
+          file.parsedTransactionsByFile,
+          budgetAccounts,
+          plannerItems,
+          collectExistingHashes(plannerItems),
         );
         workflow.goToPromptStep(
-          PromptGenerationService.generatePlannerMatchingPromptWithContext(sections),
+          PromptGenerationService.generatePlannerMatchingPromptWithContext(
+            sections,
+          ),
         );
       } else {
-        const txns = buildFileTransactions(file.fileNames, file.accountNames, file.parsedTransactionsByFile, budgetAccounts);
+        const txns = buildFileTransactions(
+          file.fileNames,
+          file.accountNames,
+          file.parsedTransactionsByFile,
+          budgetAccounts,
+        );
         const prompt = await ai.generateAnalysisPrompt(txns);
         if (prompt) workflow.goToPromptStep(prompt);
         else workflow.setError('Failed to generate prompt. Please try again.');
       }
     } catch (err) {
-      workflow.setError(err instanceof Error ? err.message : 'Failed to generate prompt');
+      workflow.setError(
+        err instanceof Error ? err.message : 'Failed to generate prompt',
+      );
     }
   }, [isAutoResolve, file, budgetAccounts, plannerItems, workflow, ai]);
 
   /** Process a pasted BYOAI response for the current mode. */
-  const processResponse = useCallback(async (aiResponse: string) => {
-    workflow.setError('');
-    workflow.setValidationErrors([]);
-    workflow.setPlannerError(null);
+  const processResponse = useCallback(
+    async (aiResponse: string) => {
+      workflow.setError('');
+      workflow.setValidationErrors([]);
+      workflow.setPlannerError(null);
 
-    try {
-      if (isAutoResolve) {
-        await ai.processAIResponse(aiResponse);
-        return;
-      }
+      try {
+        if (isAutoResolve) {
+          await ai.processAIResponse(aiResponse);
+          return;
+        }
 
-      const result = validateAIResponse(aiResponse, BudgetAnalysisAIResponseSchema);
-      if (!result) {
-        workflow.setError('Failed to parse AI response. Please check the format.');
-        return;
+        const result = validateAIResponse(
+          aiResponse,
+          BudgetAnalysisAIResponseSchema,
+        );
+        if (!result) {
+          workflow.setError(
+            'Failed to parse AI response. Please check the format.',
+          );
+          return;
+        }
+        if (!result.success) {
+          workflow.setValidationErrors(result.errors);
+          return;
+        }
+        const validIds = new Set(items.map((i) => i.id));
+        result.data.updates = result.data.updates.filter((u) =>
+          validIds.has(u.itemId),
+        );
+        result.data.removals = result.data.removals.filter((r) =>
+          validIds.has(r.itemId),
+        );
+        setCompareBudgetAnalysis(result.data);
+      } catch (err) {
+        workflow.setError(
+          err instanceof Error ? err.message : 'Failed to process AI response',
+        );
       }
-      if (!result.success) {
-        workflow.setValidationErrors(result.errors);
-        return;
-      }
-      const validIds = new Set(items.map((i) => i.id));
-      result.data.updates = result.data.updates.filter((u) => validIds.has(u.itemId));
-      result.data.removals = result.data.removals.filter((r) => validIds.has(r.itemId));
-      setCompareBudgetAnalysis(result.data);
-    } catch (err) {
-      workflow.setError(err instanceof Error ? err.message : 'Failed to process AI response');
-    }
-  }, [isAutoResolve, items, ai, workflow]);
+    },
+    [isAutoResolve, items, ai, workflow],
+  );
 
   /** Run integrated AI analysis for the current mode and transaction source. */
   const runIntegratedAnalysis = useCallback(async () => {
@@ -269,13 +363,25 @@ export function useReconciliationHandlers(config: UseReconciliationHandlersConfi
     } else {
       await runCompareBudgetIntegrated();
     }
-  }, [isAutoResolve, transactionSource, file, linkedPlaidAccountIds, budgetAccounts, ai, onLoadingChange]);
+  }, [
+    isAutoResolve,
+    transactionSource,
+    file,
+    linkedPlaidAccountIds,
+    budgetAccounts,
+    ai,
+    onLoadingChange,
+  ]);
 
   async function runAutoResolveIntegrated() {
     if (transactionSource === 'plaid' && linkedPlaidAccountIds.length > 0) {
       file.setError('');
       try {
-        const result = await ai.fetchPlaidTransactions(linkedPlaidAccountIds, budgetAccounts, onLoadingChange);
+        const result = await ai.fetchPlaidTransactions(
+          linkedPlaidAccountIds,
+          budgetAccounts,
+          onLoadingChange,
+        );
         if (result?.kind === 'plaid_error') {
           // Surface the Plaid error directly so the user sees actionable
           // guidance (most importantly the Reconnect prompt for
@@ -290,7 +396,9 @@ export function useReconciliationHandlers(config: UseReconciliationHandlersConfi
         }
         if (!result || result.kind === 'empty') {
           onLoadingChange?.(false);
-          workflow.setError('No transactions found for linked accounts. Use the Upload File tab or link accounts in account settings.');
+          workflow.setError(
+            'No transactions found for linked accounts. Use the Upload File tab or link accounts in account settings.',
+          );
           return;
         }
         await ai.processTransactionMatching({
@@ -299,7 +407,9 @@ export function useReconciliationHandlers(config: UseReconciliationHandlersConfi
           overrideConfig: result.state,
         });
       } catch (err) {
-        workflow.setError(err instanceof Error ? err.message : 'Failed to load transactions');
+        workflow.setError(
+          err instanceof Error ? err.message : 'Failed to load transactions',
+        );
       } finally {
         onLoadingChange?.(false);
       }
@@ -309,7 +419,9 @@ export function useReconciliationHandlers(config: UseReconciliationHandlersConfi
     try {
       await ai.processTransactionMatching();
     } catch (err) {
-      workflow.setError(err instanceof Error ? err.message : 'Failed to process transactions');
+      workflow.setError(
+        err instanceof Error ? err.message : 'Failed to process transactions',
+      );
     } finally {
       onLoadingChange?.(false);
     }
@@ -322,10 +434,17 @@ export function useReconciliationHandlers(config: UseReconciliationHandlersConfi
         return;
       }
       if (!requireFileContent(file.transactionText, file.setError)) return;
-      const txns = buildFileTransactions(file.fileNames, file.accountNames, file.parsedTransactionsByFile, budgetAccounts);
+      const txns = buildFileTransactions(
+        file.fileNames,
+        file.accountNames,
+        file.parsedTransactionsByFile,
+        budgetAccounts,
+      );
       await ai.startAnalysis(txns);
     } catch (err) {
-      workflow.setError(err instanceof Error ? err.message : 'Failed to analyze budget');
+      workflow.setError(
+        err instanceof Error ? err.message : 'Failed to analyze budget',
+      );
     }
   }
 

@@ -44,11 +44,14 @@ export function handleBulkUpdate(
     const eventTime = new Date(event.timestamp).getTime();
 
     if (eventTime < store.lastEventTimestamp) {
-      console.warn('[SSE] OUT OF ORDER EVENT DETECTED - Force refreshing budget', {
-        eventTime: new Date(eventTime).toISOString(),
-        lastEventTime: new Date(store.lastEventTimestamp).toISOString(),
-        timeDiff: store.lastEventTimestamp - eventTime,
-      });
+      console.warn(
+        '[SSE] OUT OF ORDER EVENT DETECTED - Force refreshing budget',
+        {
+          eventTime: new Date(eventTime).toISOString(),
+          lastEventTime: new Date(store.lastEventTimestamp).toISOString(),
+          timeDiff: store.lastEventTimestamp - eventTime,
+        },
+      );
 
       store.refetchCurrentBudget();
       return;
@@ -63,10 +66,16 @@ export function handleBulkUpdate(
   }
 
   const budgetChanges = event.changes.filter((c) => c.entityType === 'budget');
-  const accountChanges = event.changes.filter((c) => c.entityType === 'account');
-  const categoryChanges = event.changes.filter((c) => c.entityType === 'category');
+  const accountChanges = event.changes.filter(
+    (c) => c.entityType === 'account',
+  );
+  const categoryChanges = event.changes.filter(
+    (c) => c.entityType === 'category',
+  );
   const itemChanges = event.changes.filter((c) => c.entityType === 'item');
-  const itemEventChanges = event.changes.filter((c) => c.entityType === 'item-event');
+  const itemEventChanges = event.changes.filter(
+    (c) => c.entityType === 'item-event',
+  );
 
   if (budgetChanges.length > 0) {
     const current = store.currentBudgets;
@@ -121,7 +130,9 @@ export function handleBulkUpdate(
 
       for (const change of itemEventChanges) {
         if (change.data) {
-          const changeData = normalizeChangeDates(change.data as ItemEventChange);
+          const changeData = normalizeChangeDates(
+            change.data as ItemEventChange,
+          );
 
           const index = updated.findIndex(
             (c) => c.schId === changeData.schId && c.pos === changeData.pos,
@@ -136,8 +147,7 @@ export function handleBulkUpdate(
           updated = updated.filter(
             (c) =>
               !(
-                c.itemId === change.itemId &&
-                c.pos === Number(change.entityId)
+                c.itemId === change.itemId && c.pos === Number(change.entityId)
               ),
           );
         }
@@ -183,11 +193,14 @@ export function handleCompositeUpdate(
     const eventTime = new Date(event.timestamp).getTime();
 
     if (eventTime < store.lastEventTimestamp) {
-      console.warn('[SSE] OUT OF ORDER EVENT DETECTED - Force refreshing budget', {
-        eventTime: new Date(eventTime).toISOString(),
-        lastEventTime: new Date(store.lastEventTimestamp).toISOString(),
-        timeDiff: store.lastEventTimestamp - eventTime,
-      });
+      console.warn(
+        '[SSE] OUT OF ORDER EVENT DETECTED - Force refreshing budget',
+        {
+          eventTime: new Date(eventTime).toISOString(),
+          lastEventTime: new Date(store.lastEventTimestamp).toISOString(),
+          timeDiff: store.lastEventTimestamp - eventTime,
+        },
+      );
 
       store.refetchCurrentBudget();
       return;
@@ -231,7 +244,9 @@ export function handleCompositeUpdate(
   if (accountIds && accountIds.length > 0 && event.operation === 'deleted') {
     const accounts = store.currentAccounts;
     if (accounts) {
-      const updatedAccounts = accounts.filter((a) => !accountIds.includes(a.id));
+      const updatedAccounts = accounts.filter(
+        (a) => !accountIds.includes(a.id),
+      );
       store.setAccounts(updatedAccounts);
 
       if (
@@ -246,7 +261,9 @@ export function handleCompositeUpdate(
   if (categoryIds && categoryIds.length > 0 && event.operation === 'deleted') {
     const categories = store.currentCategories;
     if (categories) {
-      const updatedCategories = categories.filter((c) => !categoryIds.includes(c.id));
+      const updatedCategories = categories.filter(
+        (c) => !categoryIds.includes(c.id),
+      );
       store.setCategories(updatedCategories);
 
       if (
@@ -275,7 +292,11 @@ export function handleCompositeUpdate(
     }
   }
 
-  if (itemEventIds && itemEventIds.length > 0 && event.operation === 'deleted') {
+  if (
+    itemEventIds &&
+    itemEventIds.length > 0 &&
+    event.operation === 'deleted'
+  ) {
     const changes = store.rawChanges;
     if (changes) {
       const idsToRemove = new Set(itemEventIds);
@@ -285,11 +306,11 @@ export function handleCompositeUpdate(
   }
 
   // Handle data updates
-  const hasDataUpdates = event.data && (
-    (event.data.items && event.data.items.length > 0) ||
-    (event.data.accounts && event.data.accounts.length > 0) ||
-    (event.data.history && event.data.history.length > 0)
-  );
+  const hasDataUpdates =
+    event.data &&
+    ((event.data.items && event.data.items.length > 0) ||
+      (event.data.accounts && event.data.accounts.length > 0) ||
+      (event.data.history && event.data.history.length > 0));
   if (
     event.operation === 'updated' ||
     event.operation === 'created' ||
@@ -301,7 +322,9 @@ export function handleCompositeUpdate(
     if (event.data) {
       if (event.data.items && event.data.items.length > 0) {
         const items = store.currentItems || [];
-        const incomingItems = (event.data.items as Item[]).map(normalizeItemDates);
+        const incomingItems = (event.data.items as Item[]).map(
+          normalizeItemDates,
+        );
 
         const itemMap = new Map(items.map((i) => [i.id, i]));
         incomingItems.forEach((item) => {
@@ -337,7 +360,9 @@ export function handleCompositeUpdate(
         }
 
         if (event.data.history && event.data.history.length > 0) {
-          const incomingHistory = (event.data.history as HistoryItem[]).map(normalizeHistoryDates);
+          const incomingHistory = (event.data.history as HistoryItem[]).map(
+            normalizeHistoryDates,
+          );
           store.emitHistoryItemsAdded(incomingHistory);
         }
       }
@@ -396,7 +421,10 @@ export function handleCompositeUpdate(
         Promise.all(reloadPromises)
           .then(() => acknowledgeEvent(event))
           .catch((error) => {
-            console.error('Error reloading entities after composite update:', error);
+            console.error(
+              'Error reloading entities after composite update:',
+              error,
+            );
           });
         return;
       }

@@ -9,7 +9,9 @@ import { TraceLogger } from '../utils/logger';
 import { areValidUuids } from '@my-eb-app/shared';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 
-const sseApp = new Hono<{ Variables: { user: DecodedIdToken; pgUserId: string; correlationId?: string } }>();
+const sseApp = new Hono<{
+  Variables: { user: DecodedIdToken; pgUserId: string; correlationId?: string };
+}>();
 
 // Apply standard auth middleware (uses Authorization header)
 // Using @microsoft/fetch-event-source allows us to send custom headers
@@ -59,7 +61,10 @@ sseApp.get('/stream', async (c) => {
     // the stream and release the Cloud Run concurrency slot. If a future
     // change regresses the slot-leak fix, this log line stops appearing
     // immediately after "client abort" entries.
-    logger.info('[SSE] Handler returned, stream closing', { userId, connectionId });
+    logger.info('[SSE] Handler returned, stream closing', {
+      userId,
+      connectionId,
+    });
   });
 });
 
@@ -104,7 +109,10 @@ sseApp.post('/ack', async (c) => {
     }
 
     await redisService.ackEvents(user.firebase_uid, eventIds);
-    logger.info('[SSE] Events acknowledged', { count: eventIds.length, firebaseUid: user.firebase_uid });
+    logger.info('[SSE] Events acknowledged', {
+      count: eventIds.length,
+      firebaseUid: user.firebase_uid,
+    });
 
     return c.json({ acknowledged: eventIds.length });
   } catch (error) {

@@ -75,7 +75,7 @@ export async function runJob<T extends JobResult>(
   c: Context,
   jobName: string,
   jobFn: JobFunction<T>,
-  options: JobRunnerOptions = {}
+  options: JobRunnerOptions = {},
 ): Promise<Response> {
   const repo = createJobExecutionRepository();
   const startTime = Date.now();
@@ -90,7 +90,10 @@ export async function runJob<T extends JobResult>(
     }
   } catch (dbError) {
     // If we can't even start the job record, log and continue anyway
-    console.error(`[${jobName}] Failed to create job execution record:`, dbError);
+    console.error(
+      `[${jobName}] Failed to create job execution record:`,
+      dbError,
+    );
     jobId = options.jobId || `${jobName}-${Date.now()}`;
   }
 
@@ -107,9 +110,15 @@ export async function runJob<T extends JobResult>(
     // Update job execution record
     if (!options.skipLogging) {
       try {
-        await repo.completeJob({ jobId, result: result as Record<string, unknown> });
+        await repo.completeJob({
+          jobId,
+          result: result as Record<string, unknown>,
+        });
       } catch (dbError) {
-        console.error(`[${jobName}] Failed to update job execution record:`, dbError);
+        console.error(
+          `[${jobName}] Failed to update job execution record:`,
+          dbError,
+        );
       }
     }
 
@@ -138,7 +147,10 @@ export async function runJob<T extends JobResult>(
           error: error instanceof Error ? error : new Error(errorMessage),
         });
       } catch (dbError) {
-        console.error(`[${jobName}] Failed to update job execution record with error:`, dbError);
+        console.error(
+          `[${jobName}] Failed to update job execution record with error:`,
+          dbError,
+        );
       }
     }
 
@@ -166,7 +178,7 @@ export async function runJob<T extends JobResult>(
 export async function executeJob<T extends JobResult>(
   jobName: string,
   jobFn: JobFunction<T>,
-  options: JobRunnerOptions = {}
+  options: JobRunnerOptions = {},
 ): Promise<{ jobId: string; durationMs: number; result: T }> {
   const repo = createJobExecutionRepository();
   const startTime = Date.now();
@@ -180,7 +192,10 @@ export async function executeJob<T extends JobResult>(
       jobId = await repo.startJob({ jobName, jobId: options.jobId });
     }
   } catch (dbError) {
-    console.error(`[${jobName}] Failed to create job execution record:`, dbError);
+    console.error(
+      `[${jobName}] Failed to create job execution record:`,
+      dbError,
+    );
     jobId = options.jobId || `${jobName}-${Date.now()}`;
   }
 
@@ -194,9 +209,15 @@ export async function executeJob<T extends JobResult>(
 
     if (!options.skipLogging) {
       try {
-        await repo.completeJob({ jobId, result: result as Record<string, unknown> });
+        await repo.completeJob({
+          jobId,
+          result: result as Record<string, unknown>,
+        });
       } catch (dbError) {
-        console.error(`[${jobName}] Failed to update job execution record:`, dbError);
+        console.error(
+          `[${jobName}] Failed to update job execution record:`,
+          dbError,
+        );
       }
     }
 
@@ -213,7 +234,10 @@ export async function executeJob<T extends JobResult>(
           error: error instanceof Error ? error : new Error(String(error)),
         });
       } catch (dbError) {
-        console.error(`[${jobName}] Failed to update job execution record with error:`, dbError);
+        console.error(
+          `[${jobName}] Failed to update job execution record with error:`,
+          dbError,
+        );
       }
     }
 

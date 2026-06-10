@@ -999,7 +999,10 @@ const D3UpcomingBillsChart = forwardRef<
           .attr('text-anchor', 'middle')
           .attr('dominant-baseline', 'middle')
           .attr('fill', 'white')
-          .style('font-size', `${Math.max(scaledFontSizes.xAxisTick * 1.2, 16)}px`)
+          .style(
+            'font-size',
+            `${Math.max(scaledFontSizes.xAxisTick * 1.2, 16)}px`,
+          )
           .style('font-weight', '600')
           .style('pointer-events', 'none')
           .text('✓');

@@ -40,10 +40,7 @@ const DelayedSpinner: React.FC<DelayedSpinnerProps> = ({
         ...style,
       }}
     >
-      <IonSpinner
-        name="lines-sharp-small"
-        style={{ transform: 'scale(2)' }}
-      />
+      <IonSpinner name="lines-sharp-small" style={{ transform: 'scale(2)' }} />
     </div>
   );
 
@@ -53,11 +50,7 @@ const DelayedSpinner: React.FC<DelayedSpinnerProps> = ({
   }
 
   // Full-page mode: wrap in IonContent for proper centering
-  return (
-    <IonContent className="ion-text-center">
-      {spinner}
-    </IonContent>
-  );
+  return <IonContent className="ion-text-center">{spinner}</IonContent>;
 };
 
 export default DelayedSpinner;

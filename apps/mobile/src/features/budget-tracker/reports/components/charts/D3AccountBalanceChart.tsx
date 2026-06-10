@@ -122,10 +122,15 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
 
   // Editing state
   const [editingAccount, setEditingAccount] = useState<Account | null>(null);
-  const [editingItemEvent, setEditingItemEvent] = useState<ItemEvent | null>(null);
+  const [editingItemEvent, setEditingItemEvent] = useState<ItemEvent | null>(
+    null,
+  );
 
   const { fontSize } = useFontSize();
-  const scaledFontSizes = useMemo(() => getScaledChartFonts(fontSize), [fontSize]);
+  const scaledFontSizes = useMemo(
+    () => getScaledChartFonts(fontSize),
+    [fontSize],
+  );
 
   // Zoom functionality
   const {
@@ -184,9 +189,10 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
 
   // Filter accounts based on hidden settings and sort alphabetically
   const visibleAccounts = useMemo(
-    () => accounts
-      .filter((account) => !hiddenAccountIds.includes(account.id))
-      .sort((a, b) => (a.nm || '').localeCompare(b.nm || '')),
+    () =>
+      accounts
+        .filter((account) => !hiddenAccountIds.includes(account.id))
+        .sort((a, b) => (a.nm || '').localeCompare(b.nm || '')),
     [accounts, hiddenAccountIds],
   );
 
@@ -289,190 +295,190 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
     const chartData: ChartDataPoint[] = [];
 
     // Process events using pre-calculated totals
-      const { startDate, endDate } = getDateRangeForPeriod(
-        selectedPeriod,
-        DateUtils.toDateAtNoon(new Date()),
-        itemEvents,
-        categories,
-        periodOffset,
+    const { startDate, endDate } = getDateRangeForPeriod(
+      selectedPeriod,
+      DateUtils.toDateAtNoon(new Date()),
+      itemEvents,
+      categories,
+      periodOffset,
+    );
+
+    // Group events by date
+    const eventsByDate = new Map<string, ItemEvent[]>();
+    itemEvents.forEach((itemEvent) => {
+      const dateKey = DateUtils.toDateAtNoon(itemEvent.payOn).toISOString();
+      if (!eventsByDate.has(dateKey)) {
+        eventsByDate.set(dateKey, []);
+      }
+      eventsByDate.get(dateKey)!.push(itemEvent);
+    });
+
+    // Initialize running balances from account starting balances
+    const runningBalances: { [key: string]: number } = {};
+    accounts.forEach((account) => {
+      runningBalances[account.nm] = account.bal || 0;
+    });
+
+    // Sort dates and create data points
+    const sortedDates = Array.from(eventsByDate.keys()).sort();
+
+    sortedDates.forEach((dateKey) => {
+      const date = new Date(dateKey);
+      const dayEvents = eventsByDate.get(dateKey)!;
+
+      // Use pre-calculated totals from the last event on this date
+      const lastEventWithTotals = dayEvents
+        .filter((e) => e.totals && e.totals.length > 0)
+        .pop();
+
+      if (lastEventWithTotals && lastEventWithTotals.totals) {
+        // Use the actual balances from the event totals
+        lastEventWithTotals.totals.forEach((total) => {
+          runningBalances[total.nm] = total.bal;
+        });
+      }
+
+      // Calculate total
+      const total = Object.values(runningBalances).reduce(
+        (sum, bal) => sum + bal,
+        0,
       );
 
-      // Group events by date
-      const eventsByDate = new Map<string, ItemEvent[]>();
-      itemEvents.forEach((itemEvent) => {
-        const dateKey = DateUtils.toDateAtNoon(itemEvent.payOn).toISOString();
-        if (!eventsByDate.has(dateKey)) {
-          eventsByDate.set(dateKey, []);
-        }
-        eventsByDate.get(dateKey)!.push(itemEvent);
+      // Create data point
+      chartData.push({
+        date,
+        dateLabel: date.toLocaleDateString('en-US', {
+          month: 'short',
+          day: 'numeric',
+          year: 'numeric',
+        }),
+        total,
+        ...runningBalances,
       });
+    });
 
-      // Initialize running balances from account starting balances
-      const runningBalances: { [key: string]: number } = {};
+    // Filter to only include the selected period
+    const periodData = chartData.filter(
+      (d) => d.date >= startDate && d.date < endDate,
+    );
+
+    // Ensure we have data points for start and end dates
+    const hasStartDate = periodData.some(
+      (d) =>
+        d.date.toISOString().split('T')[0] ===
+        startDate.toISOString().split('T')[0],
+    );
+    const hasEndDate = periodData.some((d) => {
+      const dayBeforeEnd = new Date(endDate);
+      dayBeforeEnd.setDate(dayBeforeEnd.getDate() - 1);
+      return (
+        d.date.toISOString().split('T')[0] ===
+        dayBeforeEnd.toISOString().split('T')[0]
+      );
+    });
+
+    // Add start date if missing
+    if (!hasStartDate) {
+      // Start with initial account balances
+      const startBalances: { [key: string]: number } = {};
       accounts.forEach((account) => {
-        runningBalances[account.nm] = account.bal || 0;
+        startBalances[account.nm] = account.bal || 0;
       });
-
-      // Sort dates and create data points
-      const sortedDates = Array.from(eventsByDate.keys()).sort();
-
-      sortedDates.forEach((dateKey) => {
-        const date = new Date(dateKey);
-        const dayEvents = eventsByDate.get(dateKey)!;
-
-        // Use pre-calculated totals from the last event on this date
-        const lastEventWithTotals = dayEvents
-          .filter((e) => e.totals && e.totals.length > 0)
-          .pop();
-
-        if (lastEventWithTotals && lastEventWithTotals.totals) {
-          // Use the actual balances from the event totals
-          lastEventWithTotals.totals.forEach((total) => {
-            runningBalances[total.nm] = total.bal;
-          });
-        }
-
-        // Calculate total
-        const total = Object.values(runningBalances).reduce(
-          (sum, bal) => sum + bal,
-          0,
-        );
-
-        // Create data point
-        chartData.push({
-          date,
-          dateLabel: date.toLocaleDateString('en-US', {
-            month: 'short',
-            day: 'numeric',
-            year: 'numeric',
-          }),
-          total,
-          ...runningBalances,
-        });
-      });
-
-      // Filter to only include the selected period
-      const periodData = chartData.filter(
-        (d) => d.date >= startDate && d.date < endDate,
+      const startTotal = Object.values(startBalances).reduce(
+        (sum, bal) => sum + bal,
+        0,
       );
 
-      // Ensure we have data points for start and end dates
-      const hasStartDate = periodData.some(
-        (d) =>
-          d.date.toISOString().split('T')[0] ===
-          startDate.toISOString().split('T')[0],
-      );
-      const hasEndDate = periodData.some((d) => {
-        const dayBeforeEnd = new Date(endDate);
-        dayBeforeEnd.setDate(dayBeforeEnd.getDate() - 1);
-        return (
-          d.date.toISOString().split('T')[0] ===
-          dayBeforeEnd.toISOString().split('T')[0]
-        );
+      periodData.unshift({
+        date: startDate,
+        dateLabel: startDate.toLocaleDateString('en-US', {
+          month: 'short',
+          day: 'numeric',
+          year: 'numeric',
+        }),
+        total: startTotal,
+        ...startBalances,
       });
+    }
 
-      // Add start date if missing
-      if (!hasStartDate) {
-        // Start with initial account balances
-        const startBalances: { [key: string]: number } = {};
-        accounts.forEach((account) => {
-          startBalances[account.nm] = account.bal || 0;
-        });
-        const startTotal = Object.values(startBalances).reduce(
-          (sum, bal) => sum + bal,
-          0,
-        );
+    // Add end date if missing
+    if (!hasEndDate && periodData.length > 0) {
+      const lastPoint = periodData[periodData.length - 1];
+      const dayBeforeEnd = new Date(endDate);
+      dayBeforeEnd.setDate(dayBeforeEnd.getDate() - 1);
 
-        periodData.unshift({
-          date: startDate,
-          dateLabel: startDate.toLocaleDateString('en-US', {
-            month: 'short',
-            day: 'numeric',
-            year: 'numeric',
-          }),
-          total: startTotal,
-          ...startBalances,
-        });
-      }
+      periodData.push({
+        date: dayBeforeEnd,
+        dateLabel: dayBeforeEnd.toLocaleDateString('en-US', {
+          month: 'short',
+          day: 'numeric',
+          year: 'numeric',
+        }),
+        total: lastPoint.total,
+        ...Object.fromEntries(
+          accounts.map((acc) => [acc.nm, lastPoint[acc.nm] || 0]),
+        ),
+      });
+    }
 
-      // Add end date if missing
-      if (!hasEndDate && periodData.length > 0) {
-        const lastPoint = periodData[periodData.length - 1];
-        const dayBeforeEnd = new Date(endDate);
-        dayBeforeEnd.setDate(dayBeforeEnd.getDate() - 1);
+    const finalBalances =
+      periodData.length > 0 ? periodData[periodData.length - 1] : null;
 
-        periodData.push({
-          date: dayBeforeEnd,
-          dateLabel: dayBeforeEnd.toLocaleDateString('en-US', {
-            month: 'short',
-            day: 'numeric',
-            year: 'numeric',
-          }),
-          total: lastPoint.total,
-          ...Object.fromEntries(
-            accounts.map((acc) => [acc.nm, lastPoint[acc.nm] || 0]),
-          ),
-        });
-      }
+    // Track individual transaction events for each account
+    interface TransactionEvent {
+      id: string;
+      date: Date;
+      amount: number;
+      name: string;
+      type: 'I' | 'E'; // Income or Expense
+    }
 
-      const finalBalances =
-        periodData.length > 0 ? periodData[periodData.length - 1] : null;
+    // Build a map of account name -> array of transaction events
+    const transactionEventsMap = new Map<string, TransactionEvent[]>();
+    const eventsByAccountMap = new Map<string, ItemEvent[]>();
 
-      // Track individual transaction events for each account
-      interface TransactionEvent {
-        id: string;
-        date: Date;
-        amount: number;
-        name: string;
-        type: 'I' | 'E'; // Income or Expense
-      }
+    // Track all events for each account (itemEvents excludes resolved)
+    itemEvents.forEach((itemEvent) => {
+      // Track both income (I) and expense (E) events within the period
+      if (
+        itemEvent.item &&
+        (itemEvent.item.category?.typ === 'I' ||
+          itemEvent.item.category?.typ === 'E') &&
+        itemEvent.payOn >= startDate &&
+        itemEvent.payOn < endDate
+      ) {
+        const accountName = itemEvent.item.account.nm;
 
-      // Build a map of account name -> array of transaction events
-      const transactionEventsMap = new Map<string, TransactionEvent[]>();
-      const eventsByAccountMap = new Map<string, ItemEvent[]>();
-
-      // Track all events for each account (itemEvents excludes resolved)
-      itemEvents.forEach((itemEvent) => {
-        // Track both income (I) and expense (E) events within the period
-        if (
-          itemEvent.item &&
-          (itemEvent.item.category?.typ === 'I' ||
-            itemEvent.item.category?.typ === 'E') &&
-          itemEvent.payOn >= startDate &&
-          itemEvent.payOn < endDate
-        ) {
-          const accountName = itemEvent.item.account.nm;
-
-          if (!transactionEventsMap.has(accountName)) {
-            transactionEventsMap.set(accountName, []);
-          }
-          if (!eventsByAccountMap.has(accountName)) {
-            eventsByAccountMap.set(accountName, []);
-          }
-
-          // Use actAmt — the actual or expected balance impact. This chart
-          // is plotting the real account-balance trajectory, so it needs
-          // the value that actually moved account.bal (resolved → actuals,
-          // unresolved → remaining projection). Using effAmt here would
-          // overcount under-budget resolved events.
-          transactionEventsMap.get(accountName)!.push({
-            id: itemEvent.id,
-            date: DateUtils.toDateAtNoon(itemEvent.payOn),
-            amount: itemEvent.actAmt || 0,
-            name: itemEvent.item.nm,
-            type: itemEvent.item.category.typ as 'I' | 'E',
-          });
-
-          eventsByAccountMap.get(accountName)!.push(itemEvent);
+        if (!transactionEventsMap.has(accountName)) {
+          transactionEventsMap.set(accountName, []);
         }
-      });
+        if (!eventsByAccountMap.has(accountName)) {
+          eventsByAccountMap.set(accountName, []);
+        }
 
-      return {
-        chartData: periodData,
-        finalBalances,
-        accountTransactionData: transactionEventsMap,
-        allEventsByAccount: eventsByAccountMap,
-      };
+        // Use actAmt — the actual or expected balance impact. This chart
+        // is plotting the real account-balance trajectory, so it needs
+        // the value that actually moved account.bal (resolved → actuals,
+        // unresolved → remaining projection). Using effAmt here would
+        // overcount under-budget resolved events.
+        transactionEventsMap.get(accountName)!.push({
+          id: itemEvent.id,
+          date: DateUtils.toDateAtNoon(itemEvent.payOn),
+          amount: itemEvent.actAmt || 0,
+          name: itemEvent.item.nm,
+          type: itemEvent.item.category.typ as 'I' | 'E',
+        });
+
+        eventsByAccountMap.get(accountName)!.push(itemEvent);
+      }
+    });
+
+    return {
+      chartData: periodData,
+      finalBalances,
+      accountTransactionData: transactionEventsMap,
+      allEventsByAccount: eventsByAccountMap,
+    };
   }, [itemEvents, accounts, categories, selectedPeriod, periodOffset]);
 
   // Account colors - use theme palette or fallback to defaults
@@ -587,7 +593,8 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
       // Build children array (without starting balance - that goes on the account line)
       const children: TreeLegendItem[] = [];
 
-      const calculatedStartingBalance = accountStartingBalances.get(account.id) || 0;
+      const calculatedStartingBalance =
+        accountStartingBalances.get(account.id) || 0;
 
       // Add all individual events as children. Use actAmt (real balance
       // impact) so the legend value matches the actual line movement on
@@ -642,9 +649,10 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
           name: account.nm,
           value: finalBalance,
           color,
-          metadata: calculatedStartingBalance !== finalBalance
-            ? { startingValue: calculatedStartingBalance }
-            : undefined,
+          metadata:
+            calculatedStartingBalance !== finalBalance
+              ? { startingValue: calculatedStartingBalance }
+              : undefined,
         });
       }
     });
@@ -690,11 +698,7 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
     hasAnimatedRef.current = true;
 
     const dimensions = dimensionsRef.current;
-    if (
-      !svgElement ||
-      dimensions.width <= 0 ||
-      dimensions.height <= 0
-    ) {
+    if (!svgElement || dimensions.width <= 0 || dimensions.height <= 0) {
       return;
     }
 
@@ -1945,8 +1949,8 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
           <>
             <span>Total</span>
             <span>
-              {NumberUtils.formatCurrency(visibleStartingTotal, currency)}{' '}
-              → {NumberUtils.formatCurrency(visibleTotal, currency)}
+              {NumberUtils.formatCurrency(visibleStartingTotal, currency)} →{' '}
+              {NumberUtils.formatCurrency(visibleTotal, currency)}
             </span>
           </>
         )}

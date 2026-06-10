@@ -34,7 +34,10 @@ export function useAIQuota(): UseAIQuotaResult {
   const fetchQuota = useCallback(async () => {
     try {
       const apiClient = ApiClient.getInstance();
-      const response = await apiClient.request<AIQuota>('GET', '/api/generate/quota');
+      const response = await apiClient.request<AIQuota>(
+        'GET',
+        '/api/generate/quota',
+      );
       setQuota(response);
     } catch (error) {
       console.debug('[useAIQuota] Failed to fetch AI quota:', error);
@@ -50,9 +53,10 @@ export function useAIQuota(): UseAIQuotaResult {
 
   // Subscribe to AI quota refresh events (triggered after icon generation via SSE)
   useEffect(() => {
-    const subscription = EntityStateStore.getInstance().aiQuotaRefresh$.subscribe(() => {
-      fetchQuota();
-    });
+    const subscription =
+      EntityStateStore.getInstance().aiQuotaRefresh$.subscribe(() => {
+        fetchQuota();
+      });
 
     return () => {
       subscription.unsubscribe();
@@ -61,7 +65,8 @@ export function useAIQuota(): UseAIQuotaResult {
 
   // User has enough credits if remaining >= minimum icon cost (2 cents)
   // If quota hasn't loaded yet, assume they have credits to avoid blocking UI
-  const hasCredits = quota === null || quota.remainingCents >= MIN_ICON_COST_CENTS;
+  const hasCredits =
+    quota === null || quota.remainingCents >= MIN_ICON_COST_CENTS;
 
   return {
     quota,

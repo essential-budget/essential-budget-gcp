@@ -62,8 +62,12 @@ Guidelines for tags:
 - Focus on terms users would search for
 
 Guidelines for expandedDescription:
-${imageBase64 ? `- IMPORTANT: Describe what you SEE in the provided image, not what you imagine
-- Look at the actual icon and describe its visual elements accurately` : `- Describe the visual elements (shape, objects, style)`}
+${
+  imageBase64
+    ? `- IMPORTANT: Describe what you SEE in the provided image, not what you imagine
+- Look at the actual icon and describe its visual elements accurately`
+    : `- Describe the visual elements (shape, objects, style)`
+}
 - Be specific enough that small modifications can create variations
 - Keep it under 200 characters
 - Use simple, clear language
@@ -101,7 +105,9 @@ ${imageBase64 ? 'Look at the attached icon image and describe what you actually 
 
     // Validate category is in allowed list
     const parsedCategory = parsed.category ?? '';
-    const category = (ICON_CATEGORY_NAMES as readonly string[]).includes(parsedCategory)
+    const category = (ICON_CATEGORY_NAMES as readonly string[]).includes(
+      parsedCategory,
+    )
       ? parsedCategory
       : 'Uncategorized';
 
@@ -116,9 +122,10 @@ ${imageBase64 ? 'Look at the attached icon image and describe what you actually 
       : [];
 
     // Get expanded description, truncate to 300 chars, fallback to original description
-    const expandedDescription = typeof parsed.expandedDescription === 'string'
-      ? parsed.expandedDescription.slice(0, 300)
-      : description;
+    const expandedDescription =
+      typeof parsed.expandedDescription === 'string'
+        ? parsed.expandedDescription.slice(0, 300)
+        : description;
 
     return {
       category,

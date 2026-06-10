@@ -64,7 +64,10 @@ export class RedisService {
 
   public async publish(channel: string, event: DataChangeEvent): Promise<void> {
     if (REDIS_DISABLED) return;
-    return this.eventBus.publish(channel, event as unknown as import('@eb-app/sse-server').SSEEvent);
+    return this.eventBus.publish(
+      channel,
+      event as unknown as import('@eb-app/sse-server').SSEEvent,
+    );
   }
 
   public async subscribe(
@@ -74,7 +77,9 @@ export class RedisService {
     if (REDIS_DISABLED) return;
     return this.eventBus.subscribe(
       channel,
-      handler as unknown as (event: import('@eb-app/sse-server').SSEEvent) => void,
+      handler as unknown as (
+        event: import('@eb-app/sse-server').SSEEvent,
+      ) => void,
     );
   }
 
@@ -85,7 +90,9 @@ export class RedisService {
     if (REDIS_DISABLED) return;
     return this.eventBus.unsubscribe(
       channel,
-      handler as unknown as (event: import('@eb-app/sse-server').SSEEvent) => void,
+      handler as unknown as (
+        event: import('@eb-app/sse-server').SSEEvent,
+      ) => void,
     );
   }
 
@@ -117,7 +124,10 @@ export class RedisService {
 
   // ── Connection Tracking (delegated) ───────────────────────────
 
-  public async registerConnection(connectionId: string, userId: string): Promise<void> {
+  public async registerConnection(
+    connectionId: string,
+    userId: string,
+  ): Promise<void> {
     return this.eventBus.registerConnection(connectionId, userId);
   }
 
@@ -125,13 +135,19 @@ export class RedisService {
     return this.eventBus.unregisterConnection(connectionId);
   }
 
-  public async getConnectionStats(): Promise<{ total: number; uniqueUsers: number }> {
+  public async getConnectionStats(): Promise<{
+    total: number;
+    uniqueUsers: number;
+  }> {
     return this.eventBus.getConnectionStats();
   }
 
   // ── Instance Tracking (delegated) ─────────────────────────────
 
-  public async updateInstanceStats(instanceId: string, connectionCount: number): Promise<void> {
+  public async updateInstanceStats(
+    instanceId: string,
+    connectionCount: number,
+  ): Promise<void> {
     return this.eventBus.updateInstanceStats(instanceId, connectionCount);
   }
 
@@ -170,7 +186,10 @@ export class RedisService {
     const usedMemoryBytes = parseBytes('used_memory');
     const maxMemoryBytes = parseBytes('maxmemory');
     const effectiveMaxBytes = maxMemoryBytes > 0 ? maxMemoryBytes : 1073741824;
-    const availableMemoryBytes = Math.max(0, effectiveMaxBytes - usedMemoryBytes);
+    const availableMemoryBytes = Math.max(
+      0,
+      effectiveMaxBytes - usedMemoryBytes,
+    );
     const usagePercent = (usedMemoryBytes / effectiveMaxBytes) * 100;
 
     return {

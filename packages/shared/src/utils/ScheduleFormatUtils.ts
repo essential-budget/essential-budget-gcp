@@ -38,7 +38,7 @@ export function formatSchedulePattern(
   frequency: string | null,
   dayOfMonth: number | null,
   dayOfWeek: number | null,
-  interval: number | null
+  interval: number | null,
 ): string {
   if (!isRepeating) {
     return 'One-time';

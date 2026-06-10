@@ -95,7 +95,8 @@ const CategoryDeleteConfirmDialog: React.FC<
         setSelectedReplacementId('');
 
         // Can delete without replacement if no items (subcategories still block)
-        const canDeleteWithoutReplacement = affectedItemsCount === 0 && subcategoriesCount === 0;
+        const canDeleteWithoutReplacement =
+          affectedItemsCount === 0 && subcategoriesCount === 0;
 
         setAnalysis({
           affectedItemsCount,
@@ -168,7 +169,8 @@ const CategoryDeleteConfirmDialog: React.FC<
           {hasBlockingSubcategories ? (
             <IonText>
               <p style={{ marginBottom: '1rem' }}>
-                <strong>"{category.nm}"</strong> has {analysis.subcategoriesCount} subcategor
+                <strong>"{category.nm}"</strong> has{' '}
+                {analysis.subcategoriesCount} subcategor
                 {analysis.subcategoriesCount !== 1 ? 'ies' : 'y'}. Please delete
                 or move the subcategor
                 {analysis.subcategoriesCount !== 1 ? 'ies' : 'y'} first.
@@ -184,65 +186,77 @@ const CategoryDeleteConfirmDialog: React.FC<
           )}
 
           {/* Replacement Selection - only show if there are items AND other categories */}
-          {!hasBlockingSubcategories && !analysis.canDeleteWithoutReplacement && availableCategories.length > 0 && (
-            <>
-              <IonText>
-                <p>
-                  {analysis.affectedItemsCount} item
-                  {analysis.affectedItemsCount !== 1 ? 's' : ''} currently{' '}
-                  {analysis.affectedItemsCount === 1 ? 'uses' : 'use'} this
-                  category.
-                </p>
-              </IonText>
+          {!hasBlockingSubcategories &&
+            !analysis.canDeleteWithoutReplacement &&
+            availableCategories.length > 0 && (
+              <>
+                <IonText>
+                  <p>
+                    {analysis.affectedItemsCount} item
+                    {analysis.affectedItemsCount !== 1
+                      ? 's'
+                      : ''} currently{' '}
+                    {analysis.affectedItemsCount === 1 ? 'uses' : 'use'} this
+                    category.
+                  </p>
+                </IonText>
 
-              <IonItem>
-                <IonLabel>Replacement Category (Optional)</IonLabel>
-                <IonSelect
-                  value={selectedReplacementId}
-                  onIonChange={(e) => setSelectedReplacementId(e.detail.value)}
-                  placeholder="Select category"
-                  interface="alert"
-                  interfaceOptions={{ header: 'Replacement Category' }}
-                >
-                  {availableCategories.map((cat) => (
-                    <IonSelectOption key={cat.id} value={cat.id}>
-                      {cat.nm}
-                    </IonSelectOption>
-                  ))}
-                </IonSelect>
-              </IonItem>
+                <IonItem>
+                  <IonLabel>Replacement Category (Optional)</IonLabel>
+                  <IonSelect
+                    value={selectedReplacementId}
+                    onIonChange={(e) =>
+                      setSelectedReplacementId(e.detail.value)
+                    }
+                    placeholder="Select category"
+                    interface="alert"
+                    interfaceOptions={{ header: 'Replacement Category' }}
+                  >
+                    {availableCategories.map((cat) => (
+                      <IonSelectOption key={cat.id} value={cat.id}>
+                        {cat.nm}
+                      </IonSelectOption>
+                    ))}
+                  </IonSelect>
+                </IonItem>
 
-              <IonText color="medium">
-                <p style={{ fontSize: '0.9rem', marginTop: '0.5rem' }}>
-                  {selectedReplacementId
-                    ? 'Items will be reassigned to the selected category.'
-                    : 'If no replacement is selected, all items will be permanently deleted.'}
-                </p>
-              </IonText>
-            </>
-          )}
+                <IonText color="medium">
+                  <p style={{ fontSize: '0.9rem', marginTop: '0.5rem' }}>
+                    {selectedReplacementId
+                      ? 'Items will be reassigned to the selected category.'
+                      : 'If no replacement is selected, all items will be permanently deleted.'}
+                  </p>
+                </IonText>
+              </>
+            )}
 
           {/* Warning when items will be deleted */}
-          {!hasBlockingSubcategories && !analysis.canDeleteWithoutReplacement && availableCategories.length === 0 && (
-            <IonText color="danger">
-              <p style={{ fontSize: '0.9rem', fontWeight: 'bold' }}>
-                Warning: {analysis.affectedItemsCount} item
-                {analysis.affectedItemsCount !== 1 ? 's' : ''} will be
-                permanently deleted with this category.
-              </p>
-            </IonText>
-          )}
+          {!hasBlockingSubcategories &&
+            !analysis.canDeleteWithoutReplacement &&
+            availableCategories.length === 0 && (
+              <IonText color="danger">
+                <p style={{ fontSize: '0.9rem', fontWeight: 'bold' }}>
+                  Warning: {analysis.affectedItemsCount} item
+                  {analysis.affectedItemsCount !== 1 ? 's' : ''} will be
+                  permanently deleted with this category.
+                </p>
+              </IonText>
+            )}
 
           {/* Warning when user chooses not to select a replacement */}
-          {!hasBlockingSubcategories && !analysis.canDeleteWithoutReplacement && availableCategories.length > 0 && !selectedReplacementId && (
-            <IonText color="warning">
-              <p style={{ fontSize: '0.9rem', fontWeight: 'bold' }}>
-                Warning: {analysis.affectedItemsCount} item
-                {analysis.affectedItemsCount !== 1 ? 's' : ''} will be
-                permanently deleted if you proceed without selecting a replacement.
-              </p>
-            </IonText>
-          )}
+          {!hasBlockingSubcategories &&
+            !analysis.canDeleteWithoutReplacement &&
+            availableCategories.length > 0 &&
+            !selectedReplacementId && (
+              <IonText color="warning">
+                <p style={{ fontSize: '0.9rem', fontWeight: 'bold' }}>
+                  Warning: {analysis.affectedItemsCount} item
+                  {analysis.affectedItemsCount !== 1 ? 's' : ''} will be
+                  permanently deleted if you proceed without selecting a
+                  replacement.
+                </p>
+              </IonText>
+            )}
 
           {/* Delete button */}
           {!hasBlockingSubcategories && (
@@ -253,7 +267,11 @@ const CategoryDeleteConfirmDialog: React.FC<
                 onClick={handleConfirm}
                 disabled={!canProceed || isDeleting}
               >
-                <Icon slot="start" icon="Trash" color="var(--ion-color-danger)" />
+                <Icon
+                  slot="start"
+                  icon="Trash"
+                  color="var(--ion-color-danger)"
+                />
                 {isDeleting ? 'Deleting...' : 'Delete Category'}
               </IonButton>
             </div>

@@ -18,11 +18,17 @@ import { useAppToast } from '@/core/hooks/useAppToast';
 import { useApiRequest } from '@/core/hooks/useApiRequest';
 import { documentOutline, cloudUploadOutline } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
-import { ThemeBackupRestoreService, ThemeValidationResult } from '@/services/ThemeBackupRestoreService';
+import {
+  ThemeBackupRestoreService,
+  ThemeValidationResult,
+} from '@/services/ThemeBackupRestoreService';
 import { ThemeApiService } from '@/services/api/entities/ThemeApiService';
 import { setToastHandler } from '@/utils/fileSaver';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
-import type { ThemeBase, ThemeListItem } from '@my-eb-app/shared/schemas/budget-tracker';
+import type {
+  ThemeBase,
+  ThemeListItem,
+} from '@my-eb-app/shared/schemas/budget-tracker';
 
 interface ThemeRestoreModalProps {
   isOpen: boolean;
@@ -137,7 +143,9 @@ export const ThemeRestoreModal: React.FC<ThemeRestoreModalProps> = ({
 
       setStep('details');
     } catch (err) {
-      presentWarning(err instanceof Error ? err.message : 'Failed to read backup file');
+      presentWarning(
+        err instanceof Error ? err.message : 'Failed to read backup file',
+      );
     } finally {
       setIsLoading(false);
     }
@@ -155,13 +163,17 @@ export const ThemeRestoreModal: React.FC<ThemeRestoreModalProps> = ({
     };
 
     await request(
-      (opts) => themeApi.create({
-        nm: themeData.nm,
-        desc: themeData.desc,
-        stylePreset: themeData.stylePreset,
-        data: themeData.data,
-        ai: themeData.ai,
-      }, opts),
+      (opts) =>
+        themeApi.create(
+          {
+            nm: themeData.nm,
+            desc: themeData.desc,
+            stylePreset: themeData.stylePreset,
+            data: themeData.data,
+            ai: themeData.ai,
+          },
+          opts,
+        ),
       {
         context: 'restore theme',
         successMessage: `Theme "${newThemeName}" restored successfully`,
@@ -172,7 +184,7 @@ export const ThemeRestoreModal: React.FC<ThemeRestoreModalProps> = ({
           handleClose();
         },
         onSettled: () => setIsLoading(false),
-      }
+      },
     );
   };
 

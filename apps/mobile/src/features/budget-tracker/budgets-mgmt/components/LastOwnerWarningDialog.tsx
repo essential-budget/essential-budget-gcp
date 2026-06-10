@@ -34,7 +34,9 @@ const LastOwnerWarningDialog: React.FC<LastOwnerWarningDialogProps> = ({
         <div className="ion-padding">
           <IonText color="danger">
             <p style={{ marginBottom: '1rem' }}>
-              <strong>You are the last owner of &quot;{budget.nm}&quot;.</strong>
+              <strong>
+                You are the last owner of &quot;{budget.nm}&quot;.
+              </strong>
             </p>
           </IonText>
 
@@ -69,7 +71,11 @@ const LastOwnerWarningDialog: React.FC<LastOwnerWarningDialogProps> = ({
               {isDeleting ? (
                 <IonSpinner slot="start" name="crescent" />
               ) : (
-                <Icon slot="start" icon="Trash" color="var(--ion-color-danger)" />
+                <Icon
+                  slot="start"
+                  icon="Trash"
+                  color="var(--ion-color-danger)"
+                />
               )}
               {isDeleting ? 'Deleting...' : 'Delete Budget'}
             </IonButton>

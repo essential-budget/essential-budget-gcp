@@ -13,6 +13,6 @@ export function getRepositoryOptions(c: Context): RepositoryOptions {
 
   return {
     correlationId: getCorrelationId(c),
-    firebaseUid: user?.uid,  // Automatically include Firebase UID from auth token
+    firebaseUid: user?.uid, // Automatically include Firebase UID from auth token
   };
 }

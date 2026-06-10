@@ -1,7 +1,6 @@
 /* tslint:disable */
 /* eslint-disable */
 
-
 /**
  * AUTO-GENERATED FILE - DO NOT EDIT!
  *
@@ -9,7 +8,6 @@
  * $ pg-to-ts generate -c postgresql://username:password@localhost:5432/my_eb_app_dev -t accounts -t ai_usage -t amazon_categories -t amazon_products -t app_settings -t app_updates -t attestations -t audit_logs -t blocked_users -t budget_access -t budget_access_audit_log -t budget_creation_log -t budget_likes -t budget_update_notifications -t budgets -t categories -t changes_active -t changes_archived -t changes_archived_p000 -t changes_archived_p001 -t changes_archived_p002 -t changes_archived_p003 -t changes_archived_p004 -t changes_archived_p005 -t changes_archived_p006 -t changes_archived_p007 -t changes_archived_p008 -t changes_archived_p009 -t changes_archived_p010 -t changes_archived_p011 -t changes_archived_p012 -t changes_archived_p013 -t changes_archived_p014 -t changes_archived_p015 -t changes_archived_p016 -t changes_archived_p017 -t changes_archived_p018 -t changes_archived_p019 -t changes_archived_p020 -t changes_archived_p021 -t changes_archived_p022 -t changes_archived_p023 -t changes_archived_p024 -t changes_archived_p025 -t changes_archived_p026 -t changes_archived_p027 -t changes_archived_p028 -t changes_archived_p029 -t changes_archived_p030 -t changes_archived_p031 -t changes_archived_p032 -t changes_archived_p033 -t changes_archived_p034 -t changes_archived_p035 -t changes_archived_p036 -t changes_archived_p037 -t changes_archived_p038 -t changes_archived_p039 -t changes_archived_p040 -t changes_archived_p041 -t changes_archived_p042 -t changes_archived_p043 -t changes_archived_p044 -t changes_archived_p045 -t changes_archived_p046 -t changes_archived_p047 -t changes_archived_p048 -t changes_archived_p049 -t changes_archived_p050 -t changes_archived_p051 -t changes_archived_p052 -t changes_archived_p053 -t changes_archived_p054 -t changes_archived_p055 -t changes_archived_p056 -t changes_archived_p057 -t changes_archived_p058 -t changes_archived_p059 -t changes_archived_p060 -t changes_archived_p061 -t changes_archived_p062 -t changes_archived_p063 -t changes_archived_p064 -t changes_archived_p065 -t changes_archived_p066 -t changes_archived_p067 -t changes_archived_p068 -t changes_archived_p069 -t changes_archived_p070 -t changes_archived_p071 -t changes_archived_p072 -t changes_archived_p073 -t changes_archived_p074 -t changes_archived_p075 -t changes_archived_p076 -t changes_archived_p077 -t changes_archived_p078 -t changes_archived_p079 -t changes_archived_p080 -t changes_archived_p081 -t changes_archived_p082 -t changes_archived_p083 -t changes_archived_p084 -t changes_archived_p085 -t changes_archived_p086 -t changes_archived_p087 -t changes_archived_p088 -t changes_archived_p089 -t changes_archived_p090 -t changes_archived_p091 -t changes_archived_p092 -t changes_archived_p093 -t changes_archived_p094 -t changes_archived_p095 -t changes_archived_p096 -t changes_archived_p097 -t changes_archived_p098 -t changes_archived_p099 -t changes_archived_p100 -t changes_archived_p101 -t changes_archived_p102 -t changes_archived_p103 -t changes_archived_p104 -t changes_archived_p105 -t changes_archived_p106 -t changes_archived_p107 -t changes_archived_p108 -t changes_archived_p109 -t changes_archived_p110 -t changes_archived_p111 -t changes_archived_p112 -t changes_archived_p113 -t changes_archived_p114 -t changes_archived_p115 -t changes_archived_p116 -t changes_archived_p117 -t changes_archived_p118 -t changes_archived_p119 -t changes_archived_p120 -t changes_archived_p121 -t changes_archived_p122 -t changes_archived_p123 -t changes_archived_p124 -t changes_archived_p125 -t changes_archived_p126 -t changes_archived_p127 -t credit_packs -t financial_audit_log -t flagged_budgets -t frontend_errors -t google_fonts -t history -t history_p000 -t history_p001 -t history_p002 -t history_p003 -t history_p004 -t history_p005 -t history_p006 -t history_p007 -t history_p008 -t history_p009 -t history_p010 -t history_p011 -t history_p012 -t history_p013 -t history_p014 -t history_p015 -t history_p016 -t history_p017 -t history_p018 -t history_p019 -t history_p020 -t history_p021 -t history_p022 -t history_p023 -t history_p024 -t history_p025 -t history_p026 -t history_p027 -t history_p028 -t history_p029 -t history_p030 -t history_p031 -t history_p032 -t history_p033 -t history_p034 -t history_p035 -t history_p036 -t history_p037 -t history_p038 -t history_p039 -t history_p040 -t history_p041 -t history_p042 -t history_p043 -t history_p044 -t history_p045 -t history_p046 -t history_p047 -t history_p048 -t history_p049 -t history_p050 -t history_p051 -t history_p052 -t history_p053 -t history_p054 -t history_p055 -t history_p056 -t history_p057 -t history_p058 -t history_p059 -t history_p060 -t history_p061 -t history_p062 -t history_p063 -t history_p064 -t history_p065 -t history_p066 -t history_p067 -t history_p068 -t history_p069 -t history_p070 -t history_p071 -t history_p072 -t history_p073 -t history_p074 -t history_p075 -t history_p076 -t history_p077 -t history_p078 -t history_p079 -t history_p080 -t history_p081 -t history_p082 -t history_p083 -t history_p084 -t history_p085 -t history_p086 -t history_p087 -t history_p088 -t history_p089 -t history_p090 -t history_p091 -t history_p092 -t history_p093 -t history_p094 -t history_p095 -t history_p096 -t history_p097 -t history_p098 -t history_p099 -t history_p100 -t history_p101 -t history_p102 -t history_p103 -t history_p104 -t history_p105 -t history_p106 -t history_p107 -t history_p108 -t history_p109 -t history_p110 -t history_p111 -t history_p112 -t history_p113 -t history_p114 -t history_p115 -t history_p116 -t history_p117 -t history_p118 -t history_p119 -t history_p120 -t history_p121 -t history_p122 -t history_p123 -t history_p124 -t history_p125 -t history_p126 -t history_p127 -t icon_item_likes -t icon_set_bookmarks -t icon_set_items -t icon_set_likes -t icon_sets -t index_performance_baseline -t item_event_changes -t items -t job_execution_log -t migrations -t notifications -t pg_stat_statements -t pg_stat_statements_info -t plaid_accounts -t plaid_institutions -t plaid_items -t plaid_recurring_streams -t plaid_synced_transactions -t plaid_synced_transactions_2025_03 -t plaid_synced_transactions_2025_04 -t plaid_synced_transactions_2025_05 -t plaid_synced_transactions_2025_06 -t plaid_synced_transactions_2025_07 -t plaid_synced_transactions_2025_08 -t plaid_synced_transactions_2025_09 -t plaid_synced_transactions_2025_10 -t plaid_synced_transactions_2025_11 -t plaid_synced_transactions_2025_12 -t plaid_synced_transactions_2026_01 -t plaid_synced_transactions_2026_02 -t plaid_synced_transactions_2026_03 -t plaid_synced_transactions_2026_04 -t plaid_synced_transactions_2026_05 -t plaid_synced_transactions_2026_06 -t plaid_synced_transactions_default -t public_budget_users -t purchase_blocklist -t schedule_deleted_positions -t schedule_monthly_dates -t schedule_resolved_positions -t schedule_weekdays -t schedules -t stats_aggregates -t subscriptions -t theme_bookmarks -t theme_likes -t transaction_hashes -t transactions -t transactions_active -t transactions_archived -t transactions_archived_p000 -t transactions_archived_p001 -t transactions_archived_p002 -t transactions_archived_p003 -t transactions_archived_p004 -t transactions_archived_p005 -t transactions_archived_p006 -t transactions_archived_p007 -t transactions_archived_p008 -t transactions_archived_p009 -t transactions_archived_p010 -t transactions_archived_p011 -t transactions_archived_p012 -t transactions_archived_p013 -t transactions_archived_p014 -t transactions_archived_p015 -t transactions_archived_p016 -t transactions_archived_p017 -t transactions_archived_p018 -t transactions_archived_p019 -t transactions_archived_p020 -t transactions_archived_p021 -t transactions_archived_p022 -t transactions_archived_p023 -t transactions_archived_p024 -t transactions_archived_p025 -t transactions_archived_p026 -t transactions_archived_p027 -t transactions_archived_p028 -t transactions_archived_p029 -t transactions_archived_p030 -t transactions_archived_p031 -t transactions_archived_p032 -t transactions_archived_p033 -t transactions_archived_p034 -t transactions_archived_p035 -t transactions_archived_p036 -t transactions_archived_p037 -t transactions_archived_p038 -t transactions_archived_p039 -t transactions_archived_p040 -t transactions_archived_p041 -t transactions_archived_p042 -t transactions_archived_p043 -t transactions_archived_p044 -t transactions_archived_p045 -t transactions_archived_p046 -t transactions_archived_p047 -t transactions_archived_p048 -t transactions_archived_p049 -t transactions_archived_p050 -t transactions_archived_p051 -t transactions_archived_p052 -t transactions_archived_p053 -t transactions_archived_p054 -t transactions_archived_p055 -t transactions_archived_p056 -t transactions_archived_p057 -t transactions_archived_p058 -t transactions_archived_p059 -t transactions_archived_p060 -t transactions_archived_p061 -t transactions_archived_p062 -t transactions_archived_p063 -t transactions_archived_p064 -t transactions_archived_p065 -t transactions_archived_p066 -t transactions_archived_p067 -t transactions_archived_p068 -t transactions_archived_p069 -t transactions_archived_p070 -t transactions_archived_p071 -t transactions_archived_p072 -t transactions_archived_p073 -t transactions_archived_p074 -t transactions_archived_p075 -t transactions_archived_p076 -t transactions_archived_p077 -t transactions_archived_p078 -t transactions_archived_p079 -t transactions_archived_p080 -t transactions_archived_p081 -t transactions_archived_p082 -t transactions_archived_p083 -t transactions_archived_p084 -t transactions_archived_p085 -t transactions_archived_p086 -t transactions_archived_p087 -t transactions_archived_p088 -t transactions_archived_p089 -t transactions_archived_p090 -t transactions_archived_p091 -t transactions_archived_p092 -t transactions_archived_p093 -t transactions_archived_p094 -t transactions_archived_p095 -t transactions_archived_p096 -t transactions_archived_p097 -t transactions_archived_p098 -t transactions_archived_p099 -t transactions_archived_p100 -t transactions_archived_p101 -t transactions_archived_p102 -t transactions_archived_p103 -t transactions_archived_p104 -t transactions_archived_p105 -t transactions_archived_p106 -t transactions_archived_p107 -t transactions_archived_p108 -t transactions_archived_p109 -t transactions_archived_p110 -t transactions_archived_p111 -t transactions_archived_p112 -t transactions_archived_p113 -t transactions_archived_p114 -t transactions_archived_p115 -t transactions_archived_p116 -t transactions_archived_p117 -t transactions_archived_p118 -t transactions_archived_p119 -t transactions_archived_p120 -t transactions_archived_p121 -t transactions_archived_p122 -t transactions_archived_p123 -t transactions_archived_p124 -t transactions_archived_p125 -t transactions_archived_p126 -t transactions_archived_p127 -t ugc_consent_log -t user_app_update_dismissals -t user_behavior_analytics -t user_budget_sort -t user_consent -t user_icon_overrides -t user_icon_set_cache_state -t user_settings -t user_theme_list_state -t user_themes -t users -t v_accounts -t v_budget_access -t v_budgets -t v_categories -t v_history -t v_items -t v_job_execution_summary -t v_settings -t v_user_accessible_budgets -t v_user_credit_balance -t v_users -s public
  *
  */
-
 
 export type Json = unknown;
 export type transaction_source = 'bank-reconciled' | 'manual';
@@ -47,15 +45,36 @@ export interface AccountsInput {
 }
 const accounts = {
   tableName: 'accounts',
-  columns: ['id', 'budget_id', 'name', 'description', 'balance', 'icon_name', 'sort_order', 'created_at', 'updated_at', 'type', 'version', 'plaid_account_id'],
+  columns: [
+    'id',
+    'budget_id',
+    'name',
+    'description',
+    'balance',
+    'icon_name',
+    'sort_order',
+    'created_at',
+    'updated_at',
+    'type',
+    'version',
+    'plaid_account_id',
+  ],
   requiredForInsert: ['budget_id', 'name'],
   primaryKey: 'id',
   foreignKeys: {
-    budget_id: { table: 'budgets', column: 'id', $type: null as unknown as Budgets },
-    plaid_account_id: { table: 'plaid_accounts', column: 'id', $type: null as unknown as PlaidAccounts },
+    budget_id: {
+      table: 'budgets',
+      column: 'id',
+      $type: null as unknown as Budgets,
+    },
+    plaid_account_id: {
+      table: 'plaid_accounts',
+      column: 'id',
+      $type: null as unknown as PlaidAccounts,
+    },
   },
   $type: null as unknown as Accounts,
-  $input: null as unknown as AccountsInput
+  $input: null as unknown as AccountsInput,
 } as const;
 
 // Table ai_usage
@@ -117,12 +136,51 @@ export interface AiUsageInput {
 }
 const ai_usage = {
   tableName: 'ai_usage',
-  columns: ['id', 'user_id', 'endpoint', 'model', 'prompt_tokens', 'completion_tokens', 'total_tokens', 'response_time_ms', 'prompt_cost_cents', 'completion_cost_cents', 'total_cost_cents', 'cache_hit', 'cached_tokens', 'cache_name', 'cache_key', 'request_id', 'correlation_id', 'error', 'metadata', 'created_at', 'image_count', 'usage_type', 'billing_source', 'reasoning_level', 'thinking_tokens'],
-  requiredForInsert: ['user_id', 'endpoint', 'model', 'prompt_tokens', 'completion_tokens', 'total_tokens', 'response_time_ms', 'prompt_cost_cents', 'completion_cost_cents', 'total_cost_cents'],
+  columns: [
+    'id',
+    'user_id',
+    'endpoint',
+    'model',
+    'prompt_tokens',
+    'completion_tokens',
+    'total_tokens',
+    'response_time_ms',
+    'prompt_cost_cents',
+    'completion_cost_cents',
+    'total_cost_cents',
+    'cache_hit',
+    'cached_tokens',
+    'cache_name',
+    'cache_key',
+    'request_id',
+    'correlation_id',
+    'error',
+    'metadata',
+    'created_at',
+    'image_count',
+    'usage_type',
+    'billing_source',
+    'reasoning_level',
+    'thinking_tokens',
+  ],
+  requiredForInsert: [
+    'user_id',
+    'endpoint',
+    'model',
+    'prompt_tokens',
+    'completion_tokens',
+    'total_tokens',
+    'response_time_ms',
+    'prompt_cost_cents',
+    'completion_cost_cents',
+    'total_cost_cents',
+  ],
   primaryKey: 'id',
-  foreignKeys: { user_id: { table: 'users', column: 'id', $type: null as unknown as Users }, },
+  foreignKeys: {
+    user_id: { table: 'users', column: 'id', $type: null as unknown as Users },
+  },
   $type: null as unknown as AiUsage,
-  $input: null as unknown as AiUsageInput
+  $input: null as unknown as AiUsageInput,
 } as const;
 
 // Table amazon_categories
@@ -152,12 +210,22 @@ export interface AmazonCategoriesInput {
 }
 const amazon_categories = {
   tableName: 'amazon_categories',
-  columns: ['id', 'name', 'affiliate_link', 'icon_name', 'category_keywords', 'priority', 'enabled', 'created_at', 'updated_at'],
+  columns: [
+    'id',
+    'name',
+    'affiliate_link',
+    'icon_name',
+    'category_keywords',
+    'priority',
+    'enabled',
+    'created_at',
+    'updated_at',
+  ],
   requiredForInsert: ['name', 'affiliate_link', 'category_keywords'],
   primaryKey: 'id',
   foreignKeys: {},
   $type: null as unknown as AmazonCategories,
-  $input: null as unknown as AmazonCategoriesInput
+  $input: null as unknown as AmazonCategoriesInput,
 } as const;
 
 // Table amazon_products
@@ -207,12 +275,34 @@ export interface AmazonProductsInput {
 }
 const amazon_products = {
   tableName: 'amazon_products',
-  columns: ['id', 'asin', 'name', 'affiliate_link', 'image_url', 'rating', 'price_cents', 'category_keywords', 'category_name', 'commission_percent', 'priority', 'enabled', 'created_at', 'updated_at'],
-  requiredForInsert: ['asin', 'name', 'affiliate_link', 'rating', 'category_keywords', 'category_name'],
+  columns: [
+    'id',
+    'asin',
+    'name',
+    'affiliate_link',
+    'image_url',
+    'rating',
+    'price_cents',
+    'category_keywords',
+    'category_name',
+    'commission_percent',
+    'priority',
+    'enabled',
+    'created_at',
+    'updated_at',
+  ],
+  requiredForInsert: [
+    'asin',
+    'name',
+    'affiliate_link',
+    'rating',
+    'category_keywords',
+    'category_name',
+  ],
   primaryKey: 'id',
   foreignKeys: {},
   $type: null as unknown as AmazonProducts,
-  $input: null as unknown as AmazonProductsInput
+  $input: null as unknown as AmazonProductsInput,
 } as const;
 
 // Table app_settings
@@ -239,7 +329,7 @@ const app_settings = {
   primaryKey: 'key',
   foreignKeys: {},
   $type: null as unknown as AppSettings,
-  $input: null as unknown as AppSettingsInput
+  $input: null as unknown as AppSettingsInput,
 } as const;
 
 // Table app_updates
@@ -268,7 +358,7 @@ const app_updates = {
   primaryKey: 'id',
   foreignKeys: {},
   $type: null as unknown as AppUpdates,
-  $input: null as unknown as AppUpdatesInput
+  $input: null as unknown as AppUpdatesInput,
 } as const;
 
 // Table attestations
@@ -316,12 +406,34 @@ export interface AttestationsInput {
 }
 const attestations = {
   tableName: 'attestations',
-  columns: ['id', 'attestation_id', 'ip_address', 'ip_country', 'ip_region', 'ip_city', 'checkbox_text', 'created_at', 'resulted_in_signup', 'firebase_uid', 'user_id', 'existing_user', 'rejection_reason', 'user_agent'],
-  requiredForInsert: ['attestation_id', 'ip_address', 'ip_country', 'checkbox_text'],
+  columns: [
+    'id',
+    'attestation_id',
+    'ip_address',
+    'ip_country',
+    'ip_region',
+    'ip_city',
+    'checkbox_text',
+    'created_at',
+    'resulted_in_signup',
+    'firebase_uid',
+    'user_id',
+    'existing_user',
+    'rejection_reason',
+    'user_agent',
+  ],
+  requiredForInsert: [
+    'attestation_id',
+    'ip_address',
+    'ip_country',
+    'checkbox_text',
+  ],
   primaryKey: 'id',
-  foreignKeys: { user_id: { table: 'users', column: 'id', $type: null as unknown as Users }, },
+  foreignKeys: {
+    user_id: { table: 'users', column: 'id', $type: null as unknown as Users },
+  },
   $type: null as unknown as Attestations,
-  $input: null as unknown as AttestationsInput
+  $input: null as unknown as AttestationsInput,
 } as const;
 
 // Table audit_logs
@@ -359,12 +471,26 @@ export interface AuditLogsInput {
 }
 const audit_logs = {
   tableName: 'audit_logs',
-  columns: ['id', 'user_id', 'action', 'resource', 'resource_id', 'details', 'ip_address', 'user_agent', 'correlation_id', 'success', 'error_message', 'created_at', 'metadata'],
+  columns: [
+    'id',
+    'user_id',
+    'action',
+    'resource',
+    'resource_id',
+    'details',
+    'ip_address',
+    'user_agent',
+    'correlation_id',
+    'success',
+    'error_message',
+    'created_at',
+    'metadata',
+  ],
   requiredForInsert: ['action'],
   primaryKey: 'id',
   foreignKeys: {},
   $type: null as unknown as AuditLogs,
-  $input: null as unknown as AuditLogsInput
+  $input: null as unknown as AuditLogsInput,
 } as const;
 
 // Table blocked_users
@@ -393,10 +519,14 @@ const blocked_users = {
   primaryKey: 'id',
   foreignKeys: {
     user_id: { table: 'users', column: 'id', $type: null as unknown as Users },
-    blocked_user_id: { table: 'users', column: 'id', $type: null as unknown as Users },
+    blocked_user_id: {
+      table: 'users',
+      column: 'id',
+      $type: null as unknown as Users,
+    },
   },
   $type: null as unknown as BlockedUsers,
-  $input: null as unknown as BlockedUsersInput
+  $input: null as unknown as BlockedUsersInput,
 } as const;
 
 // Table budget_access
@@ -432,16 +562,39 @@ export interface BudgetAccessInput {
 }
 const budget_access = {
   tableName: 'budget_access',
-  columns: ['id', 'budget_id', 'shared_by_user_id', 'shared_with_email', 'shared_with_user_id', 'permission', 'accepted_at', 'expires_at', 'created_at', 'rejected_at'],
+  columns: [
+    'id',
+    'budget_id',
+    'shared_by_user_id',
+    'shared_with_email',
+    'shared_with_user_id',
+    'permission',
+    'accepted_at',
+    'expires_at',
+    'created_at',
+    'rejected_at',
+  ],
   requiredForInsert: ['budget_id', 'shared_with_email'],
   primaryKey: 'id',
   foreignKeys: {
-    budget_id: { table: 'budgets', column: 'id', $type: null as unknown as Budgets },
-    shared_by_user_id: { table: 'users', column: 'id', $type: null as unknown as Users },
-    shared_with_user_id: { table: 'users', column: 'id', $type: null as unknown as Users },
+    budget_id: {
+      table: 'budgets',
+      column: 'id',
+      $type: null as unknown as Budgets,
+    },
+    shared_by_user_id: {
+      table: 'users',
+      column: 'id',
+      $type: null as unknown as Users,
+    },
+    shared_with_user_id: {
+      table: 'users',
+      column: 'id',
+      $type: null as unknown as Users,
+    },
   },
   $type: null as unknown as BudgetAccess,
-  $input: null as unknown as BudgetAccessInput
+  $input: null as unknown as BudgetAccessInput,
 } as const;
 
 // Table budget_access_audit_log
@@ -485,12 +638,25 @@ export interface BudgetAccessAuditLogInput {
 }
 const budget_access_audit_log = {
   tableName: 'budget_access_audit_log',
-  columns: ['id', 'budget_id', 'affected_user_id', 'actor_user_id', 'event_type', 'permission_level', 'previous_permission_level', 'details', 'ip_address', 'user_agent', 'correlation_id', 'created_at'],
+  columns: [
+    'id',
+    'budget_id',
+    'affected_user_id',
+    'actor_user_id',
+    'event_type',
+    'permission_level',
+    'previous_permission_level',
+    'details',
+    'ip_address',
+    'user_agent',
+    'correlation_id',
+    'created_at',
+  ],
   requiredForInsert: ['budget_id', 'affected_user_id', 'event_type'],
   primaryKey: 'id',
   foreignKeys: {},
   $type: null as unknown as BudgetAccessAuditLog,
-  $input: null as unknown as BudgetAccessAuditLogInput
+  $input: null as unknown as BudgetAccessAuditLogInput,
 } as const;
 
 // Table budget_creation_log
@@ -511,9 +677,11 @@ const budget_creation_log = {
   columns: ['id', 'user_id', 'action', 'created_at'],
   requiredForInsert: ['user_id', 'action'],
   primaryKey: 'id',
-  foreignKeys: { user_id: { table: 'users', column: 'id', $type: null as unknown as Users }, },
+  foreignKeys: {
+    user_id: { table: 'users', column: 'id', $type: null as unknown as Users },
+  },
   $type: null as unknown as BudgetCreationLog,
-  $input: null as unknown as BudgetCreationLogInput
+  $input: null as unknown as BudgetCreationLogInput,
 } as const;
 
 // Table budget_likes
@@ -536,10 +704,14 @@ const budget_likes = {
   primaryKey: 'user_id',
   foreignKeys: {
     user_id: { table: 'users', column: 'id', $type: null as unknown as Users },
-    budget_id: { table: 'budgets', column: 'id', $type: null as unknown as Budgets },
+    budget_id: {
+      table: 'budgets',
+      column: 'id',
+      $type: null as unknown as Budgets,
+    },
   },
   $type: null as unknown as BudgetLikes,
-  $input: null as unknown as BudgetLikesInput
+  $input: null as unknown as BudgetLikesInput,
 } as const;
 
 // Table budget_update_notifications
@@ -563,11 +735,19 @@ const budget_update_notifications = {
   requiredForInsert: ['budget_id', 'notified_user_id'],
   primaryKey: 'id',
   foreignKeys: {
-    budget_id: { table: 'budgets', column: 'id', $type: null as unknown as Budgets },
-    notified_user_id: { table: 'users', column: 'id', $type: null as unknown as Users },
+    budget_id: {
+      table: 'budgets',
+      column: 'id',
+      $type: null as unknown as Budgets,
+    },
+    notified_user_id: {
+      table: 'users',
+      column: 'id',
+      $type: null as unknown as Users,
+    },
   },
   $type: null as unknown as BudgetUpdateNotifications,
-  $input: null as unknown as BudgetUpdateNotificationsInput
+  $input: null as unknown as BudgetUpdateNotificationsInput,
 } as const;
 
 // Table budgets
@@ -627,16 +807,45 @@ export interface BudgetsInput {
 }
 const budgets = {
   tableName: 'budgets',
-  columns: ['id', 'name', 'currency', 'is_ai_generated', 'is_integrated_ai', 'share_details_visible_to_all', 'created_at', 'updated_at', 'theme_id', 'icon_set_id', 'made_public_by_user_id', 'made_public_at', 'like_count', 'plaid_data_present', 'access_type', 'version'],
+  columns: [
+    'id',
+    'name',
+    'currency',
+    'is_ai_generated',
+    'is_integrated_ai',
+    'share_details_visible_to_all',
+    'created_at',
+    'updated_at',
+    'theme_id',
+    'icon_set_id',
+    'made_public_by_user_id',
+    'made_public_at',
+    'like_count',
+    'plaid_data_present',
+    'access_type',
+    'version',
+  ],
   requiredForInsert: ['name'],
   primaryKey: 'id',
   foreignKeys: {
-    theme_id: { table: 'user_themes', column: 'id', $type: null as unknown as UserThemes },
-    icon_set_id: { table: 'icon_sets', column: 'id', $type: null as unknown as IconSets },
-    made_public_by_user_id: { table: 'users', column: 'id', $type: null as unknown as Users },
+    theme_id: {
+      table: 'user_themes',
+      column: 'id',
+      $type: null as unknown as UserThemes,
+    },
+    icon_set_id: {
+      table: 'icon_sets',
+      column: 'id',
+      $type: null as unknown as IconSets,
+    },
+    made_public_by_user_id: {
+      table: 'users',
+      column: 'id',
+      $type: null as unknown as Users,
+    },
   },
   $type: null as unknown as Budgets,
-  $input: null as unknown as BudgetsInput
+  $input: null as unknown as BudgetsInput,
 } as const;
 
 // Table categories
@@ -668,15 +877,35 @@ export interface CategoriesInput {
 }
 const categories = {
   tableName: 'categories',
-  columns: ['id', 'budget_id', 'parent_id', 'type', 'name', 'description', 'icon_name', 'sort_order', 'created_at', 'updated_at', 'version'],
+  columns: [
+    'id',
+    'budget_id',
+    'parent_id',
+    'type',
+    'name',
+    'description',
+    'icon_name',
+    'sort_order',
+    'created_at',
+    'updated_at',
+    'version',
+  ],
   requiredForInsert: ['budget_id', 'type', 'name'],
   primaryKey: 'id',
   foreignKeys: {
-    budget_id: { table: 'budgets', column: 'id', $type: null as unknown as Budgets },
-    parent_id: { table: 'categories', column: 'id', $type: null as unknown as Categories },
+    budget_id: {
+      table: 'budgets',
+      column: 'id',
+      $type: null as unknown as Budgets,
+    },
+    parent_id: {
+      table: 'categories',
+      column: 'id',
+      $type: null as unknown as Categories,
+    },
   },
   $type: null as unknown as Categories,
-  $input: null as unknown as CategoriesInput
+  $input: null as unknown as CategoriesInput,
 } as const;
 
 // Table changes_active
@@ -726,18 +955,54 @@ export interface ChangesActiveInput {
 }
 const changes_active = {
   tableName: 'changes_active',
-  columns: ['id', 'budget_id', 'item_id', 'position', 'name', 'description', 'category_id', 'account_id', 'transfer_to_account_id', 'sort_order', 'amount', 'status', 'pay_on_date', 'paid_date', 'in_history', 'created_at', 'updated_at', 'schedule_id', 'version'],
+  columns: [
+    'id',
+    'budget_id',
+    'item_id',
+    'position',
+    'name',
+    'description',
+    'category_id',
+    'account_id',
+    'transfer_to_account_id',
+    'sort_order',
+    'amount',
+    'status',
+    'pay_on_date',
+    'paid_date',
+    'in_history',
+    'created_at',
+    'updated_at',
+    'schedule_id',
+    'version',
+  ],
   requiredForInsert: ['budget_id', 'position'],
   primaryKey: 'id',
   foreignKeys: {
-    budget_id: { table: 'budgets', column: 'id', $type: null as unknown as Budgets },
+    budget_id: {
+      table: 'budgets',
+      column: 'id',
+      $type: null as unknown as Budgets,
+    },
     item_id: { table: 'items', column: 'id', $type: null as unknown as Items },
-    category_id: { table: 'categories', column: 'id', $type: null as unknown as Categories },
-    account_id: { table: 'accounts', column: 'id', $type: null as unknown as Accounts },
-    transfer_to_account_id: { table: 'accounts', column: 'id', $type: null as unknown as Accounts },
+    category_id: {
+      table: 'categories',
+      column: 'id',
+      $type: null as unknown as Categories,
+    },
+    account_id: {
+      table: 'accounts',
+      column: 'id',
+      $type: null as unknown as Accounts,
+    },
+    transfer_to_account_id: {
+      table: 'accounts',
+      column: 'id',
+      $type: null as unknown as Accounts,
+    },
   },
   $type: null as unknown as ChangesActive,
-  $input: null as unknown as ChangesActiveInput
+  $input: null as unknown as ChangesActiveInput,
 } as const;
 
 // Table changes_archived
@@ -785,12 +1050,34 @@ export interface ChangesArchivedInput {
 }
 const changes_archived = {
   tableName: 'changes_archived',
-  columns: ['id', 'budget_id', 'item_id', 'position', 'name', 'description', 'category_id', 'account_id', 'transfer_to_account_id', 'sort_order', 'amount', 'status', 'pay_on_date', 'paid_date', 'in_history', 'created_at', 'updated_at', 'schedule_id', 'version'],
+  columns: [
+    'id',
+    'budget_id',
+    'item_id',
+    'position',
+    'name',
+    'description',
+    'category_id',
+    'account_id',
+    'transfer_to_account_id',
+    'sort_order',
+    'amount',
+    'status',
+    'pay_on_date',
+    'paid_date',
+    'in_history',
+    'created_at',
+    'updated_at',
+    'schedule_id',
+    'version',
+  ],
   requiredForInsert: ['budget_id', 'position'],
   primaryKey: 'id',
-  foreignKeys: { item_id: { table: 'items', column: 'id', $type: null as unknown as Items }, },
+  foreignKeys: {
+    item_id: { table: 'items', column: 'id', $type: null as unknown as Items },
+  },
   $type: null as unknown as ChangesArchived,
-  $input: null as unknown as ChangesArchivedInput
+  $input: null as unknown as ChangesArchivedInput,
 } as const;
 
 export interface ChangesArchivedP000Input {
@@ -3648,12 +3935,41 @@ export interface CreditPacksInput {
 }
 const credit_packs = {
   tableName: 'credit_packs',
-  columns: ['id', 'user_id', 'credits_purchased', 'credits_remaining', 'price_id', 'amount_paid', 'currency', 'transaction_id', 'source', 'user_email', 'purchased_at', 'expires_at', 'revoked_at', 'revoke_reason', 'created_at', 'updated_at'],
-  requiredForInsert: ['user_id', 'credits_purchased', 'credits_remaining', 'price_id', 'amount_paid', 'transaction_id', 'source', 'user_email', 'expires_at'],
+  columns: [
+    'id',
+    'user_id',
+    'credits_purchased',
+    'credits_remaining',
+    'price_id',
+    'amount_paid',
+    'currency',
+    'transaction_id',
+    'source',
+    'user_email',
+    'purchased_at',
+    'expires_at',
+    'revoked_at',
+    'revoke_reason',
+    'created_at',
+    'updated_at',
+  ],
+  requiredForInsert: [
+    'user_id',
+    'credits_purchased',
+    'credits_remaining',
+    'price_id',
+    'amount_paid',
+    'transaction_id',
+    'source',
+    'user_email',
+    'expires_at',
+  ],
   primaryKey: 'id',
-  foreignKeys: { user_id: { table: 'users', column: 'id', $type: null as unknown as Users }, },
+  foreignKeys: {
+    user_id: { table: 'users', column: 'id', $type: null as unknown as Users },
+  },
   $type: null as unknown as CreditPacks,
-  $input: null as unknown as CreditPacksInput
+  $input: null as unknown as CreditPacksInput,
 } as const;
 
 // Table financial_audit_log
@@ -3689,12 +4005,26 @@ export interface FinancialAuditLogInput {
 }
 const financial_audit_log = {
   tableName: 'financial_audit_log',
-  columns: ['id', 'user_id', 'user_email', 'event_type', 'amount', 'currency', 'paddle_transaction_id', 'paddle_subscription_id', 'credit_pack_id', 'event_data', 'created_at', 'ip_address', 'user_agent'],
+  columns: [
+    'id',
+    'user_id',
+    'user_email',
+    'event_type',
+    'amount',
+    'currency',
+    'paddle_transaction_id',
+    'paddle_subscription_id',
+    'credit_pack_id',
+    'event_data',
+    'created_at',
+    'ip_address',
+    'user_agent',
+  ],
   requiredForInsert: ['user_id', 'user_email', 'event_type'],
   primaryKey: 'id',
   foreignKeys: {},
   $type: null as unknown as FinancialAuditLog,
-  $input: null as unknown as FinancialAuditLogInput
+  $input: null as unknown as FinancialAuditLogInput,
 } as const;
 
 // Table flagged_budgets
@@ -3736,16 +4066,45 @@ export interface FlaggedBudgetsInput {
 }
 const flagged_budgets = {
   tableName: 'flagged_budgets',
-  columns: ['id', 'reporter_user_id', 'budget_id', 'budget_owner_user_id', 'reason', 'comment', 'status', 'reviewed_by', 'reviewed_at', 'admin_notes', 'created_at'],
-  requiredForInsert: ['reporter_user_id', 'budget_id', 'budget_owner_user_id', 'reason'],
+  columns: [
+    'id',
+    'reporter_user_id',
+    'budget_id',
+    'budget_owner_user_id',
+    'reason',
+    'comment',
+    'status',
+    'reviewed_by',
+    'reviewed_at',
+    'admin_notes',
+    'created_at',
+  ],
+  requiredForInsert: [
+    'reporter_user_id',
+    'budget_id',
+    'budget_owner_user_id',
+    'reason',
+  ],
   primaryKey: 'id',
   foreignKeys: {
-    reporter_user_id: { table: 'users', column: 'id', $type: null as unknown as Users },
-    budget_id: { table: 'budgets', column: 'id', $type: null as unknown as Budgets },
-    budget_owner_user_id: { table: 'users', column: 'id', $type: null as unknown as Users },
+    reporter_user_id: {
+      table: 'users',
+      column: 'id',
+      $type: null as unknown as Users,
+    },
+    budget_id: {
+      table: 'budgets',
+      column: 'id',
+      $type: null as unknown as Budgets,
+    },
+    budget_owner_user_id: {
+      table: 'users',
+      column: 'id',
+      $type: null as unknown as Users,
+    },
   },
   $type: null as unknown as FlaggedBudgets,
-  $input: null as unknown as FlaggedBudgetsInput
+  $input: null as unknown as FlaggedBudgetsInput,
 } as const;
 
 // Table frontend_errors
@@ -3791,12 +4150,25 @@ export interface FrontendErrorsInput {
 }
 const frontend_errors = {
   tableName: 'frontend_errors',
-  columns: ['id', 'user_id', 'error_name', 'error_message', 'error_stack', 'component_stack', 'url', 'user_agent', 'app_version', 'created_at'],
+  columns: [
+    'id',
+    'user_id',
+    'error_name',
+    'error_message',
+    'error_stack',
+    'component_stack',
+    'url',
+    'user_agent',
+    'app_version',
+    'created_at',
+  ],
   requiredForInsert: ['user_id', 'error_name', 'error_message', 'url'],
   primaryKey: 'id',
-  foreignKeys: { user_id: { table: 'users', column: 'id', $type: null as unknown as Users }, },
+  foreignKeys: {
+    user_id: { table: 'users', column: 'id', $type: null as unknown as Users },
+  },
   $type: null as unknown as FrontendErrors,
-  $input: null as unknown as FrontendErrorsInput
+  $input: null as unknown as FrontendErrorsInput,
 } as const;
 
 // Table google_fonts
@@ -3829,7 +4201,7 @@ const google_fonts = {
   primaryKey: 'family',
   foreignKeys: {},
   $type: null as unknown as GoogleFonts,
-  $input: null as unknown as GoogleFontsInput
+  $input: null as unknown as GoogleFontsInput,
 } as const;
 
 // Table history
@@ -3903,12 +4275,54 @@ export interface HistoryInput {
 }
 const history = {
   tableName: 'history',
-  columns: ['id', 'budget_id', 'item_id', 'position', 'status', 'due_date', 'name', 'description', 'amount', 'budgeted_amount', 'paid_date', 'account_id', 'account_name', 'transfer_to_account_id', 'transfer_to_account_name', 'category_id', 'category_type', 'category_name', 'icon_name', 'schedule_hash', 'account_hash', 'category_hash', 'transaction_hash', 'change_id', 'created_at', 'search_text', 'search_vector', 'palette_index', 'category_parent_id', 'schedule_id', 'pay_on_date', 'track_actuals'],
-  requiredForInsert: ['budget_id', 'position', 'status', 'due_date', 'name', 'amount'],
+  columns: [
+    'id',
+    'budget_id',
+    'item_id',
+    'position',
+    'status',
+    'due_date',
+    'name',
+    'description',
+    'amount',
+    'budgeted_amount',
+    'paid_date',
+    'account_id',
+    'account_name',
+    'transfer_to_account_id',
+    'transfer_to_account_name',
+    'category_id',
+    'category_type',
+    'category_name',
+    'icon_name',
+    'schedule_hash',
+    'account_hash',
+    'category_hash',
+    'transaction_hash',
+    'change_id',
+    'created_at',
+    'search_text',
+    'search_vector',
+    'palette_index',
+    'category_parent_id',
+    'schedule_id',
+    'pay_on_date',
+    'track_actuals',
+  ],
+  requiredForInsert: [
+    'budget_id',
+    'position',
+    'status',
+    'due_date',
+    'name',
+    'amount',
+  ],
   primaryKey: 'id',
-  foreignKeys: { item_id: { table: 'items', column: 'id', $type: null as unknown as Items }, },
+  foreignKeys: {
+    item_id: { table: 'items', column: 'id', $type: null as unknown as Items },
+  },
   $type: null as unknown as History,
-  $input: null as unknown as HistoryInput
+  $input: null as unknown as HistoryInput,
 } as const;
 
 export interface HistoryP000Input {
@@ -8409,10 +8823,14 @@ const icon_item_likes = {
   primaryKey: 'user_id',
   foreignKeys: {
     user_id: { table: 'users', column: 'id', $type: null as unknown as Users },
-    icon_item_id: { table: 'icon_set_items', column: 'id', $type: null as unknown as IconSetItems },
+    icon_item_id: {
+      table: 'icon_set_items',
+      column: 'id',
+      $type: null as unknown as IconSetItems,
+    },
   },
   $type: null as unknown as IconItemLikes,
-  $input: null as unknown as IconItemLikesInput
+  $input: null as unknown as IconItemLikesInput,
 } as const;
 
 // Table icon_set_bookmarks
@@ -8433,10 +8851,14 @@ const icon_set_bookmarks = {
   primaryKey: 'user_id',
   foreignKeys: {
     user_id: { table: 'users', column: 'id', $type: null as unknown as Users },
-    icon_set_id: { table: 'icon_sets', column: 'id', $type: null as unknown as IconSets },
+    icon_set_id: {
+      table: 'icon_sets',
+      column: 'id',
+      $type: null as unknown as IconSets,
+    },
   },
   $type: null as unknown as IconSetBookmarks,
-  $input: null as unknown as IconSetBookmarksInput
+  $input: null as unknown as IconSetBookmarksInput,
 } as const;
 
 // Table icon_set_items
@@ -8500,15 +8922,43 @@ export interface IconSetItemsInput {
 }
 const icon_set_items = {
   tableName: 'icon_set_items',
-  columns: ['id', 'icon_set_id', 'key', 'name', 'description', 'svg', 'status', 'error_message', 'text_moderated_at', 'moderated_at', 'moderated_ai_prompt', 'created_at', 'generated_at', 'creator_user_id', 'category', 'tags', 'expanded_description', 'corner_smoothing', 'like_count'],
+  columns: [
+    'id',
+    'icon_set_id',
+    'key',
+    'name',
+    'description',
+    'svg',
+    'status',
+    'error_message',
+    'text_moderated_at',
+    'moderated_at',
+    'moderated_ai_prompt',
+    'created_at',
+    'generated_at',
+    'creator_user_id',
+    'category',
+    'tags',
+    'expanded_description',
+    'corner_smoothing',
+    'like_count',
+  ],
   requiredForInsert: ['icon_set_id', 'key', 'name', 'description'],
   primaryKey: 'id',
   foreignKeys: {
-    icon_set_id: { table: 'icon_sets', column: 'id', $type: null as unknown as IconSets },
-    creator_user_id: { table: 'users', column: 'id', $type: null as unknown as Users },
+    icon_set_id: {
+      table: 'icon_sets',
+      column: 'id',
+      $type: null as unknown as IconSets,
+    },
+    creator_user_id: {
+      table: 'users',
+      column: 'id',
+      $type: null as unknown as Users,
+    },
   },
   $type: null as unknown as IconSetItems,
-  $input: null as unknown as IconSetItemsInput
+  $input: null as unknown as IconSetItemsInput,
 } as const;
 
 // Table icon_set_likes
@@ -8529,10 +8979,14 @@ const icon_set_likes = {
   primaryKey: 'user_id',
   foreignKeys: {
     user_id: { table: 'users', column: 'id', $type: null as unknown as Users },
-    icon_set_id: { table: 'icon_sets', column: 'id', $type: null as unknown as IconSets },
+    icon_set_id: {
+      table: 'icon_sets',
+      column: 'id',
+      $type: null as unknown as IconSets,
+    },
   },
   $type: null as unknown as IconSetLikes,
-  $input: null as unknown as IconSetLikesInput
+  $input: null as unknown as IconSetLikesInput,
 } as const;
 
 // Table icon_sets
@@ -8586,12 +9040,39 @@ export interface IconSetsInput {
 }
 const icon_sets = {
   tableName: 'icon_sets',
-  columns: ['id', 'creator_id', 'name', 'description', 'icon_style', 'line_thickness', 'is_public', 'like_count', 'version', 'icons_updated_at', 'created_at', 'updated_at', 'is_revoked', 'revoked_at', 'unreferenced_at', 'download_count', 'search_vector', 'icon_count', 'corner_smoothing', 'use_defaults'],
+  columns: [
+    'id',
+    'creator_id',
+    'name',
+    'description',
+    'icon_style',
+    'line_thickness',
+    'is_public',
+    'like_count',
+    'version',
+    'icons_updated_at',
+    'created_at',
+    'updated_at',
+    'is_revoked',
+    'revoked_at',
+    'unreferenced_at',
+    'download_count',
+    'search_vector',
+    'icon_count',
+    'corner_smoothing',
+    'use_defaults',
+  ],
   requiredForInsert: ['name'],
   primaryKey: 'id',
-  foreignKeys: { creator_id: { table: 'users', column: 'id', $type: null as unknown as Users }, },
+  foreignKeys: {
+    creator_id: {
+      table: 'users',
+      column: 'id',
+      $type: null as unknown as Users,
+    },
+  },
   $type: null as unknown as IconSets,
-  $input: null as unknown as IconSetsInput
+  $input: null as unknown as IconSetsInput,
 } as const;
 
 // Table index_performance_baseline
@@ -8611,12 +9092,18 @@ export interface IndexPerformanceBaselineInput {
 }
 const index_performance_baseline = {
   tableName: 'index_performance_baseline',
-  columns: ['measured_at', 'query_fingerprint', 'calls', 'mean_exec_time', 'total_exec_time'],
+  columns: [
+    'measured_at',
+    'query_fingerprint',
+    'calls',
+    'mean_exec_time',
+    'total_exec_time',
+  ],
   requiredForInsert: ['query_fingerprint'],
   primaryKey: 'measured_at',
   foreignKeys: {},
   $type: null as unknown as IndexPerformanceBaseline,
-  $input: null as unknown as IndexPerformanceBaselineInput
+  $input: null as unknown as IndexPerformanceBaselineInput,
 } as const;
 
 // Table item_event_changes
@@ -8664,12 +9151,34 @@ export interface ItemEventChangesInput {
 }
 const item_event_changes = {
   tableName: 'item_event_changes',
-  columns: ['id', 'budget_id', 'item_id', 'position', 'name', 'description', 'category_id', 'account_id', 'transfer_to_account_id', 'sort_order', 'amount', 'status', 'pay_on_date', 'paid_date', 'in_history', 'created_at', 'updated_at', 'schedule_id', 'version'],
+  columns: [
+    'id',
+    'budget_id',
+    'item_id',
+    'position',
+    'name',
+    'description',
+    'category_id',
+    'account_id',
+    'transfer_to_account_id',
+    'sort_order',
+    'amount',
+    'status',
+    'pay_on_date',
+    'paid_date',
+    'in_history',
+    'created_at',
+    'updated_at',
+    'schedule_id',
+    'version',
+  ],
   requiredForInsert: ['budget_id', 'position'],
   primaryKey: 'id',
-  foreignKeys: { item_id: { table: 'items', column: 'id', $type: null as unknown as Items }, },
+  foreignKeys: {
+    item_id: { table: 'items', column: 'id', $type: null as unknown as Items },
+  },
   $type: null as unknown as ItemEventChanges,
-  $input: null as unknown as ItemEventChangesInput
+  $input: null as unknown as ItemEventChangesInput,
 } as const;
 
 // Table items
@@ -8713,17 +9222,49 @@ export interface ItemsInput {
 }
 const items = {
   tableName: 'items',
-  columns: ['id', 'budget_id', 'account_id', 'category_id', 'transfer_to_account_id', 'name', 'description', 'bank_description', 'track_actuals', 'auto_pay', 'sort_order', 'created_at', 'updated_at', 'version', 'plaid_stream_id'],
+  columns: [
+    'id',
+    'budget_id',
+    'account_id',
+    'category_id',
+    'transfer_to_account_id',
+    'name',
+    'description',
+    'bank_description',
+    'track_actuals',
+    'auto_pay',
+    'sort_order',
+    'created_at',
+    'updated_at',
+    'version',
+    'plaid_stream_id',
+  ],
   requiredForInsert: ['budget_id', 'account_id', 'category_id', 'name'],
   primaryKey: 'id',
   foreignKeys: {
-    budget_id: { table: 'budgets', column: 'id', $type: null as unknown as Budgets },
-    account_id: { table: 'accounts', column: 'id', $type: null as unknown as Accounts },
-    category_id: { table: 'categories', column: 'id', $type: null as unknown as Categories },
-    transfer_to_account_id: { table: 'accounts', column: 'id', $type: null as unknown as Accounts },
+    budget_id: {
+      table: 'budgets',
+      column: 'id',
+      $type: null as unknown as Budgets,
+    },
+    account_id: {
+      table: 'accounts',
+      column: 'id',
+      $type: null as unknown as Accounts,
+    },
+    category_id: {
+      table: 'categories',
+      column: 'id',
+      $type: null as unknown as Categories,
+    },
+    transfer_to_account_id: {
+      table: 'accounts',
+      column: 'id',
+      $type: null as unknown as Accounts,
+    },
   },
   $type: null as unknown as Items,
-  $input: null as unknown as ItemsInput
+  $input: null as unknown as ItemsInput,
 } as const;
 
 // Table job_execution_log
@@ -8767,12 +9308,24 @@ export interface JobExecutionLogInput {
 }
 const job_execution_log = {
   tableName: 'job_execution_log',
-  columns: ['id', 'job_name', 'job_id', 'status', 'started_at', 'completed_at', 'duration_ms', 'result', 'error_message', 'error_stack', 'created_at'],
+  columns: [
+    'id',
+    'job_name',
+    'job_id',
+    'status',
+    'started_at',
+    'completed_at',
+    'duration_ms',
+    'result',
+    'error_message',
+    'error_stack',
+    'created_at',
+  ],
   requiredForInsert: ['job_name', 'job_id'],
   primaryKey: 'id',
   foreignKeys: {},
   $type: null as unknown as JobExecutionLog,
-  $input: null as unknown as JobExecutionLogInput
+  $input: null as unknown as JobExecutionLogInput,
 } as const;
 
 // Table migrations
@@ -8793,7 +9346,7 @@ const migrations = {
   primaryKey: 'id',
   foreignKeys: {},
   $type: null as unknown as Migrations,
-  $input: null as unknown as MigrationsInput
+  $input: null as unknown as MigrationsInput,
 } as const;
 
 // Table notifications
@@ -8831,12 +9384,23 @@ export interface NotificationsInput {
 }
 const notifications = {
   tableName: 'notifications',
-  columns: ['id', 'user_id', 'type', 'data', 'read_at', 'actioned_at', 'created_at', 'response_action'],
+  columns: [
+    'id',
+    'user_id',
+    'type',
+    'data',
+    'read_at',
+    'actioned_at',
+    'created_at',
+    'response_action',
+  ],
   requiredForInsert: ['user_id', 'type'],
   primaryKey: 'id',
-  foreignKeys: { user_id: { table: 'users', column: 'id', $type: null as unknown as Users }, },
+  foreignKeys: {
+    user_id: { table: 'users', column: 'id', $type: null as unknown as Users },
+  },
   $type: null as unknown as Notifications,
-  $input: null as unknown as NotificationsInput
+  $input: null as unknown as NotificationsInput,
 } as const;
 
 // Table pg_stat_statements
@@ -8950,12 +9514,65 @@ export interface PgStatStatementsInput {
 }
 const pg_stat_statements = {
   tableName: 'pg_stat_statements',
-  columns: ['userid', 'dbid', 'toplevel', 'queryid', 'query', 'plans', 'total_plan_time', 'min_plan_time', 'max_plan_time', 'mean_plan_time', 'stddev_plan_time', 'calls', 'total_exec_time', 'min_exec_time', 'max_exec_time', 'mean_exec_time', 'stddev_exec_time', 'rows', 'shared_blks_hit', 'shared_blks_read', 'shared_blks_dirtied', 'shared_blks_written', 'local_blks_hit', 'local_blks_read', 'local_blks_dirtied', 'local_blks_written', 'temp_blks_read', 'temp_blks_written', 'shared_blk_read_time', 'shared_blk_write_time', 'local_blk_read_time', 'local_blk_write_time', 'temp_blk_read_time', 'temp_blk_write_time', 'wal_records', 'wal_fpi', 'wal_bytes', 'wal_buffers_full', 'jit_functions', 'jit_generation_time', 'jit_inlining_count', 'jit_inlining_time', 'jit_optimization_count', 'jit_optimization_time', 'jit_emission_count', 'jit_emission_time', 'jit_deform_count', 'jit_deform_time', 'parallel_workers_to_launch', 'parallel_workers_launched', 'stats_since', 'minmax_stats_since'],
+  columns: [
+    'userid',
+    'dbid',
+    'toplevel',
+    'queryid',
+    'query',
+    'plans',
+    'total_plan_time',
+    'min_plan_time',
+    'max_plan_time',
+    'mean_plan_time',
+    'stddev_plan_time',
+    'calls',
+    'total_exec_time',
+    'min_exec_time',
+    'max_exec_time',
+    'mean_exec_time',
+    'stddev_exec_time',
+    'rows',
+    'shared_blks_hit',
+    'shared_blks_read',
+    'shared_blks_dirtied',
+    'shared_blks_written',
+    'local_blks_hit',
+    'local_blks_read',
+    'local_blks_dirtied',
+    'local_blks_written',
+    'temp_blks_read',
+    'temp_blks_written',
+    'shared_blk_read_time',
+    'shared_blk_write_time',
+    'local_blk_read_time',
+    'local_blk_write_time',
+    'temp_blk_read_time',
+    'temp_blk_write_time',
+    'wal_records',
+    'wal_fpi',
+    'wal_bytes',
+    'wal_buffers_full',
+    'jit_functions',
+    'jit_generation_time',
+    'jit_inlining_count',
+    'jit_inlining_time',
+    'jit_optimization_count',
+    'jit_optimization_time',
+    'jit_emission_count',
+    'jit_emission_time',
+    'jit_deform_count',
+    'jit_deform_time',
+    'parallel_workers_to_launch',
+    'parallel_workers_launched',
+    'stats_since',
+    'minmax_stats_since',
+  ],
   requiredForInsert: [],
   primaryKey: null,
   foreignKeys: {},
   $type: null as unknown as PgStatStatements,
-  $input: null as unknown as PgStatStatementsInput
+  $input: null as unknown as PgStatStatementsInput,
 } as const;
 
 // Table pg_stat_statements_info
@@ -8974,7 +9591,7 @@ const pg_stat_statements_info = {
   primaryKey: null,
   foreignKeys: {},
   $type: null as unknown as PgStatStatementsInfo,
-  $input: null as unknown as PgStatStatementsInfoInput
+  $input: null as unknown as PgStatStatementsInfoInput,
 } as const;
 
 // Table plaid_accounts
@@ -9010,15 +9627,37 @@ export interface PlaidAccountsInput {
 }
 const plaid_accounts = {
   tableName: 'plaid_accounts',
-  columns: ['id', 'plaid_item_id', 'account_id', 'name', 'official_name', 'type', 'subtype', 'mask', 'budget_account_id', 'last_fetched_balance', 'last_fetched_at', 'created_at', 'updated_at'],
+  columns: [
+    'id',
+    'plaid_item_id',
+    'account_id',
+    'name',
+    'official_name',
+    'type',
+    'subtype',
+    'mask',
+    'budget_account_id',
+    'last_fetched_balance',
+    'last_fetched_at',
+    'created_at',
+    'updated_at',
+  ],
   requiredForInsert: ['plaid_item_id', 'account_id', 'name', 'type'],
   primaryKey: 'id',
   foreignKeys: {
-    plaid_item_id: { table: 'plaid_items', column: 'id', $type: null as unknown as PlaidItems },
-    budget_account_id: { table: 'accounts', column: 'id', $type: null as unknown as Accounts },
+    plaid_item_id: {
+      table: 'plaid_items',
+      column: 'id',
+      $type: null as unknown as PlaidItems,
+    },
+    budget_account_id: {
+      table: 'accounts',
+      column: 'id',
+      $type: null as unknown as Accounts,
+    },
   },
   $type: null as unknown as PlaidAccounts,
-  $input: null as unknown as PlaidAccountsInput
+  $input: null as unknown as PlaidAccountsInput,
 } as const;
 
 // Table plaid_institutions
@@ -9046,12 +9685,20 @@ export interface PlaidInstitutionsInput {
 }
 const plaid_institutions = {
   tableName: 'plaid_institutions',
-  columns: ['institution_id', 'name', 'logo', 'primary_color', 'url', 'fetched_at', 'updated_at'],
+  columns: [
+    'institution_id',
+    'name',
+    'logo',
+    'primary_color',
+    'url',
+    'fetched_at',
+    'updated_at',
+  ],
   requiredForInsert: ['institution_id'],
   primaryKey: 'institution_id',
   foreignKeys: {},
   $type: null as unknown as PlaidInstitutions,
-  $input: null as unknown as PlaidInstitutionsInput
+  $input: null as unknown as PlaidInstitutionsInput,
 } as const;
 
 // Table plaid_items
@@ -9081,12 +9728,25 @@ export interface PlaidItemsInput {
 }
 const plaid_items = {
   tableName: 'plaid_items',
-  columns: ['id', 'user_id', 'access_token', 'item_id', 'institution_id', 'institution_name', 'status', 'transactions_cursor', 'created_at', 'updated_at'],
+  columns: [
+    'id',
+    'user_id',
+    'access_token',
+    'item_id',
+    'institution_id',
+    'institution_name',
+    'status',
+    'transactions_cursor',
+    'created_at',
+    'updated_at',
+  ],
   requiredForInsert: ['user_id', 'access_token', 'item_id'],
   primaryKey: 'id',
-  foreignKeys: { user_id: { table: 'users', column: 'id', $type: null as unknown as Users }, },
+  foreignKeys: {
+    user_id: { table: 'users', column: 'id', $type: null as unknown as Users },
+  },
   $type: null as unknown as PlaidItems,
-  $input: null as unknown as PlaidItemsInput
+  $input: null as unknown as PlaidItemsInput,
 } as const;
 
 // Table plaid_recurring_streams
@@ -9136,12 +9796,50 @@ export interface PlaidRecurringStreamsInput {
 }
 const plaid_recurring_streams = {
   tableName: 'plaid_recurring_streams',
-  columns: ['id', 'plaid_account_id', 'stream_id', 'stream_type', 'merchant_name', 'description', 'frequency', 'average_amount', 'last_amount', 'first_date', 'last_date', 'predicted_next_date', 'is_active', 'status', 'category_primary', 'category_detailed', 'iso_currency_code', 'last_fetched_at', 'created_at', 'updated_at'],
-  requiredForInsert: ['plaid_account_id', 'stream_id', 'stream_type', 'description', 'frequency', 'average_amount', 'last_amount', 'first_date', 'last_date', 'status'],
+  columns: [
+    'id',
+    'plaid_account_id',
+    'stream_id',
+    'stream_type',
+    'merchant_name',
+    'description',
+    'frequency',
+    'average_amount',
+    'last_amount',
+    'first_date',
+    'last_date',
+    'predicted_next_date',
+    'is_active',
+    'status',
+    'category_primary',
+    'category_detailed',
+    'iso_currency_code',
+    'last_fetched_at',
+    'created_at',
+    'updated_at',
+  ],
+  requiredForInsert: [
+    'plaid_account_id',
+    'stream_id',
+    'stream_type',
+    'description',
+    'frequency',
+    'average_amount',
+    'last_amount',
+    'first_date',
+    'last_date',
+    'status',
+  ],
   primaryKey: 'id',
-  foreignKeys: { plaid_account_id: { table: 'plaid_accounts', column: 'id', $type: null as unknown as PlaidAccounts }, },
+  foreignKeys: {
+    plaid_account_id: {
+      table: 'plaid_accounts',
+      column: 'id',
+      $type: null as unknown as PlaidAccounts,
+    },
+  },
   $type: null as unknown as PlaidRecurringStreams,
-  $input: null as unknown as PlaidRecurringStreamsInput
+  $input: null as unknown as PlaidRecurringStreamsInput,
 } as const;
 
 // Table plaid_synced_transactions
@@ -9169,12 +9867,35 @@ export interface PlaidSyncedTransactionsInput {
 }
 const plaid_synced_transactions = {
   tableName: 'plaid_synced_transactions',
-  columns: ['id', 'plaid_account_id', 'plaid_transaction_id', 'date', 'description', 'amount', 'hash', 'synced_at', 'stream_id'],
-  requiredForInsert: ['plaid_account_id', 'plaid_transaction_id', 'date', 'description', 'amount', 'hash'],
+  columns: [
+    'id',
+    'plaid_account_id',
+    'plaid_transaction_id',
+    'date',
+    'description',
+    'amount',
+    'hash',
+    'synced_at',
+    'stream_id',
+  ],
+  requiredForInsert: [
+    'plaid_account_id',
+    'plaid_transaction_id',
+    'date',
+    'description',
+    'amount',
+    'hash',
+  ],
   primaryKey: 'id',
-  foreignKeys: { plaid_account_id: { table: 'plaid_accounts', column: 'id', $type: null as unknown as PlaidAccounts }, },
+  foreignKeys: {
+    plaid_account_id: {
+      table: 'plaid_accounts',
+      column: 'id',
+      $type: null as unknown as PlaidAccounts,
+    },
+  },
   $type: null as unknown as PlaidSyncedTransactions,
-  $input: null as unknown as PlaidSyncedTransactionsInput
+  $input: null as unknown as PlaidSyncedTransactionsInput,
 } as const;
 
 // Table plaid_synced_transactions_2025_03
@@ -9202,12 +9923,35 @@ export interface PlaidSyncedTransactions202503Input {
 }
 const plaid_synced_transactions_2025_03 = {
   tableName: 'plaid_synced_transactions_2025_03',
-  columns: ['id', 'plaid_account_id', 'plaid_transaction_id', 'date', 'description', 'amount', 'hash', 'synced_at', 'stream_id'],
-  requiredForInsert: ['plaid_account_id', 'plaid_transaction_id', 'date', 'description', 'amount', 'hash'],
+  columns: [
+    'id',
+    'plaid_account_id',
+    'plaid_transaction_id',
+    'date',
+    'description',
+    'amount',
+    'hash',
+    'synced_at',
+    'stream_id',
+  ],
+  requiredForInsert: [
+    'plaid_account_id',
+    'plaid_transaction_id',
+    'date',
+    'description',
+    'amount',
+    'hash',
+  ],
   primaryKey: 'id',
-  foreignKeys: { plaid_account_id: { table: 'plaid_accounts', column: 'id', $type: null as unknown as PlaidAccounts }, },
+  foreignKeys: {
+    plaid_account_id: {
+      table: 'plaid_accounts',
+      column: 'id',
+      $type: null as unknown as PlaidAccounts,
+    },
+  },
   $type: null as unknown as PlaidSyncedTransactions202503,
-  $input: null as unknown as PlaidSyncedTransactions202503Input
+  $input: null as unknown as PlaidSyncedTransactions202503Input,
 } as const;
 
 // Table plaid_synced_transactions_2025_04
@@ -9235,12 +9979,35 @@ export interface PlaidSyncedTransactions202504Input {
 }
 const plaid_synced_transactions_2025_04 = {
   tableName: 'plaid_synced_transactions_2025_04',
-  columns: ['id', 'plaid_account_id', 'plaid_transaction_id', 'date', 'description', 'amount', 'hash', 'synced_at', 'stream_id'],
-  requiredForInsert: ['plaid_account_id', 'plaid_transaction_id', 'date', 'description', 'amount', 'hash'],
+  columns: [
+    'id',
+    'plaid_account_id',
+    'plaid_transaction_id',
+    'date',
+    'description',
+    'amount',
+    'hash',
+    'synced_at',
+    'stream_id',
+  ],
+  requiredForInsert: [
+    'plaid_account_id',
+    'plaid_transaction_id',
+    'date',
+    'description',
+    'amount',
+    'hash',
+  ],
   primaryKey: 'id',
-  foreignKeys: { plaid_account_id: { table: 'plaid_accounts', column: 'id', $type: null as unknown as PlaidAccounts }, },
+  foreignKeys: {
+    plaid_account_id: {
+      table: 'plaid_accounts',
+      column: 'id',
+      $type: null as unknown as PlaidAccounts,
+    },
+  },
   $type: null as unknown as PlaidSyncedTransactions202504,
-  $input: null as unknown as PlaidSyncedTransactions202504Input
+  $input: null as unknown as PlaidSyncedTransactions202504Input,
 } as const;
 
 // Table plaid_synced_transactions_2025_05
@@ -9268,12 +10035,35 @@ export interface PlaidSyncedTransactions202505Input {
 }
 const plaid_synced_transactions_2025_05 = {
   tableName: 'plaid_synced_transactions_2025_05',
-  columns: ['id', 'plaid_account_id', 'plaid_transaction_id', 'date', 'description', 'amount', 'hash', 'synced_at', 'stream_id'],
-  requiredForInsert: ['plaid_account_id', 'plaid_transaction_id', 'date', 'description', 'amount', 'hash'],
+  columns: [
+    'id',
+    'plaid_account_id',
+    'plaid_transaction_id',
+    'date',
+    'description',
+    'amount',
+    'hash',
+    'synced_at',
+    'stream_id',
+  ],
+  requiredForInsert: [
+    'plaid_account_id',
+    'plaid_transaction_id',
+    'date',
+    'description',
+    'amount',
+    'hash',
+  ],
   primaryKey: 'id',
-  foreignKeys: { plaid_account_id: { table: 'plaid_accounts', column: 'id', $type: null as unknown as PlaidAccounts }, },
+  foreignKeys: {
+    plaid_account_id: {
+      table: 'plaid_accounts',
+      column: 'id',
+      $type: null as unknown as PlaidAccounts,
+    },
+  },
   $type: null as unknown as PlaidSyncedTransactions202505,
-  $input: null as unknown as PlaidSyncedTransactions202505Input
+  $input: null as unknown as PlaidSyncedTransactions202505Input,
 } as const;
 
 // Table plaid_synced_transactions_2025_06
@@ -9301,12 +10091,35 @@ export interface PlaidSyncedTransactions202506Input {
 }
 const plaid_synced_transactions_2025_06 = {
   tableName: 'plaid_synced_transactions_2025_06',
-  columns: ['id', 'plaid_account_id', 'plaid_transaction_id', 'date', 'description', 'amount', 'hash', 'synced_at', 'stream_id'],
-  requiredForInsert: ['plaid_account_id', 'plaid_transaction_id', 'date', 'description', 'amount', 'hash'],
+  columns: [
+    'id',
+    'plaid_account_id',
+    'plaid_transaction_id',
+    'date',
+    'description',
+    'amount',
+    'hash',
+    'synced_at',
+    'stream_id',
+  ],
+  requiredForInsert: [
+    'plaid_account_id',
+    'plaid_transaction_id',
+    'date',
+    'description',
+    'amount',
+    'hash',
+  ],
   primaryKey: 'id',
-  foreignKeys: { plaid_account_id: { table: 'plaid_accounts', column: 'id', $type: null as unknown as PlaidAccounts }, },
+  foreignKeys: {
+    plaid_account_id: {
+      table: 'plaid_accounts',
+      column: 'id',
+      $type: null as unknown as PlaidAccounts,
+    },
+  },
   $type: null as unknown as PlaidSyncedTransactions202506,
-  $input: null as unknown as PlaidSyncedTransactions202506Input
+  $input: null as unknown as PlaidSyncedTransactions202506Input,
 } as const;
 
 // Table plaid_synced_transactions_2025_07
@@ -9334,12 +10147,35 @@ export interface PlaidSyncedTransactions202507Input {
 }
 const plaid_synced_transactions_2025_07 = {
   tableName: 'plaid_synced_transactions_2025_07',
-  columns: ['id', 'plaid_account_id', 'plaid_transaction_id', 'date', 'description', 'amount', 'hash', 'synced_at', 'stream_id'],
-  requiredForInsert: ['plaid_account_id', 'plaid_transaction_id', 'date', 'description', 'amount', 'hash'],
+  columns: [
+    'id',
+    'plaid_account_id',
+    'plaid_transaction_id',
+    'date',
+    'description',
+    'amount',
+    'hash',
+    'synced_at',
+    'stream_id',
+  ],
+  requiredForInsert: [
+    'plaid_account_id',
+    'plaid_transaction_id',
+    'date',
+    'description',
+    'amount',
+    'hash',
+  ],
   primaryKey: 'id',
-  foreignKeys: { plaid_account_id: { table: 'plaid_accounts', column: 'id', $type: null as unknown as PlaidAccounts }, },
+  foreignKeys: {
+    plaid_account_id: {
+      table: 'plaid_accounts',
+      column: 'id',
+      $type: null as unknown as PlaidAccounts,
+    },
+  },
   $type: null as unknown as PlaidSyncedTransactions202507,
-  $input: null as unknown as PlaidSyncedTransactions202507Input
+  $input: null as unknown as PlaidSyncedTransactions202507Input,
 } as const;
 
 // Table plaid_synced_transactions_2025_08
@@ -9367,12 +10203,35 @@ export interface PlaidSyncedTransactions202508Input {
 }
 const plaid_synced_transactions_2025_08 = {
   tableName: 'plaid_synced_transactions_2025_08',
-  columns: ['id', 'plaid_account_id', 'plaid_transaction_id', 'date', 'description', 'amount', 'hash', 'synced_at', 'stream_id'],
-  requiredForInsert: ['plaid_account_id', 'plaid_transaction_id', 'date', 'description', 'amount', 'hash'],
+  columns: [
+    'id',
+    'plaid_account_id',
+    'plaid_transaction_id',
+    'date',
+    'description',
+    'amount',
+    'hash',
+    'synced_at',
+    'stream_id',
+  ],
+  requiredForInsert: [
+    'plaid_account_id',
+    'plaid_transaction_id',
+    'date',
+    'description',
+    'amount',
+    'hash',
+  ],
   primaryKey: 'id',
-  foreignKeys: { plaid_account_id: { table: 'plaid_accounts', column: 'id', $type: null as unknown as PlaidAccounts }, },
+  foreignKeys: {
+    plaid_account_id: {
+      table: 'plaid_accounts',
+      column: 'id',
+      $type: null as unknown as PlaidAccounts,
+    },
+  },
   $type: null as unknown as PlaidSyncedTransactions202508,
-  $input: null as unknown as PlaidSyncedTransactions202508Input
+  $input: null as unknown as PlaidSyncedTransactions202508Input,
 } as const;
 
 // Table plaid_synced_transactions_2025_09
@@ -9400,12 +10259,35 @@ export interface PlaidSyncedTransactions202509Input {
 }
 const plaid_synced_transactions_2025_09 = {
   tableName: 'plaid_synced_transactions_2025_09',
-  columns: ['id', 'plaid_account_id', 'plaid_transaction_id', 'date', 'description', 'amount', 'hash', 'synced_at', 'stream_id'],
-  requiredForInsert: ['plaid_account_id', 'plaid_transaction_id', 'date', 'description', 'amount', 'hash'],
+  columns: [
+    'id',
+    'plaid_account_id',
+    'plaid_transaction_id',
+    'date',
+    'description',
+    'amount',
+    'hash',
+    'synced_at',
+    'stream_id',
+  ],
+  requiredForInsert: [
+    'plaid_account_id',
+    'plaid_transaction_id',
+    'date',
+    'description',
+    'amount',
+    'hash',
+  ],
   primaryKey: 'id',
-  foreignKeys: { plaid_account_id: { table: 'plaid_accounts', column: 'id', $type: null as unknown as PlaidAccounts }, },
+  foreignKeys: {
+    plaid_account_id: {
+      table: 'plaid_accounts',
+      column: 'id',
+      $type: null as unknown as PlaidAccounts,
+    },
+  },
   $type: null as unknown as PlaidSyncedTransactions202509,
-  $input: null as unknown as PlaidSyncedTransactions202509Input
+  $input: null as unknown as PlaidSyncedTransactions202509Input,
 } as const;
 
 // Table plaid_synced_transactions_2025_10
@@ -9433,12 +10315,35 @@ export interface PlaidSyncedTransactions202510Input {
 }
 const plaid_synced_transactions_2025_10 = {
   tableName: 'plaid_synced_transactions_2025_10',
-  columns: ['id', 'plaid_account_id', 'plaid_transaction_id', 'date', 'description', 'amount', 'hash', 'synced_at', 'stream_id'],
-  requiredForInsert: ['plaid_account_id', 'plaid_transaction_id', 'date', 'description', 'amount', 'hash'],
+  columns: [
+    'id',
+    'plaid_account_id',
+    'plaid_transaction_id',
+    'date',
+    'description',
+    'amount',
+    'hash',
+    'synced_at',
+    'stream_id',
+  ],
+  requiredForInsert: [
+    'plaid_account_id',
+    'plaid_transaction_id',
+    'date',
+    'description',
+    'amount',
+    'hash',
+  ],
   primaryKey: 'id',
-  foreignKeys: { plaid_account_id: { table: 'plaid_accounts', column: 'id', $type: null as unknown as PlaidAccounts }, },
+  foreignKeys: {
+    plaid_account_id: {
+      table: 'plaid_accounts',
+      column: 'id',
+      $type: null as unknown as PlaidAccounts,
+    },
+  },
   $type: null as unknown as PlaidSyncedTransactions202510,
-  $input: null as unknown as PlaidSyncedTransactions202510Input
+  $input: null as unknown as PlaidSyncedTransactions202510Input,
 } as const;
 
 // Table plaid_synced_transactions_2025_11
@@ -9466,12 +10371,35 @@ export interface PlaidSyncedTransactions202511Input {
 }
 const plaid_synced_transactions_2025_11 = {
   tableName: 'plaid_synced_transactions_2025_11',
-  columns: ['id', 'plaid_account_id', 'plaid_transaction_id', 'date', 'description', 'amount', 'hash', 'synced_at', 'stream_id'],
-  requiredForInsert: ['plaid_account_id', 'plaid_transaction_id', 'date', 'description', 'amount', 'hash'],
+  columns: [
+    'id',
+    'plaid_account_id',
+    'plaid_transaction_id',
+    'date',
+    'description',
+    'amount',
+    'hash',
+    'synced_at',
+    'stream_id',
+  ],
+  requiredForInsert: [
+    'plaid_account_id',
+    'plaid_transaction_id',
+    'date',
+    'description',
+    'amount',
+    'hash',
+  ],
   primaryKey: 'id',
-  foreignKeys: { plaid_account_id: { table: 'plaid_accounts', column: 'id', $type: null as unknown as PlaidAccounts }, },
+  foreignKeys: {
+    plaid_account_id: {
+      table: 'plaid_accounts',
+      column: 'id',
+      $type: null as unknown as PlaidAccounts,
+    },
+  },
   $type: null as unknown as PlaidSyncedTransactions202511,
-  $input: null as unknown as PlaidSyncedTransactions202511Input
+  $input: null as unknown as PlaidSyncedTransactions202511Input,
 } as const;
 
 // Table plaid_synced_transactions_2025_12
@@ -9499,12 +10427,35 @@ export interface PlaidSyncedTransactions202512Input {
 }
 const plaid_synced_transactions_2025_12 = {
   tableName: 'plaid_synced_transactions_2025_12',
-  columns: ['id', 'plaid_account_id', 'plaid_transaction_id', 'date', 'description', 'amount', 'hash', 'synced_at', 'stream_id'],
-  requiredForInsert: ['plaid_account_id', 'plaid_transaction_id', 'date', 'description', 'amount', 'hash'],
+  columns: [
+    'id',
+    'plaid_account_id',
+    'plaid_transaction_id',
+    'date',
+    'description',
+    'amount',
+    'hash',
+    'synced_at',
+    'stream_id',
+  ],
+  requiredForInsert: [
+    'plaid_account_id',
+    'plaid_transaction_id',
+    'date',
+    'description',
+    'amount',
+    'hash',
+  ],
   primaryKey: 'id',
-  foreignKeys: { plaid_account_id: { table: 'plaid_accounts', column: 'id', $type: null as unknown as PlaidAccounts }, },
+  foreignKeys: {
+    plaid_account_id: {
+      table: 'plaid_accounts',
+      column: 'id',
+      $type: null as unknown as PlaidAccounts,
+    },
+  },
   $type: null as unknown as PlaidSyncedTransactions202512,
-  $input: null as unknown as PlaidSyncedTransactions202512Input
+  $input: null as unknown as PlaidSyncedTransactions202512Input,
 } as const;
 
 // Table plaid_synced_transactions_2026_01
@@ -9532,12 +10483,35 @@ export interface PlaidSyncedTransactions202601Input {
 }
 const plaid_synced_transactions_2026_01 = {
   tableName: 'plaid_synced_transactions_2026_01',
-  columns: ['id', 'plaid_account_id', 'plaid_transaction_id', 'date', 'description', 'amount', 'hash', 'synced_at', 'stream_id'],
-  requiredForInsert: ['plaid_account_id', 'plaid_transaction_id', 'date', 'description', 'amount', 'hash'],
+  columns: [
+    'id',
+    'plaid_account_id',
+    'plaid_transaction_id',
+    'date',
+    'description',
+    'amount',
+    'hash',
+    'synced_at',
+    'stream_id',
+  ],
+  requiredForInsert: [
+    'plaid_account_id',
+    'plaid_transaction_id',
+    'date',
+    'description',
+    'amount',
+    'hash',
+  ],
   primaryKey: 'id',
-  foreignKeys: { plaid_account_id: { table: 'plaid_accounts', column: 'id', $type: null as unknown as PlaidAccounts }, },
+  foreignKeys: {
+    plaid_account_id: {
+      table: 'plaid_accounts',
+      column: 'id',
+      $type: null as unknown as PlaidAccounts,
+    },
+  },
   $type: null as unknown as PlaidSyncedTransactions202601,
-  $input: null as unknown as PlaidSyncedTransactions202601Input
+  $input: null as unknown as PlaidSyncedTransactions202601Input,
 } as const;
 
 // Table plaid_synced_transactions_2026_02
@@ -9565,12 +10539,35 @@ export interface PlaidSyncedTransactions202602Input {
 }
 const plaid_synced_transactions_2026_02 = {
   tableName: 'plaid_synced_transactions_2026_02',
-  columns: ['id', 'plaid_account_id', 'plaid_transaction_id', 'date', 'description', 'amount', 'hash', 'synced_at', 'stream_id'],
-  requiredForInsert: ['plaid_account_id', 'plaid_transaction_id', 'date', 'description', 'amount', 'hash'],
+  columns: [
+    'id',
+    'plaid_account_id',
+    'plaid_transaction_id',
+    'date',
+    'description',
+    'amount',
+    'hash',
+    'synced_at',
+    'stream_id',
+  ],
+  requiredForInsert: [
+    'plaid_account_id',
+    'plaid_transaction_id',
+    'date',
+    'description',
+    'amount',
+    'hash',
+  ],
   primaryKey: 'id',
-  foreignKeys: { plaid_account_id: { table: 'plaid_accounts', column: 'id', $type: null as unknown as PlaidAccounts }, },
+  foreignKeys: {
+    plaid_account_id: {
+      table: 'plaid_accounts',
+      column: 'id',
+      $type: null as unknown as PlaidAccounts,
+    },
+  },
   $type: null as unknown as PlaidSyncedTransactions202602,
-  $input: null as unknown as PlaidSyncedTransactions202602Input
+  $input: null as unknown as PlaidSyncedTransactions202602Input,
 } as const;
 
 // Table plaid_synced_transactions_2026_03
@@ -9598,12 +10595,35 @@ export interface PlaidSyncedTransactions202603Input {
 }
 const plaid_synced_transactions_2026_03 = {
   tableName: 'plaid_synced_transactions_2026_03',
-  columns: ['id', 'plaid_account_id', 'plaid_transaction_id', 'date', 'description', 'amount', 'hash', 'synced_at', 'stream_id'],
-  requiredForInsert: ['plaid_account_id', 'plaid_transaction_id', 'date', 'description', 'amount', 'hash'],
+  columns: [
+    'id',
+    'plaid_account_id',
+    'plaid_transaction_id',
+    'date',
+    'description',
+    'amount',
+    'hash',
+    'synced_at',
+    'stream_id',
+  ],
+  requiredForInsert: [
+    'plaid_account_id',
+    'plaid_transaction_id',
+    'date',
+    'description',
+    'amount',
+    'hash',
+  ],
   primaryKey: 'id',
-  foreignKeys: { plaid_account_id: { table: 'plaid_accounts', column: 'id', $type: null as unknown as PlaidAccounts }, },
+  foreignKeys: {
+    plaid_account_id: {
+      table: 'plaid_accounts',
+      column: 'id',
+      $type: null as unknown as PlaidAccounts,
+    },
+  },
   $type: null as unknown as PlaidSyncedTransactions202603,
-  $input: null as unknown as PlaidSyncedTransactions202603Input
+  $input: null as unknown as PlaidSyncedTransactions202603Input,
 } as const;
 
 // Table plaid_synced_transactions_2026_04
@@ -9631,12 +10651,35 @@ export interface PlaidSyncedTransactions202604Input {
 }
 const plaid_synced_transactions_2026_04 = {
   tableName: 'plaid_synced_transactions_2026_04',
-  columns: ['id', 'plaid_account_id', 'plaid_transaction_id', 'date', 'description', 'amount', 'hash', 'synced_at', 'stream_id'],
-  requiredForInsert: ['plaid_account_id', 'plaid_transaction_id', 'date', 'description', 'amount', 'hash'],
+  columns: [
+    'id',
+    'plaid_account_id',
+    'plaid_transaction_id',
+    'date',
+    'description',
+    'amount',
+    'hash',
+    'synced_at',
+    'stream_id',
+  ],
+  requiredForInsert: [
+    'plaid_account_id',
+    'plaid_transaction_id',
+    'date',
+    'description',
+    'amount',
+    'hash',
+  ],
   primaryKey: 'id',
-  foreignKeys: { plaid_account_id: { table: 'plaid_accounts', column: 'id', $type: null as unknown as PlaidAccounts }, },
+  foreignKeys: {
+    plaid_account_id: {
+      table: 'plaid_accounts',
+      column: 'id',
+      $type: null as unknown as PlaidAccounts,
+    },
+  },
   $type: null as unknown as PlaidSyncedTransactions202604,
-  $input: null as unknown as PlaidSyncedTransactions202604Input
+  $input: null as unknown as PlaidSyncedTransactions202604Input,
 } as const;
 
 // Table plaid_synced_transactions_2026_05
@@ -9664,12 +10707,35 @@ export interface PlaidSyncedTransactions202605Input {
 }
 const plaid_synced_transactions_2026_05 = {
   tableName: 'plaid_synced_transactions_2026_05',
-  columns: ['id', 'plaid_account_id', 'plaid_transaction_id', 'date', 'description', 'amount', 'hash', 'synced_at', 'stream_id'],
-  requiredForInsert: ['plaid_account_id', 'plaid_transaction_id', 'date', 'description', 'amount', 'hash'],
+  columns: [
+    'id',
+    'plaid_account_id',
+    'plaid_transaction_id',
+    'date',
+    'description',
+    'amount',
+    'hash',
+    'synced_at',
+    'stream_id',
+  ],
+  requiredForInsert: [
+    'plaid_account_id',
+    'plaid_transaction_id',
+    'date',
+    'description',
+    'amount',
+    'hash',
+  ],
   primaryKey: 'id',
-  foreignKeys: { plaid_account_id: { table: 'plaid_accounts', column: 'id', $type: null as unknown as PlaidAccounts }, },
+  foreignKeys: {
+    plaid_account_id: {
+      table: 'plaid_accounts',
+      column: 'id',
+      $type: null as unknown as PlaidAccounts,
+    },
+  },
   $type: null as unknown as PlaidSyncedTransactions202605,
-  $input: null as unknown as PlaidSyncedTransactions202605Input
+  $input: null as unknown as PlaidSyncedTransactions202605Input,
 } as const;
 
 // Table plaid_synced_transactions_2026_06
@@ -9697,12 +10763,35 @@ export interface PlaidSyncedTransactions202606Input {
 }
 const plaid_synced_transactions_2026_06 = {
   tableName: 'plaid_synced_transactions_2026_06',
-  columns: ['id', 'plaid_account_id', 'plaid_transaction_id', 'date', 'description', 'amount', 'hash', 'synced_at', 'stream_id'],
-  requiredForInsert: ['plaid_account_id', 'plaid_transaction_id', 'date', 'description', 'amount', 'hash'],
+  columns: [
+    'id',
+    'plaid_account_id',
+    'plaid_transaction_id',
+    'date',
+    'description',
+    'amount',
+    'hash',
+    'synced_at',
+    'stream_id',
+  ],
+  requiredForInsert: [
+    'plaid_account_id',
+    'plaid_transaction_id',
+    'date',
+    'description',
+    'amount',
+    'hash',
+  ],
   primaryKey: 'id',
-  foreignKeys: { plaid_account_id: { table: 'plaid_accounts', column: 'id', $type: null as unknown as PlaidAccounts }, },
+  foreignKeys: {
+    plaid_account_id: {
+      table: 'plaid_accounts',
+      column: 'id',
+      $type: null as unknown as PlaidAccounts,
+    },
+  },
   $type: null as unknown as PlaidSyncedTransactions202606,
-  $input: null as unknown as PlaidSyncedTransactions202606Input
+  $input: null as unknown as PlaidSyncedTransactions202606Input,
 } as const;
 
 // Table plaid_synced_transactions_default
@@ -9730,12 +10819,35 @@ export interface PlaidSyncedTransactionsDefaultInput {
 }
 const plaid_synced_transactions_default = {
   tableName: 'plaid_synced_transactions_default',
-  columns: ['id', 'plaid_account_id', 'plaid_transaction_id', 'date', 'description', 'amount', 'hash', 'synced_at', 'stream_id'],
-  requiredForInsert: ['plaid_account_id', 'plaid_transaction_id', 'date', 'description', 'amount', 'hash'],
+  columns: [
+    'id',
+    'plaid_account_id',
+    'plaid_transaction_id',
+    'date',
+    'description',
+    'amount',
+    'hash',
+    'synced_at',
+    'stream_id',
+  ],
+  requiredForInsert: [
+    'plaid_account_id',
+    'plaid_transaction_id',
+    'date',
+    'description',
+    'amount',
+    'hash',
+  ],
   primaryKey: 'id',
-  foreignKeys: { plaid_account_id: { table: 'plaid_accounts', column: 'id', $type: null as unknown as PlaidAccounts }, },
+  foreignKeys: {
+    plaid_account_id: {
+      table: 'plaid_accounts',
+      column: 'id',
+      $type: null as unknown as PlaidAccounts,
+    },
+  },
   $type: null as unknown as PlaidSyncedTransactionsDefault,
-  $input: null as unknown as PlaidSyncedTransactionsDefaultInput
+  $input: null as unknown as PlaidSyncedTransactionsDefaultInput,
 } as const;
 
 // Table public_budget_users
@@ -9759,15 +10871,26 @@ export interface PublicBudgetUsersInput {
 }
 const public_budget_users = {
   tableName: 'public_budget_users',
-  columns: ['id', 'budget_id', 'user_id', 'subscribed_at', 'created_at', 'updated_at'],
+  columns: [
+    'id',
+    'budget_id',
+    'user_id',
+    'subscribed_at',
+    'created_at',
+    'updated_at',
+  ],
   requiredForInsert: ['budget_id', 'user_id'],
   primaryKey: 'id',
   foreignKeys: {
-    budget_id: { table: 'budgets', column: 'id', $type: null as unknown as Budgets },
+    budget_id: {
+      table: 'budgets',
+      column: 'id',
+      $type: null as unknown as Budgets,
+    },
     user_id: { table: 'users', column: 'id', $type: null as unknown as Users },
   },
   $type: null as unknown as PublicBudgetUsers,
-  $input: null as unknown as PublicBudgetUsersInput
+  $input: null as unknown as PublicBudgetUsersInput,
 } as const;
 
 // Table purchase_blocklist
@@ -9792,9 +10915,11 @@ const purchase_blocklist = {
   columns: ['id', 'user_id', 'reason', 'blocked_at', 'blocked_by', 'notes'],
   requiredForInsert: ['user_id', 'reason'],
   primaryKey: 'id',
-  foreignKeys: { user_id: { table: 'users', column: 'id', $type: null as unknown as Users }, },
+  foreignKeys: {
+    user_id: { table: 'users', column: 'id', $type: null as unknown as Users },
+  },
   $type: null as unknown as PurchaseBlocklist,
-  $input: null as unknown as PurchaseBlocklistInput
+  $input: null as unknown as PurchaseBlocklistInput,
 } as const;
 
 // Table schedule_deleted_positions
@@ -9813,9 +10938,15 @@ const schedule_deleted_positions = {
   columns: ['schedule_id', 'position', 'deleted_at'],
   requiredForInsert: ['schedule_id', 'position'],
   primaryKey: 'schedule_id',
-  foreignKeys: { schedule_id: { table: 'schedules', column: 'id', $type: null as unknown as Schedules }, },
+  foreignKeys: {
+    schedule_id: {
+      table: 'schedules',
+      column: 'id',
+      $type: null as unknown as Schedules,
+    },
+  },
   $type: null as unknown as ScheduleDeletedPositions,
-  $input: null as unknown as ScheduleDeletedPositionsInput
+  $input: null as unknown as ScheduleDeletedPositionsInput,
 } as const;
 
 // Table schedule_monthly_dates
@@ -9832,9 +10963,15 @@ const schedule_monthly_dates = {
   columns: ['schedule_id', 'day_of_month'],
   requiredForInsert: ['schedule_id', 'day_of_month'],
   primaryKey: 'schedule_id',
-  foreignKeys: { schedule_id: { table: 'schedules', column: 'id', $type: null as unknown as Schedules }, },
+  foreignKeys: {
+    schedule_id: {
+      table: 'schedules',
+      column: 'id',
+      $type: null as unknown as Schedules,
+    },
+  },
   $type: null as unknown as ScheduleMonthlyDates,
-  $input: null as unknown as ScheduleMonthlyDatesInput
+  $input: null as unknown as ScheduleMonthlyDatesInput,
 } as const;
 
 // Table schedule_resolved_positions
@@ -9853,9 +10990,15 @@ const schedule_resolved_positions = {
   columns: ['schedule_id', 'position', 'resolved_at'],
   requiredForInsert: ['schedule_id', 'position'],
   primaryKey: 'schedule_id',
-  foreignKeys: { schedule_id: { table: 'schedules', column: 'id', $type: null as unknown as Schedules }, },
+  foreignKeys: {
+    schedule_id: {
+      table: 'schedules',
+      column: 'id',
+      $type: null as unknown as Schedules,
+    },
+  },
   $type: null as unknown as ScheduleResolvedPositions,
-  $input: null as unknown as ScheduleResolvedPositionsInput
+  $input: null as unknown as ScheduleResolvedPositionsInput,
 } as const;
 
 // Table schedule_weekdays
@@ -9872,9 +11015,15 @@ const schedule_weekdays = {
   columns: ['schedule_id', 'day_of_week'],
   requiredForInsert: ['schedule_id', 'day_of_week'],
   primaryKey: 'schedule_id',
-  foreignKeys: { schedule_id: { table: 'schedules', column: 'id', $type: null as unknown as Schedules }, },
+  foreignKeys: {
+    schedule_id: {
+      table: 'schedules',
+      column: 'id',
+      $type: null as unknown as Schedules,
+    },
+  },
   $type: null as unknown as ScheduleWeekdays,
-  $input: null as unknown as ScheduleWeekdaysInput
+  $input: null as unknown as ScheduleWeekdaysInput,
 } as const;
 
 // Table schedules
@@ -9912,12 +11061,28 @@ export interface SchedulesInput {
 }
 const schedules = {
   tableName: 'schedules',
-  columns: ['id', 'item_id', 'amount', 'is_repeating', 'is_weekly', 'interval_every', 'one_time_date', 'start_date', 'has_end', 'end_date', 'created_at', 'updated_at', 'starting_position'],
+  columns: [
+    'id',
+    'item_id',
+    'amount',
+    'is_repeating',
+    'is_weekly',
+    'interval_every',
+    'one_time_date',
+    'start_date',
+    'has_end',
+    'end_date',
+    'created_at',
+    'updated_at',
+    'starting_position',
+  ],
   requiredForInsert: ['item_id', 'amount'],
   primaryKey: 'id',
-  foreignKeys: { item_id: { table: 'items', column: 'id', $type: null as unknown as Items }, },
+  foreignKeys: {
+    item_id: { table: 'items', column: 'id', $type: null as unknown as Items },
+  },
   $type: null as unknown as Schedules,
-  $input: null as unknown as SchedulesInput
+  $input: null as unknown as SchedulesInput,
 } as const;
 
 // Table stats_aggregates
@@ -9949,12 +11114,21 @@ export interface StatsAggregatesInput {
 }
 const stats_aggregates = {
   tableName: 'stats_aggregates',
-  columns: ['id', 'period_type', 'period_start', 'metric_type', 'count', 'unique_count', 'created_at', 'updated_at'],
+  columns: [
+    'id',
+    'period_type',
+    'period_start',
+    'metric_type',
+    'count',
+    'unique_count',
+    'created_at',
+    'updated_at',
+  ],
   requiredForInsert: ['period_type', 'period_start', 'metric_type'],
   primaryKey: 'id',
   foreignKeys: {},
   $type: null as unknown as StatsAggregates,
-  $input: null as unknown as StatsAggregatesInput
+  $input: null as unknown as StatsAggregatesInput,
 } as const;
 
 // Table subscriptions
@@ -9998,12 +11172,32 @@ export interface SubscriptionsInput {
 }
 const subscriptions = {
   tableName: 'subscriptions',
-  columns: ['id', 'user_id', 'customer_id', 'subscription_id', 'status', 'tier', 'source', 'current_period_start', 'current_period_end', 'expires_at', 'cancel_at', 'canceled_at', 'trial_start', 'trial_end', 'created_at', 'updated_at', 'transaction_id'],
+  columns: [
+    'id',
+    'user_id',
+    'customer_id',
+    'subscription_id',
+    'status',
+    'tier',
+    'source',
+    'current_period_start',
+    'current_period_end',
+    'expires_at',
+    'cancel_at',
+    'canceled_at',
+    'trial_start',
+    'trial_end',
+    'created_at',
+    'updated_at',
+    'transaction_id',
+  ],
   requiredForInsert: ['user_id'],
   primaryKey: 'id',
-  foreignKeys: { user_id: { table: 'users', column: 'id', $type: null as unknown as Users }, },
+  foreignKeys: {
+    user_id: { table: 'users', column: 'id', $type: null as unknown as Users },
+  },
   $type: null as unknown as Subscriptions,
-  $input: null as unknown as SubscriptionsInput
+  $input: null as unknown as SubscriptionsInput,
 } as const;
 
 // Table theme_bookmarks
@@ -10024,10 +11218,14 @@ const theme_bookmarks = {
   primaryKey: 'user_id',
   foreignKeys: {
     user_id: { table: 'users', column: 'id', $type: null as unknown as Users },
-    theme_id: { table: 'user_themes', column: 'id', $type: null as unknown as UserThemes },
+    theme_id: {
+      table: 'user_themes',
+      column: 'id',
+      $type: null as unknown as UserThemes,
+    },
   },
   $type: null as unknown as ThemeBookmarks,
-  $input: null as unknown as ThemeBookmarksInput
+  $input: null as unknown as ThemeBookmarksInput,
 } as const;
 
 // Table theme_likes
@@ -10048,10 +11246,14 @@ const theme_likes = {
   primaryKey: 'user_id',
   foreignKeys: {
     user_id: { table: 'users', column: 'id', $type: null as unknown as Users },
-    theme_id: { table: 'user_themes', column: 'id', $type: null as unknown as UserThemes },
+    theme_id: {
+      table: 'user_themes',
+      column: 'id',
+      $type: null as unknown as UserThemes,
+    },
   },
   $type: null as unknown as ThemeLikes,
-  $input: null as unknown as ThemeLikesInput
+  $input: null as unknown as ThemeLikesInput,
 } as const;
 
 // Table transaction_hashes
@@ -10075,15 +11277,26 @@ export interface TransactionHashesInput {
 }
 const transaction_hashes = {
   tableName: 'transaction_hashes',
-  columns: ['id', 'item_id', 'hash', 'processed_date', 'created_at', 'schedule_id'],
+  columns: [
+    'id',
+    'item_id',
+    'hash',
+    'processed_date',
+    'created_at',
+    'schedule_id',
+  ],
   requiredForInsert: ['item_id', 'hash', 'processed_date'],
   primaryKey: 'id',
   foreignKeys: {
     item_id: { table: 'items', column: 'id', $type: null as unknown as Items },
-    schedule_id: { table: 'schedules', column: 'id', $type: null as unknown as Schedules },
+    schedule_id: {
+      table: 'schedules',
+      column: 'id',
+      $type: null as unknown as Schedules,
+    },
   },
   $type: null as unknown as TransactionHashes,
-  $input: null as unknown as TransactionHashesInput
+  $input: null as unknown as TransactionHashesInput,
 } as const;
 
 // Table transactions
@@ -10119,12 +11332,26 @@ export interface TransactionsInput {
 }
 const transactions = {
   tableName: 'transactions',
-  columns: ['id', 'budget_id', 'item_id', 'position', 'amount', 'date', 'description', 'source', 'hash', 'in_history', 'history_id', 'created_at', 'schedule_id'],
+  columns: [
+    'id',
+    'budget_id',
+    'item_id',
+    'position',
+    'amount',
+    'date',
+    'description',
+    'source',
+    'hash',
+    'in_history',
+    'history_id',
+    'created_at',
+    'schedule_id',
+  ],
   requiredForInsert: ['budget_id', 'item_id', 'position', 'amount', 'date'],
   primaryKey: 'id',
   foreignKeys: {},
   $type: null as unknown as Transactions,
-  $input: null as unknown as TransactionsInput
+  $input: null as unknown as TransactionsInput,
 } as const;
 
 // Table transactions_active
@@ -10162,15 +11389,33 @@ export interface TransactionsActiveInput {
 }
 const transactions_active = {
   tableName: 'transactions_active',
-  columns: ['id', 'budget_id', 'item_id', 'position', 'amount', 'date', 'description', 'source', 'hash', 'in_history', 'history_id', 'created_at', 'schedule_id'],
+  columns: [
+    'id',
+    'budget_id',
+    'item_id',
+    'position',
+    'amount',
+    'date',
+    'description',
+    'source',
+    'hash',
+    'in_history',
+    'history_id',
+    'created_at',
+    'schedule_id',
+  ],
   requiredForInsert: ['budget_id', 'item_id', 'position', 'amount', 'date'],
   primaryKey: 'id',
   foreignKeys: {
-    budget_id: { table: 'budgets', column: 'id', $type: null as unknown as Budgets },
+    budget_id: {
+      table: 'budgets',
+      column: 'id',
+      $type: null as unknown as Budgets,
+    },
     item_id: { table: 'items', column: 'id', $type: null as unknown as Items },
   },
   $type: null as unknown as TransactionsActive,
-  $input: null as unknown as TransactionsActiveInput
+  $input: null as unknown as TransactionsActiveInput,
 } as const;
 
 // Table transactions_archived
@@ -10206,12 +11451,26 @@ export interface TransactionsArchivedInput {
 }
 const transactions_archived = {
   tableName: 'transactions_archived',
-  columns: ['id', 'budget_id', 'item_id', 'position', 'amount', 'date', 'description', 'source', 'hash', 'in_history', 'history_id', 'created_at', 'schedule_id'],
+  columns: [
+    'id',
+    'budget_id',
+    'item_id',
+    'position',
+    'amount',
+    'date',
+    'description',
+    'source',
+    'hash',
+    'in_history',
+    'history_id',
+    'created_at',
+    'schedule_id',
+  ],
   requiredForInsert: ['budget_id', 'item_id', 'position', 'amount', 'date'],
   primaryKey: 'id',
   foreignKeys: {},
   $type: null as unknown as TransactionsArchived,
-  $input: null as unknown as TransactionsArchivedInput
+  $input: null as unknown as TransactionsArchivedInput,
 } as const;
 
 export interface TransactionsArchivedP000Input {
@@ -12289,12 +13548,21 @@ export interface UgcConsentLogInput {
 }
 const ugc_consent_log = {
   tableName: 'ugc_consent_log',
-  columns: ['id', 'user_id', 'ip_address', 'user_agent', 'correlation_id', 'accepted_at'],
+  columns: [
+    'id',
+    'user_id',
+    'ip_address',
+    'user_agent',
+    'correlation_id',
+    'accepted_at',
+  ],
   requiredForInsert: ['user_id', 'ip_address'],
   primaryKey: 'id',
-  foreignKeys: { user_id: { table: 'users', column: 'id', $type: null as unknown as Users }, },
+  foreignKeys: {
+    user_id: { table: 'users', column: 'id', $type: null as unknown as Users },
+  },
   $type: null as unknown as UgcConsentLog,
-  $input: null as unknown as UgcConsentLogInput
+  $input: null as unknown as UgcConsentLogInput,
 } as const;
 
 // Table user_app_update_dismissals
@@ -12317,10 +13585,14 @@ const user_app_update_dismissals = {
   primaryKey: 'user_id',
   foreignKeys: {
     user_id: { table: 'users', column: 'id', $type: null as unknown as Users },
-    app_update_id: { table: 'app_updates', column: 'id', $type: null as unknown as AppUpdates },
+    app_update_id: {
+      table: 'app_updates',
+      column: 'id',
+      $type: null as unknown as AppUpdates,
+    },
   },
   $type: null as unknown as UserAppUpdateDismissals,
-  $input: null as unknown as UserAppUpdateDismissalsInput
+  $input: null as unknown as UserAppUpdateDismissalsInput,
 } as const;
 
 // Table user_behavior_analytics
@@ -12354,12 +13626,24 @@ export interface UserBehaviorAnalyticsInput {
 }
 const user_behavior_analytics = {
   tableName: 'user_behavior_analytics',
-  columns: ['id', 'user_id', 'event_type', 'event_category', 'page_path', 'metadata', 'session_id', 'correlation_id', 'created_at'],
+  columns: [
+    'id',
+    'user_id',
+    'event_type',
+    'event_category',
+    'page_path',
+    'metadata',
+    'session_id',
+    'correlation_id',
+    'created_at',
+  ],
   requiredForInsert: ['user_id', 'event_type', 'event_category'],
   primaryKey: 'id',
-  foreignKeys: { user_id: { table: 'users', column: 'id', $type: null as unknown as Users }, },
+  foreignKeys: {
+    user_id: { table: 'users', column: 'id', $type: null as unknown as Users },
+  },
   $type: null as unknown as UserBehaviorAnalytics,
-  $input: null as unknown as UserBehaviorAnalyticsInput
+  $input: null as unknown as UserBehaviorAnalyticsInput,
 } as const;
 
 // Table user_budget_sort
@@ -12381,15 +13665,26 @@ export interface UserBudgetSortInput {
 }
 const user_budget_sort = {
   tableName: 'user_budget_sort',
-  columns: ['id', 'user_id', 'budget_id', 'sort_order', 'created_at', 'updated_at'],
+  columns: [
+    'id',
+    'user_id',
+    'budget_id',
+    'sort_order',
+    'created_at',
+    'updated_at',
+  ],
   requiredForInsert: ['user_id', 'budget_id'],
   primaryKey: 'id',
   foreignKeys: {
     user_id: { table: 'users', column: 'id', $type: null as unknown as Users },
-    budget_id: { table: 'budgets', column: 'id', $type: null as unknown as Budgets },
+    budget_id: {
+      table: 'budgets',
+      column: 'id',
+      $type: null as unknown as Budgets,
+    },
   },
   $type: null as unknown as UserBudgetSort,
-  $input: null as unknown as UserBudgetSortInput
+  $input: null as unknown as UserBudgetSortInput,
 } as const;
 
 // Table user_consent
@@ -12411,12 +13706,21 @@ export interface UserConsentInput {
 }
 const user_consent = {
   tableName: 'user_consent',
-  columns: ['user_id', 'analytics_consent', 'marketing_consent', 'data_sharing_consent', 'created_at', 'updated_at'],
+  columns: [
+    'user_id',
+    'analytics_consent',
+    'marketing_consent',
+    'data_sharing_consent',
+    'created_at',
+    'updated_at',
+  ],
   requiredForInsert: ['user_id'],
   primaryKey: 'user_id',
-  foreignKeys: { user_id: { table: 'users', column: 'id', $type: null as unknown as Users }, },
+  foreignKeys: {
+    user_id: { table: 'users', column: 'id', $type: null as unknown as Users },
+  },
   $type: null as unknown as UserConsent,
-  $input: null as unknown as UserConsentInput
+  $input: null as unknown as UserConsentInput,
 } as const;
 
 // Table user_icon_overrides
@@ -12470,16 +13774,42 @@ export interface UserIconOverridesInput {
 }
 const user_icon_overrides = {
   tableName: 'user_icon_overrides',
-  columns: ['id', 'user_id', 'icon_set_id', 'base_icon_id', 'key', 'name', 'description', 'svg', 'is_hidden', 'is_addition', 'text_moderated_at', 'moderated_at', 'moderated_ai_prompt', 'created_at', 'updated_at', 'category', 'tags'],
+  columns: [
+    'id',
+    'user_id',
+    'icon_set_id',
+    'base_icon_id',
+    'key',
+    'name',
+    'description',
+    'svg',
+    'is_hidden',
+    'is_addition',
+    'text_moderated_at',
+    'moderated_at',
+    'moderated_ai_prompt',
+    'created_at',
+    'updated_at',
+    'category',
+    'tags',
+  ],
   requiredForInsert: ['user_id', 'icon_set_id', 'key'],
   primaryKey: 'id',
   foreignKeys: {
     user_id: { table: 'users', column: 'id', $type: null as unknown as Users },
-    icon_set_id: { table: 'icon_sets', column: 'id', $type: null as unknown as IconSets },
-    base_icon_id: { table: 'icon_set_items', column: 'id', $type: null as unknown as IconSetItems },
+    icon_set_id: {
+      table: 'icon_sets',
+      column: 'id',
+      $type: null as unknown as IconSets,
+    },
+    base_icon_id: {
+      table: 'icon_set_items',
+      column: 'id',
+      $type: null as unknown as IconSetItems,
+    },
   },
   $type: null as unknown as UserIconOverrides,
-  $input: null as unknown as UserIconOverridesInput
+  $input: null as unknown as UserIconOverridesInput,
 } as const;
 
 // Table user_icon_set_cache_state
@@ -12497,15 +13827,24 @@ export interface UserIconSetCacheStateInput {
 }
 const user_icon_set_cache_state = {
   tableName: 'user_icon_set_cache_state',
-  columns: ['user_id', 'icon_set_id', 'overrides_version', 'overrides_updated_at'],
+  columns: [
+    'user_id',
+    'icon_set_id',
+    'overrides_version',
+    'overrides_updated_at',
+  ],
   requiredForInsert: ['user_id', 'icon_set_id'],
   primaryKey: 'user_id',
   foreignKeys: {
     user_id: { table: 'users', column: 'id', $type: null as unknown as Users },
-    icon_set_id: { table: 'icon_sets', column: 'id', $type: null as unknown as IconSets },
+    icon_set_id: {
+      table: 'icon_sets',
+      column: 'id',
+      $type: null as unknown as IconSets,
+    },
   },
   $type: null as unknown as UserIconSetCacheState,
-  $input: null as unknown as UserIconSetCacheStateInput
+  $input: null as unknown as UserIconSetCacheStateInput,
 } as const;
 
 // Table user_settings
@@ -12549,15 +13888,33 @@ export interface UserSettingsInput {
 }
 const user_settings = {
   tableName: 'user_settings',
-  columns: ['user_id', 'last_selected_budget_id', 'planner_header_type', 'max_events_per_day', 'timezone', 'ai_enabled', 'ai_reasoning_level', 'use_integrated_ai', 'dont_ask_ai_offers', 'created_at', 'updated_at', 'welcome_complete', 'hide_offers'],
+  columns: [
+    'user_id',
+    'last_selected_budget_id',
+    'planner_header_type',
+    'max_events_per_day',
+    'timezone',
+    'ai_enabled',
+    'ai_reasoning_level',
+    'use_integrated_ai',
+    'dont_ask_ai_offers',
+    'created_at',
+    'updated_at',
+    'welcome_complete',
+    'hide_offers',
+  ],
   requiredForInsert: ['user_id'],
   primaryKey: 'user_id',
   foreignKeys: {
     user_id: { table: 'users', column: 'id', $type: null as unknown as Users },
-    last_selected_budget_id: { table: 'budgets', column: 'id', $type: null as unknown as Budgets },
+    last_selected_budget_id: {
+      table: 'budgets',
+      column: 'id',
+      $type: null as unknown as Budgets,
+    },
   },
   $type: null as unknown as UserSettings,
-  $input: null as unknown as UserSettingsInput
+  $input: null as unknown as UserSettingsInput,
 } as const;
 
 // Table user_theme_list_state
@@ -12576,9 +13933,11 @@ const user_theme_list_state = {
   columns: ['user_id', 'list_version', 'updated_at'],
   requiredForInsert: ['user_id'],
   primaryKey: 'user_id',
-  foreignKeys: { user_id: { table: 'users', column: 'id', $type: null as unknown as Users }, },
+  foreignKeys: {
+    user_id: { table: 'users', column: 'id', $type: null as unknown as Users },
+  },
   $type: null as unknown as UserThemeListState,
-  $input: null as unknown as UserThemeListStateInput
+  $input: null as unknown as UserThemeListStateInput,
 } as const;
 
 // Table user_themes
@@ -12630,12 +13989,34 @@ export interface UserThemesInput {
 }
 const user_themes = {
   tableName: 'user_themes',
-  columns: ['id', 'user_id', 'name', 'description', 'theme_data', 'prompts', 'is_ai_generated', 'is_public', 'like_count', 'version', 'data_updated_at', 'created_at', 'updated_at', 'style_preset', 'is_revoked', 'revoked_at', 'unreferenced_at', 'download_count', 'search_vector'],
+  columns: [
+    'id',
+    'user_id',
+    'name',
+    'description',
+    'theme_data',
+    'prompts',
+    'is_ai_generated',
+    'is_public',
+    'like_count',
+    'version',
+    'data_updated_at',
+    'created_at',
+    'updated_at',
+    'style_preset',
+    'is_revoked',
+    'revoked_at',
+    'unreferenced_at',
+    'download_count',
+    'search_vector',
+  ],
   requiredForInsert: ['name', 'theme_data'],
   primaryKey: 'id',
-  foreignKeys: { user_id: { table: 'users', column: 'id', $type: null as unknown as Users }, },
+  foreignKeys: {
+    user_id: { table: 'users', column: 'id', $type: null as unknown as Users },
+  },
   $type: null as unknown as UserThemes,
-  $input: null as unknown as UserThemesInput
+  $input: null as unknown as UserThemesInput,
 } as const;
 
 // Table users
@@ -12725,12 +14106,38 @@ export interface UsersInput {
 }
 const users = {
   tableName: 'users',
-  columns: ['id', 'firebase_uid', 'email', 'provider', 'locale', 'last_login', 'manual_premium_override', 'manual_premium_reason', 'manual_premium_set_at', 'manual_premium_set_by', 'signup_country', 'signup_ip_address', 'attested_us_resident', 'created_at', 'updated_at', 'deletion_warning_sent_at', 'username', 'profile_visible', 'ugc_consent_accepted_at', 'budgets_visible', 'themes_visible', 'icon_sets_visible', 'search_vector', 'received_signup_credits', 'beta_features'],
+  columns: [
+    'id',
+    'firebase_uid',
+    'email',
+    'provider',
+    'locale',
+    'last_login',
+    'manual_premium_override',
+    'manual_premium_reason',
+    'manual_premium_set_at',
+    'manual_premium_set_by',
+    'signup_country',
+    'signup_ip_address',
+    'attested_us_resident',
+    'created_at',
+    'updated_at',
+    'deletion_warning_sent_at',
+    'username',
+    'profile_visible',
+    'ugc_consent_accepted_at',
+    'budgets_visible',
+    'themes_visible',
+    'icon_sets_visible',
+    'search_vector',
+    'received_signup_credits',
+    'beta_features',
+  ],
   requiredForInsert: ['firebase_uid', 'email'],
   primaryKey: 'id',
   foreignKeys: {},
   $type: null as unknown as Users,
-  $input: null as unknown as UsersInput
+  $input: null as unknown as UsersInput,
 } as const;
 
 // Table v_accounts
@@ -12761,7 +14168,7 @@ const v_accounts = {
   primaryKey: null,
   foreignKeys: {},
   $type: null as unknown as VAccounts,
-  $input: null as unknown as VAccountsInput
+  $input: null as unknown as VAccountsInput,
 } as const;
 
 // Table v_budget_access
@@ -12793,12 +14200,24 @@ export interface VBudgetAccessInput {
 }
 const v_budget_access = {
   tableName: 'v_budget_access',
-  columns: ['id', 'budget_id', 'shared_by_user_id', 'shared_with_email', 'shared_with_user_id', 'permission', 'accepted_at', 'expires_at', 'created_at', 'budget_name', 'shared_by_email'],
+  columns: [
+    'id',
+    'budget_id',
+    'shared_by_user_id',
+    'shared_with_email',
+    'shared_with_user_id',
+    'permission',
+    'accepted_at',
+    'expires_at',
+    'created_at',
+    'budget_name',
+    'shared_by_email',
+  ],
   requiredForInsert: [],
   primaryKey: null,
   foreignKeys: {},
   $type: null as unknown as VBudgetAccess,
-  $input: null as unknown as VBudgetAccessInput
+  $input: null as unknown as VBudgetAccessInput,
 } as const;
 
 // Table v_budgets
@@ -12825,7 +14244,7 @@ const v_budgets = {
   primaryKey: null,
   foreignKeys: {},
   $type: null as unknown as VBudgets,
-  $input: null as unknown as VBudgetsInput
+  $input: null as unknown as VBudgetsInput,
 } as const;
 
 // Table v_categories
@@ -12856,7 +14275,7 @@ const v_categories = {
   primaryKey: null,
   foreignKeys: {},
   $type: null as unknown as VCategories,
-  $input: null as unknown as VCategoriesInput
+  $input: null as unknown as VCategoriesInput,
 } as const;
 
 // Table v_history
@@ -12914,12 +14333,37 @@ export interface VHistoryInput {
 }
 const v_history = {
   tableName: 'v_history',
-  columns: ['id', 'sts', 'dt', 'bgtId', 'itmId', 'pos', 'due', 'nm', 'des', 'amt', 'pd', 'bgtAmt', 'actId', 'actNm', 'catId', 'catTyp', 'catNm', 'catPar', 'palIdx', 'icn', 'itmHash', 'actHash', 'catHash', 'txHsh'],
+  columns: [
+    'id',
+    'sts',
+    'dt',
+    'bgtId',
+    'itmId',
+    'pos',
+    'due',
+    'nm',
+    'des',
+    'amt',
+    'pd',
+    'bgtAmt',
+    'actId',
+    'actNm',
+    'catId',
+    'catTyp',
+    'catNm',
+    'catPar',
+    'palIdx',
+    'icn',
+    'itmHash',
+    'actHash',
+    'catHash',
+    'txHsh',
+  ],
   requiredForInsert: [],
   primaryKey: null,
   foreignKeys: {},
   $type: null as unknown as VHistory,
-  $input: null as unknown as VHistoryInput
+  $input: null as unknown as VHistoryInput,
 } as const;
 
 // Table v_items
@@ -12953,12 +14397,25 @@ export interface VItemsInput {
 }
 const v_items = {
   tableName: 'v_items',
-  columns: ['id', 'bgt', 'nm', 'des', 'act', 'cat', 'auto', 'sort', 'bnk', 'trk', 'sch', 'txHsh'],
+  columns: [
+    'id',
+    'bgt',
+    'nm',
+    'des',
+    'act',
+    'cat',
+    'auto',
+    'sort',
+    'bnk',
+    'trk',
+    'sch',
+    'txHsh',
+  ],
   requiredForInsert: [],
   primaryKey: null,
   foreignKeys: {},
   $type: null as unknown as VItems,
-  $input: null as unknown as VItemsInput
+  $input: null as unknown as VItemsInput,
 } as const;
 
 // Table v_job_execution_summary
@@ -12984,12 +14441,21 @@ export interface VJobExecutionSummaryInput {
 }
 const v_job_execution_summary = {
   tableName: 'v_job_execution_summary',
-  columns: ['job_name', 'runs_24h', 'succeeded_24h', 'failed_24h', 'last_run', 'last_success', 'last_failure', 'avg_duration_ms'],
+  columns: [
+    'job_name',
+    'runs_24h',
+    'succeeded_24h',
+    'failed_24h',
+    'last_run',
+    'last_success',
+    'last_failure',
+    'avg_duration_ms',
+  ],
   requiredForInsert: [],
   primaryKey: null,
   foreignKeys: {},
   $type: null as unknown as VJobExecutionSummary,
-  $input: null as unknown as VJobExecutionSummaryInput
+  $input: null as unknown as VJobExecutionSummaryInput,
 } as const;
 
 // Table v_settings
@@ -13021,12 +14487,24 @@ export interface VSettingsInput {
 }
 const v_settings = {
   tableName: 'v_settings',
-  columns: ['user_id', 'id', 'bgt', 'plnHd', 'maxEvtDay', 'tz', 'aiEnabled', 'aiReasoningLevel', 'useIntegratedAI', 'dontAskAiOffers', 'hideOffers'],
+  columns: [
+    'user_id',
+    'id',
+    'bgt',
+    'plnHd',
+    'maxEvtDay',
+    'tz',
+    'aiEnabled',
+    'aiReasoningLevel',
+    'useIntegratedAI',
+    'dontAskAiOffers',
+    'hideOffers',
+  ],
   requiredForInsert: [],
   primaryKey: null,
   foreignKeys: {},
   $type: null as unknown as VSettings,
-  $input: null as unknown as VSettingsInput
+  $input: null as unknown as VSettingsInput,
 } as const;
 
 // Table v_user_accessible_budgets
@@ -13052,12 +14530,21 @@ export interface VUserAccessibleBudgetsInput {
 }
 const v_user_accessible_budgets = {
   tableName: 'v_user_accessible_budgets',
-  columns: ['id', 'nm', 'cur', 'ai', 'int', 'viewer_user_id', 'access_type', 'permission'],
+  columns: [
+    'id',
+    'nm',
+    'cur',
+    'ai',
+    'int',
+    'viewer_user_id',
+    'access_type',
+    'permission',
+  ],
   requiredForInsert: [],
   primaryKey: null,
   foreignKeys: {},
   $type: null as unknown as VUserAccessibleBudgets,
-  $input: null as unknown as VUserAccessibleBudgetsInput
+  $input: null as unknown as VUserAccessibleBudgetsInput,
 } as const;
 
 // Table v_user_credit_balance
@@ -13080,7 +14567,7 @@ const v_user_credit_balance = {
   primaryKey: null,
   foreignKeys: {},
   $type: null as unknown as VUserCreditBalance,
-  $input: null as unknown as VUserCreditBalanceInput
+  $input: null as unknown as VUserCreditBalanceInput,
 } as const;
 
 // Table v_users
@@ -13124,14 +14611,31 @@ export interface VUsersInput {
 }
 const v_users = {
   tableName: 'v_users',
-  columns: ['id', 'firebase_uid', 'eml', 'un', 'prv', 'loc', 'vis', 'visBudgets', 'visThemes', 'visIconSets', 'in', 'up', 'signup_country', 'signup_ip_address', 'attested_us_resident', 'ugc_consent_accepted_at', 'beta'],
+  columns: [
+    'id',
+    'firebase_uid',
+    'eml',
+    'un',
+    'prv',
+    'loc',
+    'vis',
+    'visBudgets',
+    'visThemes',
+    'visIconSets',
+    'in',
+    'up',
+    'signup_country',
+    'signup_ip_address',
+    'attested_us_resident',
+    'ugc_consent_accepted_at',
+    'beta',
+  ],
   requiredForInsert: [],
   primaryKey: null,
   foreignKeys: {},
   $type: null as unknown as VUsers,
-  $input: null as unknown as VUsersInput
+  $input: null as unknown as VUsersInput,
 } as const;
-
 
 export interface TableTypes {
   accounts: {
@@ -13617,8 +15121,7 @@ export const tables = {
   v_user_accessible_budgets,
   v_user_credit_balance,
   v_users,
-}
-
+};
 
 // ============================================================================
 // SINGULAR ROW TYPE ALIASES (for cleaner code when working with single rows)
@@ -13755,55 +15258,72 @@ export type PlaidSyncedTransactionRow = PlaidSyncedTransactions;
 export type PlaidSyncedTransactionRowInput = PlaidSyncedTransactionsInput;
 
 export type PlaidSyncedTransactions202503Row = PlaidSyncedTransactions202503;
-export type PlaidSyncedTransactions202503RowInput = PlaidSyncedTransactions202503Input;
+export type PlaidSyncedTransactions202503RowInput =
+  PlaidSyncedTransactions202503Input;
 
 export type PlaidSyncedTransactions202504Row = PlaidSyncedTransactions202504;
-export type PlaidSyncedTransactions202504RowInput = PlaidSyncedTransactions202504Input;
+export type PlaidSyncedTransactions202504RowInput =
+  PlaidSyncedTransactions202504Input;
 
 export type PlaidSyncedTransactions202505Row = PlaidSyncedTransactions202505;
-export type PlaidSyncedTransactions202505RowInput = PlaidSyncedTransactions202505Input;
+export type PlaidSyncedTransactions202505RowInput =
+  PlaidSyncedTransactions202505Input;
 
 export type PlaidSyncedTransactions202506Row = PlaidSyncedTransactions202506;
-export type PlaidSyncedTransactions202506RowInput = PlaidSyncedTransactions202506Input;
+export type PlaidSyncedTransactions202506RowInput =
+  PlaidSyncedTransactions202506Input;
 
 export type PlaidSyncedTransactions202507Row = PlaidSyncedTransactions202507;
-export type PlaidSyncedTransactions202507RowInput = PlaidSyncedTransactions202507Input;
+export type PlaidSyncedTransactions202507RowInput =
+  PlaidSyncedTransactions202507Input;
 
 export type PlaidSyncedTransactions202508Row = PlaidSyncedTransactions202508;
-export type PlaidSyncedTransactions202508RowInput = PlaidSyncedTransactions202508Input;
+export type PlaidSyncedTransactions202508RowInput =
+  PlaidSyncedTransactions202508Input;
 
 export type PlaidSyncedTransactions202509Row = PlaidSyncedTransactions202509;
-export type PlaidSyncedTransactions202509RowInput = PlaidSyncedTransactions202509Input;
+export type PlaidSyncedTransactions202509RowInput =
+  PlaidSyncedTransactions202509Input;
 
 export type PlaidSyncedTransactions202510Row = PlaidSyncedTransactions202510;
-export type PlaidSyncedTransactions202510RowInput = PlaidSyncedTransactions202510Input;
+export type PlaidSyncedTransactions202510RowInput =
+  PlaidSyncedTransactions202510Input;
 
 export type PlaidSyncedTransactions202511Row = PlaidSyncedTransactions202511;
-export type PlaidSyncedTransactions202511RowInput = PlaidSyncedTransactions202511Input;
+export type PlaidSyncedTransactions202511RowInput =
+  PlaidSyncedTransactions202511Input;
 
 export type PlaidSyncedTransactions202512Row = PlaidSyncedTransactions202512;
-export type PlaidSyncedTransactions202512RowInput = PlaidSyncedTransactions202512Input;
+export type PlaidSyncedTransactions202512RowInput =
+  PlaidSyncedTransactions202512Input;
 
 export type PlaidSyncedTransactions202601Row = PlaidSyncedTransactions202601;
-export type PlaidSyncedTransactions202601RowInput = PlaidSyncedTransactions202601Input;
+export type PlaidSyncedTransactions202601RowInput =
+  PlaidSyncedTransactions202601Input;
 
 export type PlaidSyncedTransactions202602Row = PlaidSyncedTransactions202602;
-export type PlaidSyncedTransactions202602RowInput = PlaidSyncedTransactions202602Input;
+export type PlaidSyncedTransactions202602RowInput =
+  PlaidSyncedTransactions202602Input;
 
 export type PlaidSyncedTransactions202603Row = PlaidSyncedTransactions202603;
-export type PlaidSyncedTransactions202603RowInput = PlaidSyncedTransactions202603Input;
+export type PlaidSyncedTransactions202603RowInput =
+  PlaidSyncedTransactions202603Input;
 
 export type PlaidSyncedTransactions202604Row = PlaidSyncedTransactions202604;
-export type PlaidSyncedTransactions202604RowInput = PlaidSyncedTransactions202604Input;
+export type PlaidSyncedTransactions202604RowInput =
+  PlaidSyncedTransactions202604Input;
 
 export type PlaidSyncedTransactions202605Row = PlaidSyncedTransactions202605;
-export type PlaidSyncedTransactions202605RowInput = PlaidSyncedTransactions202605Input;
+export type PlaidSyncedTransactions202605RowInput =
+  PlaidSyncedTransactions202605Input;
 
 export type PlaidSyncedTransactions202606Row = PlaidSyncedTransactions202606;
-export type PlaidSyncedTransactions202606RowInput = PlaidSyncedTransactions202606Input;
+export type PlaidSyncedTransactions202606RowInput =
+  PlaidSyncedTransactions202606Input;
 
 export type PlaidSyncedTransactionsDefaultRow = PlaidSyncedTransactionsDefault;
-export type PlaidSyncedTransactionsDefaultRowInput = PlaidSyncedTransactionsDefaultInput;
+export type PlaidSyncedTransactionsDefaultRowInput =
+  PlaidSyncedTransactionsDefaultInput;
 
 export type PublicBudgetUserRow = PublicBudgetUsers;
 export type PublicBudgetUserRowInput = PublicBudgetUsersInput;

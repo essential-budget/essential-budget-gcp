@@ -57,7 +57,12 @@ export class ApiItemService implements ItemService {
 
   // ============= CRUD OPERATIONS =============
 
-  async saveItem(item: Item, batch?: any, select?: boolean, opts?: ApiCallOptions): Promise<void> {
+  async saveItem(
+    item: Item,
+    batch?: any,
+    select?: boolean,
+    opts?: ApiCallOptions,
+  ): Promise<void> {
     if (!item.id) {
       // Create new item
       const created = await this.apiService.createItem(item, opts);
@@ -92,7 +97,7 @@ export class ApiItemService implements ItemService {
 
     // Convert sort to numbers (defensive - backend should return numbers but handle cached string data)
     const sortedItems = [...allItems]
-      .map(item => ({
+      .map((item) => ({
         ...item,
         sort: typeof item.sort === 'string' ? Number(item.sort) : item.sort,
       }))
@@ -157,9 +162,7 @@ export class ApiItemService implements ItemService {
 
   getSelectedItem(): Item | null {
     let current: Item | null = null;
-    this.apiService.selectedItem$
-      .subscribe((i) => (current = i))
-      .unsubscribe();
+    this.apiService.selectedItem$.subscribe((i) => (current = i)).unsubscribe();
     return current;
   }
 

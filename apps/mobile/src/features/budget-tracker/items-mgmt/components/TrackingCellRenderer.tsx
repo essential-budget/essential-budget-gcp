@@ -12,7 +12,10 @@ const TrackingCellRenderer: React.FC<ICellRendererParams> = (props) => {
   if (data.trk === true) {
     return (
       <div className="eb-tracking-cell">
-        <span className="eb-tracking-icon" aria-label="Transaction tracking enabled" />
+        <span
+          className="eb-tracking-icon"
+          aria-label="Transaction tracking enabled"
+        />
       </div>
     );
   }

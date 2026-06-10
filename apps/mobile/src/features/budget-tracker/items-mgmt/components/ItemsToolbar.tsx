@@ -43,7 +43,9 @@ const ItemsToolbar: React.FC<ItemsToolbarProps> = ({
 
   const handleAdd = () => {
     if (items.length >= RESOURCE_LIMITS.ITEMS_PER_BUDGET) {
-      presentWarning(`Item limit reached (${items.length}/${RESOURCE_LIMITS.ITEMS_PER_BUDGET} per budget).`);
+      presentWarning(
+        `Item limit reached (${items.length}/${RESOURCE_LIMITS.ITEMS_PER_BUDGET} per budget).`,
+      );
       return;
     }
     budgetTrackerService.selectItem(null);
@@ -92,7 +94,7 @@ const ItemsToolbar: React.FC<ItemsToolbarProps> = ({
         awaitSSEConfirmation: true,
         successMessage: `Item "${itemName}" deleted`,
         onSuccess: () => setShowDeleteConfirmDialog(false),
-      }
+      },
     );
   };
 

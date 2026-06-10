@@ -45,7 +45,9 @@ const AccountsGrid: React.FC<AccountsGridProps> = ({
       headerName: 'Type',
       flex: 1.5,
       valueFormatter: (params: { value: string }) =>
-        params.value ? params.value.charAt(0).toUpperCase() + params.value.slice(1) : '',
+        params.value
+          ? params.value.charAt(0).toUpperCase() + params.value.slice(1)
+          : '',
     },
     {
       key: 'des',

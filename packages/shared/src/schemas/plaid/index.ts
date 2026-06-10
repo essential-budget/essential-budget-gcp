@@ -79,7 +79,7 @@ export const ExchangeTokenResponseSchema = z.object({
       type: z.string(),
       subtype: z.string().nullable(),
       mask: z.string().nullable(),
-    })
+    }),
   ),
 });
 
@@ -89,7 +89,9 @@ export const GetAccountsResponseSchema = z.object({
 
 export const NormalizedPlaidTransactionSchema = z.object({
   plaidTransactionId: z.string(),
-  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be YYYY-MM-DD format'),
+  date: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be YYYY-MM-DD format'),
   description: z.string(),
   amount: z.number().int(),
   hash: z.string().regex(/^[a-f0-9]{16}$/, 'Hash must be 16 hex characters'),
@@ -122,7 +124,7 @@ export const BalanceResponseSchema = z.object({
       available: z.number().int().nullable(),
       limit: z.number().int().nullable(),
       lastUpdated: z.string().nullable(),
-    })
+    }),
   ),
 });
 
@@ -131,17 +133,29 @@ export const BalanceResponseSchema = z.object({
 // ============================================
 
 export type ExchangeTokenRequest = z.infer<typeof ExchangeTokenRequestSchema>;
-export type FetchTransactionsRequest = z.infer<typeof FetchTransactionsRequestSchema>;
-export type RefreshLinkTokenRequest = z.infer<typeof RefreshLinkTokenRequestSchema>;
-export type LinkBudgetAccountRequest = z.infer<typeof LinkBudgetAccountRequestSchema>;
-export type CreateLinkTokenResponse = z.infer<typeof CreateLinkTokenResponseSchema>;
+export type FetchTransactionsRequest = z.infer<
+  typeof FetchTransactionsRequestSchema
+>;
+export type RefreshLinkTokenRequest = z.infer<
+  typeof RefreshLinkTokenRequestSchema
+>;
+export type LinkBudgetAccountRequest = z.infer<
+  typeof LinkBudgetAccountRequestSchema
+>;
+export type CreateLinkTokenResponse = z.infer<
+  typeof CreateLinkTokenResponseSchema
+>;
 export type PlaidAccount = z.infer<typeof PlaidAccountSchema>;
 export type PlaidItem = z.infer<typeof PlaidItemSchema>;
 export type ExchangeTokenResponse = z.infer<typeof ExchangeTokenResponseSchema>;
 export type GetAccountsResponse = z.infer<typeof GetAccountsResponseSchema>;
-export type NormalizedPlaidTransaction = z.infer<typeof NormalizedPlaidTransactionSchema>;
+export type NormalizedPlaidTransaction = z.infer<
+  typeof NormalizedPlaidTransactionSchema
+>;
 export type AccountSyncSummary = z.infer<typeof AccountSyncSummarySchema>;
-export type TransactionSyncResponse = z.infer<typeof TransactionSyncResponseSchema>;
+export type TransactionSyncResponse = z.infer<
+  typeof TransactionSyncResponseSchema
+>;
 export type BalanceResponse = z.infer<typeof BalanceResponseSchema>;
 
 // ============================================
@@ -149,43 +163,53 @@ export type BalanceResponse = z.infer<typeof BalanceResponseSchema>;
 // ============================================
 
 export const RecurringFrequencySchema = z.enum([
-  'UNKNOWN', 'WEEKLY', 'BIWEEKLY', 'SEMI_MONTHLY', 'MONTHLY', 'ANNUALLY'
+  'UNKNOWN',
+  'WEEKLY',
+  'BIWEEKLY',
+  'SEMI_MONTHLY',
+  'MONTHLY',
+  'ANNUALLY',
 ]);
 
 export const RecurringStreamStatusSchema = z.enum([
-  'UNKNOWN', 'MATURE', 'EARLY_DETECTION', 'TOMBSTONED'
+  'UNKNOWN',
+  'MATURE',
+  'EARLY_DETECTION',
+  'TOMBSTONED',
 ]);
 
 export const RecurringStreamSchema = z.object({
-  id: z.string().uuid(),                    // Our database ID
-  plaidAccountId: z.string().uuid(),        // FK to plaid_accounts
-  streamId: z.string(),                     // Plaid's stream_id
+  id: z.string().uuid(), // Our database ID
+  plaidAccountId: z.string().uuid(), // FK to plaid_accounts
+  streamId: z.string(), // Plaid's stream_id
   streamType: z.enum(['inflow', 'outflow']),
-  merchantName: z.string().nullable(),      // merchant_name
-  description: z.string(),                  // description
-  frequency: RecurringFrequencySchema,      // frequency enum
-  averageAmount: z.number().int(),          // average_amount.amount * 100 (cents)
-  lastAmount: z.number().int(),             // last_amount.amount * 100 (cents)
-  firstDate: z.string(),                    // first_date (YYYY-MM-DD)
-  lastDate: z.string(),                     // last_date (YYYY-MM-DD)
+  merchantName: z.string().nullable(), // merchant_name
+  description: z.string(), // description
+  frequency: RecurringFrequencySchema, // frequency enum
+  averageAmount: z.number().int(), // average_amount.amount * 100 (cents)
+  lastAmount: z.number().int(), // last_amount.amount * 100 (cents)
+  firstDate: z.string(), // first_date (YYYY-MM-DD)
+  lastDate: z.string(), // last_date (YYYY-MM-DD)
   predictedNextDate: z.string().nullable(), // predicted_next_date
-  isActive: z.boolean(),                    // is_active
-  status: RecurringStreamStatusSchema,      // status enum
-  categoryPrimary: z.string().nullable(),   // personal_finance_category.primary
-  categoryDetailed: z.string().nullable(),  // personal_finance_category.detailed
-  isoCurrencyCode: z.string(),              // iso_currency_code
+  isActive: z.boolean(), // is_active
+  status: RecurringStreamStatusSchema, // status enum
+  categoryPrimary: z.string().nullable(), // personal_finance_category.primary
+  categoryDetailed: z.string().nullable(), // personal_finance_category.detailed
+  isoCurrencyCode: z.string(), // iso_currency_code
 });
 
 export const GetSubscriptionsResponseSchema = z.object({
   subscriptions: z.array(RecurringStreamSchema),
-  lastUpdated: z.string().nullable(),       // ISO 8601 timestamp
-  hasStaleData: z.boolean(),                // True if data > 24h old
+  lastUpdated: z.string().nullable(), // ISO 8601 timestamp
+  hasStaleData: z.boolean(), // True if data > 24h old
 });
 
 export type RecurringFrequency = z.infer<typeof RecurringFrequencySchema>;
 export type RecurringStreamStatus = z.infer<typeof RecurringStreamStatusSchema>;
 export type RecurringStream = z.infer<typeof RecurringStreamSchema>;
-export type GetSubscriptionsResponse = z.infer<typeof GetSubscriptionsResponseSchema>;
+export type GetSubscriptionsResponse = z.infer<
+  typeof GetSubscriptionsResponseSchema
+>;
 
 // NOTE: Stream Suggestions schemas (SuggestedSchedule, SuggestionNew, SuggestionStale,
 // MatchedPair, StreamSuggestionsResponse) were removed. Budget analysis now uses

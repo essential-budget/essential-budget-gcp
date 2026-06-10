@@ -1,8 +1,4 @@
-import {
-  IonLabel,
-  IonItem,
-  IonNote,
-} from '@ionic/react';
+import { IonLabel, IonItem, IonNote } from '@ionic/react';
 import { EBCheckbox } from '@/core/components/EBCheckbox';
 
 import './CheckboxSelector.scss';
@@ -17,7 +13,9 @@ interface CheckboxSelectorWithDescriptionProps {
   className?: string;
 }
 
-const CheckboxSelectorWithDescription: React.FC<CheckboxSelectorWithDescriptionProps> = ({
+const CheckboxSelectorWithDescription: React.FC<
+  CheckboxSelectorWithDescriptionProps
+> = ({
   label,
   description,
   checked,

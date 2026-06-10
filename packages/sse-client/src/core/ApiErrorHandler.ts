@@ -20,7 +20,9 @@ export class ApiErrorHandler {
       switch (status) {
         case 400:
           return {
-            message: this.extractUserMessage(data) || 'Invalid request. Please check your input.',
+            message:
+              this.extractUserMessage(data) ||
+              'Invalid request. Please check your input.',
             code: 'BAD_REQUEST',
           };
         case 401:
@@ -30,8 +32,12 @@ export class ApiErrorHandler {
           };
         case 403:
           return {
-            message: this.extractUserMessage(data) || 'You don\'t have permission to perform this action.',
-            code: (data as Record<string, unknown>)?.code as string || 'FORBIDDEN',
+            message:
+              this.extractUserMessage(data) ||
+              "You don't have permission to perform this action.",
+            code:
+              ((data as Record<string, unknown>)?.code as string) ||
+              'FORBIDDEN',
           };
         case 404:
           return {
@@ -46,21 +52,27 @@ export class ApiErrorHandler {
             message:
               this.extractUserMessage(data) ||
               'This item is no longer available. Please try again.',
-            code: (data as Record<string, unknown>)?.code as string || 'GONE',
+            code: ((data as Record<string, unknown>)?.code as string) || 'GONE',
           };
         case 409:
           return {
-            message: this.extractUserMessage(data) || 'This action conflicts with existing data.',
+            message:
+              this.extractUserMessage(data) ||
+              'This action conflicts with existing data.',
             code: 'CONFLICT',
           };
         case 422:
           return {
-            message: this.extractUserMessage(data) || 'Unable to process your request.',
+            message:
+              this.extractUserMessage(data) ||
+              'Unable to process your request.',
             code: 'UNPROCESSABLE',
           };
         case 429:
           return {
-            message: this.extractUserMessage(data) || 'Too many requests. Please slow down and try again.',
+            message:
+              this.extractUserMessage(data) ||
+              'Too many requests. Please slow down and try again.',
             code: 'RATE_LIMITED',
           };
         case 500:
@@ -100,7 +112,8 @@ export class ApiErrorHandler {
       };
     }
 
-    const message = (err as unknown as Error)?.message || 'An unexpected error occurred.';
+    const message =
+      (err as unknown as Error)?.message || 'An unexpected error occurred.';
     return {
       message: this.sanitizeMessage(message),
       code: 'UNKNOWN_ERROR',
@@ -109,16 +122,26 @@ export class ApiErrorHandler {
 
   getErrorTitle(code: string): string {
     switch (code) {
-      case 'NETWORK_ERROR': return 'Network Error';
-      case 'TIMEOUT': return 'Timeout';
-      case 'UNAUTHORIZED': return 'Session Expired';
-      case 'FORBIDDEN': return 'Permission Denied';
-      case 'NOT_FOUND': return 'Not Found';
-      case 'BAD_REQUEST': return 'Invalid Request';
-      case 'CONFLICT': return 'Conflict';
-      case 'RATE_LIMITED': return 'Rate Limited';
-      case 'SERVER_ERROR': return 'Server Error';
-      default: return 'Error';
+      case 'NETWORK_ERROR':
+        return 'Network Error';
+      case 'TIMEOUT':
+        return 'Timeout';
+      case 'UNAUTHORIZED':
+        return 'Session Expired';
+      case 'FORBIDDEN':
+        return 'Permission Denied';
+      case 'NOT_FOUND':
+        return 'Not Found';
+      case 'BAD_REQUEST':
+        return 'Invalid Request';
+      case 'CONFLICT':
+        return 'Conflict';
+      case 'RATE_LIMITED':
+        return 'Rate Limited';
+      case 'SERVER_ERROR':
+        return 'Server Error';
+      default:
+        return 'Error';
     }
   }
 
@@ -128,10 +151,22 @@ export class ApiErrorHandler {
     const d = data as Record<string, unknown>;
     const message = (d.message || d.error || d.msg) as string | undefined;
 
-    if (typeof message === 'string' && message.length > 0 && message.length < 200) {
-      const sensitive = ['stack', 'trace', 'path', 'file:', 'line:', 'column:', 'at '];
-      const hasSensitive = sensitive.some(keyword =>
-        message.toLowerCase().includes(keyword.toLowerCase())
+    if (
+      typeof message === 'string' &&
+      message.length > 0 &&
+      message.length < 200
+    ) {
+      const sensitive = [
+        'stack',
+        'trace',
+        'path',
+        'file:',
+        'line:',
+        'column:',
+        'at ',
+      ];
+      const hasSensitive = sensitive.some((keyword) =>
+        message.toLowerCase().includes(keyword.toLowerCase()),
       );
       if (!hasSensitive) {
         return message;
@@ -147,7 +182,11 @@ export class ApiErrorHandler {
     sanitized = sanitized.replace(/:\d+:\d+/g, '');
     sanitized = sanitized.replace(/at\s+[\w.]+/g, '');
 
-    if (sanitized.length > 200 || sanitized.includes('Error:') || sanitized.includes('Exception')) {
+    if (
+      sanitized.length > 200 ||
+      sanitized.includes('Error:') ||
+      sanitized.includes('Exception')
+    ) {
       return 'An error occurred. Please try again.';
     }
 
@@ -156,21 +195,39 @@ export class ApiErrorHandler {
 
   private isNetworkError(error: unknown): boolean {
     const message = (error as Error)?.message || '';
-    const networkKeywords = ['network', 'offline', 'ECONNREFUSED', 'ENOTFOUND', 'ENETUNREACH', 'ETIMEDOUT', 'fetch failed'];
-    return networkKeywords.some(keyword => message.toLowerCase().includes(keyword.toLowerCase()));
+    const networkKeywords = [
+      'network',
+      'offline',
+      'ECONNREFUSED',
+      'ENOTFOUND',
+      'ENETUNREACH',
+      'ETIMEDOUT',
+      'fetch failed',
+    ];
+    return networkKeywords.some((keyword) =>
+      message.toLowerCase().includes(keyword.toLowerCase()),
+    );
   }
 
   private isTimeoutError(error: unknown): boolean {
     const err = error as Record<string, unknown>;
     const message = (err?.message as string) || '';
     const code = (err?.code as string) || '';
-    return message.toLowerCase().includes('timeout') || code === 'ETIMEDOUT' || code === 'ECONNABORTED';
+    return (
+      message.toLowerCase().includes('timeout') ||
+      code === 'ETIMEDOUT' ||
+      code === 'ECONNABORTED'
+    );
   }
 
   private isAbortError(error: unknown): boolean {
     const err = error as Record<string, unknown>;
     const message = (err?.message as string) || '';
     const name = (err?.name as string) || '';
-    return name === 'AbortError' || message.includes('abort') || message.includes('cancel');
+    return (
+      name === 'AbortError' ||
+      message.includes('abort') ||
+      message.includes('cancel')
+    );
   }
 }

@@ -198,7 +198,7 @@ export const Icon: FC<IconProps> = ({
             ...(color && { color }),
           }}
         />
-      </span>
+      </span>,
     );
   }
 
@@ -211,7 +211,7 @@ export const Icon: FC<IconProps> = ({
       return wrapWithBadge(
         <div {...baseProps} style={containerStyle}>
           <HelpCircle style={{ width: '100%', height: '100%' }} />
-        </div>
+        </div>,
       );
     }
 
@@ -224,7 +224,7 @@ export const Icon: FC<IconProps> = ({
         {...baseProps}
         style={containerStyle}
         dangerouslySetInnerHTML={{ __html: normalizedSvg }}
-      />
+      />,
     );
   }
 
@@ -234,12 +234,12 @@ export const Icon: FC<IconProps> = ({
       <IconComponent
         {...baseProps}
         style={{ ...containerStyle, strokeWidth }}
-      />
+      />,
     );
   }
 
   // Fallback
   return wrapWithBadge(
-    <HelpCircle {...baseProps} style={{ ...containerStyle, strokeWidth }} />
+    <HelpCircle {...baseProps} style={{ ...containerStyle, strokeWidth }} />,
   );
 };

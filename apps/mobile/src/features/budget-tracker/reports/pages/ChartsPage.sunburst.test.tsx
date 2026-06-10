@@ -97,7 +97,9 @@ describe('ChartsPage Sunburst Integration Logic', () => {
         budgetTrackerService.payItemEvent();
       }
 
-      expect(budgetTrackerService.selectItemEvent).toHaveBeenCalledWith(sunburstSelection.entity);
+      expect(budgetTrackerService.selectItemEvent).toHaveBeenCalledWith(
+        sunburstSelection.entity,
+      );
       expect(budgetTrackerService.payItemEvent).toHaveBeenCalled();
     });
 
@@ -130,7 +132,9 @@ describe('ChartsPage Sunburst Integration Logic', () => {
         }
       }
 
-      expect(budgetTrackerService.selectItemEvent).toHaveBeenCalledWith(sunburstSelection.entity);
+      expect(budgetTrackerService.selectItemEvent).toHaveBeenCalledWith(
+        sunburstSelection.entity,
+      );
       expect(budgetTrackerService.resolveItemEvent).toHaveBeenCalled();
     });
 
@@ -153,7 +157,11 @@ describe('ChartsPage Sunburst Integration Logic', () => {
           break;
       }
 
-      expect(editingCategory).toEqual({ id: 'cat1', nm: 'Groceries', typ: 'E' });
+      expect(editingCategory).toEqual({
+        id: 'cat1',
+        nm: 'Groceries',
+        typ: 'E',
+      });
     });
 
     it('should handle edit for subcategory selection', () => {
@@ -163,7 +171,12 @@ describe('ChartsPage Sunburst Integration Logic', () => {
         type: 'subcategory',
         id: 'subcat1',
         nodeId: 'cat-subcat1',
-        entity: { id: 'subcat1', nm: 'Fresh', typ: 'E', par: 'cat1' } as Category,
+        entity: {
+          id: 'subcat1',
+          nm: 'Fresh',
+          typ: 'E',
+          par: 'cat1',
+        } as Category,
       };
 
       // Simulate handleEditSelection logic
@@ -175,7 +188,12 @@ describe('ChartsPage Sunburst Integration Logic', () => {
           break;
       }
 
-      expect(editingCategory).toEqual({ id: 'subcat1', nm: 'Fresh', typ: 'E', par: 'cat1' });
+      expect(editingCategory).toEqual({
+        id: 'subcat1',
+        nm: 'Fresh',
+        typ: 'E',
+        par: 'cat1',
+      });
     });
 
     it('should handle edit for item selection', () => {
@@ -245,7 +263,9 @@ describe('ChartsPage Sunburst Integration Logic', () => {
         case 'category':
         case 'subcategory':
           // In actual code, this opens confirmation dialog instead of direct delete
-          budgetTrackerService.deleteCategory((selection.entity as Category).id!);
+          budgetTrackerService.deleteCategory(
+            (selection.entity as Category).id!,
+          );
           break;
       }
       sunburstSelection = null;
@@ -255,7 +275,9 @@ describe('ChartsPage Sunburst Integration Logic', () => {
       // After confirmation dialog confirms, toast would be shown
       const categoryName = 'Groceries';
       presentSuccess(`Category "${categoryName}" deleted`);
-      expect(presentSuccess).toHaveBeenCalledWith('Category "Groceries" deleted');
+      expect(presentSuccess).toHaveBeenCalledWith(
+        'Category "Groceries" deleted',
+      );
     });
 
     it('should handle delete for item selection and show toast', () => {
@@ -292,7 +314,11 @@ describe('ChartsPage Sunburst Integration Logic', () => {
         type: 'event',
         id: 'e1',
         nodeId: 'event-item1-0',
-        entity: { id: 'e1', nm: 'Rent Payment', item: { id: 'item1', nm: 'Rent' } } as ItemEvent,
+        entity: {
+          id: 'e1',
+          nm: 'Rent Payment',
+          item: { id: 'item1', nm: 'Rent' },
+        } as ItemEvent,
       };
 
       // Simulate handleDeleteSelection logic
@@ -309,7 +335,9 @@ describe('ChartsPage Sunburst Integration Logic', () => {
       sunburstSelection = null;
 
       expect(budgetTrackerService.deleteItemEvent).toHaveBeenCalled();
-      expect(presentSuccess).toHaveBeenCalledWith('Event "Rent Payment" deleted');
+      expect(presentSuccess).toHaveBeenCalledWith(
+        'Event "Rent Payment" deleted',
+      );
     });
 
     it('should use item name as fallback for event toast when event has no name', () => {
@@ -351,28 +379,42 @@ describe('ChartsPage Sunburst Integration Logic', () => {
               ? sunburstSelection
               : null;
 
-        if (selectedChart !== 'cashflow-sankey' && selectedChart !== 'category') {
+        if (
+          selectedChart !== 'cashflow-sankey' &&
+          selectedChart !== 'category'
+        ) {
           return undefined;
         }
 
-        const isEventSelected =
-          activeSelection?.type === 'event';
+        const isEventSelected = activeSelection?.type === 'event';
 
         return [
           { id: 'add', label: 'Add Item' },
-          { id: 'pay', label: 'Mark Event as Paid', disabled: !isEventSelected },
+          {
+            id: 'pay',
+            label: 'Mark Event as Paid',
+            disabled: !isEventSelected,
+          },
           { id: 'resolve', label: 'Resolve Event', disabled: !isEventSelected },
-          { id: 'edit', label: activeSelection ? `Edit ${activeSelection.type}` : 'Edit' },
-          { id: 'delete', label: activeSelection ? `Delete ${activeSelection.type}` : 'Delete' },
+          {
+            id: 'edit',
+            label: activeSelection ? `Edit ${activeSelection.type}` : 'Edit',
+          },
+          {
+            id: 'delete',
+            label: activeSelection
+              ? `Delete ${activeSelection.type}`
+              : 'Delete',
+          },
         ];
       };
 
       const items = buildToolbarItems();
       expect(items).not.toBeUndefined();
       expect(items).toHaveLength(5);
-      expect(items?.find(i => i.id === 'pay')?.disabled).toBe(false);
-      expect(items?.find(i => i.id === 'resolve')?.disabled).toBe(false);
-      expect(items?.find(i => i.id === 'edit')?.label).toBe('Edit event');
+      expect(items?.find((i) => i.id === 'pay')?.disabled).toBe(false);
+      expect(items?.find((i) => i.id === 'resolve')?.disabled).toBe(false);
+      expect(items?.find((i) => i.id === 'edit')?.label).toBe('Edit event');
     });
 
     it('should disable pay/resolve for non-event selections', () => {
@@ -384,8 +426,7 @@ describe('ChartsPage Sunburst Integration Logic', () => {
       };
 
       // Build toolbar items
-      const isEventSelected =
-        sunburstSelection?.type === 'event';
+      const isEventSelected = sunburstSelection?.type === 'event';
 
       expect(isEventSelected).toBe(false);
     });
@@ -438,7 +479,9 @@ describe('ChartsPage Sunburst Integration Logic', () => {
     it('should update sunburstSelection state when onSelectionChange is called', () => {
       let sunburstSelection: SunburstSelection | null = null;
 
-      const handleSunburstSelectionChange = (selection: SunburstSelection | null) => {
+      const handleSunburstSelectionChange = (
+        selection: SunburstSelection | null,
+      ) => {
         sunburstSelection = selection;
       };
 
@@ -451,7 +494,9 @@ describe('ChartsPage Sunburst Integration Logic', () => {
       });
 
       expect(sunburstSelection).not.toBeNull();
-      expect((sunburstSelection as unknown as SunburstSelection).type).toBe('category');
+      expect((sunburstSelection as unknown as SunburstSelection).type).toBe(
+        'category',
+      );
 
       // Simulate deselection
       handleSunburstSelectionChange(null);
@@ -471,8 +516,7 @@ describe('ChartsPage toolbar integration', () => {
         entity: { id: 'e1' } as ItemEvent,
       };
 
-      const isEventSelected =
-        sunburstSelection?.type === 'event';
+      const isEventSelected = sunburstSelection?.type === 'event';
 
       expect(isEventSelected).toBe(true);
     });
@@ -485,8 +529,7 @@ describe('ChartsPage toolbar integration', () => {
       ];
 
       for (const selection of selections) {
-        const isEventSelected =
-          selection?.type === 'event';
+        const isEventSelected = selection?.type === 'event';
         expect(isEventSelected).toBe(false);
       }
     });

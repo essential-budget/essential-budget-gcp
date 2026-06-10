@@ -36,7 +36,10 @@ let snapshotTimer: ReturnType<typeof setInterval> | null = null;
  * separately via {@link trackSseInFlight} because they hold slots for minutes
  * and would drown the non-SSE signal.
  */
-export const processTelemetryMiddleware = async (c: Context, next: Next): Promise<void> => {
+export const processTelemetryMiddleware = async (
+  c: Context,
+  next: Next,
+): Promise<void> => {
   const isSse = c.req.path === '/api/sse/stream';
   if (isSse) {
     await trackSseInFlight(next);
@@ -67,7 +70,8 @@ function emitSnapshot(): void {
   const mem = process.memoryUsage();
   const now = Date.now();
   const expectedInterval = SNAPSHOT_INTERVAL_MS;
-  const actualInterval = lastSnapshotAt === null ? expectedInterval : now - lastSnapshotAt;
+  const actualInterval =
+    lastSnapshotAt === null ? expectedInterval : now - lastSnapshotAt;
   const timerDriftMs = actualInterval - expectedInterval;
   lastSnapshotAt = now;
 

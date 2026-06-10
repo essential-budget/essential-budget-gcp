@@ -3,7 +3,10 @@ import { useState, useRef, useCallback } from 'react';
 /**
  * Result type for the useFormState hook.
  */
-export interface UseFormStateResult<TData extends object, TTouched extends object> {
+export interface UseFormStateResult<
+  TData extends object,
+  TTouched extends object,
+> {
   /** Current form data */
   formData: TData;
   /** Which fields have been interacted with */
@@ -61,10 +64,7 @@ export interface UseFormStateResult<TData extends object, TTouched extends objec
  * } = useFormState(defaultData, defaultTouched);
  * ```
  */
-export function useFormState<
-  TData extends object,
-  TTouched extends object,
->(
+export function useFormState<TData extends object, TTouched extends object>(
   defaultData: TData,
   defaultTouched: TTouched,
 ): UseFormStateResult<TData, TTouched> {
@@ -73,9 +73,12 @@ export function useFormState<
   const [hasAttemptedSave, setHasAttemptedSave] = useState(false);
   const isClosingRef = useRef(false);
 
-  const setField = useCallback(<K extends keyof TData>(field: K, value: TData[K]) => {
-    setFormData((prev) => ({ ...prev, [field]: value }));
-  }, []);
+  const setField = useCallback(
+    <K extends keyof TData>(field: K, value: TData[K]) => {
+      setFormData((prev) => ({ ...prev, [field]: value }));
+    },
+    [],
+  );
 
   const setFields = useCallback((updates: Partial<TData>) => {
     setFormData((prev) => ({ ...prev, ...updates }));
@@ -103,12 +106,15 @@ export function useFormState<
     isClosingRef.current = true;
   }, []);
 
-  const resetForm = useCallback((data: TData) => {
-    setFormData(data);
-    setTouched(defaultTouched);
-    setHasAttemptedSave(false);
-    isClosingRef.current = false;
-  }, [defaultTouched]);
+  const resetForm = useCallback(
+    (data: TData) => {
+      setFormData(data);
+      setTouched(defaultTouched);
+      setHasAttemptedSave(false);
+      isClosingRef.current = false;
+    },
+    [defaultTouched],
+  );
 
   return {
     formData,

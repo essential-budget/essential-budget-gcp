@@ -31,14 +31,29 @@ export function initializeMutationConfirmationTracker(): void {
 
   // Wire SSE events to confirmation matching
   const budgetEntityTypes = [
-    'budget', 'account', 'category', 'item', 'item-event', 'history', 'bulk', 'composite',
+    'budget',
+    'account',
+    'category',
+    'item',
+    'item-event',
+    'history',
+    'bulk',
+    'composite',
   ];
   for (const type of budgetEntityTypes) {
-    dataSyncSSE.subscribe(type, (event) => mutationConfirmationTracker.handleEvent(event as SSEEvent));
+    dataSyncSSE.subscribe(type, (event) =>
+      mutationConfirmationTracker.handleEvent(event as SSEEvent),
+    );
   }
   for (const op of ['created', 'updated', 'deleted']) {
-    dataSyncSSE.subscribe(`theme.${op}`, (event) => mutationConfirmationTracker.handleEvent(event));
-    dataSyncSSE.subscribe(`icon-set.${op}`, (event) => mutationConfirmationTracker.handleEvent(event));
+    dataSyncSSE.subscribe(`theme.${op}`, (event) =>
+      mutationConfirmationTracker.handleEvent(event),
+    );
+    dataSyncSSE.subscribe(`icon-set.${op}`, (event) =>
+      mutationConfirmationTracker.handleEvent(event),
+    );
   }
-  dataSyncSSE.subscribe('system.connected', () => mutationConfirmationTracker.handleReconnection());
+  dataSyncSSE.subscribe('system.connected', () =>
+    mutationConfirmationTracker.handleReconnection(),
+  );
 }

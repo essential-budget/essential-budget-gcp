@@ -1,4 +1,10 @@
-import React, { useEffect, useState, useCallback, useRef, useMemo } from 'react';
+import React, {
+  useEffect,
+  useState,
+  useCallback,
+  useRef,
+  useMemo,
+} from 'react';
 import { Category } from '@my-eb-app/shared/types/budget-tracker';
 import { getCategoryColor, type CategoryForColor } from '@my-eb-app/shared';
 import CategoriesToolbar, {
@@ -73,7 +79,11 @@ const CategoriesView: React.FC<CategoriesViewProps> = ({ onReady }) => {
 
   // Group root categories by type for separate trees
   const categoriesByType = useMemo(() => {
-    const grouped: Record<'I' | 'E' | 'T', Category[]> = { I: [], E: [], T: [] };
+    const grouped: Record<'I' | 'E' | 'T', Category[]> = {
+      I: [],
+      E: [],
+      T: [],
+    };
     for (const cat of sortedRootCategories) {
       grouped[cat.typ].push(cat);
     }
@@ -88,7 +98,9 @@ const CategoriesView: React.FC<CategoriesViewProps> = ({ onReady }) => {
   ];
 
   // Flatten categories for color resolution (getCategoryColor needs all categories)
-  const categoriesForColor = useMemo((): (CategoryForColor & { id: string })[] => {
+  const categoriesForColor = useMemo((): (CategoryForColor & {
+    id: string;
+  })[] => {
     if (!categories) return [];
     const flatList: (CategoryForColor & { id: string })[] = [];
     const flatten = (cats: Category[]) => {
@@ -128,23 +140,28 @@ const CategoriesView: React.FC<CategoriesViewProps> = ({ onReady }) => {
     toolbarRef.current?.handleEdit();
   };
 
-  const mapCategory = useCallback((c: Category): TreeItem => {
-    // Find this category in the flat list for color resolution
-    const categoryForColor = categoriesForColor.find((cat) => cat.id === c.id);
-    const context = { palette, backgroundColor };
-    const iconColor = categoryForColor
-      ? getCategoryColor(categoryForColor, categoriesForColor, context)
-      : undefined;
+  const mapCategory = useCallback(
+    (c: Category): TreeItem => {
+      // Find this category in the flat list for color resolution
+      const categoryForColor = categoriesForColor.find(
+        (cat) => cat.id === c.id,
+      );
+      const context = { palette, backgroundColor };
+      const iconColor = categoryForColor
+        ? getCategoryColor(categoryForColor, categoriesForColor, context)
+        : undefined;
 
-    return {
-      id: c.id,
-      text: c.nm,
-      collapsed: false,
-      icon: c.icn,
-      iconColor,
-      children: c.children?.map((child) => mapCategory(child)) ?? [],
-    };
-  }, [categoriesForColor, palette, backgroundColor]);
+      return {
+        id: c.id,
+        text: c.nm,
+        collapsed: false,
+        icon: c.icn,
+        iconColor,
+        children: c.children?.map((child) => mapCategory(child)) ?? [],
+      };
+    },
+    [categoriesForColor, palette, backgroundColor],
+  );
 
   // Memoize tree items to prevent creating new objects on every render
   const treeItems = useMemo(() => {
@@ -243,8 +260,7 @@ const CategoriesView: React.FC<CategoriesViewProps> = ({ onReady }) => {
         (c) => orderedIds[newPosition + 1] === c.id,
       );
       if (prevCategory && nextCategory) {
-        newSort =
-          ((prevCategory.sort ?? 100) + (nextCategory.sort ?? 100)) / 2;
+        newSort = ((prevCategory.sort ?? 100) + (nextCategory.sort ?? 100)) / 2;
       } else if (prevCategory) {
         newSort = (prevCategory.sort ?? 100) + 1;
       } else if (nextCategory) {
@@ -276,7 +292,8 @@ const CategoriesView: React.FC<CategoriesViewProps> = ({ onReady }) => {
 
       // requestOrThrow propagates errors to SortableTree for optimistic revert
       await requestOrThrow(
-        () => budgetTrackerService.updateCategories([updatedCategory as Category]),
+        () =>
+          budgetTrackerService.updateCategories([updatedCategory as Category]),
         { context: 'reorder categories' },
       );
     }

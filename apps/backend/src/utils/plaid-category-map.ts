@@ -25,7 +25,11 @@ const PLAID_CATEGORY_MAP: Record<string, CategoryMapping> = {
   FOOD_AND_DRINK: { name: 'Food & Drink', type: 'E', icon: 'UtensilsCrossed' },
   GENERAL_MERCHANDISE: { name: 'Shopping', type: 'E', icon: 'ShoppingCart' },
   GENERAL_SERVICES: { name: 'Services', type: 'E', icon: 'Wrench' },
-  GOVERNMENT_AND_NON_PROFIT: { name: 'Government & Taxes', type: 'E', icon: 'Building' },
+  GOVERNMENT_AND_NON_PROFIT: {
+    name: 'Government & Taxes',
+    type: 'E',
+    icon: 'Building',
+  },
   HOME_IMPROVEMENT: { name: 'Home', type: 'E', icon: 'House' },
   LOAN_PAYMENTS: { name: 'Loan Payments', type: 'E', icon: 'Receipt' },
   MEDICAL: { name: 'Healthcare', type: 'E', icon: 'Stethoscope' },
@@ -37,8 +41,16 @@ const PLAID_CATEGORY_MAP: Record<string, CategoryMapping> = {
   TRANSFER_OUT: { name: 'Transfers', type: 'E', icon: 'Wallet' },
 };
 
-const DEFAULT_EXPENSE: CategoryMapping = { name: 'Other Expenses', type: 'E', icon: 'Receipt' };
-const DEFAULT_INCOME: CategoryMapping = { name: 'Income', type: 'I', icon: 'DollarSign' };
+const DEFAULT_EXPENSE: CategoryMapping = {
+  name: 'Other Expenses',
+  type: 'E',
+  icon: 'Receipt',
+};
+const DEFAULT_INCOME: CategoryMapping = {
+  name: 'Income',
+  type: 'I',
+  icon: 'DollarSign',
+};
 
 /**
  * Get a budget category for a Plaid recurring stream.
@@ -62,4 +74,3 @@ export function getPlaidCategoryMapping(
 
   return DEFAULT_EXPENSE;
 }
-

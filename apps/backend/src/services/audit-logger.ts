@@ -10,10 +10,20 @@
  * 3. Redis audit buffer (batch insert to PostgreSQL)
  */
 
-import { statsRedisService, type AuditEvent, type CounterMetric } from './stats-redis';
+import {
+  statsRedisService,
+  type AuditEvent,
+  type CounterMetric,
+} from './stats-redis';
 
 // Action types that can be logged
-export type AuditAction = 'user_login' | 'user_signup' | 'account_deleted' | 'budget_created' | 'budget_deleted' | 'budget_accessed';
+export type AuditAction =
+  | 'user_login'
+  | 'user_signup'
+  | 'account_deleted'
+  | 'budget_created'
+  | 'budget_deleted'
+  | 'budget_accessed';
 
 // Parameters for logging an audit event
 export interface LogEventParams {
@@ -63,7 +73,15 @@ export class AuditLogger {
    * Internal async implementation
    */
   private static async logAsync(params: LogEventParams): Promise<void> {
-    const { userId, action, resourceId, ipAddress, userAgent, correlationId, metadata } = params;
+    const {
+      userId,
+      action,
+      resourceId,
+      ipAddress,
+      userAgent,
+      correlationId,
+      metadata,
+    } = params;
 
     // 1. Increment Redis minute-bucket counter
     await statsRedisService.incrementCounter(action as CounterMetric);

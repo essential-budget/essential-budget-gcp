@@ -5,21 +5,28 @@ import { renderHook, act } from '@testing-library/react';
 vi.mock('firebase/app', () => ({ initializeApp: vi.fn(() => ({})) }));
 vi.mock('firebase/auth', () => ({
   getAuth: vi.fn(() => ({})),
-  GoogleAuthProvider: vi.fn().mockImplementation(() => ({ setCustomParameters: vi.fn() })),
+  GoogleAuthProvider: vi
+    .fn()
+    .mockImplementation(() => ({ setCustomParameters: vi.fn() })),
   connectAuthEmulator: vi.fn(),
 }));
 vi.mock('firebase/storage', () => ({ getStorage: vi.fn(() => ({})) }));
 
 // Mock fetchWithAuth (used by useBudgetAnalysis internally)
 vi.mock('@/services/api/fetchWithAuth', () => ({
-  fetchWithAuth: vi.fn(() => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({}) })),
+  fetchWithAuth: vi.fn(() =>
+    Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({}) }),
+  ),
 }));
 
 vi.mock('@/config/api', () => ({
   buildApiUrl: (path: string) => `http://test${path}`,
 }));
 
-import { useReconciliation, type ReconciliationMode } from './useReconciliation';
+import {
+  useReconciliation,
+  type ReconciliationMode,
+} from './useReconciliation';
 
 describe('useReconciliation', () => {
   beforeEach(() => {
@@ -59,26 +66,38 @@ describe('useReconciliation', () => {
   it('should allow mode switching', () => {
     const { result } = renderHook(() => useReconciliation(defaultConfig));
 
-    act(() => { result.current.setMode('compare-budget'); });
+    act(() => {
+      result.current.setMode('compare-budget');
+    });
     expect(result.current.mode).toBe('compare-budget');
 
-    act(() => { result.current.setMode('auto-resolve'); });
+    act(() => {
+      result.current.setMode('auto-resolve');
+    });
     expect(result.current.mode).toBe('auto-resolve');
   });
 
   it('should allow transaction source switching', () => {
     const { result } = renderHook(() => useReconciliation(defaultConfig));
 
-    act(() => { result.current.setTransactionSource('plaid'); });
+    act(() => {
+      result.current.setTransactionSource('plaid');
+    });
     expect(result.current.transactionSource).toBe('plaid');
 
-    act(() => { result.current.setTransactionSource('file'); });
+    act(() => {
+      result.current.setTransactionSource('file');
+    });
     expect(result.current.transactionSource).toBe('file');
   });
 
   it('should reset to defaults', () => {
     const { result } = renderHook(() =>
-      useReconciliation({ ...defaultConfig, defaultMode: 'auto-resolve', isLinkedPlaidBudget: true }),
+      useReconciliation({
+        ...defaultConfig,
+        defaultMode: 'auto-resolve',
+        isLinkedPlaidBudget: true,
+      }),
     );
 
     // Change state
@@ -90,7 +109,9 @@ describe('useReconciliation', () => {
     expect(result.current.transactionSource).toBe('file');
 
     // Reset
-    act(() => { result.current.reset(); });
+    act(() => {
+      result.current.reset();
+    });
     expect(result.current.mode).toBe('auto-resolve');
     expect(result.current.transactionSource).toBe('plaid');
   });

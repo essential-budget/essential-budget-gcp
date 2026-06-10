@@ -1,6 +1,9 @@
 import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
-import { getPaddleClient, verifyPaddleWebhook } from '../lib/services/paddle-client';
+import {
+  getPaddleClient,
+  verifyPaddleWebhook,
+} from '../lib/services/paddle-client';
 import { requireAuth } from '../middleware/auth';
 import { createSubscriptionRepository } from '../repositories/subscription.repository';
 import { createUserRepository } from '../repositories/user.repository';
@@ -29,7 +32,9 @@ const app = new Hono<{ Variables: Variables }>();
  * Extract Firebase UID from webhook event data
  * Follows CLAUDE.md Rule #2: ONE function to avoid duplication
  */
-function getFirebaseUidFromEvent(eventData: { custom_data?: { firebase_uid?: string } }): string | null {
+function getFirebaseUidFromEvent(eventData: {
+  custom_data?: { firebase_uid?: string };
+}): string | null {
   return eventData.custom_data?.firebase_uid || null;
 }
 
@@ -73,13 +78,17 @@ app.post('/webhook', async (c) => {
   try {
     const webhookSecret = process.env.PADDLE_WEBHOOK_SECRET;
     if (!webhookSecret) {
-      console.error(`[${requestId}] ❌ PADDLE_WEBHOOK_SECRET not configured in environment`);
+      console.error(
+        `[${requestId}] ❌ PADDLE_WEBHOOK_SECRET not configured in environment`,
+      );
       throw new HTTPException(500, { message: 'Webhook not configured' });
     }
 
     const isValid = verifyPaddleWebhook(body, signature, webhookSecret);
     if (!isValid) {
-      console.error(`[${requestId}] ❌ Paddle webhook signature verification failed`);
+      console.error(
+        `[${requestId}] ❌ Paddle webhook signature verification failed`,
+      );
       console.error(`[${requestId}] Body preview:`, body.substring(0, 200));
       throw new HTTPException(400, { message: 'Invalid webhook signature' });
     }
@@ -87,8 +96,13 @@ app.post('/webhook', async (c) => {
     console.log(`[${requestId}] ✅ Paddle webhook signature verified`);
   } catch (err) {
     const error = err as Error;
-    console.error(`[${requestId}] ❌ Webhook verification error:`, error.message);
-    throw new HTTPException(400, { message: `Webhook Error: ${error.message}` });
+    console.error(
+      `[${requestId}] ❌ Webhook verification error:`,
+      error.message,
+    );
+    throw new HTTPException(400, {
+      message: `Webhook Error: ${error.message}`,
+    });
   }
 
   // Parse the webhook event
@@ -106,26 +120,41 @@ app.post('/webhook', async (c) => {
         console.log(`[${requestId}] 💰 Transaction completed:`, {
           transactionId: transaction.id,
           customerId: transaction.customer_id,
-          subscriptionId: transaction.subscription_id || 'NONE (one-time purchase)',
+          subscriptionId:
+            transaction.subscription_id || 'NONE (one-time purchase)',
           amount: transaction.details?.totals?.total,
           currency: transaction.currency_code,
         });
 
         const firebaseUid = getFirebaseUidFromEvent(transaction);
         if (!firebaseUid) {
-          console.error(`[${requestId}] ❌ No firebase_uid in transaction custom_data`);
-          console.error(`[${requestId}] Transaction custom_data:`, JSON.stringify(transaction.custom_data));
+          console.error(
+            `[${requestId}] ❌ No firebase_uid in transaction custom_data`,
+          );
+          console.error(
+            `[${requestId}] Transaction custom_data:`,
+            JSON.stringify(transaction.custom_data),
+          );
           break;
         }
 
-        console.log(`[${requestId}] 🔍 Looking up user with Firebase UID:`, firebaseUid);
+        console.log(
+          `[${requestId}] 🔍 Looking up user with Firebase UID:`,
+          firebaseUid,
+        );
         const user = await getUserFromFirebaseUid(firebaseUid);
         if (!user) {
-          console.error(`[${requestId}] ❌ User not found in PostgreSQL for Firebase UID:`, firebaseUid);
+          console.error(
+            `[${requestId}] ❌ User not found in PostgreSQL for Firebase UID:`,
+            firebaseUid,
+          );
           break;
         }
 
-        console.log(`[${requestId}] ✅ Found user in PostgreSQL:`, { userId: user.id, email: user.eml });
+        console.log(`[${requestId}] ✅ Found user in PostgreSQL:`, {
+          userId: user.id,
+          email: user.eml,
+        });
 
         // Process transaction using shared idempotent handler
         try {
@@ -140,14 +169,23 @@ app.post('/webhook', async (c) => {
           });
 
           if (result.type === 'credits') {
-            console.log(`[${requestId}] ✅ Credit pack purchased: ${result.credits} credits for user ${user.id}`);
+            console.log(
+              `[${requestId}] ✅ Credit pack purchased: ${result.credits} credits for user ${user.id}`,
+            );
           } else if (result.type === 'subscription') {
-            console.log(`[${requestId}] ✅ Subscription payment processed for user ${user.id}`);
+            console.log(
+              `[${requestId}] ✅ Subscription payment processed for user ${user.id}`,
+            );
           } else {
-            console.log(`[${requestId}] ⚠️ Transaction skipped: ${result.reason}`);
+            console.log(
+              `[${requestId}] ⚠️ Transaction skipped: ${result.reason}`,
+            );
           }
         } catch (error) {
-          console.error(`[${requestId}] ❌ Failed to process transaction:`, error);
+          console.error(
+            `[${requestId}] ❌ Failed to process transaction:`,
+            error,
+          );
           // Don't throw - acknowledge webhook, Paddle may retry if needed
         }
 
@@ -165,22 +203,38 @@ app.post('/webhook', async (c) => {
 
         const firebaseUid = getFirebaseUidFromEvent(subscription);
         if (!firebaseUid) {
-          console.error(`[${requestId}] ❌ No firebase_uid in subscription custom_data`);
-          console.error(`[${requestId}] Subscription custom_data:`, JSON.stringify(subscription.custom_data));
+          console.error(
+            `[${requestId}] ❌ No firebase_uid in subscription custom_data`,
+          );
+          console.error(
+            `[${requestId}] Subscription custom_data:`,
+            JSON.stringify(subscription.custom_data),
+          );
           break;
         }
 
-        console.log(`[${requestId}] 🔍 Looking up user with Firebase UID:`, firebaseUid);
+        console.log(
+          `[${requestId}] 🔍 Looking up user with Firebase UID:`,
+          firebaseUid,
+        );
         const user = await getUserFromFirebaseUid(firebaseUid);
         if (!user) {
-          console.error(`[${requestId}] ❌ User not found in PostgreSQL for Firebase UID:`, firebaseUid);
+          console.error(
+            `[${requestId}] ❌ User not found in PostgreSQL for Firebase UID:`,
+            firebaseUid,
+          );
           break;
         }
 
-        console.log(`[${requestId}] ✅ Found user in PostgreSQL:`, { userId: user.id, email: user.eml });
+        console.log(`[${requestId}] ✅ Found user in PostgreSQL:`, {
+          userId: user.id,
+          email: user.eml,
+        });
 
         // Store full subscription details
-        const subscriptionRepo = createSubscriptionRepository({ correlationId: requestId });
+        const subscriptionRepo = createSubscriptionRepository({
+          correlationId: requestId,
+        });
         await subscriptionRepo.upsert({
           user_id: user.id,
           subscriptionId: subscription.id,
@@ -210,19 +264,27 @@ app.post('/webhook', async (c) => {
         const creditsServiceForBonus = createCreditsService();
 
         try {
-          const bonusGranted = await creditsServiceForBonus.grantPremiumSignupBonus(
-            user.id,
-            firebaseUid,
-            user.eml ?? ''
-          );
+          const bonusGranted =
+            await creditsServiceForBonus.grantPremiumSignupBonus(
+              user.id,
+              firebaseUid,
+              user.eml ?? '',
+            );
 
           if (bonusGranted) {
-            console.log(`[${requestId}] ✅ Premium signup bonus (100 credits) granted to user ${user.id}`);
+            console.log(
+              `[${requestId}] ✅ Premium signup bonus (100 credits) granted to user ${user.id}`,
+            );
           } else {
-            console.log(`[${requestId}] ℹ️ User already received signup bonus, skipping`);
+            console.log(
+              `[${requestId}] ℹ️ User already received signup bonus, skipping`,
+            );
           }
         } catch (error) {
-          console.error(`[${requestId}] ❌ Failed to grant signup bonus:`, error);
+          console.error(
+            `[${requestId}] ❌ Failed to grant signup bonus:`,
+            error,
+          );
           // Don't throw - subscription was created, bonus is secondary
         }
 
@@ -244,9 +306,14 @@ app.post('/webhook', async (c) => {
             VALUES (${user.id}::uuid)
             ON CONFLICT (user_id) DO NOTHING
           `;
-          console.log(`[${requestId}] ✅ Premium activation defaults applied (existing user_settings rows preserved) for ${user.id}`);
+          console.log(
+            `[${requestId}] ✅ Premium activation defaults applied (existing user_settings rows preserved) for ${user.id}`,
+          );
         } catch (error) {
-          console.error(`[${requestId}] ❌ Failed to apply Premium activation defaults:`, error);
+          console.error(
+            `[${requestId}] ❌ Failed to apply Premium activation defaults:`,
+            error,
+          );
           // Don't throw - subscription was created, this is a non-critical default.
         }
 
@@ -264,19 +331,33 @@ app.post('/webhook', async (c) => {
 
         const firebaseUid = getFirebaseUidFromEvent(subscription);
         if (!firebaseUid) {
-          console.error(`[${requestId}] ❌ No firebase_uid in subscription custom_data`);
-          console.error(`[${requestId}] Subscription custom_data:`, JSON.stringify(subscription.custom_data));
+          console.error(
+            `[${requestId}] ❌ No firebase_uid in subscription custom_data`,
+          );
+          console.error(
+            `[${requestId}] Subscription custom_data:`,
+            JSON.stringify(subscription.custom_data),
+          );
           break;
         }
 
-        console.log(`[${requestId}] 🔍 Looking up user with Firebase UID:`, firebaseUid);
+        console.log(
+          `[${requestId}] 🔍 Looking up user with Firebase UID:`,
+          firebaseUid,
+        );
         const user = await getUserFromFirebaseUid(firebaseUid);
         if (!user) {
-          console.error(`[${requestId}] ❌ User not found in PostgreSQL for Firebase UID:`, firebaseUid);
+          console.error(
+            `[${requestId}] ❌ User not found in PostgreSQL for Firebase UID:`,
+            firebaseUid,
+          );
           break;
         }
 
-        console.log(`[${requestId}] ✅ Found user in PostgreSQL:`, { userId: user.id, email: user.eml });
+        console.log(`[${requestId}] ✅ Found user in PostgreSQL:`, {
+          userId: user.id,
+          email: user.eml,
+        });
 
         const updateData: Record<string, unknown> = {
           user_id: user.id,
@@ -291,13 +372,17 @@ app.post('/webhook', async (c) => {
         if (subscription.scheduled_change?.action === 'cancel') {
           updateData.cancelAtPeriodEnd = true;
           updateData.canceledAt = new Date();
-          console.log(`[${requestId}] ⚠️ Subscription scheduled to cancel at period end`);
+          console.log(
+            `[${requestId}] ⚠️ Subscription scheduled to cancel at period end`,
+          );
         } else {
           updateData.cancelAtPeriodEnd = false;
         }
 
         // Update subscription in PostgreSQL
-        const subscriptionRepo = createSubscriptionRepository({ correlationId: requestId });
+        const subscriptionRepo = createSubscriptionRepository({
+          correlationId: requestId,
+        });
         await subscriptionRepo.upsert(updateData);
         console.log(`[${requestId}] ✅ Updated subscription in database:`, {
           firebaseUid,
@@ -320,22 +405,38 @@ app.post('/webhook', async (c) => {
 
         const firebaseUid = getFirebaseUidFromEvent(subscription);
         if (!firebaseUid) {
-          console.error(`[${requestId}] ❌ No firebase_uid in subscription custom_data`);
-          console.error(`[${requestId}] Subscription custom_data:`, JSON.stringify(subscription.custom_data));
+          console.error(
+            `[${requestId}] ❌ No firebase_uid in subscription custom_data`,
+          );
+          console.error(
+            `[${requestId}] Subscription custom_data:`,
+            JSON.stringify(subscription.custom_data),
+          );
           break;
         }
 
-        console.log(`[${requestId}] 🔍 Looking up user with Firebase UID:`, firebaseUid);
+        console.log(
+          `[${requestId}] 🔍 Looking up user with Firebase UID:`,
+          firebaseUid,
+        );
         const user = await getUserFromFirebaseUid(firebaseUid);
         if (!user) {
-          console.error(`[${requestId}] ❌ User not found in PostgreSQL for Firebase UID:`, firebaseUid);
+          console.error(
+            `[${requestId}] ❌ User not found in PostgreSQL for Firebase UID:`,
+            firebaseUid,
+          );
           break;
         }
 
-        console.log(`[${requestId}] ✅ Found user in PostgreSQL:`, { userId: user.id, email: user.eml });
+        console.log(`[${requestId}] ✅ Found user in PostgreSQL:`, {
+          userId: user.id,
+          email: user.eml,
+        });
 
         // Update subscription to canceled
-        const subscriptionRepo = createSubscriptionRepository({ correlationId: requestId });
+        const subscriptionRepo = createSubscriptionRepository({
+          correlationId: requestId,
+        });
         await subscriptionRepo.upsert({
           user_id: user.id,
           status: 'canceled',
@@ -354,23 +455,31 @@ app.post('/webhook', async (c) => {
           budgetsProcessed: expirationResult.budgetsProcessed,
           ownerDemotions: expirationResult.ownerDemotions,
           sharesRevoked: expirationResult.sharesRevoked,
-          errors: expirationResult.errors.length > 0 ? expirationResult.errors : undefined,
+          errors:
+            expirationResult.errors.length > 0
+              ? expirationResult.errors
+              : undefined,
         });
 
         // Revoke all credits when subscription is canceled
         const creditsServiceForCancel = createCreditsService();
 
         try {
-          const creditsRevoked = await creditsServiceForCancel.revokeCreditsOnSubscriptionCancel(
-            user.id,
-            firebaseUid,
-            user.eml ?? ''
-          );
+          const creditsRevoked =
+            await creditsServiceForCancel.revokeCreditsOnSubscriptionCancel(
+              user.id,
+              firebaseUid,
+              user.eml ?? '',
+            );
 
           if (creditsRevoked > 0) {
-            console.log(`[${requestId}] ✅ Revoked ${creditsRevoked} credits for user ${user.id} (subscription canceled)`);
+            console.log(
+              `[${requestId}] ✅ Revoked ${creditsRevoked} credits for user ${user.id} (subscription canceled)`,
+            );
           } else {
-            console.log(`[${requestId}] ℹ️ No credits to revoke for user ${user.id}`);
+            console.log(
+              `[${requestId}] ℹ️ No credits to revoke for user ${user.id}`,
+            );
           }
         } catch (error) {
           console.error(`[${requestId}] ❌ Failed to revoke credits:`, error);
@@ -391,13 +500,19 @@ app.post('/webhook', async (c) => {
 
             for (const item of plaidItems) {
               try {
-                const accessToken = await plaidRepo.getAccessToken(user.id, item.id);
+                const accessToken = await plaidRepo.getAccessToken(
+                  user.id,
+                  item.id,
+                );
                 if (accessToken) {
                   accessTokens.set(item.id, accessToken);
                   await plaidService.removeItem(accessToken);
                 }
               } catch (plaidError) {
-                console.warn(`[${requestId}] ⚠️ Failed to remove Plaid item ${item.id} from API:`, plaidError);
+                console.warn(
+                  `[${requestId}] ⚠️ Failed to remove Plaid item ${item.id} from API:`,
+                  plaidError,
+                );
               }
             }
 
@@ -418,7 +533,9 @@ app.post('/webhook', async (c) => {
               }
             });
 
-            console.log(`[${requestId}] ✅ Disconnected ${plaidItems.length} Plaid item(s) for user ${user.id}`);
+            console.log(
+              `[${requestId}] ✅ Disconnected ${plaidItems.length} Plaid item(s) for user ${user.id}`,
+            );
           }
         } catch (error) {
           console.error(`[${requestId}] ❌ Failed to disconnect Plaid:`, error);
@@ -438,22 +555,38 @@ app.post('/webhook', async (c) => {
 
         const firebaseUid = getFirebaseUidFromEvent(transaction);
         if (!firebaseUid) {
-          console.error(`[${requestId}] ❌ No firebase_uid in transaction custom_data`);
-          console.error(`[${requestId}] Transaction custom_data:`, JSON.stringify(transaction.custom_data));
+          console.error(
+            `[${requestId}] ❌ No firebase_uid in transaction custom_data`,
+          );
+          console.error(
+            `[${requestId}] Transaction custom_data:`,
+            JSON.stringify(transaction.custom_data),
+          );
           break;
         }
 
-        console.log(`[${requestId}] 🔍 Looking up user with Firebase UID:`, firebaseUid);
+        console.log(
+          `[${requestId}] 🔍 Looking up user with Firebase UID:`,
+          firebaseUid,
+        );
         const user = await getUserFromFirebaseUid(firebaseUid);
         if (!user) {
-          console.error(`[${requestId}] ❌ User not found in PostgreSQL for Firebase UID:`, firebaseUid);
+          console.error(
+            `[${requestId}] ❌ User not found in PostgreSQL for Firebase UID:`,
+            firebaseUid,
+          );
           break;
         }
 
-        console.log(`[${requestId}] ✅ Found user in PostgreSQL:`, { userId: user.id, email: user.eml });
+        console.log(`[${requestId}] ✅ Found user in PostgreSQL:`, {
+          userId: user.id,
+          email: user.eml,
+        });
 
         // Update subscription to past_due
-        const subscriptionRepo = createSubscriptionRepository({ correlationId: requestId });
+        const subscriptionRepo = createSubscriptionRepository({
+          correlationId: requestId,
+        });
         await subscriptionRepo.upsert({
           user_id: user.id,
           status: 'past_due',
@@ -473,19 +606,27 @@ app.post('/webhook', async (c) => {
         console.log(`[${requestId}] 💸 Adjustment ${event.event_type}:`, {
           adjustmentId: adjustment.id,
           transactionId: adjustment.transaction_id,
-          subscriptionId: adjustment.subscription_id || 'NONE (one-time purchase)',
+          subscriptionId:
+            adjustment.subscription_id || 'NONE (one-time purchase)',
           action: adjustment.action,
           status: adjustment.status,
         });
 
         // Only process approved refunds and chargebacks
         if (adjustment.status !== 'approved') {
-          console.log(`[${requestId}] ℹ️ Adjustment not yet approved, skipping (status: ${adjustment.status})`);
+          console.log(
+            `[${requestId}] ℹ️ Adjustment not yet approved, skipping (status: ${adjustment.status})`,
+          );
           break;
         }
 
-        if (adjustment.action !== 'refund' && adjustment.action !== 'chargeback') {
-          console.log(`[${requestId}] ℹ️ Adjustment is not a refund/chargeback, skipping (action: ${adjustment.action})`);
+        if (
+          adjustment.action !== 'refund' &&
+          adjustment.action !== 'chargeback'
+        ) {
+          console.log(
+            `[${requestId}] ℹ️ Adjustment is not a refund/chargeback, skipping (action: ${adjustment.action})`,
+          );
           break;
         }
 
@@ -497,27 +638,42 @@ app.post('/webhook', async (c) => {
 
           try {
             // processRefund looks up the user and email from the credit_packs table via transaction_id
-            await creditsServiceForRefund.processRefund(adjustment.transaction_id);
-            console.log(`[${requestId}] ✅ Credit pack ${adjustment.action} processed: ${adjustment.transaction_id}`);
+            await creditsServiceForRefund.processRefund(
+              adjustment.transaction_id,
+            );
+            console.log(
+              `[${requestId}] ✅ Credit pack ${adjustment.action} processed: ${adjustment.transaction_id}`,
+            );
           } catch (error) {
-            console.error(`[${requestId}] ❌ Failed to process ${adjustment.action}:`, error);
+            console.error(
+              `[${requestId}] ❌ Failed to process ${adjustment.action}:`,
+              error,
+            );
             // Don't throw - acknowledge webhook
           }
         } else {
-          console.log(`[${requestId}] ⚠️ Subscription ${adjustment.action} - no credit action needed`);
+          console.log(
+            `[${requestId}] ⚠️ Subscription ${adjustment.action} - no credit action needed`,
+          );
         }
 
         break;
       }
 
       default:
-        console.log(`[${requestId}] ⚠️ Unhandled Paddle event type:`, event.event_type);
+        console.log(
+          `[${requestId}] ⚠️ Unhandled Paddle event type:`,
+          event.event_type,
+        );
     }
 
     console.log(`[${requestId}] ✅ Webhook processed successfully`);
   } catch (error) {
     console.error(`[${requestId}] ❌ Error processing Paddle webhook:`, error);
-    console.error(`[${requestId}] Error stack:`, error instanceof Error ? error.stack : 'No stack trace');
+    console.error(
+      `[${requestId}] Error stack:`,
+      error instanceof Error ? error.stack : 'No stack trace',
+    );
     throw new HTTPException(500, { message: 'Webhook processing failed' });
   }
 
@@ -544,10 +700,11 @@ app.post('/portal', requireAuth, async (c) => {
     }
 
     // Create Paddle customer portal session
-    const portalSession: CustomerPortalSession = await paddle.customerPortalSessions.create(
-      subscription.customerId,
-      subscription.subscriptionId ? [subscription.subscriptionId] : []
-    );
+    const portalSession: CustomerPortalSession =
+      await paddle.customerPortalSessions.create(
+        subscription.customerId,
+        subscription.subscriptionId ? [subscription.subscriptionId] : [],
+      );
 
     // Extract overview URL from portal session
     return c.json({ url: portalSession.urls.general.overview });
@@ -556,7 +713,9 @@ app.post('/portal', requireAuth, async (c) => {
     if (error instanceof HTTPException) {
       throw error;
     }
-    throw new HTTPException(500, { message: 'Failed to create portal session' });
+    throw new HTTPException(500, {
+      message: 'Failed to create portal session',
+    });
   }
 });
 
@@ -586,7 +745,8 @@ app.get('/status', requireAuth, async (c) => {
 
     // Use SubscriptionService to get premium status (handles manual override)
     const subscriptionService = createSubscriptionService();
-    const { isPremium, tier } = await subscriptionService.getSubscriptionStatus(pgUserId);
+    const { isPremium, tier } =
+      await subscriptionService.getSubscriptionStatus(pgUserId);
 
     // Get received_signup_credits flag directly from users table (not in v_users view)
     const [userFlags] = await sql<{ received_signup_credits: boolean }[]>`
@@ -606,7 +766,9 @@ app.get('/status', requireAuth, async (c) => {
     });
   } catch (error) {
     console.error('Error getting subscription status:', error);
-    throw new HTTPException(500, { message: 'Failed to get subscription status' });
+    throw new HTTPException(500, {
+      message: 'Failed to get subscription status',
+    });
   }
 });
 

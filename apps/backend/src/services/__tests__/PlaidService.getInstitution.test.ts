@@ -33,7 +33,7 @@ type InstitutionGetResult = {
 };
 const itemGet = mock(
   (): Promise<ItemGetResult> =>
-    Promise.resolve({ data: { item: { institution_id: 'ins_127991' } } })
+    Promise.resolve({ data: { item: { institution_id: 'ins_127991' } } }),
 );
 const institutionsGetById = mock(
   (): Promise<InstitutionGetResult> =>
@@ -45,7 +45,7 @@ const institutionsGetById = mock(
           logo: 'BASE64LOGO',
         },
       },
-    })
+    }),
 );
 
 mock.module('plaid', () => ({
@@ -53,7 +53,11 @@ mock.module('plaid', () => ({
     itemGet = itemGet;
     institutionsGetById = institutionsGetById;
   },
-  PlaidEnvironments: { sandbox: 'sandbox', development: 'development', production: 'production' },
+  PlaidEnvironments: {
+    sandbox: 'sandbox',
+    development: 'development',
+    production: 'production',
+  },
   Configuration: class {},
   Products: { Transactions: 'transactions' },
   CountryCode: { Us: 'US' },
@@ -66,7 +70,9 @@ describe('PlaidService.getInstitution', () => {
   beforeEach(() => {
     itemGet.mockReset();
     institutionsGetById.mockReset();
-    itemGet.mockResolvedValue({ data: { item: { institution_id: 'ins_127991' } } });
+    itemGet.mockResolvedValue({
+      data: { item: { institution_id: 'ins_127991' } },
+    });
     institutionsGetById.mockResolvedValue({
       data: {
         institution: {
@@ -88,7 +94,7 @@ describe('PlaidService.getInstitution', () => {
       expect.objectContaining({
         institution_id: 'ins_127991',
         options: { include_optional_metadata: true },
-      })
+      }),
     );
   });
 
@@ -176,7 +182,7 @@ describe('PlaidService.getInstitutionMetadataById', () => {
       expect.objectContaining({
         institution_id: 'ins_127991',
         options: { include_optional_metadata: true },
-      })
+      }),
     );
   });
 

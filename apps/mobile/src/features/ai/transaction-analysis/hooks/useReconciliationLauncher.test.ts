@@ -7,14 +7,17 @@ const { mockResolveItems, mockUseTransactionResolver } = vi.hoisted(() => ({
   mockUseTransactionResolver: vi.fn(),
 }));
 
-vi.mock('@/features/budget-tracker/planner/hooks/useTransactionResolver', () => ({
-  useTransactionResolver: mockUseTransactionResolver,
-}));
+vi.mock(
+  '@/features/budget-tracker/planner/hooks/useTransactionResolver',
+  () => ({
+    useTransactionResolver: mockUseTransactionResolver,
+  }),
+);
 
 import { useReconciliationLauncher } from './useReconciliationLauncher';
 
 const event = (id: string): ItemEvent =>
-  ({ id, item: { id: `item-${id}` }, pos: 0 } as unknown as ItemEvent);
+  ({ id, item: { id: `item-${id}` }, pos: 0 }) as unknown as ItemEvent;
 
 describe('useReconciliationLauncher', () => {
   beforeEach(() => {

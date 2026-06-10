@@ -61,7 +61,10 @@ export class AccountAnalyticsService extends BaseRepository<unknown> {
       }
 
       // Fetch last 90 days of transactions
-      const transactions = await this.fetchAccountTransactions(budgetId, accountNames);
+      const transactions = await this.fetchAccountTransactions(
+        budgetId,
+        accountNames,
+      );
 
       // Group transactions by account
       const accountTransactions = this.groupTransactionsByAccount(transactions);
@@ -247,8 +250,8 @@ export class AccountAnalyticsService extends BaseRepository<unknown> {
       recentAvg > historicalAvg * 1.1
         ? 'improving'
         : recentAvg < historicalAvg * 0.9
-        ? 'declining'
-        : 'stable';
+          ? 'declining'
+          : 'stable';
 
     return {
       accounts: accountAnalytics,

@@ -12,10 +12,27 @@
  * optional dependencies on TrackedAIProvider. No module mocks needed.
  */
 
-import { describe, it, expect, mock, spyOn, beforeEach, afterEach } from 'bun:test';
+import {
+  describe,
+  it,
+  expect,
+  mock,
+  spyOn,
+  beforeEach,
+  afterEach,
+} from 'bun:test';
 import { TrackedAIProvider } from '../ai-provider-tracked.service';
-import { AIProvider, type AIMessage, type AIResponse, type ReasoningLevel } from '../../ai-providers';
-import type { AIUsageRepository, AIUsageEntry, UserMonthlyUsage } from '../../../repositories/ai-usage.repository';
+import {
+  AIProvider,
+  type AIMessage,
+  type AIResponse,
+  type ReasoningLevel,
+} from '../../ai-providers';
+import type {
+  AIUsageRepository,
+  AIUsageEntry,
+  UserMonthlyUsage,
+} from '../../../repositories/ai-usage.repository';
 
 // Suppress logging noise during tests
 let consoleLogSpy: ReturnType<typeof spyOn>;
@@ -75,7 +92,9 @@ function makeRepoStub(monthlyUsage: Partial<UserMonthlyUsage> = {}) {
     ...monthlyUsage,
   };
 
-  const recordUsage = mock(async (_entry: AIUsageEntry): Promise<void> => undefined);
+  const recordUsage = mock(
+    async (_entry: AIUsageEntry): Promise<void> => undefined,
+  );
   const getUserMonthlyUsage = mock(async (_userId: string) => baseMonthlyUsage);
 
   const repo: Pick<AIUsageRepository, 'recordUsage' | 'getUserMonthlyUsage'> = {
@@ -83,7 +102,11 @@ function makeRepoStub(monthlyUsage: Partial<UserMonthlyUsage> = {}) {
     getUserMonthlyUsage,
   };
 
-  return { repo: repo as unknown as AIUsageRepository, recordUsage, getUserMonthlyUsage };
+  return {
+    repo: repo as unknown as AIUsageRepository,
+    recordUsage,
+    getUserMonthlyUsage,
+  };
 }
 
 const TEST_USER_ID = '00000000-0000-0000-0000-000000000001';
@@ -109,7 +132,12 @@ describe('TrackedAIProvider — thinking tokens', () => {
     const { repo, recordUsage } = makeRepoStub();
     const tracked = new TrackedAIProvider(repo, provider);
 
-    await tracked.getCompletion(TEST_USER_ID, 'budget-create', TEST_MESSAGES, 'medium');
+    await tracked.getCompletion(
+      TEST_USER_ID,
+      'budget-create',
+      TEST_MESSAGES,
+      'medium',
+    );
 
     expect(recordUsage).toHaveBeenCalledTimes(1);
     const entry = recordUsage.mock.calls[0]![0] as AIUsageEntry;
@@ -122,7 +150,7 @@ describe('TrackedAIProvider — thinking tokens', () => {
     expect(entry.totalTokens).toBe(1250);
 
     // Cost reflects completion + thinking billed at the output rate
-    expect(entry.promptCostCents).toBeCloseTo(0.150, 5);
+    expect(entry.promptCostCents).toBeCloseTo(0.15, 5);
     expect(entry.completionCostCents).toBeCloseTo(0.225, 5);
     expect(entry.totalCostCents).toBeCloseTo(0.375, 5);
   });
@@ -141,12 +169,17 @@ describe('TrackedAIProvider — thinking tokens', () => {
     const { repo, recordUsage } = makeRepoStub();
     const tracked = new TrackedAIProvider(repo, provider);
 
-    await tracked.getCompletion(TEST_USER_ID, 'budget-create', TEST_MESSAGES, 'medium');
+    await tracked.getCompletion(
+      TEST_USER_ID,
+      'budget-create',
+      TEST_MESSAGES,
+      'medium',
+    );
 
     const entry = recordUsage.mock.calls[0]![0] as AIUsageEntry;
     expect(entry.thinkingTokens).toBe(0);
     // 200 completion tokens billed at $9.00/1M
-    expect(entry.completionCostCents).toBeCloseTo(0.180, 5);
+    expect(entry.completionCostCents).toBeCloseTo(0.18, 5);
   });
 
   it('still persists the row when the model is unknown to the pricing table', async () => {
@@ -164,7 +197,12 @@ describe('TrackedAIProvider — thinking tokens', () => {
     const { repo, recordUsage } = makeRepoStub();
     const tracked = new TrackedAIProvider(repo, provider);
 
-    await tracked.getCompletion(TEST_USER_ID, 'budget-create', TEST_MESSAGES, 'medium');
+    await tracked.getCompletion(
+      TEST_USER_ID,
+      'budget-create',
+      TEST_MESSAGES,
+      'medium',
+    );
 
     const entry = recordUsage.mock.calls[0]![0] as AIUsageEntry;
     expect(entry.thinkingTokens).toBe(100);
@@ -190,7 +228,12 @@ describe('TrackedAIProvider — thinking tokens', () => {
     const tracked = new TrackedAIProvider(repo, provider);
 
     await expect(
-      tracked.getCompletion(TEST_USER_ID, 'budget-create', TEST_MESSAGES, 'medium'),
+      tracked.getCompletion(
+        TEST_USER_ID,
+        'budget-create',
+        TEST_MESSAGES,
+        'medium',
+      ),
     ).rejects.toThrow(/Monthly AI token limit exceeded/);
 
     expect(providerSpy).not.toHaveBeenCalled();

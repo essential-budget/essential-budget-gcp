@@ -8,9 +8,9 @@
 # Runs:
 # 1. docs/user-documentation screenshot coverage check (only when staged
 #    changes touch the docs or the check itself).
-# 2. Lint and type-check whenever staged changes touch code, so a commit
-#    that would fail CI fails here first. Turbo caching keeps repeat runs
-#    fast.
+# 2. Lint, format check, and type-check whenever staged changes touch
+#    code, so a commit that would fail CI fails here first. Turbo and
+#    prettier caching keep repeat runs fast.
 #
 # Notes:
 # - The gates check the working tree, not the staged snapshot; with
@@ -29,7 +29,8 @@ fi
 # Fast CI quality gates: run when anything outside docs/ is staged.
 if git diff --cached --name-only --diff-filter=ACMRD \
   | grep -qvE '^docs/'; then
-  echo "pre-commit: running fast CI quality gates (lint, type-check)..."
+  echo "pre-commit: running fast CI quality gates (lint, format check, type-check)..."
   bun run lint
+  bun run format:check
   bun run type-check
 fi

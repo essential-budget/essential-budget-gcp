@@ -108,7 +108,10 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({
       const validation = await backupService.validateBackupFile(initialFile);
 
       if (!validation.valid) {
-        presentError(validation.errors?.join(', ') || 'Unknown error', 'validate backup file');
+        presentError(
+          validation.errors?.join(', ') || 'Unknown error',
+          'validate backup file',
+        );
         return;
       }
 
@@ -172,9 +175,11 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({
           {
             targetType: 'new',
             newBudgetName: newBudgetName,
-            scheduleStartDate: DateUtils.toDateAtNoon(new Date(scheduleStartDate)),
+            scheduleStartDate: DateUtils.toDateAtNoon(
+              new Date(scheduleStartDate),
+            ),
           },
-          opts
+          opts,
         );
         if (!result.success) {
           throw new Error(result.errors?.join(', ') || 'Restore failed');
@@ -194,9 +199,10 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({
             budgetTrackerService.selectBudget(result.budgetId);
           }
         },
-        successMessage: (result) => `Successfully restored ${result.itemCount} items`,
+        successMessage: (result) =>
+          `Successfully restored ${result.itemCount} items`,
         onSettled: () => setIsLoading(false),
-      }
+      },
     );
   };
 
@@ -254,7 +260,10 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({
       const validation = await backupService.validateBackupFile(file);
 
       if (!validation.valid) {
-        presentError(validation.errors?.join(', ') || 'Unknown error', 'validate backup file');
+        presentError(
+          validation.errors?.join(', ') || 'Unknown error',
+          'validate backup file',
+        );
         return;
       }
 

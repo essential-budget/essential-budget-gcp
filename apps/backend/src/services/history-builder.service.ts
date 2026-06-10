@@ -12,7 +12,7 @@ export interface ChangeWithItemData {
   id: string;
   budget_id: string;
   item_id: string;
-  schedule_id: string;  // Schedule ID (positions are per-schedule)
+  schedule_id: string; // Schedule ID (positions are per-schedule)
   position: number;
   name: string | null;
   description: string | null;
@@ -45,10 +45,10 @@ export interface ResolutionOverrides {
  */
 export interface ItemEventData {
   id: string;
-  schId: string;  // Schedule ID (required for schedule-level positions)
-  pos: number;    // Schedule-local position
-  dueOn: Date;    // Original scheduled date
-  payOn?: Date;   // Effective date (user-adjusted via change, or same as dueOn)
+  schId: string; // Schedule ID (required for schedule-level positions)
+  pos: number; // Schedule-local position
+  dueOn: Date; // Original scheduled date
+  payOn?: Date; // Effective date (user-adjusted via change, or same as dueOn)
   amt: number;
   actualAmount?: number;
   schedule: { amt: number };
@@ -98,13 +98,18 @@ export function buildFromChangeRecord(
   // Centralized fallback logic - uses || to match original behavior
   const effectiveName = change.name || change.item_name;
   const effectiveDescription =
-    overrides?.notes || change.description || change.item_description || undefined;
+    overrides?.notes ||
+    change.description ||
+    change.item_description ||
+    undefined;
   // NOTE: This fallback to new Date() is a known bug when pay_on_date is null.
   // The original scheduled date should be fetched from the schedule, but we don't have access to it here.
   // See docs/issues/history-date-mismatch.md for details.
   const effectiveDueOn = change.pay_on_date || new Date();
   // payOn is the user-adjusted date (only set if event was moved)
-  const effectivePayOn = change.pay_on_date ? new Date(change.pay_on_date) : undefined;
+  const effectivePayOn = change.pay_on_date
+    ? new Date(change.pay_on_date)
+    : undefined;
   const effectiveAmount = overrides?.actualAmount ?? scheduledAmount;
   const effectivePaidDate = overrides?.actualDate
     ? new Date(overrides.actualDate)
@@ -114,12 +119,14 @@ export function buildFromChangeRecord(
 
   return {
     id: itemId,
-    schId: change.schedule_id,  // Schedule ID from change record
+    schId: change.schedule_id, // Schedule ID from change record
     pos: position,
     dueOn: effectiveDueOn,
     ...(effectivePayOn && { payOn: effectivePayOn }),
     amt: effectiveAmount,
-    ...(overrides?.actualAmount !== undefined && { actualAmount: overrides.actualAmount }),
+    ...(overrides?.actualAmount !== undefined && {
+      actualAmount: overrides.actualAmount,
+    }),
     schedule: { amt: scheduledAmount },
     item: {
       id: itemId,
@@ -182,7 +189,7 @@ export function buildFromBulkEventData(
   // payOn would come from change.pay_on_date if the event was moved, but bulk ops don't handle that yet
   return {
     id: itemId,
-    schId: scheduleId,  // Schedule ID for schedule-level positions
+    schId: scheduleId, // Schedule ID for schedule-level positions
     pos: position,
     dueOn: new Date(dueDate),
     // payOn not set here - bulk ops resolve events at their scheduled date
@@ -206,7 +213,9 @@ export function buildFromBulkEventData(
           act: eventData.account_id || undefined,
           cat: eventData.category_id || undefined,
           xfr: eventData.transfer_to_account_id || undefined,
-          pdOn: earliestTransactionDate ? new Date(earliestTransactionDate) : undefined,
+          pdOn: earliestTransactionDate
+            ? new Date(earliestTransactionDate)
+            : undefined,
         }
       : undefined,
   };

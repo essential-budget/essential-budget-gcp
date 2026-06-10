@@ -4,10 +4,20 @@ import { VersionConflictModal } from './VersionConflictModal';
 
 // Mock Ionic components
 vi.mock('@ionic/react', () => ({
-  IonContent: ({ children }: any) => <div data-testid="ion-content">{children}</div>,
-  IonText: ({ children, color }: any) => <span data-color={color}>{children}</span>,
+  IonContent: ({ children }: any) => (
+    <div data-testid="ion-content">{children}</div>
+  ),
+  IonText: ({ children, color }: any) => (
+    <span data-color={color}>{children}</span>
+  ),
   IonButton: ({ children, onClick, disabled, expand, fill, color }: any) => (
-    <button onClick={onClick} disabled={disabled} data-expand={expand} data-fill={fill} data-color={color}>
+    <button
+      onClick={onClick}
+      disabled={disabled}
+      data-expand={expand}
+      data-fill={fill}
+      data-color={color}
+    >
       {children}
     </button>
   ),
@@ -17,7 +27,11 @@ vi.mock('@ionic/react', () => ({
 // Mock StandardModalLayout to render children directly
 vi.mock('./StandardModalLayout', () => ({
   default: ({ children, isOpen, title }: any) =>
-    isOpen ? <div data-testid="modal" data-title={title}>{children}</div> : null,
+    isOpen ? (
+      <div data-testid="modal" data-title={title}>
+        {children}
+      </div>
+    ) : null,
 }));
 
 // Mock ionicons
@@ -65,7 +79,13 @@ describe('VersionConflictModal', () => {
   });
 
   it('shows entity name when provided', () => {
-    render(<VersionConflictModal {...defaultProps} entityType="item" entityName="Coffee" />);
+    render(
+      <VersionConflictModal
+        {...defaultProps}
+        entityType="item"
+        entityName="Coffee"
+      />,
+    );
     expect(screen.getByText(/The item "Coffee" was modified/)).toBeTruthy();
   });
 
@@ -94,7 +114,7 @@ describe('VersionConflictModal', () => {
     it('disables both buttons when isRetrying is true', () => {
       render(<VersionConflictModal {...defaultProps} isRetrying={true} />);
       const buttons = screen.getAllByRole('button');
-      buttons.forEach(button => {
+      buttons.forEach((button) => {
         expect(button).toBeDisabled();
       });
     });
@@ -113,7 +133,7 @@ describe('VersionConflictModal', () => {
           renderServerDataPreview={(data: any) => (
             <div data-testid="preview">Name: {data.nm}</div>
           )}
-        />
+        />,
       );
       expect(screen.getByTestId('preview')).toBeTruthy();
       expect(screen.getByText('Name: Server Name')).toBeTruthy();

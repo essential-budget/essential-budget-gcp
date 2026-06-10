@@ -27,8 +27,15 @@ import {
   ensureIconContrast,
   getDefaultIconColor,
 } from '@my-eb-app/shared';
-import { columnStateService, GridSizingMode } from '@/core/services/ColumnStateService';
-import { GridSettingsDialog, ColumnVisibility, GridSettingsTab } from './GridSettingsDialog';
+import {
+  columnStateService,
+  GridSizingMode,
+} from '@/core/services/ColumnStateService';
+import {
+  GridSettingsDialog,
+  ColumnVisibility,
+  GridSettingsTab,
+} from './GridSettingsDialog';
 import 'ag-grid-community/styles/ag-grid.min.css';
 // import 'ag-grid-community/styles/ag-theme-alpine.min.css';
 import './DataGrid.scss';
@@ -319,10 +326,11 @@ export const DataGrid: React.FC<DataGridProps> = ({
     // Check if column structure changed (compare keys and essential properties)
     const structureChanged =
       prev.length !== columns.length ||
-      columns.some((col, i) =>
-        col.key !== prev[i]?.key ||
-        col.field !== prev[i]?.field ||
-        col.headerName !== prev[i]?.headerName
+      columns.some(
+        (col, i) =>
+          col.key !== prev[i]?.key ||
+          col.field !== prev[i]?.field ||
+          col.headerName !== prev[i]?.headerName,
       );
     if (structureChanged) {
       prevColumnsRef.current = columns;
@@ -401,14 +409,14 @@ export const DataGrid: React.FC<DataGridProps> = ({
     const hiddenColIds = ['icon', 'icn', 'drag-handle', 'checkbox'];
 
     // Create a map of grid state for quick lookup
-    const colStateMap = new Map(colState.map(col => [col.colId, col]));
+    const colStateMap = new Map(colState.map((col) => [col.colId, col]));
 
     // Build ordered list: start with grid order (respects user reordering), then add any new columns
     const orderedColIds: string[] = [];
     const seenColIds = new Set<string>();
 
     // First, add columns in the order they appear in grid state
-    colState.forEach(col => {
+    colState.forEach((col) => {
       if (col.colId && !hiddenColIds.includes(col.colId)) {
         orderedColIds.push(col.colId);
         seenColIds.add(col.colId);
@@ -416,14 +424,18 @@ export const DataGrid: React.FC<DataGridProps> = ({
     });
 
     // Then, add any columns from props that aren't in grid state yet (newly added dynamic columns)
-    stableColumns.forEach(col => {
-      if (col.key && !hiddenColIds.includes(col.key) && !seenColIds.has(col.key)) {
+    stableColumns.forEach((col) => {
+      if (
+        col.key &&
+        !hiddenColIds.includes(col.key) &&
+        !seenColIds.has(col.key)
+      ) {
         orderedColIds.push(col.key);
         seenColIds.add(col.key);
       }
     });
 
-    return orderedColIds.map(colId => {
+    return orderedColIds.map((colId) => {
       // Get visibility from grid state if available
       const stateCol = colStateMap.get(colId);
       const isHidden = stateCol?.hide ?? false;
@@ -434,7 +446,7 @@ export const DataGrid: React.FC<DataGridProps> = ({
 
       // Fall back to columns prop if grid doesn't have the column yet
       if (!headerName) {
-        const col = stableColumns.find(c => c.key === colId);
+        const col = stableColumns.find((c) => c.key === colId);
         headerName = col?.headerName;
       }
 
@@ -458,7 +470,7 @@ export const DataGrid: React.FC<DataGridProps> = ({
     // Enforce minimum widths, add padding buffer, and remove flex to preserve auto-sized widths
     // (flex would override width if both are present)
     const colState = api.getColumnState();
-    const adjustedState = colState.map(col => {
+    const adjustedState = colState.map((col) => {
       const { flex: _flex, ...restOfCol } = col;
       // Skip icon column - it has fixed width
       if (col.colId === 'icon' || col.colId === 'icn') {
@@ -474,24 +486,26 @@ export const DataGrid: React.FC<DataGridProps> = ({
       };
     });
     api.applyColumnState({ state: adjustedState });
-
   }, []);
 
   // Handle sizing mode change from dialog
-  const handleSizingModeChange = useCallback((mode: GridSizingMode) => {
-    if (!gridApi) return;
+  const handleSizingModeChange = useCallback(
+    (mode: GridSizingMode) => {
+      if (!gridApi) return;
 
-    setSizingMode(mode);
+      setSizingMode(mode);
 
-    if (mode === 'autoSize') {
-      handleAutoSizeColumns(gridApi);
-      columnStateService.setAutoSizedOnce(gridId, true);
-    } else {
-      gridApi.sizeColumnsToFit();
-    }
+      if (mode === 'autoSize') {
+        handleAutoSizeColumns(gridApi);
+        columnStateService.setAutoSizedOnce(gridId, true);
+      } else {
+        gridApi.sizeColumnsToFit();
+      }
 
-    columnStateService.setSizingMode(gridId, mode, gridApi);
-  }, [gridApi, gridId, handleAutoSizeColumns]);
+      columnStateService.setSizingMode(gridId, mode, gridApi);
+    },
+    [gridApi, gridId, handleAutoSizeColumns],
+  );
 
   // Handle re-auto-size button click
   const handleReAutoSize = useCallback(() => {
@@ -519,47 +533,55 @@ export const DataGrid: React.FC<DataGridProps> = ({
 
     columnStateService.setSizingMode(gridId, defaultMode, gridApi);
     // Trigger refresh to recompute column visibility
-    setColumnVisibilityRefresh(prev => prev + 1);
+    setColumnVisibilityRefresh((prev) => prev + 1);
   }, [gridApi, gridId, isMobile, handleAutoSizeColumns]);
 
   // Handle column visibility change
-  const handleColumnVisibilityChange = useCallback((colId: string, visible: boolean) => {
-    if (!gridApi) return;
-    gridApi.setColumnsVisible([colId], visible);
-    // Trigger refresh to recompute column visibility
-    setColumnVisibilityRefresh(prev => prev + 1);
-  }, [gridApi]);
+  const handleColumnVisibilityChange = useCallback(
+    (colId: string, visible: boolean) => {
+      if (!gridApi) return;
+      gridApi.setColumnsVisible([colId], visible);
+      // Trigger refresh to recompute column visibility
+      setColumnVisibilityRefresh((prev) => prev + 1);
+    },
+    [gridApi],
+  );
 
   // Handle column reorder from settings dialog
-  const handleColumnReorder = useCallback((fromIndex: number, toIndex: number) => {
-    if (!gridApi) return;
+  const handleColumnReorder = useCallback(
+    (fromIndex: number, toIndex: number) => {
+      if (!gridApi) return;
 
-    // Compute new order from current visibility list
-    const newOrder = [...columnVisibility];
-    const [moved] = newOrder.splice(fromIndex, 1);
-    newOrder.splice(toIndex, 0, moved);
+      // Compute new order from current visibility list
+      const newOrder = [...columnVisibility];
+      const [moved] = newOrder.splice(fromIndex, 1);
+      newOrder.splice(toIndex, 0, moved);
 
-    // Apply new order to grid
-    const fullState = gridApi.getColumnState();
-    // Find icon column (could be 'icon' or 'icn' depending on grid)
-    const iconCol = fullState.find(c => c.colId === 'icon' || c.colId === 'icn');
+      // Apply new order to grid
+      const fullState = gridApi.getColumnState();
+      // Find icon column (could be 'icon' or 'icn' depending on grid)
+      const iconCol = fullState.find(
+        (c) => c.colId === 'icon' || c.colId === 'icn',
+      );
 
-    // Create ordered state based on new visibility order
-    const newState = newOrder.map(col => {
-      const existing = fullState.find(c => c.colId === col.colId);
-      return existing || { colId: col.colId };
-    });
+      // Create ordered state based on new visibility order
+      const newState = newOrder.map((col) => {
+        const existing = fullState.find((c) => c.colId === col.colId);
+        return existing || { colId: col.colId };
+      });
 
-    // Apply with icon column first if it exists (icon always stays first)
-    const finalState = iconCol ? [iconCol, ...newState] : newState;
-    gridApi.applyColumnState({ state: finalState, applyOrder: true });
+      // Apply with icon column first if it exists (icon always stays first)
+      const finalState = iconCol ? [iconCol, ...newState] : newState;
+      gridApi.applyColumnState({ state: finalState, applyOrder: true });
 
-    // Save after applying
-    columnStateService.saveColumnState(gridId, gridApi);
+      // Save after applying
+      columnStateService.saveColumnState(gridId, gridApi);
 
-    // Trigger refresh to recompute column visibility with new order
-    setColumnVisibilityRefresh(prev => prev + 1);
-  }, [gridApi, gridId, columnVisibility]);
+      // Trigger refresh to recompute column visibility with new order
+      setColumnVisibilityRefresh((prev) => prev + 1);
+    },
+    [gridApi, gridId, columnVisibility],
+  );
 
   // Handle first data rendered - auto-size on mobile first load
   const handleFirstDataRendered = useCallback(() => {
@@ -602,7 +624,8 @@ export const DataGrid: React.FC<DataGridProps> = ({
     // 1. Dragging is enabled (for drag handle), OR
     // 2. groupHeaderRenderer is provided (for header row colSpan rendering), OR
     // 3. showIconColumn is explicitly set (for grids that show icons without drag)
-    const needsIconColumn = !disableDragging || groupHeaderRenderer || showIconColumn;
+    const needsIconColumn =
+      !disableDragging || groupHeaderRenderer || showIconColumn;
     const iconColumn: ColDef | null = !needsIconColumn
       ? null
       : {
@@ -611,7 +634,8 @@ export const DataGrid: React.FC<DataGridProps> = ({
           cellRenderer: IconCellRenderer,
           // use custom logic, not this
           rowDrag: false,
-          colSpan: (params) => (params.data?.header ? stableColumns.length + 1 : 1),
+          colSpan: (params) =>
+            params.data?.header ? stableColumns.length + 1 : 1,
           width: scaledIconWidth,
           minWidth: scaledIconWidth,
           maxWidth: scaledIconWidth,
@@ -700,7 +724,10 @@ export const DataGrid: React.FC<DataGridProps> = ({
         //   would override saved widths. Columns get sized by autoSizeAllColumns().
         // - flex mode: All columns get flex (either defined value or default 1)
         ...(col.width
-          ? { minWidth: col.width, ...(!col.maxWidth && { maxWidth: col.width }) }
+          ? {
+              minWidth: col.width,
+              ...(!col.maxWidth && { maxWidth: col.width }),
+            }
           : { flex: sizingMode === 'autoSize' ? undefined : (col.flex ?? 1) }),
         // Sorting configuration
         // When serverSorted is true, columns are still clickable but no client-side sorting
@@ -825,7 +852,18 @@ export const DataGrid: React.FC<DataGridProps> = ({
     }
 
     return iconColumn ? [iconColumn, ...dataColumns] : dataColumns;
-  }, [stableColumns, disableDragging, groupHeaderRenderer, showIconColumn, scaledIconWidth, dateFormat, fieldFormatter, serverSorted, sizingMode, gridId]);
+  }, [
+    stableColumns,
+    disableDragging,
+    groupHeaderRenderer,
+    showIconColumn,
+    scaledIconWidth,
+    dateFormat,
+    fieldFormatter,
+    serverSorted,
+    sizingMode,
+    gridId,
+  ]);
 
   // Default comparator for case-insensitive string sorting
   const defaultComparator = useCallback((valueA: any, valueB: any) => {
@@ -925,7 +963,13 @@ export const DataGrid: React.FC<DataGridProps> = ({
             const fromIndex = originalRowIndex.current;
 
             // Check if drag crossed a header row (group boundary) - only when cross-header drag is disabled
-            if (!allowCrossHeaderDrag && groupHeaderRenderer && fromIndex !== null && toIndex !== null && fromIndex !== toIndex) {
+            if (
+              !allowCrossHeaderDrag &&
+              groupHeaderRenderer &&
+              fromIndex !== null &&
+              toIndex !== null &&
+              fromIndex !== toIndex
+            ) {
               const minIdx = Math.min(fromIndex, toIndex);
               const maxIdx = Math.max(fromIndex, toIndex);
               let crossedHeader = false;
@@ -970,7 +1014,13 @@ export const DataGrid: React.FC<DataGridProps> = ({
               const toIndex = lastValidRowIndex.current;
 
               // Check if drag crossed a header row (group boundary) - only when cross-header drag is disabled
-              if (!allowCrossHeaderDrag && groupHeaderRenderer && fromIndex !== null && toIndex !== null && fromIndex !== toIndex) {
+              if (
+                !allowCrossHeaderDrag &&
+                groupHeaderRenderer &&
+                fromIndex !== null &&
+                toIndex !== null &&
+                fromIndex !== toIndex
+              ) {
                 const minIdx = Math.min(fromIndex, toIndex);
                 const maxIdx = Math.max(fromIndex, toIndex);
                 let crossedHeader = false;
@@ -1007,7 +1057,9 @@ export const DataGrid: React.FC<DataGridProps> = ({
         if (event.data.header) return;
 
         const rowId = event.data.id;
-        const currentSelectedId = (selectedRowRef.current as { id: string } | null)?.id;
+        const currentSelectedId = (
+          selectedRowRef.current as { id: string } | null
+        )?.id;
         const isAlreadySelected = currentSelectedId === rowId;
 
         // Cancel any pending deselection from a previous click
@@ -1055,20 +1107,25 @@ export const DataGrid: React.FC<DataGridProps> = ({
         }
       },
       // Server-side sorting: call onSortChanged when user clicks column header
-      onSortChanged: serverSorted && onSortChanged
-        ? (event) => {
-            const sortModel = event.api.getColumnState()
-              .filter((col) => col.sort)
-              .map((col) => ({ colId: col.colId, sort: col.sort }));
+      onSortChanged:
+        serverSorted && onSortChanged
+          ? (event) => {
+              const sortModel = event.api
+                .getColumnState()
+                .filter((col) => col.sort)
+                .map((col) => ({ colId: col.colId, sort: col.sort }));
 
-            if (sortModel.length > 0) {
-              const { colId, sort } = sortModel[0];
-              onSortChanged({ columnKey: colId ?? '', direction: sort as 'asc' | 'desc' });
-            } else {
-              // Sort cleared - could call with null direction if needed
+              if (sortModel.length > 0) {
+                const { colId, sort } = sortModel[0];
+                onSortChanged({
+                  columnKey: colId ?? '',
+                  direction: sort as 'asc' | 'desc',
+                });
+              } else {
+                // Sort cleared - could call with null direction if needed
+              }
             }
-          }
-        : undefined,
+          : undefined,
       suppressMovableColumns: false,
       suppressColumnMoveAnimation: true,
       // Column state persistence is handled by ColumnStateService in onGridReady
@@ -1152,7 +1209,9 @@ export const DataGrid: React.FC<DataGridProps> = ({
     };
 
     if (gridElement) {
-      gridElement.addEventListener('touchend', handleTouchEnd, { passive: false });
+      gridElement.addEventListener('touchend', handleTouchEnd, {
+        passive: false,
+      });
 
       // Store cleanup function
       clickListenerCleanup.current = () => {
@@ -1176,7 +1235,10 @@ export const DataGrid: React.FC<DataGridProps> = ({
     // Apply column state after AG Grid finishes its initialization.
     // Without setTimeout, AG Grid may reset columns after our restore.
     setTimeout(() => {
-      const { restored } = columnStateService.restoreColumnStateSync(gridId, params.api);
+      const { restored } = columnStateService.restoreColumnStateSync(
+        gridId,
+        params.api,
+      );
 
       if (!restored) {
         // No saved state - apply device-appropriate defaults
@@ -1242,7 +1304,7 @@ export const DataGrid: React.FC<DataGridProps> = ({
       // Use setTimeout(0) to ensure AG Grid has finished processing the new columnDefs
       setTimeout(() => {
         columnStateService.restoreColumnStateSync(gridId, gridApi);
-        setColumnVisibilityRefresh(prev => prev + 1);
+        setColumnVisibilityRefresh((prev) => prev + 1);
       }, 0);
     }
   }, [columnDefs, gridApi, isGridReady, gridId]);

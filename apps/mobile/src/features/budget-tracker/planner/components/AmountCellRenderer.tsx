@@ -21,8 +21,7 @@ const AmountCellRenderer: React.FC<ICellRendererParams> = (params) => {
   // running balance still has to absorb. Original budget shows struck-
   // through above so the user keeps the planned-vs-actual reference. The
   // actuals (and percent) live next to the progress bar in the Name cell.
-  const hasInsertedTxs =
-    !!itemEvent.item.trk && itemEvent.txTotal > 0;
+  const hasInsertedTxs = !!itemEvent.item.trk && itemEvent.txTotal > 0;
 
   if (hasInsertedTxs) {
     const remainingProjection = itemEvent.remAmt;

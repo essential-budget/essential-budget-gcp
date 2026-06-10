@@ -201,7 +201,17 @@ describe('EntityHasher', () => {
     const toNoonUTC = (date: Date | string | null): Date | null => {
       if (!date) return null;
       const d = typeof date === 'string' ? new Date(date) : date;
-      return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 12, 0, 0, 0));
+      return new Date(
+        Date.UTC(
+          d.getUTCFullYear(),
+          d.getUTCMonth(),
+          d.getUTCDate(),
+          12,
+          0,
+          0,
+          0,
+        ),
+      );
     };
 
     it('produces same hash when dates are normalized to noon UTC', async () => {
@@ -210,8 +220,8 @@ describe('EntityHasher', () => {
         rep: true,
         weekly: false,
         evy: 1,
-        on: null,  // Repeating schedule has no one-time date
-        beg: toNoonUTC('2025-11-15'),  // Database returns just date, backend normalizes
+        on: null, // Repeating schedule has no one-time date
+        beg: toNoonUTC('2025-11-15'), // Database returns just date, backend normalizes
         end: null,
         hasEnd: false,
         dts: [15],
@@ -223,7 +233,7 @@ describe('EntityHasher', () => {
         rep: true,
         weekly: false,
         evy: 1,
-        on: toNoonUTC(null),  // Repeating schedule has no one-time date
+        on: toNoonUTC(null), // Repeating schedule has no one-time date
         beg: toNoonUTC('2025-11-15T12:00:00.000Z'),
         end: toNoonUTC(null),
         hasEnd: false,
@@ -242,7 +252,7 @@ describe('EntityHasher', () => {
       const originalNoonUTC = '2025-11-15T12:00:00.000Z';
 
       // Simulate what happened: date got shifted 7 hours (PST offset)
-      const shiftedDate = new Date('2025-11-15T19:00:00.000Z');  // 7pm UTC (wrong!)
+      const shiftedDate = new Date('2025-11-15T19:00:00.000Z'); // 7pm UTC (wrong!)
 
       // Backend hash (correct noon UTC)
       const backendTimingProps = {
@@ -263,7 +273,7 @@ describe('EntityHasher', () => {
         weekly: false,
         evy: 1,
         on: toNoonUTC(null),
-        beg: toNoonUTC(shiftedDate),  // Even though input was wrong, normalization fixes it
+        beg: toNoonUTC(shiftedDate), // Even though input was wrong, normalization fixes it
         end: toNoonUTC(null),
         hasEnd: false,
         dts: [15],

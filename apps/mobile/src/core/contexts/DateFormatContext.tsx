@@ -7,7 +7,9 @@ interface DateFormatContextType {
   isLoading: boolean;
 }
 
-const DateFormatContext = createContext<DateFormatContextType | undefined>(undefined);
+const DateFormatContext = createContext<DateFormatContextType | undefined>(
+  undefined,
+);
 
 interface DateFormatProviderProps {
   children: ReactNode;
@@ -17,11 +19,15 @@ interface DateFormatProviderProps {
  * Provider for date format preference.
  * Wraps the app and provides access to the current date format preference.
  */
-export const DateFormatProvider: React.FC<DateFormatProviderProps> = ({ children }) => {
+export const DateFormatProvider: React.FC<DateFormatProviderProps> = ({
+  children,
+}) => {
   const { dateFormat, setDateFormat, isLoading } = useDateFormat();
 
   return (
-    <DateFormatContext.Provider value={{ dateFormat, setDateFormat, isLoading }}>
+    <DateFormatContext.Provider
+      value={{ dateFormat, setDateFormat, isLoading }}
+    >
       {children}
     </DateFormatContext.Provider>
   );
@@ -34,7 +40,9 @@ export const DateFormatProvider: React.FC<DateFormatProviderProps> = ({ children
 export const useDateFormatContext = (): DateFormatContextType => {
   const context = useContext(DateFormatContext);
   if (!context) {
-    throw new Error('useDateFormatContext must be used within a DateFormatProvider');
+    throw new Error(
+      'useDateFormatContext must be used within a DateFormatProvider',
+    );
   }
   return context;
 };

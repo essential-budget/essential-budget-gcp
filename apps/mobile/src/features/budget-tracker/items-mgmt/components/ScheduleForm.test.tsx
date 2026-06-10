@@ -44,7 +44,9 @@ vi.mock('@/core/components/FormError', () => ({
 
 // Mock Ionic components
 vi.mock('@ionic/react', () => ({
-  IonList: ({ children, className }: any) => <div className={className}>{children}</div>,
+  IonList: ({ children, className }: any) => (
+    <div className={className}>{children}</div>
+  ),
   IonItem: ({ children }: any) => <div>{children}</div>,
   IonLabel: ({ children }: any) => <label>{children}</label>,
   IonInput: ({ value, onIonInput, type, min }: any) => (
@@ -62,16 +64,20 @@ vi.mock('@ionic/react', () => ({
       value={multiple ? value : value}
       multiple={multiple}
       onChange={(e) => {
-        const selectedOptions = Array.from(e.target.selectedOptions).map((o: any) =>
-          isNaN(Number(o.value)) ? o.value : Number(o.value)
+        const selectedOptions = Array.from(e.target.selectedOptions).map(
+          (o: any) => (isNaN(Number(o.value)) ? o.value : Number(o.value)),
         );
-        onIonChange?.({ detail: { value: multiple ? selectedOptions : selectedOptions[0] } });
+        onIonChange?.({
+          detail: { value: multiple ? selectedOptions : selectedOptions[0] },
+        });
       }}
     >
       {children}
     </select>
   ),
-  IonSelectOption: ({ children, value }: any) => <option value={value}>{children}</option>,
+  IonSelectOption: ({ children, value }: any) => (
+    <option value={value}>{children}</option>
+  ),
   IonSegment: ({ children, value, onIonChange: _onIonChange }: any) => (
     <div data-testid="ion-segment" data-value={value}>
       {children}
@@ -120,7 +126,7 @@ describe('ScheduleForm - res/del preservation', () => {
           originalSchedule={originalSchedule}
           onChange={onChange}
           onValidationChange={onValidationChange}
-        />
+        />,
       );
 
       // Wait for initial render and useEffect
@@ -154,7 +160,7 @@ describe('ScheduleForm - res/del preservation', () => {
           originalSchedule={originalSchedule}
           onChange={onChange}
           onValidationChange={onValidationChange}
-        />
+        />,
       );
 
       // Clear previous calls
@@ -193,7 +199,7 @@ describe('ScheduleForm - res/del preservation', () => {
           originalSchedule={originalSchedule}
           onChange={onChange}
           onValidationChange={onValidationChange}
-        />
+        />,
       );
 
       await waitFor(() => {
@@ -224,7 +230,7 @@ describe('ScheduleForm - res/del preservation', () => {
           originalSchedule={originalSchedule}
           onChange={onChange}
           onValidationChange={onValidationChange}
-        />
+        />,
       );
 
       await waitFor(() => {
@@ -255,7 +261,7 @@ describe('ScheduleForm - res/del preservation', () => {
           originalSchedule={originalSchedule}
           onChange={onChange}
           onValidationChange={onValidationChange}
-        />
+        />,
       );
 
       await waitFor(() => {
@@ -295,7 +301,7 @@ describe('ScheduleForm - res/del preservation', () => {
           originalSchedule={originalSchedule}
           onChange={onChange}
           onValidationChange={onValidationChange}
-        />
+        />,
       );
 
       await waitFor(() => {
@@ -337,7 +343,7 @@ describe('ScheduleForm - res/del preservation', () => {
           originalSchedule={originalSchedule}
           onChange={onChange}
           onValidationChange={onValidationChange}
-        />
+        />,
       );
 
       await waitFor(() => {
@@ -374,7 +380,7 @@ describe('ScheduleForm - res/del preservation', () => {
           originalSchedule={originalSchedule}
           onChange={onChange}
           onValidationChange={onValidationChange}
-        />
+        />,
       );
 
       await waitFor(() => {
@@ -402,7 +408,7 @@ describe('ScheduleForm - res/del preservation', () => {
           originalSchedule={undefined}
           onChange={onChange}
           onValidationChange={onValidationChange}
-        />
+        />,
       );
 
       await waitFor(() => {
@@ -429,7 +435,7 @@ describe('ScheduleForm - res/del preservation', () => {
           originalSchedule={undefined}
           onChange={onChange}
           onValidationChange={onValidationChange}
-        />
+        />,
       );
 
       await waitFor(() => {
@@ -465,7 +471,7 @@ describe('ScheduleForm - res/del preservation', () => {
           onChange={onChange}
           onValidationChange={onValidationChange}
           eventChangesCount={5}
-        />
+        />,
       );
 
       await waitFor(() => {
@@ -498,7 +504,7 @@ describe('ScheduleForm - res/del preservation', () => {
           onChange={onChange}
           onValidationChange={onValidationChange}
           eventChangesCount={3}
-        />
+        />,
       );
 
       await waitFor(() => {
@@ -535,7 +541,7 @@ describe('ScheduleForm - res/del preservation', () => {
           onChange={onChange}
           onValidationChange={onValidationChange}
           eventChangesCount={7}
-        />
+        />,
       );
 
       await waitFor(() => {
@@ -574,7 +580,7 @@ describe('ScheduleForm - res/del preservation', () => {
           onChange={onChange}
           onValidationChange={onValidationChange}
           eventChangesCount={10}
-        />
+        />,
       );
 
       await waitFor(() => {
@@ -606,7 +612,7 @@ describe('ScheduleForm - res/del preservation', () => {
           onChange={onChange}
           onValidationChange={onValidationChange}
           eventChangesCount={1}
-        />
+        />,
       );
 
       await waitFor(() => {
@@ -619,7 +625,11 @@ describe('ScheduleForm - res/del preservation', () => {
         // Only match span elements to be specific
         if (element?.tagName !== 'SPAN') return false;
         const text = element?.textContent || '';
-        return text.includes('1') && text.includes('customization') && !text.includes('customizations');
+        return (
+          text.includes('1') &&
+          text.includes('customization') &&
+          !text.includes('customizations')
+        );
       });
       expect(elements.length).toBeGreaterThan(0);
     });
@@ -667,7 +677,9 @@ describe('ScheduleForm - res/del preservation', () => {
         screen.getByText(/3 active transactions will be removed/i),
       ).toBeInTheDocument();
       expect(
-        screen.getByText(/balance change they already made.*will stay in place/i),
+        screen.getByText(
+          /balance change they already made.*will stay in place/i,
+        ),
       ).toBeInTheDocument();
       expect(
         screen.getByText(/Update your account balance manually after saving/i),
@@ -744,7 +756,9 @@ describe('ScheduleForm - res/del preservation', () => {
       });
 
       // No timing change → no warning, no tx tail
-      expect(screen.queryByText(/Schedule timing changed/i)).not.toBeInTheDocument();
+      expect(
+        screen.queryByText(/Schedule timing changed/i),
+      ).not.toBeInTheDocument();
       expect(
         screen.queryByTestId('schedule-timing-change-tx-warning'),
       ).toBeNull();
@@ -770,7 +784,7 @@ describe('ScheduleForm - res/del preservation', () => {
           onChange={onChange}
           onValidationChange={onValidationChange}
           eventChangesCount={0}
-        />
+        />,
       );
 
       await waitFor(() => {
@@ -804,7 +818,7 @@ describe('ScheduleForm - res/del preservation', () => {
           originalSchedule={originalSchedule}
           onChange={onChange}
           onValidationChange={onValidationChange}
-        />
+        />,
       );
 
       await waitFor(() => {

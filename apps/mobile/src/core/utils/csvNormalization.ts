@@ -35,7 +35,9 @@ export interface NormalizableTransaction {
  * // Input: [{ hash: 'abc123', date: '2025-09-01', description: 'STORE, INC', amount: -45.67, balance: 1000 }]
  * // Output: 'Hash,Date,Description,Amount,Balance\nabc123,2025-09-01,"STORE, INC",-45.67,1000.00'
  */
-export function toNormalizedCSV(transactions: NormalizableTransaction[]): string {
+export function toNormalizedCSV(
+  transactions: NormalizableTransaction[],
+): string {
   if (!transactions || transactions.length === 0) {
     return '';
   }

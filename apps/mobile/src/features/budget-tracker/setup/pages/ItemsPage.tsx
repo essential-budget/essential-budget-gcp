@@ -1,5 +1,16 @@
-import React, { useState, useCallback, useEffect, useMemo, useRef } from 'react';
-import { IonContent, IonSegment, IonSegmentButton, IonLabel } from '@ionic/react';
+import React, {
+  useState,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+} from 'react';
+import {
+  IonContent,
+  IonSegment,
+  IonSegmentButton,
+  IonLabel,
+} from '@ionic/react';
 import { useParams } from 'react-router-dom';
 import { ROUTES } from '@/core/features/app/Routes';
 import { useNavigation } from '@/core/hooks/useNavigation';
@@ -16,7 +27,9 @@ const ItemsPage: React.FC = () => {
   const { setConfig } = useAppHeaderConfig();
   const [searchQuery, setSearchQuery] = useState('');
   const [filteredCount, setFilteredCount] = useState(0);
-  const searchHandlerRef = useRef<(query: string) => void>((q) => setSearchQuery(q));
+  const searchHandlerRef = useRef<(query: string) => void>((q) =>
+    setSearchQuery(q),
+  );
 
   // Stable search handler that delegates to the view's handler when ready
   const handleSearch = useCallback((query: string) => {
@@ -45,9 +58,13 @@ const ItemsPage: React.FC = () => {
         onIonChange={(e) => {
           const value = e.detail.value;
           if (value === 'accounts') {
-            navigate(ROUTES.BUDGET_TRACKER_ACCOUNTS.replace(':budgetId', budgetId));
+            navigate(
+              ROUTES.BUDGET_TRACKER_ACCOUNTS.replace(':budgetId', budgetId),
+            );
           } else if (value === 'categories') {
-            navigate(ROUTES.BUDGET_TRACKER_CATEGORIES.replace(':budgetId', budgetId));
+            navigate(
+              ROUTES.BUDGET_TRACKER_CATEGORIES.replace(':budgetId', budgetId),
+            );
           }
         }}
       >

@@ -17,6 +17,7 @@
         "eslint-plugin-unused-imports": "^4.3.0",
         "knip": "^5.70.2",
         "pgsql-ast-parser": "^12.0.1",
+        "prettier": "^3.6.2",
         "ts-morph": "^27.0.2",
         "turbo": "^2.6.0",
         "typescript": "^5.9.3",
@@ -75,7 +76,7 @@
     },
     "apps/mobile": {
       "name": "@my-eb-app/mobile",
-      "version": "1.7.12",
+      "version": "1.7.18",
       "dependencies": {
         "@capacitor-firebase/authentication": "^7.2.0",
         "@capacitor/android": "^7.4.1",

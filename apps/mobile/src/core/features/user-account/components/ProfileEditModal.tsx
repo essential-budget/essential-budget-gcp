@@ -8,7 +8,13 @@
  * - Handles validation errors from server
  */
 
-import React, { useState, useCallback, useEffect, useRef, useMemo } from 'react';
+import React, {
+  useState,
+  useCallback,
+  useEffect,
+  useRef,
+  useMemo,
+} from 'react';
 import {
   IonList,
   IonItem,
@@ -70,10 +76,14 @@ export function ProfileEditModal({
   const [usernameError, setUsernameError] = useState<string | null>(null);
   const [checkingUsername, setCheckingUsername] = useState(false);
   const [pendingValidation, setPendingValidation] = useState(false);
-  const [validatedUsername, setValidatedUsername] = useState<string | null>(null);
+  const [validatedUsername, setValidatedUsername] = useState<string | null>(
+    null,
+  );
 
   // Refs for debouncing and tracking current value
-  const usernameCheckTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const usernameCheckTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
   const currentUsernameRef = useRef<string>('');
   const userRepository = useMemo(() => new ApiUserRepository(), []);
 
@@ -109,75 +119,81 @@ export function ProfileEditModal({
   }, [isOpen, profile]);
 
   // Handle username change with debounced availability check
-  const handleUsernameChange = useCallback((newUsername: string) => {
-    setUsername(newUsername);
-    setUsernameError(null);
-    setValidatedUsername(null);
-    currentUsernameRef.current = newUsername;
+  const handleUsernameChange = useCallback(
+    (newUsername: string) => {
+      setUsername(newUsername);
+      setUsernameError(null);
+      setValidatedUsername(null);
+      currentUsernameRef.current = newUsername;
 
-    // Clear any pending validation
-    if (usernameCheckTimeoutRef.current) {
-      clearTimeout(usernameCheckTimeoutRef.current);
-      usernameCheckTimeoutRef.current = null;
-    }
-
-    // Don't validate empty or if same as saved
-    if (!newUsername || newUsername === profile?.username) {
-      setPendingValidation(false);
-      setCheckingUsername(false);
-      if (newUsername === profile?.username) {
-        setValidatedUsername(newUsername);
-      }
-      return;
-    }
-
-    // Mark as pending validation and debounce all validation
-    setPendingValidation(true);
-    const usernameToCheck = newUsername;
-
-    usernameCheckTimeoutRef.current = setTimeout(async () => {
-      // Ignore if username changed during debounce
-      if (currentUsernameRef.current !== usernameToCheck) {
-        return;
+      // Clear any pending validation
+      if (usernameCheckTimeoutRef.current) {
+        clearTimeout(usernameCheckTimeoutRef.current);
+        usernameCheckTimeoutRef.current = null;
       }
 
-      // Validate format first
-      const formatValidation = UsernameSchema.safeParse(usernameToCheck);
-      if (!formatValidation.success) {
-        setUsernameError(formatValidation.error.issues[0]?.message || 'Invalid username');
+      // Don't validate empty or if same as saved
+      if (!newUsername || newUsername === profile?.username) {
         setPendingValidation(false);
         setCheckingUsername(false);
+        if (newUsername === profile?.username) {
+          setValidatedUsername(newUsername);
+        }
         return;
       }
 
-      setPendingValidation(false);
-      setCheckingUsername(true);
+      // Mark as pending validation and debounce all validation
+      setPendingValidation(true);
+      const usernameToCheck = newUsername;
 
-      try {
-        const result = await userRepository.checkUsernameAvailability(usernameToCheck);
-
-        // Ignore stale response if username changed during API call
+      usernameCheckTimeoutRef.current = setTimeout(async () => {
+        // Ignore if username changed during debounce
         if (currentUsernameRef.current !== usernameToCheck) {
           return;
         }
 
-        if (!result.available) {
-          setUsernameError(result.error || 'Username is already taken');
-        } else {
-          setUsernameError(null);
-          setValidatedUsername(usernameToCheck);
-        }
-      } catch (err) {
-        console.error('Failed to check username availability:', err);
-        setUsernameError('Failed to check availability');
-      } finally {
-        // Only clear checking state if this is still the current check
-        if (currentUsernameRef.current === usernameToCheck) {
+        // Validate format first
+        const formatValidation = UsernameSchema.safeParse(usernameToCheck);
+        if (!formatValidation.success) {
+          setUsernameError(
+            formatValidation.error.issues[0]?.message || 'Invalid username',
+          );
+          setPendingValidation(false);
           setCheckingUsername(false);
+          return;
         }
-      }
-    }, 2000);
-  }, [profile?.username, userRepository]);
+
+        setPendingValidation(false);
+        setCheckingUsername(true);
+
+        try {
+          const result =
+            await userRepository.checkUsernameAvailability(usernameToCheck);
+
+          // Ignore stale response if username changed during API call
+          if (currentUsernameRef.current !== usernameToCheck) {
+            return;
+          }
+
+          if (!result.available) {
+            setUsernameError(result.error || 'Username is already taken');
+          } else {
+            setUsernameError(null);
+            setValidatedUsername(usernameToCheck);
+          }
+        } catch (err) {
+          console.error('Failed to check username availability:', err);
+          setUsernameError('Failed to check availability');
+        } finally {
+          // Only clear checking state if this is still the current check
+          if (currentUsernameRef.current === usernameToCheck) {
+            setCheckingUsername(false);
+          }
+        }
+      }, 2000);
+    },
+    [profile?.username, userRepository],
+  );
 
   // Handle profile page visibility toggle (master switch)
   const handleProfileVisibleChange = useCallback((checked: boolean) => {
@@ -196,23 +212,26 @@ export function ProfileEditModal({
   }, []);
 
   // Handle nested visibility toggles
-  const handleNestedVisibilityChange = useCallback((
-    setter: React.Dispatch<React.SetStateAction<boolean>>,
-    newValue: boolean,
-    otherValues: boolean[]
-  ) => {
-    setter(newValue);
-    // If turning on any nested switch, ensure profile page is on
-    if (newValue) {
-      setProfileVisible(true);
-    } else {
-      // If turning off and all others are also off, turn off profile page
-      const allOff = otherValues.every(v => !v);
-      if (allOff) {
-        setProfileVisible(false);
+  const handleNestedVisibilityChange = useCallback(
+    (
+      setter: React.Dispatch<React.SetStateAction<boolean>>,
+      newValue: boolean,
+      otherValues: boolean[],
+    ) => {
+      setter(newValue);
+      // If turning on any nested switch, ensure profile page is on
+      if (newValue) {
+        setProfileVisible(true);
+      } else {
+        // If turning off and all others are also off, turn off profile page
+        const allOff = otherValues.every((v) => !v);
+        if (allOff) {
+          setProfileVisible(false);
+        }
       }
-    }
-  }, []);
+    },
+    [],
+  );
 
   // Handle save
   const handleSave = useCallback(async () => {
@@ -224,7 +243,8 @@ export function ProfileEditModal({
 
     // Check if username validation is complete (either unchanged or validated as available)
     const isUsernameUnchanged = username === profile?.username;
-    const isUsernameValidated = validatedUsername === username && !usernameError;
+    const isUsernameValidated =
+      validatedUsername === username && !usernameError;
 
     if (!isUsernameUnchanged && !isUsernameValidated) {
       // Don't save if username changed but not yet validated
@@ -248,7 +268,10 @@ export function ProfileEditModal({
       }
 
       // Include visibility fields if changed
-      const originalProfileVisible = (profile?.visBudgets ?? true) || (profile?.visThemes ?? true) || (profile?.visIconSets ?? true);
+      const originalProfileVisible =
+        (profile?.visBudgets ?? true) ||
+        (profile?.visThemes ?? true) ||
+        (profile?.visIconSets ?? true);
       if (profileVisible !== originalProfileVisible) {
         updates.vis = profileVisible;
       }
@@ -284,11 +307,17 @@ export function ProfileEditModal({
           setValidatedUsername(null);
           presentError('Username is already taken');
         } else if (result.code === 'USERNAME_INAPPROPRIATE') {
-          setUsernameError(result.error || 'Username contains inappropriate content');
+          setUsernameError(
+            result.error || 'Username contains inappropriate content',
+          );
           setValidatedUsername(null);
-          presentError(result.error || 'Username contains inappropriate content');
+          presentError(
+            result.error || 'Username contains inappropriate content',
+          );
         } else if (result.code === 'PROFILE_MONTHLY_LIMIT_EXCEEDED') {
-          presentError('Monthly profile update limit reached. Please try again next month.');
+          presentError(
+            'Monthly profile update limit reached. Please try again next month.',
+          );
         } else {
           presentError(result.error || 'Failed to save profile');
         }
@@ -299,12 +328,27 @@ export function ProfileEditModal({
     } finally {
       setIsSaving(false);
     }
-  }, [username, profile, validatedUsername, usernameError, profileVisible, budgetsVisible, themesVisible, iconSetsVisible, onSave, onClose, presentToast]);
+  }, [
+    username,
+    profile,
+    validatedUsername,
+    usernameError,
+    profileVisible,
+    budgetsVisible,
+    themesVisible,
+    iconSetsVisible,
+    onSave,
+    onClose,
+    presentToast,
+  ]);
 
   // Check if username has changed and is validated
-  const isUsernameChanged = username !== (profile?.username || '') && username.length > 0;
+  const isUsernameChanged =
+    username !== (profile?.username || '') && username.length > 0;
   const isValidationComplete = validatedUsername === username && !usernameError;
-  const canSaveUsername = !isUsernameChanged || (isValidationComplete && !checkingUsername && !pendingValidation);
+  const canSaveUsername =
+    !isUsernameChanged ||
+    (isValidationComplete && !checkingUsername && !pendingValidation);
 
   // Check if form can be submitted
   const canSubmit = username.trim().length > 0 && !isSaving && canSaveUsername;
@@ -343,7 +387,9 @@ export function ProfileEditModal({
             <div className="profile-edit-modal__checking">
               <IonSpinner name="dots" />
               <IonText color="medium">
-                {checkingUsername ? 'Checking availability...' : 'Validating...'}
+                {checkingUsername
+                  ? 'Checking availability...'
+                  : 'Validating...'}
               </IonText>
             </div>
           )}
@@ -365,12 +411,16 @@ export function ProfileEditModal({
               <IonItem>
                 <IonLabel>
                   <h3>Show profile page</h3>
-                  <p>When disabled, your profile page is hidden from other users</p>
+                  <p>
+                    When disabled, your profile page is hidden from other users
+                  </p>
                 </IonLabel>
                 <EBToggle
                   slot="end"
                   checked={profileVisible}
-                  onIonChange={(e) => handleProfileVisibleChange(e.detail.checked)}
+                  onIonChange={(e) =>
+                    handleProfileVisibleChange(e.detail.checked)
+                  }
                   disabled={isSaving}
                 />
               </IonItem>
@@ -384,11 +434,13 @@ export function ProfileEditModal({
                 <EBToggle
                   slot="end"
                   checked={budgetsVisible}
-                  onIonChange={(e) => handleNestedVisibilityChange(
-                    setBudgetsVisible,
-                    e.detail.checked,
-                    [themesVisible, iconSetsVisible]
-                  )}
+                  onIonChange={(e) =>
+                    handleNestedVisibilityChange(
+                      setBudgetsVisible,
+                      e.detail.checked,
+                      [themesVisible, iconSetsVisible],
+                    )
+                  }
                   disabled={isSaving}
                 />
               </IonItem>
@@ -401,11 +453,13 @@ export function ProfileEditModal({
                 <EBToggle
                   slot="end"
                   checked={themesVisible}
-                  onIonChange={(e) => handleNestedVisibilityChange(
-                    setThemesVisible,
-                    e.detail.checked,
-                    [budgetsVisible, iconSetsVisible]
-                  )}
+                  onIonChange={(e) =>
+                    handleNestedVisibilityChange(
+                      setThemesVisible,
+                      e.detail.checked,
+                      [budgetsVisible, iconSetsVisible],
+                    )
+                  }
                   disabled={isSaving}
                 />
               </IonItem>
@@ -418,11 +472,13 @@ export function ProfileEditModal({
                 <EBToggle
                   slot="end"
                   checked={iconSetsVisible}
-                  onIonChange={(e) => handleNestedVisibilityChange(
-                    setIconSetsVisible,
-                    e.detail.checked,
-                    [budgetsVisible, themesVisible]
-                  )}
+                  onIonChange={(e) =>
+                    handleNestedVisibilityChange(
+                      setIconSetsVisible,
+                      e.detail.checked,
+                      [budgetsVisible, themesVisible],
+                    )
+                  }
                   disabled={isSaving}
                 />
               </IonItem>
@@ -430,13 +486,13 @@ export function ProfileEditModal({
           )}
         </IonList>
 
-
-
         {/* First-time setup hint */}
         {isFirstTimeSetup && (
           <div className="profile-edit-modal__hint">
             <IonText color="medium">
-              Your username keeps your email private and will be displayed on any public budgets, themes, or icon sets you share with the community.
+              Your username keeps your email private and will be displayed on
+              any public budgets, themes, or icon sets you share with the
+              community.
             </IonText>
           </div>
         )}

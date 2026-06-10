@@ -52,7 +52,11 @@ export async function withTimeout<T>(
 
   return new Promise<T>((resolve, reject) => {
     const timeoutId = setTimeout(() => {
-      reject(new TimeoutError(timeoutMessage ?? `Operation timed out after ${timeoutMs}ms`));
+      reject(
+        new TimeoutError(
+          timeoutMessage ?? `Operation timed out after ${timeoutMs}ms`,
+        ),
+      );
     }, timeoutMs);
 
     fn()
@@ -100,7 +104,9 @@ export async function withFetchTimeout<T>(
     // Only convert AbortError to TimeoutError if WE caused the abort (via timeout)
     // Other AbortErrors (e.g., from external cancellation) should propagate as-is
     if (error instanceof Error && error.name === 'AbortError' && didTimeout) {
-      throw new TimeoutError(timeoutMessage ?? `Request timed out after ${timeoutMs}ms`);
+      throw new TimeoutError(
+        timeoutMessage ?? `Request timed out after ${timeoutMs}ms`,
+      );
     }
     throw error;
   }

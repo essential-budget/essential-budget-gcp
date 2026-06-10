@@ -1,5 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { convertPlaidTransactions, buildPlaidFileHandlingState } from './plaidTransactionAdapter';
+import {
+  convertPlaidTransactions,
+  buildPlaidFileHandlingState,
+} from './plaidTransactionAdapter';
 import type { NormalizedPlaidTransaction } from '@my-eb-app/shared/schemas/plaid';
 import type { ParsedTransactionData } from '@/features/ai/transaction-analysis/hooks/useFileHandling';
 
@@ -114,7 +117,10 @@ describe('buildPlaidFileHandlingState', () => {
   });
 
   it('maps accountName to plaid-transactions.csv', () => {
-    const state = buildPlaidFileHandlingState([singleTransaction], 'My Checking');
+    const state = buildPlaidFileHandlingState(
+      [singleTransaction],
+      'My Checking',
+    );
     expect(state.accountNames['plaid-transactions.csv']).toBe('My Checking');
   });
 

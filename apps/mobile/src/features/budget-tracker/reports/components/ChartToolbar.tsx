@@ -3,10 +3,17 @@ import { IonList, IonItem, IonLabel } from '@ionic/react';
 import { EBToolbar, type EBToolbarItem } from '@/core/components/EBToolbar';
 import { ForecastPeriodButton } from '@/core/components/ForecastPeriodButton';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
-import { barChartOutline, settingsOutline, shuffleOutline } from 'ionicons/icons';
+import {
+  barChartOutline,
+  settingsOutline,
+  shuffleOutline,
+} from 'ionicons/icons';
 import type { PeriodType } from './charts/PeriodSelector';
 import DateRangeNavigator from './charts/DateRangeNavigator';
-import { chartTypes as defaultChartTypes, type ChartType } from '../constants/chartTypes';
+import {
+  chartTypes as defaultChartTypes,
+  type ChartType,
+} from '../constants/chartTypes';
 
 interface ChartToolbarProps {
   selectedChart: string;

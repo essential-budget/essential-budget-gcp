@@ -103,7 +103,12 @@ export class OfferAnalyzerService {
    * Calculates balance projections for next 12 months
    */
   static buildBudgetSummary(
-    items: Array<{ nm: string; sch: Array<{ amt: number; rep?: boolean }>; cat?: string; bnk?: string | null }>,
+    items: Array<{
+      nm: string;
+      sch: Array<{ amt: number; rep?: boolean }>;
+      cat?: string;
+      bnk?: string | null;
+    }>,
     accounts: Array<{ nm: string; bal: number }>,
     categories: Array<{ id: string; nm: string; typ: 'I' | 'E' | 'T' }>,
   ): BudgetSummary {

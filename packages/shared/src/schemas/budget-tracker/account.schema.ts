@@ -54,13 +54,15 @@ export const AccountSchema = AccountBaseSchema.extend({
 
 // Account creation schema (for API)
 // Note: typ defaults to 'checking' if not provided
-export const CreateAccountSchema = AccountBaseSchema.partial().required({
-  nm: true,
-  bal: true,
-  sort: true,
-}).extend({
-  typ: AccountTypeSchema.default('checking'),
-});
+export const CreateAccountSchema = AccountBaseSchema.partial()
+  .required({
+    nm: true,
+    bal: true,
+    sort: true,
+  })
+  .extend({
+    typ: AccountTypeSchema.default('checking'),
+  });
 
 // Account update schema (for API)
 export const UpdateAccountSchema = AccountBaseSchema.partial().extend({

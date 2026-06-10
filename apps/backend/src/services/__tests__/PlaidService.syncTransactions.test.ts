@@ -25,14 +25,25 @@ interface SyncCall {
 }
 
 const transactionsSync = mock(
-  (..._args: unknown[]): Promise<unknown> => Promise.resolve({
-    data: { added: [], modified: [], removed: [], next_cursor: '', has_more: false },
-  })
+  (..._args: unknown[]): Promise<unknown> =>
+    Promise.resolve({
+      data: {
+        added: [],
+        modified: [],
+        removed: [],
+        next_cursor: '',
+        has_more: false,
+      },
+    }),
 );
 const linkTokenCreate = mock(
-  (..._args: unknown[]): Promise<unknown> => Promise.resolve({
-    data: { link_token: 'link-update-token', expiration: '2026-05-09T00:00:00Z' },
-  })
+  (..._args: unknown[]): Promise<unknown> =>
+    Promise.resolve({
+      data: {
+        link_token: 'link-update-token',
+        expiration: '2026-05-09T00:00:00Z',
+      },
+    }),
 );
 
 mock.module('plaid', () => ({
@@ -40,7 +51,11 @@ mock.module('plaid', () => ({
     transactionsSync = transactionsSync;
     linkTokenCreate = linkTokenCreate;
   },
-  PlaidEnvironments: { sandbox: 'sandbox', development: 'development', production: 'production' },
+  PlaidEnvironments: {
+    sandbox: 'sandbox',
+    development: 'development',
+    production: 'production',
+  },
   Configuration: class {},
   Products: { Transactions: 'transactions' },
   CountryCode: { Us: 'US' },
@@ -82,16 +97,27 @@ describe('PlaidService.syncTransactions — pagination-mutation retry', () => {
         // discard whatever pages it accumulated and retry from the
         // ORIGINAL cursor (the cursor we passed in initially), not the
         // cursor mid-pagination.
-        return Promise.reject(plaidErrorWithCode('TRANSACTIONS_SYNC_MUTATION_DURING_PAGINATION'));
+        return Promise.reject(
+          plaidErrorWithCode('TRANSACTIONS_SYNC_MUTATION_DURING_PAGINATION'),
+        );
       }
       // Second attempt succeeds with no pages.
       return Promise.resolve({
-        data: { added: [], modified: [], removed: [], next_cursor: 'final-cursor', has_more: false },
+        data: {
+          added: [],
+          modified: [],
+          removed: [],
+          next_cursor: 'final-cursor',
+          has_more: false,
+        },
       });
     });
 
     const service = new PlaidService();
-    const result = await service.syncTransactions('access-token', 'starting-cursor');
+    const result = await service.syncTransactions(
+      'access-token',
+      'starting-cursor',
+    );
 
     expect(result.nextCursor).toBe('final-cursor');
     expect(transactionsSync).toHaveBeenCalledTimes(2);
@@ -102,7 +128,9 @@ describe('PlaidService.syncTransactions — pagination-mutation retry', () => {
 
   it('retries up to 3 times then surfaces a typed PlaidApiError', async () => {
     transactionsSync.mockImplementation(() =>
-      Promise.reject(plaidErrorWithCode('TRANSACTIONS_SYNC_MUTATION_DURING_PAGINATION')),
+      Promise.reject(
+        plaidErrorWithCode('TRANSACTIONS_SYNC_MUTATION_DURING_PAGINATION'),
+      ),
     );
 
     const service = new PlaidService();
@@ -140,7 +168,9 @@ describe('PlaidService.syncTransactions — pagination-mutation retry', () => {
 
     expect(transactionsSync).toHaveBeenCalledTimes(1);
     expect(caught).toBeDefined();
-    expect((caught as { name?: string }).name).toBe('PlaidItemLoginRequiredError');
+    expect((caught as { name?: string }).name).toBe(
+      'PlaidItemLoginRequiredError',
+    );
   });
 
   it('paginates through has_more without retry on a clean run', async () => {
@@ -194,7 +224,10 @@ describe('PlaidService.createUpdateLinkToken', () => {
     linkTokenCreate.mockReset();
     linkTokenCreate.mockImplementation(() =>
       Promise.resolve({
-        data: { link_token: 'link-update-token', expiration: '2026-05-09T00:00:00Z' },
+        data: {
+          link_token: 'link-update-token',
+          expiration: '2026-05-09T00:00:00Z',
+        },
       }),
     );
   });

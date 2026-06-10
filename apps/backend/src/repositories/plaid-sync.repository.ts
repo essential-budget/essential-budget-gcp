@@ -67,12 +67,17 @@ export class PlaidSyncRepository {
    * Gets existing transaction IDs for deduplication with ownership verification.
    * JOINs through plaid_accounts -> plaid_items to verify user ownership.
    */
-  async getExistingTransactionIds(pgUserId: string, accountIds: string[]): Promise<Set<string>> {
+  async getExistingTransactionIds(
+    pgUserId: string,
+    accountIds: string[],
+  ): Promise<Set<string>> {
     if (accountIds.length === 0) {
       return new Set();
     }
 
-    const results = await this.sqlClient<Array<{ plaid_transaction_id: string }>>`
+    const results = await this.sqlClient<
+      Array<{ plaid_transaction_id: string }>
+    >`
       SELECT pst.plaid_transaction_id
       FROM plaid_synced_transactions pst
       INNER JOIN plaid_accounts pa ON pa.id = pst.plaid_account_id
@@ -98,7 +103,7 @@ export class PlaidSyncRepository {
       description: string;
       amount: number;
       hash: string;
-    }>
+    }>,
   ): Promise<void> {
     if (transactions.length === 0) {
       return;
@@ -145,7 +150,7 @@ export class PlaidSyncRepository {
       description: string;
       amount: number;
       hash: string;
-    }>
+    }>,
   ): Promise<void> {
     if (transactions.length === 0) {
       return;
@@ -185,7 +190,10 @@ export class PlaidSyncRepository {
    * Removes transactions with ownership verification.
    * JOINs through plaid_accounts -> plaid_items to verify user ownership.
    */
-  async removeSyncedTransactions(pgUserId: string, transactionIds: string[]): Promise<void> {
+  async removeSyncedTransactions(
+    pgUserId: string,
+    transactionIds: string[],
+  ): Promise<void> {
     if (transactionIds.length === 0) {
       return;
     }
@@ -206,7 +214,7 @@ export class PlaidSyncRepository {
   async getSyncedTransactionsByAccountId(
     pgUserId: string,
     plaidAccountId: string,
-    limit: number = 100
+    limit: number = 100,
   ): Promise<PlaidSyncedTransactionRow[]> {
     const transactions = await this.sqlClient<PlaidSyncedTransactionRow[]>`
       SELECT pst.*
@@ -228,7 +236,7 @@ export class PlaidSyncRepository {
   async getSyncedTransactionsByAccountIds(
     pgUserId: string,
     accountIds: string[],
-    limit: number = 1000
+    limit: number = 1000,
   ): Promise<PlaidSyncedTransactionRow[]> {
     if (accountIds.length === 0) return [];
 
@@ -358,7 +366,7 @@ export class PlaidSyncRepository {
       categoryDetailed: string | null;
       isoCurrencyCode: string;
       transactionIds: string[];
-    }>
+    }>,
   ): Promise<void> {
     if (streams.length === 0) return;
 
@@ -376,7 +384,7 @@ export class PlaidSyncRepository {
     // Convert booleans to text to avoid postgres.js driver issue where
     // single-element boolean arrays get sent as scalar boolean values,
     // causing "cannot cast type boolean to boolean[]" errors.
-    const isActiveFlags = streams.map((s) => s.isActive ? 't' : 'f');
+    const isActiveFlags = streams.map((s) => (s.isActive ? 't' : 'f'));
     const statuses = streams.map((s) => s.status);
     const categoryPrimaries = streams.map((s) => s.categoryPrimary);
     const categoryDetaileds = streams.map((s) => s.categoryDetailed);
@@ -474,7 +482,7 @@ export class PlaidSyncRepository {
   async deleteOrphanedStreams(
     pgUserId: string,
     plaidAccountId: string,
-    activeStreamIds: string[]
+    activeStreamIds: string[],
   ): Promise<void> {
     if (activeStreamIds.length === 0) {
       // Clear stream_id on transactions for all orphaned streams (with ownership check)
@@ -531,7 +539,7 @@ export class PlaidSyncRepository {
  * Factory function to create a new PlaidSyncRepository instance
  */
 export function createPlaidSyncRepository(
-  transactionClient?: postgres.TransactionSql
+  transactionClient?: postgres.TransactionSql,
 ): PlaidSyncRepository {
   return new PlaidSyncRepository(transactionClient);
 }

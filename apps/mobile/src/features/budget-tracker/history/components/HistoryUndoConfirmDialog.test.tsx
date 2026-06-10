@@ -26,9 +26,7 @@ vi.mock('@/core/components/EBToggle', () => ({
       data-testid="reverse-toggle"
       checked={!!checked}
       disabled={disabled}
-      onChange={(e) =>
-        onIonChange?.({ detail: { checked: e.target.checked } })
-      }
+      onChange={(e) => onIonChange?.({ detail: { checked: e.target.checked } })}
     />
   ),
 }));
@@ -112,9 +110,7 @@ describe('HistoryUndoConfirmDialog — Reverse Balance Change default', () => {
     expect(
       (screen.getByTestId('reverse-toggle') as HTMLInputElement).checked,
     ).toBe(true);
-    expect(
-      screen.getByText(/On by default/i),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/On by default/i)).toBeInTheDocument();
   });
 
   it('defaults the toggle ON for tracked events whose change has an empty txs array', () => {

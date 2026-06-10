@@ -6,13 +6,24 @@ import { fetchWithAuth } from '@/services/api/fetchWithAuth';
 import * as AILogger from '@/utils/aiDebugLogger';
 import type { AIErrorInfo } from '@/features/ai/transaction-analysis/components/AIErrorModal';
 import type { PlaidAccountInfo } from '@/features/plaid';
-import { convertPlaidTransactions, buildPlaidFileHandlingState } from '@/features/plaid';
+import {
+  convertPlaidTransactions,
+  buildPlaidFileHandlingState,
+} from '@/features/plaid';
 
 interface FileSection {
   accountName: string;
   content: string;
   plaidAccountId?: string;
-  recurringStreams?: Array<{ merchantName: string; frequency: string; lastAmount: number; isActive: boolean; streamId?: string; streamType?: string; categoryPrimary?: string }>;
+  recurringStreams?: Array<{
+    merchantName: string;
+    frequency: string;
+    lastAmount: number;
+    isActive: boolean;
+    streamId?: string;
+    streamType?: string;
+    categoryPrimary?: string;
+  }>;
 }
 
 export function useAIBudgetCreation() {
@@ -44,15 +55,25 @@ export function useAIBudgetCreation() {
       fetchWithAuth(buildApiUrl('/api/plaid/balances')).catch((err) => {
         console.warn('[AI Budget] Balance fetch failed (non-fatal):', err);
       }),
-      fetchWithAuth(buildApiUrl('/api/plaid/recurring/refresh'), { method: 'POST' }).catch((err) => {
-        console.warn('[AI Budget] Recurring streams refresh failed (non-fatal):', err);
+      fetchWithAuth(buildApiUrl('/api/plaid/recurring/refresh'), {
+        method: 'POST',
+      }).catch((err) => {
+        console.warn(
+          '[AI Budget] Recurring streams refresh failed (non-fatal):',
+          err,
+        );
       }),
     ]);
 
     // 1c. Fetch recurring streams with streamId for deterministic sync
-    const recurringByAccount = new Map<string, FileSection['recurringStreams']>();
+    const recurringByAccount = new Map<
+      string,
+      FileSection['recurringStreams']
+    >();
     try {
-      const subsResponse = await fetchWithAuth(buildApiUrl('/api/plaid/recurring'));
+      const subsResponse = await fetchWithAuth(
+        buildApiUrl('/api/plaid/recurring'),
+      );
       if (subsResponse.ok) {
         const subsData = await subsResponse.json();
         for (const sub of subsData.subscriptions || []) {
@@ -88,7 +109,9 @@ export function useAIBudgetCreation() {
     const storedData = await storedResponse.json();
 
     if (!storedData.transactions?.length) {
-      throw new Error('No transactions found. Please connect a bank account and try again.');
+      throw new Error(
+        'No transactions found. Please connect a bank account and try again.',
+      );
     }
 
     // 3. Group transactions by account and convert to FileSections
@@ -102,7 +125,10 @@ export function useAIBudgetCreation() {
     }
 
     const storedAccountMap = new Map<string, string>(
-      storedData.accounts.map((a: { accountId: string; accountName: string }) => [a.accountId, a.accountName] as [string, string]),
+      storedData.accounts.map(
+        (a: { accountId: string; accountName: string }) =>
+          [a.accountId, a.accountName] as [string, string],
+      ),
     );
 
     const buildAccountName = (accountId: string): string => {
@@ -110,13 +136,24 @@ export function useAIBudgetCreation() {
       const storedName = storedAccountMap.get(accountId) || 'Bank Account';
       if (info?.institutionName) {
         const nameParts = storedName.split(' ');
-        const accountType = nameParts.length > 1 ? nameParts[nameParts.length - 1] : storedName;
+        const accountType =
+          nameParts.length > 1 ? nameParts[nameParts.length - 1] : storedName;
         return `${info.institutionName} ${accountType}`;
       }
       return storedName;
     };
 
-    const txByAccount = new Map<string, Array<{ plaidTransactionId: string; date: string; description: string; amount: number; hash: string; plaidAccountId: string }>>();
+    const txByAccount = new Map<
+      string,
+      Array<{
+        plaidTransactionId: string;
+        date: string;
+        description: string;
+        amount: number;
+        hash: string;
+        plaidAccountId: string;
+      }>
+    >();
     for (const tx of storedData.transactions) {
       const list = txByAccount.get(tx.plaidAccountId) || [];
       list.push(tx);
@@ -163,10 +200,15 @@ export function useAIBudgetCreation() {
       // If Plaid accounts selected, sync latest and build fileSections from stored data
       let effectiveFileSections = fileSections;
       if (plaidAccountIds?.length) {
-        effectiveFileSections = await fetchPlaidTransactionsAsFileSections(plaidAccountIds, plaidAccountsToLink);
+        effectiveFileSections = await fetchPlaidTransactionsAsFileSections(
+          plaidAccountIds,
+          plaidAccountsToLink,
+        );
       }
 
-      const transactionText = effectiveFileSections.map((f) => f.content).join('\n\n');
+      const transactionText = effectiveFileSections
+        .map((f) => f.content)
+        .join('\n\n');
       AILogger.logAIRequest({
         csvLines: transactionText.split('\n').length,
         csvPreview: transactionText.split('\n').slice(0, 10).join('\n'),
@@ -327,17 +369,22 @@ export function useAIBudgetCreation() {
           isRetryable: false,
           originalError: errorMessage,
         };
-      } else if (errorMessage.includes('Cannot connect') || errorMessage.includes('fetch')) {
+      } else if (
+        errorMessage.includes('Cannot connect') ||
+        errorMessage.includes('fetch')
+      ) {
         errorInfo = {
           title: 'Connection Error',
-          message: 'Cannot connect to the server. Please check your internet connection and try again.',
+          message:
+            'Cannot connect to the server. Please check your internet connection and try again.',
           isRetryable: true,
           originalError: errorMessage,
         };
       } else {
         errorInfo = {
           title: 'Processing Error',
-          message: 'Failed to create budget. Please try again or use manual budget creation.',
+          message:
+            'Failed to create budget. Please try again or use manual budget creation.',
           isRetryable: true,
           originalError: errorMessage,
         };

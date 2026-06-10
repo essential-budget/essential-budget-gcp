@@ -97,7 +97,8 @@ export function mergeResolvedItemsIntoEvents(
     const keyWithSchId = `${event.item.id}_${event.schId}_${event.pos}`;
     const keyWithoutSchId = `${event.item.id}_${event.pos}`;
     // Try with schId first, fall back to without for old history entries
-    const historyItem = historyMap.get(keyWithSchId) || historyMap.get(keyWithoutSchId);
+    const historyItem =
+      historyMap.get(keyWithSchId) || historyMap.get(keyWithoutSchId);
 
     if (historyItem) {
       // Mark as processed so we don't add it again later
@@ -228,10 +229,13 @@ export function mergeResolvedItemsIntoEvents(
     // revert to dueOn. The history's payOn has the correct date.
     if (
       allHistoryLookup &&
-      (event.sts === ItemEventStatus.Resolved || event.sts === ItemEventStatus.Deleted)
+      (event.sts === ItemEventStatus.Resolved ||
+        event.sts === ItemEventStatus.Deleted)
     ) {
       // Try with schId first, fall back to without for old history entries
-      const historyFromAllPeriods = allHistoryLookup.get(keyWithSchId) || allHistoryLookup.get(keyWithoutSchId);
+      const historyFromAllPeriods =
+        allHistoryLookup.get(keyWithSchId) ||
+        allHistoryLookup.get(keyWithoutSchId);
       if (historyFromAllPeriods?.payOn) {
         // Found history in a different period - update payOn to correct the event's date.
         // The event will then be filtered to the correct period by getEventsForPeriod.
@@ -588,7 +592,8 @@ export function extractIncomeDatesFromEvents(
   // Filter to income events and extract unique dates
   itemEvents.forEach((event) => {
     // Check if this is an income event
-    const category = event.item?.category || categories.find((c) => c.id === event.item?.cat);
+    const category =
+      event.item?.category || categories.find((c) => c.id === event.item?.cat);
     if (category?.typ !== 'I') return;
 
     // Use payOn date (the effective date for display/calculation)
@@ -632,7 +637,11 @@ export function getPayPeriodIncomeDates(
 ): Date[] {
   const incomeDatesMap = new Map<string, Date>();
   const today = DateUtils.toDateAtNoon(new Date());
-  const endOfForecast = DateUtils.addTime(today, forecastYears * 12, TimeUnit.Month);
+  const endOfForecast = DateUtils.addTime(
+    today,
+    forecastYears * 12,
+    TimeUnit.Month,
+  );
 
   // Process each item
   items.forEach((item) => {

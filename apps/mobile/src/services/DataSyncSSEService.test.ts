@@ -19,20 +19,20 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
 // ── Hoisted mocks ────────────────────────────────────────────────
 
-const {
-  mockFetchEventSource,
-  mockAuth,
-  mockEventAckService,
-} = vi.hoisted(() => ({
-  mockFetchEventSource: vi.fn(),
-  mockAuth: {
-    currentUser: { getIdToken: vi.fn().mockResolvedValue('test-token') } as { getIdToken: ReturnType<typeof vi.fn> } | null,
-  },
-  mockEventAckService: {
-    queueAck: vi.fn(),
-    flush: vi.fn().mockResolvedValue(undefined),
-  },
-}));
+const { mockFetchEventSource, mockAuth, mockEventAckService } = vi.hoisted(
+  () => ({
+    mockFetchEventSource: vi.fn(),
+    mockAuth: {
+      currentUser: { getIdToken: vi.fn().mockResolvedValue('test-token') } as {
+        getIdToken: ReturnType<typeof vi.fn>;
+      } | null,
+    },
+    mockEventAckService: {
+      queueAck: vi.fn(),
+      flush: vi.fn().mockResolvedValue(undefined),
+    },
+  }),
+);
 
 // Mock Firebase
 vi.mock('firebase/app', () => ({
@@ -92,7 +92,8 @@ function captureFESCallbacks(): {
   onclose: () => void;
   signal: AbortSignal;
 } {
-  const call = mockFetchEventSource.mock.calls[mockFetchEventSource.mock.calls.length - 1];
+  const call =
+    mockFetchEventSource.mock.calls[mockFetchEventSource.mock.calls.length - 1];
   const opts = call[1];
   return {
     onopen: opts.onopen,
@@ -109,12 +110,16 @@ function captureFESCallbacks(): {
  * mock call onopen (simulating a successful connection) then block forever.
  * We kick off connect() without awaiting it, then let microtasks settle.
  */
-async function connectAndOpen(service: DataSyncSSEService): Promise<ReturnType<typeof captureFESCallbacks>> {
-  mockFetchEventSource.mockImplementation(async (_url: string, opts: Record<string, any>) => {
-    // Simulate the real fetchEventSource: call onopen then block forever
-    await opts.onopen({ ok: true, status: 200 });
-    return new Promise(() => {}); // Connection stays open
-  });
+async function connectAndOpen(
+  service: DataSyncSSEService,
+): Promise<ReturnType<typeof captureFESCallbacks>> {
+  mockFetchEventSource.mockImplementation(
+    async (_url: string, opts: Record<string, any>) => {
+      // Simulate the real fetchEventSource: call onopen then block forever
+      await opts.onopen({ ok: true, status: 200 });
+      return new Promise(() => {}); // Connection stays open
+    },
+  );
 
   // Don't await connect() - it blocks on the never-resolving transport promise
   void service.connect();
@@ -134,7 +139,9 @@ describe('DataSyncSSEService - Characterization Tests', () => {
     vi.clearAllMocks();
     // Re-suppress console.info after clearAllMocks
     vi.spyOn(console, 'info').mockImplementation(() => {});
-    mockAuth.currentUser = { getIdToken: vi.fn().mockResolvedValue('test-token') };
+    mockAuth.currentUser = {
+      getIdToken: vi.fn().mockResolvedValue('test-token'),
+    };
     service = new DataSyncSSEService('http://test-api');
   });
 
@@ -445,7 +452,10 @@ describe('DataSyncSSEService - Characterization Tests', () => {
 
       cbs.onmessage({
         event: 'shutdown',
-        data: JSON.stringify({ type: 'shutdown', message: 'Server restarting' }),
+        data: JSON.stringify({
+          type: 'shutdown',
+          message: 'Server restarting',
+        }),
       });
 
       expect(handler).toHaveBeenCalledTimes(1);
@@ -710,10 +720,20 @@ describe('DataSyncSSEService - Characterization Tests', () => {
 
   describe('all data event types are routed', () => {
     const eventTypes = [
-      'subscription', 'budget', 'account', 'category', 'item',
-      'item-event', 'history', 'bulk', 'composite',
-      'ai-quota', 'icon-generation-progress', 'notification',
-      'app-update', 'credit-balance',
+      'subscription',
+      'budget',
+      'account',
+      'category',
+      'item',
+      'item-event',
+      'history',
+      'bulk',
+      'composite',
+      'ai-quota',
+      'icon-generation-progress',
+      'notification',
+      'app-update',
+      'credit-balance',
     ];
 
     for (const type of eventTypes) {

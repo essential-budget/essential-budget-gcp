@@ -52,10 +52,7 @@ budgetInviteRoutes.get('/', async (c) => {
     return c.json({ invites });
   } catch (error) {
     console.error('Error fetching pending invites:', error);
-    return c.json(
-      { error: 'Failed to fetch pending invites' },
-      500
-    );
+    return c.json({ error: 'Failed to fetch pending invites' }, 500);
   }
 });
 
@@ -87,10 +84,7 @@ budgetInviteRoutes.post('/:inviteId/respond', async (c) => {
       if (body.notificationId) {
         await notificationRepo.markAsActioned(pgUser.id, body.notificationId);
       }
-      return c.json(
-        { error: 'Invite not found or already responded to' },
-        404
-      );
+      return c.json({ error: 'Invite not found or already responded to' }, 404);
     }
 
     if (body.action === 'accept') {
@@ -116,7 +110,11 @@ budgetInviteRoutes.post('/:inviteId/respond', async (c) => {
 
       // Mark the notification as actioned if notificationId was provided
       if (body.notificationId) {
-        await notificationRepo.markAsActioned(pgUser.id, body.notificationId, 'accepted');
+        await notificationRepo.markAsActioned(
+          pgUser.id,
+          body.notificationId,
+          'accepted',
+        );
       }
 
       return c.json({
@@ -156,13 +154,21 @@ budgetInviteRoutes.post('/:inviteId/respond', async (c) => {
         await blockedUserRepo.block(
           pgUser.id,
           invite.inviterUserId,
-          'declined_invite'
+          'declined_invite',
         );
         if (body.notificationId) {
-          await notificationRepo.markAsActioned(pgUser.id, body.notificationId, 'declined_blocked');
+          await notificationRepo.markAsActioned(
+            pgUser.id,
+            body.notificationId,
+            'declined_blocked',
+          );
         }
       } else if (body.notificationId) {
-        await notificationRepo.markAsActioned(pgUser.id, body.notificationId, 'declined');
+        await notificationRepo.markAsActioned(
+          pgUser.id,
+          body.notificationId,
+          'declined',
+        );
       }
 
       return c.json({
@@ -180,7 +186,10 @@ budgetInviteRoutes.post('/:inviteId/respond', async (c) => {
     }
     // Handle sharing-related errors with proper status codes
     if (isSharingError(error)) {
-      return c.json({ error: error.message, code: error.code }, error.statusCode);
+      return c.json(
+        { error: error.message, code: error.code },
+        error.statusCode,
+      );
     }
     console.error('Error responding to invite:', error);
     return c.json(
@@ -188,7 +197,7 @@ budgetInviteRoutes.post('/:inviteId/respond', async (c) => {
         error: 'Failed to respond to invite',
         details: error instanceof Error ? error.message : 'Unknown error',
       },
-      500
+      500,
     );
   }
 });
@@ -202,7 +211,10 @@ budgetInviteRoutes.post('/bulk-respond', async (c) => {
   const options = getRepositoryOptions(c);
 
   try {
-    const body = await validateRequestBody(c, BulkRespondToInvitesRequestSchema);
+    const body = await validateRequestBody(
+      c,
+      BulkRespondToInvitesRequestSchema,
+    );
     if (!body) return;
 
     const pgUser = await ensurePostgresUser(user.uid, user.email!, options);
@@ -225,7 +237,10 @@ budgetInviteRoutes.post('/bulk-respond', async (c) => {
           // Invite not found (already responded or budget_access record deleted)
           // Still mark the notification as actioned to clear stale notifications
           if (item.notificationId) {
-            await notificationRepo.markAsActioned(pgUser.id, item.notificationId);
+            await notificationRepo.markAsActioned(
+              pgUser.id,
+              item.notificationId,
+            );
           }
           results.failed++;
           results.errors.push(`Invite ${item.inviteId} not found`);
@@ -255,9 +270,14 @@ budgetInviteRoutes.post('/bulk-respond', async (c) => {
         });
 
         // Mark the notification as actioned if notificationId was provided
-        const responseAction = body.action === 'accept' ? 'accepted' : 'declined';
+        const responseAction =
+          body.action === 'accept' ? 'accepted' : 'declined';
         if (item.notificationId) {
-          await notificationRepo.markAsActioned(pgUser.id, item.notificationId, responseAction);
+          await notificationRepo.markAsActioned(
+            pgUser.id,
+            item.notificationId,
+            responseAction,
+          );
         }
 
         results.succeeded++;
@@ -279,7 +299,10 @@ budgetInviteRoutes.post('/bulk-respond', async (c) => {
     }
     // Handle sharing-related errors with proper status codes
     if (isSharingError(error)) {
-      return c.json({ error: error.message, code: error.code }, error.statusCode);
+      return c.json(
+        { error: error.message, code: error.code },
+        error.statusCode,
+      );
     }
     console.error('Error bulk responding to invites:', error);
     return c.json(
@@ -287,7 +310,7 @@ budgetInviteRoutes.post('/bulk-respond', async (c) => {
         error: 'Failed to bulk respond to invites',
         details: error instanceof Error ? error.message : 'Unknown error',
       },
-      500
+      500,
     );
   }
 });

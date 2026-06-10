@@ -42,7 +42,12 @@ export class ApiCategoryService implements CategoryService {
 
   // ============= CRUD OPERATIONS =============
 
-  async saveCategory(category: Category, batch?: any, select?: boolean, opts?: ApiCallOptions): Promise<void> {
+  async saveCategory(
+    category: Category,
+    batch?: any,
+    select?: boolean,
+    opts?: ApiCallOptions,
+  ): Promise<void> {
     if (!category.id) {
       // Create new category
       category.sort = category.sort ?? 0;
@@ -55,7 +60,8 @@ export class ApiCategoryService implements CategoryService {
       await this.apiService.updateCategory(category.id, category, opts);
       if (select) {
         const categories = await firstValueFrom(this.categories$);
-        const updated = categories?.find((c) => c.id === category.id) || category;
+        const updated =
+          categories?.find((c) => c.id === category.id) || category;
         this.apiService.selectCategory(updated);
       }
     }
@@ -83,9 +89,10 @@ export class ApiCategoryService implements CategoryService {
 
     // Convert sort to numbers (defensive - backend should return numbers but handle cached string data)
     const sortedCategories = [...allCategories]
-      .map(cat => ({
+      .map((cat) => ({
         ...cat,
-        sort: typeof cat.sort === 'string' ? Number(cat.sort) : (cat.sort ?? 100),
+        sort:
+          typeof cat.sort === 'string' ? Number(cat.sort) : (cat.sort ?? 100),
       }))
       .sort((a, b) => a.sort - b.sort);
     const draggedCategory = sortedCategories.find((c) => c.id === categoryId);
@@ -106,7 +113,8 @@ export class ApiCategoryService implements CategoryService {
       newSort = (sortedCategories[0]?.sort ?? 100) / 2;
     } else if (newPosition >= sortedCategories.length) {
       // Moving to last position
-      newSort = (sortedCategories[sortedCategories.length - 1]?.sort ?? 100) + 1;
+      newSort =
+        (sortedCategories[sortedCategories.length - 1]?.sort ?? 100) + 1;
     } else {
       // Moving between two items
       const prevCategory = sortedCategories[newPosition - 1];
@@ -130,7 +138,6 @@ export class ApiCategoryService implements CategoryService {
       .unsubscribe();
     return current;
   }
-
 
   async updateCategories(categories: Category[]): Promise<void> {
     // Update categories one by one (backend could optimize with bulk endpoint)
@@ -171,7 +178,11 @@ export class ApiCategoryService implements CategoryService {
     await this.apiService.updateCategory(item.id, item);
   }
 
-  async delete(id: string, replacementCategoryId?: string, opts?: ApiCallOptions): Promise<void> {
+  async delete(
+    id: string,
+    replacementCategoryId?: string,
+    opts?: ApiCallOptions,
+  ): Promise<void> {
     await this.apiService.deleteCategory(id, replacementCategoryId, opts);
   }
 

@@ -26,15 +26,15 @@ export type FinancialEventType =
   | 'credits_granted_promotion';
 
 export interface AuditLogParams {
-  userId: string;                            // pgUserId (preserved even after deletion)
-  userEmail: string;                         // Snapshot at time of event
+  userId: string; // pgUserId (preserved even after deletion)
+  userEmail: string; // Snapshot at time of event
   eventType: FinancialEventType;
-  amount?: number;                           // For monetary events
+  amount?: number; // For monetary events
   currency?: string;
   paddleTransactionId?: string;
   paddleSubscriptionId?: string;
   creditPackId?: string;
-  eventData: Record<string, unknown>;        // Full event payload
+  eventData: Record<string, unknown>; // Full event payload
   ipAddress?: string;
   userAgent?: string;
 }
@@ -65,7 +65,9 @@ export interface FinancialAuditRepository {
 // IMPLEMENTATION
 // ============================================================================
 
-export function createFinancialAuditRepository(options?: FinancialAuditRepositoryOptions): FinancialAuditRepository {
+export function createFinancialAuditRepository(
+  options?: FinancialAuditRepositoryOptions,
+): FinancialAuditRepository {
   // Use transaction client if provided, otherwise use default sql
   const client = options?.transactionClient || sql;
 

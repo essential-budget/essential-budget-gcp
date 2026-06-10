@@ -30,7 +30,10 @@ app.get('/validate', async (c) => {
     return c.json({ error: 'Missing fonts parameter' }, 400);
   }
 
-  const fontNames = fontsParam.split(',').map(f => f.trim()).filter(Boolean);
+  const fontNames = fontsParam
+    .split(',')
+    .map((f) => f.trim())
+    .filter(Boolean);
 
   if (fontNames.length === 0) {
     return c.json({ error: 'No valid font names provided' }, 400);

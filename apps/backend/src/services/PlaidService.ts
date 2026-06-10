@@ -58,7 +58,7 @@ export class PlaidApiError extends Error {
   readonly statusCode = 500;
   constructor(
     readonly code: string,
-    message: string
+    message: string,
   ) {
     super(message);
     this.name = 'PlaidApiError';
@@ -111,17 +111,17 @@ export interface TransactionSyncResult {
 
 export interface PlaidRecurringStreamInfo {
   streamId: string;
-  accountId: string;               // Plaid's account_id (not our UUID)
+  accountId: string; // Plaid's account_id (not our UUID)
   merchantName: string | null;
   description: string;
-  frequency: string;               // WEEKLY, MONTHLY, etc.
-  averageAmountCents: number;      // Plaid amount * 100
-  lastAmountCents: number;         // Plaid amount * 100
-  firstDate: string;               // YYYY-MM-DD
-  lastDate: string;                // YYYY-MM-DD
+  frequency: string; // WEEKLY, MONTHLY, etc.
+  averageAmountCents: number; // Plaid amount * 100
+  lastAmountCents: number; // Plaid amount * 100
+  firstDate: string; // YYYY-MM-DD
+  lastDate: string; // YYYY-MM-DD
   predictedNextDate: string | null;
   isActive: boolean;
-  status: string;                  // MATURE, EARLY_DETECTION, etc.
+  status: string; // MATURE, EARLY_DETECTION, etc.
   categoryPrimary: string | null;
   categoryDetailed: string | null;
   isoCurrencyCode: string;
@@ -150,9 +150,12 @@ export class PlaidService {
       throw new Error('PLAID_SECRET environment variable is not set');
     }
 
-    if (!environment || !['sandbox', 'development', 'production'].includes(environment)) {
+    if (
+      !environment ||
+      !['sandbox', 'development', 'production'].includes(environment)
+    ) {
       throw new Error(
-        'PLAID_ENV must be set to "sandbox", "development", or "production"'
+        'PLAID_ENV must be set to "sandbox", "development", or "production"',
       );
     }
 
@@ -181,7 +184,8 @@ export class PlaidService {
    */
   private handlePlaidError(error: unknown): never {
     if (error && typeof error === 'object' && 'response' in error) {
-      const plaidError = (error as { response?: { data?: PlaidError } }).response?.data;
+      const plaidError = (error as { response?: { data?: PlaidError } })
+        .response?.data;
       const errorCode = plaidError?.error_code;
       const errorMessage = plaidError?.error_message || 'Unknown Plaid error';
 
@@ -219,7 +223,7 @@ export class PlaidService {
    */
   async createLinkToken(
     userId: string,
-    daysRequested: number = 180
+    daysRequested: number = 180,
   ): Promise<{ linkToken: string; expiration: string }> {
     if (this.rateLimiter) {
       await this.rateLimiter.waitForRateLimit('/link/token/create');
@@ -232,7 +236,10 @@ export class PlaidService {
       // OAuth redirect URI — required for banks that use OAuth flows in production.
       // Must be registered in the Plaid Dashboard under API > Allowed redirect URIs.
       // Only sent in production; sandbox/development reject unregistered URIs.
-      const redirectUri = process.env.PLAID_ENV === 'production' ? process.env.FRONTEND_URL : undefined;
+      const redirectUri =
+        process.env.PLAID_ENV === 'production'
+          ? process.env.FRONTEND_URL
+          : undefined;
 
       const response = await this.client.linkTokenCreate({
         user: {
@@ -253,7 +260,10 @@ export class PlaidService {
         // Only show checking and savings accounts in Plaid Link
         account_filters: {
           depository: {
-            account_subtypes: [DepositoryAccountSubtype.Checking, DepositoryAccountSubtype.Savings],
+            account_subtypes: [
+              DepositoryAccountSubtype.Checking,
+              DepositoryAccountSubtype.Savings,
+            ],
           },
         },
       });
@@ -272,13 +282,18 @@ export class PlaidService {
    * @param accessToken - The decrypted access token for the item
    * @returns Link token and expiration
    */
-  async createUpdateLinkToken(accessToken: string): Promise<{ linkToken: string; expiration: string }> {
+  async createUpdateLinkToken(
+    accessToken: string,
+  ): Promise<{ linkToken: string; expiration: string }> {
     if (this.rateLimiter) {
       await this.rateLimiter.waitForRateLimit('/link/token/create');
     }
 
     try {
-      const redirectUri = process.env.PLAID_ENV === 'production' ? process.env.FRONTEND_URL : undefined;
+      const redirectUri =
+        process.env.PLAID_ENV === 'production'
+          ? process.env.FRONTEND_URL
+          : undefined;
 
       // Match the initial-Link account filter so update mode's Account Select
       // honors the same supported-type contract: only depository checking and
@@ -298,7 +313,10 @@ export class PlaidService {
         },
         account_filters: {
           depository: {
-            account_subtypes: [DepositoryAccountSubtype.Checking, DepositoryAccountSubtype.Savings],
+            account_subtypes: [
+              DepositoryAccountSubtype.Checking,
+              DepositoryAccountSubtype.Savings,
+            ],
           },
         },
         ...(redirectUri ? { redirect_uri: redirectUri } : {}),
@@ -318,7 +336,9 @@ export class PlaidService {
    * @param publicToken - The public token from Plaid Link
    * @returns Access token and item ID
    */
-  async exchangePublicToken(publicToken: string): Promise<{ accessToken: string; itemId: string }> {
+  async exchangePublicToken(
+    publicToken: string,
+  ): Promise<{ accessToken: string; itemId: string }> {
     if (this.rateLimiter) {
       await this.rateLimiter.waitForRateLimit('/item/public_token/exchange');
     }
@@ -392,7 +412,11 @@ export class PlaidService {
       const institutionId = itemResponse.data.item.institution_id;
 
       if (!institutionId) {
-        return { institutionId: null, institutionName: null, institutionLogo: null };
+        return {
+          institutionId: null,
+          institutionName: null,
+          institutionLogo: null,
+        };
       }
 
       const institutionResponse = await this.client.institutionsGetById({
@@ -411,7 +435,11 @@ export class PlaidService {
     } catch (error) {
       // Institution info is optional, don't fail the whole operation
       console.error('[PlaidService] Failed to get institution info:', error);
-      return { institutionId: null, institutionName: null, institutionLogo: null };
+      return {
+        institutionId: null,
+        institutionName: null,
+        institutionLogo: null,
+      };
     }
   }
 
@@ -458,7 +486,7 @@ export class PlaidService {
   async syncTransactions(
     accessToken: string,
     cursor: string | null,
-    _daysRequested: number = 90
+    _daysRequested: number = 90,
   ): Promise<TransactionSyncResult> {
     // Plaid's /transactions/sync docs require restarting pagination from the
     // first cursor of the current sync attempt if the response contains
@@ -548,7 +576,8 @@ export class PlaidService {
       } catch (error) {
         const errorCode =
           error && typeof error === 'object' && 'response' in error
-            ? (error as { response?: { data?: { error_code?: string } } }).response?.data?.error_code
+            ? (error as { response?: { data?: { error_code?: string } } })
+                .response?.data?.error_code
             : undefined;
 
         if (
@@ -556,7 +585,7 @@ export class PlaidService {
           attempt < MAX_PAGINATION_RETRIES
         ) {
           console.warn(
-            `[PlaidService] TRANSACTIONS_SYNC_MUTATION_DURING_PAGINATION on attempt ${attempt + 1}; restarting from initial cursor`
+            `[PlaidService] TRANSACTIONS_SYNC_MUTATION_DURING_PAGINATION on attempt ${attempt + 1}; restarting from initial cursor`,
           );
           continue;
         }
@@ -570,7 +599,7 @@ export class PlaidService {
     // through the loop, so re-throw a typed error to satisfy the return type.
     throw new PlaidApiError(
       'TRANSACTIONS_SYNC_MUTATION_DURING_PAGINATION',
-      'Plaid /transactions/sync repeatedly returned TRANSACTIONS_SYNC_MUTATION_DURING_PAGINATION; pagination retries exhausted'
+      'Plaid /transactions/sync repeatedly returned TRANSACTIONS_SYNC_MUTATION_DURING_PAGINATION; pagination retries exhausted',
     );
   }
 
@@ -644,14 +673,23 @@ export class PlaidService {
         merchant_name?: string | null;
         description: string;
         frequency: string;
-        average_amount: { amount?: number | null; iso_currency_code?: string | null };
-        last_amount: { amount?: number | null; iso_currency_code?: string | null };
+        average_amount: {
+          amount?: number | null;
+          iso_currency_code?: string | null;
+        };
+        last_amount: {
+          amount?: number | null;
+          iso_currency_code?: string | null;
+        };
         first_date: string;
         last_date: string;
         predicted_next_date?: string | null;
         is_active: boolean;
         status: string;
-        personal_finance_category?: { primary: string; detailed: string } | null;
+        personal_finance_category?: {
+          primary: string;
+          detailed: string;
+        } | null;
         transaction_ids: string[];
       }): PlaidRecurringStreamInfo => ({
         streamId: stream.stream_id,
@@ -660,7 +698,9 @@ export class PlaidService {
         description: stream.description,
         frequency: stream.frequency,
         // Convert dollars to cents (Plaid returns dollars)
-        averageAmountCents: Math.round((stream.average_amount.amount ?? 0) * 100),
+        averageAmountCents: Math.round(
+          (stream.average_amount.amount ?? 0) * 100,
+        ),
         lastAmountCents: Math.round((stream.last_amount.amount ?? 0) * 100),
         firstDate: stream.first_date,
         lastDate: stream.last_date,

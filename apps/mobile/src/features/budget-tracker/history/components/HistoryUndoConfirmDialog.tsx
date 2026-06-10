@@ -69,8 +69,7 @@ const HistoryUndoConfirmDialog: React.FC<HistoryUndoConfirmDialogProps> = ({
     : hasArchivedTxs
       ? {
           strong: 'Account Balance',
-          note:
-            'Your account balance will not be adjusted. The transactions on this event already moved the balance when they were added, and they will be restored as active when you undo, so the original balance change stays in place.',
+          note: 'Your account balance will not be adjusted. The transactions on this event already moved the balance when they were added, and they will be restored as active when you undo, so the original balance change stays in place.',
         }
       : {
           strong: 'Reverse Balance Change',
@@ -103,7 +102,11 @@ const HistoryUndoConfirmDialog: React.FC<HistoryUndoConfirmDialogProps> = ({
                 '--padding-start': '0',
               }}
             >
-              <Icon ionIcon={folderOpen} color="var(--ion-color-medium)" slot="start" />
+              <Icon
+                ionIcon={folderOpen}
+                color="var(--ion-color-medium)"
+                slot="start"
+              />
               <IonLabel>
                 <strong>Restore to Planner</strong>
                 <br />
@@ -112,14 +115,22 @@ const HistoryUndoConfirmDialog: React.FC<HistoryUndoConfirmDialogProps> = ({
             </IonItem>
 
             <IonItem
-              data-testid={hasArchivedTxs && !isDeleted ? 'tracked-txs-balance-note' : undefined}
+              data-testid={
+                hasArchivedTxs && !isDeleted
+                  ? 'tracked-txs-balance-note'
+                  : undefined
+              }
               style={{
                 '--background': 'transparent',
                 '--padding-start': '0',
               }}
               lines="none"
             >
-              <Icon ionIcon={walletOutline} color="var(--ion-color-medium)" slot="start" />
+              <Icon
+                ionIcon={walletOutline}
+                color="var(--ion-color-medium)"
+                slot="start"
+              />
               <IonLabel>
                 <strong>{balanceRow.strong}</strong>
                 <br />
@@ -144,7 +155,13 @@ const HistoryUndoConfirmDialog: React.FC<HistoryUndoConfirmDialogProps> = ({
                 }}
               >
                 <IonText color="medium">
-                  <p style={{ fontSize: '0.85em', fontStyle: 'italic', margin: 0 }}>
+                  <p
+                    style={{
+                      fontSize: '0.85em',
+                      fontStyle: 'italic',
+                      margin: 0,
+                    }}
+                  >
                     {toggleNote}
                   </p>
                 </IonText>
@@ -161,7 +178,11 @@ const HistoryUndoConfirmDialog: React.FC<HistoryUndoConfirmDialogProps> = ({
           onClick={handleUndo}
           disabled={isProcessing}
         >
-          <Icon ionIcon={arrowUndoOutline} slot="start" color="var(--ion-color-danger)" />
+          <Icon
+            ionIcon={arrowUndoOutline}
+            slot="start"
+            color="var(--ion-color-danger)"
+          />
           Undo
         </IonButton>
       </div>

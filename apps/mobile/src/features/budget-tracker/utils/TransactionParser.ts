@@ -29,9 +29,7 @@ export class TransactionParser {
   /**
    * Parse transaction file content using intelligent parser
    */
-  static async parse(
-    content: string
-  ): Promise<ParseResult> {
+  static async parse(content: string): Promise<ParseResult> {
     try {
       // Use the intelligent parser
       const result = await IntelligentTransactionParser.parse(content);
@@ -39,19 +37,21 @@ export class TransactionParser {
       if (!result.success) {
         return {
           success: false,
-          error: result.error
+          error: result.error,
         };
       }
 
       // Convert to the expected format (amount as string for backward compatibility)
-      const transactions: ParsedTransaction[] = result.transactions!.map(tx => ({
-        date: tx.date,
-        description: tx.description,
-        amount: tx.amount.toString(), // Convert number to string
-        balance: tx.balance?.toString(),
-        hash: tx.hash,
-        index: tx.index
-      }));
+      const transactions: ParsedTransaction[] = result.transactions!.map(
+        (tx) => ({
+          date: tx.date,
+          description: tx.description,
+          amount: tx.amount.toString(), // Convert number to string
+          balance: tx.balance?.toString(),
+          hash: tx.hash,
+          index: tx.index,
+        }),
+      );
 
       // Format detection is complete
       if (result.detectedFormat) {
@@ -61,14 +61,16 @@ export class TransactionParser {
       return {
         success: true,
         transactions,
-        detectedFormat: result.detectedFormat
+        detectedFormat: result.detectedFormat,
       };
-
     } catch (error) {
       console.error('Parse error:', error);
       return {
         success: false,
-        error: error instanceof Error ? error.message : 'An error occurred while parsing the file'
+        error:
+          error instanceof Error
+            ? error.message
+            : 'An error occurred while parsing the file',
       };
     }
   }
@@ -83,7 +85,7 @@ export class TransactionParser {
     } catch (error) {
       return {
         success: false,
-        error: `Failed to read file: ${error instanceof Error ? error.message : 'Unknown error'}`
+        error: `Failed to read file: ${error instanceof Error ? error.message : 'Unknown error'}`,
       };
     }
   }

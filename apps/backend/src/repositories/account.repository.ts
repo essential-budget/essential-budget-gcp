@@ -86,7 +86,7 @@ export class AccountRepository extends BaseRepository<Account> {
       ORDER BY a.sort_order, a.name
     `;
 
-    return result.map(account => this.transformToFrontend(account));
+    return result.map((account) => this.transformToFrontend(account));
   }
 
   /**
@@ -95,7 +95,10 @@ export class AccountRepository extends BaseRepository<Account> {
    * Legal requirement: Public budget data is read-only, account names will be masked by caller
    * @param pgUserId - PostgreSQL user ID for RLS verification
    */
-  async findByPublicBudget(pgUserId: string, budgetId: string): Promise<Account[]> {
+  async findByPublicBudget(
+    pgUserId: string,
+    budgetId: string,
+  ): Promise<Account[]> {
     // Verify user has added this public budget to their list
     const result = await this.sqlClient<(AccountRow & { version: number })[]>`
       SELECT
@@ -118,7 +121,7 @@ export class AccountRepository extends BaseRepository<Account> {
       ORDER BY a.sort_order, a.name
     `;
 
-    return result.map(account => this.transformToFrontend(account));
+    return result.map((account) => this.transformToFrontend(account));
   }
 
   /**
@@ -225,7 +228,9 @@ export class AccountRepository extends BaseRepository<Account> {
    * @param pgUserId - PostgreSQL user ID for RLS verification
    */
   async findById(pgUserId: string, accountId: string): Promise<Account | null> {
-    const [account] = await this.sqlClient<(AccountRow & { version: number })[]>`
+    const [account] = await this.sqlClient<
+      (AccountRow & { version: number })[]
+    >`
       SELECT
         a.id,
         a.budget_id,
@@ -254,26 +259,31 @@ export class AccountRepository extends BaseRepository<Account> {
    * Create a new account
    * @param pgUserId - PostgreSQL user ID for RLS verification (NOT Firebase UID)
    */
-  async create(pgUserId: string, account: Omit<Account, 'id' | 'upd'>): Promise<Account> {
+  async create(
+    pgUserId: string,
+    account: Omit<Account, 'id' | 'upd'>,
+  ): Promise<Account> {
     try {
       return await this.executeInTransaction(async () => {
         const typeInt = ACCOUNT_TYPE_TO_INT[account.typ || 'checking'] || 1;
 
         // Atomic INSERT with RLS check AND resource limit check in WHERE clause
         // This prevents TOCTOU race conditions - both checks happen atomically
-        const [created] = await this.sqlClient<Array<{
-          id: string;
-          budget_id: string;
-          name: string;
-          description: string | null;
-          balance: string;
-          icon_name: string | null;
-          sort_order: number;
-          type: number;
-          version: number;
-          updated_at: Date;
-          plaid_account_id: string | null;
-        }>>`
+        const [created] = await this.sqlClient<
+          Array<{
+            id: string;
+            budget_id: string;
+            name: string;
+            description: string | null;
+            balance: string;
+            icon_name: string | null;
+            sort_order: number;
+            type: number;
+            version: number;
+            updated_at: Date;
+            plaid_account_id: string | null;
+          }>
+        >`
           INSERT INTO accounts (
             budget_id,
             name,
@@ -317,9 +327,21 @@ export class AccountRepository extends BaseRepository<Account> {
         // Publish event (will be queued in transaction)
         // MUST use Firebase UID for SSE routing (SSE connections are keyed by Firebase UID)
         if (!this.firebaseUid) {
-          throw new Error('[ACCOUNT CREATE] Missing firebaseUid in repository options. SSE events require Firebase UID.');
+          throw new Error(
+            '[ACCOUNT CREATE] Missing firebaseUid in repository options. SSE events require Firebase UID.',
+          );
         }
-        await this.publishEvent(createAccountEvent('create', this.firebaseUid, account.bgt, created.id, result, this.correlationId, sharedUsers));
+        await this.publishEvent(
+          createAccountEvent(
+            'create',
+            this.firebaseUid,
+            account.bgt,
+            created.id,
+            result,
+            this.correlationId,
+            sharedUsers,
+          ),
+        );
 
         return result;
       });
@@ -331,7 +353,9 @@ export class AccountRepository extends BaseRepository<Account> {
         'code' in error &&
         error.code === '23505'
       ) {
-        throw new Error(`An account named "${account.nm}" already exists in this budget`);
+        throw new Error(
+          `An account named "${account.nm}" already exists in this budget`,
+        );
       }
       throw error;
     }
@@ -357,7 +381,8 @@ export class AccountRepository extends BaseRepository<Account> {
     // Note: clr removed - colors are now computed dynamically from theme palette
     if (updates.icn !== undefined) updateFields.icon_name = updates.icn;
     if (updates.sort !== undefined) updateFields.sort_order = updates.sort;
-    if (updates.typ !== undefined) updateFields.type = ACCOUNT_TYPE_TO_INT[updates.typ] || 1;
+    if (updates.typ !== undefined)
+      updateFields.type = ACCOUNT_TYPE_TO_INT[updates.typ] || 1;
 
     if (Object.keys(updateFields).length === 0) {
       return this.findById(pgUserId, accountId);
@@ -391,18 +416,20 @@ export class AccountRepository extends BaseRepository<Account> {
 
         // Defense-in-depth: Atomic update with RLS check embedded in WHERE clause
         // Verifies user has edit/owner permission before updating
-        const [updated] = await this.sqlClient<Array<{
-          id: string;
-          budget_id: string;
-          name: string;
-          description: string | null;
-          balance: string;
-          icon_name: string | null;
-          sort_order: number;
-          type: number;
-          version: number;
-          updated_at: Date;
-        }>>`
+        const [updated] = await this.sqlClient<
+          Array<{
+            id: string;
+            budget_id: string;
+            name: string;
+            description: string | null;
+            balance: string;
+            icon_name: string | null;
+            sort_order: number;
+            type: number;
+            version: number;
+            updated_at: Date;
+          }>
+        >`
           UPDATE accounts a
           SET ${sql(updateFields)}, updated_at = NOW() /* sql-injection-ignore: postgres.js helper - safe */
           WHERE a.id = ${accountId}
@@ -424,7 +451,10 @@ export class AccountRepository extends BaseRepository<Account> {
         this.emit('account:updated', result);
 
         // Get shared users for SSE event distribution
-        const sharedUsers = await this.getBudgetUserIds(pgUserId, updated.budget_id);
+        const sharedUsers = await this.getBudgetUserIds(
+          pgUserId,
+          updated.budget_id,
+        );
 
         // Publish event (will be queued in transaction). SSE carries the
         // unmasked account; viewers without direct access get masked names
@@ -433,9 +463,21 @@ export class AccountRepository extends BaseRepository<Account> {
         // who need to see real names to manage accounts.
         // MUST use Firebase UID for SSE routing (SSE connections are keyed by Firebase UID)
         if (!this.firebaseUid) {
-          throw new Error('[ACCOUNT UPDATE] Missing firebaseUid in repository options. SSE events require Firebase UID.');
+          throw new Error(
+            '[ACCOUNT UPDATE] Missing firebaseUid in repository options. SSE events require Firebase UID.',
+          );
         }
-        await this.publishEvent(createAccountEvent('update', this.firebaseUid, updated.budget_id, accountId, result, this.correlationId, sharedUsers));
+        await this.publishEvent(
+          createAccountEvent(
+            'update',
+            this.firebaseUid,
+            updated.budget_id,
+            accountId,
+            result,
+            this.correlationId,
+            sharedUsers,
+          ),
+        );
 
         return result;
       });
@@ -447,7 +489,9 @@ export class AccountRepository extends BaseRepository<Account> {
         'code' in error &&
         error.code === '23505'
       ) {
-        throw new Error(`An account named "${updates.nm}" already exists in this budget`);
+        throw new Error(
+          `An account named "${updates.nm}" already exists in this budget`,
+        );
       }
       throw error;
     }
@@ -459,14 +503,20 @@ export class AccountRepository extends BaseRepository<Account> {
    * If no replacementAccountId, all items associated with this account will be deleted in bulk
    * @param pgUserId - PostgreSQL user ID for RLS verification (NOT Firebase UID)
    */
-  async delete(pgUserId: string, accountId: string, replacementAccountId?: string): Promise<void> {
+  async delete(
+    pgUserId: string,
+    accountId: string,
+    replacementAccountId?: string,
+  ): Promise<void> {
     await this.executeInTransaction(async () => {
       // Defense-in-depth: Lock and fetch account with RLS check
-      const [accountRow] = await this.sqlClient<Array<{
-        id: string;
-        budget_id: string;
-        name: string;
-      }>>`
+      const [accountRow] = await this.sqlClient<
+        Array<{
+          id: string;
+          budget_id: string;
+          name: string;
+        }>
+      >`
         SELECT a.id, a.budget_id, a.name FROM accounts a
         INNER JOIN budget_access ba ON ba.budget_id = a.budget_id
         WHERE a.id = ${accountId}
@@ -489,10 +539,19 @@ export class AccountRepository extends BaseRepository<Account> {
 
       if (replacementAccountId) {
         // Replacement account provided - bulk update all items to use the new account
-        await itemRepository.updateAccountReferences(pgUserId, budgetId, accountId, replacementAccountId);
+        await itemRepository.updateAccountReferences(
+          pgUserId,
+          budgetId,
+          accountId,
+          replacementAccountId,
+        );
       } else {
         // No replacement account - bulk delete all items associated with this account
-        await itemRepository.bulkDeleteByAccountId(pgUserId, budgetId, accountId);
+        await itemRepository.bulkDeleteByAccountId(
+          pgUserId,
+          budgetId,
+          accountId,
+        );
       }
 
       // Defense-in-depth: Atomic DELETE with RLS check in WHERE clause
@@ -520,9 +579,21 @@ export class AccountRepository extends BaseRepository<Account> {
       // Publish event (will be queued in transaction)
       // MUST use Firebase UID for SSE routing (SSE connections are keyed by Firebase UID)
       if (!this.firebaseUid) {
-        throw new Error('[ACCOUNT DELETE] Missing firebaseUid in repository options. SSE events require Firebase UID.');
+        throw new Error(
+          '[ACCOUNT DELETE] Missing firebaseUid in repository options. SSE events require Firebase UID.',
+        );
       }
-      await this.publishEvent(createAccountEvent('delete', this.firebaseUid, budgetId, accountId, {} as Account, this.correlationId, sharedUsers));
+      await this.publishEvent(
+        createAccountEvent(
+          'delete',
+          this.firebaseUid,
+          budgetId,
+          accountId,
+          {} as Account,
+          this.correlationId,
+          sharedUsers,
+        ),
+      );
     });
   }
 
@@ -532,7 +603,10 @@ export class AccountRepository extends BaseRepository<Account> {
    * Defense-in-depth: Verifies caller has access before revealing shared users
    * @param pgUserId - PostgreSQL user ID for RLS verification
    */
-  private async getBudgetUserIds(pgUserId: string, budgetId: string): Promise<string[]> {
+  private async getBudgetUserIds(
+    pgUserId: string,
+    budgetId: string,
+  ): Promise<string[]> {
     // Check if budget is public (with RLS verification that caller has access)
     const [budget] = await this.sqlClient<Array<{ access_type: number }>>`
       SELECT b.access_type FROM budgets b
@@ -576,7 +650,7 @@ export class AccountRepository extends BaseRepository<Account> {
         INNER JOIN users u ON u.id = pbu.user_id
         WHERE pbu.budget_id = ${budgetId}::uuid
       `;
-      return shares.map(s => s.firebase_uid);
+      return shares.map((s) => s.firebase_uid);
     } else {
       // For private/shared budgets: only budget_access users
       // row-security-ignore: Caller access already verified above; this query returns users who legitimately have budget access
@@ -589,7 +663,7 @@ export class AccountRepository extends BaseRepository<Account> {
           AND ba.accepted_at IS NOT NULL
           AND (ba.expires_at IS NULL OR ba.expires_at > NOW())
       `;
-      return shares.map(s => s.firebase_uid);
+      return shares.map((s) => s.firebase_uid);
     }
   }
 
@@ -658,6 +732,8 @@ export class AccountRepository extends BaseRepository<Account> {
 }
 
 // Factory function to create repository with options
-export function createAccountRepository(options?: RepositoryOptions): AccountRepository {
+export function createAccountRepository(
+  options?: RepositoryOptions,
+): AccountRepository {
   return new AccountRepository(options);
 }

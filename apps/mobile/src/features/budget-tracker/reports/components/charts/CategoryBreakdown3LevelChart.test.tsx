@@ -5,7 +5,10 @@ import type {
   Item,
 } from '@my-eb-app/shared/types/budget-tracker';
 import { ItemEventStatus } from '@my-eb-app/shared/types/budget-tracker';
-import type { SunburstSelection, SunburstSelectionType } from './CategoryBreakdown3LevelChart';
+import type {
+  SunburstSelection,
+  SunburstSelectionType,
+} from './CategoryBreakdown3LevelChart';
 
 /**
  * Tests for CategoryBreakdown3LevelChart sunburst integration.
@@ -114,7 +117,12 @@ describe('SunburstSelection type', () => {
 
 describe('SunburstSelectionType', () => {
   it('should include all valid selection types', () => {
-    const types: SunburstSelectionType[] = ['category', 'subcategory', 'item', 'event'];
+    const types: SunburstSelectionType[] = [
+      'category',
+      'subcategory',
+      'item',
+      'event',
+    ];
 
     expect(types).toContain('category');
     expect(types).toContain('subcategory');
@@ -237,7 +245,11 @@ describe('CategoryBreakdown3LevelChart selection logic', () => {
         type: 'event',
         id: 'h1',
         nodeId: 'event-item1-0',
-        entity: { id: 'h1', item: { id: 'item1' }, fromHistory: true } as ItemEvent,
+        entity: {
+          id: 'h1',
+          item: { id: 'item1' },
+          fromHistory: true,
+        } as ItemEvent,
         fromHistory: true,
       };
 
@@ -378,14 +390,30 @@ describe('Hierarchy building logic', () => {
 
   it('should group events by category', () => {
     const events = [
-      createEvent({ id: 'e1', amt: 1000, item: { ...createEvent().item, cat: 'cat1' } as any }),
-      createEvent({ id: 'e2', amt: 2000, item: { ...createEvent().item, cat: 'cat1' } as any }),
-      createEvent({ id: 'e3', amt: 1500, item: { ...createEvent().item, cat: 'cat2', category: { id: 'cat2', nm: 'Utilities', typ: 'E' } as Category } as any }),
+      createEvent({
+        id: 'e1',
+        amt: 1000,
+        item: { ...createEvent().item, cat: 'cat1' } as any,
+      }),
+      createEvent({
+        id: 'e2',
+        amt: 2000,
+        item: { ...createEvent().item, cat: 'cat1' } as any,
+      }),
+      createEvent({
+        id: 'e3',
+        amt: 1500,
+        item: {
+          ...createEvent().item,
+          cat: 'cat2',
+          category: { id: 'cat2', nm: 'Utilities', typ: 'E' } as Category,
+        } as any,
+      }),
     ];
 
     // Simulate grouping logic
     const categoryGroups = new Map<string, ItemEvent[]>();
-    events.forEach(e => {
+    events.forEach((e) => {
       const catId = e.item.cat;
       if (!categoryGroups.has(catId)) {
         categoryGroups.set(catId, []);
@@ -400,14 +428,26 @@ describe('Hierarchy building logic', () => {
 
   it('should group events by item within category', () => {
     const events = [
-      createEvent({ id: 'e1', pos: 0, item: { ...createEvent().item, id: 'item1' } as any }),
-      createEvent({ id: 'e2', pos: 1, item: { ...createEvent().item, id: 'item1' } as any }),
-      createEvent({ id: 'e3', pos: 0, item: { ...createEvent().item, id: 'item2' } as any }),
+      createEvent({
+        id: 'e1',
+        pos: 0,
+        item: { ...createEvent().item, id: 'item1' } as any,
+      }),
+      createEvent({
+        id: 'e2',
+        pos: 1,
+        item: { ...createEvent().item, id: 'item1' } as any,
+      }),
+      createEvent({
+        id: 'e3',
+        pos: 0,
+        item: { ...createEvent().item, id: 'item2' } as any,
+      }),
     ];
 
     // Simulate item grouping
     const itemGroups = new Map<string, ItemEvent[]>();
-    events.forEach(e => {
+    events.forEach((e) => {
       const itemId = e.item.id;
       if (!itemGroups.has(itemId)) {
         itemGroups.set(itemId, []);
@@ -421,7 +461,11 @@ describe('Hierarchy building logic', () => {
   });
 
   it('should mark history events with fromHistory flag', () => {
-    const historyEvent = createEvent({ id: 'h1', fromHistory: true, sts: ItemEventStatus.Resolved });
+    const historyEvent = createEvent({
+      id: 'h1',
+      fromHistory: true,
+      sts: ItemEventStatus.Resolved,
+    });
 
     expect(historyEvent.fromHistory).toBe(true);
     expect(historyEvent.sts).toBe(ItemEventStatus.Resolved);
@@ -443,7 +487,7 @@ describe('Hierarchy building logic', () => {
       { id: 'cat3', nm: 'Transfer', typ: 'T' } as Category,
     ];
 
-    const expenseCategories = categories.filter(c => c.typ === 'E');
+    const expenseCategories = categories.filter((c) => c.typ === 'E');
 
     expect(expenseCategories).toHaveLength(1);
     expect(expenseCategories[0].id).toBe('cat1');
@@ -497,8 +541,7 @@ describe('Account visibility filtering', () => {
     const hiddenAccountIds: string[] = [];
 
     const filteredEvents = events.filter((event) => {
-      const accountId =
-        event.item?.account?.id || event.item?.act || 'unknown';
+      const accountId = event.item?.account?.id || event.item?.act || 'unknown';
       return !hiddenAccountIds.includes(accountId);
     });
 
@@ -514,8 +557,7 @@ describe('Account visibility filtering', () => {
     const hiddenAccountIds = ['acc1'];
 
     const filteredEvents = events.filter((event) => {
-      const accountId =
-        event.item?.account?.id || event.item?.act || 'unknown';
+      const accountId = event.item?.account?.id || event.item?.act || 'unknown';
       return !hiddenAccountIds.includes(accountId);
     });
 
@@ -532,8 +574,7 @@ describe('Account visibility filtering', () => {
     const hiddenAccountIds = ['acc1', 'acc3'];
 
     const filteredEvents = events.filter((event) => {
-      const accountId =
-        event.item?.account?.id || event.item?.act || 'unknown';
+      const accountId = event.item?.account?.id || event.item?.act || 'unknown';
       return !hiddenAccountIds.includes(accountId);
     });
 
@@ -549,8 +590,7 @@ describe('Account visibility filtering', () => {
     const hiddenAccountIds = ['acc1', 'acc2'];
 
     const filteredEvents = events.filter((event) => {
-      const accountId =
-        event.item?.account?.id || event.item?.act || 'unknown';
+      const accountId = event.item?.account?.id || event.item?.act || 'unknown';
       return !hiddenAccountIds.includes(accountId);
     });
 
@@ -593,8 +633,7 @@ describe('Account visibility filtering', () => {
     const hiddenAccountIds = ['acc1'];
 
     const filteredEvents = events.filter((event) => {
-      const accountId =
-        event.item?.account?.id || event.item?.act || 'unknown';
+      const accountId = event.item?.account?.id || event.item?.act || 'unknown';
       return !hiddenAccountIds.includes(accountId);
     });
 
@@ -703,7 +742,10 @@ describe('Display levels', () => {
   it('should toggle subcategories level independently', () => {
     let displayLevels = { ...defaultDisplayLevels };
 
-    displayLevels = { ...displayLevels, subcategories: !displayLevels.subcategories };
+    displayLevels = {
+      ...displayLevels,
+      subcategories: !displayLevels.subcategories,
+    };
 
     expect(displayLevels.accounts).toBe(true);
     expect(displayLevels.categories).toBe(true);

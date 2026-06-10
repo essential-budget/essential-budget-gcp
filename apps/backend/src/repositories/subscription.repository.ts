@@ -64,7 +64,9 @@ export class SubscriptionRepository extends BaseRepository<Subscription> {
 
   async upsert(data: SubscriptionData): Promise<Subscription | null> {
     // Check if subscription exists to determine if this is create or update
-    const existing = await this.findByUserId((data.user_id || data.userId) as string);
+    const existing = await this.findByUserId(
+      (data.user_id || data.userId) as string,
+    );
     const operation = existing ? 'updated' : 'created';
 
     const dbData = {
@@ -75,7 +77,8 @@ export class SubscriptionRepository extends BaseRepository<Subscription> {
       status: data.status,
       tier: data.tier,
       source: data.source,
-      current_period_start: data.current_period_start || data.currentPeriodStart,
+      current_period_start:
+        data.current_period_start || data.currentPeriodStart,
       current_period_end: data.current_period_end || data.currentPeriodEnd,
       cancel_at: data.cancel_at || data.cancelAt,
       canceled_at: data.canceled_at || data.canceledAt,
@@ -97,12 +100,23 @@ export class SubscriptionRepository extends BaseRepository<Subscription> {
         `;
 
         if (!user?.firebase_uid) {
-          console.warn('[SUBSCRIPTION] Cannot publish SSE: No firebase_uid found for user', transformedSubscription.userId);
+          console.warn(
+            '[SUBSCRIPTION] Cannot publish SSE: No firebase_uid found for user',
+            transformedSubscription.userId,
+          );
         } else if (!transformedSubscription.id) {
-          console.warn('[SUBSCRIPTION] Cannot publish SSE: No subscription ID in transformed data');
+          console.warn(
+            '[SUBSCRIPTION] Cannot publish SSE: No subscription ID in transformed data',
+          );
         } else {
           const event: SubscriptionChangeEvent = {
-            ...createBaseEvent('subscription', operation, user.firebase_uid, undefined, this.correlationId),
+            ...createBaseEvent(
+              'subscription',
+              operation,
+              user.firebase_uid,
+              undefined,
+              this.correlationId,
+            ),
             eventType: 'subscription',
             entityId: transformedSubscription.id,
             data: transformedSubscription,
@@ -122,7 +136,9 @@ export class SubscriptionRepository extends BaseRepository<Subscription> {
         console.error('[SUBSCRIPTION] Failed to publish SSE event:', error);
       }
     } else {
-      console.warn('[SUBSCRIPTION] Cannot publish SSE: transformedSubscription is null');
+      console.warn(
+        '[SUBSCRIPTION] Cannot publish SSE: transformedSubscription is null',
+      );
     }
 
     return transformedSubscription;
@@ -230,7 +246,9 @@ export class SubscriptionRepository extends BaseRepository<Subscription> {
     return subscription;
   }
 
-  private transformToFrontend(subscription: Record<string, unknown> | null): Subscription | null {
+  private transformToFrontend(
+    subscription: Record<string, unknown> | null,
+  ): Subscription | null {
     if (!subscription) return null;
 
     // If no subscription record (id is null) and no manual premium override,
@@ -251,14 +269,24 @@ export class SubscriptionRepository extends BaseRepository<Subscription> {
       currentPeriodStart: subscription.current_period_start as Date | undefined,
       currentPeriodEnd: subscription.current_period_end as Date | undefined,
       cancelAt: subscription.cancel_at as Date | undefined,
-      cancelAtPeriodEnd: subscription.cancel_at_period_end as boolean | undefined,
+      cancelAtPeriodEnd: subscription.cancel_at_period_end as
+        | boolean
+        | undefined,
       canceledAt: subscription.canceled_at as Date | undefined,
       trialStart: subscription.trial_start as Date | undefined,
       trialEnd: subscription.trial_end as Date | undefined,
-      manualPremiumOverride: subscription.manual_premium_override as boolean | undefined,
-      manualPremiumReason: subscription.manual_premium_reason as string | undefined,
-      manualPremiumSetAt: subscription.manual_premium_set_at as Date | undefined,
-      manualPremiumSetBy: subscription.manual_premium_set_by as string | undefined,
+      manualPremiumOverride: subscription.manual_premium_override as
+        | boolean
+        | undefined,
+      manualPremiumReason: subscription.manual_premium_reason as
+        | string
+        | undefined,
+      manualPremiumSetAt: subscription.manual_premium_set_at as
+        | Date
+        | undefined,
+      manualPremiumSetBy: subscription.manual_premium_set_by as
+        | string
+        | undefined,
       createdAt: (subscription.created_at as Date) || null,
       updatedAt: (subscription.updated_at as Date) || null,
     };
@@ -268,7 +296,9 @@ export class SubscriptionRepository extends BaseRepository<Subscription> {
 /**
  * Factory function to create a new SubscriptionRepository instance
  */
-export function createSubscriptionRepository(options?: import('./base.repository').RepositoryOptions): SubscriptionRepository {
+export function createSubscriptionRepository(
+  options?: import('./base.repository').RepositoryOptions,
+): SubscriptionRepository {
   return new SubscriptionRepository(options);
 }
 

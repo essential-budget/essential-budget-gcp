@@ -148,7 +148,11 @@ export class ItemApiService {
     return created;
   }
 
-  async updateItem(id: string, updates: Partial<Item>, opts?: ApiCallOptions): Promise<void> {
+  async updateItem(
+    id: string,
+    updates: Partial<Item>,
+    opts?: ApiCallOptions,
+  ): Promise<void> {
     if (!this.stateManager.budgetId) throw new Error('No budget selected');
 
     const currentItems = this.stateManager.currentItems ?? [];
@@ -169,7 +173,10 @@ export class ItemApiService {
         validate: () => {
           const result = UpdateItemSchema.safeParse(updates);
           if (!result.success) {
-            console.error('[OPTIMISTIC:update-item] Validation failed:', result.error);
+            console.error(
+              '[OPTIMISTIC:update-item] Validation failed:',
+              result.error,
+            );
             // Throw with the first issue's path+message so the toast surfaces
             // an actionable hint instead of a bare "Validation failed".
             const issue = result.error.issues[0];
@@ -182,7 +189,9 @@ export class ItemApiService {
 
         optimisticUpdate: () => {
           const optimisticItem = { ...currentItem, ...updates };
-          const updatedItems = currentItems.map((i) => (i.id === id ? optimisticItem : i));
+          const updatedItems = currentItems.map((i) =>
+            i.id === id ? optimisticItem : i,
+          );
           this.stateManager.setItems(updatedItems);
 
           if (currentSelectedItem?.id === id) {
@@ -204,7 +213,9 @@ export class ItemApiService {
           // Update state with the server response to ensure we have real schedule IDs
           // This is critical for new schedules that don't have IDs until saved
           const currentItems = this.stateManager.currentItems ?? [];
-          const finalItems = currentItems.map((i) => (i.id === id ? updatedItem : i));
+          const finalItems = currentItems.map((i) =>
+            i.id === id ? updatedItem : i,
+          );
           this.stateManager.setItems(finalItems);
 
           if (this.stateManager.currentSelectedItem?.id === id) {
@@ -270,7 +281,12 @@ export class ItemApiService {
     );
   }
 
-  async markItemResolved(itemId: string, scheduleId: string, position: number, opts?: ApiCallOptions): Promise<void> {
+  async markItemResolved(
+    itemId: string,
+    scheduleId: string,
+    position: number,
+    opts?: ApiCallOptions,
+  ): Promise<void> {
     if (!this.stateManager.budgetId) throw new Error('No budget selected');
 
     const currentItems = this.stateManager.currentItems ?? [];
@@ -289,10 +305,18 @@ export class ItemApiService {
         operation: `mark-item-resolved:${itemId}:${scheduleId}:${position}`,
 
         optimisticUpdate: () => {
-          const updated = this.updateSchedulePositions(currentItems, itemId, scheduleId, position, 'res');
+          const updated = this.updateSchedulePositions(
+            currentItems,
+            itemId,
+            scheduleId,
+            position,
+            'res',
+          );
           this.stateManager.setItems(updated);
           if (currentSelectedItem?.id === itemId) {
-            this.stateManager.setSelectedItem(updated.find((i) => i.id === itemId) || null);
+            this.stateManager.setSelectedItem(
+              updated.find((i) => i.id === itemId) || null,
+            );
           }
           return undefined;
         },
@@ -335,8 +359,12 @@ export class ItemApiService {
 
     const accountId = itemEvent.change?.act || itemEvent.item.act;
     const categoryType = itemEvent.change?.cat
-      ? this.stateManager.currentCategories?.find((c) => c.id === itemEvent.change?.cat)?.typ
-      : this.stateManager.currentCategories?.find((c) => c.id === itemEvent.item.cat)?.typ;
+      ? this.stateManager.currentCategories?.find(
+          (c) => c.id === itemEvent.change?.cat,
+        )?.typ
+      : this.stateManager.currentCategories?.find(
+          (c) => c.id === itemEvent.item.cat,
+        )?.typ;
 
     return await this.mutationPipeline.executeMutation(
       'item',
@@ -346,12 +374,18 @@ export class ItemApiService {
 
         optimisticUpdate: () => {
           const updatedItems = this.updateSchedulePositions(
-            currentItems, itemEvent.item.id, itemEvent.schId, itemEvent.pos, 'res'
+            currentItems,
+            itemEvent.item.id,
+            itemEvent.schId,
+            itemEvent.pos,
+            'res',
           );
           this.stateManager.setItems(updatedItems);
 
           if (currentSelectedItem?.id === itemEvent.item.id) {
-            this.stateManager.setSelectedItem(updatedItems.find((i) => i.id === itemEvent.item.id) || null);
+            this.stateManager.setSelectedItem(
+              updatedItems.find((i) => i.id === itemEvent.item.id) || null,
+            );
           }
 
           if (accountId && status === 'R') {
@@ -360,22 +394,29 @@ export class ItemApiService {
             // was already applied at insert time via applyTransactionBalanceImpact —
             // applying it again here would double-count, then SSE confirmation
             // would revert it (visible flicker).
-            const hasTxs = !!itemEvent.change?.txs && itemEvent.change.txs.length > 0;
+            const hasTxs =
+              !!itemEvent.change?.txs && itemEvent.change.txs.length > 0;
 
             if (!hasTxs) {
-              const balanceAmount = Math.abs(itemEvent.change?.amt ?? itemEvent.amt ?? 0);
-              const destAccountId = categoryType === 'T'
-                ? (itemEvent.change?.xfr ?? itemEvent.item.xfr)
-                : undefined;
+              const balanceAmount = Math.abs(
+                itemEvent.change?.amt ?? itemEvent.amt ?? 0,
+              );
+              const destAccountId =
+                categoryType === 'T'
+                  ? (itemEvent.change?.xfr ?? itemEvent.item.xfr)
+                  : undefined;
 
               const updatedAccounts = currentAccounts.map((a) => {
                 if (destAccountId) {
-                  if (a.id === accountId) return { ...a, bal: a.bal - balanceAmount };
-                  if (a.id === destAccountId) return { ...a, bal: a.bal + balanceAmount };
+                  if (a.id === accountId)
+                    return { ...a, bal: a.bal - balanceAmount };
+                  if (a.id === destAccountId)
+                    return { ...a, bal: a.bal + balanceAmount };
                   return a;
                 }
                 if (a.id === accountId) {
-                  const balanceChange = categoryType === 'I' ? balanceAmount : -balanceAmount;
+                  const balanceChange =
+                    categoryType === 'I' ? balanceAmount : -balanceAmount;
                   return { ...a, bal: a.bal + balanceChange };
                 }
                 return a;
@@ -383,7 +424,9 @@ export class ItemApiService {
               this.stateManager.setAccounts(updatedAccounts);
 
               if (currentSelectedAccount) {
-                const updatedSelected = updatedAccounts.find((a) => a.id === currentSelectedAccount.id);
+                const updatedSelected = updatedAccounts.find(
+                  (a) => a.id === currentSelectedAccount.id,
+                );
                 if (updatedSelected) {
                   this.stateManager.setSelectedAccount(updatedSelected);
                 }
@@ -395,10 +438,14 @@ export class ItemApiService {
         },
 
         apiCall: async () => {
-          const payload = actualAmount !== undefined
-            ? { itemEvent: { ...itemEvent, actualAmount }, status }
-            : { itemEvent, status };
-          const result = await this.apiClient.request<{ success: boolean; historyId: string }>(
+          const payload =
+            actualAmount !== undefined
+              ? { itemEvent: { ...itemEvent, actualAmount }, status }
+              : { itemEvent, status };
+          const result = await this.apiClient.request<{
+            success: boolean;
+            historyId: string;
+          }>(
             'POST',
             `/api/budgets/${this.stateManager.budgetId}/items/${itemEvent.item.id}/resolve-event`,
             payload,
@@ -424,7 +471,12 @@ export class ItemApiService {
     );
   }
 
-  async markItemDeleted(itemId: string, scheduleId: string, position: number, opts?: ApiCallOptions): Promise<void> {
+  async markItemDeleted(
+    itemId: string,
+    scheduleId: string,
+    position: number,
+    opts?: ApiCallOptions,
+  ): Promise<void> {
     if (!this.stateManager.budgetId) throw new Error('No budget selected');
 
     const currentItems = this.stateManager.currentItems ?? [];
@@ -443,10 +495,18 @@ export class ItemApiService {
         operation: `mark-item-deleted:${itemId}:${scheduleId}:${position}`,
 
         optimisticUpdate: () => {
-          const updated = this.updateSchedulePositions(currentItems, itemId, scheduleId, position, 'del');
+          const updated = this.updateSchedulePositions(
+            currentItems,
+            itemId,
+            scheduleId,
+            position,
+            'del',
+          );
           this.stateManager.setItems(updated);
           if (currentSelectedItem?.id === itemId) {
-            this.stateManager.setSelectedItem(updated.find((i) => i.id === itemId) || null);
+            this.stateManager.setSelectedItem(
+              updated.find((i) => i.id === itemId) || null,
+            );
           }
           return undefined;
         },
@@ -474,7 +534,10 @@ export class ItemApiService {
   /**
    * Atomically delete an item event in a single ACID transaction.
    */
-  async deleteItemEventAtomic(itemEvent: ItemEvent, opts?: ApiCallOptions): Promise<{ success: boolean; historyId: string }> {
+  async deleteItemEventAtomic(
+    itemEvent: ItemEvent,
+    opts?: ApiCallOptions,
+  ): Promise<{ success: boolean; historyId: string }> {
     if (!this.stateManager.budgetId) throw new Error('No budget selected');
 
     const currentItems = this.stateManager.currentItems ?? [];
@@ -488,17 +551,26 @@ export class ItemApiService {
 
         optimisticUpdate: () => {
           const updated = this.updateSchedulePositions(
-            currentItems, itemEvent.item.id, itemEvent.schId, itemEvent.pos, 'del'
+            currentItems,
+            itemEvent.item.id,
+            itemEvent.schId,
+            itemEvent.pos,
+            'del',
           );
           this.stateManager.setItems(updated);
           if (currentSelectedItem?.id === itemEvent.item.id) {
-            this.stateManager.setSelectedItem(updated.find((i) => i.id === itemEvent.item.id) || null);
+            this.stateManager.setSelectedItem(
+              updated.find((i) => i.id === itemEvent.item.id) || null,
+            );
           }
           return undefined;
         },
 
         apiCall: async () => {
-          const result = await this.apiClient.request<{ success: boolean; historyId: string }>(
+          const result = await this.apiClient.request<{
+            success: boolean;
+            historyId: string;
+          }>(
             'POST',
             `/api/budgets/${this.stateManager.budgetId}/items/${itemEvent.item.id}/delete-event`,
             { itemEvent },

@@ -78,10 +78,17 @@ export interface SSEConnectionManagerConfig {
 export interface EventBus {
   publish(channel: string, event: SSEEvent): Promise<void>;
   subscribe(channel: string, handler: (event: SSEEvent) => void): Promise<void>;
-  unsubscribe(channel: string, handler: (event: SSEEvent) => void): Promise<void>;
+  unsubscribe(
+    channel: string,
+    handler: (event: SSEEvent) => void,
+  ): Promise<void>;
 
   // Pending event storage (guaranteed delivery)
-  storePendingEvent(userId: string, eventId: string, event: SSEEvent): Promise<void>;
+  storePendingEvent(
+    userId: string,
+    eventId: string,
+    event: SSEEvent,
+  ): Promise<void>;
   ackEvents(userId: string, eventIds: string[]): Promise<void>;
   getPendingEvents(userId: string): Promise<SSEEvent[]>;
 
@@ -92,8 +99,13 @@ export interface EventBus {
   getConnectionStats(): Promise<{ total: number; uniqueUsers: number }>;
 
   // Instance tracking
-  updateInstanceStats(instanceId: string, connectionCount: number): Promise<void>;
-  getInstanceStats(): Promise<Array<{ instanceId: string; connections: number; lastSeen: string }>>;
+  updateInstanceStats(
+    instanceId: string,
+    connectionCount: number,
+  ): Promise<void>;
+  getInstanceStats(): Promise<
+    Array<{ instanceId: string; connections: number; lastSeen: string }>
+  >;
 
   // Lifecycle
   initialize(): Promise<void>;

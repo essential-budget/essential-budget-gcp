@@ -86,7 +86,7 @@ function assertSafeIdentifier(value: string, fieldName: string): void {
   if (!SAFE_PG_IDENTIFIER.test(value)) {
     throw new Error(
       `[bootstrap] ${fieldName}=${JSON.stringify(value)} contains characters ` +
-        'disallowed for Postgres identifier interpolation'
+        'disallowed for Postgres identifier interpolation',
     );
   }
 }
@@ -99,7 +99,8 @@ function readEnv(): BootstrapEnv {
 
   if (!password) throw new Error('[bootstrap] POSTGRES_PASSWORD is required');
   if (!host) throw new Error('[bootstrap] POSTGRES_HOST is required');
-  if (!stagingDbName) throw new Error('[bootstrap] STAGING_DB_NAME is required');
+  if (!stagingDbName)
+    throw new Error('[bootstrap] STAGING_DB_NAME is required');
   if (!targetUser) throw new Error('[bootstrap] TARGET_DB_USER is required');
 
   assertSafeIdentifier(stagingDbName, 'STAGING_DB_NAME');
@@ -110,7 +111,7 @@ function readEnv(): BootstrapEnv {
 
 function connect(env: BootstrapEnv, database: string) {
   return postgres({
-    host: env.host,        // Unix socket directory (postgres library auto-detects)
+    host: env.host, // Unix socket directory (postgres library auto-detects)
     user: 'postgres',
     password: env.password,
     database,
@@ -145,7 +146,7 @@ async function phaseA(env: BootstrapEnv): Promise<void> {
     // sql-injection-ignore: env.targetUser validated by assertSafeIdentifier in readEnv (regex rejects any char that could escape a double-quoted identifier)
     await sql.unsafe(
       `GRANT db_owner TO "${env.targetUser}";` +
-      `GRANT db_app   TO "${env.targetUser}";`
+        `GRANT db_app   TO "${env.targetUser}";`,
     );
 
     console.log('[bootstrap] Phase A complete');
@@ -155,7 +156,9 @@ async function phaseA(env: BootstrapEnv): Promise<void> {
 }
 
 async function phaseB(env: BootstrapEnv): Promise<void> {
-  console.log(`[bootstrap] Phase B: schema-level grants (in ${env.stagingDbName})`);
+  console.log(
+    `[bootstrap] Phase B: schema-level grants (in ${env.stagingDbName})`,
+  );
   const sql = connect(env, env.stagingDbName);
   try {
     // Make db_owner own the database. Database owners get implicit privileges
@@ -163,7 +166,7 @@ async function phaseB(env: BootstrapEnv): Promise<void> {
     // Postgres parameterized queries don't bind identifiers like database names.
     // sql-injection-ignore: env.stagingDbName validated by assertSafeIdentifier in readEnv (regex rejects any char that could escape a double-quoted identifier)
     await sql.unsafe(
-      `ALTER DATABASE "${env.stagingDbName}" OWNER TO db_owner;`
+      `ALTER DATABASE "${env.stagingDbName}" OWNER TO db_owner;`,
     );
 
     // Schema-level grants for the public schema. PG15+ does not grant CREATE

@@ -27,7 +27,10 @@ import { z } from 'zod';
 import { createPlaidRepository } from '../../repositories/plaid.repository';
 import { createNotificationRepository } from '../../repositories/notification.repository';
 import { createUserRepository } from '../../repositories/user.repository';
-import { publishPlaidEvent, createPlaidItemUpdatedEvent } from '../../services/PlaidEventPublisher';
+import {
+  publishPlaidEvent,
+  createPlaidItemUpdatedEvent,
+} from '../../services/PlaidEventPublisher';
 import { verifyPlaidWebhook } from '../../services/PlaidWebhookVerifier';
 import { env, config } from '../../lib/config/env';
 import { transaction } from '../../db/config';
@@ -73,7 +76,8 @@ plaidWebhook.post('/', async (c) => {
 
   // Verify webhook signature in all environments except explicit local development sandbox.
   // Both conditions must be true to skip: sandbox mode AND development environment.
-  const skipVerification = env.PLAID_ENV === 'sandbox' && config.nodeEnv === 'development';
+  const skipVerification =
+    env.PLAID_ENV === 'sandbox' && config.nodeEnv === 'development';
   if (!skipVerification) {
     if (!plaidVerification) {
       console.warn('[Plaid Webhook] Missing verification header');
@@ -131,7 +135,9 @@ plaidWebhook.post('/', async (c) => {
 
   const { webhook_type, webhook_code, item_id } = body;
 
-  console.log(`[Plaid Webhook] ${webhook_type}:${webhook_code} for item ${item_id}`);
+  console.log(
+    `[Plaid Webhook] ${webhook_type}:${webhook_code} for item ${item_id}`,
+  );
 
   // Find the item (no user context in webhooks)
   const plaidRepo = createPlaidRepository();
@@ -157,7 +163,7 @@ plaidWebhook.post('/', async (c) => {
           item,
           body,
           pgUserId,
-          firebaseUid
+          firebaseUid,
         );
         break;
 
@@ -236,7 +242,12 @@ const ITEM_ERROR_CODE_MAP: Record<string, 'requires_update' | 'disabled'> = {
  */
 function parseWebhookDate(
   value: string | undefined,
-  context: { webhookType: string; webhookCode: string; itemId: string; field: string },
+  context: {
+    webhookType: string;
+    webhookCode: string;
+    itemId: string;
+    field: string;
+  },
 ): Date | undefined {
   if (!value) return undefined;
   const parsed = new Date(value);
@@ -263,7 +274,7 @@ export async function handleItemWebhook(
   item: PlaidItemInfo,
   body: z.infer<typeof PlaidWebhookSchema>,
   pgUserId: string,
-  firebaseUid: string | null
+  firebaseUid: string | null,
 ): Promise<void> {
   const {
     error,
@@ -275,9 +286,13 @@ export async function handleItemWebhook(
 
   switch (webhookCode) {
     case 'ERROR': {
-      const errorCode = typeof error?.error_code === 'string' ? error.error_code : undefined;
-      const errorType = typeof error?.error_type === 'string' ? error.error_type : undefined;
-      const targetStatus = errorCode ? ITEM_ERROR_CODE_MAP[errorCode] : undefined;
+      const errorCode =
+        typeof error?.error_code === 'string' ? error.error_code : undefined;
+      const errorType =
+        typeof error?.error_type === 'string' ? error.error_type : undefined;
+      const targetStatus = errorCode
+        ? ITEM_ERROR_CODE_MAP[errorCode]
+        : undefined;
 
       if (!targetStatus) {
         // Unknown / unmapped error_code. Don't mutate item status or create
@@ -296,14 +311,18 @@ export async function handleItemWebhook(
       // terminal cases. The map decides the item-level status.
       await transaction(async (tx) => {
         const plaidRepo = createPlaidRepository(tx);
-        const notificationRepo = createNotificationRepository({ transactionClient: tx });
+        const notificationRepo = createNotificationRepository({
+          transactionClient: tx,
+        });
 
         await plaidRepo.updateItemStatus(pgUserId, item.id, targetStatus);
         await notificationRepo.createPlaidReauthNotification(
           pgUserId,
           item.id,
           item.institution_name,
-          targetStatus === 'requires_update' ? 'login_required' : 'permission_revoked',
+          targetStatus === 'requires_update'
+            ? 'login_required'
+            : 'permission_revoked',
           firebaseUid ?? undefined,
         );
       });
@@ -311,14 +330,23 @@ export async function handleItemWebhook(
       // Publish SSE event outside transaction (non-critical, fire-and-forget)
       if (firebaseUid) {
         try {
-          const event = createPlaidItemUpdatedEvent(firebaseUid, item.id, targetStatus);
+          const event = createPlaidItemUpdatedEvent(
+            firebaseUid,
+            item.id,
+            targetStatus,
+          );
           await publishPlaidEvent(event);
         } catch (sseError) {
-          console.warn('[Plaid Webhook] Failed to publish SSE event:', sseError);
+          console.warn(
+            '[Plaid Webhook] Failed to publish SSE event:',
+            sseError,
+          );
         }
       }
 
-      console.log(`[Plaid Webhook] Item ${item.id} ${targetStatus} (error_code: ${errorCode})`);
+      console.log(
+        `[Plaid Webhook] Item ${item.id} ${targetStatus} (error_code: ${errorCode})`,
+      );
       break;
     }
 
@@ -326,28 +354,39 @@ export async function handleItemWebhook(
       // Atomically update status and create/clear notifications
       await transaction(async (tx) => {
         const plaidRepo = createPlaidRepository(tx);
-        const notificationRepo = createNotificationRepository({ transactionClient: tx });
+        const notificationRepo = createNotificationRepository({
+          transactionClient: tx,
+        });
 
         await plaidRepo.updateItemStatus(pgUserId, item.id, 'active');
         await notificationRepo.createPlaidConnectionRestoredNotification(
           pgUserId,
           item.id,
           item.institution_name,
-          firebaseUid ?? undefined
+          firebaseUid ?? undefined,
         );
       });
 
       // Publish SSE event outside transaction (non-critical)
       if (firebaseUid) {
         try {
-          const event = createPlaidItemUpdatedEvent(firebaseUid, item.id, 'active');
+          const event = createPlaidItemUpdatedEvent(
+            firebaseUid,
+            item.id,
+            'active',
+          );
           await publishPlaidEvent(event);
         } catch (sseError) {
-          console.warn('[Plaid Webhook] Failed to publish SSE event:', sseError);
+          console.warn(
+            '[Plaid Webhook] Failed to publish SSE event:',
+            sseError,
+          );
         }
       }
 
-      console.log(`[Plaid Webhook] Item ${item.id} connection restored, notification created`);
+      console.log(
+        `[Plaid Webhook] Item ${item.id} connection restored, notification created`,
+      );
       break;
 
     case 'PENDING_EXPIRATION': {
@@ -365,11 +404,11 @@ export async function handleItemWebhook(
         item.id,
         item.institution_name,
         expirationDate,
-        firebaseUid ?? undefined
+        firebaseUid ?? undefined,
       );
 
       console.log(
-        `[Plaid Webhook] Item ${item.id} consent expiring${expirationDate ? ` on ${expirationDate.toISOString()}` : ''}, notification created`
+        `[Plaid Webhook] Item ${item.id} consent expiring${expirationDate ? ` on ${expirationDate.toISOString()}` : ''}, notification created`,
       );
       break;
     }
@@ -395,11 +434,11 @@ export async function handleItemWebhook(
         item.id,
         item.institution_name,
         disconnectDate,
-        firebaseUid ?? undefined
+        firebaseUid ?? undefined,
       );
 
       console.log(
-        `[Plaid Webhook] Item ${item.id} pending disconnect${disconnectDate ? ` on ${disconnectDate.toISOString()}` : ''}${reason ? ` (reason: ${reason})` : ''}, notification created`
+        `[Plaid Webhook] Item ${item.id} pending disconnect${disconnectDate ? ` on ${disconnectDate.toISOString()}` : ''}${reason ? ` (reason: ${reason})` : ''}, notification created`,
       );
       break;
     }
@@ -408,7 +447,9 @@ export async function handleItemWebhook(
       // Atomically update status and create notification
       await transaction(async (tx) => {
         const plaidRepo = createPlaidRepository(tx);
-        const notificationRepo = createNotificationRepository({ transactionClient: tx });
+        const notificationRepo = createNotificationRepository({
+          transactionClient: tx,
+        });
 
         await plaidRepo.updateItemStatus(pgUserId, item.id, 'disabled');
         await notificationRepo.createPlaidReauthNotification(
@@ -416,16 +457,23 @@ export async function handleItemWebhook(
           item.id,
           item.institution_name,
           'permission_revoked',
-          firebaseUid ?? undefined
+          firebaseUid ?? undefined,
         );
       });
 
       if (firebaseUid) {
         try {
-          const event = createPlaidItemUpdatedEvent(firebaseUid, item.id, 'disabled');
+          const event = createPlaidItemUpdatedEvent(
+            firebaseUid,
+            item.id,
+            'disabled',
+          );
           await publishPlaidEvent(event);
         } catch (sseError) {
-          console.warn('[Plaid Webhook] Failed to publish SSE event:', sseError);
+          console.warn(
+            '[Plaid Webhook] Failed to publish SSE event:',
+            sseError,
+          );
         }
       }
 
@@ -453,7 +501,7 @@ export async function handleItemWebhook(
       // change.
       if (!account_id) {
         console.warn(
-          `[Plaid Webhook] USER_ACCOUNT_REVOKED for item ${item.id} missing account_id; skipping`
+          `[Plaid Webhook] USER_ACCOUNT_REVOKED for item ${item.id} missing account_id; skipping`,
         );
         break;
       }
@@ -462,12 +510,12 @@ export async function handleItemWebhook(
       const result = await plaidRepo.deleteAccountByPlaidAccountId(
         pgUserId,
         item.id,
-        account_id
+        account_id,
       );
 
       if (!result.deleted) {
         console.log(
-          `[Plaid Webhook] USER_ACCOUNT_REVOKED for item ${item.id}, account ${account_id}: account not found locally (already removed?)`
+          `[Plaid Webhook] USER_ACCOUNT_REVOKED for item ${item.id}, account ${account_id}: account not found locally (already removed?)`,
         );
         break;
       }
@@ -477,15 +525,22 @@ export async function handleItemWebhook(
       // affected row.
       if (firebaseUid) {
         try {
-          const event = createPlaidItemUpdatedEvent(firebaseUid, item.id, 'active');
+          const event = createPlaidItemUpdatedEvent(
+            firebaseUid,
+            item.id,
+            'active',
+          );
           await publishPlaidEvent(event);
         } catch (sseError) {
-          console.warn('[Plaid Webhook] Failed to publish SSE event:', sseError);
+          console.warn(
+            '[Plaid Webhook] Failed to publish SSE event:',
+            sseError,
+          );
         }
       }
 
       console.log(
-        `[Plaid Webhook] Item ${item.id} account ${account_id} revoked${result.budgetAccountId ? ` (unlinked budget account ${result.budgetAccountId})` : ''}`
+        `[Plaid Webhook] Item ${item.id} account ${account_id} revoked${result.budgetAccountId ? ` (unlinked budget account ${result.budgetAccountId})` : ''}`,
       );
       break;
     }
@@ -501,7 +556,7 @@ export async function handleItemWebhook(
 async function handleTransactionsWebhook(
   webhookCode: string,
   item: PlaidItemInfo,
-  _body: z.infer<typeof PlaidWebhookSchema>
+  _body: z.infer<typeof PlaidWebhookSchema>,
 ): Promise<void> {
   switch (webhookCode) {
     case 'SYNC_UPDATES_AVAILABLE':
@@ -512,16 +567,22 @@ async function handleTransactionsWebhook(
 
     case 'HISTORICAL_UPDATE':
       // Historical data ready
-      console.log(`[Plaid Webhook] Historical update ready for item ${item.id}`);
+      console.log(
+        `[Plaid Webhook] Historical update ready for item ${item.id}`,
+      );
       break;
 
     case 'INITIAL_UPDATE':
       // Initial transaction pull complete
-      console.log(`[Plaid Webhook] Initial update complete for item ${item.id}`);
+      console.log(
+        `[Plaid Webhook] Initial update complete for item ${item.id}`,
+      );
       break;
 
     default:
-      console.log(`[Plaid Webhook] Unhandled TRANSACTIONS code: ${webhookCode}`);
+      console.log(
+        `[Plaid Webhook] Unhandled TRANSACTIONS code: ${webhookCode}`,
+      );
   }
 }
 

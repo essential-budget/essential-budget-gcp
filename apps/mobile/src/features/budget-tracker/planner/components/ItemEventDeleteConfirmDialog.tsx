@@ -45,18 +45,27 @@ const ItemEventDeleteConfirmDialog: React.FC<
   };
 
   return (
-    <StandardModalLayout isOpen={isOpen} onClose={onClose} title="Delete Event" useReadableFonts>
+    <StandardModalLayout
+      isOpen={isOpen}
+      onClose={onClose}
+      title="Delete Event"
+      useReadableFonts
+    >
       <IonContent>
         <div className="ion-padding">
           {/* Warning */}
           <IonText>
             <p style={{ marginBottom: '1rem' }}>
-              Are you sure you want to permanently delete event "{itemEvent.nm}"?
+              Are you sure you want to permanently delete event "{itemEvent.nm}
+              "?
             </p>
           </IonText>
 
           <IonText>
-            <p>Event #{itemEvent.pos} will be permanently removed from the planner.</p>
+            <p>
+              Event #{itemEvent.pos} will be permanently removed from the
+              planner.
+            </p>
           </IonText>
 
           {hasInsertedTxs && (
@@ -82,11 +91,11 @@ const ItemEventDeleteConfirmDialog: React.FC<
               <IonText color="dark">
                 <p style={{ margin: 0, fontSize: '0.9em' }}>
                   <strong>Account balance won't be adjusted.</strong> The
-                  transactions on this event already moved your account
-                  balance when they were added. Deleting the event archives
-                  the transactions but leaves the balance change in place.
-                  If that's not what you want, update your account balance
-                  manually after deleting.
+                  transactions on this event already moved your account balance
+                  when they were added. Deleting the event archives the
+                  transactions but leaves the balance change in place. If that's
+                  not what you want, update your account balance manually after
+                  deleting.
                 </p>
               </IonText>
             </div>
