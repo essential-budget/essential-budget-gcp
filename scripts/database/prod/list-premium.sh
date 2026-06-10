@@ -22,7 +22,8 @@ admin_job_deploy
 # ----- 2. List (read-only, no confirmation needed) -----
 echo ""
 print_info "Listing users with manual premium access..."
-if ! admin_job_run abort scripts/admin-premium.ts list; then
+if ! admin_job_run abort \
+    'exec bun run scripts/admin-premium.ts list'; then
     print_error "Listing failed (see output above)."
     exit 1
 fi

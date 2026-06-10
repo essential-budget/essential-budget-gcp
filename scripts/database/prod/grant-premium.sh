@@ -59,8 +59,9 @@ admin_job_deploy
 # ----- 2. Dry-run preview (writes nothing) -----
 echo ""
 print_info "Previewing the premium grant (dry-run - nothing is written)..."
-if ! admin_job_run abort scripts/admin-premium.ts grant \
-    --emails "$EMAILS" --reason "$REASON" --granted-by "$GRANTED_BY"; then
+if ! admin_job_run abort \
+    'exec bun run scripts/admin-premium.ts grant --emails "$A1" --reason "$A2" --granted-by "$A3"' \
+    "$EMAILS" "$REASON" "$GRANTED_BY"; then
     print_error "Dry-run preview failed (see output above). Aborting - nothing was written."
     exit 1
 fi
@@ -82,8 +83,9 @@ fi
 # ----- 4. Commit the grant -----
 echo ""
 print_info "Committing the premium grant on production..."
-if admin_job_run warn scripts/admin-premium.ts grant \
-    --emails "$EMAILS" --reason "$REASON" --granted-by "$GRANTED_BY" --execute; then
+if admin_job_run warn \
+    'exec bun run scripts/admin-premium.ts grant --emails "$A1" --reason "$A2" --granted-by "$A3" --execute' \
+    "$EMAILS" "$REASON" "$GRANTED_BY"; then
     echo ""
     print_success "Premium grant committed. Per-user results are shown in the output above."
     print_info "To revoke access, run: ./scripts/database/prod/revoke-premium.sh <email>"

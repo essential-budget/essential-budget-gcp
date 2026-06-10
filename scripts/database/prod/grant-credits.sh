@@ -76,8 +76,9 @@ admin_job_deploy
 # ----- 2. Dry-run preview (writes nothing) -----
 echo ""
 print_info "Previewing the grant (dry-run - nothing is written)..."
-if ! admin_job_run abort scripts/admin-grant-credits.ts \
-    --email "$EMAIL" --amount "$AMOUNT" --granted-by "$GRANTED_BY" --reason "$REASON"; then
+if ! admin_job_run abort \
+    'exec bun run scripts/admin-grant-credits.ts --email "$A1" --amount "$A2" --granted-by "$A3" --reason "$A4"' \
+    "$EMAIL" "$AMOUNT" "$GRANTED_BY" "$REASON"; then
     print_error "Dry-run preview failed (see output above). Aborting - nothing was written."
     exit 1
 fi
@@ -100,8 +101,9 @@ fi
 # ----- 4. Commit the grant -----
 echo ""
 print_info "Committing the grant on production..."
-if admin_job_run warn scripts/admin-grant-credits.ts \
-    --email "$EMAIL" --amount "$AMOUNT" --granted-by "$GRANTED_BY" --reason "$REASON" --execute; then
+if admin_job_run warn \
+    'exec bun run scripts/admin-grant-credits.ts --email "$A1" --amount "$A2" --granted-by "$A3" --reason "$A4" --execute' \
+    "$EMAIL" "$AMOUNT" "$GRANTED_BY" "$REASON"; then
     echo ""
     print_success "Grant committed. The new balance is shown in the output above."
     print_info "If the user has the app open, their balance refreshes on next load (the SSE push is best-effort and off for this job)."

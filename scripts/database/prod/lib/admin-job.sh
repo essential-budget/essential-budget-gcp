@@ -14,13 +14,15 @@
 #   admin_job_reject_pipes VALUE...   - refuse values containing '|' (arg delimiter)
 #   admin_job_require_account         - resolve the gcloud account into ADMIN_JOB_ACCOUNT
 #   admin_job_deploy                  - create/refresh the job (idempotent)
-#   admin_job_run <abort|warn> SCRIPT [ARGS...]
-#       Runs `bun run SCRIPT ARGS...` as one job execution, then prints that
-#       execution's output from Cloud Logging. <abort|warn> picks the behavior
-#       when the output cannot be displayed: 'abort' returns non-zero (use for
-#       previews and read-only commands, so nobody confirms blind), 'warn'
-#       prints the Cloud Console URL and keeps the task's exit code (use for
-#       commits, where the task result matters more than the log fetch).
+#   admin_job_run <abort|warn> <sh-template> [VALUE...]
+#       Runs the <sh-template> (a /bin/sh -c script of trusted literals that
+#       refers to operator VALUEs only as "$A1".."$An") as one job execution,
+#       then prints that execution's output from Cloud Logging. The VALUEs ride
+#       as per-execution env vars, not --args list elements - see the function
+#       for why. <abort|warn> picks the behavior when the output cannot be
+#       displayed: 'abort' returns non-zero (previews/read-only, so nobody
+#       confirms blind), 'warn' prints the Cloud Console URL and keeps the
+#       task's exit code (commits, where the task result matters more).
 #
 # Operator prerequisites (confirm once, see scripts/database/README.md):
 #   - Authenticated gcloud account with, ON THE PROJECT: roles/run.developer
@@ -56,10 +58,9 @@ print_success() { echo -e "${GREEN}✓ $1${NC}"; }
 print_info()    { echo -e "${YELLOW}ℹ $1${NC}"; }
 print_debug()   { echo -e "${BLUE}🔍 $1${NC}"; }
 
-# Values are interpolated into the gcloud --args string, which uses the '^|^'
-# alternate delimiter (so values may contain commas and spaces). A literal '|'
-# in ANY of them would split into extra argv tokens - e.g. a granted-by of
-# 'me|--execute' would turn a dry-run preview into a real commit - so reject it.
+# Operator values ride as A* env vars in a '^|^'-delimited --update-env-vars
+# string (so they may contain commas, spaces and '='). A literal '|' in any of
+# them would split into extra env entries and corrupt the values, so reject it.
 admin_job_reject_pipes() {
     local value
     for value in "$@"; do
@@ -89,9 +90,12 @@ admin_job_require_account() {
 
 # Create or refresh the job (idempotent). Refreshing on every run is deliberate:
 # it re-pins the image digest so the job always runs the current backend code.
-# REDIS_DISABLED=1: this job has no Redis. Without it the backend's Redis client
-# would retry localhost:6379 forever, flooding the log output the operator reads
-# and stalling each run.
+# --command /bin/sh: every execution overrides --args with a `-c <script>` that
+# execs `bun run <admin script>` with its arguments pulled from per-execution
+# env vars (see admin_job_run for why). The `-c true` here is just a benign
+# default; real invocations always override --args. REDIS_DISABLED=1: this job
+# has no Redis; without it the backend's Redis client would retry localhost:6379
+# forever, flooding the log output the operator reads and stalling each run.
 admin_job_deploy() {
     print_info "Ensuring the '$ADMIN_JOB_NAME' Cloud Run Job is up to date (in-VPC, appspot SA)..."
     gcloud run jobs deploy "$ADMIN_JOB_NAME" \
@@ -104,8 +108,8 @@ admin_job_deploy() {
         --subnet default \
         --vpc-egress private-ranges-only \
         --set-env-vars "DATABASE_URL=${ADMIN_JOB_DATABASE_URL},REDIS_DISABLED=1" \
-        --command bun \
-        --args "--version" \
+        --command /bin/sh \
+        --args "^|^-c|true" \
         --max-retries 0 \
         --task-timeout 300 \
         --quiet
@@ -163,26 +167,50 @@ admin_job_show_logs() {
 }
 
 # ----- Run one job execution. Returns the task exit code. -----
+# admin_job_run <abort|warn> <sh-template> [VALUE...]
+#
+# <sh-template> is a /bin/sh script (built from trusted literals in the wrapper)
+# that runs the backend admin script, referencing each operator-supplied VALUE
+# ONLY as "$A1", "$A2", ... - never inlined. The VALUEs are delivered as
+# per-execution environment variables A1..An, so they are NOT gcloud --args list
+# elements. This sidesteps two hard gcloud --args limits at once:
+#   * a value beginning with '-' (argparse misreads it as a flag), and
+#   * the same value appearing twice - gcloud rejects "<value> cannot be
+#     specified multiple times" (e.g. a self-grant where --email == --granted-by).
+# It is also injection-safe: /bin/sh expands each A* value into exactly one argv
+# token and does not re-scan the expanded text for $(), backticks, etc.
 admin_job_run() {
     local on_missing_logs="$1" # 'abort' or 'warn' (see header)
-    shift
-    # gcloud splits --args on commas by default. Use the '^|^' alternate
-    # delimiter so values can contain commas/spaces (a '|' in any value must be
-    # rejected via admin_job_reject_pipes). The image's ENTRYPOINT is overridden
-    # by the job's --command bun; these --args become bun's arguments.
-    local args="^|^run" token
-    for token in "$@"; do
-        args="${args}|${token}"
-    done
+    local template="$2"        # /bin/sh -c script: literals + "$A1".."$An"
+    shift 2
 
-    # Capture the execution name from the execute call itself (NOT "the job's
-    # newest execution", which under concurrent runs can be someone else's).
-    # --format=value(name) prints it on stdout; progress goes to stderr.
+    # Bind the remaining positional VALUEs to env vars A1..An, passed as one
+    # ^|^-delimited --update-env-vars value (merged onto the job's deploy-time
+    # env, so DATABASE_URL/REDIS_DISABLED survive). Values may contain spaces,
+    # commas and '=', but never '|' (enforced by admin_job_reject_pipes), which
+    # is what makes '|' safe as the delimiter here. Duplicate values across
+    # distinct keys are fine - the dict is keyed by name, not value.
+    local env_args=() envspec="^|^" i=0 value
+    for value in "$@"; do
+        i=$((i + 1))
+        envspec="${envspec}A${i}=${value}|"
+    done
+    if [ "$i" -gt 0 ]; then
+        env_args=(--update-env-vars "${envspec%|}")
+    fi
+
+    # --command is fixed to /bin/sh at deploy time; per execution we override
+    # only --args (the '-c' script) and the A* env vars. The two --args elements
+    # ('-c' and the template) are always distinct, so the duplicate-value limit
+    # never trips. Capture the execution name from the execute call itself (NOT
+    # "the job's newest execution", which under concurrent runs can be someone
+    # else's). --format=value(name) prints it on stdout; progress goes to stderr.
     local rc=0 exec_name
     exec_name=$(gcloud run jobs execute "$ADMIN_JOB_NAME" \
         --region "$ADMIN_JOB_REGION" \
         --project "$ADMIN_JOB_PROJECT_ID" \
-        --args "$args" \
+        --args "^|^-c|${template}" \
+        ${env_args[@]+"${env_args[@]}"} \
         --wait \
         --quiet \
         --format="value(name)") || rc=$?

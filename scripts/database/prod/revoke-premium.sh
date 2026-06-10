@@ -46,7 +46,9 @@ admin_job_deploy
 # ----- 2. Dry-run preview (writes nothing) -----
 echo ""
 print_info "Previewing the revoke (dry-run - nothing is written)..."
-if ! admin_job_run abort scripts/admin-premium.ts revoke --email "$EMAIL"; then
+if ! admin_job_run abort \
+    'exec bun run scripts/admin-premium.ts revoke --email "$A1"' \
+    "$EMAIL"; then
     print_error "Dry-run preview failed (see output above). Aborting - nothing was written."
     exit 1
 fi
@@ -69,7 +71,9 @@ fi
 # ----- 4. Commit the revoke -----
 echo ""
 print_info "Committing the revoke on production..."
-if admin_job_run warn scripts/admin-premium.ts revoke --email "$EMAIL" --execute; then
+if admin_job_run warn \
+    'exec bun run scripts/admin-premium.ts revoke --email "$A1" --execute' \
+    "$EMAIL"; then
     echo ""
     print_success "Manual premium access revoked."
 else
