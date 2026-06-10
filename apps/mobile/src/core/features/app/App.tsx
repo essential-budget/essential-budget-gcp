@@ -35,6 +35,7 @@ import PrivateRoute from '@/core/route-guards/PrivateRoute';
 import LoginPage from '@/core/features/user-account/pages/LoginPage';
 import HomePage from '@/core/features/home/pages/HomePage';
 import PublicBudgetView from '@/features/budget-tracker/budgets-mgmt/pages/PublicBudgetView';
+import NavigationBridge from '@/core/components/NavigationBridge';
 import { PlatformIconProvider } from '@/core/features/platform/contexts/PlatformIconContext';
 import { ROUTES } from '@/core/features/app/Routes';
 import { useFontSize } from '@/core/hooks/useFontSize';
@@ -859,6 +860,7 @@ const App: React.FC = () => {
                 <AppProvider>
                     <NotificationProvider>
                       <IonReactRouter>
+                        <NavigationBridge />
                         <FullscreenOverlayProvider>
                           <AppContent />
                         </FullscreenOverlayProvider>

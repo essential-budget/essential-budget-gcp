@@ -27,6 +27,7 @@ import { useBulkInviteActions } from '../hooks/useBulkInviteActions';
 import AppHeader from '@/core/components/AppHeader/AppHeader';
 import NotificationItem from '../components/NotificationItem';
 import NotificationSettingsModal from '../components/NotificationSettingsModal';
+import BillReminderDiscoveryCard from '../components/BillReminderDiscoveryCard';
 import './NotificationsPage.scss';
 
 const NotificationsPage: React.FC = () => {
@@ -99,6 +100,10 @@ const NotificationsPage: React.FC = () => {
         <NotificationSettingsModal
           isOpen={isSettingsOpen}
           onClose={() => setIsSettingsOpen(false)}
+        />
+
+        <BillReminderDiscoveryCard
+          onOpenSettings={() => setIsSettingsOpen(true)}
         />
 
         {/* Loading state - shown only when notifications haven't loaded yet */}

@@ -41,6 +41,8 @@ import { notificationApi } from '@/services/api/entities/NotificationApiService'
 import { pushApi } from '@/services/api/entities/PushApiService';
 import { getCurrentVersion, applyUpdate } from '@/core/utils/VersionUtils';
 import { useAppToast } from '@/core/hooks/useAppToast';
+import { requestNavigation } from '@/core/utils/navigation-requests';
+import { ROUTES } from '@/core/features/app/Routes';
 import { getNotificationToastMessage } from '../utils/notification-toast';
 import { resolveChannelPref } from '@my-eb-app/shared';
 import type {
@@ -179,7 +181,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
   const [prefs, setPrefs] = useState<NotificationPrefs | null>(null);
   const prefsRef = useRef<NotificationPrefs | null>(null);
   prefsRef.current = prefs;
-  const { presentInfo } = useAppToast();
+  const { present: presentToast } = useAppToast();
 
   // Track if we've done initial load
   const initialLoadDone = useRef(false);
@@ -319,10 +321,22 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
     // In-app alert: a toast when the type's inApp channel is on (channel
     // matrix defaults apply while prefs are loading or unset). The row and
     // badge above are unconditional; the pref controls the toast only.
+    // View navigates via the bridge: this provider mounts above the
+    // router, so it cannot call useNavigation itself.
     if (resolveChannelPref(notification.type, prefsRef.current?.types).inApp) {
-      presentInfo(getNotificationToastMessage(notification));
+      presentToast({
+        message: getNotificationToastMessage(notification),
+        color: 'medium',
+        duration: 3000,
+        buttons: [
+          {
+            text: 'View',
+            handler: () => requestNavigation(ROUTES.USER_NOTIFICATIONS),
+          },
+        ],
+      });
     }
-  }, [presentInfo]);
+  }, [presentToast]);
 
   /**
    * Subscribe to SSE notifications when user logs in

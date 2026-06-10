@@ -2,9 +2,20 @@
 # Repo-tracked pre-commit hook. Enable once per clone with:
 #   git config core.hooksPath .githooks
 #
-# Currently runs: docs/user-documentation screenshot coverage check (only when
-# staged changes touch the docs or the check itself, so day-to-day commits are
-# untouched).
+# Fast gates only; longer operations (the SQL security scan) run in the
+# pre-push hook instead.
+#
+# Runs:
+# 1. docs/user-documentation screenshot coverage check (only when staged
+#    changes touch the docs or the check itself).
+# 2. Lint and type-check whenever staged changes touch code, so a commit
+#    that would fail CI fails here first. Turbo caching keeps repeat runs
+#    fast.
+#
+# Notes:
+# - The gates check the working tree, not the staged snapshot; with
+#   partially staged files the result can differ from what CI sees.
+# - Bypass in an emergency with: git commit --no-verify
 
 set -euo pipefail
 
@@ -13,4 +24,12 @@ cd "$(git rev-parse --show-toplevel)"
 if git diff --cached --name-only --diff-filter=ACMR \
   | grep -qE '^(docs/user-documentation/.*\.md|scripts/docs/check-screenshot-coverage\.sh)$'; then
   bash scripts/docs/check-screenshot-coverage.sh
+fi
+
+# Fast CI quality gates: run when anything outside docs/ is staged.
+if git diff --cached --name-only --diff-filter=ACMRD \
+  | grep -qvE '^docs/'; then
+  echo "pre-commit: running fast CI quality gates (lint, type-check)..."
+  bun run lint
+  bun run type-check
 fi

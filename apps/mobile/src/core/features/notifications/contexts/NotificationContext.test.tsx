@@ -26,7 +26,8 @@ const {
   mockUseRegisterSW,
   mockGetPrefs,
   mockUpdatePrefs,
-  mockPresentInfo,
+  mockPresent,
+  mockRequestNavigation,
 } = vi.hoisted(() => {
   const handlers: Record<string, SSEHandler[]> = {};
   return {
@@ -48,7 +49,8 @@ const {
     })),
     mockGetPrefs: vi.fn(),
     mockUpdatePrefs: vi.fn(),
-    mockPresentInfo: vi.fn(),
+    mockPresent: vi.fn(),
+    mockRequestNavigation: vi.fn(),
   };
 });
 
@@ -98,12 +100,17 @@ vi.mock('@/services/api/entities/PushApiService', () => ({
 
 vi.mock('@/core/hooks/useAppToast', () => ({
   useAppToast: () => ({
-    presentInfo: mockPresentInfo,
+    present: mockPresent,
+    presentInfo: vi.fn(),
     presentSuccess: vi.fn(),
     presentError: vi.fn(),
     presentApiError: vi.fn(),
     guardOffline: vi.fn().mockReturnValue(false),
   }),
+}));
+
+vi.mock('@/core/utils/navigation-requests', () => ({
+  requestNavigation: mockRequestNavigation,
 }));
 
 import { NotificationProvider, useNotifications } from './NotificationContext';
@@ -322,8 +329,24 @@ describe('NotificationContext toast on arrival', () => {
       );
     });
 
-    expect(mockPresentInfo).toHaveBeenCalledWith('Sam invited you to a budget');
+    expect(mockPresent).toHaveBeenCalledTimes(1);
+    const toast = mockPresent.mock.calls[0][0];
+    expect(toast.message).toBe('Sam invited you to a budget');
     expect(getByTestId('unread').textContent).toBe('1');
+  });
+
+  it('toast View button navigates to the notifications page via the bridge', async () => {
+    await renderAndSettle();
+
+    await act(async () => {
+      await fireNotification(makeNotification('budget_invite'));
+    });
+
+    const toast = mockPresent.mock.calls[0][0];
+    expect(toast.buttons).toHaveLength(1);
+    expect(toast.buttons[0].text).toBe('View');
+    toast.buttons[0].handler();
+    expect(mockRequestNavigation).toHaveBeenCalledWith('/user/notifications');
   });
 
   it('suppresses the toast when the type inApp pref is off, but still updates the badge', async () => {
@@ -339,7 +362,7 @@ describe('NotificationContext toast on arrival', () => {
       await fireNotification(makeNotification('budget_invite'));
     });
 
-    expect(mockPresentInfo).not.toHaveBeenCalled();
+    expect(mockPresent).not.toHaveBeenCalled();
     expect(getByTestId('unread').textContent).toBe('1');
   });
 
@@ -350,7 +373,7 @@ describe('NotificationContext toast on arrival', () => {
       await fireNotification(makeNotification('budget_updated'));
     });
 
-    expect(mockPresentInfo).not.toHaveBeenCalled();
+    expect(mockPresent).not.toHaveBeenCalled();
     expect(getByTestId('unread').textContent).toBe('1');
   });
 
@@ -365,6 +388,9 @@ describe('NotificationContext toast on arrival', () => {
       );
     });
 
-    expect(mockPresentInfo).toHaveBeenCalledWith('Test Bank needs to be reconnected');
+    expect(mockPresent).toHaveBeenCalledTimes(1);
+    expect(mockPresent.mock.calls[0][0].message).toBe(
+      'Test Bank needs to be reconnected',
+    );
   });
 });

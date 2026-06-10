@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Repo-tracked pre-push hook. Enable once per clone with:
+#   git config core.hooksPath .githooks
+#
+# Longer gates that would slow down commits run here instead, so a push
+# that would fail CI fails locally first.
+#
+# Currently runs: the SQL security scan (SQL injection, row-level
+# security, TOCTOU).
+#
+# Bypass in an emergency with: git push --no-verify
+
+set -euo pipefail
+
+cd "$(git rev-parse --show-toplevel)"
+
+# stdin lists the refs being pushed: <local ref> <local sha> <remote ref> <remote sha>.
+# Skip the gates when the push only deletes remote branches.
+only_deletes=true
+while read -r _local_ref local_sha _remote_ref _remote_sha; do
+  if [ "$local_sha" != "0000000000000000000000000000000000000000" ]; then
+    only_deletes=false
+  fi
+done
+if [ "$only_deletes" = true ]; then
+  exit 0
+fi
+
+echo "pre-push: running SQL security scan..."
+bun run security:scan-sql
