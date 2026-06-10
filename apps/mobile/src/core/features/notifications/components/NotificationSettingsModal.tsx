@@ -1,5 +1,6 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  IonIcon,
   IonItem,
   IonLabel,
   IonList,
@@ -7,6 +8,7 @@ import {
   IonSelect,
   IonSelectOption,
 } from '@ionic/react';
+import { warningOutline } from 'ionicons/icons';
 import type {
   NotificationPrefs,
   NotificationType,
@@ -17,9 +19,11 @@ import {
 } from '@my-eb-app/shared';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import { EBToggle } from '@/core/components/EBToggle';
+import { useAppToast } from '@/core/hooks/useAppToast';
 import { usePWAInstall } from '@/core/hooks/usePWAInstall';
 import { useNotifications } from '../contexts/NotificationContext';
 import { usePushToken } from '../hooks/usePushToken';
+import './NotificationSettingsModal.scss';
 
 /**
  * Notification settings: master push enable (triggers the OS permission
@@ -59,9 +63,22 @@ const TYPE_LABELS: Partial<
   },
 };
 
-const MATRIX_TYPES = Object.keys(
-  NOTIFICATION_CHANNEL_DEFAULTS,
-) as NotificationType[];
+/**
+ * Display order for the "Alerts by type" list. A UI concern only: the shared
+ * channel matrix is order-independent and must not be reordered. The two most
+ * commonly toggled types lead; the bank rows stay contiguous. A guard test
+ * keeps this array in sync with the matrix key set.
+ */
+export const ALERT_TYPE_DISPLAY_ORDER: NotificationType[] = [
+  'bill_due_digest',
+  'budget_invite',
+  'plaid_reauth_required',
+  'plaid_consent_expiring',
+  'plaid_connection_restored',
+];
+
+const BLOCKED_HELP_URL =
+  'https://eb.app/learn/troubleshooting/#im-not-receiving-push-notifications';
 
 const LEAD_DAY_CHOICES = Array.from({ length: 14 }, (_, i) => i + 1);
 const HOUR_CHOICES = Array.from({ length: 24 }, (_, i) => i);
@@ -79,6 +96,7 @@ const NotificationSettingsModal: React.FC<NotificationSettingsModalProps> = ({
   const { prefs, updatePrefs } = useNotifications();
   const { permission, isEnabling, enablePush } = usePushToken();
   const { platform, isInstalled } = usePWAInstall();
+  const { presentError } = useAppToast();
 
   // Draft state; persisted on Save.
   const [pushEnabled, setPushEnabled] = useState(false);
@@ -95,6 +113,18 @@ const NotificationSettingsModal: React.FC<NotificationSettingsModalProps> = ({
     setDeliveryHour(prefs?.deliveryHour ?? 9);
   }, [isOpen, prefs]);
 
+  // Live recovery: when the user unblocks notifications in browser settings
+  // and returns, the hook observes denied -> granted (and registers the
+  // token). Flip the draft toggle on to match what the user expects.
+  const prevPermissionRef = useRef(permission);
+  useEffect(() => {
+    const prev = prevPermissionRef.current;
+    prevPermissionRef.current = permission;
+    if (isOpen && prev === 'denied' && permission === 'granted') {
+      setPushEnabled(true);
+    }
+  }, [isOpen, permission]);
+
   // iOS Safari only supports web push for installed PWAs.
   const needsInstallFirst = platform === 'ios' && !isInstalled;
   const pushAvailable = permission !== 'unsupported' && !needsInstallFirst;
@@ -105,7 +135,7 @@ const NotificationSettingsModal: React.FC<NotificationSettingsModalProps> = ({
       NotificationType,
       { inApp: boolean; push: boolean }
     >();
-    for (const type of MATRIX_TYPES) {
+    for (const type of ALERT_TYPE_DISPLAY_ORDER) {
       result.set(type, resolveChannelPref(type, types));
     }
     return result;
@@ -124,15 +154,20 @@ const NotificationSettingsModal: React.FC<NotificationSettingsModalProps> = ({
 
   /**
    * Master toggle. Enabling requests OS permission right here (this change
-   * handler is the user gesture) and registers the device token.
+   * handler is the user gesture) and registers the device token. A decline
+   * needs no toast (the toggle snapping back is the feedback); a failure
+   * does.
    */
   const handleMasterToggle = async (checked: boolean) => {
     if (!checked) {
       setPushEnabled(false);
       return;
     }
-    const enabled = await enablePush();
-    setPushEnabled(enabled);
+    const outcome = await enablePush();
+    setPushEnabled(outcome === 'granted-and-registered');
+    if (outcome === 'failed') {
+      presentError("Couldn't turn on notifications on this device");
+    }
   };
 
   const handleSave = async () => {
@@ -151,6 +186,7 @@ const NotificationSettingsModal: React.FC<NotificationSettingsModalProps> = ({
       onClose={onClose}
       title="Notification Settings"
       onSave={handleSave}
+      className="notification-settings-modal"
     >
       <IonList>
         <IonItem lines="full">
@@ -178,29 +214,57 @@ const NotificationSettingsModal: React.FC<NotificationSettingsModalProps> = ({
             </IonLabel>
           </IonItem>
         ) : (
-          <IonItem>
-            <IonLabel className="ion-text-wrap">
-              <h3>Enable on this device</h3>
-              <p>
-                {permission === 'denied'
-                  ? 'Notifications are blocked in your browser settings for this site.'
-                  : 'Get notified even when the app is closed.'}
-              </p>
-            </IonLabel>
-            <EBToggle
-              slot="end"
-              checked={pushEnabled && permission === 'granted'}
-              onIonChange={(e) => void handleMasterToggle(e.detail.checked)}
-              disabled={!pushAvailable || isEnabling || permission === 'denied'}
-            />
-          </IonItem>
+          <>
+            <IonItem lines={permission === 'denied' ? 'none' : 'full'}>
+              <IonLabel className="ion-text-wrap">
+                <h3>Enable on this device</h3>
+                <p>Get notified even when the app is closed.</p>
+              </IonLabel>
+              <EBToggle
+                slot="end"
+                checked={pushEnabled && permission === 'granted'}
+                onIonChange={(e) => void handleMasterToggle(e.detail.checked)}
+                disabled={
+                  !pushAvailable || isEnabling || permission === 'denied'
+                }
+              />
+            </IonItem>
+            {permission === 'denied' && (
+              <IonItem
+                lines="full"
+                className="notification-blocked-callout"
+                data-testid="blocked-callout"
+              >
+                <IonIcon
+                  icon={warningOutline}
+                  color="warning"
+                  slot="start"
+                  aria-hidden="true"
+                />
+                <IonLabel className="ion-text-wrap" color="warning">
+                  <p>
+                    Notifications are blocked for this site. Tap the padlock in
+                    your browser&apos;s address bar, allow Notifications, then
+                    return here.{' '}
+                    <a
+                      href={BLOCKED_HELP_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      Learn more
+                    </a>
+                  </p>
+                </IonLabel>
+              </IonItem>
+            )}
+          </>
         )}
 
         <IonListHeader>
           <IonLabel>Alerts by type</IonLabel>
         </IonListHeader>
 
-        {MATRIX_TYPES.map((type) => {
+        {ALERT_TYPE_DISPLAY_ORDER.map((type) => {
           const label = TYPE_LABELS[type];
           if (!label) return null;
           const defaults = NOTIFICATION_CHANNEL_DEFAULTS[type];

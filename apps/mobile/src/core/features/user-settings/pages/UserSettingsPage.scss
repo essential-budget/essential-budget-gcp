@@ -1,3 +1,5 @@
+@import '@/theme/settings-typography.scss';
+
 // Settings layout with TOC sidebar
 .settings-layout {
   display: flex;
@@ -119,17 +121,7 @@
     --inner-padding-end: 16px;
 
     ion-label {
-      h3 {
-        margin: 0 0 4px 0;
-        font-weight: 600;
-        color: var(--ion-text-color);
-      }
-
-      p {
-        margin: 0;
-        color: var(--ion-color-medium);
-        font-size: 0.9em;
-      }
+      @include settings-item-label-typography;
     }
   }
 

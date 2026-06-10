@@ -39,17 +39,21 @@ import { usePushToken } from './usePushToken';
 
 const fakeRegistration = { kind: 'sw-registration' };
 
-/** Install a stub Notification global with the given permission. */
+/**
+ * Install a mutable stub Notification global with the given permission.
+ * Mutate `stub.permission` to simulate the user changing the browser
+ * setting out-of-band.
+ */
 function stubNotification(
   permission: NotificationPermission,
   requestResult?: NotificationPermission,
 ) {
-  const requestPermission = vi.fn(async () => requestResult ?? permission);
-  vi.stubGlobal('Notification', {
+  const stub = {
     permission,
-    requestPermission,
-  });
-  return { requestPermission };
+    requestPermission: vi.fn(async () => requestResult ?? permission),
+  };
+  vi.stubGlobal('Notification', stub);
+  return stub;
 }
 
 function stubServiceWorker() {
@@ -57,6 +61,30 @@ function stubServiceWorker() {
     value: { ready: Promise.resolve(fakeRegistration) },
     configurable: true,
   });
+}
+
+/** Install a stub Permissions API whose `change` event we can fire. */
+function stubPermissionsApi() {
+  const listeners = new Set<() => void>();
+  const status = {
+    state: 'prompt',
+    addEventListener: vi.fn((_event: string, cb: () => void) => {
+      listeners.add(cb);
+    }),
+    removeEventListener: vi.fn((_event: string, cb: () => void) => {
+      listeners.delete(cb);
+    }),
+  };
+  const query = vi.fn().mockResolvedValue(status);
+  Object.defineProperty(navigator, 'permissions', {
+    value: { query },
+    configurable: true,
+  });
+  return {
+    status,
+    query,
+    fireChange: () => listeners.forEach((cb) => cb()),
+  };
 }
 
 describe('usePushToken', () => {
@@ -70,6 +98,7 @@ describe('usePushToken', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
+    Reflect.deleteProperty(navigator, 'permissions');
   });
 
   it('reports unsupported when the Notification API is missing', async () => {
@@ -77,24 +106,24 @@ describe('usePushToken', () => {
     const { result } = renderHook(() => usePushToken());
     expect(result.current.permission).toBe('unsupported');
 
-    let enabled = true;
+    let outcome = '';
     await act(async () => {
-      enabled = await result.current.enablePush();
+      outcome = await result.current.enablePush();
     });
-    expect(enabled).toBe(false);
+    expect(outcome).toBe('failed');
     expect(mockRegisterToken).not.toHaveBeenCalled();
   });
 
-  it('does not register a token when permission is denied', async () => {
+  it('returns declined and registers nothing when the user denies the prompt', async () => {
     stubNotification('default', 'denied');
     const { result } = renderHook(() => usePushToken());
 
-    let enabled = true;
+    let outcome = '';
     await act(async () => {
-      enabled = await result.current.enablePush();
+      outcome = await result.current.enablePush();
     });
 
-    expect(enabled).toBe(false);
+    expect(outcome).toBe('declined');
     expect(result.current.permission).toBe('denied');
     expect(mockGetToken).not.toHaveBeenCalled();
     expect(mockRegisterToken).not.toHaveBeenCalled();
@@ -104,12 +133,12 @@ describe('usePushToken', () => {
     const { requestPermission } = stubNotification('default', 'granted');
     const { result } = renderHook(() => usePushToken());
 
-    let enabled = false;
+    let outcome = '';
     await act(async () => {
-      enabled = await result.current.enablePush();
+      outcome = await result.current.enablePush();
     });
 
-    expect(enabled).toBe(true);
+    expect(outcome).toBe('granted-and-registered');
     expect(requestPermission).toHaveBeenCalled();
     expect(mockGetToken).toHaveBeenCalledWith(
       { kind: 'messaging' },
@@ -118,6 +147,39 @@ describe('usePushToken', () => {
     expect(mockRegisterToken).toHaveBeenCalledWith('fcm-token-1', 'web');
     // Foreground messages are a deliberate no-op subscriber.
     expect(mockOnMessage).toHaveBeenCalled();
+  });
+
+  it('returns failed when token fetch throws after permission is granted', async () => {
+    stubNotification('default', 'granted');
+    mockGetToken.mockRejectedValue(new Error('messaging/failed-sw'));
+    const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { result } = renderHook(() => usePushToken());
+
+    let outcome = '';
+    await act(async () => {
+      outcome = await result.current.enablePush();
+    });
+
+    expect(outcome).toBe('failed');
+    expect(mockRegisterToken).not.toHaveBeenCalled();
+    // Diagnostics stay on the console.
+    expect(consoleSpy).toHaveBeenCalled();
+    consoleSpy.mockRestore();
+  });
+
+  it('returns failed when FCM is unsupported in this browser', async () => {
+    stubNotification('granted');
+    mockIsSupported.mockResolvedValue(false);
+    const { result } = renderHook(() => usePushToken());
+
+    let outcome = '';
+    await act(async () => {
+      outcome = await result.current.enablePush();
+    });
+
+    expect(outcome).toBe('failed');
+    expect(mockGetToken).not.toHaveBeenCalled();
+    expect(mockRegisterToken).not.toHaveBeenCalled();
   });
 
   it('re-syncs the token on mount when permission is already granted', async () => {
@@ -142,19 +204,93 @@ describe('usePushToken', () => {
     expect(mockRegisterToken).not.toHaveBeenCalled();
   });
 
-  it('skips registration when FCM is unsupported in this browser', async () => {
-    stubNotification('granted');
-    mockIsSupported.mockResolvedValue(false);
+  it('updates permission from the Permissions API change event and syncs the token', async () => {
+    const notification = stubNotification('denied');
+    const { query, fireChange } = stubPermissionsApi();
     const { result } = renderHook(() => usePushToken());
 
-    let enabled = true;
-    await act(async () => {
-      enabled = await result.current.enablePush();
+    expect(result.current.permission).toBe('denied');
+    await waitFor(() => {
+      expect(query).toHaveBeenCalledWith({ name: 'notifications' });
     });
 
-    expect(enabled).toBe(false);
-    expect(mockGetToken).not.toHaveBeenCalled();
-    expect(mockRegisterToken).not.toHaveBeenCalled();
+    // The user unblocks the site in browser settings.
+    notification.permission = 'granted';
+    await act(async () => {
+      fireChange();
+    });
+
+    expect(result.current.permission).toBe('granted');
+    await waitFor(() => {
+      expect(mockRegisterToken).toHaveBeenCalledWith('fcm-token-1', 'web');
+    });
+  });
+
+  it('re-reads permission on visibilitychange and window focus (fallback path)', async () => {
+    const notification = stubNotification('default');
+    const { result } = renderHook(() => usePushToken());
+    expect(result.current.permission).toBe('default');
+
+    notification.permission = 'denied';
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    expect(result.current.permission).toBe('denied');
+
+    notification.permission = 'default';
+    act(() => {
+      window.dispatchEvent(new Event('focus'));
+    });
+    expect(result.current.permission).toBe('default');
+  });
+
+  it('syncs exactly once when several observers report the same grant', async () => {
+    const notification = stubNotification('denied');
+    const { query, fireChange } = stubPermissionsApi();
+    renderHook(() => usePushToken());
+    await waitFor(() => {
+      expect(query).toHaveBeenCalled();
+    });
+
+    notification.permission = 'granted';
+    await act(async () => {
+      fireChange();
+      document.dispatchEvent(new Event('visibilitychange'));
+      window.dispatchEvent(new Event('focus'));
+    });
+
+    await waitFor(() => {
+      expect(mockRegisterToken).toHaveBeenCalledTimes(1);
+    });
+    expect(mockGetToken).toHaveBeenCalledTimes(1);
+  });
+
+  it('removes permission listeners on unmount', async () => {
+    stubNotification('default');
+    const { status } = stubPermissionsApi();
+    const { unmount } = renderHook(() => usePushToken());
+
+    await waitFor(() => {
+      expect(status.addEventListener).toHaveBeenCalled();
+    });
+    unmount();
+    expect(status.removeEventListener).toHaveBeenCalled();
+  });
+
+  it('works without the Permissions API (older Safari)', async () => {
+    const notification = stubNotification('denied');
+    // navigator.permissions deliberately absent.
+    const { result } = renderHook(() => usePushToken());
+
+    notification.permission = 'granted';
+    await act(async () => {
+      window.dispatchEvent(new Event('focus'));
+    });
+
+    expect(result.current.permission).toBe('granted');
+    await waitFor(() => {
+      expect(mockRegisterToken).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('unregisters the device token on disablePushOnThisDevice', async () => {

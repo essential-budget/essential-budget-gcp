@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, waitFor } from '@testing-library/react';
 import React from 'react';
+import { NOTIFICATION_CHANNEL_DEFAULTS } from '@my-eb-app/shared';
 
 const {
   mockUpdatePrefs,
@@ -8,12 +9,14 @@ const {
   mockUseNotifications,
   mockUsePushToken,
   mockUsePWAInstall,
+  mockPresentError,
 } = vi.hoisted(() => ({
   mockUpdatePrefs: vi.fn(),
   mockEnablePush: vi.fn(),
   mockUseNotifications: vi.fn(),
   mockUsePushToken: vi.fn(),
   mockUsePWAInstall: vi.fn(),
+  mockPresentError: vi.fn(),
 }));
 
 vi.mock('../contexts/NotificationContext', () => ({
@@ -26,6 +29,10 @@ vi.mock('../hooks/usePushToken', () => ({
 
 vi.mock('@/core/hooks/usePWAInstall', () => ({
   usePWAInstall: mockUsePWAInstall,
+}));
+
+vi.mock('@/core/hooks/useAppToast', () => ({
+  useAppToast: () => ({ presentError: mockPresentError }),
 }));
 
 vi.mock('@/core/components/StandardModalLayout', () => ({
@@ -77,7 +84,9 @@ vi.mock('@/core/components/EBToggle', () => ({
   ),
 }));
 
-import NotificationSettingsModal from './NotificationSettingsModal';
+import NotificationSettingsModal, {
+  ALERT_TYPE_DISPLAY_ORDER,
+} from './NotificationSettingsModal';
 
 const defaultPrefs = {
   pushEnabled: false,
@@ -86,6 +95,21 @@ const defaultPrefs = {
   deliveryHour: 9,
 };
 
+function mockPushToken(
+  overrides: Partial<{
+    permission: string;
+    isEnabling: boolean;
+  }> = {},
+) {
+  mockUsePushToken.mockReturnValue({
+    permission: 'default',
+    isEnabling: false,
+    enablePush: mockEnablePush,
+    disablePushOnThisDevice: vi.fn(),
+    ...overrides,
+  });
+}
+
 describe('NotificationSettingsModal', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -93,12 +117,7 @@ describe('NotificationSettingsModal', () => {
       prefs: defaultPrefs,
       updatePrefs: mockUpdatePrefs,
     });
-    mockUsePushToken.mockReturnValue({
-      permission: 'default',
-      isEnabling: false,
-      enablePush: mockEnablePush,
-      disablePushOnThisDevice: vi.fn(),
-    });
+    mockPushToken();
     mockUsePWAInstall.mockReturnValue({
       platform: 'desktop',
       isInstalled: false,
@@ -123,6 +142,41 @@ describe('NotificationSettingsModal', () => {
     expect(getByLabelText('Budget invitations: in-app alert')).toBeChecked();
   });
 
+  it('renders the alert type rows in the specified display order', () => {
+    const { getAllByRole } = render(
+      <NotificationSettingsModal isOpen onClose={vi.fn()} />,
+    );
+
+    const typeTitles = new Set([
+      'Bill reminders',
+      'Budget invitations',
+      'Bank reconnection needed',
+      'Bank access expiring',
+      'Bank connection restored',
+    ]);
+    const renderedTitles = getAllByRole('heading', { level: 3 })
+      .map((h) => h.textContent)
+      .filter((text): text is string => !!text && typeTitles.has(text));
+
+    expect(renderedTitles).toEqual([
+      'Bill reminders',
+      'Budget invitations',
+      'Bank reconnection needed',
+      'Bank access expiring',
+      'Bank connection restored',
+    ]);
+  });
+
+  it('display order covers exactly the channel matrix types (parity guard)', () => {
+    // Adding a type to the matrix without placing it here must fail CI
+    // instead of silently dropping the row from the dialog.
+    const matrixTypes = Object.keys(NOTIFICATION_CHANNEL_DEFAULTS).sort();
+    expect([...ALERT_TYPE_DISPLAY_ORDER].sort()).toEqual(matrixTypes);
+    expect(new Set(ALERT_TYPE_DISPLAY_ORDER).size).toBe(
+      ALERT_TYPE_DISPLAY_ORDER.length,
+    );
+  });
+
   it('does not render a push toggle for toast-only types (connection restored)', () => {
     const { queryByLabelText, getByLabelText } = render(
       <NotificationSettingsModal isOpen onClose={vi.fn()} />,
@@ -136,7 +190,7 @@ describe('NotificationSettingsModal', () => {
   });
 
   it('requests the OS permission from the master toggle gesture', async () => {
-    mockEnablePush.mockResolvedValue(true);
+    mockEnablePush.mockResolvedValue('granted-and-registered');
     const { getByLabelText } = render(
       <NotificationSettingsModal isOpen onClose={vi.fn()} />,
     );
@@ -146,6 +200,77 @@ describe('NotificationSettingsModal', () => {
     await waitFor(() => {
       expect(mockEnablePush).toHaveBeenCalledTimes(1);
     });
+    expect(mockPresentError).not.toHaveBeenCalled();
+  });
+
+  it('shows an error toast when enabling push fails', async () => {
+    mockEnablePush.mockResolvedValue('failed');
+    const { getByLabelText } = render(
+      <NotificationSettingsModal isOpen onClose={vi.fn()} />,
+    );
+
+    fireEvent.click(getByLabelText('toggle'));
+
+    await waitFor(() => {
+      expect(mockPresentError).toHaveBeenCalledWith(
+        "Couldn't turn on notifications on this device",
+      );
+    });
+    expect(getByLabelText('toggle')).not.toBeChecked();
+  });
+
+  it('shows no toast when the user declines the OS prompt', async () => {
+    mockEnablePush.mockResolvedValue('declined');
+    const { getByLabelText } = render(
+      <NotificationSettingsModal isOpen onClose={vi.fn()} />,
+    );
+
+    fireEvent.click(getByLabelText('toggle'));
+
+    await waitFor(() => {
+      expect(mockEnablePush).toHaveBeenCalledTimes(1);
+    });
+    expect(mockPresentError).not.toHaveBeenCalled();
+    expect(getByLabelText('toggle')).not.toBeChecked();
+  });
+
+  it('shows the blocked callout with a help link when permission is denied', () => {
+    mockPushToken({ permission: 'denied' });
+    const { getByTestId, getByRole, getByLabelText } = render(
+      <NotificationSettingsModal isOpen onClose={vi.fn()} />,
+    );
+
+    const callout = getByTestId('blocked-callout');
+    expect(callout).toHaveClass('notification-blocked-callout');
+    expect(callout.querySelector('ion-icon')).not.toBeNull();
+    expect(callout.textContent).toContain(
+      'Notifications are blocked for this site.',
+    );
+
+    const link = getByRole('link', { name: 'Learn more' });
+    expect(link).toHaveAttribute(
+      'href',
+      'https://eb.app/learn/troubleshooting/#im-not-receiving-push-notifications',
+    );
+
+    expect(getByLabelText('toggle')).toBeDisabled();
+  });
+
+  it('clears the callout and flips the toggle on when permission becomes granted', () => {
+    mockPushToken({ permission: 'denied' });
+    const onClose = vi.fn();
+    const { rerender, queryByTestId, getByLabelText } = render(
+      <NotificationSettingsModal isOpen onClose={onClose} />,
+    );
+    expect(queryByTestId('blocked-callout')).toBeInTheDocument();
+    expect(getByLabelText('toggle')).not.toBeChecked();
+
+    // The user unblocks the site and returns; the hook reports granted live.
+    mockPushToken({ permission: 'granted' });
+    rerender(<NotificationSettingsModal isOpen onClose={onClose} />);
+
+    expect(queryByTestId('blocked-callout')).not.toBeInTheDocument();
+    expect(getByLabelText('toggle')).toBeChecked();
   });
 
   it('shows Add to Home Screen guidance instead of the toggle on iOS browser tabs', () => {

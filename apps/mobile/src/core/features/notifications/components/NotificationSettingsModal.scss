@@ -1,0 +1,55 @@
+@import '@/theme/settings-typography.scss';
+
+// Typography parity with the Settings page this dialog is opened from.
+// StandardModalLayout applies the theme body font and its size multiplier
+// (--eb-theme-font-body-size) to modal items, which renders smaller than the
+// Settings page text (UserSettingsPage.scss pins the readable font at base
+// size). Pin the dialog's list typography to the same values.
+ion-modal.notification-settings-modal {
+  ion-content,
+  ion-item,
+  ion-label,
+  ion-select {
+    font-family: var(--eb-readable-font) !important;
+    font-size: 1rem;
+    font-weight: 400;
+  }
+
+  ion-list-header ion-label {
+    font-family: var(--eb-readable-font) !important;
+    font-weight: 600;
+  }
+
+  ion-item ion-label {
+    @include settings-item-label-typography;
+  }
+
+  // Blocked-permission warning callout: visually distinct from body copy.
+  .notification-blocked-callout {
+    ion-icon[slot='start'] {
+      font-size: 1.4rem;
+      margin-inline-end: 12px;
+      align-self: flex-start;
+      margin-top: 12px;
+    }
+
+    ion-label p {
+      // Warning shade reads better than the base yellow on light surfaces.
+      color: var(--ion-color-warning-shade);
+    }
+
+    a {
+      color: var(--ion-color-primary);
+      font-weight: 600;
+      text-decoration: underline;
+    }
+  }
+}
+
+.ion-palette-dark
+  ion-modal.notification-settings-modal
+  .notification-blocked-callout
+  ion-label
+  p {
+  color: var(--ion-color-warning);
+}

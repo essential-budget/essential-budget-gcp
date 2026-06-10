@@ -18,6 +18,12 @@ import { pushApi } from '@/services/api/entities/PushApiService';
  * - On app start, if permission is already granted, the hook re-fetches and
  *   re-registers the token automatically (FCM rotates tokens). A re-sync
  *   never flips the user's master push preference (server-side guarantee).
+ * - The OS permission is observed live: the Permissions API `change` event
+ *   where available, plus a visibility/focus fallback that re-reads
+ *   `Notification.permission`. This covers the "user unblocks the site in
+ *   browser settings and returns" flow without an app restart. When the
+ *   observed permission transitions to granted, the token sync runs
+ *   automatically.
  * - Foreground FCM messages are a deliberate no-op: the SSE-driven toast is
  *   the in-app alert; the OS notification only appears when no app window
  *   is visible (service worker dedup).
@@ -28,16 +34,29 @@ import { pushApi } from '@/services/api/entities/PushApiService';
 
 export type PushPermissionState = NotificationPermission | 'unsupported';
 
+/**
+ * Outcome of `enablePush()`:
+ * - `granted-and-registered`: push is active on this device.
+ * - `declined`: the user did not grant the OS prompt. Not an error; the UI
+ *   state is the feedback.
+ * - `failed`: permission flow or token registration threw, or FCM is not
+ *   available here. Callers should surface this to the user.
+ */
+export type EnablePushOutcome =
+  | 'granted-and-registered'
+  | 'declined'
+  | 'failed';
+
 export interface UsePushTokenResult {
-  /** Current OS permission, or 'unsupported' when push cannot work here. */
+  /** Current OS permission, observed live, or 'unsupported'. */
   permission: PushPermissionState;
   /** True while enablePush() is running. */
   isEnabling: boolean;
   /**
-   * Request permission + register this device. Returns true when push is
-   * active. Call from a user gesture only.
+   * Request permission + register this device. Call from a user gesture
+   * only.
    */
-  enablePush: () => Promise<boolean>;
+  enablePush: () => Promise<EnablePushOutcome>;
   /** Unregister this device's token (used when turning push off here). */
   disablePushOnThisDevice: () => Promise<void>;
 }
@@ -72,6 +91,8 @@ export function usePushToken(): UsePushTokenResult {
   const [isEnabling, setIsEnabling] = useState(false);
   const lastTokenRef = useRef<string | null>(null);
   const syncedRef = useRef(false);
+  const permissionRef = useRef(permission);
+  const syncInFlightRef = useRef(false);
 
   /** Fetch the current token and register it with the backend. */
   const syncToken = useCallback(async (): Promise<boolean> => {
@@ -86,6 +107,33 @@ export function usePushToken(): UsePushTokenResult {
     return true;
   }, []);
 
+  /**
+   * Record an observed permission value. On a transition to granted (the
+   * user unblocked the site in browser settings and came back), register
+   * the token right away so push works without an app restart.
+   */
+  const applyObservedPermission = useCallback(
+    (next: PushPermissionState) => {
+      const prev = permissionRef.current;
+      permissionRef.current = next;
+      setPermission(next);
+      if (next !== 'granted' || prev === 'granted') return;
+      if (syncInFlightRef.current) return;
+      syncInFlightRef.current = true;
+      syncToken()
+        .catch((error) => {
+          console.error(
+            '[usePushToken] Token sync after permission change failed:',
+            error,
+          );
+        })
+        .finally(() => {
+          syncInFlightRef.current = false;
+        });
+    },
+    [syncToken],
+  );
+
   // App start: if permission is already granted, re-sync the (possibly
   // rotated) token. Never prompts.
   useEffect(() => {
@@ -98,21 +146,70 @@ export function usePushToken(): UsePushTokenResult {
     });
   }, [syncToken]);
 
-  const enablePush = useCallback(async (): Promise<boolean> => {
+  // Observe the OS permission live (see docblock).
+  useEffect(() => {
+    if (getPermission() === 'unsupported') return;
+
+    const reread = () => applyObservedPermission(getPermission());
+
+    // Fallback that always runs: covers browsers without the Permissions
+    // API and the "went to settings, came back" flow.
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') reread();
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('focus', reread);
+
+    // Permissions API where available: fires without a tab switch.
+    let cancelled = false;
+    let status: PermissionStatus | null = null;
+    try {
+      navigator.permissions
+        ?.query({ name: 'notifications' as PermissionName })
+        .then((result) => {
+          if (cancelled) return;
+          status = result;
+          status.addEventListener('change', reread);
+        })
+        .catch(() => {
+          // Permission name not recognized (older Safari): fallback only.
+        });
+    } catch {
+      // Permissions API absent: fallback only.
+    }
+
+    return () => {
+      cancelled = true;
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('focus', reread);
+      status?.removeEventListener('change', reread);
+    };
+  }, [applyObservedPermission]);
+
+  const enablePush = useCallback(async (): Promise<EnablePushOutcome> => {
     if (getPermission() === 'unsupported') {
-      return false;
+      return 'failed';
     }
     setIsEnabling(true);
     try {
       const result = await Notification.requestPermission();
+      // Direct update, not applyObservedPermission: the sync below is the
+      // gesture's own registration, no transition-triggered one on top.
+      permissionRef.current = result;
       setPermission(result);
       if (result !== 'granted') {
-        return false;
+        return 'declined';
       }
-      return await syncToken();
+      syncInFlightRef.current = true;
+      try {
+        const registered = await syncToken();
+        return registered ? 'granted-and-registered' : 'failed';
+      } finally {
+        syncInFlightRef.current = false;
+      }
     } catch (error) {
       console.error('[usePushToken] Enable failed:', error);
-      return false;
+      return 'failed';
     } finally {
       setIsEnabling(false);
     }
