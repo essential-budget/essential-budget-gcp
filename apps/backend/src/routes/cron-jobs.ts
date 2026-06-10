@@ -82,6 +82,12 @@
  * ### POST /cron/plaid-partition-management
  * Create future partitions and drop expired ones for plaid_synced_transactions.
  * Schedule: 1st of month at 3:00 AM UTC
+ *
+ * ### POST /cron/bill-due-digests
+ * Create one bill_due_digest notification per user whose local time matches
+ * their delivery hour (timezone cohorts; default 09:00 local). Evaluated
+ * hourly; idempotent per user per local day (partial unique index).
+ * Schedule: Hourly at :10
  */
 
 import { Hono } from 'hono';
@@ -97,6 +103,7 @@ import { createAppUpdateChangeEvent } from '../types/events';
 import { runPaddleReconciliation } from '../jobs/paddle-reconciliation.job';
 import { runBudgetCreationLogCleanup } from '../jobs/budget-creation-log-cleanup.job';
 import { runPlaidPartitionManagement } from '../jobs/plaid-partition-management.job';
+import { runBillDueDigestJob } from '../jobs/bill-due-digest.job';
 import { runJob } from '../utils/job-runner';
 
 const app = new Hono();
@@ -331,6 +338,25 @@ app.post('/cleanup-job-logs', async (c) => {
     return {
       succeededLogsDeleted: result.succeededDeleted,
       failedLogsDeleted: result.failedDeleted,
+    };
+  });
+});
+
+/**
+ * Create bill-due digest notifications for the matching timezone cohort.
+ * Hourly; only users whose current local hour equals their delivery hour
+ * do any work, and the partial unique index (migration 068) makes reruns
+ * and retries no-ops. Stats land in job_execution_log via runJob.
+ */
+app.post('/bill-due-digests', async (c) => {
+  return runJob(c, 'bill-due-digests', async () => {
+    const result = await runBillDueDigestJob();
+    return {
+      processed: result.processed,
+      digestsCreated: result.digestsCreated,
+      skipped: result.skipped,
+      failed: result.failed,
+      hasMore: result.hasMore,
     };
   });
 });

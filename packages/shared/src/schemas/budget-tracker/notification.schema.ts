@@ -26,6 +26,7 @@ export const NotificationTypeSchema = z.enum([
   'plaid_reauth_required', // Bank connection needs re-authentication
   'plaid_consent_expiring', // Bank connection consent expiring soon
   'plaid_connection_restored', // Bank connection self-healed (LOGIN_REPAIRED)
+  'bill_due_digest', // Daily digest of bills due in the user's lead window
 ]);
 
 export type NotificationType = z.infer<typeof NotificationTypeSchema>;
@@ -154,6 +155,31 @@ export const PlaidConnectionRestoredDataSchema = z.object({
 });
 
 export type PlaidConnectionRestoredData = z.infer<typeof PlaidConnectionRestoredDataSchema>;
+
+/**
+ * One digest row per user per local day (idempotency on digestDate via a
+ * partial unique index, migration 068). The per-bill breakdown renders as
+ * an expandable list on the notifications page; amounts are in cents.
+ */
+export const BillDueDigestDataSchema = z.object({
+  digestDate: z.string(), // YYYY-MM-DD in the user's timezone; idempotency key
+  leadDays: z.number().int(),
+  totalAmount: z.number(), // cents
+  bills: z
+    .array(
+      z.object({
+        budgetId: z.uuid(),
+        budgetName: z.string(),
+        itemId: z.uuid(),
+        itemName: z.string(),
+        amount: z.number(), // cents
+        dueDate: z.string(), // YYYY-MM-DD
+      }),
+    )
+    .max(50),
+});
+
+export type BillDueDigestData = z.infer<typeof BillDueDigestDataSchema>;
 
 // ============================================================================
 // RESPONSE ACTION SCHEMA

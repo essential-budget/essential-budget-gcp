@@ -175,6 +175,73 @@
       overflow-wrap: break-word;
     }
 
+    .bill-digest {
+      margin-top: 8px;
+
+      .bill-digest-toggle {
+        background: none;
+        border: none;
+        padding: 4px 0;
+        font-size: 0.85rem;
+        font-weight: 600;
+        color: var(--ion-color-primary);
+        cursor: pointer;
+      }
+
+      .bill-digest-list {
+        list-style: none;
+        margin: 4px 0 0;
+        padding: 0;
+
+        li + li {
+          border-top: 1px solid var(--ion-color-light-shade);
+        }
+
+        .bill-digest-row {
+          display: grid;
+          grid-template-columns: 1fr auto;
+          grid-template-areas:
+            'name due'
+            'budget amount';
+          width: 100%;
+          gap: 0 12px;
+          padding: 8px 4px;
+          background: none;
+          border: none;
+          text-align: left;
+          cursor: pointer;
+
+          .bill-digest-name {
+            grid-area: name;
+            font-size: 0.9rem;
+            font-weight: 500;
+            color: var(--ion-text-color);
+          }
+
+          .bill-digest-budget {
+            grid-area: budget;
+            font-size: 0.8rem;
+            color: var(--ion-color-medium-shade);
+          }
+
+          .bill-digest-due {
+            grid-area: due;
+            font-size: 0.8rem;
+            color: var(--ion-color-medium-shade);
+            justify-self: end;
+          }
+
+          .bill-digest-amount {
+            grid-area: amount;
+            font-size: 0.9rem;
+            font-weight: 600;
+            color: var(--ion-text-color);
+            justify-self: end;
+          }
+        }
+      }
+    }
+
     .invite-actions {
       margin-top: 12px;
 

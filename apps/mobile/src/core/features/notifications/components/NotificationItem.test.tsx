@@ -200,4 +200,73 @@ describe('NotificationItem helpers', () => {
       expect(description).toContain('your bank');
     });
   });
+
+  describe('bill_due_digest', () => {
+    const digest = buildNotification({
+      type: 'bill_due_digest',
+      data: {
+        digestDate: '2026-06-09',
+        leadDays: 3,
+        totalAmount: 124_000,
+        bills: [
+          {
+            budgetId: 'b-1',
+            budgetName: 'Home',
+            itemId: 'i-1',
+            itemName: 'Rent',
+            amount: 120_000,
+            dueDate: '2026-06-10',
+          },
+          {
+            budgetId: 'b-1',
+            budgetName: 'Home',
+            itemId: 'i-2',
+            itemName: 'Internet',
+            amount: 4_000,
+            dueDate: '2026-06-11',
+          },
+        ],
+      },
+    });
+
+    it('uses the digest title', () => {
+      expect(getNotificationTitle(digest)).toBe('Bills Due Soon');
+    });
+
+    it('summarizes count, window and total in the description', () => {
+      expect(getNotificationDescription(digest)).toBe(
+        '2 bills due in the next 3 days ($1,240.00)',
+      );
+    });
+
+    it('says tomorrow for a 1-day lead window and singular bill', () => {
+      const single = buildNotification({
+        type: 'bill_due_digest',
+        data: {
+          digestDate: '2026-06-09',
+          leadDays: 1,
+          totalAmount: 4_000,
+          bills: [
+            {
+              budgetId: 'b-1',
+              budgetName: 'Home',
+              itemId: 'i-2',
+              itemName: 'Internet',
+              amount: 4_000,
+              dueDate: '2026-06-10',
+            },
+          ],
+        },
+      });
+      expect(getNotificationDescription(single)).toBe(
+        '1 bill due tomorrow ($40.00)',
+      );
+    });
+
+    it('has a calendar icon distinct from the generic mail icon', () => {
+      const icon = getNotificationIcon('bill_due_digest', false);
+      expect(icon.ionIcon).toBeDefined();
+      expect(icon.ionIcon).not.toMatch(/mail/i);
+    });
+  });
 });

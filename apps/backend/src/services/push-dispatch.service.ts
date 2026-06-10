@@ -47,6 +47,36 @@ function asString(value: unknown): string | undefined {
   return typeof value === 'string' && value.length > 0 ? value : undefined;
 }
 
+/** "Rent, Internet and 3 more due in the next 3 days ($1,240)". */
+export function buildBillDigestBody(data: Record<string, unknown>): string {
+  const bills = Array.isArray(data.bills)
+    ? (data.bills as Array<{ itemName?: unknown }>)
+    : [];
+  const leadDays = typeof data.leadDays === 'number' ? data.leadDays : 3;
+  const totalCents = typeof data.totalAmount === 'number' ? data.totalAmount : 0;
+
+  const names = bills
+    .map((bill) => asString(bill.itemName))
+    .filter((name): name is string => Boolean(name));
+  const shown = names.slice(0, 2);
+  const restCount = names.length - shown.length;
+  const nameList =
+    shown.length === 0
+      ? `${names.length} bills`
+      : restCount > 0
+        ? `${shown.join(', ')} and ${restCount} more`
+        : shown.join(shown.length === 2 ? ' and ' : ', ');
+
+  const window = leadDays === 1 ? 'tomorrow' : `in the next ${leadDays} days`;
+  const total = (totalCents / 100).toLocaleString('en-US', {
+    style: 'currency',
+    currency: 'USD',
+    maximumFractionDigits: 0,
+  });
+
+  return `${nameList} due ${window} (${total})`;
+}
+
 /**
  * Types that may produce a push, with their content builders. Must stay a
  * subset of the push-capable types in the shared channel matrix
@@ -80,6 +110,14 @@ export const PUSH_ELIGIBLE_TYPES: Partial<
       url: '/notifications',
     };
   },
+  bill_due_digest: (data) => ({
+    title: 'Bills due soon',
+    body: buildBillDigestBody(data),
+    // Constant tag: consecutive days replace yesterday's stale digest in
+    // the OS tray instead of stacking.
+    tag: 'bill-due-digest',
+    url: '/notifications',
+  }),
 };
 
 export interface PushDispatchResult {

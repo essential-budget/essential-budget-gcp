@@ -29,10 +29,11 @@ import {
   exitOutline,
   warningOutline,
   hourglassOutline,
+  calendarOutline,
 } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
 import { useState } from 'react';
-import { formatDistanceToNow, parseISO } from 'date-fns';
+import { format, formatDistanceToNow, parseISO } from 'date-fns';
 import type {
   Notification,
   NotificationType,
@@ -42,8 +43,10 @@ import type {
   PlaidReauthRequiredData,
   PlaidConsentExpiringData,
   PlaidConnectionRestoredData,
+  BillDueDigestData,
 } from '@my-eb-app/shared/schemas';
 import { useNotifications } from '../contexts/NotificationContext';
+import { useNavigation } from '@/core/hooks/useNavigation';
 import LegalText from '@/core/components/LegalText';
 
 /**
@@ -69,6 +72,7 @@ export function getNotificationIcon(
     case 'plaid_reauth_required': return { ionIcon: warningOutline };
     case 'plaid_consent_expiring': return { ionIcon: hourglassOutline };
     case 'plaid_connection_restored': return { ionIcon: checkmarkCircleOutline };
+    case 'bill_due_digest': return { ionIcon: calendarOutline };
     case 'theme_published': return { ionIcon: colorPaletteOutline };
     case 'icon_set_published': return { ionIcon: brushOutline };
     case 'system': return { ionIcon: megaphoneOutline };
@@ -112,6 +116,8 @@ export function getNotificationTitle(notification: Notification): string {
       return `Bank Connection Expiring`;
     case 'plaid_connection_restored':
       return `Bank Connection Restored`;
+    case 'bill_due_digest':
+      return `Bills Due Soon`;
     case 'theme_published':
       return `New Theme Available`;
     case 'icon_set_published':
@@ -195,6 +201,15 @@ export function getNotificationDescription(notification: Notification): string {
       const institution = plaidData.institutionName || 'your bank';
       return `${institution} reconnected automatically. No action needed.`;
     }
+    case 'bill_due_digest': {
+      const digest = data as Partial<BillDueDigestData>;
+      const count = Array.isArray(digest.bills) ? digest.bills.length : 0;
+      const leadDays = digest.leadDays ?? 3;
+      const total = formatCents(digest.totalAmount ?? 0);
+      const window = leadDays === 1 ? 'tomorrow' : `in the next ${leadDays} days`;
+      if (count === 0) return `No bills due ${window}`;
+      return `${count} ${count === 1 ? 'bill' : 'bills'} due ${window} (${total})`;
+    }
     case 'theme_published': {
       const theme = (data.themeName as string) || 'a theme';
       const publisher = (data.publisherUsername as string) || unknownUser;
@@ -218,6 +233,14 @@ export function getNotificationDescription(notification: Notification): string {
       return '';
     }
   }
+}
+
+/** Format cents for display (digest amounts are stored in cents). */
+function formatCents(cents: number): string {
+  return (cents / 100).toLocaleString('en-US', {
+    style: 'currency',
+    currency: 'USD',
+  });
 }
 
 /**
@@ -250,12 +273,19 @@ const NotificationItem: React.FC<NotificationItemProps> = ({
   onMarkAsRead,
 }) => {
   const { applyAppUpdate } = useNotifications();
+  const { navigate } = useNavigation();
   const [isLoading, setIsLoading] = useState(false);
+  const [showBills, setShowBills] = useState(false);
   const isRead = !!notification.readAt;
   const isActioned = !!notification.actionedAt;
   const isBudgetInvite = notification.type === 'budget_invite';
   const isAppUpdate = notification.type === 'app_update';
+  const isBillDigest = notification.type === 'bill_due_digest';
   const data = notification.data as BudgetInviteData;
+  const digestBills: BillDueDigestData['bills'] =
+    isBillDigest && Array.isArray((notification.data as Partial<BillDueDigestData>).bills)
+      ? (notification.data as BillDueDigestData).bills
+      : [];
 
   const handleAccept = async () => {
     if (!data.inviteId) return;
@@ -337,6 +367,47 @@ const NotificationItem: React.FC<NotificationItemProps> = ({
         <p className="notification-description">
           {getNotificationDescription(notification)}
         </p>
+
+        {/* Bill due digest: expandable per-bill breakdown */}
+        {isBillDigest && digestBills.length > 0 && (
+          <div className="bill-digest">
+            <button
+              type="button"
+              className="bill-digest-toggle"
+              onClick={(e) => {
+                e.stopPropagation();
+                setShowBills((prev) => !prev);
+              }}
+            >
+              {showBills
+                ? 'Hide bills'
+                : `Show ${digestBills.length} ${digestBills.length === 1 ? 'bill' : 'bills'}`}
+            </button>
+            {showBills && (
+              <ul className="bill-digest-list">
+                {digestBills.map((bill) => (
+                  <li key={`${bill.itemId}-${bill.dueDate}`}>
+                    <button
+                      type="button"
+                      className="bill-digest-row"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        navigate(`/tracker/budget/${bill.budgetId}/planner`);
+                      }}
+                    >
+                      <span className="bill-digest-name">{bill.itemName}</span>
+                      <span className="bill-digest-budget">{bill.budgetName}</span>
+                      <span className="bill-digest-due">
+                        {format(parseISO(bill.dueDate), 'MMM d')}
+                      </span>
+                      <span className="bill-digest-amount">{formatCents(bill.amount)}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
 
         {/* Budget invite actions */}
         {isBudgetInvite && !isActioned && (

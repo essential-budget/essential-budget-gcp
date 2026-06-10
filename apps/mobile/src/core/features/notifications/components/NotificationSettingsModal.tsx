@@ -38,6 +38,10 @@ interface NotificationSettingsModalProps {
 const TYPE_LABELS: Partial<
   Record<NotificationType, { title: string; description: string }>
 > = {
+  bill_due_digest: {
+    title: 'Bill reminders',
+    description: 'A daily summary of bills coming due',
+  },
   budget_invite: {
     title: 'Budget invitations',
     description: 'When someone shares a budget with you',

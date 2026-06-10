@@ -27,8 +27,7 @@ export interface NotificationChannelDefaults {
 export const NOTIFICATION_CHANNEL_DEFAULTS: Partial<
   Record<NotificationType, NotificationChannelDefaults>
 > = {
-  // bill_due_digest joins this map with the digest engine (plan section 7),
-  // alongside its NotificationTypeSchema entry: { inApp: true, push: true }.
+  bill_due_digest: { inApp: true, push: true },
   plaid_reauth_required: { inApp: true, push: true },
   plaid_consent_expiring: { inApp: true, push: true },
   budget_invite: { inApp: true, push: true },

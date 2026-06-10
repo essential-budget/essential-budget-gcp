@@ -35,7 +35,12 @@ export function getNotificationToastMessage(notification: Notification): string 
       const bank = asString(data.institutionName) ?? 'Bank';
       return `${bank} connection restored`;
     }
-    // 'bill_due_digest' copy ships with the digest engine (plan section 7).
+    case 'bill_due_digest': {
+      const count = Array.isArray(data.bills) ? data.bills.length : 0;
+      if (count === 1) return '1 bill due soon';
+      if (count > 1) return `${count} bills due soon`;
+      return 'Bills due soon';
+    }
     default:
       return 'You have a new notification';
   }

@@ -8,6 +8,7 @@
 
 import { describe, it, expect, mock } from 'bun:test';
 import {
+  buildBillDigestBody,
   dispatchPushForNotification,
   PUSH_ELIGIBLE_TYPES,
   PUSH_DAILY_CAP,
@@ -85,6 +86,48 @@ describe('PUSH_ELIGIBLE_TYPES', () => {
 
   it('never includes plaid_connection_restored (good news can wait)', () => {
     expect(PUSH_ELIGIBLE_TYPES).not.toHaveProperty('plaid_connection_restored');
+  });
+});
+
+describe('buildBillDigestBody', () => {
+  const bill = (itemName: string, amount: number) => ({ itemName, amount });
+
+  it('lists two names and a "more" count with the window and total', () => {
+    expect(
+      buildBillDigestBody({
+        leadDays: 3,
+        totalAmount: 124_000,
+        bills: [bill('Rent', 120_000), bill('Internet', 2_000), bill('Phone', 1_000), bill('Gym', 1_000)],
+      }),
+    ).toBe('Rent, Internet and 2 more due in the next 3 days ($1,240)');
+  });
+
+  it('joins exactly two names with "and"', () => {
+    expect(
+      buildBillDigestBody({
+        leadDays: 7,
+        totalAmount: 5_000,
+        bills: [bill('Rent', 4_000), bill('Gym', 1_000)],
+      }),
+    ).toBe('Rent and Gym due in the next 7 days ($50)');
+  });
+
+  it('says "tomorrow" for a 1-day lead window', () => {
+    expect(
+      buildBillDigestBody({
+        leadDays: 1,
+        totalAmount: 4_000,
+        bills: [bill('Rent', 4_000)],
+      }),
+    ).toBe('Rent due tomorrow ($40)');
+  });
+
+  it('uses the digest tag so consecutive days collapse in the tray', () => {
+    const builder = PUSH_ELIGIBLE_TYPES.bill_due_digest;
+    expect(builder).toBeDefined();
+    const content = builder!({ leadDays: 3, totalAmount: 0, bills: [] });
+    expect(content.tag).toBe('bill-due-digest');
+    expect(content.title).toBe('Bills due soon');
   });
 });
 

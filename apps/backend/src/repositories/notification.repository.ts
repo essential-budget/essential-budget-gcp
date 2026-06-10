@@ -413,6 +413,59 @@ export class NotificationRepository extends BaseRepository<Notification> {
   }
 
   /**
+   * Create the daily bill-due digest notification. Returns true when a row
+   * was inserted, false when suppressed as a duplicate.
+   *
+   * Idempotency: the partial unique index
+   * `idx_notifications_unread_digest_unique` (migration 068) keys on
+   * (user_id, type, data->>'digestDate') WHERE read_at IS NULL AND
+   * type = 'bill_due_digest'. ON CONFLICT DO NOTHING makes the hourly cron
+   * plus Cloud Scheduler retries race-safe: one unread digest per user per
+   * local day. SSE fan-out and push dispatch happen ONLY on actual insert,
+   * so a duplicate can never double-alert.
+   */
+  async createBillDueDigestNotification(
+    pgUserId: string,
+    data: { digestDate: string } & Record<string, unknown>,
+    firebaseUid?: string
+  ): Promise<boolean> {
+    if (typeof data?.digestDate !== 'string' || data.digestDate.length === 0) {
+      throw new Error(
+        'createBillDueDigestNotification requires data.digestDate (YYYY-MM-DD); it is the idempotency key.',
+      );
+    }
+
+    // row-security-ignore: Insert with explicit user_id from authorized context
+    const rows = await this.sqlClient<NotificationRow[]>`
+      INSERT INTO notifications (user_id, type, data)
+      VALUES (${pgUserId}, 'bill_due_digest', ${this.sqlClient.json(data as never)})
+      ON CONFLICT (user_id, type, (data->>'digestDate'))
+        WHERE read_at IS NULL AND type = 'bill_due_digest'
+      DO NOTHING
+      RETURNING id, user_id, type, data, read_at, actioned_at, response_action, created_at
+    `;
+
+    if (rows.length === 0) {
+      return false;
+    }
+
+    const notification = this.toApiFormat(rows[0]);
+
+    if (firebaseUid) {
+      const event = createNotificationChangeEvent(firebaseUid, notification);
+      redisService.publish('data-changes', event).catch((error) => {
+        console.error('[NotificationRepository] Failed to publish SSE event:', error);
+      });
+    }
+
+    dispatchPushForNotification(pgUserId, notification).catch((error) => {
+      console.error('[NotificationRepository] Push dispatch failed (non-fatal):', error);
+    });
+
+    return true;
+  }
+
+  /**
    * Insert a notification, suppressing duplicates against the partial
    * unique index `idx_notifications_unread_item_unique` (migration 060).
    * The index keys on (user_id, type, data->>'itemId') WHERE read_at IS
