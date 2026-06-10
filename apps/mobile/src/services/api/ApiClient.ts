@@ -17,6 +17,7 @@ import { ApiErrorHandler } from '@eb-app/sse-client';
 import { AuthService } from '@/core/features/user-account/services/AuthService';
 import { withFetchTimeoutAndRetry, TimeoutError } from '@/utils/asyncUtils';
 import { VersionConflictError } from '@eb-app/sse-client';
+import { DateUtils } from '@my-eb-app/shared';
 
 /**
  * Custom error class for sanitized API errors
@@ -88,17 +89,6 @@ export class ApiClient {
       throw new Error('Not authenticated');
     }
     return user.getIdToken();
-  }
-
-  /**
-   * Get user's timezone using browser API
-   */
-  private getUserTimezone(): string {
-    try {
-      return Intl.DateTimeFormat().resolvedOptions().timeZone;
-    } catch {
-      return 'UTC';
-    }
   }
 
   /**
@@ -191,7 +181,7 @@ export class ApiClient {
           Authorization: `Bearer ${token}`,
           'Content-Type': 'application/json',
           'X-Correlation-ID': requestCorrelationId,
-          'X-Timezone': this.getUserTimezone(),
+          'X-Timezone': DateUtils.getDeviceTimezone(),
         },
         body: body ? JSON.stringify(body) : undefined,
         signal,

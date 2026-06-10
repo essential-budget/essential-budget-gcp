@@ -82,6 +82,19 @@ export class DateUtils {
   /** Format used for parsing user input dates */
   private static readonly DATE_FORMAT = 'yyyy-MM-dd';
 
+  /**
+   * Get the device's IANA timezone (e.g. 'America/Denver'), falling back to
+   * 'UTC' when the Intl API is unavailable. Use for X-Timezone headers and
+   * anywhere the user's local timezone is needed without a settings value.
+   */
+  static getDeviceTimezone(): string {
+    try {
+      return Intl.DateTimeFormat().resolvedOptions().timeZone;
+    } catch {
+      return 'UTC';
+    }
+  }
+
   /** Default formatter using browser's locale */
   private static readonly defaultDateTimeFormat = new Intl.DateTimeFormat(
     undefined,

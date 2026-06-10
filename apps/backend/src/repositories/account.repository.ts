@@ -347,17 +347,10 @@ export class AccountRepository extends BaseRepository<Account> {
       });
     } catch (error: unknown) {
       // Handle unique constraint violation for account name
-      if (
-        error &&
-        typeof error === 'object' &&
-        'code' in error &&
-        error.code === '23505'
-      ) {
-        throw new Error(
-          `An account named "${account.nm}" already exists in this budget`,
-        );
-      }
-      throw error;
+      this.rethrowUniqueViolation(
+        error,
+        `An account named "${account.nm}" already exists in this budget`,
+      );
     }
   }
 
@@ -483,17 +476,10 @@ export class AccountRepository extends BaseRepository<Account> {
       });
     } catch (error: unknown) {
       // Handle unique constraint violation for account name
-      if (
-        error &&
-        typeof error === 'object' &&
-        'code' in error &&
-        error.code === '23505'
-      ) {
-        throw new Error(
-          `An account named "${updates.nm}" already exists in this budget`,
-        );
-      }
-      throw error;
+      this.rethrowUniqueViolation(
+        error,
+        `An account named "${updates.nm}" already exists in this budget`,
+      );
     }
   }
 
@@ -595,76 +581,6 @@ export class AccountRepository extends BaseRepository<Account> {
         ),
       );
     });
-  }
-
-  /**
-   * Get list of user IDs that have access to a budget (for event distribution)
-   * Includes both budget_access users (owned/shared) and public_budget_users (public subscribers)
-   * Defense-in-depth: Verifies caller has access before revealing shared users
-   * @param pgUserId - PostgreSQL user ID for RLS verification
-   */
-  private async getBudgetUserIds(
-    pgUserId: string,
-    budgetId: string,
-  ): Promise<string[]> {
-    // Check if budget is public (with RLS verification that caller has access)
-    const [budget] = await this.sqlClient<Array<{ access_type: number }>>`
-      SELECT b.access_type FROM budgets b
-      WHERE b.id = ${budgetId}::uuid
-        AND (
-          EXISTS (
-            SELECT 1 FROM budget_access ba
-            WHERE ba.budget_id = b.id
-              AND ba.shared_with_user_id = ${pgUserId}::uuid
-              AND ba.accepted_at IS NOT NULL
-          )
-          OR EXISTS (
-            SELECT 1 FROM public_budget_users pbu
-            WHERE pbu.budget_id = b.id
-              AND pbu.user_id = ${pgUserId}::uuid
-          )
-        )
-    `;
-
-    if (!budget) {
-      // Caller doesn't have access - return empty array
-      return [];
-    }
-
-    if (budget.access_type === ACCESS_TYPE.PUBLIC) {
-      // For public budgets: include owner (from budget_access) + public subscribers
-      // row-security-ignore: Caller access already verified above; this query returns users who legitimately have budget access
-      const shares = await this.sqlClient<Array<{ firebase_uid: string }>>`
-        SELECT DISTINCT u.firebase_uid
-        FROM budget_access ba
-        INNER JOIN users u ON u.id = ba.shared_with_user_id
-        WHERE ba.budget_id = ${budgetId}::uuid
-          AND ba.shared_with_user_id IS NOT NULL
-          AND ba.accepted_at IS NOT NULL
-          AND (ba.expires_at IS NULL OR ba.expires_at > NOW())
-
-        UNION
-
-        SELECT DISTINCT u.firebase_uid
-        FROM public_budget_users pbu
-        INNER JOIN users u ON u.id = pbu.user_id
-        WHERE pbu.budget_id = ${budgetId}::uuid
-      `;
-      return shares.map((s) => s.firebase_uid);
-    } else {
-      // For private/shared budgets: only budget_access users
-      // row-security-ignore: Caller access already verified above; this query returns users who legitimately have budget access
-      const shares = await this.sqlClient<Array<{ firebase_uid: string }>>`
-        SELECT DISTINCT u.firebase_uid
-        FROM budget_access ba
-        INNER JOIN users u ON u.id = ba.shared_with_user_id
-        WHERE ba.budget_id = ${budgetId}::uuid
-          AND ba.shared_with_user_id IS NOT NULL
-          AND ba.accepted_at IS NOT NULL
-          AND (ba.expires_at IS NULL OR ba.expires_at > NOW())
-      `;
-      return shares.map((s) => s.firebase_uid);
-    }
   }
 
   // ============================================================================

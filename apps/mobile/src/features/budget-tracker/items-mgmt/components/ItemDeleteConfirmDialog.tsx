@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { IonContent, IonText, IonButton } from '@ionic/react';
-import StandardModalLayout from '@/core/components/StandardModalLayout';
-import { Icon } from '@/core/components/Icon';
+import { IonText } from '@ionic/react';
+import ConfirmDeleteDialog from '@/core/components/ConfirmDeleteDialog';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import type {
   Item,
@@ -36,14 +35,6 @@ const ItemDeleteConfirmDialog: React.FC<ItemDeleteConfirmDialogProps> = ({
 }) => {
   const { budgetTrackerService } = useApp();
   const [analysis, setAnalysis] = useState<DeleteAnalysisResult | null>(null);
-  const [isDeleting, setIsDeleting] = useState(false);
-
-  // Reset deleting state when dialog closes/opens
-  useEffect(() => {
-    if (!isOpen) {
-      setIsDeleting(false);
-    }
-  }, [isOpen]);
 
   // Analyze current item state when dialog opens
   useEffect(() => {
@@ -112,19 +103,6 @@ const ItemDeleteConfirmDialog: React.FC<ItemDeleteConfirmDialogProps> = ({
     }
   }, [isOpen, item, budgetTrackerService]);
 
-  const handleConfirm = async () => {
-    setIsDeleting(true);
-    // The parent component (ItemEditModal, ItemsToolbar) handles the actual delete with SSE confirmation
-    // This dialog just wraps the call with loading state
-    try {
-      await onConfirm();
-    } catch {
-      // On error, allow user to retry
-      setIsDeleting(false);
-    }
-    // On success, parent closes dialog via SSE event
-  };
-
   // Helper function to format changed attributes
   const formatChangedAttributes = () => {
     if (
@@ -147,72 +125,56 @@ const ItemDeleteConfirmDialog: React.FC<ItemDeleteConfirmDialogProps> = ({
 
   if (!analysis) {
     return (
-      <StandardModalLayout
+      <ConfirmDeleteDialog
         isOpen={isOpen}
         onClose={onClose}
+        onConfirm={onConfirm}
         title="Delete Item"
-        useReadableFonts
+        confirmLabel="Delete Item"
+        showConfirmButton={false}
       >
-        <IonContent>
-          <div className="ion-padding">
-            <IonText>
-              <p>Analyzing item...</p>
-            </IonText>
-          </div>
-        </IonContent>
-      </StandardModalLayout>
+        <IonText>
+          <p>Analyzing item...</p>
+        </IonText>
+      </ConfirmDeleteDialog>
     );
   }
 
   return (
-    <StandardModalLayout
+    <ConfirmDeleteDialog
       isOpen={isOpen}
       onClose={onClose}
+      onConfirm={onConfirm}
       title="Delete Item"
-      useReadableFonts
+      confirmLabel="Delete Item"
+      buttonFill="clear"
+      showTrashIcon
     >
-      <IonContent>
-        <div className="ion-padding">
-          {/* Warning */}
-          <IonText>
-            <p style={{ marginBottom: '1rem' }}>
-              Are you sure you want to permanently delete "{item.nm}"?
-            </p>
-          </IonText>
+      {/* Warning */}
+      <IonText>
+        <p style={{ marginBottom: '1rem' }}>
+          Are you sure you want to permanently delete "{item.nm}"?
+        </p>
+      </IonText>
 
-          <IonText>
-            <p>
-              This will delete {analysis.scheduleCount} schedule
-              {analysis.scheduleCount !== 1 ? 's' : ''} and all future planner
-              events
-              {analysis.hasEventChanges &&
-                `, along with ${formatChangedAttributes()}`}
-              .
-            </p>
-            {analysis.hasPaymentHistory && (
-              <p style={{ marginTop: '1rem' }}>
-                <strong>Note:</strong> Your payment history (
-                {analysis.resolvedCount} resolved, {analysis.deletedCount}{' '}
-                deleted events) will be preserved.
-              </p>
-            )}
-          </IonText>
-
-          {/* Delete button */}
-          <div className="modal-action-buttons">
-            <IonButton
-              fill="clear"
-              color="danger"
-              onClick={handleConfirm}
-              disabled={isDeleting}
-            >
-              <Icon slot="start" icon="Trash" color="var(--ion-color-danger)" />
-              {isDeleting ? 'Deleting...' : 'Delete Item'}
-            </IonButton>
-          </div>
-        </div>
-      </IonContent>
-    </StandardModalLayout>
+      <IonText>
+        <p>
+          This will delete {analysis.scheduleCount} schedule
+          {analysis.scheduleCount !== 1 ? 's' : ''} and all future planner
+          events
+          {analysis.hasEventChanges &&
+            `, along with ${formatChangedAttributes()}`}
+          .
+        </p>
+        {analysis.hasPaymentHistory && (
+          <p style={{ marginTop: '1rem' }}>
+            <strong>Note:</strong> Your payment history (
+            {analysis.resolvedCount} resolved, {analysis.deletedCount} deleted
+            events) will be preserved.
+          </p>
+        )}
+      </IonText>
+    </ConfirmDeleteDialog>
   );
 };
 

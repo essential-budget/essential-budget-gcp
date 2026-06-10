@@ -47,3 +47,4 @@ export type { MutationConfirmationCallbacks } from './sse/MutationConfirmationTr
 
 // HTTP
 export { HttpClient, SanitizedApiError } from './http/HttpClient.js';
+export { generateCorrelationId } from './http/correlationId.js';

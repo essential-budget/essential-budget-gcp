@@ -13,6 +13,7 @@
 
 import { useCallback, useRef } from 'react';
 import { VersionConflictError } from '../../core/VersionConflictError.js';
+import { generateCorrelationId as defaultGenerateCorrelationId } from '../../http/correlationId.js';
 import type { MutationConfirmationTracker } from '../../sse/MutationConfirmationTracker.js';
 import type {
   ApiCallOptions,
@@ -30,10 +31,6 @@ export interface UseApiRequestConfig {
   offlineProvider?: () => OfflineProvider;
   /** Generate a correlation ID */
   generateCorrelationId?: () => string;
-}
-
-function defaultGenerateCorrelationId(): string {
-  return `${Date.now()}-${Math.random().toString(36).substring(2, 11)}`;
 }
 
 export interface UseApiRequestReturn {

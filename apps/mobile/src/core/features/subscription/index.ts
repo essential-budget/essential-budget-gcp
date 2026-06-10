@@ -17,6 +17,5 @@ export type {
   CheckoutSessionRequest,
   CheckoutSessionResponse,
   PortalSessionResponse,
-  PremiumFeature,
   BillingDetails,
 } from './types';

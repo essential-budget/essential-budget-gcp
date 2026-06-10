@@ -7,25 +7,13 @@
  * 3. Consistent headers across all requests
  */
 
+import { generateCorrelationId } from '@eb-app/sse-client';
+import { DateUtils } from '@my-eb-app/shared';
 import { auth } from '@/core/config/firebase-config';
 
-/**
- * Generate a unique correlation ID for request tracing
- */
-export function generateCorrelationId(): string {
-  return `${Date.now()}-${Math.random().toString(36).substring(2, 11)}`;
-}
-
-/**
- * Get user's timezone using browser API
- */
-function getUserTimezone(): string {
-  try {
-    return Intl.DateTimeFormat().resolvedOptions().timeZone;
-  } catch {
-    return 'UTC';
-  }
-}
+// Re-export for existing importers; the implementation lives in sse-client
+// so all correlation-ID generators share one format.
+export { generateCorrelationId };
 
 /**
  * Options for fetchWithAuth
@@ -84,7 +72,7 @@ export async function fetchWithAuth(
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     'X-Correlation-ID': correlationId,
-    'X-Timezone': getUserTimezone(),
+    'X-Timezone': DateUtils.getDeviceTimezone(),
     ...customHeaders,
   };
 

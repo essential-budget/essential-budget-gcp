@@ -38,14 +38,6 @@ export interface PortalSessionResponse {
   url: string;
 }
 
-export interface PremiumFeature {
-  id: string;
-  name: string;
-  description: string;
-  icon: string;
-  available: boolean;
-}
-
 export interface BillingDetails {
   nextBillingDate?: Date;
   amount?: number;

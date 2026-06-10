@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import type { ItemEvent } from '@my-eb-app/shared/types/budget-tracker';
 
 vi.mock('@/core/components/Icon', () => ({
@@ -143,5 +143,56 @@ describe('ItemEventDeleteConfirmDialog — manual-balance-fixup warning', () => 
     expect(
       screen.getByText(/update your account balance manually after deleting/i),
     ).toBeInTheDocument();
+  });
+});
+
+describe('ItemEventDeleteConfirmDialog — loading state', () => {
+  it('resets the inline "Deleting..." state when onConfirm rejects so the user can retry', async () => {
+    const onConfirm = vi.fn().mockRejectedValue(new Error('delete failed'));
+
+    render(
+      <ItemEventDeleteConfirmDialog
+        isOpen
+        onClose={vi.fn()}
+        onConfirm={onConfirm}
+        itemEvent={makeEvent()}
+      />,
+    );
+
+    const button = screen.getByRole('button', { name: /Confirm Delete/i });
+    fireEvent.click(button);
+
+    expect(
+      await screen.findByRole('button', { name: /Deleting\.\.\./ }),
+    ).toBeTruthy();
+
+    await waitFor(() => {
+      expect(screen.queryByText('Deleting...')).toBeNull();
+      expect(
+        screen.getByRole('button', { name: /Confirm Delete/i }),
+      ).toBeTruthy();
+    });
+  });
+
+  it('keeps the loading state when onConfirm resolves (parent closes the dialog on SSE confirm)', async () => {
+    const onConfirm = vi.fn().mockResolvedValue(undefined);
+
+    render(
+      <ItemEventDeleteConfirmDialog
+        isOpen
+        onClose={vi.fn()}
+        onConfirm={onConfirm}
+        itemEvent={makeEvent()}
+      />,
+    );
+
+    const button = screen.getByRole('button', { name: /Confirm Delete/i });
+    fireEvent.click(button);
+
+    expect(
+      await screen.findByRole('button', { name: /Deleting\.\.\./ }),
+    ).toBeTruthy();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.getByRole('button', { name: /Deleting\.\.\./ })).toBeTruthy();
   });
 });

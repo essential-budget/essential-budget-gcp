@@ -5,17 +5,11 @@ import type { SanitizedError } from '@eb-app/sse-client';
 import { mutationConfirmationTracker } from '@/services/sse/MutationConfirmationTracker';
 import { EntityStateStore } from '@/services/api/EntityStateStore';
 import { isVersionConflictError } from '@eb-app/sse-client';
+import { generateCorrelationId } from '@eb-app/sse-client';
 
 // Singletons for error sanitization and state management
 const apiErrorHandler = new ApiErrorHandler();
 const stateManager = EntityStateStore.getInstance();
-
-/**
- * Generate a unique correlation ID for request tracing
- */
-function generateCorrelationId(): string {
-  return `${Date.now()}-${Math.random().toString(36).substring(2, 11)}`;
-}
 
 /**
  * Options passed to the API function for SSE confirmation and optimistic updates.

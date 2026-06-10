@@ -1054,3 +1054,24 @@ describe('DateUtils.formatCompactDateRange', () => {
     });
   });
 });
+
+describe('getDeviceTimezone', () => {
+  it('returns the device IANA timezone from the Intl API', () => {
+    const expected = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    expect(DateUtils.getDeviceTimezone()).toBe(expected);
+    expect(DateUtils.getDeviceTimezone().length).toBeGreaterThan(0);
+  });
+
+  it("falls back to 'UTC' when the Intl API throws", () => {
+    const original = Intl.DateTimeFormat;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (Intl as any).DateTimeFormat = () => {
+      throw new Error('Intl unavailable');
+    };
+    try {
+      expect(DateUtils.getDeviceTimezone()).toBe('UTC');
+    } finally {
+      Intl.DateTimeFormat = original;
+    }
+  });
+});

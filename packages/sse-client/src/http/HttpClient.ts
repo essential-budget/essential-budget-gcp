@@ -7,6 +7,7 @@
 
 import { ApiErrorHandler } from '../core/ApiErrorHandler.js';
 import { VersionConflictError } from '../core/VersionConflictError.js';
+import { generateCorrelationId } from './correlationId.js';
 import type {
   HttpClientConfig,
   RequestOptions,
@@ -56,10 +57,6 @@ export class HttpClient {
       : this.config.baseUrl;
   }
 
-  private generateCorrelationId(): string {
-    return `${Date.now()}-${Math.random().toString(36).substring(2, 11)}`;
-  }
-
   /**
    * Make an authenticated API request with timeout and retry.
    */
@@ -69,8 +66,7 @@ export class HttpClient {
     body?: unknown,
     options?: RequestOptions,
   ): Promise<T> {
-    const correlationId =
-      options?.correlationId ?? this.generateCorrelationId();
+    const correlationId = options?.correlationId ?? generateCorrelationId();
     const timeoutMs = options?.timeoutMs ?? this.config.timeoutMs ?? 30000;
     const maxRetries = options?.maxRetries ?? this.config.maxRetries ?? 3;
 

@@ -7,6 +7,7 @@ import type { QueryConditions } from '../types/repository-types';
 import type { DataChangeEvent } from '../types/events';
 import type postgres from 'postgres';
 import type { BudgetPermission } from '@my-eb-app/shared';
+import { ACCESS_TYPE } from '@my-eb-app/shared';
 
 export interface RepositoryOptions {
   eventEmitter?: EventEmitter;
@@ -362,6 +363,96 @@ export abstract class BaseRepository<T> extends EventEmitter {
     }
 
     return operation();
+  }
+
+  /**
+   * Rethrow a Postgres unique-constraint violation (error code 23505) as a
+   * user-facing Error with the given message; rethrow everything else
+   * unchanged. For deliberate check-and-retry handling of 23505 (e.g. the
+   * signup race in user.repository), handle the error inline instead.
+   */
+  protected rethrowUniqueViolation(error: unknown, message: string): never {
+    if (
+      error &&
+      typeof error === 'object' &&
+      'code' in error &&
+      error.code === '23505'
+    ) {
+      throw new Error(message);
+    }
+    throw error;
+  }
+
+  /**
+   * Get list of Firebase UIDs for ALL users who should receive SSE events for a budget.
+   * - For private/shared budgets: returns budget_access users (owners + shared users)
+   * - For public budgets: returns budget_access users (owner) + public_budget_users (subscribers)
+   * Defense-in-depth: Verifies caller has access before revealing shared users list
+   * @param pgUserId - PostgreSQL user ID to verify caller access
+   * @param budgetId - Budget ID to get users for
+   */
+  protected async getBudgetUserIds(
+    pgUserId: string,
+    budgetId: string,
+  ): Promise<string[]> {
+    // Check if budget is public (with RLS verification that caller has access)
+    const [budget] = await this.sqlClient<Array<{ access_type: number }>>`
+      SELECT b.access_type FROM budgets b
+      WHERE b.id = ${budgetId}::uuid
+        AND (
+          EXISTS (
+            SELECT 1 FROM budget_access ba
+            WHERE ba.budget_id = b.id
+              AND ba.shared_with_user_id = ${pgUserId}::uuid
+              AND ba.accepted_at IS NOT NULL
+          )
+          OR EXISTS (
+            SELECT 1 FROM public_budget_users pbu
+            WHERE pbu.budget_id = b.id
+              AND pbu.user_id = ${pgUserId}::uuid
+          )
+        )
+    `;
+
+    // If caller doesn't have access, return empty array
+    if (!budget) {
+      return [];
+    }
+
+    if (budget.access_type === ACCESS_TYPE.PUBLIC) {
+      // Public budget: owner (from budget_access) + subscribers (from public_budget_users)
+      // row-security-ignore: Caller access already verified above; this query returns users who legitimately have budget access
+      const users = await this.sqlClient<Array<{ firebase_uid: string }>>`
+        SELECT DISTINCT u.firebase_uid
+        FROM budget_access ba
+        INNER JOIN users u ON u.id = ba.shared_with_user_id
+        WHERE ba.budget_id = ${budgetId}::uuid
+          AND ba.shared_with_user_id IS NOT NULL
+          AND ba.accepted_at IS NOT NULL
+          AND (ba.expires_at IS NULL OR ba.expires_at > NOW())
+
+        UNION
+
+        SELECT DISTINCT u.firebase_uid
+        FROM public_budget_users pbu
+        INNER JOIN users u ON u.id = pbu.user_id
+        WHERE pbu.budget_id = ${budgetId}::uuid
+      `;
+      return users.map((u) => u.firebase_uid);
+    } else {
+      // Private/shared budget: only budget_access users
+      // row-security-ignore: Caller access already verified above; this query returns users who legitimately have budget access
+      const users = await this.sqlClient<Array<{ firebase_uid: string }>>`
+        SELECT DISTINCT u.firebase_uid
+        FROM budget_access ba
+        INNER JOIN users u ON u.id = ba.shared_with_user_id
+        WHERE ba.budget_id = ${budgetId}::uuid
+          AND ba.shared_with_user_id IS NOT NULL
+          AND ba.accepted_at IS NOT NULL
+          AND (ba.expires_at IS NULL OR ba.expires_at > NOW())
+      `;
+      return users.map((u) => u.firebase_uid);
+    }
   }
 
   /**
