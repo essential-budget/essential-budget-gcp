@@ -46,6 +46,11 @@ export default defineConfig({
   // Test directory
   testDir: './tests',
 
+  // perf-prod specs assert production chunk behavior and only run under
+  // playwright.prod.config.ts (vite build + preview); against the dev
+  // server they would fail for reasons unrelated to the code under test
+  testIgnore: /perf-prod\//,
+
   // Test timeout - increased for slower browsers
   timeout: 60000,
 

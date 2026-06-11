@@ -98,6 +98,10 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
     const { dateFormat } = useDateFormatContext();
     const { permission, canEditContent } = useBudgetPermission();
     const [isModalOpen, setIsModalOpen] = useState(false);
+    // Snapshot of the event the edit modal is acting on (see handleEdit)
+    const [actionItemEvent, setActionItemEvent] = useState<
+      ItemEvent | undefined
+    >(undefined);
     const [isAddItemModalOpen, setIsAddItemModalOpen] = useState(false);
     const [downloadMenuOpen, setDownloadMenuOpen] = useState(false);
     const [accounts, setAccounts] = useState<Account[]>([]);
@@ -223,6 +227,11 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
         if (itemEvent && itemEvent.id !== selectedItemEvent?.id) {
           budgetTrackerService.selectItemEvent(itemEvent);
         }
+        // Snapshot the event for the modal: the live selectedItemEvent prop
+        // can become undefined while the modal is open (the grid drops its
+        // selection when row data re-emits, e.g. on an SSE update), which
+        // made the modal's save silently no-op.
+        setActionItemEvent(eventToEdit);
         setIsModalOpen(true);
       }
     };
@@ -474,7 +483,7 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
         <ItemEventEditModal
           isOpen={isModalOpen}
           onClose={() => setIsModalOpen(false)}
-          itemEvent={selectedItemEvent}
+          itemEvent={actionItemEvent}
           accounts={accounts}
           categories={categories}
           onEditItem={onEditItem}

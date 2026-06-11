@@ -9,6 +9,7 @@
 import { test, expect } from '../../fixtures/auth.fixture';
 import { TEST_BUDGET_ID } from '../../fixtures/test-users';
 import {
+  scrollGridUntilRowVisible,
   clickSaveAndWaitForResponse,
   clickGridRow,
   clickIonSegmentButton,
@@ -99,8 +100,10 @@ test.describe('Items - Create', () => {
     // Wait for modal to close
     await expect(modal).not.toBeVisible({ timeout: 10000 });
 
-    // Verify item appears in grid (use .first() to handle AG Grid animation duplicates)
-    await expect(itemsGrid.locator('.ag-row').filter({ hasText: itemName }).first()).toBeVisible({ timeout: 5000 });
+    // Verify item appears in grid. New items sort to the end, which can be
+    // outside AG Grid's virtualized render window when the budget has many
+    // items, so scroll to it.
+    await scrollGridUntilRowVisible(itemsGrid, itemName);
   });
 
   test('should validate required fields', async ({ authedPage }) => {

@@ -70,6 +70,7 @@ export class HistoryApiService {
     status?: ItemEventStatus[];
     searchText?: string;
     limit?: number;
+    offset?: number;
   }): Promise<HistoryItem[]> {
     if (!this.stateManager.budgetId) return [];
 
@@ -83,6 +84,9 @@ export class HistoryApiService {
       }
       if (options?.limit) {
         params.append('limit', options.limit.toString());
+      }
+      if (options?.offset) {
+        params.append('offset', options.offset.toString());
       }
 
       const queryString = params.toString();

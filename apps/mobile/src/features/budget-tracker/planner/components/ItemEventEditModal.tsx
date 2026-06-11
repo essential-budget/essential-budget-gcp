@@ -534,7 +534,14 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
           );
         }
 
-        // Now resolve the item event with SSE confirmation tracking
+        // Now resolve the item event with SSE confirmation tracking.
+        // resolveItemEvent acts on the service's SELECTED event, and the
+        // grid can drop its selection while this modal is open (row data
+        // re-emitting clears it), which made the resolve silently no-op.
+        // Re-select this modal's own event first (same dance as the
+        // toolbar's resolve button).
+        budgetTrackerService.selectItemEvent(itemEvent);
+        await new Promise((resolve) => setTimeout(resolve, 50));
         await requestOrThrow(
           (opts) => budgetTrackerService.resolveItemEvent(opts),
           {

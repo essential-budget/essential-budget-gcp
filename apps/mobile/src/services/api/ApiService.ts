@@ -361,6 +361,7 @@ export class ApiService {
     status?: ItemEventStatus[];
     searchText?: string;
     limit?: number;
+    offset?: number;
   }): Promise<HistoryItem[]> {
     return this.historyService.getHistory(options);
   }

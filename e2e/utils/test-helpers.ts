@@ -321,19 +321,90 @@ export async function selectFromSelectionModal(
 
 
 /**
+ * Scroll a virtualized AG Grid until a row matching the text is rendered,
+ * starting from the top. AG Grid only mounts rows near the viewport, so
+ * plain locators cannot find rows outside the rendered window.
+ * Returns the row locator; throws if the bottom is reached without a match.
+ */
+export async function scrollGridUntilRowVisible(
+  grid: Locator,
+  rowText: string | RegExp,
+  timeout = 20000
+): Promise<Locator> {
+  const viewport = grid.locator('.ag-body-viewport').first();
+  const row = grid.locator('.ag-row').filter({ hasText: rowText }).first();
+  const page = grid.page();
+  const deadline = Date.now() + timeout;
+
+  await expect(viewport).toBeVisible({ timeout: 10000 });
+  await viewport.evaluate((el) => {
+    el.scrollTop = 0;
+  });
+  // Scroll with REAL wheel events over the viewport: infinite-scroll grids
+  // (History) page in on AG Grid's bodyScrollEnd, which programmatic
+  // scrollTop writes do not reliably produce.
+  await viewport.hover();
+  const wheelStep = await viewport.evaluate((el) => el.clientHeight);
+
+  while (Date.now() < deadline) {
+    if (await row.isVisible().catch(() => false)) {
+      await row.scrollIntoViewIfNeeded().catch(() => {});
+      return row;
+    }
+    const before = await viewport.evaluate((el) => ({
+      top: el.scrollTop,
+      height: el.scrollHeight,
+    }));
+    await page.mouse.wheel(0, wheelStep);
+    // Give AG Grid a beat to mount the newly scrolled-in rows
+    await page.waitForTimeout(200);
+    const after = await viewport.evaluate((el) => ({
+      top: el.scrollTop,
+      height: el.scrollHeight,
+    }));
+    if (after.top === before.top && after.height === before.height) {
+      // Bottom reached and nothing mounted: wait for a possible
+      // infinite-scroll page load to grow the grid before giving up
+      const grew = await viewport
+        .evaluate(
+          (el, initialHeight) =>
+            new Promise<boolean>((resolvePromise) => {
+              const started = Date.now();
+              const poll = () => {
+                if (el.scrollHeight > initialHeight) return resolvePromise(true);
+                if (Date.now() - started > 4000) return resolvePromise(false);
+                setTimeout(poll, 100);
+              };
+              poll();
+            }),
+          before.height
+        )
+        .catch(() => false);
+      if (!grew) {
+        if (await row.isVisible().catch(() => false)) {
+          return row;
+        }
+        throw new Error(
+          `Row matching ${rowText} not found in grid after scrolling to bottom`
+        );
+      }
+    }
+  }
+  throw new Error(`Row matching ${rowText} not found in grid within ${timeout}ms`);
+}
+
+/**
  * Select a planner event row by its display name.
- * Scopes to the planner grid and uses clickGridRow for reliable selection.
+ * Scrolls the virtualized grid to the row and uses clickGridRow for
+ * reliable selection.
  */
 export async function selectPlannerEventRow(
   page: Page,
   eventName: string,
-  timeout = 10000
+  timeout = 20000
 ): Promise<Locator> {
-  const row = page
-    .locator('.ag-row')
-    .filter({ hasText: eventName })
-    .first();
-  await expect(row).toBeVisible({ timeout });
+  const grid = page.locator('.ag-root-wrapper').first();
+  const row = await scrollGridUntilRowVisible(grid, eventName, timeout);
   await clickGridRow(row);
   return row;
 }
@@ -396,11 +467,8 @@ export async function undoHistoryItem(
   reverseBalance = true,
   timeout = 15000
 ): Promise<void> {
-  const row = page
-    .locator('.ag-row')
-    .filter({ hasText: historyName })
-    .first();
-  await expect(row).toBeVisible({ timeout });
+  const grid = page.locator('.ag-root-wrapper').first();
+  const row = await scrollGridUntilRowVisible(grid, historyName, timeout);
   await clickGridRow(row);
 
   await page.getByRole('button', { name: 'Undo Action' }).click();

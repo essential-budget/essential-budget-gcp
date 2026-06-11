@@ -18,6 +18,7 @@ const DATABASE_URL =
 // These are the actual UIDs created by the Firebase Auth Emulator
 const testUserFirebaseUid = process.env.E2E_TEST_USER_FIREBASE_UID;
 const strangerUserFirebaseUid = process.env.E2E_STRANGER_USER_FIREBASE_UID;
+const banTargetFirebaseUid = process.env.E2E_BAN_TARGET_FIREBASE_UID;
 
 if (!testUserFirebaseUid || !strangerUserFirebaseUid) {
   console.error(
@@ -40,6 +41,15 @@ const STRANGER_USER = {
   FIREBASE_UID: strangerUserFirebaseUid,
   EMAIL: 'stranger@e2etest.com',
   DISPLAY_NAME: 'Stranger User',
+};
+
+// Dedicated target for the admin ban-flow spec. Seeded (rather than created
+// through the API) so the row carries US attestation - users created via
+// bare API calls lack it and get geo-blocked in the browser.
+const BAN_TARGET_USER = {
+  FIREBASE_UID: banTargetFirebaseUid,
+  EMAIL: 'ban-target@e2etest.com',
+  DISPLAY_NAME: 'Ban Target',
 };
 
 // Well-known UUIDs for test data (predictable for assertions)
@@ -94,10 +104,30 @@ async function seedE2EData() {
       RETURNING id
     `;
 
+    if (BAN_TARGET_USER.FIREBASE_UID) {
+      await sql`
+        INSERT INTO users (firebase_uid, email, provider, locale, attested_us_resident, signup_country)
+        VALUES (
+          ${BAN_TARGET_USER.FIREBASE_UID},
+          ${BAN_TARGET_USER.EMAIL},
+          'password',
+          'en-US',
+          true,
+          'US'
+        )
+        ON CONFLICT ((LOWER(email))) DO UPDATE SET
+          firebase_uid = EXCLUDED.firebase_uid,
+          signup_country = EXCLUDED.signup_country
+      `;
+    }
+
     console.log(`  ✓ Created user: ${TEST_USER.EMAIL} (id: ${testUser.id})`);
     console.log(
       `  ✓ Created user: ${STRANGER_USER.EMAIL} (id: ${stranger.id})`
     );
+    if (BAN_TARGET_USER.FIREBASE_UID) {
+      console.log(`  ✓ Created user: ${BAN_TARGET_USER.EMAIL}`);
+    }
 
     // === 2. CREATE USER SETTINGS ===
     console.log('Creating user settings...');

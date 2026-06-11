@@ -1068,10 +1068,15 @@ describe('getDeviceTimezone', () => {
     (Intl as any).DateTimeFormat = () => {
       throw new Error('Intl unavailable');
     };
+    // getDeviceTimezone memoizes; clear the cache so the mocked Intl is
+    // actually consulted (without this the test passed or failed depending
+    // on whether an earlier test had already populated the cache)
+    DateUtils.resetDeviceTimezoneCache();
     try {
       expect(DateUtils.getDeviceTimezone()).toBe('UTC');
     } finally {
       Intl.DateTimeFormat = original;
+      DateUtils.resetDeviceTimezoneCache();
     }
   });
 });

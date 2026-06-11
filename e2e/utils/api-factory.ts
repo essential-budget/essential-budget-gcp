@@ -235,6 +235,45 @@ export async function createBudgetWithData(
 }
 
 /**
+ * Resolve (or delete, status 'D') an event of a one-time-schedule item
+ * through the API, creating a history entry. Mirrors the slim resolve
+ * payload (C-M4). The item must have been created with a single one-time
+ * schedule (pos 1).
+ */
+export async function resolveEventViaApi(
+  client: ApiClient,
+  budgetId: string,
+  item: CreatedEntity,
+  status: 'R' | 'D' = 'R'
+): Promise<void> {
+  const sch = (item.sch as Array<{ id: string; amt: number; on: string }>)[0];
+  const endpoint = status === 'R' ? 'resolve-event' : 'delete-event';
+  const res = await client.api.post(
+    `/api/budgets/${budgetId}/items/${item.id}/${endpoint}`,
+    {
+      data: {
+        itemEvent: {
+          schId: sch.id,
+          pos: 1,
+          dueOn: sch.on,
+          payOn: sch.on,
+          amt: sch.amt,
+          schedule: { amt: sch.amt },
+          item: {
+            id: item.id,
+            nm: item.nm,
+            act: item.act,
+            cat: item.cat,
+          },
+        },
+        ...(status === 'R' ? { status } : {}),
+      },
+    }
+  );
+  await jsonOrThrow(res, `resolveEventViaApi(${item.nm}, ${status})`);
+}
+
+/**
  * Delete a budget through the API (cleanup helper for specs that want to
  * leave no residue; the DB reset between runs is the real safety net).
  */

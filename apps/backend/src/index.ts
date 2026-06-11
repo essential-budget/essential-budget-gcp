@@ -138,6 +138,11 @@ app.route('/api/webhooks/plaid', plaidWebhook); // UNAUTHENTICATED - server-to-s
 
 app.route('/api', authApp); // Includes /api/health (unauthenticated, Cloud Run probe) and auth endpoints
 app.route('/api', statsApp); // Analytics stats endpoint (same API key as sys-check)
+// Sys-check-key-only, server-to-server ban flow. MUST be mounted before the
+// apps below that register wildcard authMiddleware on /api/*: when mounted
+// after them (as it was until 2026-06-11), every key-only call was rejected
+// 401 AUTH_REQUIRED before requireSysCheckKey ever ran.
+app.route('/api/admin/users', adminUsersApp); // Routes are /api/admin/users/*
 app.route('/api/subscription', subscriptionApp);
 app.route('/api/budgets', budgetsApp);
 app.route('/api/users', usersApp);
@@ -176,7 +181,6 @@ app.route('/api/notifications', notificationsApp); // Routes are /api/notificati
 app.route('/api/push', pushApp); // Routes are /api/push/* (FCM token lifecycle)
 app.route('/api/invites', invitesApp); // Routes are /api/invites/*
 app.route('/api/blocked-users', blockedUsersApp); // Routes are /api/blocked-users/*
-app.route('/api/admin/users', adminUsersApp); // Routes are /api/admin/users/* (sys-check key, server-to-server ban flow)
 app.route('/api/onboarding', onboardingApp); // Routes are /api/onboarding/*
 app.route('/api/credits', creditsApp); // Routes are /api/credits/*
 app.route('/api/plaid', plaidApp); // Routes are /api/plaid/* (Premium required)

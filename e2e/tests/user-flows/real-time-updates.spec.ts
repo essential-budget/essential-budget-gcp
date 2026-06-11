@@ -7,6 +7,15 @@
 
 import { test, expect } from '../../fixtures/auth.fixture';
 import { TEST_BUDGET_ID } from '../../fixtures/test-users';
+import {
+  createApiClient,
+  createAccount,
+} from '../../utils/api-factory';
+import { monitorRequests } from '../../utils/network-capture';
+import {
+  scrollGridUntilRowVisible,
+  waitForGridToLoad,
+} from '../../utils/test-helpers';
 
 test.describe('SSE - Cross-Window Synchronization', () => {
   // Note: These tests require multiple browser contexts which is complex with IndexedDB auth
@@ -66,5 +75,119 @@ test.describe('SSE - Cross-Window Synchronization', () => {
     // Verify page has actual content (proves app is functional after reconnection)
     const pageContent = await authedPage.content();
     expect(pageContent).toContain('ion-content');
+  });
+});
+
+test.describe('SSE - Pipeline (#469)', () => {
+  test('events missed while offline are replayed on reconnect with bounded recovery', async ({
+    authedPage,
+  }, testInfo) => {
+    test.skip(
+      testInfo.project.name !== 'chromium',
+      'Playwright limitation: setOffline() only works reliably on chromium'
+    );
+
+    const prefix = `SseReplay${Date.now()}`;
+
+    // Own account to mutate
+    const client = await createApiClient();
+    const account = await createAccount(client, TEST_BUDGET_ID, {
+      nm: `${prefix} Acct`,
+      bal: 10000,
+      sort: 500 + Math.floor(Math.random() * 10000),
+    });
+
+    await authedPage.goto(`/tracker/budget/${TEST_BUDGET_ID}/setup/accounts`);
+    const accountsGrid = authedPage.locator(
+      '[data-testid="accounts-data-grid"]'
+    );
+    await expect(accountsGrid).toBeVisible({ timeout: 10000 });
+    await waitForGridToLoad(accountsGrid);
+    await scrollGridUntilRowVisible(accountsGrid, `${prefix} Acct`);
+
+    // Watch for bootstrap refetches from here on
+    const monitor = monitorRequests(authedPage);
+
+    // Go offline, mutate server-side (as the same user), come back
+    await authedPage.context().setOffline(true);
+    const renamed = `${prefix} Renamed Offline`;
+    const putRes = await client.api.put(
+      `/api/budgets/${TEST_BUDGET_ID}/accounts/${account.id}`,
+      { data: { nm: renamed } }
+    );
+    expect(putRes.ok()).toBe(true);
+    await client.dispose();
+    await authedPage.waitForTimeout(2000);
+    await authedPage.context().setOffline(false);
+
+    // The missed event applies after reconnect via pending-event replay
+    // (#469): the rename shows up and the replayed event is ACKed.
+    await scrollGridUntilRowVisible(accountsGrid, renamed, 30000);
+    expect(
+      monitor.count(/\/api\/sse\/ack/),
+      'replayed events should be ACKed after reconnect'
+    ).toBeGreaterThan(0);
+
+    // Recovery is BOUNDED: the client performs one consistency bootstrap
+    // per reconnect by design (the sseReconnected "clearing cache" path,
+    // protected by RefetchRateLimiter). Assert it cannot storm. Removing
+    // the refetch entirely would be a connection-lifecycle change (see the
+    // 2026-04 SSE incident docs) and is deliberately NOT asserted here.
+    await authedPage.waitForTimeout(2000);
+    const bootstraps = monitor.count(/\/api\/budgets\/[^/]+\/bootstrap/);
+    expect(
+      bootstraps,
+      `reconnect recovery did ${bootstraps} bootstrap refetches; must be at most 1`
+    ).toBeLessThanOrEqual(1);
+    monitor.dispose();
+  });
+
+  test('a rapid burst of updates lands in order (final state wins)', async ({
+    authedPage,
+  }) => {
+    const prefix = `SseBurst${Date.now()}`;
+
+    const client = await createApiClient();
+    const account = await createAccount(client, TEST_BUDGET_ID, {
+      nm: `${prefix} Acct V0`,
+      bal: 10000,
+      sort: 600 + Math.floor(Math.random() * 10000),
+    });
+
+    await authedPage.goto(`/tracker/budget/${TEST_BUDGET_ID}/setup/accounts`);
+    const accountsGrid = authedPage.locator(
+      '[data-testid="accounts-data-grid"]'
+    );
+    await expect(accountsGrid).toBeVisible({ timeout: 10000 });
+    await waitForGridToLoad(accountsGrid);
+    await scrollGridUntilRowVisible(accountsGrid, `${prefix} Acct V0`);
+
+    // Five sequential renames, no pauses: the page receives a burst of
+    // five SSE events and must settle on the LAST one
+    for (let v = 1; v <= 5; v++) {
+      const res = await client.api.put(
+        `/api/budgets/${TEST_BUDGET_ID}/accounts/${account.id}`,
+        { data: { nm: `${prefix} Acct V${v}` } }
+      );
+      expect(res.ok()).toBe(true);
+    }
+    await client.dispose();
+
+    // Final state visible...
+    await scrollGridUntilRowVisible(accountsGrid, `${prefix} Acct V5`, 20000);
+
+    // ...and it STAYS the final state (an out-of-order stale event would
+    // overwrite it back within the settling window)
+    await authedPage.waitForTimeout(2000);
+    await expect(
+      accountsGrid.locator('.ag-row').filter({ hasText: `${prefix} Acct V5` })
+    ).toBeVisible();
+    for (let v = 0; v < 5; v++) {
+      await expect(
+        accountsGrid
+          .locator('.ag-row')
+          .filter({ hasText: `${prefix} Acct V${v}` })
+      ).not.toBeVisible();
+    }
   });
 });

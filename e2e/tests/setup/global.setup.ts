@@ -20,6 +20,7 @@ import { resolve } from 'path';
 import {
   TEST_USER,
   STRANGER_USER,
+  BAN_TARGET_USER,
   PRIMARY_AUTH_FILE,
   STRANGER_AUTH_FILE,
   TEST_BUDGET_ID,
@@ -261,8 +262,13 @@ setup('setup infrastructure', async () => {
     STRANGER_USER.PASSWORD,
     STRANGER_USER.DISPLAY_NAME
   );
+  const banTargetFirebaseUid = await createFirebaseUser(
+    BAN_TARGET_USER.EMAIL,
+    BAN_TARGET_USER.PASSWORD,
+    BAN_TARGET_USER.DISPLAY_NAME
+  );
 
-  if (!testUserFirebaseUid || !strangerUserFirebaseUid) {
+  if (!testUserFirebaseUid || !strangerUserFirebaseUid || !banTargetFirebaseUid) {
     throw new Error('Failed to create Firebase users');
   }
   console.log('  ✓ Firebase users created');
@@ -270,7 +276,7 @@ setup('setup infrastructure', async () => {
   // 5. Seed test data with Firebase UIDs from emulator
   console.log('[5/6] Seeding test data...');
   execSync(
-    `DATABASE_URL=postgresql://${currentUser}@localhost:5432/my_eb_app_e2e E2E_TEST_USER_FIREBASE_UID=${testUserFirebaseUid} E2E_STRANGER_USER_FIREBASE_UID=${strangerUserFirebaseUid} bun run scripts/database/e2e/seed-e2e-data.ts`,
+    `DATABASE_URL=postgresql://${currentUser}@localhost:5432/my_eb_app_e2e E2E_TEST_USER_FIREBASE_UID=${testUserFirebaseUid} E2E_STRANGER_USER_FIREBASE_UID=${strangerUserFirebaseUid} E2E_BAN_TARGET_FIREBASE_UID=${banTargetFirebaseUid} bun run scripts/database/e2e/seed-e2e-data.ts`,
     {
       cwd: PROJECT_ROOT,
       stdio: 'inherit',

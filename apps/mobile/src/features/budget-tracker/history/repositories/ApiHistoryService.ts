@@ -43,15 +43,24 @@ export class ApiHistoryService implements HistoryService {
 
   async getHistoryItemsWithCursor(
     searchText: string | null,
-    _startAfterDoc: PaginationCursor | null,
+    startAfterDoc: PaginationCursor | null,
     pageLimit: number,
     statusFilter?: ItemEventStatus[],
   ): Promise<HistoryDataSourceResult> {
     try {
+      // The cursor is the numeric offset (HistoryPage passes the count of
+      // already-loaded rows). It used to be silently discarded, which made
+      // every load-more refetch page 1: history beyond the first page was
+      // unreachable in the UI.
+      const offset =
+        typeof startAfterDoc === 'number' && startAfterDoc > 0
+          ? startAfterDoc
+          : undefined;
       const items = await this.apiService.getHistory({
         status: statusFilter,
         searchText: searchText || undefined,
         limit: pageLimit,
+        offset,
       });
 
       return {

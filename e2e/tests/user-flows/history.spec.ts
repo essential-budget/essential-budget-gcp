@@ -6,7 +6,21 @@
 
 import { test, expect } from '../../fixtures/auth.fixture';
 import { TEST_BUDGET_ID } from '../../fixtures/test-users';
-import { waitForGridToLoad, clickGridRow } from '../../utils/test-helpers';
+import {
+  waitForGridToLoad,
+  clickGridRow,
+  scrollGridUntilRowVisible,
+} from '../../utils/test-helpers';
+import {
+  createApiClient,
+  createAccount,
+  createCategory,
+  createItem,
+  resolveEventViaApi,
+  ApiClient,
+  CreatedEntity,
+} from '../../utils/api-factory';
+import type { Page } from '@playwright/test';
 
 test.describe('History - View', () => {
   test('should display history page', async ({ authedPage }) => {
@@ -179,5 +193,196 @@ test.describe('History - Undo', () => {
     // Check immediate state - no retry. If this fails, the bug exists.
     const isUndoEnabled = await undoButton.isEnabled();
     expect(isUndoEnabled).toBe(true);
+  });
+});
+
+test.describe('History - Pagination, search, filters (#468)', () => {
+  // One heavyweight serial block: building >100 history rows takes ~20s,
+  // so do it once and run the dependent assertions in order against it.
+  test.describe.configure({ mode: 'serial' });
+
+  const PREFIX = `HistPg${Date.now()}`;
+  const NEEDLE_NAME = `${PREFIX} Needle`;
+  const NEEDLE_AMOUNT_CENTS = 8765; // $87.65 - unique amount for the $-search arm
+  const OLDEST_NAME = `${PREFIX} Oldest`;
+  const DELETED_NAME = `${PREFIX} DeletedRow`;
+  const FILLER_COUNT = 105;
+
+  let seeded = false;
+
+  async function seedHistoryRows(): Promise<void> {
+    if (seeded) return;
+    const client: ApiClient = await createApiClient();
+    const account = await createAccount(client, TEST_BUDGET_ID, {
+      nm: `${PREFIX} Acct`,
+      bal: 10000000, // $100,000 so the filler resolutions never go negative
+      sort: 700,
+    });
+    const category = await createCategory(client, TEST_BUDGET_ID, {
+      nm: `${PREFIX} Cat`,
+      typ: 'E',
+      sort: 700,
+    });
+
+    const makeResolved = async (nm: string, amt: number, status: 'R' | 'D' = 'R') => {
+      const item: CreatedEntity = await createItem(client, TEST_BUDGET_ID, {
+        nm,
+        act: account.id,
+        cat: category.id,
+        sch: [{ amt, on: new Date().toISOString() }],
+      });
+      await resolveEventViaApi(client, TEST_BUDGET_ID, item, status);
+    };
+
+    // Oldest first (created first = oldest history timestamps), then the
+    // fillers, then the distinctive rows
+    await makeResolved(OLDEST_NAME, 100);
+    for (let batch = 0; batch < FILLER_COUNT; batch += 15) {
+      const names = [];
+      for (let i = batch; i < Math.min(batch + 15, FILLER_COUNT); i++) {
+        names.push(`${PREFIX} Filler ${String(i).padStart(3, '0')}`);
+      }
+      // Small parallel batches keep this fast without hammering the API
+      await Promise.all(names.map((nm) => makeResolved(nm, 100)));
+    }
+    await makeResolved(NEEDLE_NAME, NEEDLE_AMOUNT_CENTS);
+    await makeResolved(DELETED_NAME, 100, 'D');
+
+    await client.dispose();
+    seeded = true;
+  }
+
+  async function openHistory(page: Page) {
+    await page.goto(`/tracker/budget/${TEST_BUDGET_ID}/history`);
+    const grid = page.locator('.ag-root-wrapper').first();
+    await expect(grid).toBeVisible({ timeout: 15000 });
+    await waitForGridToLoad(grid);
+    return grid;
+  }
+
+  async function searchHistory(page: Page, query: string) {
+    await page.getByRole('button', { name: 'Search', exact: true }).click();
+    const searchInput = page.locator('ion-searchbar input');
+    await expect(searchInput).toBeVisible({ timeout: 5000 });
+    await searchInput.fill(query);
+  }
+
+  test('paginates past 100 rows (server page size) via infinite scroll', async ({
+    authedPage,
+  }) => {
+    await seedHistoryRows();
+    const grid = await openHistory(authedPage);
+
+    // The history page loads 100 rows per server page (HISTORY_PAGE_SIZE).
+    // Our oldest row is buried beneath 107+ newer rows, so reaching it
+    // forces at least one load-more round trip.
+    const loadMore = authedPage.waitForResponse(
+      (r) => /\/history\?.*offset=/.test(r.url()) && r.ok(),
+      { timeout: 60000 }
+    );
+    await scrollGridUntilRowVisible(grid, OLDEST_NAME, 90000);
+    await loadMore;
+  });
+
+  test('text search filters server-side (first fn_search_history arm)', async ({
+    authedPage,
+  }) => {
+    await seedHistoryRows();
+    const grid = await openHistory(authedPage);
+
+    const searched = authedPage.waitForResponse(
+      (r) => /searchText=/.test(r.url()) && r.ok(),
+      { timeout: 15000 }
+    );
+    await searchHistory(authedPage, 'Needle');
+    await searched;
+
+    await scrollGridUntilRowVisible(grid, NEEDLE_NAME, 15000);
+    // Filler rows are filtered out
+    await expect(
+      grid.locator('.ag-row').filter({ hasText: `${PREFIX} Filler` })
+    ).not.toBeVisible();
+  });
+
+  test('$-amount search matches by amount (second fn_search_history arm)', async ({
+    authedPage,
+  }) => {
+    await seedHistoryRows();
+    const grid = await openHistory(authedPage);
+
+    const searched = authedPage.waitForResponse(
+      (r) => /searchText=/.test(r.url()) && r.ok(),
+      { timeout: 15000 }
+    );
+    await searchHistory(authedPage, '$87.65');
+    await searched;
+
+    // The needle has the unique $87.65 amount; the $-arm matches it even
+    // though the query is not part of its name
+    await scrollGridUntilRowVisible(grid, NEEDLE_NAME, 15000);
+    await expect(
+      grid.locator('.ag-row').filter({ hasText: `${PREFIX} Filler` })
+    ).not.toBeVisible();
+  });
+
+  test('status filter narrows to Deleted entries', async ({ authedPage }) => {
+    await seedHistoryRows();
+    const grid = await openHistory(authedPage);
+
+    // Narrow the data set first so the filter assertion is not fighting
+    // pagination: search for our prefix, which matches needle + fillers +
+    // deleted row
+    const searched = authedPage.waitForResponse(
+      (r) => /searchText=/.test(r.url()) && r.ok(),
+      { timeout: 15000 }
+    );
+    await searchHistory(authedPage, PREFIX);
+    await searched;
+    await scrollGridUntilRowVisible(grid, DELETED_NAME, 30000);
+
+    // Open the status filter and keep only Deleted
+    await authedPage.getByRole('button', { name: 'Filter by Status' }).click();
+    const filterModal = authedPage.locator('ion-modal.show-modal').last();
+    await expect(filterModal).toBeVisible({ timeout: 5000 });
+    // Toggle Resolved off (both statuses are on by default)
+    await filterModal.getByText('Resolved', { exact: true }).click();
+    await authedPage.getByRole('button', { name: 'Close' }).click();
+    await expect(filterModal).not.toBeVisible({ timeout: 5000 });
+
+    // Only the Deleted entry remains visible
+    await scrollGridUntilRowVisible(grid, DELETED_NAME, 15000);
+    await expect(
+      grid.locator('.ag-row').filter({ hasText: NEEDLE_NAME })
+    ).not.toBeVisible({ timeout: 10000 });
+  });
+
+  test('view modal shows the selected history entry', async ({ authedPage }) => {
+    await seedHistoryRows();
+    const grid = await openHistory(authedPage);
+
+    const searched = authedPage.waitForResponse(
+      (r) => /searchText=/.test(r.url()) && r.ok(),
+      { timeout: 15000 }
+    );
+    await searchHistory(authedPage, 'Needle');
+    await searched;
+
+    const row = await scrollGridUntilRowVisible(grid, NEEDLE_NAME, 15000);
+    await clickGridRow(row);
+
+    const viewButton = authedPage
+      .locator('button[title="View History Item"]')
+      .filter({ visible: true })
+      .first();
+    await expect(viewButton).toBeEnabled({ timeout: 5000 });
+    await viewButton.click();
+
+    const viewModal = authedPage.locator('ion-modal.show-modal').last();
+    await expect(viewModal).toBeVisible({ timeout: 5000 });
+    await expect(viewModal.getByText(NEEDLE_NAME).first()).toBeVisible();
+    await expect(viewModal.getByText(/87\.65/).first()).toBeVisible();
+
+    await authedPage.getByRole('button', { name: 'Close' }).click();
+    await expect(viewModal).not.toBeVisible({ timeout: 5000 });
   });
 });
