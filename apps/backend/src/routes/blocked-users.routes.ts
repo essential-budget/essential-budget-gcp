@@ -7,7 +7,7 @@ import { createNotificationRepository } from '../repositories/notification.repos
 import { BlockUserRequestSchema } from '@my-eb-app/shared/schemas';
 import { getRepositoryOptions } from '../utils/repository-helpers';
 import { validateRequestBody } from '../utils/validation-helpers';
-import { ensurePostgresUser } from '../utils/user-helpers';
+import { getAuthenticatedPgUser } from '../utils/user-helpers';
 
 interface UserContext {
   user: DecodedIdToken;
@@ -32,11 +32,10 @@ blockedUsersRoutes.use('*', authMiddleware);
  * Get all users blocked by the current user
  */
 blockedUsersRoutes.get('/', async (c) => {
-  const user = c.get('user');
   const options = getRepositoryOptions(c);
 
   try {
-    const pgUser = await ensurePostgresUser(user.uid, user.email!, options);
+    const pgUser = await getAuthenticatedPgUser(c, options);
     const blockedUserRepo = createBlockedUserRepository(options);
 
     const blockedUsers = await blockedUserRepo.findByUserId(pgUser.id);
@@ -53,14 +52,13 @@ blockedUsersRoutes.get('/', async (c) => {
  * Block a user
  */
 blockedUsersRoutes.post('/', async (c) => {
-  const user = c.get('user');
   const options = getRepositoryOptions(c);
 
   try {
     const body = await validateRequestBody(c, BlockUserRequestSchema);
     if (!body) return;
 
-    const pgUser = await ensurePostgresUser(user.uid, user.email!, options);
+    const pgUser = await getAuthenticatedPgUser(c, options);
 
     // Cannot block yourself
     if (body.blockedUserId === pgUser.id) {
@@ -115,7 +113,7 @@ blockedUsersRoutes.delete('/:blockedUserId', async (c) => {
   const options = getRepositoryOptions(c);
 
   try {
-    const pgUser = await ensurePostgresUser(user.uid, user.email!, options);
+    const pgUser = await getAuthenticatedPgUser(c, options);
     const blockedUserRepo = createBlockedUserRepository(options);
 
     const removed = await blockedUserRepo.unblock(pgUser.id, unblockedUserId);

@@ -12,7 +12,7 @@ import {
 } from '@my-eb-app/shared/schemas';
 import { getRepositoryOptions } from '../utils/repository-helpers';
 import { validateRequestBody } from '../utils/validation-helpers';
-import { ensurePostgresUser } from '../utils/user-helpers';
+import { getAuthenticatedPgUser } from '../utils/user-helpers';
 
 interface UserContext {
   user: DecodedIdToken;
@@ -40,12 +40,11 @@ notificationRoutes.use('*', authMiddleware);
  * - currentVersion: User's current app version (for merging pending app updates)
  */
 notificationRoutes.get('/', async (c) => {
-  const user = c.get('user');
   const options = getRepositoryOptions(c);
   const currentVersion = c.req.query('currentVersion');
 
   try {
-    const pgUser = await ensurePostgresUser(user.uid, user.email!, options);
+    const pgUser = await getAuthenticatedPgUser(c, options);
     const notificationRepo = createNotificationRepository(options);
     const appUpdateRepo = createAppUpdateRepository(options);
 
@@ -97,11 +96,10 @@ notificationRoutes.get('/', async (c) => {
  * Get the count of unread notifications
  */
 notificationRoutes.get('/unread-count', async (c) => {
-  const user = c.get('user');
   const options = getRepositoryOptions(c);
 
   try {
-    const pgUser = await ensurePostgresUser(user.uid, user.email!, options);
+    const pgUser = await getAuthenticatedPgUser(c, options);
     const notificationRepo = createNotificationRepository(options);
 
     const count = await notificationRepo.getUnreadCount(pgUser.id);
@@ -118,7 +116,6 @@ notificationRoutes.get('/unread-count', async (c) => {
  * Mark notifications as read
  */
 notificationRoutes.patch('/read', async (c) => {
-  const user = c.get('user');
   const options = getRepositoryOptions(c);
 
   try {
@@ -128,7 +125,7 @@ notificationRoutes.patch('/read', async (c) => {
     );
     if (!body) return;
 
-    const pgUser = await ensurePostgresUser(user.uid, user.email!, options);
+    const pgUser = await getAuthenticatedPgUser(c, options);
     const notificationRepo = createNotificationRepository(options);
 
     const markedCount = await notificationRepo.markAsRead(
@@ -152,11 +149,10 @@ notificationRoutes.patch('/read', async (c) => {
  * Returns defaults when the user has never saved prefs.
  */
 notificationRoutes.get('/prefs', async (c) => {
-  const user = c.get('user');
   const options = getRepositoryOptions(c);
 
   try {
-    const pgUser = await ensurePostgresUser(user.uid, user.email!, options);
+    const pgUser = await getAuthenticatedPgUser(c, options);
     const prefs = await createNotificationPrefsRepository(options).get(
       pgUser.id,
     );
@@ -173,14 +169,13 @@ notificationRoutes.get('/prefs', async (c) => {
  * the notifications page listing and unread badge are unconditional.
  */
 notificationRoutes.put('/prefs', async (c) => {
-  const user = c.get('user');
   const options = getRepositoryOptions(c);
 
   try {
     const body = await validateRequestBody(c, UpdateNotificationPrefsSchema);
     if (!body) return;
 
-    const pgUser = await ensurePostgresUser(user.uid, user.email!, options);
+    const pgUser = await getAuthenticatedPgUser(c, options);
     const prefs = await createNotificationPrefsRepository(options).update(
       pgUser.id,
       body,
@@ -197,14 +192,13 @@ notificationRoutes.put('/prefs', async (c) => {
  * Dismiss an app update notification for the current user
  */
 notificationRoutes.post('/dismiss-app-update', async (c) => {
-  const user = c.get('user');
   const options = getRepositoryOptions(c);
 
   try {
     const body = await validateRequestBody(c, DismissAppUpdateRequestSchema);
     if (!body) return;
 
-    const pgUser = await ensurePostgresUser(user.uid, user.email!, options);
+    const pgUser = await getAuthenticatedPgUser(c, options);
     const appUpdateRepo = createAppUpdateRepository(options);
 
     await appUpdateRepo.dismiss(pgUser.id, body.appUpdateId);

@@ -6,7 +6,7 @@ import type { AuthenticatedUser } from '../middleware/auth';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { getRepositoryOptions } from '../utils/repository-helpers';
 import { frontendErrorSchema } from '@my-eb-app/shared/schemas';
-import { ensurePostgresUser } from '../utils/user-helpers';
+import { getAuthenticatedPgUser } from '../utils/user-helpers';
 
 // Type-safe Hono app
 type Variables = {
@@ -42,12 +42,11 @@ app.use('*', requireAuth);
  * }
  */
 app.post('/', async (c) => {
-  const user = c.get('user');
   const options = getRepositoryOptions(c);
 
   try {
     // Get or create PostgreSQL user
-    const pgUser = await ensurePostgresUser(user.uid, user.email, options);
+    const pgUser = await getAuthenticatedPgUser(c, options);
 
     // Parse and validate request body
     const body = await c.req.json();

@@ -108,10 +108,12 @@ export async function verifyAuth(token: string) {
   // Bun/Firebase-Admin HTTP/2 hang; that hang is fixed on Bun 1.3.7, so the
   // branch was removed (security finding H1).
   try {
-    console.log('[verifyAuth] Starting token verification...');
-    const checkRevoked = !isEmulatorMode(); // Don't check revoked in emulator
-    const result = await adminAuth.verifyIdToken(token, checkRevoked);
-    console.log('[verifyAuth] Token verified successfully, uid:', result.uid);
+    // No checkRevoked: that flag forced a remote Google lookup on every
+    // request (~50-200ms). Ban enforcement lives in the users.disabled_at
+    // check in requireAuth (migration 070); the admin disable flow also
+    // disables the Firebase account, which blocks token refresh so any
+    // surface not covered by the DB check hard-cuts within 1 hour.
+    const result = await adminAuth.verifyIdToken(token);
     return result;
   } catch (error) {
     console.error('[verifyAuth] Token verification failed:', error);

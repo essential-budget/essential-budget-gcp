@@ -321,7 +321,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         c.paid_date as "chg_pdOn",
         c.sort_order as "chg_sort"
       FROM history h
-      LEFT JOIN item_event_changes c ON h.change_id = c.id
+      LEFT JOIN item_event_changes c ON h.change_id = c.id AND c.budget_id = ${budgetId}
       WHERE h.budget_id = ${budgetId}
         AND (
           -- User has access via budget_access (owned or shared)
@@ -2352,7 +2352,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         c.paid_date as "chg_pdOn",
         c.sort_order as "chg_sort"
       FROM history h
-      LEFT JOIN item_event_changes c ON h.change_id = c.id
+      LEFT JOIN item_event_changes c ON h.change_id = c.id AND c.budget_id = ${budgetId}
       WHERE h.id = ${historyId}
         AND h.budget_id = ${budgetId}
         AND (

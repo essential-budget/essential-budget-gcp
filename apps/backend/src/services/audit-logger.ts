@@ -21,6 +21,8 @@ export type AuditAction =
   | 'user_login'
   | 'user_signup'
   | 'account_deleted'
+  | 'account_disabled'
+  | 'account_enabled'
   | 'budget_created'
   | 'budget_deleted'
   | 'budget_accessed';
@@ -122,6 +124,8 @@ export class AuditLogger {
       case 'user_login':
       case 'user_signup':
       case 'account_deleted':
+      case 'account_disabled':
+      case 'account_enabled':
         return 'user';
       case 'budget_created':
       case 'budget_deleted':
@@ -212,6 +216,36 @@ export class AuditLogger {
     AuditLogger.log({
       ...params,
       action: 'account_deleted',
+    });
+  }
+
+  /**
+   * Log an account disabled (banned) event
+   * Convenience method with proper typing
+   */
+  public static logAccountDisabled(params: {
+    userId: string;
+    correlationId?: string;
+    metadata?: Record<string, unknown>;
+  }): void {
+    AuditLogger.log({
+      ...params,
+      action: 'account_disabled',
+    });
+  }
+
+  /**
+   * Log an account re-enabled event
+   * Convenience method with proper typing
+   */
+  public static logAccountEnabled(params: {
+    userId: string;
+    correlationId?: string;
+    metadata?: Record<string, unknown>;
+  }): void {
+    AuditLogger.log({
+      ...params,
+      action: 'account_enabled',
     });
   }
 

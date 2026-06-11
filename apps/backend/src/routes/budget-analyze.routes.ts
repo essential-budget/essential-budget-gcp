@@ -13,7 +13,7 @@ import {
 } from '@my-eb-app/shared';
 import { z } from 'zod';
 import { getRepositoryOptions } from '../utils/repository-helpers';
-import { ensurePostgresUser } from '../utils/user-helpers';
+import { getAuthenticatedPgUser } from '../utils/user-helpers';
 import { MONTHLY_AI_BUDGET_CENTS } from '../lib/config/ai-pricing.config';
 import { sql } from '../db/config';
 import {
@@ -81,7 +81,7 @@ budgetAnalyzeRoutes.post('/:budgetId/analyze', async (c) => {
   try {
     const user = c.get('user');
     const options = getRepositoryOptions(c);
-    const pgUser = await ensurePostgresUser(user.uid, user.email, options);
+    const pgUser = await getAuthenticatedPgUser(c, options);
 
     console.log(
       `[Budget Analyze] [${correlationId}] Request for budget: ${budgetId}`,

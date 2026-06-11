@@ -17,7 +17,7 @@ import type { DecodedIdToken } from 'firebase-admin/auth';
 import { getRepositoryOptions } from '../utils/repository-helpers';
 import { getCorrelationId } from '../middleware/correlationId';
 import { TraceLogger } from '../utils/logger';
-import { ensurePostgresUser } from '../utils/user-helpers';
+import { getAuthenticatedPgUser } from '../utils/user-helpers';
 
 // Type for user context from auth middleware
 interface UserContext {
@@ -52,13 +52,7 @@ profilesApp.get('/:username', async (c) => {
   const logger = TraceLogger.create(correlationId, 'profiles.get');
 
   try {
-    const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(
-      user.uid,
-      user.email,
-      options,
-      timezone,
-    );
+    const pgUser = await getAuthenticatedPgUser(c, options);
 
     logger.debug('Fetching profile', { username });
 
@@ -136,13 +130,7 @@ profilesApp.post('/:username/icon-sets/:iconSetId/like', async (c) => {
   const logger = TraceLogger.create(correlationId, 'profiles.likeIconSet');
 
   try {
-    const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(
-      user.uid,
-      user.email,
-      options,
-      timezone,
-    );
+    const pgUser = await getAuthenticatedPgUser(c, options);
 
     const iconSetRepository = createIconSetRepository(options);
     await iconSetRepository.like(iconSetId, pgUser.id);
@@ -172,13 +160,7 @@ profilesApp.delete('/:username/icon-sets/:iconSetId/like', async (c) => {
   const logger = TraceLogger.create(correlationId, 'profiles.unlikeIconSet');
 
   try {
-    const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(
-      user.uid,
-      user.email,
-      options,
-      timezone,
-    );
+    const pgUser = await getAuthenticatedPgUser(c, options);
 
     const iconSetRepository = createIconSetRepository(options);
     await iconSetRepository.unlike(iconSetId, pgUser.id);
@@ -208,13 +190,7 @@ profilesApp.post('/:username/themes/:themeId/like', async (c) => {
   const logger = TraceLogger.create(correlationId, 'profiles.likeTheme');
 
   try {
-    const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(
-      user.uid,
-      user.email,
-      options,
-      timezone,
-    );
+    const pgUser = await getAuthenticatedPgUser(c, options);
 
     const themeRepository = createThemeRepository(options);
     await themeRepository.like(themeId, pgUser.id);
@@ -241,13 +217,7 @@ profilesApp.delete('/:username/themes/:themeId/like', async (c) => {
   const logger = TraceLogger.create(correlationId, 'profiles.unlikeTheme');
 
   try {
-    const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(
-      user.uid,
-      user.email,
-      options,
-      timezone,
-    );
+    const pgUser = await getAuthenticatedPgUser(c, options);
 
     const themeRepository = createThemeRepository(options);
     await themeRepository.unlike(themeId, pgUser.id);
@@ -274,13 +244,7 @@ profilesApp.post('/:username/budgets/:budgetId/like', async (c) => {
   const logger = TraceLogger.create(correlationId, 'profiles.likeBudget');
 
   try {
-    const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(
-      user.uid,
-      user.email,
-      options,
-      timezone,
-    );
+    const pgUser = await getAuthenticatedPgUser(c, options);
 
     const budgetRepository = createBudgetRepository(options);
     await budgetRepository.likeBudget(pgUser.id, budgetId);
@@ -318,13 +282,7 @@ profilesApp.delete('/:username/budgets/:budgetId/like', async (c) => {
   const logger = TraceLogger.create(correlationId, 'profiles.unlikeBudget');
 
   try {
-    const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(
-      user.uid,
-      user.email,
-      options,
-      timezone,
-    );
+    const pgUser = await getAuthenticatedPgUser(c, options);
 
     const budgetRepository = createBudgetRepository(options);
     await budgetRepository.unlikeBudget(pgUser.id, budgetId);

@@ -32,7 +32,7 @@ import { AuditLogger } from '../services/audit-logger';
 import { budgetSharingRoutes } from './budgets-sharing.routes';
 import { budgetAIRoutes } from './budgets-ai.routes';
 import { flagBudgetRoutes } from './flag-budget.routes';
-import { ensurePostgresUser } from '../utils/user-helpers';
+import { getAuthenticatedPgUser } from '../utils/user-helpers';
 import { sql } from '../db/config';
 import { createSubscriptionService } from '../lib/services/subscription.service';
 import { checkBudgetCreationLimit } from '../utils/resource-limits';
@@ -60,6 +60,9 @@ interface UserContext {
   // itself).
   isPublic: boolean;
   usePublicPath: boolean;
+  // Set by requireBudgetAccess on view gates only: the budget row it already
+  // fetched for the public-path resolution, reusable by read-only routes.
+  budget?: Budget;
 }
 
 const budgetRoutes = new Hono<{ Variables: UserContext }>();
@@ -133,7 +136,10 @@ budgetRoutes.get('/:id/bootstrap', requireBudgetAccess(), async (c) => {
   try {
     const includes = parseBudgetBootstrapIncludes(c);
     const budgetRepository = createBudgetRepository(options);
-    const budget = await budgetRepository.findById(budgetId, pgUserId);
+    // requireBudgetAccess (view gate) already fetched this exact budget row;
+    // fall back to a fresh fetch only if the middleware didn't stash it.
+    const budget =
+      c.get('budget') ?? (await budgetRepository.findById(budgetId, pgUserId));
 
     if (!budget) {
       return c.json({ error: 'Budget not found' }, 404);
@@ -143,13 +149,20 @@ budgetRoutes.get('/:id/bootstrap', requireBudgetAccess(), async (c) => {
     const tasks: Promise<void>[] = [];
 
     if (includes.has('permission')) {
-      tasks.push(
-        budgetRepository
-          .getUserPermission(pgUserId, budgetId)
-          .then((permission) => {
-            response.permission = permission;
-          }),
-      );
+      // findById already computed the caller's permission as a subquery
+      // (budget.perm); the previous getUserPermission call re-derived it
+      // with up to 3 sequential fn_user_can_access_budget round-trips.
+      if (budget.perm) {
+        response.permission = budget.perm;
+      } else {
+        tasks.push(
+          budgetRepository
+            .getUserPermission(pgUserId, budgetId)
+            .then((permission) => {
+              response.permission = permission;
+            }),
+        );
+      }
     }
 
     if (includes.has('accounts')) {
@@ -234,30 +247,21 @@ budgetRoutes.get('/', async (c) => {
 
   try {
     logger.debug('Fetching budgets for user', { userId: user.uid });
-    const timezone = c.req.header('X-Timezone');
-    const _pgUser = await ensurePostgresUser(
-      user.uid,
-      user.email,
-      options,
-      timezone,
-    );
+    const _pgUser = await getAuthenticatedPgUser(c, options);
 
+    // Budget list and creation-limit usage are independent: run them in
+    // parallel (the limit count needs the subscription tier first, so those
+    // two stay chained inside the second branch).
     const budgetRepository = createBudgetRepository(options);
-    const budgets = await budgetRepository.findByUserId(
-      _pgUser.id,
-      _pgUser.eml,
-    );
-
-    // Include budget creation usage for frontend limit enforcement
     const subscriptionService = createSubscriptionService(options);
-    const { isPremium } = await subscriptionService.getSubscriptionStatus(
-      _pgUser.id,
-    );
-    const limitCheck = await checkBudgetCreationLimit(
-      sql,
-      _pgUser.id,
-      isPremium,
-    );
+    const [budgets, limitCheck] = await Promise.all([
+      budgetRepository.findByUserId(_pgUser.id, _pgUser.eml),
+      subscriptionService
+        .getSubscriptionStatus(_pgUser.id)
+        .then(({ isPremium }) =>
+          checkBudgetCreationLimit(sql, _pgUser.id, isPremium),
+        ),
+    ]);
 
     logger.info(`Found ${budgets.length} budgets`);
     return c.json({
@@ -307,13 +311,7 @@ budgetRoutes.post('/', jsonValidator(CreateBudgetSchema), async (c) => {
     const validated = c.req.valid('json');
     logger.debug('Creating budget', { name: validated.nm });
 
-    const timezone = c.req.header('X-Timezone');
-    const _pgUser = await ensurePostgresUser(
-      user.uid,
-      user.email,
-      options,
-      timezone,
-    );
+    const _pgUser = await getAuthenticatedPgUser(c, options);
 
     // Get premium status for limit enforcement (checked atomically inside transaction)
     const subscriptionService = createSubscriptionService(options);
@@ -576,13 +574,7 @@ budgetRoutes.post('/reorder', jsonValidator(ReorderBudgetSchema), async (c) => {
   try {
     const { budgetId } = c.req.valid('json');
 
-    const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(
-      user.uid,
-      user.email,
-      options,
-      timezone,
-    );
+    const pgUser = await getAuthenticatedPgUser(c, options);
     // Reordering would need to be implemented
     const budgetRepository = createBudgetRepository(options);
     // Verify user owns the budget before reordering

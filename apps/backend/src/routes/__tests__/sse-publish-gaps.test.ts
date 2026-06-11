@@ -327,6 +327,7 @@ mock.module('../../repositories/ai-usage.repository', () => ({
 
 mock.module('../../utils/user-helpers', () => ({
   ensurePostgresUser: async () => ({ id: PG_USER_ID }),
+  getAuthenticatedPgUser: async () => ({ id: PG_USER_ID }),
 }));
 
 mock.module('../../lib/services/subscription.service', () => ({

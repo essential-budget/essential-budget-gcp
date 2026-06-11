@@ -172,35 +172,17 @@ export class UserRepository extends BaseRepository<User> {
     email: string,
     timezone?: string,
   ): Promise<User> {
-    console.log('[USER REPO DEBUG] findOrCreate() called with:', {
-      firebaseUid,
-      email,
-      timezone,
-    });
-
     const existingUser = await this.findByFirebaseUid(firebaseUid);
 
     if (existingUser) {
-      console.log(
-        '[USER REPO DEBUG] Found existing user:',
-        JSON.stringify(existingUser),
-      );
       return existingUser;
     }
-
-    console.log('[USER REPO DEBUG] No existing user, creating new user');
 
     try {
       // fn_create_user handles email-based deduplication: if a user with the same email
       // exists but different firebase_uid, it updates the existing record's firebase_uid
-      const newUser = await this.create(firebaseUid, email, timezone);
-      console.log(
-        '[USER REPO DEBUG] Created new user:',
-        JSON.stringify(newUser),
-      );
-      return newUser;
+      return await this.create(firebaseUid, email, timezone);
     } catch (error: unknown) {
-      console.error('[USER REPO DEBUG] Error creating user:', error);
       // Handle race condition: if user was created between find and create
       // PostgreSQL error code 23505 = unique constraint violation
       if (
@@ -209,31 +191,21 @@ export class UserRepository extends BaseRepository<User> {
         'code' in error &&
         error.code === '23505'
       ) {
-        console.log(
-          '[USER REPO DEBUG] Race condition detected (duplicate key), retrying find',
-        );
         // Check both firebase_uid and email in case the conflict was on the email unique index
         const retryUser = await this.findByFirebaseUid(firebaseUid);
         if (retryUser) {
-          console.log(
-            '[USER REPO DEBUG] Retry found user by firebase_uid:',
-            JSON.stringify(retryUser),
-          );
           return retryUser;
         }
         if (email) {
           const emailUser = await this.findByEmail(email);
           if (emailUser) {
-            console.log(
-              '[USER REPO DEBUG] Retry found user by email:',
-              JSON.stringify(emailUser),
-            );
             // Return as User type via findById
             const fullUser = await this.findById(emailUser.id);
             if (fullUser) return fullUser;
           }
         }
       }
+      console.error('[UserRepository] findOrCreate failed:', error);
       throw error;
     }
   }

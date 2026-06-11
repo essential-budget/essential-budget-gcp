@@ -11,6 +11,7 @@ import {
   createSubscriptionRepository,
 } from '../repositories';
 import type { DecodedIdToken } from 'firebase-admin/auth';
+import type { User } from '../types/frontend-types';
 import { getRepositoryOptions } from '../utils/repository-helpers';
 import {
   SettingsSchema,
@@ -26,7 +27,7 @@ import { cancelPaddleSubscription } from '../lib/services/paddle-client';
 import { MONTHLY_AI_BUDGET_CENTS } from '../lib/config/ai-pricing.config';
 
 const usersApp = new Hono<{
-  Variables: { user: DecodedIdToken; pgUserId: string };
+  Variables: { user: DecodedIdToken; pgUserId: string; pgUser: User };
 }>();
 
 // Apply auth middleware to all routes EXCEPT /login
@@ -104,6 +105,24 @@ usersApp.post('/login', async (c) => {
 
     // Check if user already exists
     const existingUser = await userRepository.findByFirebaseUid(fbUser.uid);
+
+    // Account-status enforcement (migration 070). This route bypasses
+    // requireAuth, so it needs its own check; without it a disabled user
+    // could read their profile and record logins here.
+    if (
+      existingUser &&
+      (existingUser as User & { disabled_at?: Date | null }).disabled_at
+    ) {
+      return c.json(
+        {
+          error: 'Account disabled',
+          code: 'ACCOUNT_DISABLED',
+          message:
+            'This account has been disabled. Contact support if you believe this is an error.',
+        },
+        403,
+      );
+    }
 
     if (existingUser) {
       // EXISTING USER - Check if they signed up from US

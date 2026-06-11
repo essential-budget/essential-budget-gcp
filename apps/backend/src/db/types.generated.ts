@@ -14004,6 +14004,9 @@ export interface Users {
   received_signup_credits: boolean;
   /** Array of beta feature flags enabled for this user (e.g., plaid, new-charts) */
   beta_features: string[] | null;
+  /** When set, all authenticated requests are rejected with 403 ACCOUNT_DISABLED. Replaces Firebase checkRevoked enforcement. Set/cleared via the admin disable/enable endpoints, which also toggle the Firebase account and publish the user:disabled SSE event. */
+  disabled_at: Date | null;
+  disabled_reason: string | null;
 }
 export interface UsersInput {
   id?: string;
@@ -14046,6 +14049,9 @@ export interface UsersInput {
   received_signup_credits?: boolean;
   /** Array of beta feature flags enabled for this user (e.g., plaid, new-charts) */
   beta_features?: string[] | null;
+  /** When set, all authenticated requests are rejected with 403 ACCOUNT_DISABLED. Replaces Firebase checkRevoked enforcement. Set/cleared via the admin disable/enable endpoints, which also toggle the Firebase account and publish the user:disabled SSE event. */
+  disabled_at?: Date | null;
+  disabled_reason?: string | null;
 }
 const users = {
   tableName: 'users',
@@ -14075,6 +14081,8 @@ const users = {
     'search_vector',
     'received_signup_credits',
     'beta_features',
+    'disabled_at',
+    'disabled_reason',
   ],
   requiredForInsert: ['firebase_uid', 'email'],
   primaryKey: 'id',
@@ -14526,6 +14534,7 @@ export interface VUsers {
   attested_us_resident: boolean | null;
   ugc_consent_accepted_at: Date | null;
   beta: string[] | null;
+  disabled_at: Date | null;
 }
 export interface VUsersInput {
   id?: string | null;
@@ -14545,6 +14554,7 @@ export interface VUsersInput {
   attested_us_resident?: boolean | null;
   ugc_consent_accepted_at?: Date | null;
   beta?: string[] | null;
+  disabled_at?: Date | null;
 }
 const v_users = {
   tableName: 'v_users',
@@ -14566,6 +14576,7 @@ const v_users = {
     'attested_us_resident',
     'ugc_consent_accepted_at',
     'beta',
+    'disabled_at',
   ],
   requiredForInsert: [],
   primaryKey: null,

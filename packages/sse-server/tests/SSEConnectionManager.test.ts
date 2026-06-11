@@ -642,4 +642,82 @@ describe('SSEConnectionManager', () => {
       await retryManager.shutdown();
     });
   });
+  describe('closeAllForUser / user:disabled handling', () => {
+    function createClosableStream(): StreamWriter & { close: ReturnType<typeof vi.fn> } {
+      return {
+        writeSSE: vi.fn().mockResolvedValue(undefined),
+        onAbort: vi.fn(),
+        close: vi.fn(),
+      } as unknown as StreamWriter & { close: ReturnType<typeof vi.fn> };
+    }
+
+    it('closes every connection of the target user and no others', () => {
+      const bannedA = createClosableStream();
+      const bannedB = createClosableStream();
+      const bystander = createClosableStream();
+      manager.addConnection('banned-user', bannedA);
+      manager.addConnection('banned-user', bannedB);
+      manager.addConnection('other-user', bystander);
+
+      manager.closeAllForUser('banned-user');
+
+      expect(bannedA.close).toHaveBeenCalledTimes(1);
+      expect(bannedB.close).toHaveBeenCalledTimes(1);
+      expect(bystander.close).not.toHaveBeenCalled();
+
+      const stats = manager.getStats();
+      expect(stats.totalConnections).toBe(1);
+      expect(stats.connectionsByUser.has('banned-user')).toBe(false);
+      expect(stats.connectionsByUser.get('other-user')).toBe(1);
+    });
+
+    it('is a no-op for a user with no connections', () => {
+      expect(() => manager.closeAllForUser('ghost-user')).not.toThrow();
+    });
+
+    it('user:disabled event delivers to the client BEFORE the stream closes', async () => {
+      const stream = createClosableStream();
+      manager.addConnection('banned-user', stream);
+
+      const order: string[] = [];
+      (stream.writeSSE as ReturnType<typeof vi.fn>).mockImplementation(
+        async () => {
+          order.push('write');
+        },
+      );
+      stream.close.mockImplementation(() => {
+        order.push('close');
+      });
+
+      const event = createMockEvent({
+        eventType: 'user:disabled',
+        userId: 'banned-user',
+      });
+      await manager.handleDataChangeEvent(
+        createEventWithMetadata(event, { skipPendingStorage: true }),
+      );
+
+      expect(order).toEqual(['write', 'close']);
+      expect(manager.getStats().totalConnections).toBe(0);
+      // skipPendingStorage means no pending-event write for the banned user.
+      expect(mockEventBus.storePendingEvent).not.toHaveBeenCalled();
+    });
+
+    it('user:disabled for a user connected elsewhere leaves local connections alone', async () => {
+      const stream = createClosableStream();
+      manager.addConnection('other-user', stream);
+
+      const event = createMockEvent({
+        eventType: 'user:disabled',
+        userId: 'banned-user',
+      });
+      await manager.handleDataChangeEvent(
+        createEventWithMetadata(event, { skipPendingStorage: true }),
+      );
+
+      expect(stream.close).not.toHaveBeenCalled();
+      expect(manager.getStats().totalConnections).toBe(1);
+    });
+  });
 });
+

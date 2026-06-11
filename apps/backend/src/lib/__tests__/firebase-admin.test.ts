@@ -48,7 +48,10 @@ describe('verifyAuth — H1: no unverified-decode path', () => {
     // The decisive assertion: the token went through real signature verification
     // (in dev mode the old code would have returned attacker claims without this).
     expect(spy).toHaveBeenCalledTimes(1);
-    expect(spy).toHaveBeenCalledWith(forged, true); // checkRevoked = true (non-emulator)
+    // No checkRevoked argument: revocation enforcement moved to the
+    // users.disabled_at check in requireAuth (migration 070). Passing it
+    // again would reintroduce a remote Google call on every request.
+    expect(spy).toHaveBeenCalledWith(forged);
 
     spy.mockRestore();
   });

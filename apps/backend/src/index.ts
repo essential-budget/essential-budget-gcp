@@ -49,6 +49,7 @@ import notificationsApp from './routes/notifications.routes';
 import pushApp from './routes/push.routes';
 import invitesApp from './routes/budget-invites.routes';
 import blockedUsersApp from './routes/blocked-users.routes';
+import { adminUsersApp } from './routes/admin-users.routes';
 import onboardingApp from './routes/onboarding.routes';
 import creditsApp from './routes/credits';
 import plaidApp from './routes/plaid';
@@ -175,6 +176,7 @@ app.route('/api/notifications', notificationsApp); // Routes are /api/notificati
 app.route('/api/push', pushApp); // Routes are /api/push/* (FCM token lifecycle)
 app.route('/api/invites', invitesApp); // Routes are /api/invites/*
 app.route('/api/blocked-users', blockedUsersApp); // Routes are /api/blocked-users/*
+app.route('/api/admin/users', adminUsersApp); // Routes are /api/admin/users/* (sys-check key, server-to-server ban flow)
 app.route('/api/onboarding', onboardingApp); // Routes are /api/onboarding/*
 app.route('/api/credits', creditsApp); // Routes are /api/credits/*
 app.route('/api/plaid', plaidApp); // Routes are /api/plaid/* (Premium required)

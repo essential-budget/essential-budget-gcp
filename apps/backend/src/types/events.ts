@@ -51,7 +51,8 @@ export interface BaseChangeEvent {
     | 'credit-balance'
     | 'plaid_transactions_fetched'
     | 'plaid_item_updated'
-    | 'plaid_item_deleted';
+    | 'plaid_item_deleted'
+    | 'user:disabled';
   operation: 'created' | 'updated' | 'deleted' | 'progress';
   userId?: string; // User who triggered the event (for routing when available)
   sharedUserIds?: string[]; // Users with shared access (for budget sharing)
@@ -375,7 +376,8 @@ export type DataChangeEvent =
   | CreditBalanceChangeEvent
   | PlaidTransactionsFetchedEvent
   | PlaidItemUpdatedEvent
-  | PlaidItemDeletedEvent;
+  | PlaidItemDeletedEvent
+  | UserDisabledEvent;
 
 /**
  * Type guard functions for narrowing event types
@@ -905,6 +907,39 @@ export function createRepositoryItemEventChangeEvent(
     budgetId,
     itemId,
     data,
+  };
+}
+
+/**
+ * Account-disabled event. Routed to the banned user's connections; the
+ * connection manager force-closes their streams after broadcasting and the
+ * client signs out on receipt. skipPendingStorage is always true: a banned
+ * user can never ACK, so pending storage would only accumulate junk.
+ */
+export interface UserDisabledEvent extends BaseChangeEvent {
+  eventType: 'user:disabled';
+  operation: 'updated';
+  metadata: {
+    eventId: string;
+    source: 'api';
+    version: string;
+    skipPendingStorage: boolean;
+  };
+}
+
+export function createUserDisabledEvent(
+  firebaseUid: string,
+): UserDisabledEvent {
+  return {
+    ...createBaseEvent('user:disabled', 'updated', firebaseUid),
+    eventType: 'user:disabled',
+    operation: 'updated',
+    metadata: {
+      eventId: crypto.randomUUID(),
+      source: 'api',
+      version: '1.0',
+      skipPendingStorage: true,
+    },
   };
 }
 

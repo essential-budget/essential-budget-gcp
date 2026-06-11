@@ -18,7 +18,7 @@ import type { DecodedIdToken } from 'firebase-admin/auth';
 import { TraceLogger } from '../utils/logger';
 import { getRepositoryOptions } from '../utils/repository-helpers';
 import { getCorrelationId } from '../middleware/correlationId';
-import { ensurePostgresUser } from '../utils/user-helpers';
+import { getAuthenticatedPgUser } from '../utils/user-helpers';
 import iconSetIconsRoutes from './icon-set-icons.routes';
 import iconSetDownloadRoutes from './icon-set-download.routes';
 import { redisService } from '../services/redis';
@@ -66,13 +66,7 @@ iconSetRoutes.get('/', async (c) => {
 
   try {
     logger.debug('Fetching icon sets for user', { userId: user.uid });
-    const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(
-      user.uid,
-      user.email,
-      options,
-      timezone,
-    );
+    const pgUser = await getAuthenticatedPgUser(c, options);
 
     const iconSetRepository = createIconSetRepository(options);
     const iconSets = await iconSetRepository.findByUserId(pgUser.id);
@@ -93,13 +87,7 @@ iconSetRoutes.get('/for-selection', async (c) => {
   const options = getRepositoryOptions(c);
 
   try {
-    const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(
-      user.uid,
-      user.email,
-      options,
-      timezone,
-    );
+    const pgUser = await getAuthenticatedPgUser(c, options);
 
     const query = c.req.query('q');
     const sortBy = (c.req.query('sortBy') as 'popular' | 'likes') || 'popular';
@@ -126,13 +114,7 @@ iconSetRoutes.get('/public', async (c) => {
   const options = getRepositoryOptions(c);
 
   try {
-    const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(
-      user.uid,
-      user.email,
-      options,
-      timezone,
-    );
+    const pgUser = await getAuthenticatedPgUser(c, options);
 
     const query = c.req.query('q');
     const sortBy =
@@ -178,13 +160,7 @@ iconSetRoutes.get('/discover/icons', async (c) => {
   const options = getRepositoryOptions(c);
 
   try {
-    const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(
-      user.uid,
-      user.email,
-      options,
-      timezone,
-    );
+    const pgUser = await getAuthenticatedPgUser(c, options);
 
     const iconSetRepository = createIconSetRepository(options);
     const icons = await iconSetRepository.getTopIcons(pgUser.id, period, limit);
@@ -210,13 +186,7 @@ iconSetRoutes.get('/discover/sets', async (c) => {
   const options = getRepositoryOptions(c);
 
   try {
-    const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(
-      user.uid,
-      user.email,
-      options,
-      timezone,
-    );
+    const pgUser = await getAuthenticatedPgUser(c, options);
 
     const iconSetRepository = createIconSetRepository(options);
     const iconSets = await iconSetRepository.getTopIconSets(
@@ -252,13 +222,7 @@ iconSetRoutes.get('/:id', async (c) => {
   const options = getRepositoryOptions(c);
 
   try {
-    const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(
-      user.uid,
-      user.email,
-      options,
-      timezone,
-    );
+    const pgUser = await getAuthenticatedPgUser(c, options);
 
     const iconSetRepository = createIconSetRepository(options);
 
@@ -297,13 +261,7 @@ iconSetRoutes.get('/:id/metadata', async (c) => {
   const options = getRepositoryOptions(c);
 
   try {
-    const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(
-      user.uid,
-      user.email,
-      options,
-      timezone,
-    );
+    const pgUser = await getAuthenticatedPgUser(c, options);
 
     const iconSetRepository = createIconSetRepository(options);
     const iconSet = await iconSetRepository.findByIdForUser(
@@ -331,13 +289,7 @@ iconSetRoutes.get('/:id/version', async (c) => {
   const options = getRepositoryOptions(c);
 
   try {
-    const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(
-      user.uid,
-      user.email,
-      options,
-      timezone,
-    );
+    const pgUser = await getAuthenticatedPgUser(c, options);
 
     const iconSetRepository = createIconSetRepository(options);
     const version = await iconSetRepository.getVersion(pgUser.id, iconSetId);
@@ -366,13 +318,7 @@ iconSetRoutes.post('/', jsonValidator(CreateIconSetSchema), async (c) => {
     const validated = c.req.valid('json');
     logger.debug('Creating icon set', { name: validated.nm });
 
-    const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(
-      user.uid,
-      user.email,
-      options,
-      timezone,
-    );
+    const pgUser = await getAuthenticatedPgUser(c, options);
 
     const iconSetRepository = createIconSetRepository(options);
     const iconSet = await iconSetRepository.create(pgUser.id, validated);
@@ -408,13 +354,7 @@ iconSetRoutes.put('/:id', jsonValidator(UpdateIconSetSchema), async (c) => {
 
   try {
     const validated = c.req.valid('json');
-    const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(
-      user.uid,
-      user.email,
-      options,
-      timezone,
-    );
+    const pgUser = await getAuthenticatedPgUser(c, options);
 
     const iconSetRepository = createIconSetRepository(options);
 
@@ -489,13 +429,7 @@ iconSetRoutes.patch('/:id', jsonValidator(UpdateIconSetSchema), async (c) => {
 
   try {
     const validated = c.req.valid('json');
-    const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(
-      user.uid,
-      user.email,
-      options,
-      timezone,
-    );
+    const pgUser = await getAuthenticatedPgUser(c, options);
 
     const iconSetRepository = createIconSetRepository(options);
 
@@ -571,13 +505,7 @@ iconSetRoutes.delete('/:id', async (c) => {
   const correlationId = getCorrelationId(c);
 
   try {
-    const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(
-      user.uid,
-      user.email,
-      options,
-      timezone,
-    );
+    const pgUser = await getAuthenticatedPgUser(c, options);
 
     const iconSetRepository = createIconSetRepository(options);
 
@@ -659,13 +587,7 @@ iconSetRoutes.post('/:id/like', async (c) => {
   const options = getRepositoryOptions(c);
 
   try {
-    const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(
-      user.uid,
-      user.email,
-      options,
-      timezone,
-    );
+    const pgUser = await getAuthenticatedPgUser(c, options);
 
     const iconSetRepository = createIconSetRepository(options);
     await iconSetRepository.likeIconSet(pgUser.id, iconSetId);
@@ -686,13 +608,7 @@ iconSetRoutes.delete('/:id/like', async (c) => {
   const options = getRepositoryOptions(c);
 
   try {
-    const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(
-      user.uid,
-      user.email,
-      options,
-      timezone,
-    );
+    const pgUser = await getAuthenticatedPgUser(c, options);
 
     const iconSetRepository = createIconSetRepository(options);
     await iconSetRepository.unlikeIconSet(pgUser.id, iconSetId);
@@ -713,13 +629,7 @@ iconSetRoutes.get('/:id/liked', async (c) => {
   const options = getRepositoryOptions(c);
 
   try {
-    const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(
-      user.uid,
-      user.email,
-      options,
-      timezone,
-    );
+    const pgUser = await getAuthenticatedPgUser(c, options);
 
     const iconSetRepository = createIconSetRepository(options);
     const liked = await iconSetRepository.hasLiked(pgUser.id, iconSetId);
@@ -744,13 +654,7 @@ iconSetRoutes.post('/:id/icons/:iconId/like', async (c) => {
   const options = getRepositoryOptions(c);
 
   try {
-    const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(
-      user.uid,
-      user.email,
-      options,
-      timezone,
-    );
+    const pgUser = await getAuthenticatedPgUser(c, options);
 
     const iconSetRepository = createIconSetRepository(options);
     await iconSetRepository.likeIconItem(pgUser.id, iconId);
@@ -777,13 +681,7 @@ iconSetRoutes.delete('/:id/icons/:iconId/like', async (c) => {
   const options = getRepositoryOptions(c);
 
   try {
-    const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(
-      user.uid,
-      user.email,
-      options,
-      timezone,
-    );
+    const pgUser = await getAuthenticatedPgUser(c, options);
 
     const iconSetRepository = createIconSetRepository(options);
     await iconSetRepository.unlikeIconItem(pgUser.id, iconId);
@@ -808,13 +706,7 @@ iconSetRoutes.post('/:id/bookmark', async (c) => {
   const options = getRepositoryOptions(c);
 
   try {
-    const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(
-      user.uid,
-      user.email,
-      options,
-      timezone,
-    );
+    const pgUser = await getAuthenticatedPgUser(c, options);
 
     const iconSetRepository = createIconSetRepository(options);
 
@@ -845,13 +737,7 @@ iconSetRoutes.delete('/:id/bookmark', async (c) => {
   const options = getRepositoryOptions(c);
 
   try {
-    const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(
-      user.uid,
-      user.email,
-      options,
-      timezone,
-    );
+    const pgUser = await getAuthenticatedPgUser(c, options);
 
     const iconSetRepository = createIconSetRepository(options);
     await iconSetRepository.unbookmarkIconSet(pgUser.id, iconSetId);
@@ -872,13 +758,7 @@ iconSetRoutes.get('/:id/bookmarked', async (c) => {
   const options = getRepositoryOptions(c);
 
   try {
-    const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(
-      user.uid,
-      user.email,
-      options,
-      timezone,
-    );
+    const pgUser = await getAuthenticatedPgUser(c, options);
 
     const iconSetRepository = createIconSetRepository(options);
     const bookmarked = await iconSetRepository.hasBookmarkedIconSet(
@@ -902,13 +782,7 @@ iconSetRoutes.post('/:id/use', async (c) => {
   const options = getRepositoryOptions(c);
 
   try {
-    const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(
-      user.uid,
-      user.email,
-      options,
-      timezone,
-    );
+    const pgUser = await getAuthenticatedPgUser(c, options);
 
     const iconSetRepository = createIconSetRepository(options);
     await iconSetRepository.useIconSet(pgUser.id, iconSetId);
@@ -943,13 +817,7 @@ iconSetRoutes.post(
 
     try {
       const validated = c.req.valid('json');
-      const timezone = c.req.header('X-Timezone');
-      const pgUser = await ensurePostgresUser(
-        user.uid,
-        user.email,
-        options,
-        timezone,
-      );
+      const pgUser = await getAuthenticatedPgUser(c, options);
 
       // Check if user has premium subscription (required for AI moderation)
       const subscriptionService = createSubscriptionService(options);
@@ -1196,13 +1064,7 @@ iconSetRoutes.get('/:id/usage', async (c) => {
   const options = getRepositoryOptions(c);
 
   try {
-    const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(
-      user.uid,
-      user.email,
-      options,
-      timezone,
-    );
+    const pgUser = await getAuthenticatedPgUser(c, options);
 
     const iconSetRepository = createIconSetRepository(options);
     const usage = await iconSetRepository.getUsage(pgUser.id, iconSetId);
@@ -1225,13 +1087,7 @@ iconSetRoutes.post('/:id/revoke', async (c) => {
   const logger = TraceLogger.create(correlationId, 'iconSets.revoke');
 
   try {
-    const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(
-      user.uid,
-      user.email,
-      options,
-      timezone,
-    );
+    const pgUser = await getAuthenticatedPgUser(c, options);
 
     logger.debug('Revoking icon set', { iconSetId, userId: pgUser.id });
 

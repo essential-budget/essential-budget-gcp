@@ -5,7 +5,7 @@ import type { DecodedIdToken } from 'firebase-admin/auth';
 import { createBackupRepository } from '../repositories';
 import { getRepositoryOptions } from '../utils/repository-helpers';
 import { requireBudgetAccess } from '../utils/access-control';
-import { ensurePostgresUser } from '../utils/user-helpers';
+import { getAuthenticatedPgUser } from '../utils/user-helpers';
 
 // Type-safe Hono app
 type Variables = {
@@ -85,7 +85,7 @@ app.post('/budget', async (c) => {
     const options = getRepositoryOptions(c);
 
     // Get or create PostgreSQL user
-    const pgUser = await ensurePostgresUser(firebaseUid, user.email, options);
+    const pgUser = await getAuthenticatedPgUser(c, options);
     const userId = pgUser.id;
 
     // Use repository for data access

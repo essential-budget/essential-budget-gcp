@@ -15,7 +15,7 @@ import {
   getOnboardingThemes,
   getOnboardingIconSets,
 } from '../services/sample-budget.service';
-import { ensurePostgresUser } from '../utils/user-helpers';
+import { getAuthenticatedPgUser } from '../utils/user-helpers';
 import { sql } from '../db/config';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 
@@ -50,7 +50,7 @@ onboardingRoutes.post('/events', jsonValidator(TrackEventSchema), async (c) => {
   const body = await c.req.json();
 
   try {
-    const pgUser = await ensurePostgresUser(fbUser.uid, fbUser.email, options);
+    const pgUser = await getAuthenticatedPgUser(c, options);
 
     const analyticsRepo = createOnboardingAnalyticsRepository(options);
     const eventId = await analyticsRepo.trackEvent(pgUser.id, body);
@@ -79,11 +79,7 @@ onboardingRoutes.post(
     const { events } = await c.req.json();
 
     try {
-      const pgUser = await ensurePostgresUser(
-        fbUser.uid,
-        fbUser.email,
-        options,
-      );
+      const pgUser = await getAuthenticatedPgUser(c, options);
 
       const analyticsRepo = createOnboardingAnalyticsRepository(options);
       await analyticsRepo.trackEvents(pgUser.id, events);
@@ -104,7 +100,7 @@ onboardingRoutes.get('/progress', async (c) => {
   const options = getRepositoryOptions(c);
 
   try {
-    const pgUser = await ensurePostgresUser(fbUser.uid, fbUser.email, options);
+    const pgUser = await getAuthenticatedPgUser(c, options);
 
     const analyticsRepo = createOnboardingAnalyticsRepository(options);
     const progress = await analyticsRepo.getUserFunnelProgress(pgUser.id);
@@ -173,11 +169,7 @@ onboardingRoutes.post(
     const body = await c.req.json();
 
     try {
-      const pgUser = await ensurePostgresUser(
-        fbUser.uid,
-        fbUser.email,
-        options,
-      );
+      const pgUser = await getAuthenticatedPgUser(c, options);
 
       // Check if user already has budgets (prevents duplicates)
       const hasBudgets = await userHasBudgets(pgUser.id);
@@ -236,7 +228,7 @@ onboardingRoutes.post('/complete-welcome', async (c) => {
   const options = getRepositoryOptions(c);
 
   try {
-    const pgUser = await ensurePostgresUser(fbUser.uid, fbUser.email, options);
+    const pgUser = await getAuthenticatedPgUser(c, options);
 
     // Update settings
     await sql`

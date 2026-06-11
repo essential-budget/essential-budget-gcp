@@ -21,7 +21,7 @@ import { TraceLogger } from '../utils/logger';
 import { getRepositoryOptions } from '../utils/repository-helpers';
 import type { RepositoryOptions } from '../repositories/base.repository';
 import { getCorrelationId } from '../middleware/correlationId';
-import { ensurePostgresUser } from '../utils/user-helpers';
+import { getAuthenticatedPgUser } from '../utils/user-helpers';
 import { redisService } from '../services/redis';
 import { createThemeChangeEvent } from '../types/events';
 import { getContentModerationProvider } from '../lib/ai-providers/content-moderation.provider';
@@ -105,13 +105,7 @@ themeRoutes.get('/', async (c) => {
 
   try {
     logger.debug('Fetching themes for user', { userId: user.uid });
-    const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(
-      user.uid,
-      user.email,
-      options,
-      timezone,
-    );
+    const pgUser = await getAuthenticatedPgUser(c, options);
 
     const themeRepository = createThemeRepository(options);
     const themes = await themeRepository.findByUserId(pgUser.id);
@@ -132,13 +126,7 @@ themeRoutes.get('/version', async (c) => {
   const options = getRepositoryOptions(c);
 
   try {
-    const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(
-      user.uid,
-      user.email,
-      options,
-      timezone,
-    );
+    const pgUser = await getAuthenticatedPgUser(c, options);
 
     const themeRepository = createThemeRepository(options);
     const version = await themeRepository.getListVersion(pgUser.id);
@@ -166,13 +154,7 @@ themeRoutes.get('/public', async (c) => {
     const bookmarkedOnly = c.req.query('bookmarkedOnly') === 'true';
 
     // Get the user's PostgreSQL ID for checking likes and bookmarks
-    const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(
-      user.uid,
-      user.email,
-      options,
-      timezone,
-    );
+    const pgUser = await getAuthenticatedPgUser(c, options);
 
     const themeRepository = createThemeRepository(options);
     // Single optimized query returns both themes and total count
@@ -210,13 +192,7 @@ themeRoutes.get('/discover', async (c) => {
   const options = getRepositoryOptions(c);
 
   try {
-    const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(
-      user.uid,
-      user.email,
-      options,
-      timezone,
-    );
+    const pgUser = await getAuthenticatedPgUser(c, options);
 
     const themeRepository = createThemeRepository(options);
     const themes = await themeRepository.getTopThemes(pgUser.id, period, limit);
@@ -237,13 +213,7 @@ themeRoutes.get('/:id', async (c) => {
   const options = getRepositoryOptions(c);
 
   try {
-    const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(
-      user.uid,
-      user.email,
-      options,
-      timezone,
-    );
+    const pgUser = await getAuthenticatedPgUser(c, options);
 
     const themeRepository = createThemeRepository(options);
     const theme = await themeRepository.findByIdForUser(pgUser.id, themeId);
@@ -268,13 +238,7 @@ themeRoutes.get('/:id/version', async (c) => {
   const options = getRepositoryOptions(c);
 
   try {
-    const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(
-      user.uid,
-      user.email,
-      options,
-      timezone,
-    );
+    const pgUser = await getAuthenticatedPgUser(c, options);
 
     const themeRepository = createThemeRepository(options);
     const version = await themeRepository.getVersion(pgUser.id, themeId);
@@ -301,8 +265,7 @@ themeRoutes.post('/:id/download', async (c) => {
   const logger = TraceLogger.create(correlationId, 'themes.download');
 
   try {
-    const timezone = c.req.header('X-Timezone');
-    await ensurePostgresUser(user.uid, user.email, options, timezone);
+    await getAuthenticatedPgUser(c, options);
 
     logger.debug('Tracking theme download', { themeId });
 
@@ -342,13 +305,7 @@ themeRoutes.post(
         return c.json({ error: fontError, code: 'INVALID_FONT' }, 400);
       }
 
-      const timezone = c.req.header('X-Timezone');
-      const pgUser = await ensurePostgresUser(
-        user.uid,
-        user.email,
-        options,
-        timezone,
-      );
+      const pgUser = await getAuthenticatedPgUser(c, options);
 
       const themeRepository = createThemeRepository(options);
 
@@ -406,13 +363,7 @@ themeRoutes.put('/:id', jsonValidator(UpdateThemeSchema), async (c) => {
       }
     }
 
-    const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(
-      user.uid,
-      user.email,
-      options,
-      timezone,
-    );
+    const pgUser = await getAuthenticatedPgUser(c, options);
 
     const themeRepository = createThemeRepository(options);
 
@@ -581,13 +532,7 @@ themeRoutes.patch('/:id', jsonValidator(UpdateThemeSchema), async (c) => {
       }
     }
 
-    const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(
-      user.uid,
-      user.email,
-      options,
-      timezone,
-    );
+    const pgUser = await getAuthenticatedPgUser(c, options);
 
     const themeRepository = createThemeRepository(options);
 
@@ -748,13 +693,7 @@ themeRoutes.delete('/:id', async (c) => {
   const correlationId = getCorrelationId(c);
 
   try {
-    const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(
-      user.uid,
-      user.email,
-      options,
-      timezone,
-    );
+    const pgUser = await getAuthenticatedPgUser(c, options);
 
     const themeRepository = createThemeRepository(options);
 
@@ -836,13 +775,7 @@ themeRoutes.post('/:id/like', async (c) => {
   const options = getRepositoryOptions(c);
 
   try {
-    const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(
-      user.uid,
-      user.email,
-      options,
-      timezone,
-    );
+    const pgUser = await getAuthenticatedPgUser(c, options);
 
     const themeRepository = createThemeRepository(options);
 
@@ -874,13 +807,7 @@ themeRoutes.delete('/:id/like', async (c) => {
   const options = getRepositoryOptions(c);
 
   try {
-    const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(
-      user.uid,
-      user.email,
-      options,
-      timezone,
-    );
+    const pgUser = await getAuthenticatedPgUser(c, options);
 
     const themeRepository = createThemeRepository(options);
     await themeRepository.unlikeTheme(pgUser.id, themeId);
@@ -901,13 +828,7 @@ themeRoutes.get('/:id/liked', async (c) => {
   const options = getRepositoryOptions(c);
 
   try {
-    const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(
-      user.uid,
-      user.email,
-      options,
-      timezone,
-    );
+    const pgUser = await getAuthenticatedPgUser(c, options);
 
     const themeRepository = createThemeRepository(options);
     const liked = await themeRepository.hasLiked(pgUser.id, themeId);
@@ -932,13 +853,7 @@ themeRoutes.post('/:id/bookmark', async (c) => {
   const options = getRepositoryOptions(c);
 
   try {
-    const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(
-      user.uid,
-      user.email,
-      options,
-      timezone,
-    );
+    const pgUser = await getAuthenticatedPgUser(c, options);
 
     const themeRepository = createThemeRepository(options);
 
@@ -969,13 +884,7 @@ themeRoutes.delete('/:id/bookmark', async (c) => {
   const options = getRepositoryOptions(c);
 
   try {
-    const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(
-      user.uid,
-      user.email,
-      options,
-      timezone,
-    );
+    const pgUser = await getAuthenticatedPgUser(c, options);
 
     const themeRepository = createThemeRepository(options);
     await themeRepository.unbookmarkTheme(pgUser.id, themeId);
@@ -996,13 +905,7 @@ themeRoutes.get('/:id/bookmarked', async (c) => {
   const options = getRepositoryOptions(c);
 
   try {
-    const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(
-      user.uid,
-      user.email,
-      options,
-      timezone,
-    );
+    const pgUser = await getAuthenticatedPgUser(c, options);
 
     const themeRepository = createThemeRepository(options);
     const bookmarked = await themeRepository.hasBookmarked(pgUser.id, themeId);
@@ -1027,13 +930,7 @@ themeRoutes.get('/:id/usage', async (c) => {
   const options = getRepositoryOptions(c);
 
   try {
-    const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(
-      user.uid,
-      user.email,
-      options,
-      timezone,
-    );
+    const pgUser = await getAuthenticatedPgUser(c, options);
 
     const themeRepository = createThemeRepository(options);
     const usage = await themeRepository.getUsage(pgUser.id, themeId);
@@ -1056,13 +953,7 @@ themeRoutes.post('/:id/revoke', async (c) => {
   const logger = TraceLogger.create(correlationId, 'themes.revoke');
 
   try {
-    const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(
-      user.uid,
-      user.email,
-      options,
-      timezone,
-    );
+    const pgUser = await getAuthenticatedPgUser(c, options);
 
     logger.debug('Revoking theme', { themeId, userId: pgUser.id });
 

@@ -1,3 +1,4 @@
+import type { Context } from 'hono';
 import { createUserRepository } from '../repositories';
 import type { RepositoryOptions } from '../repositories/base.repository';
 import type { User } from '../types/frontend-types';
@@ -22,4 +23,34 @@ export async function ensurePostgresUser(
 ): Promise<User> {
   const userRepository = createUserRepository(options);
   return userRepository.findOrCreate(firebaseUid, email || '', timezone);
+}
+
+/**
+ * Get the authenticated user's PostgreSQL record from request context.
+ *
+ * requireAuth/requirePremium already fetched the user row this request and
+ * stored it via c.set('pgUser', ...). Reading it here saves a duplicate
+ * findByFirebaseUid query per route. Falls back to ensurePostgresUser for
+ * any caller running outside those middlewares.
+ */
+export async function getAuthenticatedPgUser(
+  c: Context,
+  options: RepositoryOptions,
+): Promise<User> {
+  const cached = c.get('pgUser') as User | undefined;
+  if (cached) {
+    return cached;
+  }
+  const user = c.get('user') as { uid: string; email?: string } | undefined;
+  if (!user) {
+    throw new Error(
+      'getAuthenticatedPgUser called without authentication context',
+    );
+  }
+  return ensurePostgresUser(
+    user.uid,
+    user.email,
+    options,
+    c.req.header('X-Timezone'),
+  );
 }

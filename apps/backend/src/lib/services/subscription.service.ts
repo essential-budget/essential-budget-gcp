@@ -40,14 +40,6 @@ class SubscriptionService {
       // Get subscription from PostgreSQL
       const subscription = await this.repository.findByUserId(userId);
 
-      console.log('[SubscriptionService] getUserSubscription raw from DB:', {
-        userId,
-        hasSubscription: !!subscription,
-        dbStatus: subscription?.status,
-        dbTier: subscription?.tier,
-        manualOverride: subscription?.manualPremiumOverride,
-      });
-
       if (!subscription) {
         return {
           userId,

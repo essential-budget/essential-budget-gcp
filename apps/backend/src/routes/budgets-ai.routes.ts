@@ -15,7 +15,7 @@ import {
 } from '@my-eb-app/shared';
 import { z } from 'zod';
 import { getRepositoryOptions } from '../utils/repository-helpers';
-import { ensurePostgresUser } from '../utils/user-helpers';
+import { getAuthenticatedPgUser } from '../utils/user-helpers';
 import { MONTHLY_AI_BUDGET_CENTS } from '../lib/config/ai-pricing.config';
 import { sql } from '../db/config';
 import {
@@ -152,7 +152,7 @@ budgetAIRoutes.post('/create-with-ai', async (c) => {
 
     // Get PostgreSQL user early - needed for AI usage tracking
     const options = getRepositoryOptions(c);
-    const pgUser = await ensurePostgresUser(user.uid, user.email, options);
+    const pgUser = await getAuthenticatedPgUser(c, options);
 
     // Rate limit: 20 AI budget creations per day per user
     const rateLimitResult = await checkRateLimit(
@@ -636,7 +636,7 @@ budgetAIRoutes.post('/match-transactions', async (c) => {
 
     // Get PostgreSQL user early
     const options = getRepositoryOptions(c);
-    const pgUser = await ensurePostgresUser(userId, user.email, options);
+    const pgUser = await getAuthenticatedPgUser(c, options);
 
     // Rate limit: 50 per day per user (unchanged — deterministic is cheaper
     // but the same endpoint should have the same limit for now)
@@ -835,7 +835,7 @@ budgetAIRoutes.post('/ai-create', async (c) => {
       );
     }
 
-    const pgUser = await ensurePostgresUser(user.uid, user.email, options);
+    const pgUser = await getAuthenticatedPgUser(c, options);
 
     // Rate limit: 20 budget imports per day per user
     const aiCreateRateLimit = await checkRateLimit(

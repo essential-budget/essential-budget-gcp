@@ -16,6 +16,13 @@ export interface AuthenticatedUser {
 }
 
 /**
+ * User row as returned by v_users for auth purposes. The shared User type
+ * deliberately omits disabled_at (it must never reach client backups), so
+ * the middleware reads it through this backend-local extension.
+ */
+type AuthUser = User & { disabled_at?: Date | null };
+
+/**
  * Helper function to get client's country from Load Balancer headers
  */
 function getClientCountry(c: Context): string {
@@ -196,6 +203,20 @@ async function authenticateAndGetUser(c: Context): Promise<{
   const existingUser = await userRepository.findByFirebaseUid(decodedToken.uid);
   const afterUserLookup = Date.now();
 
+  // Account-status enforcement (replaces Firebase checkRevoked, migration 070).
+  // Runs before geo-blocking and before updateLogin so disabled users never
+  // record logins. Costs nothing: disabled_at is a column on the row above.
+  if (existingUser && (existingUser as AuthUser).disabled_at) {
+    throw new HTTPException(403, {
+      message: 'Account disabled',
+      cause: {
+        code: 'ACCOUNT_DISABLED',
+        userMessage:
+          'This account has been disabled. Contact support if you believe this is an error.',
+      },
+    });
+  }
+
   // Enforce geo-blocking policy
   const { country, ipAddress } = await enforceGeoBlocking(
     c,
@@ -269,6 +290,7 @@ export const requireAuth = createMiddleware<{
   Variables: {
     user: DecodedIdToken;
     pgUserId: string;
+    pgUser: User;
   };
 }>(async (c, next) => {
   // Skip auth for OPTIONS requests (CORS preflight)
@@ -288,6 +310,7 @@ export const requireAuth = createMiddleware<{
     // Set context - DecodedIdToken type preserved
     c.set('user', decodedToken);
     c.set('pgUserId', pgUser.id);
+    c.set('pgUser', pgUser);
 
     await next();
   } catch (error) {
@@ -323,6 +346,7 @@ export const requirePremium = createMiddleware<{
   Variables: {
     user: AuthenticatedUser;
     pgUserId: string;
+    pgUser: User;
   };
 }>(async (c, next) => {
   // Skip auth for OPTIONS requests (CORS preflight)
@@ -335,6 +359,7 @@ export const requirePremium = createMiddleware<{
 
     // Set pgUserId for route handlers
     c.set('pgUserId', pgUser.id);
+    c.set('pgUser', pgUser);
 
     // Check premium subscription status
     const subscriptionService = createSubscriptionService();

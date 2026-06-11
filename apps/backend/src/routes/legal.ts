@@ -7,7 +7,7 @@ import type { AuthenticatedUser } from '../middleware/auth';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { getRepositoryOptions } from '../utils/repository-helpers';
 import { getCorrelationId } from '../middleware/correlationId';
-import { ensurePostgresUser } from '../utils/user-helpers';
+import { getAuthenticatedPgUser } from '../utils/user-helpers';
 import { jsonValidator } from '../utils/validation-helpers';
 
 // Inline schemas for legal routes
@@ -39,11 +39,10 @@ app.use('*', requireAuth);
  * Get user's consent settings
  */
 app.get('/consent', async (c) => {
-  const user = c.get('user');
   const options = getRepositoryOptions(c);
 
   try {
-    const pgUser = await ensurePostgresUser(user.uid, user.email, options);
+    const pgUser = await getAuthenticatedPgUser(c, options);
 
     // row-security-ignore: Query filtered by authenticated user's pgUser.id via ensurePostgresUser()
     const [consent] = await sql`
@@ -91,11 +90,10 @@ app.get('/consent', async (c) => {
  * Update user's consent settings
  */
 app.put('/consent', jsonValidator(UpdateConsentSchema), async (c) => {
-  const user = c.get('user');
   const options = getRepositoryOptions(c);
 
   try {
-    const pgUser = await ensurePostgresUser(user.uid, user.email, options);
+    const pgUser = await getAuthenticatedPgUser(c, options);
 
     const { analyticsConsent, marketingConsent, dataSharingConsent } =
       c.req.valid('json');
@@ -147,11 +145,10 @@ app.put('/consent', jsonValidator(UpdateConsentSchema), async (c) => {
  * Log an audit event
  */
 app.post('/audit', jsonValidator(CreateAuditLogSchema), async (c) => {
-  const user = c.get('user');
   const options = getRepositoryOptions(c);
 
   try {
-    const pgUser = await ensurePostgresUser(user.uid, user.email, options);
+    const pgUser = await getAuthenticatedPgUser(c, options);
 
     const { action, resource, details, metadata } = c.req.valid('json');
     const correlationId = getCorrelationId(c);
@@ -203,11 +200,10 @@ app.post('/audit', jsonValidator(CreateAuditLogSchema), async (c) => {
  * Get audit logs for the user
  */
 app.get('/audit', async (c) => {
-  const user = c.get('user');
   const options = getRepositoryOptions(c);
 
   try {
-    const pgUser = await ensurePostgresUser(user.uid, user.email, options);
+    const pgUser = await getAuthenticatedPgUser(c, options);
     const { limit = '100', offset = '0', action, resource } = c.req.query();
 
     // Add filters if provided

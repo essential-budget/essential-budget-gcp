@@ -152,6 +152,13 @@ export function requireBudgetAccess(
         : true;
       c.set('isPublic', isPublic);
       c.set('usePublicPath', isPublic && !hasDirectAccess);
+      // Stash the fetched budget so read-only view-gated routes (bootstrap)
+      // don't repeat this exact findById. View gates only: edit/owner gates
+      // never fetch the budget, and mutation handlers must not consume a
+      // pre-mutation snapshot.
+      if (budget) {
+        c.set('budget', budget);
+      }
     } else {
       c.set('isPublic', false);
       c.set('usePublicPath', false);

@@ -9,7 +9,7 @@ import { createPushTokenRepository } from '../repositories/push-token.repository
 import { createNotificationPrefsRepository } from '../repositories/notification-prefs.repository';
 import { getRepositoryOptions } from '../utils/repository-helpers';
 import { validateRequestBody } from '../utils/validation-helpers';
-import { ensurePostgresUser } from '../utils/user-helpers';
+import { getAuthenticatedPgUser } from '../utils/user-helpers';
 
 interface UserContext {
   user: DecodedIdToken;
@@ -37,14 +37,13 @@ pushRoutes.use('*', authMiddleware);
  * every app start while permission is granted, because FCM rotates tokens).
  */
 pushRoutes.post('/tokens', async (c) => {
-  const user = c.get('user');
   const options = getRepositoryOptions(c);
 
   const body = await validateRequestBody(c, RegisterPushTokenSchema);
   if (!body) return;
 
   try {
-    const pgUser = await ensurePostgresUser(user.uid, user.email!, options);
+    const pgUser = await getAuthenticatedPgUser(c, options);
     const userAgent = c.req.header('user-agent');
 
     await createPushTokenRepository(options).upsert(
@@ -69,14 +68,13 @@ pushRoutes.post('/tokens', async (c) => {
  * Remove a device token (explicit unsubscribe from this device).
  */
 pushRoutes.delete('/tokens', async (c) => {
-  const user = c.get('user');
   const options = getRepositoryOptions(c);
 
   const body = await validateRequestBody(c, DeletePushTokenSchema);
   if (!body) return;
 
   try {
-    const pgUser = await ensurePostgresUser(user.uid, user.email!, options);
+    const pgUser = await getAuthenticatedPgUser(c, options);
     const deleted = await createPushTokenRepository(options).deleteByToken(
       pgUser.id,
       body.token,

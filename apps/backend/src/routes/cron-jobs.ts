@@ -154,14 +154,19 @@ app.delete('/inactive-accounts', async (c) => {
     const thirtyDaysAgo = new Date();
     thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
 
-    // Find accounts to warn (12 months inactive, no warning sent yet)
+    // Find accounts to warn (12 months inactive, no warning sent yet).
+    // disabled_at IS NULL: deleting a disabled user's row would erase the ban
+    // while their Firebase account survives, so banned accounts are exempt
+    // from inactive cleanup. (Also fixed here: this query referenced a
+    // nonexistent users.display_name column, so the job errored on every run.)
     // row-security-ignore: Cron job - system operation, protected by CRON_AUTH_TOKEN middleware
     const accountsToWarn = await sql`
-      SELECT id, email, display_name, last_login
+      SELECT id, email, last_login
       FROM users
       WHERE last_login < ${twelveMonthsAgo}
         AND deletion_warning_sent_at IS NULL
         AND manual_premium_override = FALSE
+        AND disabled_at IS NULL
         AND NOT EXISTS (
           SELECT 1 FROM subscriptions
           WHERE user_id = users.id
@@ -181,13 +186,15 @@ app.delete('/inactive-accounts', async (c) => {
       // TODO: Send actual warning emails via email service
     }
 
-    // Find accounts to delete (warned 30+ days ago)
+    // Find accounts to delete (warned 30+ days ago). disabled_at IS NULL for
+    // the same ban-preservation reason as above.
     // row-security-ignore: Cron job - system operation, protected by CRON_AUTH_TOKEN middleware
     const accountsToDelete = await sql`
-      SELECT id, email, display_name, last_login, deletion_warning_sent_at
+      SELECT id, email, last_login, deletion_warning_sent_at
       FROM users
       WHERE deletion_warning_sent_at < ${thirtyDaysAgo}
         AND manual_premium_override = FALSE
+        AND disabled_at IS NULL
         AND NOT EXISTS (
           SELECT 1 FROM subscriptions
           WHERE user_id = users.id

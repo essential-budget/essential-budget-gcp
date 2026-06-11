@@ -7,7 +7,8 @@
 
 import { Hono } from 'hono';
 import { authMiddleware } from '../middleware/auth';
-import { ensurePostgresUser } from '../utils/user-helpers';
+import type { User } from '../types/frontend-types';
+import { getAuthenticatedPgUser } from '../utils/user-helpers';
 import { getRepositoryOptions } from '../utils/repository-helpers';
 import { createCreditPackRepository } from '../repositories/credit-pack.repository';
 import { createCreditsService } from '../services/credits.service';
@@ -28,6 +29,7 @@ const PaddleTransactionIdSchema = z.string().regex(/^txn_[a-zA-Z0-9]+$/, {
 interface CreditsContext {
   user: DecodedIdToken;
   pgUserId: string;
+  pgUser: User;
   correlationId?: string;
 }
 
@@ -51,13 +53,7 @@ creditsRoutes.get('/balance', async (c) => {
   if (!user) return c.json({ error: 'Unauthorized' }, 401);
 
   const options = getRepositoryOptions(c);
-  const timezone = c.req.header('X-Timezone');
-  const pgUser = await ensurePostgresUser(
-    user.uid,
-    user.email,
-    options,
-    timezone,
-  );
+  const pgUser = await getAuthenticatedPgUser(c, options);
 
   const creditPackRepo = createCreditPackRepository();
   const balance = await creditPackRepo.getBalance(pgUser.id);
@@ -101,13 +97,7 @@ creditsRoutes.get('/can-purchase/:credits', async (c) => {
   if (!user) return c.json({ error: 'Unauthorized' }, 401);
 
   const options = getRepositoryOptions(c);
-  const timezone = c.req.header('X-Timezone');
-  const pgUser = await ensurePostgresUser(
-    user.uid,
-    user.email,
-    options,
-    timezone,
-  );
+  const pgUser = await getAuthenticatedPgUser(c, options);
 
   const credits = parseInt(c.req.param('credits'), 10);
 
@@ -134,13 +124,7 @@ creditsRoutes.post('/consume', async (c) => {
   if (!user) return c.json({ error: 'Unauthorized' }, 401);
 
   const options = getRepositoryOptions(c);
-  const timezone = c.req.header('X-Timezone');
-  const pgUser = await ensurePostgresUser(
-    user.uid,
-    user.email,
-    options,
-    timezone,
-  );
+  const pgUser = await getAuthenticatedPgUser(c, options);
 
   // Validate request body
   const body = await c.req.json();
@@ -192,13 +176,7 @@ creditsRoutes.get('/history', async (c) => {
   if (!user) return c.json({ error: 'Unauthorized' }, 401);
 
   const options = getRepositoryOptions(c);
-  const timezone = c.req.header('X-Timezone');
-  const pgUser = await ensurePostgresUser(
-    user.uid,
-    user.email,
-    options,
-    timezone,
-  );
+  const pgUser = await getAuthenticatedPgUser(c, options);
 
   const creditPackRepo = createCreditPackRepository();
   const packs = await creditPackRepo.findByUserId(pgUser.id);
@@ -231,13 +209,7 @@ creditsRoutes.get('/purchase-status/:transactionId', async (c) => {
   }
 
   const options = getRepositoryOptions(c);
-  const timezone = c.req.header('X-Timezone');
-  const pgUser = await ensurePostgresUser(
-    user.uid,
-    user.email,
-    options,
-    timezone,
-  );
+  const pgUser = await getAuthenticatedPgUser(c, options);
 
   const result = await checkPurchaseStatus(transactionId, pgUser.id);
   return c.json(result);
@@ -267,13 +239,7 @@ creditsRoutes.post('/reconcile/:transactionId', async (c) => {
 
   const requestId = c.get('correlationId') || 'reconcile';
   const options = getRepositoryOptions(c);
-  const timezone = c.req.header('X-Timezone');
-  const pgUser = await ensurePostgresUser(
-    user.uid,
-    user.email,
-    options,
-    timezone,
-  );
+  const pgUser = await getAuthenticatedPgUser(c, options);
 
   // Rate limit check (10 requests per minute per user)
   const rateLimitResult = await checkRateLimit(

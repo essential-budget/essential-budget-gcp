@@ -10,7 +10,7 @@ import { jsonValidator } from '../utils/validation-helpers';
 import { authMiddleware } from '../middleware/auth';
 import { getRepositoryOptions } from '../utils/repository-helpers';
 import { getCorrelationId } from '../middleware/correlationId';
-import { ensurePostgresUser } from '../utils/user-helpers';
+import { getAuthenticatedPgUser } from '../utils/user-helpers';
 import { createIconSetRepository } from '../repositories';
 import { createAIUsageRepository } from '../repositories/ai-usage.repository';
 import { generateThemeColors } from '../services/theme-colors.service';
@@ -104,13 +104,7 @@ generationRoutes.get('/quota', async (c) => {
   const options = getRepositoryOptions(c);
 
   try {
-    const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(
-      user.uid,
-      user.email,
-      options,
-      timezone,
-    );
+    const pgUser = await getAuthenticatedPgUser(c, options);
 
     const aiUsageRepo = createAIUsageRepository();
     const budget = await aiUsageRepo.checkMonthlyBudget(
@@ -186,13 +180,7 @@ generationRoutes.post(
         description: validated.description,
       });
 
-      const timezone = c.req.header('X-Timezone');
-      const pgUser = await ensurePostgresUser(
-        user.uid,
-        user.email,
-        options,
-        timezone,
-      );
+      const pgUser = await getAuthenticatedPgUser(c, options);
 
       // Generate theme colors using TrackedAIProvider (logs to ai_usage, enforces limits)
       const result = await generateThemeColors(
@@ -276,13 +264,7 @@ generationRoutes.post('/icon', jsonValidator(GenerateIconSchema), async (c) => {
     const validated = c.req.valid('json');
     logger.debug('Generating icon', { description: validated.description });
 
-    const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(
-      user.uid,
-      user.email,
-      options,
-      timezone,
-    );
+    const pgUser = await getAuthenticatedPgUser(c, options);
 
     // Check monthly budget
     const budgetCheck = await checkBudget(pgUser.id, ICON_COST_CENTS);
@@ -394,13 +376,7 @@ generationRoutes.post(
       const iconCount = validated.icons.length;
       logger.debug('Generating icon batch', { count: iconCount });
 
-      const timezone = c.req.header('X-Timezone');
-      const pgUser = await ensurePostgresUser(
-        user.uid,
-        user.email,
-        options,
-        timezone,
-      );
+      const pgUser = await getAuthenticatedPgUser(c, options);
 
       // Check monthly budget for all icons in batch
       const estimatedCost = iconCount * ICON_COST_CENTS;
@@ -549,13 +525,7 @@ generationRoutes.post(
         key: validated.key,
       });
 
-      const timezone = c.req.header('X-Timezone');
-      const pgUser = await ensurePostgresUser(
-        user.uid,
-        user.email,
-        options,
-        timezone,
-      );
+      const pgUser = await getAuthenticatedPgUser(c, options);
       pgUserId = pgUser.id; // Track for potential refund in catch block
 
       // Verify ownership of icon set

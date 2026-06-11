@@ -11,7 +11,7 @@ import type { DecodedIdToken } from 'firebase-admin/auth';
 import { TraceLogger } from '../utils/logger';
 import { getRepositoryOptions } from '../utils/repository-helpers';
 import { getCorrelationId } from '../middleware/correlationId';
-import { ensurePostgresUser } from '../utils/user-helpers';
+import { getAuthenticatedPgUser } from '../utils/user-helpers';
 
 /**
  * CC0 1.0 Universal (CC0 1.0) Public Domain Dedication
@@ -350,13 +350,7 @@ iconSetDownloadRoutes.get('/:id/download', async (c) => {
   const logger = TraceLogger.create(correlationId, 'iconSets.download');
 
   try {
-    const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(
-      user.uid,
-      user.email,
-      options,
-      timezone,
-    );
+    const pgUser = await getAuthenticatedPgUser(c, options);
 
     logger.debug('Downloading icon set', { iconSetId });
 

@@ -161,6 +161,21 @@ export class SSEConnectionManager {
     });
   }
 
+  /**
+   * Force-close every connection a user has on this instance, via the same
+   * close path used for eviction (stream closed, Cloud Run slot released,
+   * Redis unregistered). Used for account-disable: the event bus delivers
+   * user:disabled to every instance, and each closes its local connections.
+   */
+  closeAllForUser(userId: string): void {
+    const userConnections = this.connections.get(userId);
+    if (!userConnections) return;
+    const connectionIds = [...userConnections].map((c) => c.connectionId);
+    for (const connectionId of connectionIds) {
+      this.removeConnection(connectionId);
+    }
+  }
+
   async handleDataChangeEvent(
     eventWithMetadata: SSEEventWithMetadata,
   ): Promise<void> {
@@ -203,6 +218,13 @@ export class SSEConnectionManager {
         }
       }
       await this.broadcastToUser(userId, sanitizedEvent);
+    }
+
+    // Account disabled: broadcast happened above (so the client can react),
+    // now cut the user's streams. Reuses the eviction close path; no
+    // heartbeat/lifecycle semantics are touched.
+    if (event.eventType === 'user:disabled' && event.userId) {
+      this.closeAllForUser(event.userId);
     }
   }
 

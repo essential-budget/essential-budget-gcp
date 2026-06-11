@@ -582,6 +582,76 @@ export const db = {
   },
 
   /**
+   * Set or clear the account-disable flag (migration 070) for a user.
+   * Mirrors what the admin disable/enable endpoints do at the DB level.
+   */
+  async setUserDisabledByFirebaseUid(
+    firebaseUid: string,
+    disabled: boolean,
+    reason = 'integration-test',
+  ): Promise<void> {
+    const sql = getTestDatabaseConnection();
+    await sql`
+      UPDATE users
+      SET disabled_at = ${disabled ? sql`NOW()` : null},
+          disabled_reason = ${disabled ? reason : null}
+      WHERE firebase_uid = ${firebaseUid}
+    `;
+  },
+
+  /**
+   * Fetch raw user row fields needed by account-disable tests.
+   */
+  async getUserRowByEmail(email: string): Promise<{
+    id: string;
+    firebase_uid: string;
+    disabled_at: Date | null;
+    deletion_warning_sent_at: Date | null;
+  } | null> {
+    const sql = getTestDatabaseConnection();
+    const rows = await sql<
+      Array<{
+        id: string;
+        firebase_uid: string;
+        disabled_at: Date | null;
+        deletion_warning_sent_at: Date | null;
+      }>
+    >`
+      SELECT id, firebase_uid, disabled_at, deletion_warning_sent_at
+      FROM users
+      WHERE LOWER(email) = LOWER(${email})
+    `;
+    return rows[0] ?? null;
+  },
+
+  /**
+   * Run fn_create_user directly (simulates a signup with a given uid/email,
+   * exercising the email-dedup rebind branch).
+   */
+  async runFnCreateUser(firebaseUid: string, email: string): Promise<void> {
+    const sql = getTestDatabaseConnection();
+    await sql`
+      SELECT * FROM fn_create_user(
+        ${firebaseUid}, ${email}, 'google.com', 'en-US', 'UTC', NULL
+      )
+    `;
+  },
+
+  /**
+   * Age a user's activity timestamps so the inactive-accounts cron would
+   * consider them deletable (12+ months inactive, warned 30+ days ago).
+   */
+  async makeUserInactiveByFirebaseUid(firebaseUid: string): Promise<void> {
+    const sql = getTestDatabaseConnection();
+    await sql`
+      UPDATE users
+      SET last_login = NOW() - INTERVAL '13 months',
+          deletion_warning_sent_at = NOW() - INTERVAL '31 days'
+      WHERE firebase_uid = ${firebaseUid}
+    `;
+  },
+
+  /**
    * Grant premium subscription to a user by Firebase UID
    * Used for testing premium-only features like budget sharing and public budgets
    */

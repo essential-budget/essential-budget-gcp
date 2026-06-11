@@ -12,7 +12,7 @@ import {
 } from '@my-eb-app/shared/schemas';
 import { getRepositoryOptions } from '../utils/repository-helpers';
 import { validateRequestBody } from '../utils/validation-helpers';
-import { ensurePostgresUser } from '../utils/user-helpers';
+import { getAuthenticatedPgUser } from '../utils/user-helpers';
 import { isSharingError } from '../errors/sharing.errors';
 import { validateOwnerPermission } from '../security/sharing.security';
 
@@ -39,11 +39,10 @@ budgetInviteRoutes.use('*', authMiddleware);
  * Get all pending budget invites for the current user
  */
 budgetInviteRoutes.get('/', async (c) => {
-  const user = c.get('user');
   const options = getRepositoryOptions(c);
 
   try {
-    const pgUser = await ensurePostgresUser(user.uid, user.email!, options);
+    const pgUser = await getAuthenticatedPgUser(c, options);
     const budgetRepo = createBudgetRepository(options);
 
     // Get pending invites (accepted_at IS NULL AND rejected_at IS NULL)
@@ -62,7 +61,6 @@ budgetInviteRoutes.get('/', async (c) => {
  * Optionally block the inviter when declining
  */
 budgetInviteRoutes.post('/:inviteId/respond', async (c) => {
-  const user = c.get('user');
   const inviteId = c.req.param('inviteId');
   const options = getRepositoryOptions(c);
 
@@ -70,7 +68,7 @@ budgetInviteRoutes.post('/:inviteId/respond', async (c) => {
     const body = await validateRequestBody(c, RespondToInviteRequestSchema);
     if (!body) return;
 
-    const pgUser = await ensurePostgresUser(user.uid, user.email!, options);
+    const pgUser = await getAuthenticatedPgUser(c, options);
     const budgetRepo = createBudgetRepository(options);
     const notificationRepo = createNotificationRepository(options);
     const blockedUserRepo = createBlockedUserRepository(options);
@@ -207,7 +205,6 @@ budgetInviteRoutes.post('/:inviteId/respond', async (c) => {
  * Accept or decline multiple budget invites at once
  */
 budgetInviteRoutes.post('/bulk-respond', async (c) => {
-  const user = c.get('user');
   const options = getRepositoryOptions(c);
 
   try {
@@ -217,7 +214,7 @@ budgetInviteRoutes.post('/bulk-respond', async (c) => {
     );
     if (!body) return;
 
-    const pgUser = await ensurePostgresUser(user.uid, user.email!, options);
+    const pgUser = await getAuthenticatedPgUser(c, options);
     const budgetRepo = createBudgetRepository(options);
     const notificationRepo = createNotificationRepository(options);
     const auditRepo = createBudgetAccessAuditRepository(options);

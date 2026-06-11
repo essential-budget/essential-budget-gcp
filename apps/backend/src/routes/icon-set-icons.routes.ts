@@ -13,7 +13,7 @@ import type { DecodedIdToken } from 'firebase-admin/auth';
 import { TraceLogger } from '../utils/logger';
 import { getRepositoryOptions } from '../utils/repository-helpers';
 import { getCorrelationId } from '../middleware/correlationId';
-import { ensurePostgresUser } from '../utils/user-helpers';
+import { getAuthenticatedPgUser } from '../utils/user-helpers';
 
 /**
  * Check if an error is a revocation error (item is revoked and cannot be modified)
@@ -50,13 +50,7 @@ iconSetIconsRoutes.get('/:id/icons', async (c) => {
   const options = getRepositoryOptions(c);
 
   try {
-    const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(
-      user.uid,
-      user.email,
-      options,
-      timezone,
-    );
+    const pgUser = await getAuthenticatedPgUser(c, options);
 
     const iconSetRepository = createIconSetRepository(options);
 
@@ -87,13 +81,7 @@ iconSetIconsRoutes.get('/:id/effective-icons', async (c) => {
   const options = getRepositoryOptions(c);
 
   try {
-    const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(
-      user.uid,
-      user.email,
-      options,
-      timezone,
-    );
+    const pgUser = await getAuthenticatedPgUser(c, options);
 
     const iconSetRepository = createIconSetRepository(options);
     const icons = await iconSetRepository.getEffectiveIcons(
@@ -121,13 +109,7 @@ iconSetIconsRoutes.post(
 
     try {
       const validated = c.req.valid('json');
-      const timezone = c.req.header('X-Timezone');
-      const pgUser = await ensurePostgresUser(
-        user.uid,
-        user.email,
-        options,
-        timezone,
-      );
+      const pgUser = await getAuthenticatedPgUser(c, options);
 
       const iconSetRepository = createIconSetRepository(options);
 
@@ -180,13 +162,7 @@ iconSetIconsRoutes.put(
 
     try {
       const validated = c.req.valid('json');
-      const timezone = c.req.header('X-Timezone');
-      const pgUser = await ensurePostgresUser(
-        user.uid,
-        user.email,
-        options,
-        timezone,
-      );
+      const pgUser = await getAuthenticatedPgUser(c, options);
 
       const iconSetRepository = createIconSetRepository(options);
 
@@ -286,13 +262,7 @@ iconSetIconsRoutes.post(
 
     try {
       const validated = c.req.valid('json');
-      const timezone = c.req.header('X-Timezone');
-      const pgUser = await ensurePostgresUser(
-        user.uid,
-        user.email,
-        options,
-        timezone,
-      );
+      const pgUser = await getAuthenticatedPgUser(c, options);
 
       logger.debug('Saving AI-generated icon', { setId, iconKey });
 
@@ -388,13 +358,7 @@ iconSetIconsRoutes.delete('/:setId/icons/:iconKey', async (c) => {
   const options = getRepositoryOptions(c);
 
   try {
-    const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(
-      user.uid,
-      user.email,
-      options,
-      timezone,
-    );
+    const pgUser = await getAuthenticatedPgUser(c, options);
 
     const iconSetRepository = createIconSetRepository(options);
 
@@ -449,13 +413,7 @@ iconSetIconsRoutes.get('/:id/overrides', async (c) => {
   const options = getRepositoryOptions(c);
 
   try {
-    const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(
-      user.uid,
-      user.email,
-      options,
-      timezone,
-    );
+    const pgUser = await getAuthenticatedPgUser(c, options);
 
     const iconSetRepository = createIconSetRepository(options);
     const overrides = await iconSetRepository.findOverridesBySetId(
@@ -483,13 +441,7 @@ iconSetIconsRoutes.post(
 
     try {
       const validated = c.req.valid('json');
-      const timezone = c.req.header('X-Timezone');
-      const pgUser = await ensurePostgresUser(
-        user.uid,
-        user.email,
-        options,
-        timezone,
-      );
+      const pgUser = await getAuthenticatedPgUser(c, options);
 
       const iconSetRepository = createIconSetRepository(options);
       const override = await iconSetRepository.upsertOverride(
@@ -515,13 +467,7 @@ iconSetIconsRoutes.delete('/:setId/overrides/:overrideId', async (c) => {
   const options = getRepositoryOptions(c);
 
   try {
-    const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(
-      user.uid,
-      user.email,
-      options,
-      timezone,
-    );
+    const pgUser = await getAuthenticatedPgUser(c, options);
 
     const iconSetRepository = createIconSetRepository(options);
     const deleted = await iconSetRepository.deleteOverride(
@@ -550,13 +496,7 @@ iconSetIconsRoutes.post('/:id/icons/:iconId/hide', async (c) => {
   const options = getRepositoryOptions(c);
 
   try {
-    const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(
-      user.uid,
-      user.email,
-      options,
-      timezone,
-    );
+    const pgUser = await getAuthenticatedPgUser(c, options);
 
     // Get the icon to get its key
     const iconSetRepository = createIconSetRepository(options);
@@ -586,13 +526,7 @@ iconSetIconsRoutes.post('/:id/icons/:iconId/unhide', async (c) => {
   const options = getRepositoryOptions(c);
 
   try {
-    const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(
-      user.uid,
-      user.email,
-      options,
-      timezone,
-    );
+    const pgUser = await getAuthenticatedPgUser(c, options);
 
     const iconSetRepository = createIconSetRepository(options);
     await iconSetRepository.unhideIcon(pgUser.id, iconSetId, iconId);
