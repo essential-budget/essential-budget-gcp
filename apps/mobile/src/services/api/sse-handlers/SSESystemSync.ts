@@ -73,6 +73,24 @@ export function handlePendingEventsFailed(store: EntityStateStore): void {
   }
 }
 
+/**
+ * Account disabled (banned) server-side: the backend force-closes our SSE
+ * streams right after sending this event, and every subsequent API request
+ * returns 403 ACCOUNT_DISABLED. Sign out immediately so the user lands on
+ * the login screen instead of a dead session.
+ */
+export function handleUserDisabled(): void {
+  console.warn('[ApiState] Account disabled by server; signing out');
+  // Lazy import: a static AuthService import would pull Firebase into the
+  // sse-handlers module graph (boot path) for an event that fires at most
+  // once per banned account.
+  void import('@/core/features/user-account/services/AuthService')
+    .then(({ AuthService }) => AuthService.logout())
+    .catch((error) => {
+      console.error('[ApiState] Sign-out after user:disabled failed:', error);
+    });
+}
+
 export function handleAiQuotaUpdate(
   store: EntityStateStore,
   event: {

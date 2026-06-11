@@ -7,13 +7,7 @@ import {
   Suspense,
 } from 'react';
 import { Redirect, Route, useHistory, Switch } from 'react-router-dom';
-import {
-  IonApp,
-  setupIonicReact,
-  IonPage,
-  IonContent,
-  isPlatform,
-} from '@ionic/react';
+import { IonApp, IonPage, IonContent, isPlatform } from '@ionic/react';
 import { useAppToast } from '@/core/hooks/useAppToast';
 import { IonReactRouter } from '@ionic/react-router';
 import { onAuthStateChanged } from 'firebase/auth';
@@ -145,8 +139,6 @@ import { ConnectionToast } from '../../components/ConnectionToast';
 import { StaleDataIndicator } from '../../components/StaleDataIndicator';
 import { dataSyncSSE } from '@/services/DataSyncSSEService';
 import { FullscreenOverlayProvider } from '@/core/contexts/FullscreenOverlayContext';
-
-setupIonicReact();
 
 // Preconnect to Google Fonts for faster font loading when themes are applied
 preconnectGoogleFonts();

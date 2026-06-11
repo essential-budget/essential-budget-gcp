@@ -19,6 +19,7 @@ import {
   of,
   Subscription,
   debounceTime,
+  tap,
 } from 'rxjs';
 
 import type {
@@ -84,6 +85,13 @@ export class ItemEventState {
     this.selectedItemEventSubject.asObservable();
 
   private subscriptions: Subscription[] = [];
+  // Recalc dedup (C-H2): every source emission bumps emissionCounter; any
+  // recalculation stamps calculatedEmissionId. The debounced subscription
+  // skips when no source emitted since the last (typically explicit
+  // budget-load) recalculation, which previously ran every budget entry,
+  // reconnect refresh, and item save TWICE.
+  private emissionCounter = 0;
+  private calculatedEmissionId = -1;
   private currentCalculation?: Subscription;
   private deps: ItemEventStateDependencies;
 
@@ -109,10 +117,22 @@ export class ItemEventState {
         this.deps.items$,
         this.deps.changes$,
       ])
-        .pipe(debounceTime(50))
+        .pipe(
+          tap(() => {
+            this.emissionCounter++;
+          }),
+          debounceTime(100),
+        )
         .subscribe({
           next: async ([accounts, categories, items, _changes]) => {
             if (this.deps.isLoadingBudget()) {
+              return;
+            }
+
+            // A recalculation already covered the latest emission (the
+            // explicit budget-load call lands between the hydration
+            // emissions and this debounced firing): skip the duplicate.
+            if (this.calculatedEmissionId === this.emissionCounter) {
               return;
             }
 
@@ -308,6 +328,11 @@ export class ItemEventState {
   ): Promise<void> {
     // Cancel any existing calculation in progress
     this.cancelCurrentCalculation();
+
+    // Stamp BEFORE the async work: any emission arriving mid-calculation
+    // bumps the counter past this stamp, so the debounced subscription
+    // still recalculates for genuinely newer data (C-H2).
+    this.calculatedEmissionId = this.emissionCounter;
 
     return new Promise((resolve, reject) => {
       this.currentCalculation = this.deps.selectedBudget$

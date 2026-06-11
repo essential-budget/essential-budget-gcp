@@ -963,9 +963,16 @@ const CategoryBreakdown3LevelChart = forwardRef<
       }
     }, [selectedNode, onSelectionChange]);
 
-    const formatCurrency = (valueInMinorUnits: number) => {
-      return NumberUtils.formatCurrency(valueInMinorUnits, currency);
-    };
+    // Stable identity (R-H3): this is a dependency of D3SunburstChart's main
+    // draw effect, which begins with a full selectAll('*').remove(). As an
+    // inline closure it forced a complete sunburst wipe-and-rebuild on every
+    // parent re-render (tooltips, SSE-driven state, resolved counts).
+    const formatCurrency = useCallback(
+      (valueInMinorUnits: number) => {
+        return NumberUtils.formatCurrency(valueInMinorUnits, currency);
+      },
+      [currency],
+    );
 
     // Handle segment click (selection)
     const handleSegmentClick = useCallback(
@@ -1480,7 +1487,7 @@ const CategoryBreakdown3LevelChart = forwardRef<
           ) : (
             <D3SunburstChart
               data={sunburstData}
-              formatValue={(value) => formatCurrency(value)}
+              formatValue={formatCurrency}
               legendTitle="Total Expenses"
               legendValue={formatCurrency(
                 summaryStats.totalExpensesInMinorUnits,

@@ -51,3 +51,4 @@ packages/*/dist
 packages/*/lib
 
 project.txt
+reports/

@@ -1,4 +1,4 @@
-import { FC, useMemo } from 'react';
+import { FC, useEffect, useMemo, useState } from 'react';
 import { IonIcon } from '@ionic/react';
 import { LucideIcon } from 'lucide-react';
 import { HelpCircle } from 'lucide-react';
@@ -7,7 +7,11 @@ import {
   getBudgetingIcon,
   isBudgetingIcon,
 } from '@/core/features/icons/generated/BudgetingIconMap';
-import { getLucideIcon } from '@/core/features/icons/generated/LucideIconMap';
+import {
+  ensureLucideMapLoaded,
+  getLoadedLucideIcon,
+  isLucideMapLoaded,
+} from '@/core/features/icons/lazyLucideIconMap';
 import { ScalableBadge } from '@/core/components/ScalableBadge';
 import { sanitizeSvg } from '@/core/utils/sanitizeSvg';
 import './Icon.scss';
@@ -86,7 +90,30 @@ export const Icon: FC<IconProps> = ({
   // Use size, fallback to width (deprecated), then default
   const resolvedSize = size || width || DEFAULT_ICON_SIZE;
 
-  // Compute Lucide icon synchronously to avoid flash of fallback icon
+  // The curated budgeting map resolves synchronously (covers everything the
+  // app renders at boot); names outside it need the lazily-loaded full
+  // Lucide map (F-H3). While that chunk loads, render a dimension-stable
+  // placeholder, then re-render when it resolves.
+  const needsFullLucideMap = Boolean(
+    icon && !ionIcon && !src && !svg && !isBudgetingIcon(icon),
+  );
+  const [lucideMapReady, setLucideMapReady] = useState(isLucideMapLoaded);
+
+  useEffect(() => {
+    if (!needsFullLucideMap || lucideMapReady) {
+      return;
+    }
+    let cancelled = false;
+    ensureLucideMapLoaded().then(() => {
+      if (!cancelled) {
+        setLucideMapReady(true);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [needsFullLucideMap, lucideMapReady]);
+
   const IconComponent = useMemo<LucideIcon | null>(() => {
     // Skip if we have ionIcon, src, or custom SVG
     if (ionIcon || src || svg || !icon) {
@@ -97,8 +124,8 @@ export const Icon: FC<IconProps> = ({
     if (isBudgetingIcon(icon)) {
       return getBudgetingIcon(icon);
     }
-    return getLucideIcon(icon);
-  }, [icon, ionIcon, src, svg]);
+    return lucideMapReady ? getLoadedLucideIcon(icon) : null;
+  }, [icon, ionIcon, src, svg, lucideMapReady]);
 
   const containerStyle: React.CSSProperties = {
     // Only set inline color when explicitly provided
@@ -236,6 +263,13 @@ export const Icon: FC<IconProps> = ({
         style={{ ...containerStyle, strokeWidth }}
       />,
     );
+  }
+
+  // Full Lucide map still loading: hold layout with an empty container of
+  // the same dimensions (observer-target rule) rather than flashing a
+  // wrong-glyph fallback.
+  if (needsFullLucideMap && !lucideMapReady) {
+    return wrapWithBadge(<div {...baseProps} style={containerStyle} />);
   }
 
   // Fallback

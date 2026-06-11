@@ -66,6 +66,18 @@ export default defineConfig(({ mode }) => {
           // IMPORTANT: Only split chunks that DON'T depend on each other
           // Modules with circular dependencies MUST be in the same chunk
           manualChunks: (id) => {
+            // Rollup virtual modules (\0-prefixed, e.g. the CommonJS interop
+            // helpers) must be pinned: they don't contain node_modules, so
+            // they fell through this function and Rollup colocated them in
+            // the excel chunk, which made 17 chunks statically import 940 KB
+            // of ExcelJS on the boot path (finding F-H1).
+            if (id.startsWith('\0')) {
+              // exceljs's own virtual proxies stay with the excel chunk so
+              // no other chunk grows a static edge into it; the shared
+              // helpers go to vendor.
+              return id.includes('exceljs') ? 'excel' : 'vendor';
+            }
+
             // Skip non-node_modules (app code will be split by dynamic imports)
             if (!id.includes('node_modules')) {
               return;
@@ -130,9 +142,14 @@ export default defineConfig(({ mode }) => {
               return 'floating-ui';
             }
 
-            // Lucide icons - separate chunk (only imported icons are bundled via tree-shaking)
+            // Lucide icons: explicitly exempt from the vendor catch-all so
+            // Rollup splits them naturally. The curated BudgetingIconMap
+            // (92 icons, eager) and the full generated map (~1,600 icons,
+            // lazy via lazyLucideIconMap) must land in different chunks;
+            // any single named chunk (or the vendor catch-all) merges both
+            // and drags all 716 KB back onto the boot path (finding F-H3).
             if (id.includes('lucide-react') || id.includes('lucide/')) {
-              return 'icons';
+              return;
             }
 
             // AG Grid - separate chunk (grid library)
@@ -237,6 +254,9 @@ export default defineConfig(({ mode }) => {
           // Explicitly pin workbox-build's default so the precache manifest
           // matches what generateSW produced before the migration.
           globPatterns: ['**/*.{js,css,html}'],
+          // Defense in depth: the analyzer report now lands outside dist,
+          // but never precache it even if that regresses (F-H4).
+          globIgnores: ['stats.html'],
         },
         devOptions: {
           // Enable PWA in development for testing
@@ -273,10 +293,11 @@ export default defineConfig(({ mode }) => {
         transformIndexHtml(html: string) {
           let transformedHtml = html;
 
-          // Replace backend URL placeholder with actual URL
+          // Replace backend URL placeholder with actual URL (global: it
+          // appears in both the CSP connect-src and the preconnect hint)
           const backendUrl = getBackendUrl();
           transformedHtml = transformedHtml.replace(
-            'BACKEND_URL_PLACEHOLDER',
+            /BACKEND_URL_PLACEHOLDER/g,
             backendUrl,
           );
 
@@ -298,9 +319,11 @@ export default defineConfig(({ mode }) => {
           return transformedHtml;
         },
       },
-      // Bundle analyzer - generates stats.html after build
+      // Bundle analyzer report. Written OUTSIDE dist: it weighed 2 MB, was
+      // deployed to production, and was the single largest service worker
+      // precache entry (finding F-H4).
       visualizer({
-        filename: 'dist/stats.html',
+        filename: 'reports/stats.html',
         open: false,
         gzipSize: true,
         brotliSize: false,

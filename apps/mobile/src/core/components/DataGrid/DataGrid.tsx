@@ -6,6 +6,7 @@ import React, {
   useCallback,
   memo,
 } from 'react';
+import './registerAgGridModules';
 import { AgGridReact } from 'ag-grid-react';
 import {
   ColDef,

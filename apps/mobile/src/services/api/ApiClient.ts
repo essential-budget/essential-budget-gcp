@@ -111,12 +111,19 @@ export class ApiClient {
     },
   ): Promise<T> {
     const correlationId = options?.correlationId;
+    // Mutations are not auto-retried (C-M5): a timed-out POST that actually
+    // committed would be re-sent (duplicate-create risk), and each retry adds
+    // ~1s+ that previously guaranteed a false SSE-confirmation timeout. The
+    // optimistic UI + SSE safety net covers transient failures; callers can
+    // still opt in via options.maxRetries.
+    const isIdempotent = method === 'GET' || method === 'HEAD';
+    const defaultRetries = isIdempotent ? ApiClient.DEFAULT_MAX_RETRIES : 0;
     return withFetchTimeoutAndRetry(
       (signal) =>
         this.executeRequest<T>(method, path, body, signal, correlationId),
       {
         timeoutMs: options?.timeoutMs ?? ApiClient.DEFAULT_TIMEOUT_MS,
-        maxRetries: options?.maxRetries ?? ApiClient.DEFAULT_MAX_RETRIES,
+        maxRetries: options?.maxRetries ?? defaultRetries,
         retryDelayMs: 1000,
         shouldRetry: (error) => {
           // Don't retry version conflicts - they require user intervention

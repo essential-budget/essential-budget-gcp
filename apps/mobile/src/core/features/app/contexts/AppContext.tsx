@@ -5,6 +5,7 @@ import React, {
   useRef,
   useState,
   useCallback,
+  useMemo,
 } from 'react';
 import { BudgetTrackerService } from '@/features/budget-tracker/services/BudgetTrackerService';
 import { Preferences } from '@capacitor/preferences';
@@ -443,33 +444,60 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
     }
   }, []);
 
-  const preferencesActions: PreferencesActions = {
-    toggleTheme,
-    setMenuOpen,
-    toggleMenu,
-    setSingleTapEdit,
-  };
+  // Both objects are memoized (R-H1): 63 files consume useApp(), and a
+  // fresh value object every provider render re-rendered all of them on
+  // every store emission (one budget SSE event could do it twice).
+  const preferencesActions: PreferencesActions = useMemo(
+    () => ({
+      toggleTheme,
+      setMenuOpen,
+      toggleMenu,
+      setSingleTapEdit,
+    }),
+    [toggleTheme, setMenuOpen, toggleMenu, setSingleTapEdit],
+  );
 
-  const value = {
-    budgetTrackerService,
-    preferences,
-    preferencesActions,
-    isMobile,
-    isIPhone,
-    isPortrait,
-    selectedBudget,
-    currency: selectedBudget?.cur ?? 'USD',
-    budgets,
-    budgetCreationUsage,
-    subscriptionInfo,
-    hasActiveSubscription,
-    canAccessPremiumFeatures,
-    budgetCreationSuccess,
-    setBudgetCreationSuccess,
-    settings,
-    refreshSettings,
-    isUserSynced,
-  };
+  const value = useMemo(
+    () => ({
+      budgetTrackerService,
+      preferences,
+      preferencesActions,
+      isMobile,
+      isIPhone,
+      isPortrait,
+      selectedBudget,
+      currency: selectedBudget?.cur ?? 'USD',
+      budgets,
+      budgetCreationUsage,
+      subscriptionInfo,
+      hasActiveSubscription,
+      canAccessPremiumFeatures,
+      budgetCreationSuccess,
+      setBudgetCreationSuccess,
+      settings,
+      refreshSettings,
+      isUserSynced,
+    }),
+    [
+      budgetTrackerService,
+      preferences,
+      preferencesActions,
+      isMobile,
+      isIPhone,
+      isPortrait,
+      selectedBudget,
+      budgets,
+      budgetCreationUsage,
+      subscriptionInfo,
+      hasActiveSubscription,
+      canAccessPremiumFeatures,
+      budgetCreationSuccess,
+      setBudgetCreationSuccess,
+      settings,
+      refreshSettings,
+      isUserSynced,
+    ],
+  );
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 };

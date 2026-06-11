@@ -5,6 +5,12 @@
  * consistent date handling across the application.
  *
  * Pure functions — no class dependencies, no state.
+ *
+ * Identity-preserving (C-M1): every function returns the ORIGINAL object
+ * when no field needed conversion (already-normalized Date instances).
+ * EntityStateStore re-runs these over whole collections on every write, so
+ * fresh objects for untouched rows broke referential equality and defeated
+ * React.memo across entire lists on every SSE event.
  */
 
 import type {
@@ -15,82 +21,123 @@ import type {
 } from '@my-eb-app/shared/types/budget-tracker';
 import { DateUtils } from '@my-eb-app/shared';
 
+/** Convert unless the value is already a normalized Date instance. */
+function toNoonIfNeeded(value: Date | string): Date {
+  return value instanceof Date ? value : DateUtils.toDateAtNoon(value);
+}
+
+function needsConversion(value: Date | string | undefined | null): boolean {
+  return value !== null && value !== undefined && !(value instanceof Date);
+}
+
 /**
  * Normalizes schedule dates from API (ISO strings) to Date objects at noon.
- * This ensures consistent date handling across the application.
+ * Returns the original schedule when all date fields are already Dates.
  */
 export function normalizeScheduleDates(schedule: Schedule): Schedule {
-  const normalized = { ...schedule };
+  if (
+    !needsConversion(schedule.on) &&
+    !needsConversion(schedule.beg) &&
+    !needsConversion(schedule.end)
+  ) {
+    return schedule;
+  }
 
+  const normalized = { ...schedule };
   if (schedule.on) {
-    normalized.on = DateUtils.toDateAtNoon(schedule.on);
+    normalized.on = toNoonIfNeeded(schedule.on);
   }
   if (schedule.beg) {
-    normalized.beg = DateUtils.toDateAtNoon(schedule.beg);
+    normalized.beg = toNoonIfNeeded(schedule.beg);
   }
   if (schedule.end) {
-    normalized.end = DateUtils.toDateAtNoon(schedule.end);
+    normalized.end = toNoonIfNeeded(schedule.end);
   }
-
   return normalized;
 }
 
 /**
- * Normalizes all schedule dates in an item.
+ * Normalizes all schedule dates in an item. Returns the original item when
+ * every schedule is already normalized.
  */
 export function normalizeItemDates(item: Item): Item {
   if (!item.sch || item.sch.length === 0) {
     return item;
   }
 
-  return {
-    ...item,
-    sch: item.sch.map(normalizeScheduleDates),
-  };
+  let changed = false;
+  const normalizedSchedules = item.sch.map((schedule) => {
+    const normalized = normalizeScheduleDates(schedule);
+    if (normalized !== schedule) {
+      changed = true;
+    }
+    return normalized;
+  });
+
+  if (!changed) {
+    return item;
+  }
+  return { ...item, sch: normalizedSchedules };
 }
 
 /**
- * Normalizes dates in an ItemEventChange from API (ISO strings) to Date objects.
- * This includes payOn, pdOn, and transaction dates.
+ * Normalizes dates in an ItemEventChange from API (ISO strings) to Date
+ * objects (payOn, pdOn, and transaction dates). Returns the original change
+ * when nothing needed conversion.
  */
 export function normalizeChangeDates(change: ItemEventChange): ItemEventChange {
-  const normalized = { ...change };
+  const txsNeedConversion =
+    !!change.txs && change.txs.some((tx) => needsConversion(tx.date));
 
+  if (
+    !needsConversion(change.payOn) &&
+    !needsConversion(change.pdOn) &&
+    !txsNeedConversion
+  ) {
+    return change;
+  }
+
+  const normalized = { ...change };
   if (change.payOn) {
-    normalized.payOn = DateUtils.toDateAtNoon(change.payOn);
+    normalized.payOn = toNoonIfNeeded(change.payOn);
   }
   if (change.pdOn) {
-    normalized.pdOn = DateUtils.toDateAtNoon(change.pdOn);
+    normalized.pdOn = toNoonIfNeeded(change.pdOn);
   }
-  if (change.txs && change.txs.length > 0) {
-    normalized.txs = change.txs.map((tx) => ({
-      ...tx,
-      date: DateUtils.toDateAtNoon(tx.date),
-    }));
+  if (txsNeedConversion && change.txs) {
+    normalized.txs = change.txs.map((tx) =>
+      needsConversion(tx.date) ? { ...tx, date: toNoonIfNeeded(tx.date) } : tx,
+    );
   }
-
   return normalized;
 }
 
 /**
  * Normalizes dates in a HistoryItem from API (ISO strings) to Date objects.
- * Uses abbreviated field names from the Zod schema: due, pd, dt
+ * Uses abbreviated field names from the Zod schema: due, pd, dt.
+ * Returns the original item when nothing needed conversion.
  */
 export function normalizeHistoryDates(history: HistoryItem): HistoryItem {
-  const normalized = { ...history };
+  if (
+    !needsConversion(history.dt) &&
+    !needsConversion(history.due) &&
+    !needsConversion(history.pd)
+  ) {
+    return history;
+  }
 
+  const normalized = { ...history };
   // dt = event date
   if (history.dt) {
-    normalized.dt = DateUtils.toDateAtNoon(history.dt);
+    normalized.dt = toNoonIfNeeded(history.dt);
   }
   // due = due date
   if (history.due) {
-    normalized.due = DateUtils.toDateAtNoon(history.due);
+    normalized.due = toNoonIfNeeded(history.due);
   }
   // pd = paid date
   if (history.pd) {
-    normalized.pd = DateUtils.toDateAtNoon(history.pd);
+    normalized.pd = toNoonIfNeeded(history.pd);
   }
-
   return normalized;
 }

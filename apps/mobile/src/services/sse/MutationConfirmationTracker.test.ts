@@ -124,6 +124,7 @@ describe('MutationConfirmationTracker - Mutation Tracking', () => {
       mockBudgetId.mockReturnValue('budget-123');
 
       mutationConfirmationTracker.trackMutation('corr-1', 2000, true);
+      mutationConfirmationTracker.armTimeout('corr-1');
 
       expect(mutationConfirmationTracker.pendingCount).toBe(1);
     });
@@ -132,6 +133,7 @@ describe('MutationConfirmationTracker - Mutation Tracking', () => {
       mockIsConnected.mockReturnValue(false);
 
       mutationConfirmationTracker.trackMutation('corr-1', 2000, true);
+      mutationConfirmationTracker.armTimeout('corr-1');
 
       expect(mutationConfirmationTracker.pendingCount).toBe(0);
     });
@@ -144,6 +146,7 @@ describe('MutationConfirmationTracker - Mutation Tracking', () => {
       mockIsConnected.mockReturnValue(false);
 
       mutationConfirmationTracker.trackMutation('corr-1', 2000, true);
+      mutationConfirmationTracker.armTimeout('corr-1');
 
       expect(mockDisconnect).toHaveBeenCalledWith('error');
       vi.advanceTimersByTime(100);
@@ -155,6 +158,7 @@ describe('MutationConfirmationTracker - Mutation Tracking', () => {
 
       for (let i = 0; i < 5; i++) {
         mutationConfirmationTracker.trackMutation(`corr-${i}`, 2000, true);
+        mutationConfirmationTracker.armTimeout(`corr-${i}`);
       }
 
       // Cooldown (5s) limits this to a single reconnection request
@@ -165,10 +169,12 @@ describe('MutationConfirmationTracker - Mutation Tracking', () => {
       mockIsConnected.mockReturnValue(false);
 
       mutationConfirmationTracker.trackMutation('corr-1', 2000, true);
+      mutationConfirmationTracker.armTimeout('corr-1');
       expect(mockDisconnect).toHaveBeenCalledTimes(1);
 
       vi.advanceTimersByTime(5001);
       mutationConfirmationTracker.trackMutation('corr-2', 2000, true);
+      mutationConfirmationTracker.armTimeout('corr-2');
       expect(mockDisconnect).toHaveBeenCalledTimes(2);
     });
 
@@ -177,6 +183,7 @@ describe('MutationConfirmationTracker - Mutation Tracking', () => {
       mockBudgetId.mockReturnValue(null);
 
       mutationConfirmationTracker.trackMutation('corr-1', 2000, true);
+      mutationConfirmationTracker.armTimeout('corr-1');
 
       expect(mutationConfirmationTracker.pendingCount).toBe(0);
     });
@@ -186,6 +193,7 @@ describe('MutationConfirmationTracker - Mutation Tracking', () => {
       mockBudgetId.mockReturnValue(null);
 
       mutationConfirmationTracker.trackMutation('corr-1', 2000, false);
+      mutationConfirmationTracker.armTimeout('corr-1');
 
       expect(mutationConfirmationTracker.pendingCount).toBe(1);
     });
@@ -195,8 +203,11 @@ describe('MutationConfirmationTracker - Mutation Tracking', () => {
       mockBudgetId.mockReturnValue('budget-123');
 
       mutationConfirmationTracker.trackMutation('corr-1', 2000, true);
+      mutationConfirmationTracker.armTimeout('corr-1');
       mutationConfirmationTracker.trackMutation('corr-2', 2000, true);
+      mutationConfirmationTracker.armTimeout('corr-2');
       mutationConfirmationTracker.trackMutation('corr-3', 2000, true);
+      mutationConfirmationTracker.armTimeout('corr-3');
 
       expect(mutationConfirmationTracker.pendingCount).toBe(3);
     });
@@ -208,6 +219,7 @@ describe('MutationConfirmationTracker - Mutation Tracking', () => {
       mockBudgetId.mockReturnValue('budget-123');
 
       mutationConfirmationTracker.trackMutation('corr-1', 2000, true);
+      mutationConfirmationTracker.armTimeout('corr-1');
       expect(mutationConfirmationTracker.pendingCount).toBe(1);
 
       mutationConfirmationTracker.cancelTracking('corr-1');
@@ -240,6 +252,7 @@ describe('MutationConfirmationTracker - SSE Event Confirmation', () => {
     mockBudgetId.mockReturnValue('budget-123');
 
     mutationConfirmationTracker.trackMutation('corr-1', 5000, true);
+    mutationConfirmationTracker.armTimeout('corr-1');
     expect(mutationConfirmationTracker.pendingCount).toBe(1);
 
     // Simulate SSE event with matching correlationId
@@ -256,6 +269,7 @@ describe('MutationConfirmationTracker - SSE Event Confirmation', () => {
     mockBudgetId.mockReturnValue('budget-123');
 
     mutationConfirmationTracker.trackMutation('corr-1', 5000, true);
+    mutationConfirmationTracker.armTimeout('corr-1');
 
     const itemHandler = getHandler('item');
     if (itemHandler) {
@@ -270,6 +284,7 @@ describe('MutationConfirmationTracker - SSE Event Confirmation', () => {
     mockBudgetId.mockReturnValue('budget-123');
 
     mutationConfirmationTracker.trackMutation('corr-1', 5000, true);
+    mutationConfirmationTracker.armTimeout('corr-1');
 
     const itemHandler = getHandler('item');
     if (itemHandler) {
@@ -288,8 +303,11 @@ describe('MutationConfirmationTracker - SSE Event Confirmation', () => {
     mockBudgetId.mockReturnValue('budget-123');
 
     mutationConfirmationTracker.trackMutation('corr-1', 5000, true);
+    mutationConfirmationTracker.armTimeout('corr-1');
     mutationConfirmationTracker.trackMutation('corr-2', 5000, true);
+    mutationConfirmationTracker.armTimeout('corr-2');
     mutationConfirmationTracker.trackMutation('corr-3', 5000, true);
+    mutationConfirmationTracker.armTimeout('corr-3');
     expect(mutationConfirmationTracker.pendingCount).toBe(3);
 
     // Simulate SSE reconnection
@@ -320,6 +338,7 @@ describe('MutationConfirmationTracker - Timeout Handling', () => {
     mockBudgetId.mockReturnValue('budget-123');
 
     mutationConfirmationTracker.trackMutation('corr-1', 2000, true);
+    mutationConfirmationTracker.armTimeout('corr-1');
 
     // Advance time past timeout
     vi.advanceTimersByTime(2100);
@@ -333,6 +352,7 @@ describe('MutationConfirmationTracker - Timeout Handling', () => {
     mockBudgetId.mockReturnValue('budget-123');
 
     mutationConfirmationTracker.trackMutation('corr-1', 2000, true);
+    mutationConfirmationTracker.armTimeout('corr-1');
     expect(mutationConfirmationTracker.pendingCount).toBe(1);
 
     vi.advanceTimersByTime(2100);
@@ -345,6 +365,7 @@ describe('MutationConfirmationTracker - Timeout Handling', () => {
     mockBudgetId.mockReturnValue('budget-123');
 
     mutationConfirmationTracker.trackMutation('corr-1', 5000, true);
+    mutationConfirmationTracker.armTimeout('corr-1');
 
     // Advance less than custom timeout
     vi.advanceTimersByTime(3000);
@@ -375,6 +396,7 @@ describe('MutationConfirmationTracker - Reconnection Cooldown', () => {
 
     // First mutation times out - triggers reconnection
     mutationConfirmationTracker.trackMutation('corr-1', 1000, true);
+    mutationConfirmationTracker.armTimeout('corr-1');
     vi.advanceTimersByTime(1100);
     expect(mockDisconnect).toHaveBeenCalledTimes(1);
 
@@ -384,6 +406,7 @@ describe('MutationConfirmationTracker - Reconnection Cooldown', () => {
 
     // Second mutation times out within cooldown (5 seconds)
     mutationConfirmationTracker.trackMutation('corr-2', 1000, true);
+    mutationConfirmationTracker.armTimeout('corr-2');
     vi.advanceTimersByTime(1100);
 
     // Should NOT disconnect again (within cooldown)
@@ -396,6 +419,7 @@ describe('MutationConfirmationTracker - Reconnection Cooldown', () => {
 
     // First timeout triggers reconnection
     mutationConfirmationTracker.trackMutation('corr-1', 1000, true);
+    mutationConfirmationTracker.armTimeout('corr-1');
     vi.advanceTimersByTime(1100);
     expect(mockDisconnect).toHaveBeenCalledTimes(1);
 
@@ -408,6 +432,7 @@ describe('MutationConfirmationTracker - Reconnection Cooldown', () => {
 
     // Now another timeout should trigger reconnection
     mutationConfirmationTracker.trackMutation('corr-2', 1000, true);
+    mutationConfirmationTracker.armTimeout('corr-2');
     vi.advanceTimersByTime(1100);
 
     expect(mockDisconnect).toHaveBeenCalledTimes(1);
@@ -434,6 +459,7 @@ describe('MutationConfirmationTracker - Rapid Sequential Mutations', () => {
     // Rapidly track 10 mutations
     for (let i = 0; i < 10; i++) {
       mutationConfirmationTracker.trackMutation(`corr-${i}`, 100, true);
+      mutationConfirmationTracker.armTimeout(`corr-${i}`);
     }
 
     expect(mutationConfirmationTracker.pendingCount).toBe(10);
@@ -455,6 +481,7 @@ describe('MutationConfirmationTracker - Rapid Sequential Mutations', () => {
     // Track 5 mutations
     for (let i = 0; i < 5; i++) {
       mutationConfirmationTracker.trackMutation(`corr-${i}`, 5000, true);
+      mutationConfirmationTracker.armTimeout(`corr-${i}`);
     }
     expect(mutationConfirmationTracker.pendingCount).toBe(5);
 
@@ -496,6 +523,7 @@ describe('MutationConfirmationTracker - Theme/IconSet Events', () => {
     mockBudgetId.mockReturnValue(null); // No budget selected
 
     mutationConfirmationTracker.trackMutation('theme-corr-1', 2000, false);
+    mutationConfirmationTracker.armTimeout('theme-corr-1');
 
     expect(mutationConfirmationTracker.pendingCount).toBe(1);
   });
@@ -505,6 +533,7 @@ describe('MutationConfirmationTracker - Theme/IconSet Events', () => {
     mockBudgetId.mockReturnValue(null);
 
     mutationConfirmationTracker.trackMutation('theme-corr-1', 2000, false);
+    mutationConfirmationTracker.armTimeout('theme-corr-1');
 
     const themeHandler = getHandler('theme.created');
     if (themeHandler) {
@@ -519,6 +548,7 @@ describe('MutationConfirmationTracker - Theme/IconSet Events', () => {
     mockBudgetId.mockReturnValue(null);
 
     mutationConfirmationTracker.trackMutation('icon-corr-1', 2000, false);
+    mutationConfirmationTracker.armTimeout('icon-corr-1');
 
     const iconHandler = getHandler('icon-set.deleted');
     if (iconHandler) {
@@ -547,7 +577,9 @@ describe('MutationConfirmationTracker - Edge Cases', () => {
     mockBudgetId.mockReturnValue('budget-123');
 
     mutationConfirmationTracker.trackMutation('corr-1', 2000, true);
-    mutationConfirmationTracker.trackMutation('corr-1', 3000, true); // Same ID, different timeout
+    mutationConfirmationTracker.armTimeout('corr-1');
+    mutationConfirmationTracker.trackMutation('corr-1', 3000, true);
+    mutationConfirmationTracker.armTimeout('corr-1'); // Same ID, different timeout
 
     // Should only have 1 pending (overwritten)
     expect(mutationConfirmationTracker.pendingCount).toBe(1);
@@ -561,9 +593,11 @@ describe('MutationConfirmationTracker - Edge Cases', () => {
 
     // Track first mutation with 2s timeout
     mutationConfirmationTracker.trackMutation('corr-dup', 2000, true);
+    mutationConfirmationTracker.armTimeout('corr-dup');
 
     // Track same correlationId again — should clear old timeout
     mutationConfirmationTracker.trackMutation('corr-dup', 5000, true);
+    mutationConfirmationTracker.armTimeout('corr-dup');
 
     // clearTimeout should have been called (for the old timeout)
     expect(clearTimeoutSpy).toHaveBeenCalled();
@@ -585,6 +619,7 @@ describe('MutationConfirmationTracker - Edge Cases', () => {
     mockBudgetId.mockReturnValue('budget-123');
 
     mutationConfirmationTracker.trackMutation('corr-1', 2000, true);
+    mutationConfirmationTracker.armTimeout('corr-1');
     mutationConfirmationTracker.cancelTracking('corr-1');
 
     // SSE event arrives after cancellation
@@ -602,6 +637,7 @@ describe('MutationConfirmationTracker - Edge Cases', () => {
     mockBudgetId.mockReturnValue('budget-123');
 
     mutationConfirmationTracker.trackMutation('corr-1', 100, true);
+    mutationConfirmationTracker.armTimeout('corr-1');
     vi.advanceTimersByTime(150);
 
     expect(mockDisconnect).toHaveBeenCalledWith('error');

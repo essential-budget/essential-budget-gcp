@@ -30,6 +30,14 @@
   <meta name="referrer" content="strict-origin-when-cross-origin" />
 
   <!-- Favicon -->
+  <!-- Preconnects for the boot-path origins (F-M2): the first network
+       actions after JS parse are Firebase auth token work and API calls;
+       static hints save a cold DNS+TCP+TLS handshake per origin. Origins
+       are already in connect-src above; BACKEND_URL_PLACEHOLDER is
+       substituted at deploy time like the CSP entry. -->
+  <link rel="preconnect" href="BACKEND_URL_PLACEHOLDER" crossorigin />
+  <link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossorigin />
+  <link rel="preconnect" href="https://securetoken.googleapis.com" crossorigin />
   <link rel="icon" type="image/x-icon" href="/favicon.ico" />
   <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
   <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />

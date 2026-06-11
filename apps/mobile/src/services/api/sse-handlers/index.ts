@@ -14,6 +14,7 @@ import {
   handlePendingEventsFailed,
   handleAiQuotaUpdate,
   handleIconGenerationProgress,
+  handleUserDisabled,
 } from './SSESystemSync';
 import {
   handleBudgetUpdate,
@@ -53,6 +54,10 @@ export function initializeSSESync(): void {
   dataSyncSSE.subscribe('system.pendingEventsFailed', () =>
     handlePendingEventsFailed(store),
   );
+  // Ban enforcement: server publishes user:disabled then force-closes the
+  // stream (Phase 2 of the performance/auth change); old clients without
+  // this subscription ignore the event safely.
+  dataSyncSSE.subscribe('user:disabled', () => handleUserDisabled());
 
   // Entity CRUD events
   dataSyncSSE.subscribe('budget', (e) => handleBudgetUpdate(store, e));

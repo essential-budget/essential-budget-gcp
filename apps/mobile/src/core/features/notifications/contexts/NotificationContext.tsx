@@ -31,6 +31,7 @@ import React, {
   useEffect,
   useState,
   useCallback,
+  useMemo,
   useRef,
 } from 'react';
 import { useRegisterSW } from 'virtual:pwa-register/react';
@@ -737,34 +738,65 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
     applyUpdate();
   }, [needRefresh, updateServiceWorker]);
 
-  const value: NotificationContextType = {
-    notifications,
-    unreadCount,
-    isPanelOpen,
-    shouldAnimateBadge,
-    isLoading,
-    openPanel,
-    closePanel,
-    markAsRead,
-    markAllAsRead,
-    respondToInvite,
-    bulkRespondToInvites,
-    // External callers don't care about the success boolean; the internal
-    // boolean return value is only read by the SSE `system.connected` guard
-    // to decide whether to skip a redundant refetch.
-    refreshNotifications: async () => {
-      await refreshNotifications();
-    },
-    clearBadgeAnimation,
-    triggerBadgeAnimation,
-    applyAppUpdate,
-    prefs,
-    updatePrefs: async (updates: UpdateNotificationPrefs) => {
+  // External callers don't care about the success boolean; the internal
+  // boolean return value is only read by the SSE `system.connected` guard
+  // to decide whether to skip a redundant refetch.
+  const refreshNotificationsVoid = useCallback(async () => {
+    await refreshNotifications();
+  }, [refreshNotifications]);
+
+  const updatePrefsStable = useCallback(
+    async (updates: UpdateNotificationPrefs) => {
       const updated = await pushApi.updatePrefs(updates);
       setPrefs(updated);
       return updated;
     },
-  };
+    [],
+  );
+
+  // Memoized (R-H1): the badge animates in the global header, so this
+  // provider re-renders on every screen; a fresh value object re-rendered
+  // all 11 consumer files each time.
+  const value: NotificationContextType = useMemo(
+    () => ({
+      notifications,
+      unreadCount,
+      isPanelOpen,
+      shouldAnimateBadge,
+      isLoading,
+      openPanel,
+      closePanel,
+      markAsRead,
+      markAllAsRead,
+      respondToInvite,
+      bulkRespondToInvites,
+      refreshNotifications: refreshNotificationsVoid,
+      clearBadgeAnimation,
+      triggerBadgeAnimation,
+      applyAppUpdate,
+      prefs,
+      updatePrefs: updatePrefsStable,
+    }),
+    [
+      notifications,
+      unreadCount,
+      isPanelOpen,
+      shouldAnimateBadge,
+      isLoading,
+      openPanel,
+      closePanel,
+      markAsRead,
+      markAllAsRead,
+      respondToInvite,
+      bulkRespondToInvites,
+      refreshNotificationsVoid,
+      clearBadgeAnimation,
+      triggerBadgeAnimation,
+      applyAppUpdate,
+      prefs,
+      updatePrefsStable,
+    ],
+  );
 
   return (
     <NotificationContext.Provider value={value}>

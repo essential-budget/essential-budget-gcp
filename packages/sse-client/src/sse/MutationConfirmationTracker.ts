@@ -14,7 +14,9 @@ import type { SSEEvent, MutationConfirmationConfig } from '../types.js';
 interface PendingMutation {
   correlationId: string;
   timestamp: number;
-  timeoutId: ReturnType<typeof setTimeout>;
+  // null until armTimeout() runs (post-HTTP-response, C-H1)
+  timeoutId: ReturnType<typeof setTimeout> | null;
+  timeoutMs: number;
 }
 
 export interface MutationConfirmationCallbacks {
@@ -55,7 +57,7 @@ export class MutationConfirmationTracker {
 
     const pending = this.pendingMutations.get(event.correlationId);
     if (pending) {
-      clearTimeout(pending.timeoutId);
+      if (pending.timeoutId !== null) clearTimeout(pending.timeoutId);
       this.pendingMutations.delete(event.correlationId);
     }
   }
@@ -67,7 +69,7 @@ export class MutationConfirmationTracker {
   handleReconnection(): void {
     if (this.pendingMutations.size > 0) {
       for (const pending of this.pendingMutations.values()) {
-        clearTimeout(pending.timeoutId);
+        if (pending.timeoutId !== null) clearTimeout(pending.timeoutId);
       }
       this.pendingMutations.clear();
     }
@@ -75,10 +77,18 @@ export class MutationConfirmationTracker {
   }
 
   /**
-   * Track a mutation for SSE confirmation.
+   * Register a mutation for SSE confirmation.
+   *
+   * Registration happens BEFORE the API call (so an event that arrives
+   * before the HTTP response still confirms), but the timeout does NOT
+   * start here: the confirming event cannot exist until the backend
+   * commits, so counting the HTTP round-trip against the window made every
+   * request slower than the window a guaranteed false timeout, costing an
+   * SSE teardown + reconnect + full bootstrap refetch (finding C-H1).
+   * Call armTimeout() once the HTTP response resolves.
    *
    * @param correlationId - The correlation ID from the API request
-   * @param timeoutMs - Timeout in milliseconds
+   * @param timeoutMs - Timeout in milliseconds (default applied at arm time)
    * @param requiresScope - Whether to require an active scope (default: true)
    */
   trackMutation(
@@ -102,19 +112,34 @@ export class MutationConfirmationTracker {
 
     // Clear any existing tracking for this correlationId
     const existing = this.pendingMutations.get(correlationId);
-    if (existing) {
+    if (existing && existing.timeoutId !== null) {
       clearTimeout(existing.timeoutId);
     }
-
-    const timeoutId = setTimeout(() => {
-      this.handleTimeout(correlationId);
-    }, timeoutMs ?? this.defaultTimeoutMs);
 
     this.pendingMutations.set(correlationId, {
       correlationId,
       timestamp: Date.now(),
-      timeoutId,
+      timeoutId: null,
+      timeoutMs: timeoutMs ?? this.defaultTimeoutMs,
     });
+  }
+
+  /**
+   * Start the confirmation countdown for a registered mutation. Called
+   * after the HTTP response resolves; a no-op if the confirming event
+   * already arrived (entry deleted) or the entry was never registered
+   * (offline/no-scope paths). Idempotent: re-arming restarts the window.
+   */
+  armTimeout(correlationId: string): void {
+    const pending = this.pendingMutations.get(correlationId);
+    if (!pending) return;
+
+    if (pending.timeoutId !== null) {
+      clearTimeout(pending.timeoutId);
+    }
+    pending.timeoutId = setTimeout(() => {
+      this.handleTimeout(correlationId);
+    }, pending.timeoutMs);
   }
 
   /**
@@ -123,7 +148,7 @@ export class MutationConfirmationTracker {
   cancelTracking(correlationId: string): void {
     const pending = this.pendingMutations.get(correlationId);
     if (pending) {
-      clearTimeout(pending.timeoutId);
+      if (pending.timeoutId !== null) clearTimeout(pending.timeoutId);
       this.pendingMutations.delete(correlationId);
     }
   }
@@ -152,7 +177,7 @@ export class MutationConfirmationTracker {
 
     // Clear all remaining pending mutations
     for (const pending of this.pendingMutations.values()) {
-      clearTimeout(pending.timeoutId);
+      if (pending.timeoutId !== null) clearTimeout(pending.timeoutId);
     }
     this.pendingMutations.clear();
 

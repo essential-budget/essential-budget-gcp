@@ -300,6 +300,14 @@ export function useApiRequest() {
       // Call the API function with correlationId and optimistic flag
       const data = await fn({ correlationId, optimistic });
 
+      // Start the confirmation countdown only now: the confirming SSE event
+      // cannot exist before the backend commits, so the HTTP round-trip
+      // must not eat into the window (C-H1). No-op if the event already
+      // confirmed during the request.
+      if (awaitSSEConfirmation && correlationId) {
+        mutationConfirmationTracker.armTimeout(correlationId);
+      }
+
       // Show success toast (only if component is still mounted)
       // Wrapped in try/catch to prevent successMessage errors from triggering
       // SSE cancellation or optimistic rollback on an otherwise successful API call

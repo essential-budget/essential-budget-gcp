@@ -5,6 +5,7 @@ import {
   useState,
   useRef,
   useCallback,
+  useMemo,
 } from 'react';
 import { User, onAuthStateChanged } from 'firebase/auth';
 import { auth } from '@/core/config/firebase-config';
@@ -293,24 +294,35 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     };
   }, [loadBootstrap]);
 
+  // Memoized (R-H1): 19 consumer files re-rendered whenever this provider
+  // rendered (aiQuota refresh, subscription refresh) because the value
+  // object was a fresh literal each time.
+  const value = useMemo(
+    () => ({
+      user,
+      loading,
+      username,
+      aiQuota,
+      subscriptionInfo,
+      hasActiveSubscription,
+      refreshUsername,
+      refreshAiQuota,
+    }),
+    [
+      user,
+      loading,
+      username,
+      aiQuota,
+      subscriptionInfo,
+      hasActiveSubscription,
+      refreshUsername,
+      refreshAiQuota,
+    ],
+  );
+
   // Always render children with loading state
   // This allows the app to show a loading spinner instead of a blank screen
-  return (
-    <AuthContext.Provider
-      value={{
-        user,
-        loading,
-        username,
-        aiQuota,
-        subscriptionInfo,
-        hasActiveSubscription,
-        refreshUsername,
-        refreshAiQuota,
-      }}
-    >
-      {children}
-    </AuthContext.Provider>
-  );
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 };
 
 export const useAuth = () => {

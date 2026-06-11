@@ -88,11 +88,28 @@ export class DateUtils {
    * anywhere the user's local timezone is needed without a settings value.
    */
   static getDeviceTimezone(): string {
-    try {
-      return Intl.DateTimeFormat().resolvedOptions().timeZone;
-    } catch {
-      return 'UTC';
+    // Cached: Intl.DateTimeFormat construction is one of the slower
+    // built-ins and this runs on every HTTP request (X-Timezone header) and
+    // inside every date normalization (C-M2). The device timezone cannot
+    // change without a reload on web; native listeners can call
+    // resetDeviceTimezoneCache() if that ever matters.
+    if (DateUtils.cachedDeviceTimezone !== null) {
+      return DateUtils.cachedDeviceTimezone;
     }
+    try {
+      DateUtils.cachedDeviceTimezone =
+        Intl.DateTimeFormat().resolvedOptions().timeZone;
+    } catch {
+      DateUtils.cachedDeviceTimezone = 'UTC';
+    }
+    return DateUtils.cachedDeviceTimezone;
+  }
+
+  private static cachedDeviceTimezone: string | null = null;
+
+  /** Test/native hook: drop the cached device timezone. */
+  static resetDeviceTimezoneCache(): void {
+    DateUtils.cachedDeviceTimezone = null;
   }
 
   /** Default formatter using browser's locale */
@@ -515,8 +532,8 @@ export class DateUtils {
    * // Returns: Date representing Oct 11, 12:00 PM Mountain Time
    */
   static toDateAtNoon(dateInput: Date | string, timezone?: string): Date {
-    // Fallback to device timezone if not provided
-    const tz = timezone || Intl.DateTimeFormat().resolvedOptions().timeZone;
+    // Fallback to device timezone if not provided (cached, C-M2)
+    const tz = timezone || DateUtils.getDeviceTimezone();
 
     // If input is a plain date string (YYYY-MM-DD), parse it directly in the target timezone
     // to avoid timezone conversion issues
