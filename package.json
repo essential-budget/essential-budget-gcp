@@ -20,6 +20,7 @@
     "test:e2e:report": "playwright show-report e2e/playwright-report",
     "test:e2e:chromium": "docker-compose -f docker-compose.local.yml up -d redis && sleep 2 && ./scripts/database/e2e/reset-e2e-db.sh && playwright test --config=e2e/playwright.config.ts --project=chromium",
     "test:e2e:fast": "docker-compose -f docker-compose.local.yml up -d redis && sleep 2 && ./scripts/database/e2e/reset-e2e-db.sh && playwright test --config=e2e/playwright.config.ts --project=chromium --retries=0",
+    "test:e2e:smoke": "docker-compose -f docker-compose.local.yml up -d redis && sleep 2 && ./scripts/database/e2e/reset-e2e-db.sh && playwright test --config=e2e/playwright.config.ts --project=chromium --retries=0 e2e/tests/smoke/",
     "db:reset:e2e": "./scripts/database/e2e/reset-e2e-db.sh",
     "db:seed:e2e": "DATABASE_URL=postgresql://localhost:5432/my_eb_app_e2e bun run scripts/database/e2e/seed-e2e-data.ts",
     "clean": "./scripts/dev/clean.sh",

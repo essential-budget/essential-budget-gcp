@@ -27,6 +27,7 @@ database first, so back-to-back runs are safe.
 | `bun run test:e2e` | Full 5-browser matrix. The sign-off run. |
 | `bun run test:e2e:chromium` | Chromium only. The default while iterating. |
 | `bun run test:e2e:fast <spec>` | One spec file on chromium, no retries. Fastest iteration loop, e.g. `bun run test:e2e:fast e2e/tests/user-flows/budgets.spec.ts` |
+| `bun run test:e2e:smoke` | Mutation pipeline smoke (~1 min): one real create/rename/delete round trip asserting each network call succeeds. Required before merging PRs that touch apps/mobile mutation paths or packages/sse-client. |
 | `bun run test:e2e:headed` | Full matrix, headed browsers. |
 | `bun run test:e2e:ui` | Playwright UI mode (DB is reset once at launch). |
 | `bun run test:e2e:debug` | Playwright inspector. |

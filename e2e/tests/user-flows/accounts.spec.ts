@@ -59,11 +59,9 @@ test.describe('Accounts - View', () => {
 });
 
 test.describe('Accounts - Create', () => {
-  // SKIP: App bug - stateManager.budgetId is empty during deferred save
-  // The AccountsToolbar.handleSave immediately closes modal, then setTimeout(save, 50)
-  // By the time the save runs, the budgetId context is lost
-  // TODO: Fix app code to either await the save before closing, or preserve budgetId
-  test.skip('should create new account with all fields', async ({ authedPage }) => {
+  // Un-skipped 2026-06-11: the deferred-save bug this referenced is gone.
+  // AccountsToolbar.handleSave now awaits the save before closing the modal.
+  test('should create new account with all fields', async ({ authedPage }) => {
     await authedPage.goto(`/tracker/budget/${TEST_BUDGET_ID}/setup/accounts`);
 
     // Wait for the accounts grid to load with data (confirms budget context is set)
@@ -106,8 +104,10 @@ test.describe('Accounts - Create', () => {
     // Wait for modal to close
     await expect(modal).not.toBeVisible({ timeout: 10000 });
 
-    // Verify account appears in list (allow time for SSE update and grid re-render)
-    const newAccountRow = accountsGrid.locator('.ag-row').filter({ hasText: accountName });
+    // Verify account appears in list (allow time for SSE update and grid
+    // re-render; .first() because AG Grid's add animation briefly renders
+    // a duplicate row element)
+    const newAccountRow = accountsGrid.locator('.ag-row').filter({ hasText: accountName }).first();
     await expect(newAccountRow).toBeVisible({ timeout: 15000 });
 
     // Verify row count increased

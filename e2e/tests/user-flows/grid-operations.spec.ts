@@ -289,9 +289,6 @@ test.describe('Categories - Delete', () => {
     const nameInput = createModal.locator(
       'ion-input[placeholder="Enter category name"] input'
     );
-    await nameInput.fill(categoryToDeleteName);
-    await expect(nameInput).toHaveValue(categoryToDeleteName);
-
     // Select type if required
     const typeSelect = createModal.locator('ion-select').first();
     if (await typeSelect.isVisible()) {
@@ -307,8 +304,22 @@ test.describe('Categories - Delete', () => {
       await alertDialog.locator('button').filter({ hasText: 'OK' }).click();
     }
 
-    await clickSaveButton(createModal);
-    await expect(createModal).not.toBeVisible({ timeout: 5000 });
+    // Fill + save as one self-healing unit. Two races can silently undo a
+    // plain fill: (1) a fill landing before the ion-input hydrates sets the
+    // native value without reaching Ionic's React state; (2) the modal's
+    // form-init effect can run late under parallel load and reset the form
+    // AFTER the fill. Either way Save stays/goes disabled, so refill and
+    // retry until the click lands and the modal closes.
+    const createSaveButton = createModal.getByRole('button', {
+      name: 'Save',
+      exact: true,
+    });
+    await expect(async () => {
+      await nameInput.fill(categoryToDeleteName);
+      await expect(createSaveButton).toBeEnabled({ timeout: 1500 });
+      await createSaveButton.click();
+      await expect(createModal).not.toBeVisible({ timeout: 3000 });
+    }).toPass({ timeout: 30000 });
 
     // Wait for category to appear
     await expect(
@@ -323,22 +334,20 @@ test.describe('Categories - Delete', () => {
       .locator('.tree-container li, .tree-container [class*="tree-item"]')
       .filter({ hasText: categoryToDeleteName })
       .first();
-    await categoryItem.click();
-
-    // Wait for delete button to become enabled (indicates selection registered)
-    // Use getByRole for more robust button selection (same pattern as Items test)
-    const deleteButton = authedPage.getByRole('button', {
-      name: 'Delete Category',
-    });
-
-    // Try to wait for button enabled, retry click if needed
-    try {
-      await expect(deleteButton).toBeEnabled({ timeout: 3000 });
-    } catch {
-      // Selection didn't register - retry the click
+    // Select the category and wait for the toolbar Delete button as one
+    // retried unit: the click may not register on the first try, and the
+    // button itself can be transiently absent while EBToolbar runs its
+    // overflow measuring pass under load. Target the stable testid; the
+    // page renders one toolbar per responsive layout, so keep the visible
+    // instance only.
+    const deleteButton = authedPage
+      .getByTestId('delete-category')
+      .filter({ visible: true })
+      .first();
+    await expect(async () => {
       await categoryItem.click();
-      await expect(deleteButton).toBeEnabled({ timeout: 5000 });
-    }
+      await expect(deleteButton).toBeEnabled({ timeout: 2000 });
+    }).toPass({ timeout: 20000 });
 
     // Click delete button
     await deleteButton.click();
