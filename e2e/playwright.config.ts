@@ -176,7 +176,10 @@ export default defineConfig({
     {
       command: `PORT=3000 ${envToString(BACKEND_ENV)} bun run dev`,
       cwd: resolve(PROJECT_ROOT, 'apps/backend'),
-      url: 'http://localhost:3000/internal/health',
+      // /internal/health was removed from the backend in #99 (Dec 2025);
+      // Playwright treats 404 as not-ready, so fresh-server boots hung for
+      // 60s and failed. /api/health is the real unauthenticated probe.
+      url: 'http://localhost:3000/api/health',
       reuseExistingServer: !isCI,
       timeout: 60000,
       stdout: 'pipe',

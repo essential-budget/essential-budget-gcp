@@ -7,6 +7,7 @@ import React, {
 } from 'react';
 import { IonContent, IonList, IonItem, IonLabel } from '@ionic/react';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
+import { useVisibilityGate } from '@/core/hooks/useVisibilityGate';
 import { checkmarkOutline } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
 import { GridApi, GridReadyEvent } from 'ag-grid-community';
@@ -203,19 +204,24 @@ const HistoryPage: React.FC = () => {
   }, []);
 
   // Subscribe to current items for popup data
+  const gate = useVisibilityGate();
+
   useEffect(() => {
+    // Snapshot streams buffer latest-wins while this tab is hidden (R-H2)
     const itemsSubscription = budgetTrackerService.items$.subscribe({
-      next: (items) => setCurrentItems(items || []),
+      next: (items) => gate('items', () => setCurrentItems(items || [])),
       error: (error) => console.error('Error loading items:', error),
     });
 
     const accountsSubscription = budgetTrackerService.accounts$.subscribe({
-      next: (accounts) => setCurrentAccounts(accounts || []),
+      next: (accounts) =>
+        gate('accounts', () => setCurrentAccounts(accounts || [])),
       error: (error) => console.error('Error loading accounts:', error),
     });
 
     const categoriesSubscription = budgetTrackerService.categories$.subscribe({
-      next: (categories) => setCurrentCategories(categories || []),
+      next: (categories) =>
+        gate('categories', () => setCurrentCategories(categories || [])),
       error: (error) => console.error('Error loading categories:', error),
     });
 
@@ -232,7 +238,9 @@ const HistoryPage: React.FC = () => {
       budgetTrackerService.historyRefreshTrigger$.subscribe({
         next: (trigger: number) => {
           if (trigger === 0) return;
-          loadHistoryItems();
+          // While hidden, N refresh triggers collapse to ONE refetch on
+          // re-enter (latest-wins on a full-reload thunk, R-H2).
+          gate('historyRefresh', () => loadHistoryItems());
         },
         error: (error: Error) =>
           console.error('Error in history refresh trigger:', error),
@@ -246,15 +254,22 @@ const HistoryPage: React.FC = () => {
   useEffect(() => {
     const removedSubscription =
       budgetTrackerService.historyItemsRemoved$.subscribe({
-        next: (removedIds: string[]) => {
-          // Remove items from local state (may already be removed via optimistic update)
-          setHistoryItems((prev) =>
-            prev.filter((item) => !removedIds.includes(item.id)),
-          );
-          setFilteredItems((prev) =>
-            prev.filter((item) => !removedIds.includes(item.id)),
-          );
-        },
+        next: (removedIds: string[]) =>
+          // Delta stream: queue mode replays EVERY removal in order on
+          // re-enter; latest-wins would drop intermediate deltas (R-H2).
+          gate(
+            'historyRemoved',
+            () => {
+              // Remove items from local state (may already be removed via optimistic update)
+              setHistoryItems((prev) =>
+                prev.filter((item) => !removedIds.includes(item.id)),
+              );
+              setFilteredItems((prev) =>
+                prev.filter((item) => !removedIds.includes(item.id)),
+              );
+            },
+            'queue',
+          ),
         error: (error: Error) =>
           console.error('Error in history items removed:', error),
       });
@@ -267,45 +282,54 @@ const HistoryPage: React.FC = () => {
   useEffect(() => {
     const addedSubscription = budgetTrackerService.historyItemsAdded$.subscribe(
       {
-        next: (newItems: HistoryItem[]) => {
-          // Filter new items based on current status filter
-          const statusFiltered = newItems.filter((item) =>
-            selectedStatuses.has(item.sts as ItemEventStatus),
-          );
+        next: (newItems: HistoryItem[]) =>
+          // Delta stream: queue mode replays EVERY batch in order on
+          // re-enter (R-H2). The closed-over filters cannot change while
+          // the page is hidden, and the dedup-by-id inside the functional
+          // updates makes replay idempotent against optimistic state.
+          gate(
+            'historyAdded',
+            () => {
+              // Filter new items based on current status filter
+              const statusFiltered = newItems.filter((item) =>
+                selectedStatuses.has(item.sts as ItemEventStatus),
+              );
 
-          if (statusFiltered.length === 0) {
-            return;
-          }
+              if (statusFiltered.length === 0) {
+                return;
+              }
 
-          // Filter by search query if one is active (case-insensitive)
-          const query = searchQueryRef.current.trim().toLowerCase();
-          const searchFiltered = query
-            ? statusFiltered.filter((item) =>
-                item.nm.toLowerCase().includes(query),
-              )
-            : statusFiltered;
+              // Filter by search query if one is active (case-insensitive)
+              const query = searchQueryRef.current.trim().toLowerCase();
+              const searchFiltered = query
+                ? statusFiltered.filter((item) =>
+                    item.nm.toLowerCase().includes(query),
+                  )
+                : statusFiltered;
 
-          if (searchFiltered.length === 0) {
-            return;
-          }
+              if (searchFiltered.length === 0) {
+                return;
+              }
 
-          // Add to local state (at the beginning since history is sorted by date desc)
-          setHistoryItems((prev) => {
-            // Avoid duplicates
-            const existingIds = new Set(prev.map((i) => i.id));
-            const uniqueNew = searchFiltered.filter(
-              (i) => !existingIds.has(i.id),
-            );
-            return [...uniqueNew, ...prev];
-          });
-          setFilteredItems((prev) => {
-            const existingIds = new Set(prev.map((i) => i.id));
-            const uniqueNew = searchFiltered.filter(
-              (i) => !existingIds.has(i.id),
-            );
-            return [...uniqueNew, ...prev];
-          });
-        },
+              // Add to local state (at the beginning since history is sorted by date desc)
+              setHistoryItems((prev) => {
+                // Avoid duplicates
+                const existingIds = new Set(prev.map((i) => i.id));
+                const uniqueNew = searchFiltered.filter(
+                  (i) => !existingIds.has(i.id),
+                );
+                return [...uniqueNew, ...prev];
+              });
+              setFilteredItems((prev) => {
+                const existingIds = new Set(prev.map((i) => i.id));
+                const uniqueNew = searchFiltered.filter(
+                  (i) => !existingIds.has(i.id),
+                );
+                return [...uniqueNew, ...prev];
+              });
+            },
+            'queue',
+          ),
         error: (error: Error) =>
           console.error('Error in history items added:', error),
       },

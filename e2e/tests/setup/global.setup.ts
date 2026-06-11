@@ -372,7 +372,15 @@ setup('authenticate primary user', async ({ page, context }) => {
   await page.waitForTimeout(1000);
 
   // Wait for the app to recognize the auth and redirect to budgets
-  await page.waitForURL('**/tracker/budgets**', { timeout: 30000 });
+  // The app has landed on '/' (Dashboard) post-auth since the dashboard
+  // rework; accept either it or the legacy budgets route. (Stale-expectation
+  // fix: local fresh-boot e2e was broken by the /internal/health removal,
+  // so this drift went unnoticed.)
+  await page.waitForURL(
+    (url) =>
+      url.pathname === '/' || url.pathname.includes('/tracker/budgets'),
+    { timeout: 30000 },
+  );
 
   // Wait for budgets page to load (but don't fail if test budget isn't visible)
   // The actual test authentication is handled by auth.fixture.ts
@@ -478,7 +486,15 @@ setup('authenticate stranger user', async ({ page, context }) => {
   await page.waitForTimeout(1000);
 
   // Wait for the app to recognize the auth and redirect to budgets
-  await page.waitForURL('**/tracker/budgets**', { timeout: 30000 });
+  // The app has landed on '/' (Dashboard) post-auth since the dashboard
+  // rework; accept either it or the legacy budgets route. (Stale-expectation
+  // fix: local fresh-boot e2e was broken by the /internal/health removal,
+  // so this drift went unnoticed.)
+  await page.waitForURL(
+    (url) =>
+      url.pathname === '/' || url.pathname.includes('/tracker/budgets'),
+    { timeout: 30000 },
+  );
 
   // Wait for budgets page to load (but don't fail if budget isn't visible)
   await page.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {

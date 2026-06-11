@@ -7,6 +7,7 @@ import React, {
 } from 'react';
 import { IonContent, IonText, IonButton } from '@ionic/react';
 import { Icon } from '@/core/components/Icon';
+import { useVisibilityGate } from '@/core/hooks/useVisibilityGate';
 import { useParams } from 'react-router-dom';
 import { useNavigation } from '@/core/hooks/useNavigation';
 import { useApiRequest } from '@/core/hooks/useApiRequest';
@@ -231,6 +232,8 @@ const ChartsPage: React.FC = () => {
     StorageUtils.saveChartsPeriodType(newPeriod);
   }, []);
 
+  const gate = useVisibilityGate();
+
   useEffect(() => {
     // Use combineLatest to ensure all core data arrives together
     // This prevents chart calculations with mismatched data
@@ -241,32 +244,36 @@ const ChartsPage: React.FC = () => {
       budgetTrackerService.itemEvents$,
       budgetTrackerService.nonResolvedEvents$,
     ]).subscribe({
-      next: ([itms, accts, cats, events, nonResolved]) => {
-        // Update all state atomically
-        setItems(itms || []);
-        setAccounts(accts || []);
-        setCategories(cats || []);
-        setItemEvents(events || []);
-        setNonResolvedEvents(nonResolved || []);
-        // Mark as loaded only when all core data is present
-        const hasData =
-          (itms?.length ?? 0) > 0 &&
-          (accts?.length ?? 0) > 0 &&
-          (cats?.length ?? 0) > 0;
-        setIsDataLoaded(hasData);
-      },
+      next: ([itms, accts, cats, events, nonResolved]) =>
+        // Snapshot emission: buffers latest-wins while this tab is hidden
+        // (R-H2) so background SSE traffic does not re-render the charts.
+        gate('coreData', () => {
+          // Update all state atomically
+          setItems(itms || []);
+          setAccounts(accts || []);
+          setCategories(cats || []);
+          setItemEvents(events || []);
+          setNonResolvedEvents(nonResolved || []);
+          // Mark as loaded only when all core data is present
+          const hasData =
+            (itms?.length ?? 0) > 0 &&
+            (accts?.length ?? 0) > 0 &&
+            (cats?.length ?? 0) > 0;
+          setIsDataLoaded(hasData);
+        }),
       error: (error) =>
         console.error('Error subscribing to chart data:', error),
     });
 
     // Budget subscription can remain separate as it doesn't affect chart calculations
     const budgetSubscription = budgetTrackerService.selectedBudget$.subscribe({
-      next: (budget) => {
-        setSelectedBudget(budget);
-        if (budget?.cur) {
-          setCurrency(budget.cur);
-        }
-      },
+      next: (budget) =>
+        gate('selectedBudget', () => {
+          setSelectedBudget(budget);
+          if (budget?.cur) {
+            setCurrency(budget.cur);
+          }
+        }),
       error: (error) =>
         console.error('Error subscribing to selected budget:', error),
     });

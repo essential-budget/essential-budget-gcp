@@ -22,6 +22,7 @@ import PlannerToolbar, {
 import '@/features/budget-tracker/planner/styles/PlannerCalendar.scss';
 import '@/features/budget-tracker/planner/styles/PlannerPage.scss';
 import { DataGridColumn, GridSettingsTab } from '@/core/components/DataGrid';
+import { useVisibilityGate } from '@/core/hooks/useVisibilityGate';
 import { Icon } from '@/core/components/Icon';
 import { StorageUtils } from '@/core/utils/StorageUtils';
 import {
@@ -422,6 +423,8 @@ const PlannerPage: React.FC = () => {
     };
   }, []);
 
+  const gate = useVisibilityGate();
+
   /**
    * Synchronizes planner state with itemEvents$ observable stream.
    *
@@ -433,49 +436,55 @@ const PlannerPage: React.FC = () => {
    * 3. Preventing layout thrashing with AG Grid
    */
   useEffect(() => {
+    // All snapshot streams route through the visibility gate (R-H2): while
+    // this tab is hidden (Ionic keeps it mounted), emissions buffer
+    // latest-wins and apply once on re-enter instead of re-rendering a
+    // hidden page on every SSE event. Subscriptions stay live; only the
+    // React work is deferred.
     const subscriptions = [
       // Watch for updated header type
       budgetTrackerService.headerType$.subscribe((headerType) => {
-        setSelectedHeaderType(headerType);
+        gate('headerType', () => setSelectedHeaderType(headerType));
       }),
 
       budgetTrackerService.selectedItemEvent$.subscribe((itemEvent) =>
-        setSelectedItemEvent(itemEvent),
+        gate('selectedItemEvent', () => setSelectedItemEvent(itemEvent)),
       ),
 
       // Watch for accounts, categories, and items (needed for ItemEditModal)
       budgetTrackerService.accounts$.subscribe((accounts) => {
-        setAccounts(accounts || []);
+        gate('accounts', () => setAccounts(accounts || []));
       }),
 
       budgetTrackerService.categories$.subscribe((categories) => {
-        setCategories(categories || []);
+        gate('categories', () => setCategories(categories || []));
       }),
 
       budgetTrackerService.items$.subscribe((items) => {
-        setItems(items || []);
+        gate('items', () => setItems(items || []));
       }),
 
       // Watch for selected budget
       budgetTrackerService.selectedBudget$.subscribe((budget) => {
-        setSelectedBudget(budget);
+        gate('selectedBudget', () => setSelectedBudget(budget));
       }),
 
       // Watch for planner events (resolved filtered out + headers added by service)
       budgetTrackerService.plannerEvents$.subscribe({
-        next: (events) => {
-          setItemEvents(events);
-          // Update filtered events when all events change
-          if (searchQuery.trim()) {
-            // Trigger the debounced search to update filtered events
-            debouncedSearch(searchQuery);
-          } else {
-            // If no search query, filtered events should match all events
-            setFilteredEvents(events);
-          }
-          // Note that the tab will not be enabled if there are 0 events
-          setIsLoading(false);
-        },
+        next: (events) =>
+          gate('plannerEvents', () => {
+            setItemEvents(events);
+            // Update filtered events when all events change
+            if (searchQuery.trim()) {
+              // Trigger the debounced search to update filtered events
+              debouncedSearch(searchQuery);
+            } else {
+              // If no search query, filtered events should match all events
+              setFilteredEvents(events);
+            }
+            // Note that the tab will not be enabled if there are 0 events
+            setIsLoading(false);
+          }),
         error: (error) => {
           console.error('Error loading planner events:', error);
         },
