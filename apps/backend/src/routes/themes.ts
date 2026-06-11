@@ -1086,6 +1086,21 @@ themeRoutes.post('/:id/revoke', async (c) => {
       return c.json({ error: 'Theme not found or not owned by user' }, 404);
     }
 
+    // Publish SSE event for real-time sync (owner only)
+    const revokedTheme = await themeRepository.findById(themeId);
+    if (revokedTheme) {
+      const event = createThemeChangeEvent(
+        'updated',
+        themeId,
+        revokedTheme,
+        user.uid,
+        correlationId,
+      );
+      redisService.publish('data-changes', event).catch((err) => {
+        logger.error('Failed to publish theme revoked event', err);
+      });
+    }
+
     logger.info('Theme revoked successfully', { themeId });
     return c.json({ message: 'Theme revoked successfully' });
   } catch (error) {

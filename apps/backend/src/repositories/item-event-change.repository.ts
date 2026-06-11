@@ -1928,40 +1928,6 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
   }
 
   /**
-   * Find multiple change records with joined item data (raw DB format)
-   * Used by AtomicOperations.batchResolve
-   * Defense-in-depth: RLS via INNER JOIN budget_access
-   */
-  async findChangesWithItemDataRaw(
-    pgUserId: string,
-    budgetId: string,
-    itemIds: string[],
-    positions: number[],
-  ): Promise<Array<typeof this.ChangeWithItemDataType>> {
-    if (itemIds.length === 0) return [];
-
-    // Defense-in-depth: RLS via INNER JOIN budget_access
-    return await this.sqlClient`
-      SELECT
-        c.*,
-        i.name as item_name,
-        i.description as item_description,
-        i.account_id,
-        i.category_id
-      FROM item_event_changes c
-      JOIN items i ON c.item_id = i.id
-      INNER JOIN budget_access ba ON ba.budget_id = c.budget_id
-      WHERE c.budget_id = ${budgetId}
-        AND c.in_history = false
-        AND ba.shared_with_user_id = ${pgUserId}::uuid
-        AND ba.accepted_at IS NOT NULL
-        AND (c.item_id, c.position) IN (
-          SELECT unnest(${itemIds}::uuid[]), unnest(${positions}::int[])
-        )
-    `;
-  }
-
-  /**
    * Database row type for change with full details (item, account, category)
    * Used by AtomicOperations for bulk transaction resolution
    */

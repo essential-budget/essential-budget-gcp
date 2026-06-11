@@ -24,7 +24,10 @@ export type EventType =
   | 'icon-generation-progress'
   | 'notification'
   | 'app-update'
-  | 'credit-balance';
+  | 'credit-balance'
+  | 'plaid_transactions_fetched'
+  | 'plaid_item_updated'
+  | 'plaid_item_deleted';
 
 /**
  * Operation types for data changes

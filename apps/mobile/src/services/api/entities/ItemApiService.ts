@@ -4,7 +4,6 @@
  * Responsibilities:
  * - Item CRUD operations
  * - Item event resolution and deletion (atomic operations)
- * - Position marking (resolved/deleted)
  * - Optimistic updates with rollback
  */
 
@@ -136,6 +135,18 @@ export class ItemApiService {
       item,
       { correlationId: opts?.correlationId },
     );
+
+    // HTTP-response fallback: if the SSE confirmation has not arrived yet,
+    // swap the temp entity for the real one using the HTTP response. SSE-first
+    // remains the fast path; confirmOptimistic deletes the pending entry on
+    // first confirm, so whichever path runs second is a no-op.
+    if (
+      opts?.optimistic &&
+      opts?.correlationId &&
+      this.stateManager.hasPendingOptimistic(opts.correlationId)
+    ) {
+      this.stateManager.confirmOptimistic(opts.correlationId, created);
+    }
 
     // If not using optimistic updates, add to state after API success
     if (!opts?.optimistic) {
@@ -281,66 +292,6 @@ export class ItemApiService {
     );
   }
 
-  async markItemResolved(
-    itemId: string,
-    scheduleId: string,
-    position: number,
-    opts?: ApiCallOptions,
-  ): Promise<void> {
-    if (!this.stateManager.budgetId) throw new Error('No budget selected');
-
-    const currentItems = this.stateManager.currentItems ?? [];
-    const currentItem = currentItems.find((i) => i.id === itemId);
-    const currentSelectedItem = this.stateManager.currentSelectedItem;
-
-    if (!currentItem) {
-      console.error('[markItemResolved] Item not found:', itemId);
-      throw new Error('Item not found');
-    }
-
-    await this.mutationPipeline.executeMutation(
-      'item',
-      `budget:${this.stateManager.budgetId}:item:${itemId}`,
-      {
-        operation: `mark-item-resolved:${itemId}:${scheduleId}:${position}`,
-
-        optimisticUpdate: () => {
-          const updated = this.updateSchedulePositions(
-            currentItems,
-            itemId,
-            scheduleId,
-            position,
-            'res',
-          );
-          this.stateManager.setItems(updated);
-          if (currentSelectedItem?.id === itemId) {
-            this.stateManager.setSelectedItem(
-              updated.find((i) => i.id === itemId) || null,
-            );
-          }
-          return undefined;
-        },
-
-        apiCall: async () => {
-          await this.apiClient.request(
-            'POST',
-            `/api/budgets/${this.stateManager.budgetId}/items/${itemId}/resolve`,
-            { scheduleId, position },
-            { correlationId: opts?.correlationId },
-          );
-        },
-
-        rollback: () => {
-          this.stateManager.setItems(currentItems);
-
-          if (currentSelectedItem?.id === itemId) {
-            this.stateManager.setSelectedItem(currentSelectedItem);
-          }
-        },
-      },
-    );
-  }
-
   /**
    * Atomically resolve an item event in a single ACID transaction.
    */
@@ -465,66 +416,6 @@ export class ItemApiService {
             if (currentSelectedAccount?.id === accountId) {
               this.stateManager.setSelectedAccount(currentSelectedAccount);
             }
-          }
-        },
-      },
-    );
-  }
-
-  async markItemDeleted(
-    itemId: string,
-    scheduleId: string,
-    position: number,
-    opts?: ApiCallOptions,
-  ): Promise<void> {
-    if (!this.stateManager.budgetId) throw new Error('No budget selected');
-
-    const currentItems = this.stateManager.currentItems ?? [];
-    const currentItem = currentItems.find((i) => i.id === itemId);
-    const currentSelectedItem = this.stateManager.currentSelectedItem;
-
-    if (!currentItem) {
-      console.error('[markItemDeleted] Item not found:', itemId);
-      throw new Error('Item not found');
-    }
-
-    await this.mutationPipeline.executeMutation(
-      'item',
-      `budget:${this.stateManager.budgetId}:item:${itemId}`,
-      {
-        operation: `mark-item-deleted:${itemId}:${scheduleId}:${position}`,
-
-        optimisticUpdate: () => {
-          const updated = this.updateSchedulePositions(
-            currentItems,
-            itemId,
-            scheduleId,
-            position,
-            'del',
-          );
-          this.stateManager.setItems(updated);
-          if (currentSelectedItem?.id === itemId) {
-            this.stateManager.setSelectedItem(
-              updated.find((i) => i.id === itemId) || null,
-            );
-          }
-          return undefined;
-        },
-
-        apiCall: async () => {
-          await this.apiClient.request(
-            'POST',
-            `/api/budgets/${this.stateManager.budgetId}/items/${itemId}/delete-position`,
-            { scheduleId, position },
-            { correlationId: opts?.correlationId },
-          );
-        },
-
-        rollback: () => {
-          this.stateManager.setItems(currentItems);
-
-          if (currentSelectedItem?.id === itemId) {
-            this.stateManager.setSelectedItem(currentSelectedItem);
           }
         },
       },

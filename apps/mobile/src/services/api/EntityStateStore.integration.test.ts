@@ -918,12 +918,22 @@ describe('EntityStateStore - SSE Event Flow Integration', () => {
           {
             entityType: 'account',
             entityId: 'a-1',
-            data: createTestAccount({ id: 'a-1', nm: 'New1', bal: 150 }),
+            data: createTestAccount({
+              id: 'a-1',
+              nm: 'New1',
+              bal: 150,
+              ver: 2,
+            }),
           },
           {
             entityType: 'account',
             entityId: 'a-2',
-            data: createTestAccount({ id: 'a-2', nm: 'New2', bal: 250 }),
+            data: createTestAccount({
+              id: 'a-2',
+              nm: 'New2',
+              bal: 250,
+              ver: 2,
+            }),
           },
         ],
       });
@@ -957,7 +967,7 @@ describe('EntityStateStore - SSE Event Flow Integration', () => {
     it('bulk event updates items with date normalization', () => {
       stateManager.setItems([createTestItem({ id: 'i-1', nm: 'Old' })]);
 
-      const updatedItem = createTestItem({ id: 'i-1', nm: 'New' });
+      const updatedItem = createTestItem({ id: 'i-1', nm: 'New', ver: 2 });
       fireSSE('bulk', {
         eventType: 'bulk',
         operation: 'updated',
@@ -1293,6 +1303,539 @@ describe('EntityStateStore - SSE Event Flow Integration', () => {
       });
 
       expect(mockEventAckService.queueAck).not.toHaveBeenCalled();
+    });
+  });
+
+  // ─── Bulk version guard (2.2) ─────────────────────────────────
+
+  describe('bulk update version guard', () => {
+    beforeEach(() => {
+      stateManager.budgetId = BUDGET_ID;
+    });
+
+    it('bulk event with a stale ver for one entity does not overwrite newer local state, fresh entities still apply', () => {
+      stateManager.setAccounts([
+        createTestAccount({ id: 'a-1', nm: 'Newer Local', ver: 5 }),
+        createTestAccount({ id: 'a-2', nm: 'Older Local', ver: 1 }),
+      ]);
+
+      fireSSE('bulk', {
+        eventType: 'bulk',
+        operation: 'updated',
+        budgetId: BUDGET_ID,
+        timestamp: NOW,
+        changes: [
+          {
+            entityType: 'account',
+            entityId: 'a-1',
+            data: createTestAccount({ id: 'a-1', nm: 'Stale', ver: 3 }),
+          },
+          {
+            entityType: 'account',
+            entityId: 'a-2',
+            data: createTestAccount({ id: 'a-2', nm: 'Fresh', ver: 2 }),
+          },
+        ],
+      });
+
+      expect(stateManager.currentAccounts![0].nm).toBe('Newer Local');
+      expect(stateManager.currentAccounts![0].ver).toBe(5);
+      expect(stateManager.currentAccounts![1].nm).toBe('Fresh');
+    });
+
+    it('bulk event with stale item ver leaves the newer local item untouched', () => {
+      stateManager.setItems([
+        createTestItem({ id: 'i-1', nm: 'Newer Local', ver: 4 }),
+      ]);
+
+      fireSSE('bulk', {
+        eventType: 'bulk',
+        operation: 'updated',
+        budgetId: BUDGET_ID,
+        timestamp: NOW,
+        changes: [
+          {
+            entityType: 'item',
+            entityId: 'i-1',
+            data: createTestItem({ id: 'i-1', nm: 'Stale', ver: 2 }),
+          },
+        ],
+      });
+
+      expect(stateManager.currentItems![0].nm).toBe('Newer Local');
+    });
+
+    it('bulk event with stale budget and category vers leaves newer local state untouched', () => {
+      stateManager.setBudgets([
+        createTestBudget({ id: 'b-1', nm: 'Newer Budget', ver: 5 }),
+      ]);
+      stateManager.setCategories([
+        createTestCategory({ id: 'c-1', nm: 'Newer Category', ver: 5 }),
+      ]);
+
+      fireSSE('bulk', {
+        eventType: 'bulk',
+        operation: 'updated',
+        budgetId: BUDGET_ID,
+        timestamp: NOW,
+        changes: [
+          {
+            entityType: 'budget',
+            entityId: 'b-1',
+            data: createTestBudget({ id: 'b-1', nm: 'Stale Budget', ver: 2 }),
+          },
+          {
+            entityType: 'category',
+            entityId: 'c-1',
+            data: createTestCategory({
+              id: 'c-1',
+              nm: 'Stale Category',
+              ver: 2,
+            }),
+          },
+        ],
+      });
+
+      expect(stateManager.currentBudgets![0].nm).toBe('Newer Budget');
+      expect(stateManager.currentCategories![0].nm).toBe('Newer Category');
+    });
+
+    it('bulk event with stale item-event ver leaves the newer local change untouched', () => {
+      stateManager.setChanges([
+        createTestChange({ itemId: 'i-1', schId: 's-1', pos: 0, ver: 5 }),
+      ]);
+
+      fireSSE('bulk', {
+        eventType: 'bulk',
+        operation: 'updated',
+        budgetId: BUDGET_ID,
+        timestamp: NOW,
+        changes: [
+          {
+            entityType: 'item-event',
+            entityId: 's-1',
+            data: createTestChange({
+              itemId: 'i-1',
+              schId: 's-1',
+              pos: 0,
+              ver: 3,
+            }),
+          },
+        ],
+      });
+
+      expect(stateManager.currentChanges[0].ver).toBe(5);
+    });
+  });
+
+  // ─── Clock-skew fix (2.3) ─────────────────────────────────────
+
+  describe('clock-skew safe out-of-order detection', () => {
+    beforeEach(() => {
+      stateManager.budgetId = BUDGET_ID;
+    });
+
+    it('refetchCurrentBudget resets lastEventTimestamp to 0, never client time', () => {
+      stateManager.lastEventTimestamp = Date.parse('2026-06-10T12:00:00.000Z');
+
+      stateManager.refetchCurrentBudget();
+
+      expect(stateManager.lastEventTimestamp).toBe(0);
+    });
+
+    it('after a forced refetch, events with server timestamps older than the device clock still apply', () => {
+      stateManager.setItems([
+        createTestItem({ id: 'i-1', nm: 'Original', ver: 1 }),
+      ]);
+
+      // Force a refetch. Before the fix this stamped client Date.now(); on a
+      // client clock skewed ahead of the server, every later server event
+      // looked out of order and was dropped.
+      stateManager.refetchCurrentBudget();
+
+      // Server event with a timestamp in the past relative to the client clock
+      const pastServerTime = new Date(Date.now() - 60_000).toISOString();
+      fireSSE('item', {
+        eventType: 'item',
+        operation: 'updated',
+        entityId: 'i-1',
+        budgetId: BUDGET_ID,
+        timestamp: pastServerTime,
+        data: createTestItem({ id: 'i-1', nm: 'Server Update', ver: 2 }),
+      });
+
+      expect(stateManager.currentItems![0].nm).toBe('Server Update');
+    });
+
+    it('genuinely out-of-order events (older than the last applied SERVER timestamp) still skip after a refetch', () => {
+      stateManager.setItems([
+        createTestItem({ id: 'i-1', nm: 'Original', ver: 1 }),
+      ]);
+      stateManager.refetchCurrentBudget();
+
+      // First server event re-establishes the server high-water mark
+      fireSSE('item', {
+        eventType: 'item',
+        operation: 'updated',
+        entityId: 'i-1',
+        budgetId: BUDGET_ID,
+        timestamp: '2026-06-10T12:00:00.000Z',
+        data: createTestItem({ id: 'i-1', nm: 'First Update', ver: 2 }),
+      });
+
+      // Older server timestamp arrives afterwards: still skipped
+      fireSSE('item', {
+        eventType: 'item',
+        operation: 'updated',
+        entityId: 'i-1',
+        budgetId: BUDGET_ID,
+        timestamp: '2026-06-10T11:00:00.000Z',
+        data: createTestItem({ id: 'i-1', nm: 'Stale Update', ver: 1 }),
+      });
+
+      expect(stateManager.currentItems![0].nm).toBe('First Update');
+    });
+  });
+
+  // ─── HTTP-response fallback for optimistic creates (2.1) ─────
+
+  describe('optimistic create confirmation orderings', () => {
+    beforeEach(() => {
+      stateManager.budgetId = BUDGET_ID;
+    });
+
+    it('HTTP-first: confirmOptimistic replaces temp entity and the later SSE created event is a no-op', () => {
+      const tempItem = createTestItem({ id: 'temp-corr-http', nm: 'Temp' });
+      stateManager.setItems([tempItem]);
+      stateManager.trackOptimistic('corr-http', {
+        entityType: 'item',
+        operation: 'create',
+        tempId: 'temp-corr-http',
+        rollback: vi.fn(),
+      });
+
+      // HTTP response arrives first (SSE down or slower)
+      const realItem = createTestItem({ id: 'real-1', nm: 'Real Item' });
+      expect(stateManager.confirmOptimistic('corr-http', realItem)).toBe(true);
+
+      expect(stateManager.currentItems).toHaveLength(1);
+      expect(stateManager.currentItems![0].id).toBe('real-1');
+      expect(stateManager.hasPendingOptimistic('corr-http')).toBe(false);
+
+      // SSE event arrives second with the same correlationId: no duplicate
+      fireSSE('item', {
+        eventType: 'item',
+        operation: 'created',
+        entityId: 'real-1',
+        budgetId: BUDGET_ID,
+        timestamp: NOW,
+        correlationId: 'corr-http',
+        data: realItem,
+      });
+
+      expect(stateManager.currentItems).toHaveLength(1);
+      expect(stateManager.currentItems![0].id).toBe('real-1');
+    });
+
+    it('SSE-first: HTTP confirm afterwards is a no-op (no duplicate, no state re-emit)', () => {
+      const tempItem = createTestItem({ id: 'temp-corr-sse', nm: 'Temp' });
+      stateManager.setItems([tempItem]);
+      stateManager.trackOptimistic('corr-sse', {
+        entityType: 'item',
+        operation: 'create',
+        tempId: 'temp-corr-sse',
+        rollback: vi.fn(),
+      });
+
+      const realItem = createTestItem({ id: 'real-2', nm: 'Real Item' });
+      fireSSE('item', {
+        eventType: 'item',
+        operation: 'created',
+        entityId: 'real-2',
+        budgetId: BUDGET_ID,
+        timestamp: NOW,
+        correlationId: 'corr-sse',
+        data: realItem,
+      });
+
+      expect(stateManager.currentItems).toHaveLength(1);
+      expect(stateManager.currentItems![0].id).toBe('real-2');
+
+      // HTTP path runs second: pending entry already deleted, so this must be
+      // a no-op (returns false, same array reference, no flicker re-apply)
+      const itemsAfterSSE = stateManager.currentItems;
+      expect(stateManager.confirmOptimistic('corr-sse', realItem)).toBe(false);
+      expect(stateManager.currentItems).toBe(itemsAfterSSE);
+    });
+  });
+
+  // ─── ACK of deliberately skipped events (3.4-A) ───────────────
+
+  describe('deliberate-skip event acknowledgment', () => {
+    it('wrong-budget entity event is ACKed', () => {
+      stateManager.budgetId = BUDGET_ID;
+      stateManager.setAccounts([createTestAccount({ id: 'a-1' })]);
+
+      fireSSE('account', {
+        eventType: 'account',
+        operation: 'updated',
+        entityId: 'a-1',
+        budgetId: 'different-budget',
+        timestamp: NOW,
+        data: createTestAccount({ id: 'a-1', nm: 'Other Budget' }),
+        metadata: { eventId: 'evt-wrong-budget' },
+      });
+
+      expect(stateManager.currentAccounts![0].nm).toBe('Test Account');
+      expect(mockEventAckService.queueAck).toHaveBeenCalledWith(
+        'evt-wrong-budget',
+      );
+    });
+
+    it('out-of-order entity event is ACKed', () => {
+      stateManager.budgetId = BUDGET_ID;
+      stateManager.setItems([createTestItem({ id: 'i-1' })]);
+      stateManager.lastEventTimestamp = Date.parse('2026-06-10T12:00:00.000Z');
+
+      fireSSE('item', {
+        eventType: 'item',
+        operation: 'updated',
+        entityId: 'i-1',
+        budgetId: BUDGET_ID,
+        timestamp: '2026-06-10T11:00:00.000Z',
+        data: createTestItem({ id: 'i-1', nm: 'Old Replay', ver: 1 }),
+        metadata: { eventId: 'evt-out-of-order' },
+      });
+
+      expect(mockEventAckService.queueAck).toHaveBeenCalledWith(
+        'evt-out-of-order',
+      );
+    });
+
+    it('stale-version entity event is ACKed', () => {
+      stateManager.budgetId = BUDGET_ID;
+      stateManager.setAccounts([
+        createTestAccount({ id: 'a-1', nm: 'Current', ver: 5 }),
+      ]);
+
+      fireSSE('account', {
+        eventType: 'account',
+        operation: 'updated',
+        entityId: 'a-1',
+        budgetId: BUDGET_ID,
+        timestamp: NOW,
+        data: createTestAccount({ id: 'a-1', nm: 'Stale', ver: 3 }),
+        metadata: { eventId: 'evt-stale' },
+      });
+
+      expect(stateManager.currentAccounts![0].nm).toBe('Current');
+      expect(mockEventAckService.queueAck).toHaveBeenCalledWith('evt-stale');
+    });
+
+    it('entity event arriving before the entity array is loaded is ACKed', () => {
+      stateManager.budgetId = BUDGET_ID;
+      // accounts never loaded: currentAccounts is null
+
+      fireSSE('account', {
+        eventType: 'account',
+        operation: 'created',
+        entityId: 'a-1',
+        budgetId: BUDGET_ID,
+        timestamp: NOW,
+        data: createTestAccount({ id: 'a-1' }),
+        metadata: { eventId: 'evt-null-array' },
+      });
+
+      expect(stateManager.currentAccounts).toBeNull();
+      expect(mockEventAckService.queueAck).toHaveBeenCalledWith(
+        'evt-null-array',
+      );
+    });
+
+    it('budget event arriving before budgets are loaded is ACKed', () => {
+      // budgets never loaded: currentBudgets is null
+      fireSSE('budget', {
+        eventType: 'budget',
+        operation: 'created',
+        entityId: 'b-1',
+        timestamp: NOW,
+        data: createTestBudget({ id: 'b-1' }),
+        metadata: { eventId: 'evt-budgets-null' },
+      });
+
+      expect(stateManager.currentBudgets).toBeNull();
+      expect(mockEventAckService.queueAck).toHaveBeenCalledWith(
+        'evt-budgets-null',
+      );
+    });
+
+    it('item-event arriving before changes are loaded is ACKed', () => {
+      stateManager.budgetId = BUDGET_ID;
+      // changes never loaded: rawChanges is null
+
+      fireSSE('item-event', {
+        eventType: 'item-event',
+        operation: 'created',
+        entityId: 's-1',
+        budgetId: BUDGET_ID,
+        itemId: 'i-1',
+        timestamp: NOW,
+        data: createTestChange({ itemId: 'i-1', schId: 's-1', pos: 0 }),
+        metadata: { eventId: 'evt-changes-null' },
+      });
+
+      expect(mockEventAckService.queueAck).toHaveBeenCalledWith(
+        'evt-changes-null',
+      );
+    });
+
+    it('wrong-budget bulk event is ACKed', () => {
+      stateManager.budgetId = BUDGET_ID;
+
+      fireSSE('bulk', {
+        eventType: 'bulk',
+        operation: 'updated',
+        budgetId: 'different-budget',
+        timestamp: NOW,
+        changes: [],
+        metadata: { eventId: 'evt-bulk-wrong-budget' },
+      });
+
+      expect(mockEventAckService.queueAck).toHaveBeenCalledWith(
+        'evt-bulk-wrong-budget',
+      );
+    });
+
+    it('out-of-order bulk event is ACKed', () => {
+      stateManager.budgetId = BUDGET_ID;
+      stateManager.lastEventTimestamp = Date.parse('2026-06-10T12:00:00.000Z');
+
+      fireSSE('bulk', {
+        eventType: 'bulk',
+        operation: 'updated',
+        budgetId: BUDGET_ID,
+        timestamp: '2026-06-10T11:00:00.000Z',
+        changes: [],
+        metadata: { eventId: 'evt-bulk-out-of-order' },
+      });
+
+      expect(mockEventAckService.queueAck).toHaveBeenCalledWith(
+        'evt-bulk-out-of-order',
+      );
+    });
+
+    it('bulk event missing its changes array is ACKed', () => {
+      stateManager.budgetId = BUDGET_ID;
+
+      fireSSE('bulk', {
+        eventType: 'bulk',
+        operation: 'updated',
+        budgetId: BUDGET_ID,
+        timestamp: NOW,
+        metadata: { eventId: 'evt-bulk-malformed' },
+      });
+
+      expect(mockEventAckService.queueAck).toHaveBeenCalledWith(
+        'evt-bulk-malformed',
+      );
+    });
+
+    it('wrong-budget composite event is ACKed', () => {
+      stateManager.budgetId = BUDGET_ID;
+
+      fireSSE('composite', {
+        eventType: 'composite',
+        operation: 'deleted',
+        budgetId: 'different-budget',
+        timestamp: NOW,
+        affectedEntities: { items: ['i-1'] },
+        metadata: { eventId: 'evt-composite-wrong-budget' },
+      });
+
+      expect(mockEventAckService.queueAck).toHaveBeenCalledWith(
+        'evt-composite-wrong-budget',
+      );
+    });
+
+    it('out-of-order composite event is ACKed', () => {
+      stateManager.budgetId = BUDGET_ID;
+      stateManager.lastEventTimestamp = Date.parse('2026-06-10T12:00:00.000Z');
+
+      fireSSE('composite', {
+        eventType: 'composite',
+        operation: 'deleted',
+        budgetId: BUDGET_ID,
+        timestamp: '2026-06-10T11:00:00.000Z',
+        affectedEntities: { items: ['i-1'] },
+        metadata: { eventId: 'evt-composite-out-of-order' },
+      });
+
+      expect(mockEventAckService.queueAck).toHaveBeenCalledWith(
+        'evt-composite-out-of-order',
+      );
+    });
+
+    it('composite event without affectedEntities is ACKed', () => {
+      stateManager.budgetId = BUDGET_ID;
+
+      fireSSE('composite', {
+        eventType: 'composite',
+        operation: 'deleted',
+        budgetId: BUDGET_ID,
+        timestamp: NOW,
+        metadata: { eventId: 'evt-composite-empty' },
+      });
+
+      expect(mockEventAckService.queueAck).toHaveBeenCalledWith(
+        'evt-composite-empty',
+      );
+    });
+
+    it('composite event needing a reload with no entity loader is NOT ACKed (error path)', () => {
+      stateManager.budgetId = BUDGET_ID;
+      // No entity loader registered: handler cannot process; replay may
+      // succeed after initialization, so the event must stay un-ACKed.
+
+      fireSSE('composite', {
+        eventType: 'composite',
+        operation: 'updated',
+        budgetId: BUDGET_ID,
+        timestamp: NOW,
+        affectedEntities: { items: ['i-1'] },
+        metadata: { eventId: 'evt-composite-no-loader' },
+      });
+
+      expect(mockEventAckService.queueAck).not.toHaveBeenCalled();
+    });
+
+    it('composite event whose entity reload fails is NOT ACKed (error path)', async () => {
+      stateManager.budgetId = BUDGET_ID;
+      stateManager.setEntityLoader({
+        loadBudgets: vi.fn().mockResolvedValue(undefined),
+        loadAccounts: vi.fn().mockResolvedValue(undefined),
+        loadCategories: vi.fn().mockResolvedValue(undefined),
+        loadItems: vi.fn().mockRejectedValue(new Error('network down')),
+        loadChanges: vi.fn().mockResolvedValue(undefined),
+      });
+
+      const consoleError = vi
+        .spyOn(console, 'error')
+        .mockImplementation(() => {});
+
+      fireSSE('composite', {
+        eventType: 'composite',
+        operation: 'updated',
+        budgetId: BUDGET_ID,
+        timestamp: NOW,
+        affectedEntities: { items: ['i-1'] },
+        metadata: { eventId: 'evt-composite-reload-failed' },
+      });
+
+      // Let the rejected reload promise settle
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(mockEventAckService.queueAck).not.toHaveBeenCalled();
+      consoleError.mockRestore();
     });
   });
 

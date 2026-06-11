@@ -108,10 +108,15 @@ export class SSEConnectionManager {
       console.error('[SSE] Failed to register connection:', err);
     });
 
+    // Not awaited; must be .catch-wrapped because the client can disconnect
+    // between addConnection and this write. Under Node (USE_HTTP2 staging
+    // path) an unhandled rejection terminates the process.
     this.sendToConnection(connection, {
       type: 'connected',
       timestamp: new Date().toISOString(),
       connectionId,
+    }).catch(() => {
+      this.removeConnection(connectionId);
     });
 
     this.sendPendingEvents(connection).catch((error) => {

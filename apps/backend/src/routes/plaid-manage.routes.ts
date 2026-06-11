@@ -69,6 +69,7 @@ app.put(
   jsonValidator(LinkBudgetAccountRequestSchema),
   async (c) => {
     const pgUserId = c.get('pgUserId')!;
+    const user = c.get('user');
     const plaidAccountId = c.req.param('accountId');
     const { budgetAccountId } = c.req.valid('json');
 
@@ -81,7 +82,7 @@ app.put(
 
     try {
       // Wrap both link operations in a transaction for atomicity
-      await transaction(async (txClient) => {
+      const linkedItemId = await transaction(async (txClient) => {
         const plaidRepo = createPlaidRepository(txClient);
 
         // Verify ownership of Plaid account
@@ -128,7 +129,27 @@ app.put(
             message: 'You must be the budget owner to link bank accounts',
           });
         }
+
+        return account.plaid_item_id;
       });
+
+      // Publish SSE event so other devices refresh link state (non-critical)
+      try {
+        const item = await createPlaidRepository().getItemById(
+          pgUserId,
+          linkedItemId,
+        );
+        if (item) {
+          const event = createPlaidItemUpdatedEvent(
+            user.uid,
+            item.id,
+            item.status,
+          );
+          await publishPlaidEvent(event);
+        }
+      } catch (sseError) {
+        console.warn('[Plaid] Failed to publish SSE event:', sseError);
+      }
 
       return c.json({ success: true });
     } catch (error) {
@@ -151,6 +172,7 @@ app.put(
 // Premium: REQUIRED
 app.delete('/accounts/:accountId/link', requirePremium, async (c) => {
   const pgUserId = c.get('pgUserId')!;
+  const user = c.get('user');
   const plaidAccountId = c.req.param('accountId');
 
   // Validate UUID format
@@ -162,7 +184,7 @@ app.delete('/accounts/:accountId/link', requirePremium, async (c) => {
 
   try {
     // Wrap both unlink operations in a transaction for atomicity
-    await transaction(async (txClient) => {
+    const unlinkedItemId = await transaction(async (txClient) => {
       const plaidRepo = createPlaidRepository(txClient);
 
       // Verify ownership of Plaid account
@@ -197,7 +219,27 @@ app.delete('/accounts/:accountId/link', requirePremium, async (c) => {
 
       // Unlink the account (clears plaid_accounts.budget_account_id)
       await plaidRepo.unlinkFromBudgetAccount(pgUserId, plaidAccountId);
+
+      return account.plaid_item_id;
     });
+
+    // Publish SSE event so other devices refresh link state (non-critical)
+    try {
+      const item = await createPlaidRepository().getItemById(
+        pgUserId,
+        unlinkedItemId,
+      );
+      if (item) {
+        const event = createPlaidItemUpdatedEvent(
+          user.uid,
+          item.id,
+          item.status,
+        );
+        await publishPlaidEvent(event);
+      }
+    } catch (sseError) {
+      console.warn('[Plaid] Failed to publish SSE event:', sseError);
+    }
 
     return c.json({ success: true });
   } catch (error) {

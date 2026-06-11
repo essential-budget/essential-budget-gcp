@@ -37,6 +37,9 @@ export function handleBulkUpdate(
   },
 ): void {
   if (event.budgetId && event.budgetId !== store.budgetId) {
+    // Deliberate skip: wrong budget. ACK so the server does not replay the
+    // event on every reconnect; a budget switch reloads everything anyway.
+    acknowledgeEvent(event);
     return;
   }
 
@@ -54,6 +57,9 @@ export function handleBulkUpdate(
       );
 
       store.refetchCurrentBudget();
+      // Deliberate skip: recovery happens via the refetch above, so replaying
+      // this event would never apply. ACK it.
+      acknowledgeEvent(event);
       return;
     }
 
@@ -62,6 +68,8 @@ export function handleBulkUpdate(
 
   if (!event.changes || !Array.isArray(event.changes)) {
     console.warn('[SSE] Bulk event missing changes array');
+    // Deliberate skip: malformed event; replaying it would never apply.
+    acknowledgeEvent(event);
     return;
   }
 
@@ -82,7 +90,15 @@ export function handleBulkUpdate(
     if (current) {
       const updated = current.map((budget) => {
         const change = budgetChanges.find((c) => c.entityId === budget.id);
-        return change && change.data ? (change.data as Budget) : budget;
+        if (!change?.data) return budget;
+        const incoming = change.data as Budget;
+        if (store.isStaleVersion(incoming.ver, budget.ver)) {
+          console.debug(
+            `[SSE] Skipping stale budget in bulk update: event v${incoming.ver} <= local v${budget.ver}`,
+          );
+          return budget;
+        }
+        return incoming;
       });
       store.setBudgets(updated);
     }
@@ -93,7 +109,15 @@ export function handleBulkUpdate(
     if (current) {
       const updated = current.map((account) => {
         const change = accountChanges.find((c) => c.entityId === account.id);
-        return change && change.data ? (change.data as Account) : account;
+        if (!change?.data) return account;
+        const incoming = change.data as Account;
+        if (store.isStaleVersion(incoming.ver, account.ver)) {
+          console.debug(
+            `[SSE] Skipping stale account in bulk update: event v${incoming.ver} <= local v${account.ver}`,
+          );
+          return account;
+        }
+        return incoming;
       });
       store.setAccounts(updated);
     }
@@ -104,7 +128,15 @@ export function handleBulkUpdate(
     if (current) {
       const updated = current.map((category) => {
         const change = categoryChanges.find((c) => c.entityId === category.id);
-        return change && change.data ? (change.data as Category) : category;
+        if (!change?.data) return category;
+        const incoming = change.data as Category;
+        if (store.isStaleVersion(incoming.ver, category.ver)) {
+          console.debug(
+            `[SSE] Skipping stale category in bulk update: event v${incoming.ver} <= local v${category.ver}`,
+          );
+          return category;
+        }
+        return incoming;
       });
       store.setCategories(updated);
     }
@@ -115,9 +147,15 @@ export function handleBulkUpdate(
     if (current) {
       const updated = current.map((item) => {
         const change = itemChanges.find((c) => c.entityId === item.id);
-        return change && change.data
-          ? normalizeItemDates(change.data as Item)
-          : item;
+        if (!change?.data) return item;
+        const incoming = normalizeItemDates(change.data as Item);
+        if (store.isStaleVersion(incoming.ver, item.ver)) {
+          console.debug(
+            `[SSE] Skipping stale item in bulk update: event v${incoming.ver} <= local v${item.ver}`,
+          );
+          return item;
+        }
+        return incoming;
       });
       store.setItems(updated);
     }
@@ -139,7 +177,13 @@ export function handleBulkUpdate(
           );
 
           if (index >= 0) {
-            updated[index] = changeData;
+            if (store.isStaleVersion(changeData.ver, updated[index].ver)) {
+              console.debug(
+                `[SSE] Skipping stale item-event in bulk update: event v${changeData.ver} <= local v${updated[index].ver}`,
+              );
+            } else {
+              updated[index] = changeData;
+            }
           } else {
             updated.push(changeData);
           }
@@ -186,6 +230,9 @@ export function handleCompositeUpdate(
   },
 ): void {
   if (event.budgetId && event.budgetId !== store.budgetId) {
+    // Deliberate skip: wrong budget. ACK so the server does not replay the
+    // event on every reconnect; a budget switch reloads everything anyway.
+    acknowledgeEvent(event);
     return;
   }
 
@@ -203,6 +250,9 @@ export function handleCompositeUpdate(
       );
 
       store.refetchCurrentBudget();
+      // Deliberate skip: recovery happens via the refetch above, so replaying
+      // this event would never apply. ACK it.
+      acknowledgeEvent(event);
       return;
     }
 
@@ -213,7 +263,11 @@ export function handleCompositeUpdate(
     store.confirmOptimistic(event.correlationId, null);
   }
 
-  if (!event.affectedEntities) return;
+  if (!event.affectedEntities) {
+    // Deliberate skip: nothing to apply; replaying it would never apply.
+    acknowledgeEvent(event);
+    return;
+  }
 
   const {
     budgets: budgetIds,

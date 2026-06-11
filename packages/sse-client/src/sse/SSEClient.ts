@@ -130,7 +130,13 @@ export class SSEClient {
       return;
     }
     if (typeof document !== 'undefined' && document.hidden) return;
-    if (!this.circuitBreaker.canAttemptConnection()) return;
+    if (!this.circuitBreaker.canAttemptConnection()) {
+      // Self-heal: without this, a caller blocked by the open breaker would
+      // leave no retry armed and the client could stay disconnected for the
+      // whole session (no lifecycle transition = no further connect() call).
+      this.scheduleBreakerHalfOpenRetry();
+      return;
+    }
 
     this.pendingReconnect = false;
     this.isConnecting = true;
@@ -232,6 +238,11 @@ export class SSEClient {
           this.scheduleReconnect();
         });
     } catch {
+      // Supersede guard (mirrors the transport .catch above): if a newer
+      // connect() took over while our getToken() was pending and then
+      // rejected, mutating shared state here would clobber the live
+      // connection and can spawn a duplicate stream on the next timer.
+      if (this.abortController !== currentAbortController) return;
       this.connectedFlag = false;
       this.isConnecting = false;
       this.abortController = null;
@@ -528,7 +539,17 @@ export class SSEClient {
       this.pendingReconnect = true;
       return;
     }
-    if (!this.circuitBreaker.canAttemptConnection()) return;
+    if (!this.circuitBreaker.canAttemptConnection()) {
+      // Previously this returned with NO timer armed, so once the breaker
+      // opened (3 failures, e.g. one brief server blip) an actively used
+      // visible tab had no internal retry path left: every external
+      // re-trigger is transition-based (visibility/online/inactivity) and a
+      // continuously active tab never fires one. Sync stayed dead for the
+      // session. Instead, arm a single retry for when the breaker reaches
+      // half-open.
+      this.scheduleBreakerHalfOpenRetry();
+      return;
+    }
 
     if (!this.disconnectedSince) {
       this.disconnectedSince = new Date();
@@ -564,5 +585,35 @@ export class SSEClient {
       this.reconnectDelay * this.reconnectMultiplier,
       this.maxReconnectDelay,
     );
+  }
+
+  /**
+   * Arm a single retry for when the open circuit breaker reaches half-open.
+   *
+   * Never tightens the retry loop: the delay is the breaker's own remaining
+   * cooldown plus positive jitter (so the attempt lands strictly after the
+   * half-open boundary and mass reconnections do not align). If the
+   * half-open attempt fails, the breaker re-opens and the failure path
+   * re-arms via scheduleReconnect(), so the steady-state retry period while
+   * the server is down equals the breaker cooldown (5 min by default).
+   * Cleared by disconnect() like the regular reconnect timer.
+   */
+  private scheduleBreakerHalfOpenRetry(): void {
+    if (this.reconnectTimer) return;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+
+    const waitMs = this.circuitBreaker.getTimeUntilHalfOpen();
+    const jitterMs = 1000 + Math.floor(Math.random() * 2000);
+
+    this.reconnectTimer = setTimeout(() => {
+      this.reconnectTimer = null;
+      if (typeof document !== 'undefined' && document.hidden) {
+        // Same deferral as scheduleReconnect's hidden branch: let
+        // handleBecameActive pick the reconnect up on tab resume.
+        this.pendingReconnect = true;
+        return;
+      }
+      this.connect();
+    }, waitMs + jitterMs);
   }
 }

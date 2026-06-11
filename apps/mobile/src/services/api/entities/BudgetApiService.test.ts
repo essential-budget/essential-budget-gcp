@@ -11,6 +11,9 @@ import type { Budget } from '@my-eb-app/shared/types/budget-tracker';
 const mockRequest = vi.fn();
 const mockSetBudgets = vi.fn();
 const mockSetBudgetCreationUsage = vi.fn();
+const mockTrackOptimistic = vi.fn();
+const mockHasPendingOptimistic = vi.fn().mockReturnValue(false);
+const mockConfirmOptimistic = vi.fn();
 let mockCurrentBudgets: Budget[] | null = [];
 let mockCurrentUsage: { used: number; limit: number } | null = null;
 
@@ -33,6 +36,9 @@ vi.mock('../EntityStateStore', () => ({
       },
       setBudgets: mockSetBudgets,
       setBudgetCreationUsage: mockSetBudgetCreationUsage,
+      trackOptimistic: mockTrackOptimistic,
+      hasPendingOptimistic: mockHasPendingOptimistic,
+      confirmOptimistic: mockConfirmOptimistic,
     }),
   },
 }));
@@ -99,6 +105,58 @@ describe('BudgetApiService', () => {
         used: 1,
         limit: 3,
       });
+    });
+  });
+
+  describe('createBudget - HTTP-response fallback for optimistic create', () => {
+    const mockBudget: Budget = {
+      id: 'budget-123',
+      nm: 'Test Budget',
+      cur: 'USD',
+      sort: 1,
+      upd: new Date().toISOString(),
+    };
+
+    it('confirms the pending optimistic entry from the HTTP response when SSE has not arrived (HTTP-first)', async () => {
+      mockRequest.mockResolvedValue(mockBudget);
+      mockHasPendingOptimistic.mockReturnValue(true);
+
+      await service.createBudget(mockBudget, {
+        optimistic: true,
+        correlationId: 'corr-b1',
+      });
+
+      expect(mockTrackOptimistic).toHaveBeenCalledWith(
+        'corr-b1',
+        expect.objectContaining({
+          entityType: 'budget',
+          operation: 'create',
+          tempId: 'temp-corr-b1',
+        }),
+      );
+      expect(mockHasPendingOptimistic).toHaveBeenCalledWith('corr-b1');
+      expect(mockConfirmOptimistic).toHaveBeenCalledWith('corr-b1', mockBudget);
+    });
+
+    it('does not re-confirm when the SSE event already confirmed (SSE-first)', async () => {
+      mockRequest.mockResolvedValue(mockBudget);
+      mockHasPendingOptimistic.mockReturnValue(false);
+
+      await service.createBudget(mockBudget, {
+        optimistic: true,
+        correlationId: 'corr-b2',
+      });
+
+      expect(mockConfirmOptimistic).not.toHaveBeenCalled();
+    });
+
+    it('does not confirm on the non-optimistic path', async () => {
+      mockRequest.mockResolvedValue(mockBudget);
+      mockHasPendingOptimistic.mockReturnValue(true);
+
+      await service.createBudget(mockBudget);
+
+      expect(mockConfirmOptimistic).not.toHaveBeenCalled();
     });
   });
 

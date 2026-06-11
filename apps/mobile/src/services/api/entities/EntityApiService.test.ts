@@ -21,13 +21,20 @@ const { mockApiClient, mockStateManager, mockEnhancedMutation } = vi.hoisted(
       budgetId: 'budget-1',
       currentItems: [] as any[],
       currentAccounts: [] as any[],
+      currentCategories: [] as any[],
       currentSelectedItem: null as any,
       currentSelectedAccount: null as any,
+      currentSelectedCategory: null as any,
       setItems: vi.fn(),
       setAccounts: vi.fn(),
+      setCategories: vi.fn(),
       setSelectedItem: vi.fn(),
       setSelectedAccount: vi.fn(),
+      setSelectedCategory: vi.fn(),
       trackOptimistic: vi.fn(),
+      hasPendingOptimistic: vi.fn().mockReturnValue(false),
+      confirmOptimistic: vi.fn(),
+      rollbackOptimistic: vi.fn(),
       getInstance: vi.fn(),
     },
     mockEnhancedMutation: {
@@ -84,6 +91,8 @@ vi.mock('@my-eb-app/shared/schemas', () => ({
   UpdateItemSchema: { safeParse: () => ({ success: true }) },
   AccountSchema: { safeParse: () => ({ success: true }) },
   UpdateAccountSchema: { safeParse: () => ({ success: true }) },
+  CategorySchema: { safeParse: () => ({ success: true }) },
+  UpdateCategorySchema: { safeParse: () => ({ success: true }) },
   ScheduleBaseSchema: {},
 }));
 
@@ -95,6 +104,7 @@ vi.mock('@my-eb-app/shared', () => ({
 
 import { ItemApiService } from './ItemApiService';
 import { AccountApiService } from './AccountApiService';
+import { CategoryApiService } from './CategoryApiService';
 
 describe('ItemApiService - Optimistic Updates', () => {
   let itemService: ItemApiService;
@@ -239,6 +249,79 @@ describe('ItemApiService - Optimistic Updates', () => {
       expect(
         lastCallItems.find((i: any) => i.id === 'temp-corr-456'),
       ).toBeUndefined();
+    });
+
+    it('confirms the pending optimistic entry from the HTTP response when SSE has not arrived (HTTP-first)', async () => {
+      const newItem = {
+        id: '',
+        nm: 'New Item',
+        bgt: 'budget-1',
+        act: 'acc-1',
+        cat: 'cat-1',
+        upd: '',
+        auto: false,
+        sort: 1,
+        sch: [],
+      };
+      const created = { ...newItem, id: 'real-1' };
+      mockApiClient.request.mockResolvedValue(created);
+      mockStateManager.hasPendingOptimistic.mockReturnValue(true);
+
+      await itemService.createItem(newItem as any, {
+        optimistic: true,
+        correlationId: 'corr-123',
+      });
+
+      expect(mockStateManager.hasPendingOptimistic).toHaveBeenCalledWith(
+        'corr-123',
+      );
+      expect(mockStateManager.confirmOptimistic).toHaveBeenCalledWith(
+        'corr-123',
+        created,
+      );
+    });
+
+    it('does not re-confirm when the SSE event already confirmed (SSE-first)', async () => {
+      const newItem = {
+        id: '',
+        nm: 'New Item',
+        bgt: 'budget-1',
+        act: 'acc-1',
+        cat: 'cat-1',
+        upd: '',
+        auto: false,
+        sort: 1,
+        sch: [],
+      };
+      mockApiClient.request.mockResolvedValue({ ...newItem, id: 'real-1' });
+      mockStateManager.hasPendingOptimistic.mockReturnValue(false);
+
+      await itemService.createItem(newItem as any, {
+        optimistic: true,
+        correlationId: 'corr-123',
+      });
+
+      expect(mockStateManager.confirmOptimistic).not.toHaveBeenCalled();
+    });
+
+    it('does not confirm on the non-optimistic path', async () => {
+      const newItem = {
+        id: '',
+        nm: 'New Item',
+        bgt: 'budget-1',
+        act: 'acc-1',
+        cat: 'cat-1',
+        upd: '',
+        auto: false,
+        sort: 1,
+        sch: [],
+      };
+      mockApiClient.request.mockResolvedValue({ ...newItem, id: 'real-1' });
+      mockStateManager.hasPendingOptimistic.mockReturnValue(true);
+
+      await itemService.createItem(newItem as any);
+
+      expect(mockStateManager.confirmOptimistic).not.toHaveBeenCalled();
     });
   });
 
@@ -426,6 +509,55 @@ describe('AccountApiService - Optimistic Updates', () => {
         lastCallAccounts.find((a: any) => a.id === 'temp-corr-acc-2'),
       ).toBeUndefined();
     });
+
+    it('confirms the pending optimistic entry from the HTTP response when SSE has not arrived (HTTP-first)', async () => {
+      const newAccount = {
+        id: '',
+        nm: 'Savings',
+        bgt: 'budget-1',
+        bal: 0,
+        sort: 2,
+        typ: 'savings' as const,
+        upd: '',
+      };
+      const created = { ...newAccount, id: 'real-acc-1' };
+      mockApiClient.request.mockResolvedValue(created);
+      mockStateManager.hasPendingOptimistic.mockReturnValue(true);
+
+      await accountService.createAccount(newAccount as any, {
+        optimistic: true,
+        correlationId: 'corr-acc-http',
+      });
+
+      expect(mockStateManager.confirmOptimistic).toHaveBeenCalledWith(
+        'corr-acc-http',
+        created,
+      );
+    });
+
+    it('does not re-confirm when the SSE event already confirmed (SSE-first)', async () => {
+      const newAccount = {
+        id: '',
+        nm: 'Savings',
+        bgt: 'budget-1',
+        bal: 0,
+        sort: 2,
+        typ: 'savings' as const,
+        upd: '',
+      };
+      mockApiClient.request.mockResolvedValue({
+        ...newAccount,
+        id: 'real-acc-1',
+      });
+      mockStateManager.hasPendingOptimistic.mockReturnValue(false);
+
+      await accountService.createAccount(newAccount as any, {
+        optimistic: true,
+        correlationId: 'corr-acc-http',
+      });
+
+      expect(mockStateManager.confirmOptimistic).not.toHaveBeenCalled();
+    });
   });
 
   describe('updateAccount via executeMutation', () => {
@@ -515,5 +647,84 @@ describe('AccountApiService - Optimistic Updates', () => {
         expect.arrayContaining([expect.objectContaining({ id: 'acc-1' })]),
       );
     });
+  });
+});
+
+describe('CategoryApiService - Optimistic Create HTTP Fallback', () => {
+  let categoryService: CategoryApiService;
+
+  beforeEach(() => {
+    (CategoryApiService as any).instance = undefined;
+    categoryService = CategoryApiService.getInstance();
+    vi.clearAllMocks();
+
+    mockStateManager.budgetId = 'budget-1';
+    mockStateManager.currentCategories = [];
+  });
+
+  const newCategory = {
+    id: '',
+    nm: 'Groceries',
+    bgt: 'budget-1',
+    typ: 'E',
+    sort: 1,
+    upd: '',
+  };
+
+  it('confirms the pending optimistic entry from the HTTP response when SSE has not arrived (HTTP-first)', async () => {
+    const created = { ...newCategory, id: 'real-cat-1' };
+    mockEnhancedMutation.executeMutation.mockResolvedValue(created);
+    mockStateManager.hasPendingOptimistic.mockReturnValue(true);
+
+    await categoryService.createCategory(newCategory as any, {
+      optimistic: true,
+      correlationId: 'corr-cat-1',
+    });
+
+    expect(mockStateManager.trackOptimistic).toHaveBeenCalledWith(
+      'corr-cat-1',
+      expect.objectContaining({
+        entityType: 'category',
+        operation: 'create',
+        tempId: 'temp-corr-cat-1',
+      }),
+    );
+    expect(mockStateManager.confirmOptimistic).toHaveBeenCalledWith(
+      'corr-cat-1',
+      created,
+    );
+  });
+
+  it('does not re-confirm when the SSE event already confirmed (SSE-first)', async () => {
+    mockEnhancedMutation.executeMutation.mockResolvedValue({
+      ...newCategory,
+      id: 'real-cat-1',
+    });
+    mockStateManager.hasPendingOptimistic.mockReturnValue(false);
+
+    await categoryService.createCategory(newCategory as any, {
+      optimistic: true,
+      correlationId: 'corr-cat-1',
+    });
+
+    expect(mockStateManager.confirmOptimistic).not.toHaveBeenCalled();
+  });
+
+  it('rolls back the pending optimistic entry when the mutation fails', async () => {
+    mockEnhancedMutation.executeMutation.mockRejectedValue(
+      new Error('network down'),
+    );
+
+    await expect(
+      categoryService.createCategory(newCategory as any, {
+        optimistic: true,
+        correlationId: 'corr-cat-err',
+      }),
+    ).rejects.toThrow('network down');
+
+    expect(mockStateManager.rollbackOptimistic).toHaveBeenCalledWith(
+      'corr-cat-err',
+    );
+    expect(mockStateManager.confirmOptimistic).not.toHaveBeenCalled();
   });
 });

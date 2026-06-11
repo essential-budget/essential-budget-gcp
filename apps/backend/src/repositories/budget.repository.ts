@@ -12,7 +12,6 @@ import {
   createCompositeChangeEvent,
 } from '../types/events';
 import type { BudgetRow } from '../db/types.generated';
-import { createUserRepository } from './user.repository';
 import { VersionConflictError } from '../errors/version-conflict.error';
 
 /**
@@ -975,28 +974,26 @@ export class BudgetRepository extends BaseRepository<Budget> {
           AND permission = 'owner'
           AND accepted_at IS NOT NULL
       `;
-    });
 
-    // Emit event for SSE (outside transaction - event publishing is idempotent)
-    const userRepo = createUserRepository();
-    const firebaseUid = await userRepo.getFirebaseUid(userId);
-    if (firebaseUid) {
-      this.emit('budget:access-changed', {
-        budgetId,
-        sharedWithUserId: userId,
-        firebaseUid,
-        newPermission: 'edit',
-      });
-    }
+      // Publish personalized 'updated' events to every member so the demoted
+      // owner loses owner UI and other members see the permission change.
+      // Runs in webhook context (no acting firebaseUid); events are routed
+      // per recipient, so this.firebaseUid is not required. Events queue via
+      // eventQueue and flush after commit.
+      await this.publishBudgetUpdateToAllUsers('updated', userId, budgetId);
+    });
   }
 
   /**
    * Revoke all non-owner shares for a budget
    * Used when no premium owners remain
    * Returns the list of revoked shares for notification purposes
+   * @param ownerUserId - PostgreSQL ID of a remaining owner (the user whose
+   *   premium expired); used for the RLS-checked SSE fan-out to remaining members
    */
   async revokeAllNonOwnerShares(
     budgetId: string,
+    ownerUserId: string,
   ): Promise<Array<{ userId: string; firebaseUid: string | null }>> {
     // Wrap in transaction with FOR UPDATE to prevent TOCTOU race condition
     const affectedUsers = await this.executeInTransaction(async () => {
@@ -1022,19 +1019,38 @@ export class BudgetRepository extends BaseRepository<Budget> {
           AND accepted_at IS NOT NULL
       `;
 
+      // Send 'deleted' to each revoked user so the budget disappears from
+      // their list (mirrors revokeShare). Runs in webhook context (no acting
+      // firebaseUid); events are routed per recipient. Events queue via
+      // eventQueue and flush after commit.
+      const budget = await this.findById(budgetId);
+      if (budget) {
+        for (const user of users) {
+          if (user.firebase_uid) {
+            await this.publishEvent(
+              createBudgetChangeEvent(
+                'deleted',
+                user.firebase_uid,
+                budgetId,
+                budget,
+                [user.firebase_uid],
+                this.correlationId,
+              ),
+            );
+          }
+        }
+      }
+
+      // Send personalized 'updated' events to the remaining members (the
+      // owners) so share counts and sharing state refresh
+      await this.publishBudgetUpdateToAllUsers(
+        'updated',
+        ownerUserId,
+        budgetId,
+      );
+
       return users;
     });
-
-    // Emit events for SSE (outside transaction)
-    for (const user of affectedUsers) {
-      if (user.firebase_uid) {
-        this.emit('budget:share-revoked', {
-          budgetId,
-          sharedWithUserId: user.user_id,
-          firebaseUid: user.firebase_uid,
-        });
-      }
-    }
 
     return affectedUsers.map((u) => ({
       userId: u.user_id,
@@ -1338,8 +1354,11 @@ export class BudgetRepository extends BaseRepository<Budget> {
    * Publish personalized budget update events to all users with access
    * Each user receives the budget with a share count that excludes themselves
    * Uses getBudgetUserMapping to include public budget subscribers when applicable
+   *
+   * Public so other repositories (e.g. user deletion) can fan out budget
+   * updates without duplicating the personalization logic.
    */
-  private async publishBudgetUpdateToAllUsers(
+  async publishBudgetUpdateToAllUsers(
     operation: 'created' | 'updated' | 'deleted',
     pgUserId: string,
     budgetId: string,
@@ -1625,28 +1644,6 @@ export class BudgetRepository extends BaseRepository<Budget> {
     }
 
     return share;
-  }
-
-  /**
-   * Accept a budget share invitation
-   */
-  async acceptShare(budgetId: string, userId: string, email: string) {
-    const [updated] = await this.sqlClient`
-      UPDATE budget_access
-      SET
-        shared_with_user_id = ${userId}::uuid,
-        accepted_at = NOW()
-      WHERE budget_id = ${budgetId}::uuid
-        AND LOWER(shared_with_email) = LOWER(${email})
-        AND accepted_at IS NULL
-      RETURNING *
-    `;
-
-    if (updated) {
-      this.emit('budget:share-accepted', { budgetId, userId, email });
-    }
-
-    return updated;
   }
 
   /**
@@ -2116,6 +2113,28 @@ export class BudgetRepository extends BaseRepository<Budget> {
 
     if (!result) {
       throw new Error('Failed to add public budget');
+    }
+
+    // Send 'created' SSE event to the user so the budget appears in their
+    // list on all of their devices (mirrors removePublicBudget)
+    if (!this.firebaseUid) {
+      throw new Error(
+        '[ADD PUBLIC BUDGET] Missing firebaseUid! Cannot route SSE events.',
+      );
+    }
+
+    const budget = await this.findById(budgetId, userId);
+    if (budget) {
+      await this.publishEvent(
+        createBudgetChangeEvent(
+          'created',
+          this.firebaseUid,
+          budgetId,
+          budget,
+          [this.firebaseUid],
+          this.correlationId,
+        ),
+      );
     }
 
     return { id: result.fn_add_public_budget };

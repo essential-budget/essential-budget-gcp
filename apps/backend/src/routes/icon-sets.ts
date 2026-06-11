@@ -1156,6 +1156,21 @@ iconSetRoutes.post(
         validated.nm,
       );
 
+      // Publish SSE event for the new public copy (owner only)
+      const publishedIconSet = await iconSetRepository.findById(newIconSetId);
+      if (publishedIconSet) {
+        const event = createIconSetChangeEvent(
+          'created',
+          newIconSetId,
+          publishedIconSet,
+          user.uid,
+          correlationId,
+        );
+        redisService.publish('data-changes', event).catch((err) => {
+          logger.error('Failed to publish icon set published event', err);
+        });
+      }
+
       logger.info('Icon set published successfully', {
         originalId: iconSetId,
         newId: newIconSetId,
@@ -1238,6 +1253,21 @@ iconSetRoutes.post('/:id/revoke', async (c) => {
 
     if (!success) {
       return c.json({ error: 'Icon set not found or not owned by user' }, 404);
+    }
+
+    // Publish SSE event for real-time sync (owner only)
+    const revokedIconSet = await iconSetRepository.findById(iconSetId);
+    if (revokedIconSet) {
+      const event = createIconSetChangeEvent(
+        'updated',
+        iconSetId,
+        revokedIconSet,
+        user.uid,
+        correlationId,
+      );
+      redisService.publish('data-changes', event).catch((err) => {
+        logger.error('Failed to publish icon set revoked event', err);
+      });
     }
 
     logger.info('Icon set revoked successfully', { iconSetId });

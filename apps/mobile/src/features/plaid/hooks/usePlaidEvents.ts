@@ -2,7 +2,6 @@ import { useEffect, useCallback, useRef } from 'react';
 import { useIonToast } from '@ionic/react';
 import { dataSyncSSE } from '@/services/DataSyncSSEService';
 import { usePlaidAccounts } from './usePlaidAccounts';
-import { usePlaidBalances } from './usePlaidBalances';
 
 interface PlaidTransactionsFetchedData {
   itemId: string;
@@ -19,11 +18,6 @@ interface PlaidItemDeletedData {
   itemId: string;
 }
 
-interface PlaidBalanceUpdatedData {
-  accountId: string;
-  balance: number;
-}
-
 /**
  * Hook that listens for Plaid SSE events and updates local state.
  * Automatically refreshes accounts/balances when events are received
@@ -31,17 +25,14 @@ interface PlaidBalanceUpdatedData {
  */
 export function usePlaidEvents() {
   const { refresh: refreshAccounts } = usePlaidAccounts();
-  const { refresh: refreshBalances } = usePlaidBalances();
   const [presentToast] = useIonToast();
 
   // Use refs to avoid recreating handlers when refresh functions change
   const refreshAccountsRef = useRef(refreshAccounts);
-  const refreshBalancesRef = useRef(refreshBalances);
 
   useEffect(() => {
     refreshAccountsRef.current = refreshAccounts;
-    refreshBalancesRef.current = refreshBalances;
-  }, [refreshAccounts, refreshBalances]);
+  }, [refreshAccounts]);
 
   const handlePlaidTransactionsFetched = useCallback(
     async (data: PlaidTransactionsFetchedData) => {
@@ -54,13 +45,6 @@ export function usePlaidEvents() {
       }
     },
     [presentToast],
-  );
-
-  const handlePlaidBalanceUpdated = useCallback(
-    async (_data: PlaidBalanceUpdatedData) => {
-      await refreshBalancesRef.current();
-    },
-    [],
   );
 
   const handlePlaidItemUpdated = useCallback(
@@ -98,11 +82,6 @@ export function usePlaidEvents() {
       (event) => handlePlaidTransactionsFetched(event.data || event),
     );
 
-    const unsubBalance = dataSyncSSE.subscribe(
-      'plaid_balance_updated',
-      (event) => handlePlaidBalanceUpdated(event.data || event),
-    );
-
     const unsubItemUpdated = dataSyncSSE.subscribe(
       'plaid_item_updated',
       (event) => handlePlaidItemUpdated(event.data || event),
@@ -115,13 +94,11 @@ export function usePlaidEvents() {
 
     return () => {
       unsubTransactions();
-      unsubBalance();
       unsubItemUpdated();
       unsubItemDeleted();
     };
   }, [
     handlePlaidTransactionsFetched,
-    handlePlaidBalanceUpdated,
     handlePlaidItemUpdated,
     handlePlaidItemDeleted,
   ]);

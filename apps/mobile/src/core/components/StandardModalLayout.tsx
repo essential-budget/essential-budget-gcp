@@ -1,4 +1,10 @@
-import React, { useMemo, useState, useCallback, useEffect } from 'react';
+import React, {
+  useMemo,
+  useState,
+  useCallback,
+  useEffect,
+  useRef,
+} from 'react';
 import { IonContent, IonModal, IonSpinner, IonIcon } from '@ionic/react';
 import {
   closeOutline,
@@ -133,19 +139,49 @@ export default function StandardModalLayout({
     [asyncTimeout, presentToast],
   );
 
+  // The discard confirmation must run exactly once per close. handleClose
+  // pre-gates with canDismiss() so a Cancel never desyncs the parent's isOpen
+  // state, but IonModal ALSO gates every dismissal (including the programmatic
+  // isOpen=false that follows) through its own canDismiss prop. Without this
+  // flag, confirming "Discard" re-invoked the consumer's confirm function a
+  // second time mid-teardown: the duplicate alert either reappeared or failed
+  // to present, leaving the modal stuck open.
+  const dismissConfirmedRef = useRef(false);
+
+  useEffect(() => {
+    if (isOpen) {
+      dismissConfirmedRef.current = false;
+    }
+  }, [isOpen]);
+
   const handleClose = useCallback(async () => {
     // Always allow closing during loading - the user clicked close intentionally
     // Only check canDismiss for "discard unsaved changes?" prompts when NOT loading
     if (isLoading) {
+      dismissConfirmedRef.current = true;
       onClose();
       return;
     }
     const canClose =
       typeof canDismiss === 'function' ? await canDismiss() : canDismiss;
     if (canClose) {
+      dismissConfirmedRef.current = true;
       onClose();
     }
   }, [isLoading, canDismiss, onClose]);
+
+  // Single gate for IonModal's dismissal pipeline: short-circuits when the
+  // close was already confirmed via handleClose; otherwise defers to the
+  // consumer's canDismiss (covers swipe-down and backdrop dismissals).
+  const modalCanDismiss = useCallback(
+    async (data?: unknown, role?: string) => {
+      if (dismissConfirmedRef.current) return true;
+      return typeof canDismiss === 'function'
+        ? canDismiss(data, role)
+        : canDismiss;
+    },
+    [canDismiss],
+  );
 
   // Wrap async handlers
   const wrappedOnSave = wrapAsyncHandler(onSave);
@@ -260,7 +296,7 @@ export default function StandardModalLayout({
     <IonModal
       isOpen={isOpen}
       onDidDismiss={handleDidDismiss}
-      canDismiss={shouldBlockDismiss ? false : canDismiss}
+      canDismiss={shouldBlockDismiss ? false : modalCanDismiss}
       breakpoints={breakpoints}
       initialBreakpoint={initialBreakpoint}
       className={`standard-modal-layout ${useReadableFonts ? 'readable-fonts' : ''} ${className || ''}`}

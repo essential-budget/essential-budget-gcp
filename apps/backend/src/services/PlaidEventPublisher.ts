@@ -13,7 +13,6 @@ import type { BaseChangeEvent, DataChangeEvent } from '../types/events';
  */
 export type PlaidEventType =
   | 'plaid_transactions_fetched'
-  | 'plaid_balance_updated'
   | 'plaid_item_updated'
   | 'plaid_item_deleted';
 
@@ -23,13 +22,6 @@ export interface PlaidTransactionsFetchedEvent extends BaseChangeEvent {
   itemId: string;
   accountIds: string[];
   newTransactionCount: number;
-}
-
-export interface PlaidBalanceUpdatedEvent extends BaseChangeEvent {
-  eventType: 'plaid_balance_updated';
-  operation: 'updated';
-  accountId: string;
-  balance: number;
 }
 
 export interface PlaidItemUpdatedEvent extends BaseChangeEvent {
@@ -47,7 +39,6 @@ export interface PlaidItemDeletedEvent extends BaseChangeEvent {
 
 export type PlaidEvent =
   | PlaidTransactionsFetchedEvent
-  | PlaidBalanceUpdatedEvent
   | PlaidItemUpdatedEvent
   | PlaidItemDeletedEvent;
 
@@ -117,26 +108,6 @@ export function createPlaidTransactionsFetchedEvent(
     itemId,
     accountIds,
     newTransactionCount,
-    timestamp: new Date().toISOString(),
-    correlationId,
-  };
-}
-
-/**
- * Helper to create a plaid_balance_updated event
- */
-export function createPlaidBalanceUpdatedEvent(
-  firebaseUid: string,
-  accountId: string,
-  balance: number,
-  correlationId?: string,
-): PlaidBalanceUpdatedEvent {
-  return {
-    eventType: 'plaid_balance_updated',
-    operation: 'updated',
-    userId: firebaseUid,
-    accountId,
-    balance,
     timestamp: new Date().toISOString(),
     correlationId,
   };

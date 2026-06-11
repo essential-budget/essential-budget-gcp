@@ -7,6 +7,23 @@ import type {
   UpdateUserParams,
   CreateUserResult,
 } from '../types/repository-types';
+import { createCompositeChangeEvent } from '../types/events';
+import {
+  createBudgetRepository,
+  type BudgetRepository,
+} from './budget.repository';
+
+/**
+ * A budget the deleted user belonged to, captured before fn_delete_user
+ * cascades the user's budget_access rows away.
+ */
+interface BudgetAffectedByUserDeletion {
+  budgetId: string;
+  /** True when the user is the only owner: the budget cascade-deletes */
+  willBeDeleted: boolean;
+  /** Other members (and public subscribers) who must receive SSE events */
+  members: Array<{ pgUserId: string; firebaseUid: string }>;
+}
 
 /**
  * UserRepository - Stateless backend repository for user operations
@@ -342,6 +359,12 @@ export class UserRepository extends BaseRepository<User> {
       correlationId?: string;
     },
   ): Promise<void> {
+    // Capture shared-budget membership BEFORE deletion: the cascade removes
+    // the user's budget_access rows (and sole-owner budgets entirely), after
+    // which the other members can no longer be enumerated
+    const affectedBudgets = await this.getBudgetsAffectedByUserDeletion(userId);
+    const deletedUserFirebaseUid = await this.getFirebaseUid(userId);
+
     // row-security-ignore: Called after route-level authorization validates user owns account
     await this.sqlClient`
       SELECT fn_delete_user(
@@ -352,8 +375,144 @@ export class UserRepository extends BaseRepository<User> {
       )
     `;
 
-    // Emit event for SSE
-    this.emit('user:deleted', { userId });
+    // Notify remaining members of shared budgets. publishEvent queues these
+    // when an eventQueue is present (flushed post-commit) and publishes
+    // immediately otherwise, so phantom events on rollback are not possible
+    await this.publishBudgetEventsForDeletedUser(
+      affectedBudgets,
+      this.firebaseUid ?? deletedUserFirebaseUid ?? undefined,
+    );
+  }
+
+  /**
+   * Enumerate budgets the user belongs to and the OTHER members who must be
+   * notified when this user's account is deleted.
+   * A budget cascade-deletes with the user when no other accepted owner
+   * exists (fn_delete_budget_when_last_owner_removed trigger); otherwise it
+   * survives and only the user's access row is removed.
+   */
+  private async getBudgetsAffectedByUserDeletion(
+    userId: string,
+  ): Promise<BudgetAffectedByUserDeletion[]> {
+    // row-security-ignore: Enumerates the user's own budget access rows for SSE fan-out
+    const budgets = await this.sqlClient<
+      Array<{ budget_id: string; has_other_owner: boolean }>
+    >`
+      SELECT
+        ba.budget_id,
+        EXISTS (
+          SELECT 1 FROM budget_access oa
+          WHERE oa.budget_id = ba.budget_id
+            AND oa.shared_with_user_id != ${userId}::uuid
+            AND oa.permission = 'owner'
+            AND oa.accepted_at IS NOT NULL
+        ) AS has_other_owner
+      FROM budget_access ba
+      WHERE ba.shared_with_user_id = ${userId}::uuid
+        AND ba.accepted_at IS NOT NULL
+    `;
+
+    if (budgets.length === 0) {
+      return [];
+    }
+
+    const budgetIds = budgets.map((b) => b.budget_id);
+
+    // Other members with direct access, plus public budget subscribers
+    // (subscribers lose access when a sole-owner public budget cascades away)
+    // row-security-ignore: Members of budgets the deleted user belongs to, for SSE routing only
+    const members = await this.sqlClient<
+      Array<{ budget_id: string; user_id: string; firebase_uid: string }>
+    >`
+      SELECT ba.budget_id, u.id AS user_id, u.firebase_uid
+      FROM budget_access ba
+      INNER JOIN users u ON u.id = ba.shared_with_user_id
+      WHERE ba.budget_id = ANY(${budgetIds}::uuid[])
+        AND ba.shared_with_user_id != ${userId}::uuid
+        AND ba.accepted_at IS NOT NULL
+        AND (ba.expires_at IS NULL OR ba.expires_at > NOW())
+
+      UNION
+
+      SELECT pbu.budget_id, u.id AS user_id, u.firebase_uid
+      FROM public_budget_users pbu
+      INNER JOIN users u ON u.id = pbu.user_id
+      WHERE pbu.budget_id = ANY(${budgetIds}::uuid[])
+        AND pbu.user_id != ${userId}::uuid
+    `;
+
+    return budgets.map((b) => ({
+      budgetId: b.budget_id,
+      willBeDeleted: !b.has_other_owner,
+      members: members
+        .filter((m) => m.budget_id === b.budget_id)
+        .map((m) => ({ pgUserId: m.user_id, firebaseUid: m.firebase_uid })),
+    }));
+  }
+
+  /**
+   * Publish budget SSE events to the remaining members of budgets the
+   * deleted user belonged to:
+   * - Budgets without another owner cascade-delete with the user; remaining
+   *   members get the same composite cascade-delete event the budget delete
+   *   path publishes (BudgetRepository.delete)
+   * - Budgets with another owner survive; remaining members get personalized
+   *   'updated' events (share count and sharing state changed)
+   */
+  private async publishBudgetEventsForDeletedUser(
+    affectedBudgets: BudgetAffectedByUserDeletion[],
+    actorFirebaseUid: string | undefined,
+  ): Promise<void> {
+    const budgetRepo = this.createBudgetRepositoryForEvents();
+
+    for (const affected of affectedBudgets) {
+      if (affected.members.length === 0) {
+        continue;
+      }
+
+      if (affected.willBeDeleted) {
+        await this.publishEvent(
+          createCompositeChangeEvent(
+            'deleted',
+            {
+              budgets: [affected.budgetId],
+              // fn_delete_user cascades all related data
+            },
+            {
+              action: 'budget-cascade-delete',
+              primaryEntityId: affected.budgetId,
+              description: 'Budget and all related data deleted',
+            },
+            actorFirebaseUid,
+            affected.budgetId,
+            affected.members.map((m) => m.firebaseUid),
+            this.correlationId,
+          ),
+        );
+      } else {
+        // Any remaining member's pgUserId satisfies the RLS check inside
+        // publishBudgetUpdateToAllUsers (the deleted user's row is gone)
+        await budgetRepo.publishBudgetUpdateToAllUsers(
+          'updated',
+          affected.members[0].pgUserId,
+          affected.budgetId,
+        );
+      }
+    }
+  }
+
+  /**
+   * Create a BudgetRepository sharing this repository's context (transaction
+   * client, event queue, correlation ID, firebase UID) for SSE fan-out.
+   * Protected so tests can substitute a stub.
+   */
+  protected createBudgetRepositoryForEvents(): BudgetRepository {
+    return createBudgetRepository({
+      correlationId: this.correlationId,
+      transactionClient: this.transactionClient,
+      eventQueue: this.eventQueue,
+      firebaseUid: this.firebaseUid,
+    });
   }
 
   /**

@@ -283,20 +283,6 @@ export class ApiService {
     return this.itemService.deleteItem(id, opts);
   }
 
-  async markItemResolved(
-    itemId: string,
-    scheduleId: string,
-    position: number,
-    opts?: ApiCallOptions,
-  ): Promise<void> {
-    return this.itemService.markItemResolved(
-      itemId,
-      scheduleId,
-      position,
-      opts,
-    );
-  }
-
   async resolveItemEventAtomic(
     itemEvent: ItemEvent,
     status: 'R' | 'D' = 'R',
@@ -309,15 +295,6 @@ export class ApiService {
       actualAmount,
       opts,
     );
-  }
-
-  async markItemDeleted(
-    itemId: string,
-    scheduleId: string,
-    position: number,
-    opts?: ApiCallOptions,
-  ): Promise<void> {
-    return this.itemService.markItemDeleted(itemId, scheduleId, position, opts);
   }
 
   async deleteItemEventAtomic(

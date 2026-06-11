@@ -26,19 +26,28 @@ import { acknowledgeEvent } from './SSESystemSync';
 /**
  * Budget ID guard + out-of-order timestamp detection.
  * Returns false if event should be skipped.
+ *
+ * Deliberate skips still ACK the event: un-ACKed events replay on every
+ * reconnect until the server-side TTL, and replaying them would hit the
+ * exact same skip. Recovery for skipped data is refetch (out-of-order
+ * triggers one; budget switches reload everything).
  */
 export function shouldProcessEvent(
   store: EntityStateStore,
-  eventBudgetId: string | undefined,
-  eventTimestamp: string | undefined,
+  event: {
+    budgetId?: string;
+    timestamp?: string;
+    metadata?: { eventId?: string };
+  },
   _eventType: string,
 ): boolean {
-  if (eventBudgetId !== store.budgetId) {
+  if (event.budgetId !== store.budgetId) {
+    acknowledgeEvent(event);
     return false;
   }
 
-  if (eventTimestamp) {
-    const eventTime = new Date(eventTimestamp).getTime();
+  if (event.timestamp) {
+    const eventTime = new Date(event.timestamp).getTime();
 
     if (eventTime < store.lastEventTimestamp) {
       console.warn(
@@ -51,6 +60,7 @@ export function shouldProcessEvent(
       );
 
       store.refetchCurrentBudget();
+      acknowledgeEvent(event);
       return false;
     }
 
@@ -65,7 +75,12 @@ export function handleBudgetUpdate(
   event: BudgetChangeEvent,
 ): void {
   const budgets = store.currentBudgets;
-  if (!budgets) return;
+  if (!budgets) {
+    // Deliberate skip: budgets not loaded yet; the initial load fetches
+    // current data, so replaying this event would never apply. ACK it.
+    acknowledgeEvent(event);
+    return;
+  }
 
   const data = event.data as Budget | null;
 
@@ -144,12 +159,17 @@ export function handleAccountUpdate(
   store: EntityStateStore,
   event: AccountChangeEvent,
 ): void {
-  if (!shouldProcessEvent(store, event.budgetId, event.timestamp, 'account')) {
+  if (!shouldProcessEvent(store, event, 'account')) {
     return;
   }
 
   const accounts = store.currentAccounts;
-  if (!accounts) return;
+  if (!accounts) {
+    // Deliberate skip: accounts not loaded yet; the initial load fetches
+    // current data, so replaying this event would never apply. ACK it.
+    acknowledgeEvent(event);
+    return;
+  }
 
   const data = event.data as Account | null;
 
@@ -206,12 +226,17 @@ export function handleCategoryUpdate(
   store: EntityStateStore,
   event: CategoryChangeEvent,
 ): void {
-  if (!shouldProcessEvent(store, event.budgetId, event.timestamp, 'category')) {
+  if (!shouldProcessEvent(store, event, 'category')) {
     return;
   }
 
   const categories = store.currentCategories;
-  if (!categories) return;
+  if (!categories) {
+    // Deliberate skip: categories not loaded yet; the initial load fetches
+    // current data, so replaying this event would never apply. ACK it.
+    acknowledgeEvent(event);
+    return;
+  }
 
   const data = event.data as Category | null;
 
@@ -313,12 +338,17 @@ export function handleItemUpdate(
   store: EntityStateStore,
   event: ItemChangeEvent,
 ): void {
-  if (!shouldProcessEvent(store, event.budgetId, event.timestamp, 'item')) {
+  if (!shouldProcessEvent(store, event, 'item')) {
     return;
   }
 
   const items = store.currentItems;
-  if (!items) return;
+  if (!items) {
+    // Deliberate skip: items not loaded yet; the initial load fetches
+    // current data, so replaying this event would never apply. ACK it.
+    acknowledgeEvent(event);
+    return;
+  }
 
   const rawData = event.data as Item | null;
   const data = rawData ? normalizeItemDates(rawData) : null;
@@ -377,14 +407,15 @@ export function handleItemEventUpdate(
   store: EntityStateStore,
   event: ItemEventChangeEvent,
 ): void {
-  if (
-    !shouldProcessEvent(store, event.budgetId, event.timestamp, 'item-event')
-  ) {
+  if (!shouldProcessEvent(store, event, 'item-event')) {
     return;
   }
 
   const changes = store.rawChanges;
   if (!changes) {
+    // Deliberate skip: changes not loaded yet; the initial load fetches
+    // current data, so replaying this event would never apply. ACK it.
+    acknowledgeEvent(event);
     return;
   }
 
@@ -458,7 +489,7 @@ export function handleHistoryUpdate(
     metadata?: { eventId?: string };
   },
 ): void {
-  if (!shouldProcessEvent(store, event.budgetId, event.timestamp, 'history')) {
+  if (!shouldProcessEvent(store, event, 'history')) {
     return;
   }
 

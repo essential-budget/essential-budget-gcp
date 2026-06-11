@@ -532,7 +532,13 @@ export class EntityStateStore {
     console.info(
       '[SSE] Out-of-order event detected, triggering background sync',
     );
-    this._lastEventTimestamp = Date.now();
+    // Reset to 0 rather than stamping Date.now(): the client clock may be
+    // ahead of the server, which would make every subsequent SERVER event
+    // timestamp look out of order (dropped, plus another forced refetch that
+    // re-arms the bad timestamp). Only genuine server event timestamps may be
+    // stored here. Correctness after a forced refetch is protected by the
+    // per-entity ver guards and id-exists checks, not by this timestamp.
+    this._lastEventTimestamp = 0;
     this.budgetRefreshRequiredSubject.next();
   }
 

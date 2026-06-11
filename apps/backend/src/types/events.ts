@@ -50,7 +50,6 @@ export interface BaseChangeEvent {
     | 'app-update'
     | 'credit-balance'
     | 'plaid_transactions_fetched'
-    | 'plaid_balance_updated'
     | 'plaid_item_updated'
     | 'plaid_item_deleted';
   operation: 'created' | 'updated' | 'deleted' | 'progress';
@@ -334,17 +333,6 @@ export interface PlaidTransactionsFetchedEvent extends BaseChangeEvent {
 }
 
 /**
- * Plaid balance updated event
- * Sent when a balance is fetched for a Plaid account
- */
-export interface PlaidBalanceUpdatedEvent extends BaseChangeEvent {
-  eventType: 'plaid_balance_updated';
-  operation: 'updated';
-  accountId: string;
-  balance: number;
-}
-
-/**
  * Plaid item updated event
  * Sent when a Plaid item's status changes (e.g., after re-authentication)
  */
@@ -386,7 +374,6 @@ export type DataChangeEvent =
   | AppUpdateChangeEvent
   | CreditBalanceChangeEvent
   | PlaidTransactionsFetchedEvent
-  | PlaidBalanceUpdatedEvent
   | PlaidItemUpdatedEvent
   | PlaidItemDeletedEvent;
 
@@ -493,12 +480,6 @@ export function isPlaidTransactionsFetchedEvent(
   event: DataChangeEvent,
 ): event is PlaidTransactionsFetchedEvent {
   return event.eventType === 'plaid_transactions_fetched';
-}
-
-export function isPlaidBalanceUpdatedEvent(
-  event: DataChangeEvent,
-): event is PlaidBalanceUpdatedEvent {
-  return event.eventType === 'plaid_balance_updated';
 }
 
 export function isPlaidItemUpdatedEvent(

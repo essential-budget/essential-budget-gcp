@@ -854,6 +854,7 @@ budgetAIRoutes.post('/ai-create', async (c) => {
       pgUser.id,
       validationResult.data,
       correlationId,
+      user.uid, // Firebase UID for SSE routing (connections keyed by Firebase UID)
     );
 
     if (!result.success) {

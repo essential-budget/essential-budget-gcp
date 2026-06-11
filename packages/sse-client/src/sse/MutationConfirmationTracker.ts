@@ -88,7 +88,15 @@ export class MutationConfirmationTracker {
   ): void {
     if (!this.callbacks) return;
 
-    if (!this.callbacks.isConnected()) return;
+    if (!this.callbacks.isConnected()) {
+      // A mutation just succeeded over HTTP while SSE is down, so the
+      // confirmation that keeps this client's view consistent can never
+      // arrive. Returning silently here used to disable the safety net
+      // exactly when it was needed; instead request the (cooldown-guarded)
+      // reconnection that a confirmation timeout would have triggered.
+      this.scheduleReconnection();
+      return;
+    }
 
     if (requiresScope && !this.callbacks.hasActiveScope()) return;
 

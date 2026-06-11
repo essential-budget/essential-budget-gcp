@@ -36,34 +36,6 @@ export interface AuthProvider {
   onTokenRefresh?(callback: () => void): () => void;
 }
 
-// === HTTP ===
-
-export interface HttpClientConfig {
-  /** Base URL for API requests. Can be a string or a function that returns a string. */
-  baseUrl: string | (() => string);
-  /** Auth provider for getting tokens */
-  auth: AuthProvider;
-  /** Default headers added to every request */
-  defaultHeaders?: Record<string, string>;
-  /** Request timeout in milliseconds (default: 30000) */
-  timeoutMs?: number;
-  /** Maximum retry attempts (default: 3) */
-  maxRetries?: number;
-  /** Retry delay in milliseconds (default: 1000) */
-  retryDelayMs?: number;
-}
-
-export interface RequestOptions {
-  /** Request timeout override */
-  timeoutMs?: number;
-  /** Max retry override */
-  maxRetries?: number;
-  /** Correlation ID for request tracing */
-  correlationId?: string;
-  /** Abort signal */
-  signal?: AbortSignal;
-}
-
 // === MUTATION PIPELINE ===
 
 export interface MutationOptions<T> {
@@ -166,19 +138,6 @@ export interface MutationConfirmationConfig {
   reconnectionCooldownMs?: number;
 }
 
-// === UI FEEDBACK (app provides) ===
-
-export interface FeedbackProvider {
-  showSuccess?(message: string): void;
-  showError?(message: string, context?: string): void;
-  showVersionConflict?(context: string): void;
-}
-
-export interface OfflineProvider {
-  isOffline(): boolean;
-  onStatusChange?(callback: (offline: boolean) => void): () => void;
-}
-
 // === API REQUEST HOOK ===
 
 export interface ApiCallOptions {
@@ -186,27 +145,6 @@ export interface ApiCallOptions {
   correlationId?: string;
   /** Whether this is an optimistic mutation (for creates/deletes) */
   optimistic?: boolean;
-}
-
-export interface UseApiRequestOptions<T> {
-  /** Context string for error messages */
-  context: string;
-  /** Custom success message */
-  successMessage?: string;
-  /** Whether to show error toast (default: true) */
-  showErrorToast?: boolean;
-  /** Whether this is an optimistic create/delete */
-  optimistic?: boolean;
-  /** Whether to await SSE confirmation before resolving */
-  awaitSSEConfirmation?: boolean;
-  /** Whether SSE confirmation requires an active scope (default: true) */
-  sseRequiresScope?: boolean;
-  /** Called on success */
-  onSuccess?: (result: T) => void;
-  /** Called on version conflict */
-  onVersionConflict?: (currentVersion: number, currentData: unknown) => void;
-  /** Called when the request settles (like finally) */
-  onSettled?: () => void;
 }
 
 /** Sanitized error returned by ApiErrorHandler */

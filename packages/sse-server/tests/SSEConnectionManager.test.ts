@@ -1,5 +1,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import type { EventBus, SSEEvent, SSEEventWithMetadata, StreamWriter } from '../src/types.js';
+import type {
+  EventBus,
+  SSEEvent,
+  SSEEventWithMetadata,
+  StreamWriter,
+} from '../src/types.js';
 import { SSEConnectionManager } from '../src/core/SSEConnectionManager.js';
 
 function createMockEventBus(): EventBus {
@@ -115,7 +120,28 @@ describe('SSEConnectionManager', () => {
       const stream = createMockStream();
       const connectionId = manager.addConnection('user-1', stream);
 
-      expect(mockEventBus.registerConnection).toHaveBeenCalledWith(connectionId, 'user-1');
+      expect(mockEventBus.registerConnection).toHaveBeenCalledWith(
+        connectionId,
+        'user-1',
+      );
+    });
+
+    it('handles a rejected "connected" write without an unhandled rejection and removes the connection', async () => {
+      // The connected write is fire-and-forget; if the client disconnects
+      // between addConnection and the write, the promise rejects. Unhandled,
+      // that rejection terminates the process under Node (USE_HTTP2 staging).
+      const stream: StreamWriter = {
+        writeSSE: vi.fn().mockRejectedValue(new Error('client went away')),
+        onAbort: vi.fn(),
+      };
+
+      expect(() => manager.addConnection('user-1', stream)).not.toThrow();
+
+      // Let the rejected write's catch handler run
+      await vi.advanceTimersByTimeAsync(0);
+
+      const stats = manager.getStats();
+      expect(stats.totalConnections).toBe(0);
     });
 
     it('calls sendPendingEvents (getPendingEvents on eventBus)', async () => {
@@ -130,7 +156,9 @@ describe('SSEConnectionManager', () => {
 
     it('sends pending events to the new connection', async () => {
       const pendingEvent: SSEEvent = createMockEvent({ entityId: 'pending-1' });
-      vi.mocked(mockEventBus.getPendingEvents).mockResolvedValue([pendingEvent]);
+      vi.mocked(mockEventBus.getPendingEvents).mockResolvedValue([
+        pendingEvent,
+      ]);
 
       const stream = createMockStream();
       manager.addConnection('user-1', stream);
@@ -164,7 +192,9 @@ describe('SSEConnectionManager', () => {
 
       manager.removeConnection(connectionId);
 
-      expect(mockEventBus.unregisterConnection).toHaveBeenCalledWith(connectionId);
+      expect(mockEventBus.unregisterConnection).toHaveBeenCalledWith(
+        connectionId,
+      );
     });
 
     it('removes user from stats when their last connection is removed', () => {
@@ -198,7 +228,9 @@ describe('SSEConnectionManager', () => {
 
   describe('max connections per user', () => {
     it('evicts the oldest connection when limit is reached', async () => {
-      const managerWithLimit = createManager(mockEventBus, { maxConnectionsPerUser: 2 });
+      const managerWithLimit = createManager(mockEventBus, {
+        maxConnectionsPerUser: 2,
+      });
 
       const stream1 = createMockStream();
       const id1 = managerWithLimit.addConnection('user-1', stream1);
@@ -304,8 +336,12 @@ describe('SSEConnectionManager', () => {
       await manager.handleDataChangeEvent(eventWithMetadata);
 
       // Both streams should receive the event (beyond the initial 'connected')
-      expect(vi.mocked(stream1.writeSSE).mock.calls.length).toBeGreaterThanOrEqual(2);
-      expect(vi.mocked(stream2.writeSSE).mock.calls.length).toBeGreaterThanOrEqual(2);
+      expect(
+        vi.mocked(stream1.writeSSE).mock.calls.length,
+      ).toBeGreaterThanOrEqual(2);
+      expect(
+        vi.mocked(stream2.writeSSE).mock.calls.length,
+      ).toBeGreaterThanOrEqual(2);
     });
 
     it('sends event with broadcastToAll to all connected users', async () => {
@@ -325,9 +361,15 @@ describe('SSEConnectionManager', () => {
       await manager.handleDataChangeEvent(eventWithMetadata);
 
       // All three streams should have 2+ calls: connected + broadcast
-      expect(vi.mocked(stream1.writeSSE).mock.calls.length).toBeGreaterThanOrEqual(2);
-      expect(vi.mocked(stream2.writeSSE).mock.calls.length).toBeGreaterThanOrEqual(2);
-      expect(vi.mocked(stream3.writeSSE).mock.calls.length).toBeGreaterThanOrEqual(2);
+      expect(
+        vi.mocked(stream1.writeSSE).mock.calls.length,
+      ).toBeGreaterThanOrEqual(2);
+      expect(
+        vi.mocked(stream2.writeSSE).mock.calls.length,
+      ).toBeGreaterThanOrEqual(2);
+      expect(
+        vi.mocked(stream3.writeSSE).mock.calls.length,
+      ).toBeGreaterThanOrEqual(2);
     });
 
     it('does nothing when no userId or sharedUserIds and not broadcastToAll', async () => {
@@ -521,9 +563,9 @@ describe('SSEConnectionManager', () => {
       // Advance past one heartbeat interval
       await vi.advanceTimersByTimeAsync(1000);
 
-      const heartbeatCalls = vi.mocked(stream.writeSSE).mock.calls.filter(
-        (call) => call[0].event === 'heartbeat',
-      );
+      const heartbeatCalls = vi
+        .mocked(stream.writeSSE)
+        .mock.calls.filter((call) => call[0].event === 'heartbeat');
       expect(heartbeatCalls.length).toBe(1);
 
       await managerWithHeartbeat.shutdown();
@@ -555,7 +597,9 @@ describe('SSEConnectionManager', () => {
     });
 
     it('generates an instanceId when not provided', () => {
-      const managerNoId = createManager(mockEventBus, { instanceId: undefined });
+      const managerNoId = createManager(mockEventBus, {
+        instanceId: undefined,
+      });
       // It should fall through to the random generation since we don't have K_REVISION env var set
       expect(typeof managerNoId.instanceId).toBe('string');
       expect(managerNoId.instanceId.length).toBeGreaterThan(0);
@@ -568,7 +612,10 @@ describe('SSEConnectionManager', () => {
       await vi.advanceTimersByTimeAsync(0);
 
       expect(mockEventBus.initialize).toHaveBeenCalled();
-      expect(mockEventBus.subscribe).toHaveBeenCalledWith('data-changes', expect.any(Function));
+      expect(mockEventBus.subscribe).toHaveBeenCalledWith(
+        'data-changes',
+        expect.any(Function),
+      );
     });
 
     it('retries initialization on failure', async () => {
@@ -577,7 +624,9 @@ describe('SSEConnectionManager', () => {
         .mockRejectedValueOnce(new Error('Connection refused'))
         .mockResolvedValueOnce(undefined);
 
-      const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const consoleSpy = vi
+        .spyOn(console, 'error')
+        .mockImplementation(() => {});
 
       const retryManager = createManager(failingBus);
 

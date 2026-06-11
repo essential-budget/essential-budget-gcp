@@ -180,12 +180,14 @@ itemEventsApp.post(
 
       // Use atomic operation service
       const { atomicOperations } = await import('../services/AtomicOperations');
+      const firebaseUid = c.get('user')?.uid; // Firebase UID for SSE routing (connections keyed by Firebase UID)
       const result = await atomicOperations.resolveItemEvent(
         pgUserId,
         budgetId,
         itemId,
         position,
         correlationId,
+        firebaseUid,
       );
 
       if (!result.success) {

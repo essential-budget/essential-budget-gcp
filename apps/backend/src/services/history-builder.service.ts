@@ -77,7 +77,6 @@ export interface ItemEventData {
  *
  * Used by:
  * - AtomicOperations.resolveItemEvent (no overrides)
- * - AtomicOperations.batchResolve (with resolution overrides)
  *
  * Encapsulates all fallback logic in one place:
  * - name: change.name || change.item_name

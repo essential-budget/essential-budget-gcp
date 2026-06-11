@@ -3,8 +3,6 @@ export type {
   SSEEvent,
   SSEEventWithMetadata,
   AuthProvider,
-  HttpClientConfig,
-  RequestOptions,
   MutationOptions,
   PendingOptimistic,
   OptimisticConfirmHandler,
@@ -12,10 +10,7 @@ export type {
   SSEEventHandler,
   SSETransportFn,
   MutationConfirmationConfig,
-  FeedbackProvider,
-  OfflineProvider,
   ApiCallOptions,
-  UseApiRequestOptions,
   SanitizedError,
 } from './types.js';
 
@@ -46,5 +41,4 @@ export { MutationConfirmationTracker } from './sse/MutationConfirmationTracker.j
 export type { MutationConfirmationCallbacks } from './sse/MutationConfirmationTracker.js';
 
 // HTTP
-export { HttpClient, SanitizedApiError } from './http/HttpClient.js';
 export { generateCorrelationId } from './http/correlationId.js';

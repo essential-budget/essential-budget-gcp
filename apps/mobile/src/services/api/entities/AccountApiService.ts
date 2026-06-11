@@ -114,6 +114,18 @@ export class AccountApiService {
       { correlationId: opts?.correlationId },
     );
 
+    // HTTP-response fallback: if the SSE confirmation has not arrived yet,
+    // swap the temp entity for the real one using the HTTP response. SSE-first
+    // remains the fast path; confirmOptimistic deletes the pending entry on
+    // first confirm, so whichever path runs second is a no-op.
+    if (
+      opts?.optimistic &&
+      opts?.correlationId &&
+      this.stateManager.hasPendingOptimistic(opts.correlationId)
+    ) {
+      this.stateManager.confirmOptimistic(opts.correlationId, created);
+    }
+
     // If not using optimistic updates, add to state after API success
     if (!opts?.optimistic) {
       const current = this.stateManager.currentAccounts ?? [];

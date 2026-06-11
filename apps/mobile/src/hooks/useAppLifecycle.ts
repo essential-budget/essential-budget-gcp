@@ -72,6 +72,10 @@ export const useAppLifecycle = () => {
           console.warn(
             '[Lifecycle] SSE circuit breaker open, skipping connection attempt',
           );
+          // No network attempt happens while the breaker is open; this only
+          // arms the client's half-open retry timer so sync self-heals even
+          // if no further lifecycle transition ever fires.
+          dataSyncSSE.connect();
           if (refetchRateLimiter.canRefetch()) {
             await budgetTrackerService.refreshCurrentBudget();
             refetchRateLimiter.markRefetched();
@@ -155,6 +159,9 @@ export const useAppLifecycle = () => {
           console.warn(
             '[Lifecycle] SSE circuit breaker open, skipping connection attempt',
           );
+          // Arms the client's half-open retry timer (no network attempt
+          // while the breaker is open); see updateActivityThrottled above.
+          dataSyncSSE.connect();
           if (refetchRateLimiter.canRefetch()) {
             await budgetTrackerService.refreshCurrentBudget();
             refetchRateLimiter.markRefetched();

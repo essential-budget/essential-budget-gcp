@@ -23,6 +23,10 @@ import {
 } from '../services/PlaidInstitutionBackfill';
 import { requirePremium } from '../middleware/auth';
 import type { AuthenticatedUser } from '../middleware/auth';
+import {
+  publishPlaidEvent,
+  createPlaidItemUpdatedEvent,
+} from '../services/PlaidEventPublisher';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import syncRoutes from './plaid-sync.routes';
 import manageRoutes from './plaid-manage.routes';
@@ -103,6 +107,7 @@ app.post(
   jsonValidator(ExchangeTokenRequestSchema),
   async (c) => {
     const pgUserId = c.get('pgUserId')!;
+    const user = c.get('user');
     const { publicToken } = c.req.valid('json');
 
     try {
@@ -162,7 +167,19 @@ app.post(
         return { item: newItem, accounts: newAccounts };
       });
 
-      // 5. Return response
+      // 5. Publish SSE event so other devices refresh link state (non-critical)
+      try {
+        const event = createPlaidItemUpdatedEvent(
+          user.uid,
+          item.id,
+          item.status,
+        );
+        await publishPlaidEvent(event);
+      } catch (sseError) {
+        console.warn('[Plaid] Failed to publish SSE event:', sseError);
+      }
+
+      // 6. Return response
       return c.json({
         itemId: item.id,
         plaidItemId: item.item_id,

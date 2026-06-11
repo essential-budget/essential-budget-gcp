@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SSEClient } from '../src/sse/SSEClient';
 import type { SSETransportFn } from '../src/types';
 
@@ -20,7 +20,8 @@ function makeClient(options: {
   // opens and closes cleanly. Tests that need transport to never fire (because
   // re-entrancy/disconnect should bail first) override this with a never-
   // resolving promise so an unexpected transport call would cause a timeout.
-  const transport = options.transport ?? vi.fn<SSETransportFn>(() => Promise.resolve());
+  const transport =
+    options.transport ?? vi.fn<SSETransportFn>(() => Promise.resolve());
   const client = new SSEClient({
     url: 'https://api.example.com/api/sse/stream',
     auth: { getToken: options.getToken },
@@ -130,7 +131,9 @@ describe('SSEClient', () => {
       const { client, transport } = makeClient({
         getToken: () => {
           getTokenCallCount++;
-          return getTokenCallCount === 1 ? firstToken.promise : secondToken.promise;
+          return getTokenCallCount === 1
+            ? firstToken.promise
+            : secondToken.promise;
         },
       });
 
@@ -148,6 +151,154 @@ describe('SSEClient', () => {
       await Promise.all([first, second]);
 
       // Only the second connect should have actually opened a transport
+      expect(transport).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('circuit breaker half-open retry', () => {
+    // Node's global navigator has no onLine property, which makes the
+    // client's offline guard (!navigator.onLine) read as "offline" and skip
+    // arming reconnect timers. Browsers always provide a boolean; stub one.
+    beforeEach(() => {
+      vi.stubGlobal('navigator', { onLine: true });
+    });
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    /**
+     * Regression test for the breaker-open dead loop: scheduleReconnect()
+     * used to return with NO timer armed when the breaker was open, so after
+     * 3 quick failures (one brief server blip) an actively used visible tab
+     * had no internal retry path left and sync stayed dead for the session.
+     * The fix arms a single retry for when the breaker reaches half-open.
+     */
+    it('recovers after the breaker opens: retries once the cooldown elapses', async () => {
+      vi.useFakeTimers();
+      try {
+        const transport = vi.fn<SSETransportFn>(() =>
+          Promise.reject(new Error('server blip')),
+        );
+        const { client } = makeClient({
+          getToken: () => Promise.resolve('token'),
+          transport,
+        });
+
+        // Failure 1 schedules a backoff retry (~1s, jitter <= 1.3s)
+        await client.connect();
+        expect(transport).toHaveBeenCalledTimes(1);
+        await vi.advanceTimersByTimeAsync(2_000);
+        // Failure 2 schedules a backoff retry (~2s, jitter <= 2.6s)
+        expect(transport).toHaveBeenCalledTimes(2);
+        await vi.advanceTimersByTimeAsync(3_000);
+        // Failure 3 opens the breaker (threshold 3)
+        expect(transport).toHaveBeenCalledTimes(3);
+        expect(client.getCircuitBreaker().getState()).toBe('open');
+
+        // While the breaker cooldown (5 min) is running, no attempts happen
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect(transport).toHaveBeenCalledTimes(3);
+
+        // After cooldown + max jitter (3s), the armed retry fires and the
+        // half-open breaker permits the attempt. Pre-fix this never happened.
+        await vi.advanceTimersByTimeAsync(4 * 60_000 + 4_000);
+        expect(transport).toHaveBeenCalledTimes(4);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('arms the half-open retry when connect() itself is blocked by the open breaker', async () => {
+      vi.useFakeTimers();
+      try {
+        const { client, transport } = makeClient({
+          getToken: () => Promise.resolve('token'),
+        });
+        const breaker = client.getCircuitBreaker();
+        breaker.onFailure();
+        breaker.onFailure();
+        breaker.onFailure();
+        expect(breaker.getState()).toBe('open');
+
+        // Blocked by the breaker: no attempt now, but a retry must be armed
+        // (this is the path lifecycle callers hit while the breaker is open)
+        await client.connect();
+        expect(transport).not.toHaveBeenCalled();
+
+        await vi.advanceTimersByTimeAsync(5 * 60_000 + 4_000);
+        expect(transport).toHaveBeenCalledTimes(1);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('does not stack half-open retry timers across repeated blocked connects', async () => {
+      vi.useFakeTimers();
+      try {
+        const { client, transport } = makeClient({
+          getToken: () => Promise.resolve('token'),
+        });
+        const breaker = client.getCircuitBreaker();
+        breaker.onFailure();
+        breaker.onFailure();
+        breaker.onFailure();
+
+        // Many blocked callers (mutations during an outage, lifecycle events)
+        await client.connect();
+        await client.connect();
+        await client.connect();
+        await client.connect();
+
+        await vi.advanceTimersByTimeAsync(5 * 60_000 + 4_000);
+        // Exactly one retry, not one per blocked caller
+        expect(transport).toHaveBeenCalledTimes(1);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+  });
+
+  describe('connect() getToken-rejection supersede race', () => {
+    /**
+     * Regression test for the unguarded outer catch: if connect A's
+     * getToken() rejects AFTER connect B superseded it, A's catch used to
+     * null out B's abortController and schedule a reconnect. A later
+     * connect() then passed the guard and opened a duplicate stream
+     * alongside B's live one: the exact multi-stream Cloud Run cost
+     * signature from the 2026-04-25 incident.
+     */
+    it('a rejected stale connect must not clobber the superseding live connection', async () => {
+      const firstToken = deferred<string | null>();
+      const secondToken = deferred<string | null>();
+      let getTokenCallCount = 0;
+      // Never-resolving transport keeps B's connection "live" so a state
+      // clobber would be observable via the guard check below.
+      const transport = vi.fn<SSETransportFn>(() => new Promise(() => {}));
+      const { client } = makeClient({
+        getToken: () => {
+          getTokenCallCount++;
+          return getTokenCallCount === 1
+            ? firstToken.promise
+            : secondToken.promise;
+        },
+        transport,
+      });
+
+      const first = client.connect();
+      client.disconnect('test-supersede');
+      const second = client.connect();
+      void second; // never settles (transport never resolves)
+
+      secondToken.resolve('token-2');
+      // Let B reach its transport before A's rejection lands
+      await vi.waitFor(() => expect(transport).toHaveBeenCalledTimes(1));
+
+      firstToken.reject(new Error('transient auth failure'));
+      await first; // must swallow the rejection and bail at the guard
+
+      // B still owns the connection: a third connect() must short-circuit.
+      // Pre-fix, A's catch nulled abortController and this opened stream #2.
+      await client.connect();
       expect(transport).toHaveBeenCalledTimes(1);
     });
   });

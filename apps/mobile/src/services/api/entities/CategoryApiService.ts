@@ -131,7 +131,7 @@ export class CategoryApiService {
     }
 
     try {
-      return await this.mutationPipeline.executeMutation(
+      const created = await this.mutationPipeline.executeMutation(
         'category',
         `budget:${this.stateManager.budgetId}:category:${tempId}`,
         {
@@ -195,6 +195,20 @@ export class CategoryApiService {
           },
         },
       );
+
+      // HTTP-response fallback: the apiCall above already swapped the temp
+      // category for the real one in state, but the pending optimistic entry
+      // would otherwise linger until the SSE event arrives (or forever if SSE
+      // is down). Confirm it here; SSE-first remains the fast path and the
+      // second confirm is a no-op because the entry is deleted on first use.
+      if (
+        opts?.correlationId &&
+        this.stateManager.hasPendingOptimistic(opts.correlationId)
+      ) {
+        this.stateManager.confirmOptimistic(opts.correlationId, created);
+      }
+
+      return created;
     } catch (error) {
       if (opts?.correlationId) {
         this.stateManager.rollbackOptimistic(opts.correlationId);

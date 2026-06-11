@@ -41,6 +41,10 @@ import {
 } from '../services/PlaidBalanceCache';
 import { requirePremium } from '../middleware/auth';
 import type { AuthenticatedUser } from '../middleware/auth';
+import {
+  publishPlaidEvent,
+  createPlaidTransactionsFetchedEvent,
+} from '../services/PlaidEventPublisher';
 
 type PremiumVariables = {
   user: AuthenticatedUser;
@@ -138,6 +142,7 @@ app.post(
   jsonValidator(FetchTransactionsRequestSchema),
   async (c) => {
     const pgUserId = c.get('pgUserId')!;
+    const user = c.get('user');
     const { accountIds } = c.req.valid('json');
 
     try {
@@ -395,6 +400,29 @@ app.post(
           await txPlaidRepo.updateItemCursor(pgUserId, itemId, cursor);
         }
       });
+
+      // Publish one SSE event per synced item so other devices learn about
+      // the newly stored transactions (non-critical)
+      try {
+        for (const { itemId } of cursorUpdates) {
+          const itemAccountIds = (accountsByItem.get(itemId) ?? []).map(
+            (a) => a.id,
+          );
+          const itemAccountIdSet = new Set(itemAccountIds);
+          const newTransactionCount = newTransactions.filter((tx) =>
+            itemAccountIdSet.has(tx.plaidAccountId),
+          ).length;
+          const event = createPlaidTransactionsFetchedEvent(
+            user.uid,
+            itemId,
+            itemAccountIds,
+            newTransactionCount,
+          );
+          await publishPlaidEvent(event);
+        }
+      } catch (sseError) {
+        console.warn('[Plaid] Failed to publish SSE event:', sseError);
+      }
 
       // 7. Update summaries with dedup info
       const updatedSummaries = accountSummaries.map((summary) => {

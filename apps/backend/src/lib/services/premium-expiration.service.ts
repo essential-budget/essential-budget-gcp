@@ -105,8 +105,11 @@ export async function handlePremiumExpiration(
           );
         } else {
           // No premium owners remain - revoke all non-owner shares
+          // userId is the remaining owner; used for the SSE fan-out to
+          // remaining members inside revokeAllNonOwnerShares
           const revokedShares = await budgetRepo.revokeAllNonOwnerShares(
             budget.id,
+            userId,
           );
           result.sharesRevoked += revokedShares.length;
 

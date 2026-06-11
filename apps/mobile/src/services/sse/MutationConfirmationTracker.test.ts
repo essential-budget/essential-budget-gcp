@@ -136,6 +136,42 @@ describe('MutationConfirmationTracker - Mutation Tracking', () => {
       expect(mutationConfirmationTracker.pendingCount).toBe(0);
     });
 
+    it('should request a reconnection when tracking while disconnected', () => {
+      // A mutation succeeded over HTTP while SSE is down: the tracker cannot
+      // arm a confirmation timeout, so it must trigger the same reconnection
+      // a timeout would have. Silently returning here used to disable the
+      // safety net exactly when SSE was broken.
+      mockIsConnected.mockReturnValue(false);
+
+      mutationConfirmationTracker.trackMutation('corr-1', 2000, true);
+
+      expect(mockDisconnect).toHaveBeenCalledWith('error');
+      vi.advanceTimersByTime(100);
+      expect(mockConnect).toHaveBeenCalledTimes(1);
+    });
+
+    it('should not storm reconnections for rapid mutations while disconnected', () => {
+      mockIsConnected.mockReturnValue(false);
+
+      for (let i = 0; i < 5; i++) {
+        mutationConfirmationTracker.trackMutation(`corr-${i}`, 2000, true);
+      }
+
+      // Cooldown (5s) limits this to a single reconnection request
+      expect(mockDisconnect).toHaveBeenCalledTimes(1);
+    });
+
+    it('should allow another disconnected-reconnect after the cooldown expires', () => {
+      mockIsConnected.mockReturnValue(false);
+
+      mutationConfirmationTracker.trackMutation('corr-1', 2000, true);
+      expect(mockDisconnect).toHaveBeenCalledTimes(1);
+
+      vi.advanceTimersByTime(5001);
+      mutationConfirmationTracker.trackMutation('corr-2', 2000, true);
+      expect(mockDisconnect).toHaveBeenCalledTimes(2);
+    });
+
     it('should NOT track when no budget selected and requiresBudget is true', () => {
       mockIsConnected.mockReturnValue(true);
       mockBudgetId.mockReturnValue(null);
