@@ -232,7 +232,12 @@ export default defineConfig(({ mode }) => {
     // Remove console.log in production (esbuild's built-in feature, very reliable)
     esbuild:
       mode === 'production'
-        ? { drop: ['debugger'], pure: ['console.log'] }
+        ? {
+            drop: ['debugger'],
+            // console.debug/info are per-event hot-path noise (C-L2:
+            // optimistic-tracking, SSE heartbeats); warn/error stay.
+            pure: ['console.log', 'console.debug', 'console.info'],
+          }
         : undefined,
     plugins: [
       react(),

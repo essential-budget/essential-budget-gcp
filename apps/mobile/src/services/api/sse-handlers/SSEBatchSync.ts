@@ -459,6 +459,14 @@ export function handleCompositeUpdate(
         return;
       }
 
+      // Fallback refetch counter (C-M3): this path only fires when a
+      // composite event arrives WITHOUT an inline data payload; if it shows
+      // up in logs at any frequency, the backend emitter is missing data.
+      console.warn(
+        '[SSE] Composite event without payload; falling back to refetch',
+        { itemIds: itemIds?.length ?? 0, accountIds: accountIds?.length ?? 0 },
+      );
+
       const reloadPromises: Promise<void>[] = [];
 
       if (itemIds && itemIds.length > 0) {
@@ -469,7 +477,12 @@ export function handleCompositeUpdate(
         reloadPromises.push(entityLoader.loadAccounts());
       }
 
-      reloadPromises.push(entityLoader.loadChanges());
+      // Only refetch changes when the event actually touched change records
+      // (C-M3): this previously ran unconditionally, making every
+      // payload-less composite event cost a full changes fetch.
+      if (changeRecordKeys && changeRecordKeys.length > 0) {
+        reloadPromises.push(entityLoader.loadChanges());
+      }
 
       if (reloadPromises.length > 0) {
         Promise.all(reloadPromises)

@@ -289,30 +289,40 @@ const PlannerPage: React.FC = () => {
     ],
   );
 
-  // Create a search function with formatted category type for searching "Income", "Expense", "Transfer"
+  // Create a search function with formatted category type for searching "Income", "Expense", "Transfer".
+  // Lazy (R-H4): the index used to rebuild eagerly on EVERY itemEvents
+  // emission (hundreds of events x 5 indexed fields per mutation/SSE event,
+  // even with search closed). The memo now returns a factory that builds the
+  // index on first use per emission; with no active search nothing is built.
   const searchEvents = useMemo(() => {
-    // Map item events to include formatted category type for search
-    const eventsWithFormattedType = (
-      itemEvents.filter((event) => !isItemEventHeader(event)) as ItemEvent[]
-    ).map((event) => ({
-      ...event,
-      typFormatted:
-        event.item.category?.typ === 'I'
-          ? 'Income'
-          : event.item.category?.typ === 'T'
-            ? 'Transfer'
-            : 'Expense',
-    }));
+    let index: ((query: string) => ItemEvent[]) | null = null;
 
-    return SearchUtils.createSearchIndex(eventsWithFormattedType, {
-      fields: [
-        { field: 'displayName' },
-        { field: 'stsFormatted' },
-        { field: 'item.category.nm' },
-        { field: 'item.account.nm' },
-        { field: 'typFormatted' },
-      ],
-    });
+    return (query: string) => {
+      if (!index) {
+        const eventsWithFormattedType = (
+          itemEvents.filter((event) => !isItemEventHeader(event)) as ItemEvent[]
+        ).map((event) => ({
+          ...event,
+          typFormatted:
+            event.item.category?.typ === 'I'
+              ? 'Income'
+              : event.item.category?.typ === 'T'
+                ? 'Transfer'
+                : 'Expense',
+        }));
+
+        index = SearchUtils.createSearchIndex(eventsWithFormattedType, {
+          fields: [
+            { field: 'displayName' },
+            { field: 'stsFormatted' },
+            { field: 'item.category.nm' },
+            { field: 'item.account.nm' },
+            { field: 'typFormatted' },
+          ],
+        });
+      }
+      return index(query);
+    };
   }, [itemEvents]);
 
   // Create debounced search function ONCE using useMemo

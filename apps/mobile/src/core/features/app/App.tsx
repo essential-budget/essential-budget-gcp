@@ -715,15 +715,18 @@ const App: React.FC = () => {
     StorageUtils.clearCachedTheme();
   }, []);
 
-  // Initialize theme on mount - load both isDark and cached custom theme
+  // Initialize theme on mount - load both isDark and cached custom theme.
+  // The two reads are independent; running them in parallel shaves a
+  // storage-bridge round-trip off first paint (F-L1: the whole tree renders
+  // null until isDark resolves).
   useEffect(() => {
     const initializeThemes = async () => {
-      // Load light/dark preference
-      const darkMode = await getInitialTheme();
+      const [darkMode, cachedTheme] = await Promise.all([
+        getInitialTheme(),
+        StorageUtils.getCachedTheme(),
+      ]);
       setIsDark(darkMode);
 
-      // Load cached custom theme for instant application
-      const cachedTheme = await StorageUtils.getCachedTheme();
       if (cachedTheme?.themeId && cachedTheme?.themeData) {
         setCustomTheme({
           themeId: cachedTheme.themeId,
@@ -816,7 +819,7 @@ const App: React.FC = () => {
   }, [backgroundColor]);
 
   // Enhanced toggle theme function with immediate status bar updates
-  const toggleTheme = async () => {
+  const toggleTheme = useCallback(async () => {
     const newTheme = !isDark;
 
     // Apply theme change immediately to DOM
@@ -825,7 +828,30 @@ const App: React.FC = () => {
     // Configure status bar immediately (no delay) for instant visual feedback
     // This works for both PWAs (meta tag) and native apps (Capacitor plugins)
     await configureStatusBarImmediate(newTheme);
-  };
+  }, [isDark]);
+
+  // Memoized (R-L1): App re-renders rarely, but every theme/customTheme
+  // change re-rendered all ThemeContext consumers via a fresh value literal.
+  const themeContextValue = useMemo(
+    () => ({
+      isDark: isDark ?? false,
+      toggleTheme,
+      customTheme,
+      applyCustomTheme,
+      clearCustomTheme,
+      palette,
+      backgroundColor,
+    }),
+    [
+      isDark,
+      toggleTheme,
+      customTheme,
+      applyCustomTheme,
+      clearCustomTheme,
+      palette,
+      backgroundColor,
+    ],
+  );
 
   // Don't render until theme is initialized
   if (isDark === null) {
@@ -836,17 +862,7 @@ const App: React.FC = () => {
 
   return (
     <IonApp className={darkClasses.join(' ')}>
-      <ThemeContext.Provider
-        value={{
-          isDark,
-          toggleTheme,
-          customTheme,
-          applyCustomTheme,
-          clearCustomTheme,
-          palette,
-          backgroundColor,
-        }}
-      >
+      <ThemeContext.Provider value={themeContextValue}>
         <DateFormatProvider>
           <PlatformIconProvider>
             <AuthProvider>

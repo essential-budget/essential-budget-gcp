@@ -6,6 +6,16 @@ const translations: Record<string, Translations> = {
   'en-US': enUS,
 };
 
+// Static loader map (F-L3): the previous fully-dynamic
+// import(`./${locale}.json`) emitted NOTHING in production builds (Vite
+// cannot analyze it), so non-default locales silently fell back to en-US
+// on every boot after a failed fetch. Vite splits each entry here into a
+// real lazy chunk. Add new locales to this map.
+const localeLoaders: Record<string, () => Promise<{ default: Translations }>> =
+  {
+    'es-MX': () => import('./es-MX.json'),
+  };
+
 // Cache for loading states
 const loadingStates: Record<string, Promise<void> | undefined> = {};
 
@@ -32,11 +42,11 @@ export async function loadLocaleTranslations(locale: string): Promise<void> {
   try {
     // Start loading
     loadingStates[locale] = (async () => {
-      // Dynamic import of the translation file
-      const module = await import(
-        /* @vite-ignore */
-        `./${locale}.json`
-      );
+      const loader = localeLoaders[locale];
+      if (!loader) {
+        throw new Error(`No translation loader registered for ${locale}`);
+      }
+      const module = await loader();
       translations[locale] = module.default;
     })();
 

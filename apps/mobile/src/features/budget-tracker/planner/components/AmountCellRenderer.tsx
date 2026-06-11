@@ -63,4 +63,7 @@ const AmountCellRenderer: React.FC<ICellRendererParams> = (params) => {
   );
 };
 
-export default AmountCellRenderer;
+// React.memo (R-M3): ag-grid re-renders visible cells on every grid
+// refresh; memo skips unchanged rows (row identity is stable since the
+// normalizers became identity-preserving).
+export default React.memo(AmountCellRenderer);

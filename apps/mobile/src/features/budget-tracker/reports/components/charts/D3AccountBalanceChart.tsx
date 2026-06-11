@@ -81,6 +81,9 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
   const [dimensionsKey, setDimensionsKey] = useState(0);
   // Track last dimensions to detect changes and trigger D3 re-render
   const lastDimensionsRef = useRef({ width: 0, height: 0 });
+  // Tooltip rAF throttle state (R-M1)
+  const pendingMoveEventRef = useRef<any | null>(null);
+  const moveRafRef = useRef<number | null>(null);
   const [svgElement, setSvgElement] = useState<SVGSVGElement | null>(null);
   const hasAnimatedRef = useRef(false);
   // Fixed Y-axis width to prevent re-render/shift on load
@@ -1213,100 +1216,20 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
         .attr('height', dims.innerHeight)
         .style('fill', 'none')
         .style('pointer-events', 'all')
-        .on('mousemove', (event) => {
-          // Get mouse position relative to the group element
-          const svgRect = svgElement.getBoundingClientRect();
-          const xPos = event.clientX - svgRect.left - margins.left;
+        .on('mousemove', (rawEvent) => {
+          // rAF-throttled (R-M1): raw mousemove fired DOM + setState work
+          // up to 60x/sec; process only the latest event once per frame.
+          pendingMoveEventRef.current = rawEvent;
+          if (moveRafRef.current !== null) return;
+          moveRafRef.current = requestAnimationFrame(() => {
+            moveRafRef.current = null;
+            const event = pendingMoveEventRef.current;
+            if (!event) return;
+            // Get mouse position relative to the group element
+            const svgRect = svgElement.getBoundingClientRect();
+            const xPos = event.clientX - svgRect.left - margins.left;
 
-          if (xPos < 0 || xPos > dims.innerWidth) {
-            crosshair.style('opacity', 0);
-            setTooltipData({
-              visible: false,
-              position: { x: 0, y: 0 },
-              data: null,
-              accountName: null,
-            });
-            return;
-          }
-
-          // Find closest data point
-          const xDate = xScale.invert(xPos);
-          const bisectDate = (arr: ChartDataPoint[], date: Date) => {
-            let left = 0;
-            let right = arr.length - 1;
-            while (left < right) {
-              const mid = Math.floor((left + right) / 2);
-              if (arr[mid].date < date) left = mid + 1;
-              else right = mid;
-            }
-            return left;
-          };
-          const index = bisectDate(chartData, xDate);
-          const d0 = chartData[index - 1];
-          const d1 = chartData[index];
-          const d =
-            d1 && d0
-              ? xDate.getTime() - d0.date.getTime() >
-                d1.date.getTime() - xDate.getTime()
-                ? d1
-                : d0
-              : d1 || d0;
-
-          if (d) {
-            // Calculate distance threshold - only show tooltip if mouse is close enough to data point
-            const dataPointX = xScale(d.date);
-            const distance = Math.abs(xPos - dataPointX);
-            const threshold = dims.innerWidth / chartData.length / 2; // Half the distance between points
-
-            if (distance <= threshold) {
-              // Snap crosshair to the actual data point
-              crosshair
-                .attr('x1', dataPointX)
-                .attr('x2', dataPointX)
-                .style('opacity', 0.5);
-
-              const container =
-                svgElement.parentElement?.getBoundingClientRect();
-              if (container) {
-                // Find all transactions on this date for all accounts
-                const dateKey = d.date.toISOString().split('T')[0];
-                const allTransactionsOnDate: any[] = [];
-
-                // Collect transactions from visible accounts for this date
-                visibleAccounts.forEach((account) => {
-                  const accountTransactions =
-                    accountTransactionData.get(account.nm) || [];
-                  const transactionsForDate = accountTransactions.filter(
-                    (t) => t.date.toISOString().split('T')[0] === dateKey,
-                  );
-                  allTransactionsOnDate.push(
-                    ...transactionsForDate.map((t) => ({
-                      ...t,
-                      accountName: account.nm,
-                    })),
-                  );
-                });
-
-                // Add transactions to the data point
-                const dataWithTransactions = {
-                  ...d,
-                  allTransactions: allTransactionsOnDate,
-                };
-
-                setTooltipData({
-                  visible: true,
-                  position: {
-                    x: event.clientX - container.left,
-                    y: event.clientY - container.top,
-                  },
-                  data: dataWithTransactions as ChartDataPoint & {
-                    allTransactions?: any[];
-                  },
-                  accountName: null,
-                });
-              }
-            } else {
-              // Hide tooltip and crosshair when not close to a data point
+            if (xPos < 0 || xPos > dims.innerWidth) {
               crosshair.style('opacity', 0);
               setTooltipData({
                 visible: false,
@@ -1314,8 +1237,97 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
                 data: null,
                 accountName: null,
               });
+              return;
             }
-          }
+
+            // Find closest data point
+            const xDate = xScale.invert(xPos);
+            const bisectDate = (arr: ChartDataPoint[], date: Date) => {
+              let left = 0;
+              let right = arr.length - 1;
+              while (left < right) {
+                const mid = Math.floor((left + right) / 2);
+                if (arr[mid].date < date) left = mid + 1;
+                else right = mid;
+              }
+              return left;
+            };
+            const index = bisectDate(chartData, xDate);
+            const d0 = chartData[index - 1];
+            const d1 = chartData[index];
+            const d =
+              d1 && d0
+                ? xDate.getTime() - d0.date.getTime() >
+                  d1.date.getTime() - xDate.getTime()
+                  ? d1
+                  : d0
+                : d1 || d0;
+
+            if (d) {
+              // Calculate distance threshold - only show tooltip if mouse is close enough to data point
+              const dataPointX = xScale(d.date);
+              const distance = Math.abs(xPos - dataPointX);
+              const threshold = dims.innerWidth / chartData.length / 2; // Half the distance between points
+
+              if (distance <= threshold) {
+                // Snap crosshair to the actual data point
+                crosshair
+                  .attr('x1', dataPointX)
+                  .attr('x2', dataPointX)
+                  .style('opacity', 0.5);
+
+                const container =
+                  svgElement.parentElement?.getBoundingClientRect();
+                if (container) {
+                  // Find all transactions on this date for all accounts
+                  const dateKey = d.date.toISOString().split('T')[0];
+                  const allTransactionsOnDate: any[] = [];
+
+                  // Collect transactions from visible accounts for this date
+                  visibleAccounts.forEach((account) => {
+                    const accountTransactions =
+                      accountTransactionData.get(account.nm) || [];
+                    const transactionsForDate = accountTransactions.filter(
+                      (t) => t.date.toISOString().split('T')[0] === dateKey,
+                    );
+                    allTransactionsOnDate.push(
+                      ...transactionsForDate.map((t) => ({
+                        ...t,
+                        accountName: account.nm,
+                      })),
+                    );
+                  });
+
+                  // Add transactions to the data point
+                  const dataWithTransactions = {
+                    ...d,
+                    allTransactions: allTransactionsOnDate,
+                  };
+
+                  setTooltipData({
+                    visible: true,
+                    position: {
+                      x: event.clientX - container.left,
+                      y: event.clientY - container.top,
+                    },
+                    data: dataWithTransactions as ChartDataPoint & {
+                      allTransactions?: any[];
+                    },
+                    accountName: null,
+                  });
+                }
+              } else {
+                // Hide tooltip and crosshair when not close to a data point
+                crosshair.style('opacity', 0);
+                setTooltipData({
+                  visible: false,
+                  position: { x: 0, y: 0 },
+                  data: null,
+                  accountName: null,
+                });
+              }
+            }
+          });
         })
         .on('mouseleave', () => {
           crosshair.style('opacity', 0);
@@ -2051,4 +2063,7 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
   );
 };
 
-export default D3AccountBalanceChart;
+// React.memo (R-M4): ChartsPage holds ~30 state slices; without memo
+// every page state change re-rendered the mounted 2-3k-line chart
+// component (draw effects were guarded, but the render pass was not).
+export default React.memo(D3AccountBalanceChart);

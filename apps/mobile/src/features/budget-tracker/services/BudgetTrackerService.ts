@@ -246,16 +246,16 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     this.subscriptions.push(
       this.apiService.historyItemsAdded$.subscribe({
         next: (items) => {
-          console.info(
-            `[SSE] Event received: historyItemsAdded (${items.length} items)`,
-          );
+          // Per-event logging only in dev (C-L2)
+          if (import.meta.env.DEV) {
+            console.info(
+              `[SSE] Event received: historyItemsAdded (${items.length} items)`,
+            );
+          }
           const historyItems = items.filter(
             (item) => item.sts === 'R' || item.sts === 'D',
           );
           if (historyItems.length > 0) {
-            console.info(
-              `[SSE] Event processed: forwarding ${historyItems.length} history items to cache`,
-            );
             this.resolvedHistoryCache.addItems(historyItems);
           }
         },

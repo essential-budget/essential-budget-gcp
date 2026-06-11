@@ -143,6 +143,9 @@ const D3UpcomingBillsChart = forwardRef<
     const [dimensionsKey, setDimensionsKey] = useState(0);
     // Track last dimensions to detect changes and trigger D3 re-render
     const lastDimensionsRef = useRef({ width: 0, height: 0 });
+    // Tooltip rAF throttle state (R-M1)
+    const pendingTooltipRef = useRef<{ event: any; d: any } | null>(null);
+    const tooltipRafRef = useRef<number | null>(null);
     const hasAnimatedRef = useRef(false);
     const svgWidthRef = useRef(800); // Track actual SVG width for D3 effect
     const [hoveredBar, setHoveredBar] = useState<number | null>(null);
@@ -853,18 +856,27 @@ const D3UpcomingBillsChart = forwardRef<
           }
         })
         .on('mousemove', (event: any, d: any) => {
-          const container = scrollContainerNode?.getBoundingClientRect();
-
-          if (container) {
-            setTooltipData({
-              visible: true,
-              position: {
-                x: event.clientX - container.left + yAxisWidth,
-                y: event.clientY - container.top,
-              },
-              data: d,
-            });
-          }
+          // rAF-throttled (R-M1): raw mousemove fired setTooltipData up to
+          // 60x/sec, re-rendering this whole component per pixel. Store the
+          // latest event and commit at most one state update per frame.
+          pendingTooltipRef.current = { event, d };
+          if (tooltipRafRef.current !== null) return;
+          tooltipRafRef.current = requestAnimationFrame(() => {
+            tooltipRafRef.current = null;
+            const pending = pendingTooltipRef.current;
+            if (!pending) return;
+            const container = scrollContainerNode?.getBoundingClientRect();
+            if (container) {
+              setTooltipData({
+                visible: true,
+                position: {
+                  x: pending.event.clientX - container.left + yAxisWidth,
+                  y: pending.event.clientY - container.top,
+                },
+                data: pending.d,
+              });
+            }
+          });
         })
         .on('mouseleave', () => {
           setHoveredBar(null);
@@ -1672,4 +1684,7 @@ const D3UpcomingBillsChart = forwardRef<
 
 D3UpcomingBillsChart.displayName = 'D3UpcomingBillsChart';
 
-export default D3UpcomingBillsChart;
+// React.memo (R-M4): ChartsPage holds ~30 state slices; without memo
+// every page state change re-rendered the mounted 2-3k-line chart
+// component (draw effects were guarded, but the render pass was not).
+export default React.memo(D3UpcomingBillsChart);

@@ -130,28 +130,26 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
   const { present: presentToast } = useAppToast();
   const { user } = useAuth();
 
-  // Service instances - using API services
-  const userRepository = new ApiUserRepository();
-  const budgetRepository = new ApiBudgetService();
-  const accountRepository = new ApiAccountService();
-  const categoryRepository = new ApiCategoryService();
-  const itemRepository = new ApiItemService();
-  const itemChangeRepository = new ApiItemChangeService();
-  const historyRepository = new ApiHistoryService();
-  const errorRepository = new ApiErrorRepository();
-  const apiService = ApiService.getInstance();
-
-  const budgetTrackerService = BudgetTrackerService.getInstance({
-    userRepository,
-    budgetRepository,
-    accountRepository,
-    categoryRepository,
-    itemRepository,
-    itemChangeRepository,
-    historyRepository,
-    errorRepository,
-    apiService,
-  });
+  // Service instances - using API services. Memoized (F-L2): these were
+  // re-instantiated on every provider render (each preference/budget/
+  // subscription state change); BudgetTrackerService.getInstance absorbed
+  // them, but the churn was avoidable startup and GC cost.
+  const userRepository = useMemo(() => new ApiUserRepository(), []);
+  const budgetTrackerService = useMemo(
+    () =>
+      BudgetTrackerService.getInstance({
+        userRepository,
+        budgetRepository: new ApiBudgetService(),
+        accountRepository: new ApiAccountService(),
+        categoryRepository: new ApiCategoryService(),
+        itemRepository: new ApiItemService(),
+        itemChangeRepository: new ApiItemChangeService(),
+        historyRepository: new ApiHistoryService(),
+        errorRepository: new ApiErrorRepository(),
+        apiService: ApiService.getInstance(),
+      }),
+    [userRepository],
+  );
 
   // Computed subscription values
   const hasActiveSubscription =

@@ -40,9 +40,13 @@ export function handleHeartbeat(store: EntityStateStore): void {
       ? Math.round((now - store.lastHeartbeatTime) / 1000)
       : 0;
 
-  console.info(
-    `[SSE] Heartbeat received${timeSinceLastHeartbeat > 0 ? ` (${timeSinceLastHeartbeat}s since last)` : ''}`,
-  );
+  // Per-heartbeat logging only in dev (C-L2): one console serialization
+  // every 30s per tab in production bought nothing.
+  if (import.meta.env.DEV) {
+    console.info(
+      `[SSE] Heartbeat received${timeSinceLastHeartbeat > 0 ? ` (${timeSinceLastHeartbeat}s since last)` : ''}`,
+    );
+  }
 
   store.lastHeartbeatTime = now;
 }

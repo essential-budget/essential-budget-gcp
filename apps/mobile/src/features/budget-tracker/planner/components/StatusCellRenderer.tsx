@@ -48,4 +48,7 @@ const StatusCellRenderer: React.FC<ICellRendererParams> = (props) => {
   return <div style={wrapperStyle}>{value}</div>;
 };
 
-export default StatusCellRenderer;
+// React.memo (R-M3): ag-grid re-renders visible cells on every grid
+// refresh; memo skips unchanged rows (row identity is stable since the
+// normalizers became identity-preserving).
+export default React.memo(StatusCellRenderer);
