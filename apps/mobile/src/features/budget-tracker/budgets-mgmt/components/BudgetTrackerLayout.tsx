@@ -4,7 +4,7 @@ import { Switch, Route, Redirect } from 'react-router-dom';
 import AppHeader from '@/core/components/AppHeader/AppHeader';
 import {
   AppHeaderProvider,
-  useAppHeaderConfig,
+  useAppHeaderConfigValue,
 } from '@/core/components/AppHeader/AppHeaderContext';
 import { ROUTES } from '@/core/features/app/Routes';
 import DelayedSpinner from '@/core/components/DelayedSpinner';
@@ -19,16 +19,17 @@ const BudgetsPage = lazy(
 );
 
 /**
- * Inner component that renders the header with config from context.
- * Subscribes to selectedBudget$ to provide the budget name as contextName.
+ * Header component: the ONLY part of the layout that consumes the header
+ * config value and the selected-budget name. Isolating it here (R-M2) means
+ * page setConfig commits (search keystroke flushes, filtered counts) and
+ * budget-name changes re-render just this header, not the route Switch
+ * below, which previously re-rendered the entire active page subtree
+ * (ag-grid included) on every commit.
  */
-const BudgetTrackerLayoutInner: React.FC = () => {
-  const { config } = useAppHeaderConfig();
+const BudgetTrackerHeader: React.FC = () => {
+  const config = useAppHeaderConfigValue();
   const { budgetTrackerService } = useApp();
   const [selectedBudget, setSelectedBudget] = useState<Budget | null>(null);
-
-  // Load and apply the selected budget's theme (works on both BudgetsPage and TabsLayout)
-  useBudgetTheme();
 
   // Subscribe to selected budget to show in header
   useEffect(() => {
@@ -41,15 +42,28 @@ const BudgetTrackerLayoutInner: React.FC = () => {
   }, [budgetTrackerService]);
 
   return (
+    <AppHeader
+      onSearch={config.onSearch}
+      searchQuery={config.searchQuery}
+      filteredCount={config.filteredCount}
+      additionalToolbar={config.additionalToolbar}
+      featureName={config.featureName}
+      contextName={selectedBudget?.nm || config.contextName}
+    />
+  );
+};
+
+/**
+ * Inner layout: renders the header sibling-to the routes, consuming nothing
+ * that churns per keystroke.
+ */
+const BudgetTrackerLayoutInner: React.FC = () => {
+  // Load and apply the selected budget's theme (works on both BudgetsPage and TabsLayout)
+  useBudgetTheme();
+
+  return (
     <IonPage>
-      <AppHeader
-        onSearch={config.onSearch}
-        searchQuery={config.searchQuery}
-        filteredCount={config.filteredCount}
-        additionalToolbar={config.additionalToolbar}
-        featureName={config.featureName}
-        contextName={selectedBudget?.nm || config.contextName}
-      />
+      <BudgetTrackerHeader />
       <IonContent scrollY={false} className="budget-tracker-layout-content">
         <Switch>
           <Route

@@ -14,7 +14,7 @@ import {
 import { useParams } from 'react-router-dom';
 import { ROUTES } from '@/core/features/app/Routes';
 import { useNavigation } from '@/core/hooks/useNavigation';
-import { useAppHeaderConfig } from '@/core/components/AppHeader/AppHeaderContext';
+import { useSetAppHeaderConfig } from '@/core/components/AppHeader/AppHeaderContext';
 import AccountsView from '@/features/budget-tracker/setup/components/AccountsView';
 
 interface RouteParams {
@@ -24,7 +24,7 @@ interface RouteParams {
 const AccountsPage: React.FC = () => {
   const { navigate } = useNavigation();
   const { budgetId } = useParams<RouteParams>();
-  const { setConfig } = useAppHeaderConfig();
+  const setConfig = useSetAppHeaderConfig();
   const [searchQuery, setSearchQuery] = useState('');
   const [filteredCount, setFilteredCount] = useState(0);
   const searchHandlerRef = useRef<(query: string) => void>((q) =>

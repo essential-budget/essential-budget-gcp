@@ -25,7 +25,7 @@ import { useHistory } from 'react-router';
 import { ROUTES } from '@/core/features/app/Routes';
 import EmptyListMessage from '@/core/components/EmptyListMessage';
 import { EntityWithId } from '@/core/types';
-import { useAppHeaderConfig } from '@/core/components/AppHeader/AppHeaderContext';
+import { useSetAppHeaderConfig } from '@/core/components/AppHeader/AppHeaderContext';
 import { useSearch } from '@/core/hooks/useSearch';
 import { BudgetEditModal } from '../components/BudgetEditModal';
 import { BudgetCreateDialog } from '../components/BudgetCreateDialog';
@@ -57,7 +57,7 @@ const BudgetsPage: React.FC = () => {
   const history = useHistory();
   const { present: presentToast } = useAppToast();
   const isOnline = useOnlineStatus();
-  const { setConfig } = useAppHeaderConfig();
+  const setConfig = useSetAppHeaderConfig();
   const [isEditModalOpen, setIsEditModalOpen] = React.useState(false);
   const [budgetToEdit, setBudgetToEdit] = React.useState<Budget | undefined>(
     undefined,

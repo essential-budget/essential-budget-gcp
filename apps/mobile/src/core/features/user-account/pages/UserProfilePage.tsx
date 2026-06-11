@@ -10,7 +10,7 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { IonContent, IonButton } from '@ionic/react';
 import { useHistory } from 'react-router-dom';
-import { useAppHeaderConfig } from '@/core/components/AppHeader/AppHeaderContext';
+import { useSetAppHeaderConfig } from '@/core/components/AppHeader/AppHeaderContext';
 import { useCurrentUserProfile } from '../hooks/useCurrentUserProfile';
 import { ProfileEditModal } from '../components/ProfileEditModal';
 import { ROUTES } from '@/core/features/app/Routes';
@@ -18,7 +18,7 @@ import DelayedSpinner from '@/core/components/DelayedSpinner';
 
 const UserProfilePage: React.FC = () => {
   const history = useHistory();
-  const { setConfig } = useAppHeaderConfig();
+  const setConfig = useSetAppHeaderConfig();
   const { profile, loading, hasUsername, refresh, updateProfile } =
     useCurrentUserProfile();
 

@@ -21,14 +21,22 @@ export interface AppHeaderConfig {
   extraButtons?: ReactNode;
 }
 
-interface AppHeaderContextType {
-  config: AppHeaderConfig;
-  setConfig: (config: AppHeaderConfig) => void;
-}
-
-const AppHeaderContext = createContext<AppHeaderContextType | undefined>(
+/**
+ * Split contexts (R-M2): pages WRITE header config on every search/filter
+ * commit, but only header components READ it. With a single combined
+ * context, every setConfig re-rendered all page consumers too, and in the
+ * budget tracker the layout consumed config as the PARENT of the route
+ * Switch, so each commit re-rendered the entire active page subtree
+ * (ag-grid included). Pages subscribe to the setter context only (stable
+ * identity, never re-renders them); header components subscribe to the
+ * value context.
+ */
+const AppHeaderConfigValueContext = createContext<AppHeaderConfig | undefined>(
   undefined,
 );
+const AppHeaderSetConfigContext = createContext<
+  ((config: AppHeaderConfig) => void) | undefined
+>(undefined);
 
 export const AppHeaderProvider: React.FC<{ children: ReactNode }> = ({
   children,
@@ -40,16 +48,43 @@ export const AppHeaderProvider: React.FC<{ children: ReactNode }> = ({
   }, []);
 
   return (
-    <AppHeaderContext.Provider value={{ config, setConfig }}>
-      {children}
-    </AppHeaderContext.Provider>
+    <AppHeaderSetConfigContext.Provider value={setConfig}>
+      <AppHeaderConfigValueContext.Provider value={config}>
+        {children}
+      </AppHeaderConfigValueContext.Provider>
+    </AppHeaderSetConfigContext.Provider>
   );
 };
 
-export const useAppHeaderConfig = () => {
-  const context = useContext(AppHeaderContext);
-  if (!context) {
-    throw new Error('useAppHeaderConfig must be used within AppHeaderProvider');
+/** For pages that publish header config; never re-renders on config reads. */
+export const useSetAppHeaderConfig = () => {
+  const setConfig = useContext(AppHeaderSetConfigContext);
+  if (!setConfig) {
+    throw new Error(
+      'useSetAppHeaderConfig must be used within AppHeaderProvider',
+    );
   }
-  return context;
+  return setConfig;
+};
+
+/** For header components that render the config. */
+export const useAppHeaderConfigValue = () => {
+  const config = useContext(AppHeaderConfigValueContext);
+  if (config === undefined) {
+    throw new Error(
+      'useAppHeaderConfigValue must be used within AppHeaderProvider',
+    );
+  }
+  return config;
+};
+
+/**
+ * Combined accessor, kept for header-side consumers that need both. Page
+ * components should use useSetAppHeaderConfig instead: this hook subscribes
+ * to config changes.
+ */
+export const useAppHeaderConfig = () => {
+  const config = useAppHeaderConfigValue();
+  const setConfig = useSetAppHeaderConfig();
+  return { config, setConfig };
 };

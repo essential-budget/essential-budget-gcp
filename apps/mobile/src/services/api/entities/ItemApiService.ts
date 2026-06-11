@@ -22,6 +22,49 @@ import type { ApiCallOptions } from '@/core/hooks/useApiRequest';
 /**
  * Service for item API operations
  */
+/**
+ * Build the slim resolve/delete wire payload (C-M4).
+ *
+ * The backend's ResolveEventSchema validates (and Zod strips down to)
+ * exactly these fields; the client previously uploaded the entire
+ * denormalized ItemEvent: the item with ALL its schedules plus the change
+ * with its transactions, multi-KB per resolve on the most frequent user
+ * action, on the slow (upstream) direction of mobile connections. Server
+ * behavior is identical because everything else was discarded at
+ * validation; this just stops shipping it.
+ */
+export function toResolveEventPayload(itemEvent: ItemEvent) {
+  return {
+    schId: itemEvent.schId,
+    pos: itemEvent.pos,
+    dueOn: itemEvent.dueOn,
+    payOn: itemEvent.payOn,
+    amt: itemEvent.amt,
+    schedule: itemEvent.schedule ? { amt: itemEvent.schedule.amt } : undefined,
+    item: {
+      id: itemEvent.item.id,
+      nm: itemEvent.item.nm,
+      des: itemEvent.item.des,
+      act: itemEvent.item.act,
+      cat: itemEvent.item.cat,
+      xfr: itemEvent.item.xfr,
+      trk: itemEvent.item.trk,
+    },
+    change: itemEvent.change
+      ? {
+          id: itemEvent.change.id,
+          nm: itemEvent.change.nm,
+          des: itemEvent.change.des,
+          amt: itemEvent.change.amt,
+          act: itemEvent.change.act,
+          cat: itemEvent.change.cat,
+          xfr: itemEvent.change.xfr,
+          pdOn: itemEvent.change.pdOn,
+        }
+      : undefined,
+  };
+}
+
 export class ItemApiService {
   private static instance: ItemApiService;
 
@@ -389,10 +432,11 @@ export class ItemApiService {
         },
 
         apiCall: async () => {
+          const slimEvent = toResolveEventPayload(itemEvent);
           const payload =
             actualAmount !== undefined
-              ? { itemEvent: { ...itemEvent, actualAmount }, status }
-              : { itemEvent, status };
+              ? { itemEvent: { ...slimEvent, actualAmount }, status }
+              : { itemEvent: slimEvent, status };
           const result = await this.apiClient.request<{
             success: boolean;
             historyId: string;
@@ -464,7 +508,7 @@ export class ItemApiService {
           }>(
             'POST',
             `/api/budgets/${this.stateManager.budgetId}/items/${itemEvent.item.id}/delete-event`,
-            { itemEvent },
+            { itemEvent: toResolveEventPayload(itemEvent) },
             { correlationId: opts?.correlationId },
           );
           return result;

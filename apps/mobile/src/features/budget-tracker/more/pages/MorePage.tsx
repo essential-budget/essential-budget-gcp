@@ -1,10 +1,10 @@
 import React, { useEffect } from 'react';
 import { IonContent, IonText } from '@ionic/react';
-import { useAppHeaderConfig } from '@/core/components/AppHeader/AppHeaderContext';
+import { useSetAppHeaderConfig } from '@/core/components/AppHeader/AppHeaderContext';
 import './MorePage.scss';
 
 const MorePage: React.FC = () => {
-  const { setConfig } = useAppHeaderConfig();
+  const setConfig = useSetAppHeaderConfig();
 
   // Configure the shared AppHeader (no search on more page)
   useEffect(() => {

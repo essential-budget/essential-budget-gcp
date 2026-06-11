@@ -40,7 +40,7 @@ import DelayedSpinner from '@/core/components/DelayedSpinner';
 import { OrderedEntityWithId } from '@/core/types';
 import EmptyListMessage from '@/core/components/EmptyListMessage';
 import { SearchUtils } from '@/core/utils/SearchUtils';
-import { useAppHeaderConfig } from '@/core/components/AppHeader/AppHeaderContext';
+import { useSetAppHeaderConfig } from '@/core/components/AppHeader/AppHeaderContext';
 import ItemEditModal from '@/features/budget-tracker/items-mgmt/components/ItemEditModal';
 import AccountForm from '@/features/budget-tracker/accounts-mgmt/components/AccountEditModal';
 import {
@@ -111,7 +111,7 @@ const PlannerPage: React.FC = () => {
     useApp();
   const { permission, canEditContent } = useBudgetPermission();
   const { canUsePlaid: isPlaidAvailable } = usePlaidAccess();
-  const { setConfig } = useAppHeaderConfig();
+  const setConfig = useSetAppHeaderConfig();
   const history = useHistory();
   const { budgetId, viewMode: viewModeParam } = useParams<RouteParams>();
 
