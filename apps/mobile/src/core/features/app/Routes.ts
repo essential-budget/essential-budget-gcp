@@ -20,7 +20,6 @@ export const ROUTES = {
     '/tracker/budget/:budgetId/reports/charts/:chartName',
   BUDGET_TRACKER_REPORTS_SUBSCRIPTIONS:
     '/tracker/budget/:budgetId/reports/subscriptions',
-  BUDGET_TRACKER_OFFERS: '/tracker/budget/:budgetId/offers',
   ABOUT: '/about',
   // Theming
   THEMES: '/themes',

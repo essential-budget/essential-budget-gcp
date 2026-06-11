@@ -301,8 +301,10 @@ run_seeds() {
         return 0
     fi
 
-    # Count seed files
-    SEED_COUNT=$(ls -1 "$SEEDS_DIR"/*.sql 2>/dev/null | wc -l | xargs)
+    # Count seed files. Use find, not an ls glob: with no matches the glob
+    # makes ls fail, and under set -euo pipefail that kills the whole script
+    # before the zero-count branch below can run. find exits 0 either way.
+    SEED_COUNT=$(find "$SEEDS_DIR" -maxdepth 1 -name '*.sql' -type f | wc -l | xargs)
 
     if [ "$SEED_COUNT" -eq 0 ]; then
         log_info "No seed files found, skipping seed data"

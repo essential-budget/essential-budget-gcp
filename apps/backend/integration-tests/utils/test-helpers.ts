@@ -597,17 +597,6 @@ export const db = {
         tier = 'premium',
         status = 'active'
     `;
-    // Mirror the subscription.created webhook side effect: ensure a
-    // user_settings row exists so the column default (hide_offers=true,
-    // migration 053) takes effect. ON CONFLICT DO NOTHING is intentional:
-    // the same webhook fires on resubscribe and must not silently flip a
-    // returning user's choice to show Picks. See KEEP 1 in the
-    // user-docs-refactor branch review.
-    await sql`
-      INSERT INTO user_settings (user_id)
-      SELECT id FROM users WHERE firebase_uid = ${firebaseUid}
-      ON CONFLICT (user_id) DO NOTHING
-    `;
   },
 
   /**

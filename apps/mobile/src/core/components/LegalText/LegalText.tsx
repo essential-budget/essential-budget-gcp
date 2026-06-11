@@ -2,7 +2,7 @@
  * LegalText - Inline wrapper for legal text requiring readable system fonts
  *
  * Use this for:
- * - Disclaimers (AI, affiliate, financial advice)
+ * - Disclaimers (AI, financial advice)
  * - Consent text
  * - Terms and conditions links
  * - Privacy notices

@@ -38,8 +38,6 @@ import legalApp from './routes/legal';
 import backupApp from './routes/backup';
 import bulkResolutionApp from './routes/bulk-resolution';
 import geolocationApp from './routes/geolocation';
-import offersApp from './routes/offers.routes';
-import offersAnalyticsApp from './routes/offers-analytics.routes';
 import errorsApp from './routes/errors';
 import statsApp from './routes/stats';
 import themesApp from './routes/themes';
@@ -164,10 +162,6 @@ app.route('/api/backup', backupApp); // Routes are /api/backup/*
 
 // Mount error logging routes
 app.route('/api/errors', errorsApp); // Routes are /api/errors/*
-
-// Mount offers routes
-app.route('/api/offers', offersApp); // Routes are /api/offers/*
-app.route('/api/offers/analytics', offersAnalyticsApp); // Routes are /api/offers/analytics/*
 
 // Mount theme and icon set routes
 app.route('/api/themes', themesApp); // Routes are /api/themes/*

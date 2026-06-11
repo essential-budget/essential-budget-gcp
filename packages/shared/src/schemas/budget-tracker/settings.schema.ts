@@ -33,12 +33,8 @@ export const SettingsSchema = z.object({
   aiReasoningLevel: z.enum(['minimal', 'low', 'medium', 'high']).optional(),
   /** Use integrated AI vs copy prompt (premium feature, default true) */
   useIntegratedAI: z.boolean().optional(),
-  /** Whether user has consented to AI-enhanced offer detection (don't ask again) */
-  dontAskAiOffers: z.boolean().optional(),
   /** Whether user has completed the welcome modal */
   welcomeComplete: z.boolean().optional(),
-  /** Hide the Offers/Picks tab (premium feature) */
-  hideOffers: z.boolean().optional(),
 });
 
 // Type exports

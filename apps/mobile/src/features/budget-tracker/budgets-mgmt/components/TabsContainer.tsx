@@ -20,7 +20,6 @@ import {
   calendarOutline,
   timeOutline,
   barChartOutline,
-  starOutline,
 } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
 import { combineLatest } from 'rxjs';
@@ -44,10 +43,6 @@ const ChartsPage = lazy(
 const PlannerPage = lazy(
   () => import('@/features/budget-tracker/planner/pages/PlannerPage'),
 );
-// Lazy load OffersPage to defer loading AI/offers features
-const OffersPage = lazy(
-  () => import('@/features/budget-tracker/insights/pages/Offers'),
-);
 import { useApp } from '@/core/features/app/contexts/AppContext';
 
 interface RouteParams {
@@ -57,7 +52,7 @@ interface RouteParams {
 type LoadingState = 'loading' | 'ready' | 'error';
 
 const TabsContainer: React.FC = () => {
-  const { budgetTrackerService, settings, canAccessPremiumFeatures } = useApp();
+  const { budgetTrackerService } = useApp();
   const { budgetId } = useParams<RouteParams>();
   const history = useHistory();
   const location = useLocation();
@@ -69,7 +64,6 @@ const TabsContainer: React.FC = () => {
     if (path.includes('/planner')) return 'planner';
     if (path.includes('/history')) return 'history';
     if (path.includes('/reports')) return 'reports';
-    if (path.includes('/offers')) return 'offers';
     // Setup tab matches accounts, categories, items, or setup
     return 'setup';
   };
@@ -210,12 +204,6 @@ const TabsContainer: React.FC = () => {
   const isPlannerTabEnabled = isDataTabsEnabled;
   const isHistoryTabEnabled = true; // History tab is always enabled
   const isChartsTabEnabled = isDataTabsEnabled; // Charts need data to display
-  const isOffersTabEnabled = isDataTabsEnabled; // Offers need budget data to analyze
-
-  // Hide Offers tab if premium user has opted to hide it
-  const shouldShowOffersTab = !(
-    canAccessPremiumFeatures && settings?.hideOffers
-  );
 
   const handleTabClick = (url: string) => {
     history.push(url.replace(':budgetId', budgetId));
@@ -287,15 +275,6 @@ const TabsContainer: React.FC = () => {
               </Suspense>
             )}
           />
-          <Route
-            exact
-            path={ROUTES.BUDGET_TRACKER_OFFERS}
-            render={() => (
-              <Suspense fallback={<DelayedSpinner delay={0} />}>
-                <OffersPage />
-              </Suspense>
-            )}
-          />
           <Redirect
             from={ROUTES.BUDGET_TRACKER_SETUP}
             to={ROUTES.BUDGET_TRACKER_ACCOUNTS.replace(':budgetId', budgetId)}
@@ -349,19 +328,6 @@ const TabsContainer: React.FC = () => {
           <Icon ionIcon={timeOutline} />
           <IonLabel>History</IonLabel>
         </IonTabButton>
-        {shouldShowOffersTab && (
-          <IonTabButton
-            key={`offers-${isOffersTabEnabled}`}
-            tab="offers"
-            selected={selectedTab === 'offers'}
-            onClick={() => handleTabClick(ROUTES.BUDGET_TRACKER_OFFERS)}
-            disabled={!isOffersTabEnabled}
-            className={!isOffersTabEnabled ? 'tab-disabled' : ''}
-          >
-            <Icon ionIcon={starOutline} />
-            <IonLabel>Picks</IonLabel>
-          </IonTabButton>
-        )}
         {/* <IonTabButton
           tab="more"
           href="#"
