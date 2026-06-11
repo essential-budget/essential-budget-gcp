@@ -816,52 +816,50 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           AND ba.accepted_at IS NOT NULL
       `;
 
-      // Calculate palette index for themed icon colors
-      // Fetch all categories to determine position among top-level E/T categories
+      // Calculate palette index for themed icon colors: the category's
+      // top-level ancestor's position among top-level E/T categories.
+      // One recursive CTE replaces the previous one-query-per-parent-level
+      // walk plus a full top-level list fetch, all inside this resolve
+      // transaction (B-M5). RLS lives on the anchor (same budget_access
+      // predicate as before); the recursion never leaves the budget.
       let paletteIndex: number | null = null;
 
       if (category && category.type !== 'I') {
-        // For E/T categories, calculate palette index based on position
-        // Find the top-level parent first
-        let topLevelCategoryId = category.id;
-
-        if (category.parent_id != null) {
-          // Traverse up to find the top-level parent with RLS join
-          let currentParentId = category.parent_id;
-          while (currentParentId) {
-            const [parent] = await this.sqlClient`
-              SELECT c.id, c.parent_id FROM categories c
-              INNER JOIN budget_access ba ON ba.budget_id = c.budget_id
-              WHERE c.id = ${currentParentId}
-                AND c.budget_id = ${budgetId}
-                AND ba.shared_with_user_id = ${pgUserId}::uuid
-                AND ba.accepted_at IS NOT NULL
-            `;
-            if (!parent) break;
-            topLevelCategoryId = parent.id;
-            currentParentId = parent.parent_id;
-          }
-        }
-
-        // Get all top-level E/T categories sorted by sort_order with RLS join
-        const topLevelCategories = await this.sqlClient`
-          SELECT c.id, c.sort_order FROM categories c
-          INNER JOIN budget_access ba ON ba.budget_id = c.budget_id
-          WHERE c.budget_id = ${budgetId}
-            AND c.parent_id IS NULL
-            AND c.type IN ('E', 'T')
-            AND ba.shared_with_user_id = ${pgUserId}::uuid
-            AND ba.accepted_at IS NOT NULL
-          ORDER BY c.sort_order ASC
+        const [palette] = await this.sqlClient<
+          Array<{ palette_index: number }>
+        >`
+          WITH RECURSIVE ancestry AS (
+            SELECT c.id, c.parent_id
+            FROM categories c
+            INNER JOIN budget_access ba ON ba.budget_id = c.budget_id
+            WHERE c.id = ${category.id}
+              AND c.budget_id = ${budgetId}
+              AND ba.shared_with_user_id = ${pgUserId}::uuid
+              AND ba.accepted_at IS NOT NULL
+            UNION ALL
+            SELECT p.id, p.parent_id
+            FROM categories p
+            INNER JOIN ancestry a ON p.id = a.parent_id
+            WHERE p.budget_id = ${budgetId}
+          ),
+          top_level AS (
+            SELECT id FROM ancestry WHERE parent_id IS NULL LIMIT 1
+          ),
+          ranked AS (
+            SELECT c.id,
+              ROW_NUMBER() OVER (ORDER BY c.sort_order ASC) - 1 AS palette_index
+            FROM categories c
+            WHERE c.budget_id = ${budgetId}
+              AND c.parent_id IS NULL
+              AND c.type IN ('E', 'T')
+          )
+          SELECT r.palette_index
+          FROM ranked r
+          INNER JOIN top_level t ON t.id = r.id
         `;
-
-        // Find the index of our top-level category
-        paletteIndex = topLevelCategories.findIndex(
-          (c) => c.id === topLevelCategoryId,
-        );
-        if (paletteIndex === -1) {
-          paletteIndex = 0; // Fallback to first palette color
-        }
+        // Fallback 0 matches the old findIndex === -1 behavior (broken
+        // parent chain or ancestor missing from the E/T ranking).
+        paletteIndex = palette ? Number(palette.palette_index) : 0;
       }
 
       // For Transfer-type categories, also get the destination account with RLS join

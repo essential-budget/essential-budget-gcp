@@ -902,14 +902,14 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
 
       this.emit('change:updated', transformed);
 
-      // Get shared users for SSE event distribution
-      const sharedUsers = await this.getBudgetUserIds(
-        pgUserId,
-        change.budgetId,
-      );
-
-      // Publish event (unless suppressed - caller will publish after adding transactions)
+      // Publish event (unless suppressed - caller will publish after adding
+      // transactions). Recipient lookup lives inside the guard: it costs 2 DB
+      // round-trips and is wasted when the event is suppressed (B-M4).
       if (!suppressEvent) {
+        const sharedUsers = await this.getBudgetUserIds(
+          pgUserId,
+          change.budgetId,
+        );
         if (!this.firebaseUid) {
           throw new Error(
             '[ITEM-EVENT UPSERT] Missing firebaseUid in repository options. SSE events require Firebase UID.',
@@ -935,6 +935,42 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
       console.error('Change data:', change);
       throw error;
     }
+  }
+
+  /**
+   * Upsert a change and replace its transactions in ONE transaction (B-M4).
+   *
+   * The routes previously ran upsert (transaction #1, commit) and then
+   * updateTransactions (transaction #2), paying double BEGIN/COMMIT and
+   * exposing a window where the change existed without its transactions.
+   * Both inner methods use executeInTransaction, which joins this outer
+   * transaction instead of opening their own; their SSE events queue and
+   * flush together after the single commit.
+   */
+  async upsertWithTransactions(
+    pgUserId: string,
+    change: Omit<ItemEventChange, 'id'> & { id?: string },
+    transactions: Array<{
+      id?: string;
+      date: string;
+      description: string;
+      amount: number;
+      hash?: string;
+    }>,
+  ): Promise<ItemEventChange> {
+    return this.executeInTransaction(async () => {
+      // suppressEvent: updateTransactions publishes the complete event
+      // (change + transactions) itself.
+      const transformed = await this.upsert(pgUserId, change, true);
+      await this.updateTransactions(
+        pgUserId,
+        transformed.id,
+        change.budgetId,
+        change.itemId,
+        transactions,
+      );
+      return transformed;
+    });
   }
 
   /**
@@ -1678,66 +1714,139 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
     }
 
     const budgetId = changes[0].budgetId;
+    // Reliability guard: the route stamps every row with the path budgetId,
+    // so a mismatch means a caller bug; failing loudly beats a silent
+    // cross-budget write or a wrong single-EXISTS RLS check below.
+    for (const change of changes) {
+      if (change.budgetId !== budgetId) {
+        throw new Error(
+          'bulkUpsert requires all changes to belong to the same budget',
+        );
+      }
+    }
     const results: ItemEventChange[] = [];
 
     await this.executeInTransaction(async () => {
+      // Single multi-row statement instead of one INSERT per change (B-H2):
+      // identical columns, conflict target, and RLS semantics as the per-row
+      // version; one round-trip inside the transaction regardless of batch
+      // size. unnest arrays are positionally aligned per column.
+      const itemIds = changes.map((ch) => ch.itemId);
+      const schIds = changes.map((ch) => ch.schId as string);
+      const positions = changes.map((ch) => ch.pos);
+      const names = changes.map((ch) => ch.nm ?? null);
+      const descriptions = changes.map((ch) => ch.des ?? null);
+      const categoryIds = changes.map((ch) => ch.cat ?? null);
+      const accountIds = changes.map((ch) => ch.act ?? null);
+      const transferIds = changes.map((ch) => ch.xfr ?? null);
+      const sortOrders = changes.map((ch) => ch.sort ?? null);
+      const amounts = changes.map((ch) => ch.amt ?? null);
+      const statuses = changes.map((ch) => ch.sts ?? null);
+      const payOnDates = changes.map((ch) => ch.payOn ?? null);
+      const paidDates = changes.map((ch) => ch.pdOn ?? null);
+
+      // Defense-in-depth: RLS via WHERE EXISTS budget_access check (all rows
+      // share budgetId, enforced above, so one EXISTS covers the batch)
+      // toctou-ignore: INSERT...SELECT is atomic; EXISTS check embedded in same statement
+      const inserted = await this.sqlClient`
+        INSERT INTO item_event_changes (
+          budget_id,
+          item_id,
+          schedule_id,
+          position,
+          name,
+          description,
+          category_id,
+          account_id,
+          transfer_to_account_id,
+          sort_order,
+          amount,
+          status,
+          pay_on_date,
+          paid_date,
+          in_history
+        )
+        SELECT
+          ${budgetId},
+          t.item_id,
+          t.schedule_id,
+          t.position,
+          t.name,
+          t.description,
+          t.category_id,
+          t.account_id,
+          t.transfer_to_account_id,
+          t.sort_order,
+          t.amount,
+          t.status,
+          t.pay_on_date,
+          t.paid_date,
+          false
+        FROM unnest(
+          ${itemIds}::uuid[],
+          ${schIds}::uuid[],
+          ${positions}::int[],
+          ${names}::text[],
+          ${descriptions}::text[],
+          ${categoryIds}::uuid[],
+          ${accountIds}::uuid[],
+          ${transferIds}::uuid[],
+          ${sortOrders}::numeric[],
+          ${amounts}::int[],
+          ${statuses}::text[],
+          ${payOnDates}::date[],
+          ${paidDates}::date[]
+        ) AS t(
+          item_id, schedule_id, position, name, description, category_id,
+          account_id, transfer_to_account_id, sort_order, amount, status,
+          pay_on_date, paid_date
+        )
+        WHERE EXISTS (
+          SELECT 1 FROM budget_access ba
+          WHERE ba.budget_id = ${budgetId}::uuid
+            AND ba.shared_with_user_id = ${pgUserId}::uuid
+            AND ba.accepted_at IS NOT NULL
+            AND ba.permission IN ('edit', 'owner')
+        )
+        ON CONFLICT (schedule_id, position, in_history, budget_id) DO UPDATE SET
+          name = EXCLUDED.name,
+          description = EXCLUDED.description,
+          category_id = EXCLUDED.category_id,
+          account_id = EXCLUDED.account_id,
+          transfer_to_account_id = EXCLUDED.transfer_to_account_id,
+          sort_order = EXCLUDED.sort_order,
+          amount = EXCLUDED.amount,
+          status = EXCLUDED.status,
+          pay_on_date = EXCLUDED.pay_on_date,
+          paid_date = EXCLUDED.paid_date,
+          updated_at = NOW()
+        RETURNING *
+      `;
+
+      if (inserted.length !== changes.length) {
+        // Zero rows = RLS denied; anything else is impossible for a single
+        // statement, but fail loudly rather than return a partial result.
+        throw new Error(
+          inserted.length === 0
+            ? 'Access denied: insufficient permission to create/update item event changes'
+            : `bulkUpsert affected ${inserted.length} of ${changes.length} rows`,
+        );
+      }
+
+      // RETURNING order is not guaranteed; map rows back to input order via
+      // the conflict key so the response order matches the request order.
+      const byKey = new Map<string, (typeof inserted)[number]>();
+      for (const row of inserted) {
+        byKey.set(`${row.schedule_id}|${row.position}`, row);
+      }
+
       for (const change of changes) {
-        // Defense-in-depth: RLS via WHERE EXISTS budget_access check
-        const [result] = await this.sqlClient`
-          INSERT INTO item_event_changes (
-            budget_id,
-            item_id,
-            schedule_id,
-            position,
-            name,
-            description,
-            category_id,
-            account_id,
-            transfer_to_account_id,
-            sort_order,
-            amount,
-            status,
-            pay_on_date,
-            paid_date,
-            in_history
-          )
-          SELECT
-            ${change.budgetId},
-            ${change.itemId},
-            ${change.schId},
-            ${change.pos},
-            ${change.nm ?? null},
-            ${change.des ?? null},
-            ${change.cat ?? null},
-            ${change.act ?? null},
-            ${change.xfr ?? null},
-            ${change.sort ?? null},
-            ${change.amt ?? null},
-            ${change.sts ?? null},
-            ${change.payOn ?? null},
-            ${change.pdOn ?? null},
-            false
-          WHERE EXISTS (
-            SELECT 1 FROM budget_access ba
-            WHERE ba.budget_id = ${change.budgetId}::uuid
-              AND ba.shared_with_user_id = ${pgUserId}::uuid
-              AND ba.accepted_at IS NOT NULL
-              AND ba.permission IN ('edit', 'owner')
-          )
-          ON CONFLICT (schedule_id, position, in_history, budget_id) DO UPDATE SET
-            name = EXCLUDED.name,
-            description = EXCLUDED.description,
-            category_id = EXCLUDED.category_id,
-            account_id = EXCLUDED.account_id,
-            transfer_to_account_id = EXCLUDED.transfer_to_account_id,
-            sort_order = EXCLUDED.sort_order,
-            amount = EXCLUDED.amount,
-            status = EXCLUDED.status,
-            pay_on_date = EXCLUDED.pay_on_date,
-            paid_date = EXCLUDED.paid_date,
-            updated_at = NOW()
-          RETURNING *
-        `;
+        const result = byKey.get(`${change.schId}|${change.pos}`);
+        if (!result) {
+          throw new Error(
+            `bulkUpsert missing returned row for schedule ${change.schId} position ${change.pos}`,
+          );
+        }
 
         const transformed = {
           id: result.id,

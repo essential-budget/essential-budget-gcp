@@ -84,6 +84,14 @@ export async function runMigrations() {
 
       // Execute the migration in a transaction
       await sql.begin(async (sql) => {
+        // The shared pool config sets statement_timeout/
+        // idle_in_transaction_session_timeout as request-path backstops
+        // (B-M6); migrations legitimately run long statements (e.g. index
+        // builds across 128 partition leaves), so lift both for this
+        // transaction only.
+        await sql`SET LOCAL statement_timeout = 0`;
+        await sql`SET LOCAL idle_in_transaction_session_timeout = 0`;
+
         // Check if db_owner role exists before trying to switch to it
         // This avoids aborting the transaction with a failed SET ROLE
         // toctou-ignore: Not an auth check - just checking if db_owner role exists before SET ROLE

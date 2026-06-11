@@ -177,37 +177,33 @@ changesApp.post(
       // Extract transactions from validated data (txs property in schema)
       const { txs, ...changeData } = validated;
 
-      // Determine if we should suppress the upsert event (we'll publish after transactions)
-      const suppressEvent = txs !== undefined;
+      const changePayload = {
+        budgetId,
+        ...changeData,
+      } as Parameters<typeof itemEventChangeRepository.upsert>[1];
 
-      // pgUserId for RLS, firebaseUid passed via repository options for SSE routing
-      const change = await itemEventChangeRepository.upsert(
-        pgUserId,
-        {
-          budgetId,
-          ...changeData,
-        } as Parameters<typeof itemEventChangeRepository.upsert>[1],
-        suppressEvent,
-      );
-
-      // If transactions are provided (even empty array), store them and update hash registry
+      let change;
       if (txs !== undefined) {
-        // Convert Date objects to ISO strings and ensure description is a string for the repository
+        // Change + transactions commit in ONE transaction (B-M4); the
+        // complete SSE event publishes after that single commit.
         const txsWithStringDates = txs.map((tx) => ({
           ...tx,
           date: tx.date instanceof Date ? tx.date.toISOString() : tx.date,
           description: tx.description || '',
         }));
-        await itemEventChangeRepository.updateTransactions(
+        change = await itemEventChangeRepository.upsertWithTransactions(
           pgUserId,
-          change.id,
-          budgetId,
-          change.itemId,
+          changePayload,
           txsWithStringDates,
         );
-
         // Add transactions to the response
         change.txs = txs;
+      } else {
+        // pgUserId for RLS, firebaseUid passed via repository options for SSE routing
+        change = await itemEventChangeRepository.upsert(
+          pgUserId,
+          changePayload,
+        );
       }
 
       return c.json(change, 201);
@@ -253,41 +249,37 @@ changesApp.put(
       // Extract transactions from validated data (txs property in schema)
       const { txs, ...changeData } = validated;
 
-      // Determine if we should suppress the upsert event (we'll publish after transactions)
-      const suppressEvent = txs !== undefined;
+      const changePayload = {
+        id: changeId,
+        budgetId,
+        itemId: existingChange.itemId,
+        schId: existingChange.schId,
+        pos: existingChange.pos,
+        ...changeData,
+      } as Parameters<typeof itemEventChangeRepository.upsert>[1];
 
-      // pgUserId for RLS, firebaseUid passed via repository options for SSE routing
-      const change = await itemEventChangeRepository.upsert(
-        pgUserId,
-        {
-          id: changeId,
-          budgetId,
-          itemId: existingChange.itemId,
-          schId: existingChange.schId,
-          pos: existingChange.pos,
-          ...changeData,
-        } as Parameters<typeof itemEventChangeRepository.upsert>[1],
-        suppressEvent,
-      );
-
-      // If transactions are provided, update them and hash registry
+      let change;
       if (txs !== undefined) {
-        // Convert Date objects to ISO strings and ensure description is a string for the repository
+        // Change + transactions commit in ONE transaction (B-M4); the
+        // complete SSE event publishes after that single commit.
         const txsWithStringDates = txs.map((tx) => ({
           ...tx,
           date: tx.date instanceof Date ? tx.date.toISOString() : tx.date,
           description: tx.description || '',
         }));
-        await itemEventChangeRepository.updateTransactions(
+        change = await itemEventChangeRepository.upsertWithTransactions(
           pgUserId,
-          changeId,
-          budgetId,
-          existingChange.itemId,
+          changePayload,
           txsWithStringDates,
         );
-
         // Add transactions to the response
         change.txs = txs;
+      } else {
+        // pgUserId for RLS, firebaseUid passed via repository options for SSE routing
+        change = await itemEventChangeRepository.upsert(
+          pgUserId,
+          changePayload,
+        );
       }
 
       return c.json(change);
@@ -476,6 +468,11 @@ changesApp.post(
       const options = getRepositoryOptions(c);
       const itemEventChangeRepository =
         createItemEventChangeRepository(options);
+
+      // Batch-size telemetry: the frontend diff minimizer should usually
+      // produce small batches (often 1 row); sustained large batches mean it
+      // needs review (2026-06-11 decision; review only, do not rewrite it).
+      console.info('[changes/bulk] batch size:', validatedChanges.length);
 
       // Perform bulk upsert - pgUserId for RLS, firebaseUid via repository options for SSE
       const result = await itemEventChangeRepository.bulkUpsert(

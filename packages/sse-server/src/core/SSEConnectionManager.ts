@@ -21,6 +21,8 @@ export class SSEConnectionManager {
     null;
   private heartbeatCount = 0;
   private eventBusInitialized = false;
+  // Serializes cross-event processing (S-M3); never rejects (errors logged).
+  private eventProcessingChain: Promise<void> = Promise.resolve();
 
   private readonly maxConnectionsPerUser: number;
   private readonly connectionTimeoutMs: number;
@@ -58,7 +60,18 @@ export class SSEConnectionManager {
             version: '1.0.0',
           },
         };
-        await this.handleDataChangeEvent(eventWithMetadata);
+        // Per-instance FIFO (S-M3): back-to-back events used to process
+        // concurrently, and a slow write for event 1 could let event 2
+        // overtake it. The client treats out-of-order timestamps as
+        // corruption and answers with a FULL budget refetch, so ordering is
+        // cheaper than the recovery. Per-event volume is low (1-3 events per
+        // mutation); within one event, connections fan out in parallel.
+        this.eventProcessingChain = this.eventProcessingChain
+          .then(() => this.handleDataChangeEvent(eventWithMetadata))
+          .catch((error) => {
+            console.error('[SSE] Event processing failed:', error);
+          });
+        await this.eventProcessingChain;
       });
 
       this.eventBusInitialized = true;
@@ -325,22 +338,17 @@ export class SSEConnectionManager {
   }
 
   private async broadcastToAllConnectedUsers(event: SSEEvent): Promise<void> {
-    const deadConnections = new Set<SSEConnection>();
-
+    // For a single event, per-connection ordering is irrelevant: fan out in
+    // parallel (S-M3) so one backpressured client cannot head-of-line block
+    // every connection behind it. Cross-event ordering is preserved by the
+    // eventProcessingChain. Serialize the payload once (S-L2), not once per
+    // connection.
+    const message = JSON.stringify(event);
+    const allConnections: SSEConnection[] = [];
     for (const [, userConnections] of this.connections) {
-      for (const connection of userConnections) {
-        try {
-          await this.sendToConnection(connection, event);
-          connection.lastActivity = new Date();
-        } catch {
-          deadConnections.add(connection);
-        }
-      }
+      allConnections.push(...userConnections);
     }
-
-    for (const connection of deadConnections) {
-      this.removeConnection(connection.connectionId);
-    }
+    await this.fanOut(allConnections, event, message);
   }
 
   private async broadcastToUser(
@@ -350,16 +358,33 @@ export class SSEConnectionManager {
     const userConnections = this.connections.get(userId);
     if (!userConnections || userConnections.size === 0) return;
 
+    await this.fanOut([...userConnections], event, JSON.stringify(event));
+  }
+
+  /**
+   * Parallel write to a set of connections; failed writes collect into the
+   * dead set and are removed via the standard close path (same behavior the
+   * old sequential loops had, minus the head-of-line blocking).
+   */
+  private async fanOut(
+    connections: SSEConnection[],
+    event: SSEEvent,
+    message: string,
+  ): Promise<void> {
+    if (connections.length === 0) return;
+
     const deadConnections = new Set<SSEConnection>();
 
-    for (const connection of userConnections) {
-      try {
-        await this.sendToConnection(connection, event);
-        connection.lastActivity = new Date();
-      } catch {
-        deadConnections.add(connection);
-      }
-    }
+    await Promise.allSettled(
+      connections.map(async (connection) => {
+        try {
+          await this.writeSerialized(connection, event, message);
+          connection.lastActivity = new Date();
+        } catch {
+          deadConnections.add(connection);
+        }
+      }),
+    );
 
     for (const connection of deadConnections) {
       this.removeConnection(connection.connectionId);
@@ -370,9 +395,18 @@ export class SSEConnectionManager {
     connection: SSEConnection,
     data: unknown,
   ): Promise<void> {
-    const message = JSON.stringify(data);
-    const eventData = data as { eventType?: string; eventId?: string };
+    await this.writeSerialized(
+      connection,
+      data as { eventType?: string; eventId?: string },
+      JSON.stringify(data),
+    );
+  }
 
+  private async writeSerialized(
+    connection: SSEConnection,
+    eventData: { eventType?: string; eventId?: string },
+    message: string,
+  ): Promise<void> {
     await connection.stream.writeSSE({
       data: message,
       event: eventData.eventType || 'message',

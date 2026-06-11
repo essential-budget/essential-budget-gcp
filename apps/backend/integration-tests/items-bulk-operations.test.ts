@@ -8,7 +8,9 @@ import { sql } from '../src/db/config';
 // import type { DecodedIdToken } from 'firebase-admin/auth'; // Unused import
 
 // Test configuration
-const BASE_URL = process.env.API_URL || `http://localhost:${process.env.TEST_PORT || process.env.PORT || 3456}`;
+const BASE_URL =
+  process.env.API_URL ||
+  `http://localhost:${process.env.TEST_PORT || process.env.PORT || 3456}`;
 const USE_EMULATOR = process.env.USE_FIREBASE_EMULATOR === 'true';
 
 // Test data storage
@@ -51,16 +53,23 @@ async function apiCall(options: {
 
   if (options.expectedStatus && response.status !== options.expectedStatus) {
     console.error(`API call failed: ${options.method} ${options.path}`);
-    console.error(`Expected status: ${options.expectedStatus}, Got: ${response.status}`);
+    console.error(
+      `Expected status: ${options.expectedStatus}, Got: ${response.status}`,
+    );
     console.error('Response:', data);
-    throw new Error(`Expected status ${options.expectedStatus} but got ${response.status}`);
+    throw new Error(
+      `Expected status ${options.expectedStatus} but got ${response.status}`,
+    );
   }
 
   return { status: response.status, data };
 }
 
 // Create test user with Firebase emulator
-async function createTestUser(email: string, password: string): Promise<{ token: string; uid: string; email: string }> {
+async function createTestUser(
+  email: string,
+  password: string,
+): Promise<{ token: string; uid: string; email: string }> {
   if (USE_EMULATOR) {
     const authEmulatorUrl = `http://localhost:9099/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=fake-api-key`;
 
@@ -87,7 +96,11 @@ async function createTestUser(email: string, password: string): Promise<{ token:
       }),
     });
 
-    const data = await response.json() as { idToken: string; localId: string; email: string };
+    const data = (await response.json()) as {
+      idToken: string;
+      localId: string;
+      email: string;
+    };
     return {
       token: data.idToken,
       uid: data.localId,
@@ -101,7 +114,6 @@ async function createTestUser(email: string, password: string): Promise<{ token:
 describe('Items & Bulk Operations Tests', () => {
   // Setup and teardown
   beforeAll(async () => {
-
     // Create test user
     testUser = await createTestUser('itemstest@example.com', 'TestPass123!');
 
@@ -110,7 +122,6 @@ describe('Items & Bulk Operations Tests', () => {
   });
 
   afterAll(async () => {
-
     if (testUser.pgUserId) {
       // Clean up test data in reverse dependency order
       await sql`DELETE FROM item_event_changes WHERE budget_id IN (SELECT id FROM budgets WHERE user_id = ${testUser.pgUserId})`;
@@ -120,7 +131,6 @@ describe('Items & Bulk Operations Tests', () => {
       await sql`DELETE FROM budgets WHERE user_id = ${testUser.pgUserId}`;
       await sql`DELETE FROM users WHERE id = ${testUser.pgUserId}`;
     }
-
   });
 
   async function setupTestData() {
@@ -186,17 +196,22 @@ describe('Items & Bulk Operations Tests', () => {
         auto: false,
         trk: true,
         sort: 1,
-        sch: [{
-          amt: 10000,
-          rep: true,
-          weekly: true,
-          evy: 1,
-          beg: new Date().toISOString(),
-        }],
+        sch: [
+          {
+            amt: 10000,
+            rep: true,
+            weekly: true,
+            evy: 1,
+            beg: new Date().toISOString(),
+          },
+        ],
       },
       expectedStatus: 201,
     });
-    const item1Data = item1Response.data as { id: string; sch: Array<{ id: string }> };
+    const item1Data = item1Response.data as {
+      id: string;
+      sch: Array<{ id: string }>;
+    };
     itemId = item1Data.id;
     scheduleId = item1Data.sch[0]?.id; // Capture the schedule ID
 
@@ -211,14 +226,16 @@ describe('Items & Bulk Operations Tests', () => {
         auto: true,
         trk: false,
         sort: 2,
-        sch: [{
-          amt: 15000,
-          rep: true,
-          weekly: false,
-          evy: 1,
-          dts: [15],
-          beg: new Date().toISOString(),
-        }],
+        sch: [
+          {
+            amt: 15000,
+            rep: true,
+            weekly: false,
+            evy: 1,
+            dts: [15],
+            beg: new Date().toISOString(),
+          },
+        ],
       },
       expectedStatus: 201,
     });
@@ -227,7 +244,6 @@ describe('Items & Bulk Operations Tests', () => {
 
   describe('Item Query Endpoints', () => {
     it('should get items by account ID', async () => {
-
       const response = await apiCall({
         method: 'GET',
         path: `/api/budgets/${budgetId}/items/by-account/${accountId}`,
@@ -243,7 +259,6 @@ describe('Items & Bulk Operations Tests', () => {
     });
 
     it('should get items by category ID', async () => {
-
       const response = await apiCall({
         method: 'GET',
         path: `/api/budgets/${budgetId}/items/by-category/${categoryId}`,
@@ -259,7 +274,6 @@ describe('Items & Bulk Operations Tests', () => {
     });
 
     it('should return empty array for non-existent account', async () => {
-
       const response = await apiCall({
         method: 'GET',
         path: `/api/budgets/${budgetId}/items/by-account/00000000-0000-0000-0000-000000000000`,
@@ -275,7 +289,6 @@ describe('Items & Bulk Operations Tests', () => {
 
   describe('Item Bulk Operations', () => {
     it('should reorder items', async () => {
-
       const response = await apiCall({
         method: 'PUT',
         path: `/api/budgets/${budgetId}/items/reorder`,
@@ -301,16 +314,19 @@ describe('Items & Bulk Operations Tests', () => {
         expectedStatus: 200,
       });
 
-      const itemsData = itemsResponse.data as { items: Array<{ id: string; sort: number }> };
+      const itemsData = itemsResponse.data as {
+        items: Array<{ id: string; sort: number }>;
+      };
       const items = itemsData.items;
       expect(items).toBeArray();
-      const sortedItems = items.sort((a: { sort: number }, b: { sort: number }) => a.sort - b.sort);
+      const sortedItems = items.sort(
+        (a: { sort: number }, b: { sort: number }) => a.sort - b.sort,
+      );
       expect(sortedItems[0].id).toBe(secondItemId);
       expect(sortedItems[1].id).toBe(itemId);
     });
 
     it('should bulk update account references', async () => {
-
       const response = await apiCall({
         method: 'PUT',
         path: `/api/budgets/${budgetId}/items/update-account-refs`,
@@ -322,7 +338,10 @@ describe('Items & Bulk Operations Tests', () => {
         expectedStatus: 200,
       });
 
-      const result = response.data as { success: boolean; updatedCount: number };
+      const result = response.data as {
+        success: boolean;
+        updatedCount: number;
+      };
       expect(result).toHaveProperty('success', true);
       expect(result.updatedCount).toBeGreaterThan(0);
 
@@ -339,7 +358,6 @@ describe('Items & Bulk Operations Tests', () => {
     });
 
     it('should bulk update category references', async () => {
-
       const response = await apiCall({
         method: 'PUT',
         path: `/api/budgets/${budgetId}/items/update-category-refs`,
@@ -351,7 +369,10 @@ describe('Items & Bulk Operations Tests', () => {
         expectedStatus: 200,
       });
 
-      const result2 = response.data as { success: boolean; updatedCount: number };
+      const result2 = response.data as {
+        success: boolean;
+        updatedCount: number;
+      };
       expect(result2).toHaveProperty('success', true);
       expect(result2.updatedCount).toBeGreaterThan(0);
 
@@ -368,7 +389,6 @@ describe('Items & Bulk Operations Tests', () => {
     });
 
     it('should handle bulk update with null newId (orphaning attempt)', async () => {
-
       // Items cannot exist without an account due to NOT NULL constraint
       // The API should handle this gracefully
       const response = await apiCall({
@@ -384,7 +404,10 @@ describe('Items & Bulk Operations Tests', () => {
 
       // The operation should fail because items must have an account
       // Zod validation returns { error: 'Invalid input', details: [...] }
-      const errorResult = response.data as { error: string; details?: unknown[] };
+      const errorResult = response.data as {
+        error: string;
+        details?: unknown[];
+      };
       expect(errorResult).toHaveProperty('error', 'Invalid input');
       // Verify the error mentions newAccountId is missing
       expect(JSON.stringify(errorResult.details)).toContain('newAccountId');
@@ -392,10 +415,7 @@ describe('Items & Bulk Operations Tests', () => {
   });
 
   describe('Item Event Operations', () => {
-    let changeId: string;
-
     it('should bulk update item events for drag-drop', async () => {
-
       // First create some changes (schId is required for schedule-independent positions)
       const change1 = await apiCall({
         method: 'POST',
@@ -410,9 +430,9 @@ describe('Items & Bulk Operations Tests', () => {
         },
         expectedStatus: 201,
       });
-      changeId = (change1.data as { id: string }).id;
+      expect((change1.data as { id: string }).id).toBeString();
 
-      const change2 = await apiCall({
+      await apiCall({
         method: 'POST',
         path: `/api/budgets/${budgetId}/changes`,
         token: testUser.token,
@@ -426,64 +446,44 @@ describe('Items & Bulk Operations Tests', () => {
         expectedStatus: 201,
       });
 
-      // Now bulk update them
+      // Bulk update via the real client path (POST /changes/bulk). The old
+      // /item-events/bulk-update and /reorder endpoints were removed: no
+      // client called them, reorder was a placeholder returning fake
+      // success, and bulk-update routed sort-only updates through the
+      // full-overwrite upsert (nulling every unsent column).
       const response = await apiCall({
-        method: 'PUT',
-        path: `/api/budgets/${budgetId}/item-events/bulk-update`,
+        method: 'POST',
+        path: `/api/budgets/${budgetId}/items/events/changes/bulk`,
         token: testUser.token,
         body: {
-          updates: [
-            { id: changeId, sort: 10, actualAmount: 11000 },
-            { id: (change2.data as { id: string }).id, sort: 20, actualAmount: 11500 },
+          changes: [
+            { itemId, schId: scheduleId, pos: 1, sort: 10, amt: 11000 },
+            { itemId, schId: scheduleId, pos: 2, sort: 20, amt: 11500 },
           ],
-          context: 'drag-drop-test',
         },
-        expectedStatus: 200,
+        expectedStatus: 201,
       });
 
-      const bulkResult = response.data as { success: boolean; results: unknown[]; context: string; summary: { successful: number; failed: number } };
-      expect(bulkResult).toHaveProperty('success', true);
-      expect(bulkResult.results).toBeArray();
-      expect(bulkResult.results.length).toBe(2);
-      expect(bulkResult.context).toBe('drag-drop-test');
-    });
-
-    it('should reorder item events', async () => {
-
-      const response = await apiCall({
-        method: 'POST',
-        path: `/api/budgets/${budgetId}/item-events/reorder`,
-        token: testUser.token,
-        body: {
-          eventId: `${itemId}-1`,
-          toIndex: 2,
-          currentEvents: [],
-          headerType: 'month',
-        },
-        expectedStatus: 200,
-      });
-
-      expect(response.data).toHaveProperty('success', true);
-    });
-
-    it('should handle invalid event ID format', async () => {
-
-      const response = await apiCall({
-        method: 'POST',
-        path: `/api/budgets/${budgetId}/item-events/invalid-format/resolve`,
-        token: testUser.token,
-        expectedStatus: 400,
-      });
-
-      const result = response.data as { error: string };
-      expect(result).toHaveProperty('error');
-      expect(result.error).toContain('Invalid event ID format');
+      const bulkResult = response.data as Array<{
+        id: string;
+        sort: number;
+        amt: number;
+        pos: number;
+      }>;
+      expect(bulkResult).toBeArray();
+      expect(bulkResult.length).toBe(2);
+      // Response order matches request order (mapped by schedule|position)
+      expect(bulkResult[0].pos).toBe(1);
+      expect(bulkResult[0].sort).toBe(10);
+      expect(bulkResult[0].amt).toBe(11000);
+      expect(bulkResult[1].pos).toBe(2);
+      expect(bulkResult[1].sort).toBe(20);
+      expect(bulkResult[1].amt).toBe(11500);
     });
   });
 
   describe('Atomic Operations', () => {
     it('should cascade delete a budget with all entities', async () => {
-
       // Create a temporary budget with entities
       const tempBudget = await apiCall({
         method: 'POST',
@@ -537,7 +537,10 @@ describe('Items & Bulk Operations Tests', () => {
       });
 
       const deleteResult = response.data as { message: string };
-      expect(deleteResult).toHaveProperty('message', 'Budget deleted successfully');
+      expect(deleteResult).toHaveProperty(
+        'message',
+        'Budget deleted successfully',
+      );
 
       // Verify it's gone
       const checkResponse = await apiCall({
@@ -553,7 +556,6 @@ describe('Items & Bulk Operations Tests', () => {
 
   describe('Error Handling and Edge Cases', () => {
     it('should handle bulk update with no items gracefully', async () => {
-
       const response = await apiCall({
         method: 'PUT',
         path: `/api/budgets/${budgetId}/items/reorder`,
@@ -568,15 +570,12 @@ describe('Items & Bulk Operations Tests', () => {
     });
 
     it('should handle non-existent item in bulk operations', async () => {
-
       const response = await apiCall({
         method: 'PUT',
         path: `/api/budgets/${budgetId}/items/reorder`,
         token: testUser.token,
         body: {
-          items: [
-            { id: '00000000-0000-0000-0000-000000000000', sort: 1 },
-          ],
+          items: [{ id: '00000000-0000-0000-0000-000000000000', sort: 1 }],
         },
         expectedStatus: 200,
       });
@@ -588,4 +587,3 @@ describe('Items & Bulk Operations Tests', () => {
     });
   });
 });
-

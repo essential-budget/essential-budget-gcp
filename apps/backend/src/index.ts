@@ -27,7 +27,6 @@ import budgetsApp from './routes/budgets';
 import accountsApp from './routes/accounts';
 import categoriesApp from './routes/categories';
 import itemsApp from './routes/items';
-import itemEventsApp from './routes/item-events';
 import historyApp from './routes/history';
 import changesApp from './routes/changes';
 import sseApp from './routes/sse';
@@ -50,6 +49,7 @@ import pushApp from './routes/push.routes';
 import invitesApp from './routes/budget-invites.routes';
 import blockedUsersApp from './routes/blocked-users.routes';
 import { adminUsersApp } from './routes/admin-users.routes';
+import { defaultCacheControl } from './middleware/cache-control';
 import onboardingApp from './routes/onboarding.routes';
 import creditsApp from './routes/credits';
 import plaidApp from './routes/plaid';
@@ -129,6 +129,7 @@ app.use('*', logger());
 // is more efficient than application-level compression
 // app.use('*', compress());
 app.use('*', securityMiddleware);
+app.use('/api/*', defaultCacheControl); // No response cacheable unless a route opts in (CDN safety, B-L2)
 
 // Mount sub-applications (Hono convention: use route() for sub-apps)
 // IMPORTANT: Mount unauthenticated routes FIRST before apps with wildcard auth middleware
@@ -146,7 +147,6 @@ app.route('/api/ai-usage', aiUsageApp);
 app.route('/api', accountsApp); // Routes are /api/budgets/:budgetId/accounts
 app.route('/api', categoriesApp); // Routes are /api/budgets/:budgetId/categories
 app.route('/api', itemsApp); // Routes are /api/budgets/:budgetId/items
-app.route('/api', itemEventsApp); // Routes are /api/budgets/:budgetId/item-events
 app.route('/api', historyApp); // Routes are /api/budgets/:budgetId/history
 app.route('/api', changesApp); // Routes are /api/budgets/:budgetId/changes
 app.route('/api', bulkResolutionApp); // Routes are /api/budgets/bulk-resolve-transactions

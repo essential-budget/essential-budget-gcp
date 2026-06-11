@@ -3,7 +3,6 @@ import { streamSSE } from 'hono/streaming';
 import { authMiddleware } from '../middleware/auth';
 import { sseManager } from '../services/sse-manager';
 import { redisService } from '../services/redis';
-import { sql } from '../db/config';
 import { getCorrelationId } from '../middleware/correlationId';
 import { TraceLogger } from '../utils/logger';
 import { areValidUuids } from '@my-eb-app/shared';
@@ -76,7 +75,6 @@ sseApp.get('/stream', async (c) => {
  * Events not ACKed will be replayed on reconnection.
  */
 sseApp.post('/ack', async (c) => {
-  const pgUserId = c.get('pgUserId')!;
   const correlationId = getCorrelationId(c);
   const logger = TraceLogger.create(correlationId, 'sse.ack');
 
@@ -98,20 +96,15 @@ sseApp.post('/ack', async (c) => {
       return c.json({ error: 'Invalid eventId format' }, 400);
     }
 
-    // Look up firebaseUid from pgUserId (pending events are stored by firebaseUid)
-    const [user] = await sql`
-      SELECT firebase_uid FROM users WHERE id = ${pgUserId}::uuid
-    `;
+    // Pending events are keyed by firebaseUid, which the verified token
+    // already carries (the stream route keys connections with it the same
+    // way); the previous DB lookup here was one query per ACK batch (S-L1).
+    const firebaseUid = c.get('user')!.uid;
 
-    if (!user?.firebase_uid) {
-      logger.warn('[SSE] User not found for ACK', { pgUserId });
-      return c.json({ error: 'User not found' }, 404);
-    }
-
-    await redisService.ackEvents(user.firebase_uid, eventIds);
+    await redisService.ackEvents(firebaseUid, eventIds);
     logger.info('[SSE] Events acknowledged', {
       count: eventIds.length,
-      firebaseUid: user.firebase_uid,
+      firebaseUid,
     });
 
     return c.json({ acknowledged: eventIds.length });

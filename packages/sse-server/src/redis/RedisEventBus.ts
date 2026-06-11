@@ -122,23 +122,75 @@ export class RedisEventBus implements EventBus {
   ): Promise<void> {
     if (!this.initialized) await this.initialize();
     const key = `event:pending:${userId}:${eventId}`;
-    await this.publisher.setex(
-      key,
-      this.pendingEventTtl,
-      JSON.stringify(event),
-    );
+    // Per-user index alongside the value key (S-H1): replay becomes
+    // O(user's own backlog) instead of a full-keyspace SCAN. Pipelined so
+    // both writes share one round-trip.
+    const pipeline = this.publisher.pipeline();
+    pipeline.setex(key, this.pendingEventTtl, JSON.stringify(event));
+    pipeline.sadd(this.pendingIndexKey(userId), eventId);
+    pipeline.expire(this.pendingIndexKey(userId), this.pendingEventTtl);
+    await pipeline.exec();
   }
 
   async ackEvents(userId: string, eventIds: string[]): Promise<void> {
     if (!this.initialized) await this.initialize();
     if (eventIds.length === 0) return;
     const keys = eventIds.map((id) => `event:pending:${userId}:${id}`);
-    await this.publisher.del(...keys);
+    const pipeline = this.publisher.pipeline();
+    pipeline.del(...keys);
+    pipeline.srem(this.pendingIndexKey(userId), ...eventIds);
+    await pipeline.exec();
+  }
+
+  private pendingIndexKey(userId: string): string {
+    return `event:pending:idx:${userId}`;
   }
 
   async getPendingEvents(userId: string): Promise<SSEEvent[]> {
     if (!this.initialized) await this.initialize();
 
+    // Index-backed lookup (S-H1). The old full-keyspace SCAN ran on EVERY
+    // connection establishment and its cost scaled with global pending
+    // volume, spiking exactly during mass reconnects (deploys). Fallback to
+    // SCAN only when the index set is absent (events stored by a pre-index
+    // instance during a mixed-fleet deploy); remove the fallback once all
+    // instances write the index.
+    const eventIds = await this.publisher.smembers(
+      this.pendingIndexKey(userId),
+    );
+
+    let keys: string[];
+    if (eventIds.length > 0) {
+      keys = eventIds.map((id) => `event:pending:${userId}:${id}`);
+    } else {
+      keys = await this.scanPendingKeys(userId);
+      if (keys.length === 0) return [];
+    }
+
+    const events = await this.publisher.mget(keys);
+
+    // Opportunistically drop index entries whose value keys expired (SETEX
+    // TTL elapsed); keeps the set from accumulating dead ids.
+    const expiredIds = eventIds.filter((_, i) => events[i] === null);
+    if (expiredIds.length > 0) {
+      this.publisher
+        .srem(this.pendingIndexKey(userId), ...expiredIds)
+        .catch(() => {
+          /* best-effort cleanup */
+        });
+    }
+
+    return events
+      .filter((e): e is string => e !== null)
+      .map((e) => JSON.parse(e) as SSEEvent)
+      .sort(
+        (a, b) =>
+          new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime(),
+      );
+  }
+
+  /** Legacy fallback for events stored before the per-user index existed. */
+  private async scanPendingKeys(userId: string): Promise<string[]> {
     const pattern = `event:pending:${userId}:*`;
     const keys: string[] = [];
     let cursor = '0';
@@ -155,16 +207,7 @@ export class RedisEventBus implements EventBus {
       keys.push(...foundKeys);
     } while (cursor !== '0');
 
-    if (keys.length === 0) return [];
-
-    const events = await this.publisher.mget(keys);
-    return events
-      .filter((e): e is string => e !== null)
-      .map((e) => JSON.parse(e) as SSEEvent)
-      .sort(
-        (a, b) =>
-          new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime(),
-      );
+    return keys;
   }
 
   // === Connection Tracking ===

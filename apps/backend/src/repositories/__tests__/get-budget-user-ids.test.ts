@@ -8,13 +8,16 @@ process.env.DATABASE_URL ||= 'postgres://test:test@localhost:5432/test';
 const { BaseRepository } = await import('../base.repository');
 
 /**
- * getBudgetUserIds drives SSE fan-out for every entity repository. These
- * tests execute the method against a capturing mock sql client (the same
- * technique as icon-set-sanitize.test.ts) so its three branches are pinned
- * without a database:
- *   1. caller without access -> [] and NO second query (no data leak)
- *   2. private/shared budget -> budget_access users only
+ * getBudgetUserIds drives SSE fan-out for every entity repository. Since
+ * S-M1/B-M3 it resolves access check, access_type, and the recipient list
+ * in ONE statement, cached per repository instance (one round-trip per
+ * budget per request instead of 2-3 per published event). These tests pin:
+ *   1. caller without access -> [] from the single statement (no data leak),
+ *      and no-access results are NOT cached
+ *   2. private/shared budget -> budget_access users only (the public
+ *      subscriber arm is gated on access_type = PUBLIC inside the SQL)
  *   3. public budget -> budget_access users + public_budget_users subscribers
+ *   4. repeat lookups hit the per-request cache (no second query)
  */
 
 const PG_USER_ID = '11111111-1111-1111-1111-111111111111';
@@ -51,62 +54,72 @@ function makeRepo(resultQueue: unknown[][]) {
 }
 
 describe('BaseRepository.getBudgetUserIds', () => {
-  test('returns [] and runs no further queries when the caller has no access', async () => {
+  test('returns [] when the caller has no access, and does not cache it', async () => {
     const { repo, captured } = makeRepo([
-      [], // access-check query: no row -> caller has no access
+      [], // combined statement: zero rows -> caller has no access
+      [], // second call must query again (no negative caching)
     ]);
 
     const result = await repo.getUsers(PG_USER_ID, BUDGET_ID);
 
     expect(result).toEqual([]);
     expect(captured.length).toBe(1);
-    // The access check verifies BOTH access paths before revealing anything
+    // The caller-access CTE verifies BOTH access paths before revealing anything
     expect(captured[0].sql).toContain('budget_access');
     expect(captured[0].sql).toContain('public_budget_users');
     expect(captured[0].sql).toContain('accepted_at IS NOT NULL');
-    expect(captured[0].params).toEqual([BUDGET_ID, PG_USER_ID, PG_USER_ID]);
+    expect(captured[0].params).toEqual([
+      BUDGET_ID,
+      PG_USER_ID,
+      PG_USER_ID,
+      BUDGET_ID,
+      BUDGET_ID,
+      ACCESS_TYPE.PUBLIC,
+    ]);
+
+    // A permission grant later in the same request must not be masked by a
+    // cached denial.
+    await repo.getUsers(PG_USER_ID, BUDGET_ID);
+    expect(captured.length).toBe(2);
   });
 
-  test('private budget: returns budget_access users only', async () => {
+  test('private budget: returns budget_access users in one statement', async () => {
     const { repo, captured } = makeRepo([
-      [{ access_type: ACCESS_TYPE.PRIVATE }],
-      [{ firebase_uid: 'uid-owner' }, { firebase_uid: 'uid-shared' }],
+      [
+        { access_type: ACCESS_TYPE.PRIVATE, firebase_uid: 'uid-owner' },
+        { access_type: ACCESS_TYPE.PRIVATE, firebase_uid: 'uid-shared' },
+      ],
     ]);
 
     const result = await repo.getUsers(PG_USER_ID, BUDGET_ID);
 
     expect(result).toEqual(['uid-owner', 'uid-shared']);
-    expect(captured.length).toBe(2);
-    const userQuery = captured[1];
-    expect(userQuery.sql).toContain('budget_access');
-    // The private branch must NOT include public subscribers
-    expect(userQuery.sql).not.toContain('public_budget_users');
-    expect(userQuery.sql).toContain('accepted_at IS NOT NULL');
-    expect(userQuery.sql).toContain(
-      'expires_at IS NULL OR ba.expires_at > NOW()',
-    );
-    expect(userQuery.params).toEqual([BUDGET_ID]);
+    expect(captured.length).toBe(1);
+    const query = captured[0];
+    // The public-subscriber arm exists in the statement but is gated on
+    // access_type = PUBLIC, so private/shared budgets never include it.
+    expect(query.sql).toContain('br.access_type =');
+    expect(query.sql).toContain('accepted_at IS NOT NULL');
+    expect(query.sql).toContain('expires_at IS NULL OR ba.expires_at > NOW()');
   });
 
-  test('shared budget: uses the same budget_access-only branch as private', async () => {
+  test('shared budget: same single-statement shape as private', async () => {
     const { repo, captured } = makeRepo([
-      [{ access_type: ACCESS_TYPE.SHARED }],
-      [{ firebase_uid: 'uid-a' }],
+      [{ access_type: ACCESS_TYPE.SHARED, firebase_uid: 'uid-a' }],
     ]);
 
     const result = await repo.getUsers(PG_USER_ID, BUDGET_ID);
 
     expect(result).toEqual(['uid-a']);
-    expect(captured[1].sql).not.toContain('public_budget_users');
+    expect(captured.length).toBe(1);
   });
 
-  test('public budget: returns budget_access users plus public subscribers via UNION', async () => {
+  test('public budget: returns budget_access users plus public subscribers', async () => {
     const { repo, captured } = makeRepo([
-      [{ access_type: ACCESS_TYPE.PUBLIC }],
       [
-        { firebase_uid: 'uid-owner' },
-        { firebase_uid: 'uid-subscriber-1' },
-        { firebase_uid: 'uid-subscriber-2' },
+        { access_type: ACCESS_TYPE.PUBLIC, firebase_uid: 'uid-owner' },
+        { access_type: ACCESS_TYPE.PUBLIC, firebase_uid: 'uid-subscriber-1' },
+        { access_type: ACCESS_TYPE.PUBLIC, firebase_uid: 'uid-subscriber-2' },
       ],
     ]);
 
@@ -117,14 +130,23 @@ describe('BaseRepository.getBudgetUserIds', () => {
       'uid-subscriber-1',
       'uid-subscriber-2',
     ]);
-    expect(captured.length).toBe(2);
-    const userQuery = captured[1];
-    expect(userQuery.sql).toContain('UNION');
-    expect(userQuery.sql).toContain('budget_access');
-    expect(userQuery.sql).toContain('public_budget_users');
-    expect(userQuery.sql).toContain(
-      'expires_at IS NULL OR ba.expires_at > NOW()',
-    );
-    expect(userQuery.params).toEqual([BUDGET_ID, BUDGET_ID]);
+    expect(captured.length).toBe(1);
+    expect(captured[0].sql).toContain('UNION');
+    expect(captured[0].sql).toContain('public_budget_users');
+  });
+
+  test('repeat lookups for the same budget hit the per-request cache', async () => {
+    const { repo, captured } = makeRepo([
+      [{ access_type: ACCESS_TYPE.PRIVATE, firebase_uid: 'uid-owner' }],
+    ]);
+
+    const first = await repo.getUsers(PG_USER_ID, BUDGET_ID);
+    const second = await repo.getUsers(PG_USER_ID, BUDGET_ID);
+
+    expect(first).toEqual(['uid-owner']);
+    expect(second).toEqual(['uid-owner']);
+    // One DB round-trip total: the second call served from the instance
+    // cache (repository instances are per-request).
+    expect(captured.length).toBe(1);
   });
 });

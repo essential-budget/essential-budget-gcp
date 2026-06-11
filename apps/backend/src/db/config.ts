@@ -109,7 +109,9 @@ const setupCloudSQLConnection = (): postgres.Options<Record<string, never>> => {
     // IAM authentication: password is an async function that returns access token
     password: getAccessToken,
     max: poolSize,
-    idle_timeout: 20,
+    // 60-120s keeps a couple of warm connections at low traffic; the old 20s
+    // recycled aggressively and every re-open pays the IAM token fetch (B-M6)
+    idle_timeout: 90,
     connect_timeout: 60,
     max_lifetime: 60 * 30, // 30 minutes for production
     ssl: false, // SSL not needed for Unix sockets (local IPC already secure)
@@ -117,9 +119,14 @@ const setupCloudSQLConnection = (): postgres.Options<Record<string, never>> => {
     transform: { undefined: null },
     debug: process.env.NODE_ENV === 'development',
     onnotice: () => {},
-    // Ensure timestamps are interpreted in UTC to avoid timezone double-conversion
+    // Ensure timestamps are interpreted in UTC to avoid timezone double-conversion.
+    // Timeouts (B-M6): with a small pool serving up to 80
+    // concurrent requests, one runaway query or stuck transaction can queue
+    // the whole instance; these are the tail-latency backstops.
     connection: {
       timezone: 'UTC',
+      statement_timeout: 30000,
+      idle_in_transaction_session_timeout: 15000,
     },
   };
 };
@@ -144,9 +151,13 @@ if (isLocalhost) {
       transform: { undefined: null },
       debug: process.env.NODE_ENV === 'development',
       onnotice: () => {},
-      // Ensure timestamps are interpreted in UTC to avoid timezone double-conversion
+      // Ensure timestamps are interpreted in UTC to avoid timezone
+      // double-conversion. Same timeout backstops as production (B-M6) so
+      // dev/CI surface the same failures prod would.
       connection: {
         timezone: 'UTC',
+        statement_timeout: 30000,
+        idle_in_transaction_session_timeout: 15000,
       },
     },
   ];

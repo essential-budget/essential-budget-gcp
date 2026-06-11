@@ -719,5 +719,61 @@ describe('SSEConnectionManager', () => {
       expect(manager.getStats().totalConnections).toBe(1);
     });
   });
+  describe('cross-event FIFO ordering (S-M3)', () => {
+    it('a slow write for event 1 cannot let event 2 overtake it', async () => {
+      // This test exercises real async interleaving; the suite-wide fake
+      // timers would stall vi.waitFor and the stalled-write timeout.
+      vi.useRealTimers();
+      // Grab the bus subscribe handler the manager registered.
+      await vi.waitFor(() => {
+        expect(mockEventBus.subscribe).toHaveBeenCalled();
+      });
+      const handler = (mockEventBus.subscribe as ReturnType<typeof vi.fn>).mock
+        .calls[0][1] as (event: SSEEvent) => Promise<void>;
+
+      const received: string[] = [];
+      let resolveFirstWrite: (() => void) | undefined;
+      const stream: StreamWriter = {
+        writeSSE: vi.fn().mockImplementation(async (msg: { data: string }) => {
+          const parsed = JSON.parse(msg.data) as { correlationId?: string };
+          if (parsed.correlationId === 'ev-1' && !resolveFirstWrite) {
+            // First event's write stalls (backpressured client) until released.
+            await new Promise<void>((resolve) => {
+              resolveFirstWrite = resolve;
+            });
+          }
+          // Ignore the connection-established welcome write; only track events.
+          if (parsed.correlationId?.startsWith('ev-')) {
+            received.push(parsed.correlationId);
+          }
+        }),
+        onAbort: vi.fn(),
+      };
+      manager.addConnection('user-1', stream);
+
+      const ev1 = createMockEvent({
+        correlationId: 'ev-1',
+        userId: 'user-1',
+      });
+      const ev2 = createMockEvent({
+        correlationId: 'ev-2',
+        userId: 'user-1',
+      });
+
+      // Publish back-to-back without awaiting: pre-FIFO these processed
+      // concurrently and ev-2 would land while ev-1 was stalled.
+      const p1 = handler(ev1);
+      const p2 = handler(ev2);
+
+      // Give ev-2 every chance to overtake while ev-1 is stalled.
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(received).toEqual([]);
+
+      resolveFirstWrite!();
+      await Promise.all([p1, p2]);
+
+      expect(received).toEqual(['ev-1', 'ev-2']);
+    });
+  });
 });
 

@@ -17,7 +17,12 @@
 
 import { describe, it, expect, beforeAll, afterAll } from 'bun:test';
 import { createTestUser, cleanupTestUsers } from './utils/test-auth';
-import { apiRequest, setUsernameForTestUser, acceptBudgetInvite, db } from './utils/test-helpers';
+import {
+  apiRequest,
+  setUsernameForTestUser,
+  acceptBudgetInvite,
+  db,
+} from './utils/test-helpers';
 import type { TestUser } from './utils/test-auth';
 
 describe('Comprehensive Access Control Tests', () => {
@@ -50,7 +55,7 @@ describe('Comprehensive Access Control Tests', () => {
       method: 'POST',
       path: '/api/budgets',
       user: owner,
-      body: { nm: 'Access Control Test Budget' }
+      body: { nm: 'Access Control Test Budget' },
     });
     budgetId = budgetRes.data.id;
 
@@ -59,7 +64,7 @@ describe('Comprehensive Access Control Tests', () => {
       method: 'POST',
       path: `/api/budgets/${budgetId}/accounts`,
       user: owner,
-      body: { nm: 'Test Account', bal: 1000, sort: 1 }
+      body: { nm: 'Test Account', bal: 1000, sort: 1 },
     });
     accountId = accountRes.data.id;
 
@@ -68,7 +73,7 @@ describe('Comprehensive Access Control Tests', () => {
       method: 'POST',
       path: `/api/budgets/${budgetId}/categories`,
       user: owner,
-      body: { nm: 'Test Category', typ: 'E', sort: 1 }
+      body: { nm: 'Test Category', typ: 'E', sort: 1 },
     });
     categoryId = categoryRes.data.id;
 
@@ -83,8 +88,8 @@ describe('Comprehensive Access Control Tests', () => {
         cat: categoryId,
         act: accountId,
         auto: false,
-        sort: 1
-      }
+        sort: 1,
+      },
     });
     itemId = itemRes.data.id;
 
@@ -93,14 +98,14 @@ describe('Comprehensive Access Control Tests', () => {
       method: 'POST',
       path: `/api/budgets/${budgetId}/share`,
       user: owner,
-      body: { email: viewer.email, permission: 'view' }
+      body: { email: viewer.email, permission: 'view' },
     });
 
     await apiRequest({
       method: 'POST',
       path: `/api/budgets/${budgetId}/share`,
       user: owner,
-      body: { email: editor.email, permission: 'edit' }
+      body: { email: editor.email, permission: 'edit' },
     });
 
     await acceptBudgetInvite(viewer, budgetId);
@@ -117,7 +122,7 @@ describe('Comprehensive Access Control Tests', () => {
       const response = await apiRequest({
         method: 'GET',
         path: `/api/budgets/${budgetId}`,
-        user: owner
+        user: owner,
       });
       expect(response.status).toBe(200);
     });
@@ -126,7 +131,7 @@ describe('Comprehensive Access Control Tests', () => {
       const response = await apiRequest({
         method: 'GET',
         path: `/api/budgets/${budgetId}`,
-        user: viewer
+        user: viewer,
       });
       expect(response.status).toBe(200);
     });
@@ -135,7 +140,7 @@ describe('Comprehensive Access Control Tests', () => {
       const response = await apiRequest({
         method: 'GET',
         path: `/api/budgets/${budgetId}`,
-        user: editor
+        user: editor,
       });
       expect(response.status).toBe(200);
     });
@@ -144,7 +149,7 @@ describe('Comprehensive Access Control Tests', () => {
       const response = await apiRequest({
         method: 'GET',
         path: `/api/budgets/${budgetId}`,
-        user: outsider
+        user: outsider,
       });
       expect(response.status).toBe(403);
     });
@@ -154,7 +159,7 @@ describe('Comprehensive Access Control Tests', () => {
         method: 'PATCH',
         path: `/api/budgets/${budgetId}`,
         user: owner,
-        body: { nm: 'Modified Budget Name' }
+        body: { nm: 'Modified Budget Name' },
       });
       expect(response.status).toBe(200);
     });
@@ -166,7 +171,7 @@ describe('Comprehensive Access Control Tests', () => {
         method: 'PATCH',
         path: `/api/budgets/${budgetId}`,
         user: editor,
-        body: { nm: 'Editor Modified Budget' }
+        body: { nm: 'Editor Modified Budget' },
       });
       expect(response.status).toBe(403);
     });
@@ -176,7 +181,7 @@ describe('Comprehensive Access Control Tests', () => {
         method: 'PATCH',
         path: `/api/budgets/${budgetId}`,
         user: viewer,
-        body: { nm: 'Viewer Attempt' }
+        body: { nm: 'Viewer Attempt' },
       });
       expect(response.status).toBe(403);
     });
@@ -186,7 +191,7 @@ describe('Comprehensive Access Control Tests', () => {
         method: 'PATCH',
         path: `/api/budgets/${budgetId}`,
         user: outsider,
-        body: { nm: 'Outsider Attempt' }
+        body: { nm: 'Outsider Attempt' },
       });
       expect(response.status).toBe(403);
     });
@@ -195,7 +200,7 @@ describe('Comprehensive Access Control Tests', () => {
       const response = await apiRequest({
         method: 'DELETE',
         path: `/api/budgets/${budgetId}`,
-        user: viewer
+        user: viewer,
       });
       expect(response.status).toBe(403);
     });
@@ -204,7 +209,7 @@ describe('Comprehensive Access Control Tests', () => {
       const response = await apiRequest({
         method: 'DELETE',
         path: `/api/budgets/${budgetId}`,
-        user: editor
+        user: editor,
       });
       expect(response.status).toBe(403);
     });
@@ -215,7 +220,7 @@ describe('Comprehensive Access Control Tests', () => {
       const response = await apiRequest({
         method: 'GET',
         path: `/api/budgets/${budgetId}/shares`,
-        user: owner
+        user: owner,
       });
       expect(response.status).toBe(200);
     });
@@ -224,7 +229,7 @@ describe('Comprehensive Access Control Tests', () => {
       const response = await apiRequest({
         method: 'GET',
         path: `/api/budgets/${budgetId}/shares`,
-        user: editor
+        user: editor,
       });
       expect(response.status).toBe(403);
     });
@@ -233,7 +238,7 @@ describe('Comprehensive Access Control Tests', () => {
       const response = await apiRequest({
         method: 'GET',
         path: `/api/budgets/${budgetId}/shares`,
-        user: viewer
+        user: viewer,
       });
       expect(response.status).toBe(403);
     });
@@ -243,7 +248,7 @@ describe('Comprehensive Access Control Tests', () => {
         method: 'POST',
         path: `/api/budgets/${budgetId}/share`,
         user: editor,
-        body: { email: 'newuser@example.com', permission: 'view' }
+        body: { email: 'newuser@example.com', permission: 'view' },
       });
       expect(response.status).toBe(403);
     });
@@ -253,7 +258,7 @@ describe('Comprehensive Access Control Tests', () => {
         method: 'PATCH',
         path: `/api/budgets/${budgetId}/share/${viewer.uid}`,
         user: editor,
-        body: { permission: 'edit' }
+        body: { permission: 'edit' },
       });
       expect(response.status).toBe(403);
     });
@@ -262,7 +267,7 @@ describe('Comprehensive Access Control Tests', () => {
       const response = await apiRequest({
         method: 'DELETE',
         path: `/api/budgets/${budgetId}/share/${viewer.uid}`,
-        user: editor
+        user: editor,
       });
       expect(response.status).toBe(403);
     });
@@ -273,7 +278,7 @@ describe('Comprehensive Access Control Tests', () => {
       const response = await apiRequest({
         method: 'GET',
         path: `/api/budgets/${budgetId}/categories`,
-        user: viewer
+        user: viewer,
       });
       expect(response.status).toBe(200);
     });
@@ -283,7 +288,7 @@ describe('Comprehensive Access Control Tests', () => {
         method: 'POST',
         path: `/api/budgets/${budgetId}/categories`,
         user: editor,
-        body: { nm: 'Editor Category', bgt: budgetId, typ: 'E', sort: 1 }
+        body: { nm: 'Editor Category', bgt: budgetId, typ: 'E', sort: 1 },
       });
       expect(response.status).toBe(201);
     });
@@ -293,7 +298,7 @@ describe('Comprehensive Access Control Tests', () => {
         method: 'POST',
         path: `/api/budgets/${budgetId}/categories`,
         user: viewer,
-        body: { nm: 'Viewer Category', bgt: budgetId, typ: 'E', sort: 2 }
+        body: { nm: 'Viewer Category', bgt: budgetId, typ: 'E', sort: 2 },
       });
       expect(response.status).toBe(403);
     });
@@ -302,7 +307,7 @@ describe('Comprehensive Access Control Tests', () => {
       const response = await apiRequest({
         method: 'GET',
         path: `/api/budgets/${budgetId}/categories`,
-        user: outsider
+        user: outsider,
       });
       expect(response.status).toBe(403);
     });
@@ -311,7 +316,7 @@ describe('Comprehensive Access Control Tests', () => {
       const response = await apiRequest({
         method: 'DELETE',
         path: `/api/budgets/${budgetId}/categories/${categoryId}`,
-        user: viewer
+        user: viewer,
       });
       expect(response.status).toBe(403);
     });
@@ -322,7 +327,7 @@ describe('Comprehensive Access Control Tests', () => {
       const response = await apiRequest({
         method: 'GET',
         path: `/api/budgets/${budgetId}/items`,
-        user: viewer
+        user: viewer,
       });
       expect(response.status).toBe(200);
     });
@@ -339,8 +344,8 @@ describe('Comprehensive Access Control Tests', () => {
           act: accountId,
           auto: false,
           sort: 1,
-          sch: []
-        }
+          sch: [],
+        },
       });
       expect(response.status).toBe(201);
     });
@@ -356,8 +361,8 @@ describe('Comprehensive Access Control Tests', () => {
           cat: categoryId,
           act: accountId,
           auto: false,
-          sort: 2
-        }
+          sort: 2,
+        },
       });
       expect(response.status).toBe(403);
     });
@@ -366,7 +371,7 @@ describe('Comprehensive Access Control Tests', () => {
       const response = await apiRequest({
         method: 'GET',
         path: `/api/budgets/${budgetId}/items`,
-        user: outsider
+        user: outsider,
       });
       expect(response.status).toBe(403);
     });
@@ -376,7 +381,7 @@ describe('Comprehensive Access Control Tests', () => {
         method: 'PUT',
         path: `/api/budgets/${budgetId}/items/${itemId}`,
         user: viewer,
-        body: { nm: 'Viewer Modified Item' }
+        body: { nm: 'Viewer Modified Item' },
       });
       expect(response.status).toBe(403);
     });
@@ -385,47 +390,31 @@ describe('Comprehensive Access Control Tests', () => {
       const response = await apiRequest({
         method: 'DELETE',
         path: `/api/budgets/${budgetId}/items/${itemId}`,
-        user: viewer
+        user: viewer,
       });
       expect(response.status).toBe(403);
     });
   });
 
-  describe('Item Events Access Control (item-events.ts)', () => {
-    it('should prevent viewer from bulk updating item events', async () => {
-      const response = await apiRequest({
-        method: 'PUT',
-        path: `/api/budgets/${budgetId}/item-events/bulk-update`,
-        user: viewer,
-        body: {
-          updates: [{ id: 'test-id', sort: 1 }]
-        }
-      });
-      expect(response.status).toBe(403);
-    });
-
-    it('should prevent viewer from reordering item events', async () => {
+  describe('Bulk Changes Access Control (changes.ts /changes/bulk)', () => {
+    // The /item-events/bulk-update and /reorder endpoints were removed
+    // (no client callers); the real bulk path is POST /changes/bulk.
+    it('should prevent viewer from bulk upserting changes', async () => {
       const response = await apiRequest({
         method: 'POST',
-        path: `/api/budgets/${budgetId}/item-events/reorder`,
+        path: `/api/budgets/${budgetId}/items/events/changes/bulk`,
         user: viewer,
-        body: {
-          eventId: 'test-event-id',
-          toIndex: 0,
-          currentEvents: []
-        }
+        body: { changes: [] },
       });
       expect(response.status).toBe(403);
     });
 
-    it('should prevent outsider from accessing item events', async () => {
+    it('should prevent outsider from bulk upserting changes', async () => {
       const response = await apiRequest({
-        method: 'PUT',
-        path: `/api/budgets/${budgetId}/item-events/bulk-update`,
+        method: 'POST',
+        path: `/api/budgets/${budgetId}/items/events/changes/bulk`,
         user: outsider,
-        body: {
-          updates: [{ id: 'test-id', sort: 1 }]
-        }
+        body: { changes: [] },
       });
       expect(response.status).toBe(403);
     });
@@ -437,10 +426,13 @@ describe('Comprehensive Access Control Tests', () => {
     // Create a history entry for testing
     beforeAll(async () => {
       // First, we need to get a schedule ID from the item
-      const itemRes = await apiRequest<{ id: string; sch: Array<{ id: string }> }>({
+      const itemRes = await apiRequest<{
+        id: string;
+        sch: Array<{ id: string }>;
+      }>({
         method: 'GET',
         path: `/api/budgets/${budgetId}/items/${itemId}`,
-        user: owner
+        user: owner,
       });
       const scheduleId = itemRes.data.sch?.[0]?.id;
 
@@ -476,7 +468,7 @@ describe('Comprehensive Access Control Tests', () => {
       const response = await apiRequest({
         method: 'GET',
         path: `/api/budgets/${budgetId}/history/${historyId}`,
-        user: owner
+        user: owner,
       });
       expect(response.status).toBe(200);
       expect(response.data).toHaveProperty('id', historyId);
@@ -490,7 +482,7 @@ describe('Comprehensive Access Control Tests', () => {
       const response = await apiRequest({
         method: 'GET',
         path: `/api/budgets/${budgetId}/history/${historyId}`,
-        user: viewer
+        user: viewer,
       });
       expect(response.status).toBe(200);
       expect(response.data).toHaveProperty('id', historyId);
@@ -501,7 +493,7 @@ describe('Comprehensive Access Control Tests', () => {
       const response = await apiRequest({
         method: 'GET',
         path: `/api/budgets/${budgetId}/history/${historyId}`,
-        user: editor
+        user: editor,
       });
       expect(response.status).toBe(200);
       expect(response.data).toHaveProperty('id', historyId);
@@ -512,7 +504,7 @@ describe('Comprehensive Access Control Tests', () => {
       const response = await apiRequest({
         method: 'GET',
         path: `/api/budgets/${budgetId}/history/${historyId}`,
-        user: outsider
+        user: outsider,
       });
       expect(response.status).toBe(403);
     });
@@ -521,7 +513,7 @@ describe('Comprehensive Access Control Tests', () => {
       const response = await apiRequest({
         method: 'GET',
         path: `/api/budgets/${budgetId}/history/00000000-0000-0000-0000-000000000000`,
-        user: owner
+        user: owner,
       });
       expect(response.status).toBe(404);
     });
@@ -532,7 +524,7 @@ describe('Comprehensive Access Control Tests', () => {
       const response = await apiRequest({
         method: 'GET',
         path: '/api/budgets/not-a-uuid',
-        user: owner
+        user: owner,
       });
       expect(response.status).toBe(400);
     });
@@ -541,14 +533,14 @@ describe('Comprehensive Access Control Tests', () => {
       const sqlInjectionAttempts = [
         "' OR '1'='1",
         "'; DROP TABLE budgets; --",
-        "../../../etc/passwd"
+        '../../../etc/passwd',
       ];
 
       for (const attempt of sqlInjectionAttempts) {
         const response = await apiRequest({
           method: 'GET',
           path: `/api/budgets/${encodeURIComponent(attempt)}`,
-          user: owner
+          user: owner,
         });
         expect(response.status).toBe(400);
       }
@@ -559,7 +551,7 @@ describe('Comprehensive Access Control Tests', () => {
     it('should reject requests without auth token', async () => {
       const response = await apiRequest({
         method: 'GET',
-        path: `/api/budgets/${budgetId}`
+        path: `/api/budgets/${budgetId}`,
       });
       expect(response.status).toBe(401);
     });

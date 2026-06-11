@@ -26,6 +26,12 @@ export abstract class BaseRepository<T> extends EventEmitter {
   protected eventQueue?: DataChangeEvent[];
   private suppressEvents: boolean;
   protected firebaseUid?: string; // Firebase UID for SSE event routing
+  // Per-request cache (repository instances are per-request): budget
+  // access_type + SSE recipients, one DB round-trip per budget per request.
+  private budgetAccessInfoCache = new Map<
+    string,
+    { accessType: number | null; firebaseUids: string[] }
+  >();
 
   constructor(options?: RepositoryOptions) {
     super();
@@ -68,7 +74,16 @@ export abstract class BaseRepository<T> extends EventEmitter {
       'budgetId' in event
         ? (event as { budgetId?: string }).budgetId
         : undefined;
-    const skipPendingStorage = await this.isPublicBudget(budgetId);
+    // Publish sites call getBudgetUserIds for recipients first, which caches
+    // access_type for this request; the per-event SELECT (which also ran
+    // inside open transactions, extending lock windows) only happens on a
+    // cache miss (B-M3/S-M1).
+    const cachedInfo = budgetId
+      ? this.budgetAccessInfoCache.get(budgetId)
+      : undefined;
+    const skipPendingStorage = cachedInfo
+      ? cachedInfo.accessType === ACCESS_TYPE.PUBLIC
+      : await this.isPublicBudget(budgetId);
 
     // Add metadata for event acknowledgment system
     const eventWithMetadata = {
@@ -395,34 +410,53 @@ export abstract class BaseRepository<T> extends EventEmitter {
     pgUserId: string,
     budgetId: string,
   ): Promise<string[]> {
-    // Check if budget is public (with RLS verification that caller has access)
-    const [budget] = await this.sqlClient<Array<{ access_type: number }>>`
-      SELECT b.access_type FROM budgets b
-      WHERE b.id = ${budgetId}::uuid
-        AND (
-          EXISTS (
-            SELECT 1 FROM budget_access ba
-            WHERE ba.budget_id = b.id
-              AND ba.shared_with_user_id = ${pgUserId}::uuid
-              AND ba.accepted_at IS NOT NULL
-          )
-          OR EXISTS (
-            SELECT 1 FROM public_budget_users pbu
-            WHERE pbu.budget_id = b.id
-              AND pbu.user_id = ${pgUserId}::uuid
-          )
-        )
-    `;
+    return (await this.getBudgetAccessInfo(pgUserId, budgetId)).firebaseUids;
+  }
 
-    // If caller doesn't have access, return empty array
-    if (!budget) {
-      return [];
+  /**
+   * Resolve a budget's access_type and SSE recipient list in ONE query,
+   * cached per repository instance (instances are per-request, so the cache
+   * lives exactly one request). Previously this was 2-3 round-trips per
+   * published event, repeated per event, plus a separate access_type query
+   * in publishEvent (S-M1/B-M3).
+   */
+  protected async getBudgetAccessInfo(
+    pgUserId: string,
+    budgetId: string,
+  ): Promise<{ accessType: number | null; firebaseUids: string[] }> {
+    const cached = this.budgetAccessInfoCache.get(budgetId);
+    if (cached) {
+      return cached;
     }
 
-    if (budget.access_type === ACCESS_TYPE.PUBLIC) {
-      // Public budget: owner (from budget_access) + subscribers (from public_budget_users)
-      // row-security-ignore: Caller access already verified above; this query returns users who legitimately have budget access
-      const users = await this.sqlClient<Array<{ firebase_uid: string }>>`
+    // Caller-access check, access_type, and recipient list in one statement.
+    // budget_row enforces RLS (caller must have direct or public-subscriber
+    // access); recipients are empty when that check fails. Public budgets
+    // additionally include subscribers from public_budget_users.
+    // row-security-ignore: Caller access verified by the budget_row CTE in the same statement
+    const rows = await this.sqlClient<
+      Array<{ access_type: number; firebase_uid: string }>
+    >`
+      WITH budget_row AS (
+        SELECT b.access_type FROM budgets b
+        WHERE b.id = ${budgetId}::uuid
+          AND (
+            EXISTS (
+              SELECT 1 FROM budget_access ba
+              WHERE ba.budget_id = b.id
+                AND ba.shared_with_user_id = ${pgUserId}::uuid
+                AND ba.accepted_at IS NOT NULL
+            )
+            OR EXISTS (
+              SELECT 1 FROM public_budget_users pbu
+              WHERE pbu.budget_id = b.id
+                AND pbu.user_id = ${pgUserId}::uuid
+            )
+          )
+      )
+      SELECT br.access_type, u.firebase_uid
+      FROM budget_row br
+      CROSS JOIN LATERAL (
         SELECT DISTINCT u.firebase_uid
         FROM budget_access ba
         INNER JOIN users u ON u.id = ba.shared_with_user_id
@@ -437,22 +471,25 @@ export abstract class BaseRepository<T> extends EventEmitter {
         FROM public_budget_users pbu
         INNER JOIN users u ON u.id = pbu.user_id
         WHERE pbu.budget_id = ${budgetId}::uuid
-      `;
-      return users.map((u) => u.firebase_uid);
-    } else {
-      // Private/shared budget: only budget_access users
-      // row-security-ignore: Caller access already verified above; this query returns users who legitimately have budget access
-      const users = await this.sqlClient<Array<{ firebase_uid: string }>>`
-        SELECT DISTINCT u.firebase_uid
-        FROM budget_access ba
-        INNER JOIN users u ON u.id = ba.shared_with_user_id
-        WHERE ba.budget_id = ${budgetId}::uuid
-          AND ba.shared_with_user_id IS NOT NULL
-          AND ba.accepted_at IS NOT NULL
-          AND (ba.expires_at IS NULL OR ba.expires_at > NOW())
-      `;
-      return users.map((u) => u.firebase_uid);
+          AND br.access_type = ${ACCESS_TYPE.PUBLIC}
+      ) u
+    `;
+
+    const info =
+      rows.length === 0
+        ? // No access (or budget gone): same empty result the old code
+          // returned. Not cached so a permission grant inside this request
+          // is not masked.
+          { accessType: null, firebaseUids: [] }
+        : {
+            accessType: rows[0].access_type,
+            firebaseUids: rows.map((r) => r.firebase_uid),
+          };
+
+    if (rows.length > 0) {
+      this.budgetAccessInfoCache.set(budgetId, info);
     }
+    return info;
   }
 
   /**
