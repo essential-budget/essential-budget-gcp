@@ -57,6 +57,11 @@ async function seedE2EData() {
     // === 1. CREATE TEST USERS ===
     console.log('Creating test users...');
 
+    // Upsert keyed on email (idx_users_email_unique), not firebase_uid: the
+    // Firebase Auth Emulator is in-memory and restarts with each Playwright
+    // run, generating NEW UIDs for the same emails. Keying on the stable
+    // email and updating firebase_uid makes re-seeding into an already
+    // seeded DB safe regardless of emulator restarts.
     const [testUser] = await sql`
       INSERT INTO users (firebase_uid, email, provider, locale, attested_us_resident, signup_country)
       VALUES (
@@ -67,8 +72,8 @@ async function seedE2EData() {
         true,
         'US'
       )
-      ON CONFLICT (firebase_uid) DO UPDATE SET
-        email = EXCLUDED.email,
+      ON CONFLICT ((LOWER(email))) DO UPDATE SET
+        firebase_uid = EXCLUDED.firebase_uid,
         signup_country = EXCLUDED.signup_country
       RETURNING id
     `;
@@ -83,8 +88,8 @@ async function seedE2EData() {
         true,
         'US'
       )
-      ON CONFLICT (firebase_uid) DO UPDATE SET
-        email = EXCLUDED.email,
+      ON CONFLICT ((LOWER(email))) DO UPDATE SET
+        firebase_uid = EXCLUDED.firebase_uid,
         signup_country = EXCLUDED.signup_country
       RETURNING id
     `;

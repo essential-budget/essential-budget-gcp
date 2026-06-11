@@ -270,6 +270,35 @@ describe('ApiClient', () => {
     });
   });
 
+  describe('retry attempt counts', () => {
+    // Regression tests for the #470 mutation outage: non-idempotent requests
+    // were given maxRetries: 0, which withRetry interpreted as "zero total
+    // attempts" - fn() was never invoked and every mutation rejected with
+    // null before reaching the network. Mutations must request exactly one
+    // attempt; idempotent reads keep the retry budget.
+
+    async function captureMaxRetries(method: string): Promise<number> {
+      vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+        ok: true,
+        json: async () => ({}),
+      } as Response);
+      await client.request(method, '/api/capture');
+      const calls = vi.mocked(withFetchTimeoutAndRetry).mock.calls;
+      const lastCall = calls[calls.length - 1];
+      return (lastCall[1] as { maxRetries: number }).maxRetries;
+    }
+
+    it('requests exactly one attempt for mutations (no auto-retry, but it MUST run)', async () => {
+      for (const method of ['POST', 'PUT', 'PATCH', 'DELETE']) {
+        expect(await captureMaxRetries(method)).toBe(1);
+      }
+    });
+
+    it('keeps the retry budget for idempotent reads', async () => {
+      expect(await captureMaxRetries('GET')).toBe(3);
+    });
+  });
+
   describe('shouldRetry policy', () => {
     // Regression tests for the 2026-04-22 incident. Prior to the fix, the
     // retry-exclusion check compared SanitizedApiError.code values (like

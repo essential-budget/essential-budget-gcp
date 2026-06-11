@@ -42,6 +42,13 @@ const AccountsToolbar = forwardRef<AccountsToolbarRef, AccountsToolbarProps>(
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [isEditing, setIsEditing] = useState(false);
     const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
+    // Snapshot of the account a modal is acting on. The live selectedAccount
+    // prop can become undefined while a modal is open (AG Grid drops its
+    // selection when rowData re-emits, e.g. on an SSE update), which would
+    // unmount the delete dialog mid-confirm or blank the edit modal.
+    const [actionAccount, setActionAccount] = useState<Account | undefined>(
+      undefined,
+    );
 
     const handleAdd = () => {
       if (accounts.length >= RESOURCE_LIMITS.ACCOUNTS_PER_BUDGET) {
@@ -51,6 +58,7 @@ const AccountsToolbar = forwardRef<AccountsToolbarRef, AccountsToolbarProps>(
         return;
       }
       setIsEditing(false);
+      setActionAccount(undefined);
       setIsModalOpen(true);
     };
 
@@ -70,6 +78,7 @@ const AccountsToolbar = forwardRef<AccountsToolbarRef, AccountsToolbarProps>(
         budgetTrackerService.selectAccount(account.id);
       }
       setIsEditing(true);
+      setActionAccount(accountToEdit);
       setIsModalOpen(true);
     };
 
@@ -86,16 +95,17 @@ const AccountsToolbar = forwardRef<AccountsToolbarRef, AccountsToolbarProps>(
         return;
       }
 
+      setActionAccount(selectedAccount);
       setIsDeleteDialogOpen(true);
     };
 
     const handleDeleteConfirm = async (replacementAccountId?: string) => {
-      if (!selectedAccount) return;
+      if (!actionAccount) return;
 
       await request(
         (opts) =>
           budgetTrackerService.deleteAccount(
-            selectedAccount.id,
+            actionAccount.id,
             replacementAccountId,
             opts,
           ),
@@ -185,16 +195,16 @@ const AccountsToolbar = forwardRef<AccountsToolbarRef, AccountsToolbarProps>(
           onClose={() => setIsModalOpen(false)}
           onSave={handleSave}
           isEditing={isEditing}
-          account={isEditing ? selectedAccount : undefined}
+          account={isEditing ? actionAccount : undefined}
           isSaving={false}
         />
 
-        {selectedAccount && (
+        {actionAccount && (
           <AccountDeleteConfirmDialog
             isOpen={isDeleteDialogOpen}
             onClose={() => setIsDeleteDialogOpen(false)}
             onConfirm={handleDeleteConfirm}
-            account={selectedAccount}
+            account={actionAccount}
           />
         )}
       </>

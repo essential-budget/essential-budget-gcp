@@ -140,10 +140,13 @@ test.describe('Planner - Item Events', () => {
     // Wait for page to load
     await authedPage.waitForLoadState('domcontentloaded');
 
-    // Look for the planner toolbar/header which contains date navigation
-    // The toolbar should be visible once the page is loaded
-    const toolbar = authedPage.locator('ion-toolbar').first();
-    await expect(toolbar).toBeVisible({ timeout: 10000 });
+    // Look for the planner toolbar which contains the date-range control.
+    // The toolbar is an EBToolbar (no ion-toolbar); the forecast-period
+    // button (e.g. "1Y") is its date-range affordance.
+    const forecastButton = authedPage.getByRole('button', {
+      name: 'Select forecast period',
+    });
+    await expect(forecastButton).toBeVisible({ timeout: 10000 });
   });
 });
 

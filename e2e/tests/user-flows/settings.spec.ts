@@ -21,9 +21,10 @@ test.describe('Settings - User Interface', () => {
     // Wait for app to be fully loaded (critical for webkit/mobile-safari)
     await waitForAppReady(authedPage);
 
-    // Look for dark mode toggle button in header using aria-label (more reliable)
+    // Look for dark mode toggle button in header using aria-label (the
+    // header uses EBToolbar with native buttons, not ion-button)
     const darkModeButton = authedPage.locator(
-      'ion-button[aria-label="Switch to Dark Mode"], ion-button[aria-label="Switch to Light Mode"]'
+      'button[aria-label="Switch to Dark Mode"], button[aria-label="Switch to Light Mode"]'
     ).first();
 
     await expect(darkModeButton).toBeVisible({ timeout: 10000 });
@@ -43,7 +44,7 @@ test.describe('Settings - User Interface', () => {
     await waitForAppReady(authedPage);
 
     // Find and click dark mode toggle
-    const darkModeButton = authedPage.locator('ion-button[title="Switch to Dark Mode"]').or(
+    const darkModeButton = authedPage.getByRole('button', { name: 'Switch to Dark Mode', exact: true }).or(
       authedPage.locator('ion-button').filter({ hasText: /dark/i })
     ).first();
 
@@ -51,7 +52,7 @@ test.describe('Settings - User Interface', () => {
       await darkModeButton.click();
 
       // Wait for theme toggle button to change (indicates theme applied)
-      const lightModeButton = authedPage.locator('ion-button[title="Switch to Light Mode"]').or(
+      const lightModeButton = authedPage.getByRole('button', { name: 'Switch to Light Mode', exact: true }).or(
         authedPage.locator('ion-button').filter({ hasText: /light/i })
       ).first();
 
@@ -108,12 +109,11 @@ test.describe('Settings - User Interface', () => {
     // Wait for app to be fully loaded (critical for webkit)
     await waitForAppReady(authedPage);
 
-    // Check for app branding in header - on budgets page, shows "Budgets" as the page title
-    // The "Essential Budget" text only appears when no specific feature/page is selected
-    const header = authedPage.locator('ion-toolbar').first();
-    await expect(header).toBeVisible({ timeout: 10000 });
-
-    // Verify the header shows "Budgets" for the budgets page
-    await expect(authedPage.locator('.app-title, ion-toolbar').filter({ hasText: 'Budgets' }).first()).toBeVisible({ timeout: 10000 });
+    // Check for app branding in the header. The header is an EBToolbar (no
+    // ion-toolbar); .app-title shows the feature name or "Essential Budget"
+    // when no feature is selected (the budgets list page).
+    const appTitle = authedPage.locator('.app-title').first();
+    await expect(appTitle).toBeVisible({ timeout: 10000 });
+    await expect(appTitle).toContainText('Essential Budget');
   });
 });

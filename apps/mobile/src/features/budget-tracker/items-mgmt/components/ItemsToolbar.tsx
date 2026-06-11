@@ -40,6 +40,11 @@ const ItemsToolbar: React.FC<ItemsToolbarProps> = ({
   const [presentAlert] = useIonAlert();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [showDeleteConfirmDialog, setShowDeleteConfirmDialog] = useState(false);
+  // Snapshot of the item a modal is acting on. The live selectedItem prop can
+  // become undefined while a modal is open (AG Grid drops its selection when
+  // rowData re-emits, e.g. on an SSE update), which crashed the edit modal's
+  // save (item!.id on undefined) and unmounted the delete dialog mid-confirm.
+  const [actionItem, setActionItem] = useState<Item | undefined>(undefined);
 
   const handleAdd = () => {
     if (items.length >= RESOURCE_LIMITS.ITEMS_PER_BUDGET) {
@@ -49,6 +54,7 @@ const ItemsToolbar: React.FC<ItemsToolbarProps> = ({
       return;
     }
     budgetTrackerService.selectItem(null);
+    setActionItem(undefined);
     setIsModalOpen(true);
   };
 
@@ -60,6 +66,7 @@ const ItemsToolbar: React.FC<ItemsToolbarProps> = ({
       });
       return;
     }
+    setActionItem(selectedItem);
     setIsModalOpen(true);
   };
 
@@ -72,6 +79,7 @@ const ItemsToolbar: React.FC<ItemsToolbarProps> = ({
       return;
     }
 
+    setActionItem(selectedItem);
     setShowDeleteConfirmDialog(true);
   };
 
@@ -80,14 +88,14 @@ const ItemsToolbar: React.FC<ItemsToolbarProps> = ({
   };
 
   const handleDeleteConfirm = async () => {
-    if (!selectedItem) return;
+    if (!actionItem) return;
 
-    const itemName = selectedItem.nm;
+    const itemName = actionItem.nm;
     // requestOrThrow so ItemDeleteConfirmDialog's catch resets its "Deleting…"
     // spinner on failure (otherwise request() resolves normally on errors and
     // the button stays loading forever — issue #2b).
     await requestOrThrow(
-      (opts) => budgetTrackerService.deleteItem(selectedItem.id, opts),
+      (opts) => budgetTrackerService.deleteItem(actionItem.id, opts),
       {
         context: 'delete item',
         optimistic: true,
@@ -153,19 +161,19 @@ const ItemsToolbar: React.FC<ItemsToolbarProps> = ({
       <ItemEditModal
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
-        item={selectedItem}
+        item={actionItem}
         accounts={accounts}
         categories={categories}
         items={items}
       />
 
       {/* Item Delete Confirmation Dialog */}
-      {showDeleteConfirmDialog && selectedItem && (
+      {showDeleteConfirmDialog && actionItem && (
         <ItemDeleteConfirmDialog
           isOpen={showDeleteConfirmDialog}
           onClose={handleDeleteConfirmDialogClose}
           onConfirm={handleDeleteConfirm}
-          item={selectedItem}
+          item={actionItem}
         />
       )}
     </>

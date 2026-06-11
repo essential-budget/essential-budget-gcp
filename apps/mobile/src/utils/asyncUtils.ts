@@ -140,9 +140,15 @@ export async function withRetry<T>(
     onRetry,
   } = options;
 
+  // maxRetries counts TOTAL attempts; clamp so fn() always runs at least
+  // once. A value of 0 used to skip the loop entirely and fall through to
+  // `throw lastError` with lastError still null - the caller got a
+  // meaningless null rejection and the operation never executed.
+  const totalAttempts = Math.max(1, maxRetries);
+
   let lastError: Error | null = null;
 
-  for (let attempt = 0; attempt < maxRetries; attempt++) {
+  for (let attempt = 0; attempt < totalAttempts; attempt++) {
     try {
       return await fn();
     } catch (error) {
@@ -154,7 +160,7 @@ export async function withRetry<T>(
       }
 
       // If we have retries left, wait before retrying
-      if (attempt < maxRetries - 1) {
+      if (attempt < totalAttempts - 1) {
         const delay = Math.min(retryDelayMs * Math.pow(2, attempt), maxDelayMs);
         onRetry?.(lastError, attempt, delay);
         await sleep(delay);

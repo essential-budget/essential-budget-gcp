@@ -6,7 +6,7 @@
 
 import { test, expect } from '../../fixtures/auth.fixture';
 import { TEST_BUDGET_ID } from '../../fixtures/test-users';
-import { waitForModalInteractive } from '../../utils/test-helpers';
+import { clickIonSegmentButton, waitForModalInteractive } from '../../utils/test-helpers';
 
 test.describe('XSS Prevention', () => {
   test('should escape HTML in budget name input', async ({ authedPage }) => {
@@ -17,16 +17,13 @@ test.describe('XSS Prevention', () => {
     await expect(budgetsGrid).toBeVisible({ timeout: 10000 });
 
     // Click add budget
-    await authedPage.locator('ion-button[title="Create Budget"]').click();
+    await authedPage.getByRole('button', { name: 'Create Budget', exact: true }).click();
 
-    // Select manual creation
-    const manualCard = authedPage.locator('.method-card').filter({ hasText: 'Create Manually' });
-    await expect(manualCard).toBeVisible({ timeout: 10000 });
-
-    // Wait for Get Started button to be visible
-    const getStartedBtn = manualCard.locator('ion-button:has-text("Get Started")');
-    await expect(getStartedBtn).toBeVisible({ timeout: 5000 });
-    await getStartedBtn.click();
+    // The create dialog opens directly with a Manual / AI Generated segment;
+    // ensure Manual mode is selected (premium users default to AI mode)
+    const createDialog = authedPage.locator('ion-modal.show-modal').last();
+    await waitForModalInteractive(createDialog);
+    await clickIonSegmentButton(createDialog.locator('ion-segment-button[value="manual"]'));
 
     // Wait for modal
     const modal = authedPage.locator('ion-modal.show-modal').last();
@@ -41,7 +38,7 @@ test.describe('XSS Prevention', () => {
     await nameInput.fill(xssBudgetName);
 
     // Save - the button uses checkmark icon
-    const saveButton = modal.locator('ion-button[title="Save"], ion-button ion-icon[name="checkmark-outline"]').first();
+    const saveButton = modal.getByRole('button', { name: 'Save', exact: true });
     await saveButton.click();
 
     // Wait for modal to close
@@ -63,7 +60,7 @@ test.describe('XSS Prevention', () => {
     await expect(accountsGrid).toBeVisible({ timeout: 10000 });
 
     // Click add account
-    await authedPage.locator('ion-button[title="Add Account"]').click();
+    await authedPage.getByRole('button', { name: 'Add Account', exact: true }).click();
 
     // Wait for modal
     const modal = authedPage.locator('ion-modal.show-modal').last();
@@ -86,7 +83,7 @@ test.describe('XSS Prevention', () => {
     await authedPage.waitForLoadState('domcontentloaded');
 
     // Click add category
-    await authedPage.locator('ion-button[title="Add Category"]').click();
+    await authedPage.getByRole('button', { name: 'Add Category', exact: true }).click();
 
     // Wait for modal
     const modal = authedPage.locator('ion-modal.show-modal').last();
@@ -110,7 +107,7 @@ test.describe('XSS Prevention', () => {
     await expect(itemsGrid).toBeVisible({ timeout: 10000 });
 
     // Click add item
-    await authedPage.locator('ion-button[title="Add Item"]').click();
+    await authedPage.getByRole('button', { name: 'Add Item', exact: true }).click();
 
     // Wait for modal
     const modal = authedPage.locator('ion-modal.show-modal').last();

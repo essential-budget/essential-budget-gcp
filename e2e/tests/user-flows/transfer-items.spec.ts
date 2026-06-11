@@ -30,7 +30,7 @@ test.describe('Transfer Items - Category Creation', () => {
     await expect(authedPage.locator('.tree-container')).toBeVisible({ timeout: 10000 });
 
     // Click add category button - wait for it to be enabled first
-    const addCategoryBtn = authedPage.locator('ion-button[title="Add Category"]');
+    const addCategoryBtn = authedPage.getByRole('button', { name: 'Add Category', exact: true });
     await expect(addCategoryBtn).toBeEnabled({ timeout: 5000 });
     await addCategoryBtn.click();
 
@@ -71,7 +71,7 @@ test.describe('Transfer Items - Item UI', () => {
     await expect(itemsGrid).toBeVisible({ timeout: 10000 });
 
     // Click add item button
-    await authedPage.locator('ion-button[title="Add Item"]').click();
+    await authedPage.getByRole('button', { name: 'Add Item', exact: true }).click();
 
     // Wait for modal
     const modal = authedPage.locator('ion-modal.show-modal').last();
@@ -212,11 +212,11 @@ test.describe('Transfer Items - Backup & Restore', () => {
     await clickGridRow(testBudgetRow);
 
     // Wait for Edit button to be enabled (reliable signal that selection registered)
-    const editButton = authedPage.locator('ion-button[title="Edit Budget"]');
+    const editButton = authedPage.getByRole('button', { name: 'Edit Budget', exact: true });
     await expect(editButton).toBeEnabled({ timeout: 5000 });
 
     // Click Create Backup button
-    const backupButton = authedPage.locator('ion-button[title="Create Backup"]');
+    const backupButton = authedPage.getByRole('button', { name: 'Create Backup', exact: true });
 
     if (await backupButton.isVisible({ timeout: 3000 })) {
       await backupButton.click();
@@ -225,8 +225,9 @@ test.describe('Transfer Items - Backup & Restore', () => {
       const backupModal = authedPage.locator('ion-modal.show-modal').last();
       await expect(backupModal).toBeVisible({ timeout: 5000 });
 
-      // Verify the modal has the expected content (backup options)
-      await expect(backupModal.locator('ion-title')).toContainText(/Backup/i, { timeout: 5000 });
+      // Verify the modal has the expected content (StandardModalLayout
+      // renders the title in the EBToolbar, not ion-title)
+      await expect(backupModal.getByText(/Backup/i).first()).toBeVisible({ timeout: 5000 });
 
       // Close modal without downloading to keep test fast and reliable
       // The close button (X) is in the modal header - try multiple selectors

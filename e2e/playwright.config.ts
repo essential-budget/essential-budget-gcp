@@ -10,6 +10,7 @@
 
 import { defineConfig, devices } from '@playwright/test';
 import { resolve } from 'path';
+import { E2E_SYS_CHECK_API_KEY, E2E_CRON_AUTH_TOKEN } from './fixtures/test-env';
 
 const isCI = !!process.env.CI;
 
@@ -33,6 +34,10 @@ const BACKEND_ENV = {
   GOOGLE_CLOUD_PROJECT: 'your-firebase-app',
   REDIS_URL: 'redis://localhost:6379',
   NODE_ENV: 'test',
+  // Privileged-endpoint credentials (admin ban flow, cron jobs). Arbitrary
+  // values locally; specs import the same constants from fixtures/test-env.ts.
+  SYS_CHECK_API_KEY: E2E_SYS_CHECK_API_KEY,
+  CRON_AUTH_TOKEN: E2E_CRON_AUTH_TOKEN,
   FRONTEND_URL: 'http://localhost:5173',
   ALLOWED_ORIGINS: 'http://localhost:4000,https://localhost:4000,http://localhost:5173,https://localhost:5173',
 };
@@ -82,8 +87,9 @@ export default defineConfig({
     // Screenshot on failure
     screenshot: 'only-on-failure',
 
-    // Video - only locally (adds significant overhead in CI)
-    video: isCI ? 'off' : 'on-first-retry',
+    // Video - only locally (adds significant overhead in CI). Manual runs can
+    // afford keeping video for every failure, not just retried ones.
+    video: isCI ? 'off' : 'retain-on-failure',
 
     // Viewport
     viewport: { width: 1280, height: 720 },

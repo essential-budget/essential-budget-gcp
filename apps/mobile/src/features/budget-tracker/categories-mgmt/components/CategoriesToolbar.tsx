@@ -39,6 +39,13 @@ const CategoriesToolbar = forwardRef<
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
+  // Snapshot of the category a modal is acting on. The live selectedCategory
+  // prop can become undefined while a modal is open (the tree drops its
+  // selection when categories re-emit, e.g. on an SSE update), which would
+  // unmount the delete dialog mid-confirm or blank the edit modal.
+  const [actionCategory, setActionCategory] = useState<Category | undefined>(
+    undefined,
+  );
 
   /** Opens category modal for adding */
   const handleAdd = () => {
@@ -49,6 +56,7 @@ const CategoriesToolbar = forwardRef<
       return;
     }
     setIsEditing(false);
+    setActionCategory(selectedCategory);
     setIsModalOpen(true);
   };
 
@@ -63,6 +71,7 @@ const CategoriesToolbar = forwardRef<
     }
 
     setIsEditing(true);
+    setActionCategory(selectedCategory);
     setIsModalOpen(true);
   };
 
@@ -80,17 +89,18 @@ const CategoriesToolbar = forwardRef<
       return;
     }
 
+    setActionCategory(selectedCategory);
     setIsDeleteDialogOpen(true);
   };
 
   const handleDeleteConfirm = async (replacementCategoryId?: string) => {
-    if (!selectedCategory) return;
+    if (!actionCategory) return;
 
-    const categoryName = selectedCategory.nm;
+    const categoryName = actionCategory.nm;
     await request(
       (opts) =>
         budgetTrackerService.deleteCategory(
-          selectedCategory.id,
+          actionCategory.id,
           replacementCategoryId,
           opts,
         ),
@@ -173,17 +183,17 @@ const CategoriesToolbar = forwardRef<
         onClose={() => setIsModalOpen(false)}
         onSave={handleSave}
         isEditing={isEditing}
-        category={isEditing ? selectedCategory : undefined}
-        parentCategory={!isEditing ? selectedCategory : undefined}
+        category={isEditing ? actionCategory : undefined}
+        parentCategory={!isEditing ? actionCategory : undefined}
         isSaving={false}
       />
 
-      {selectedCategory && (
+      {actionCategory && (
         <CategoryDeleteConfirmDialog
           isOpen={isDeleteDialogOpen}
           onClose={() => setIsDeleteDialogOpen(false)}
           onConfirm={handleDeleteConfirm}
-          category={selectedCategory}
+          category={actionCategory}
         />
       )}
     </>

@@ -43,7 +43,9 @@ export async function clickSaveButton(
   modal: Locator,
   timeout = 5000
 ): Promise<void> {
-  const saveButton = modal.locator('ion-button[title="Save"]');
+  // StandardModalLayout renders Save via EBToolbar as a native <button>
+  // with aria-label/title "Save" (the old ion-button[title="Save"] is gone)
+  const saveButton = modal.getByRole('button', { name: 'Save', exact: true });
 
   // First wait for button to exist in DOM (mobile-safari renders modal content slower)
   await expect(saveButton).toBeAttached({ timeout });
@@ -54,13 +56,19 @@ export async function clickSaveButton(
   // Brief stabilization - Ionic modals need time after form changes
   await modal.page().waitForTimeout(300);
 
-  // Try multiple click methods for cross-browser compatibility
-  // Firefox needs force:true to bypass Ionic's shadow DOM click interception
+  // Try a normal click first (actionability checks ensure the events
+  // actually reach the button - force:true can silently hit an overlay).
+  // Fall back to a JS-level click, which bypasses event interception
+  // entirely (Firefox has issues with Ionic toolbars).
   try {
-    await saveButton.click({ force: true, timeout: 2000 });
+    await saveButton.click({ timeout: 2000 });
   } catch {
-    // Fall back to dispatchEvent for other browsers
-    await saveButton.dispatchEvent('click');
+    // The click may have fired and closed the modal before Playwright
+    // finished its post-click bookkeeping. Only retry while the Save button
+    // is still around; a vanished button means the save already happened.
+    if (await saveButton.isVisible().catch(() => false)) {
+      await saveButton.evaluate((el: HTMLElement) => el.click());
+    }
   }
 }
 
@@ -313,6 +321,112 @@ export async function selectFromSelectionModal(
 
 
 /**
+ * Select a planner event row by its display name.
+ * Scopes to the planner grid and uses clickGridRow for reliable selection.
+ */
+export async function selectPlannerEventRow(
+  page: Page,
+  eventName: string,
+  timeout = 10000
+): Promise<Locator> {
+  const row = page
+    .locator('.ag-row')
+    .filter({ hasText: eventName })
+    .first();
+  await expect(row).toBeVisible({ timeout });
+  await clickGridRow(row);
+  return row;
+}
+
+/**
+ * Resolve the currently selected planner event via the toolbar button.
+ * Handles the optional "No Transactions Recorded" confirmation (shown for
+ * tracking-enabled items with no recorded transactions) by choosing
+ * "Resolve Anyway". Waits for the resolve-event POST to succeed.
+ */
+export async function resolveSelectedEvent(
+  page: Page,
+  timeout = 15000
+): Promise<void> {
+  const resolvePromise = page.waitForResponse(
+    (response) =>
+      /\/api\/budgets\/[^/]+\/items\/[^/]+\/resolve-event/.test(response.url()) &&
+      response.request().method() === 'POST' &&
+      response.status() >= 200 &&
+      response.status() < 300,
+    { timeout }
+  );
+
+  await page.getByRole('button', { name: 'Resolve Event' }).click();
+
+  // Tracking-enabled items with no transactions show a confirmation modal
+  const resolveAnyway = page.getByRole('button', { name: 'Resolve Anyway' });
+  try {
+    await resolveAnyway.click({ timeout: 2000 });
+  } catch {
+    // No confirmation modal - resolve fired directly
+  }
+
+  await resolvePromise;
+}
+
+/**
+ * Resolve a planner event by name: select its row, then resolve it.
+ * The page must already be on the Planner tab.
+ */
+export async function resolveEvent(
+  page: Page,
+  eventName: string
+): Promise<void> {
+  await selectPlannerEventRow(page, eventName);
+  await resolveSelectedEvent(page);
+}
+
+/**
+ * Undo a history entry by name from the History tab: select its row, click
+ * the toolbar Undo action, confirm the dialog, and wait for the undo API
+ * call to succeed. The page must already be on the History tab.
+ *
+ * @param reverseBalance - When false, unchecks "Reverse Balance Change"
+ *   before confirming (only present for resolved, non-archived entries).
+ */
+export async function undoHistoryItem(
+  page: Page,
+  historyName: string,
+  reverseBalance = true,
+  timeout = 15000
+): Promise<void> {
+  const row = page
+    .locator('.ag-row')
+    .filter({ hasText: historyName })
+    .first();
+  await expect(row).toBeVisible({ timeout });
+  await clickGridRow(row);
+
+  await page.getByRole('button', { name: 'Undo Action' }).click();
+
+  const dialog = page.locator('ion-modal').filter({ hasText: /^Undo/ }).last();
+  await waitForModalInteractive(dialog);
+
+  if (!reverseBalance) {
+    const toggle = dialog.locator('ion-toggle');
+    if (await toggle.isVisible().catch(() => false)) {
+      await toggle.click();
+    }
+  }
+
+  const undoPromise = page.waitForResponse(
+    (response) =>
+      /\/api\/budgets\/[^/]+\/history\/[^/]+\/undo/.test(response.url()) &&
+      response.status() >= 200 &&
+      response.status() < 300,
+    { timeout }
+  );
+  await dialog.getByRole('button', { name: 'Undo', exact: true }).click();
+  await undoPromise;
+}
+
+/**
  * Perform a save action and wait for the API response.
  * More deterministic than just waiting for modal to close.
  * Tries multiple click methods for cross-browser compatibility.
@@ -327,7 +441,7 @@ export async function clickSaveAndWaitForResponse(
   entityType: 'budget' | 'account' | 'categor' | 'item',
   timeout = 10000
 ): Promise<void> {
-  const saveButton = modal.locator('ion-button[title="Save"]');
+  const saveButton = modal.getByRole('button', { name: 'Save', exact: true });
 
   // First wait for button to exist in DOM (mobile-safari renders modal content slower)
   await expect(saveButton).toBeAttached({ timeout: 5000 });

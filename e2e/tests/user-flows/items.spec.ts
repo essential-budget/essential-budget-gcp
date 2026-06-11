@@ -119,7 +119,7 @@ test.describe('Items - Create', () => {
 
     // Try to save without filling fields - Save button should be disabled
     // Note: Ionic's ion-button uses disabled attribute, not native HTML disabled
-    const saveButton = modal.locator('ion-button[title="Save"]');
+    const saveButton = modal.getByRole('button', { name: 'Save', exact: true });
     await expect(saveButton).toHaveAttribute('disabled', '');
 
     // Close modal
@@ -158,8 +158,9 @@ test.describe('Items - Edit', () => {
     const modal = authedPage.locator('ion-modal.show-modal').last();
     await expect(modal).toBeVisible({ timeout: 5000 });
 
-    // Verify we're in edit mode
-    await expect(modal.locator('ion-title')).toContainText(/Edit Item|View Item/);
+    // Verify we're in edit mode (StandardModalLayout renders the title in
+    // the EBToolbar, not ion-title)
+    await expect(modal.getByText(/Edit Item|View Item/).first()).toBeVisible();
 
     // Close without changes
     await authedPage.getByRole('button', { name: 'Close' }).click();

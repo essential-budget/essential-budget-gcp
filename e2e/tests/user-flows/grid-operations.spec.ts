@@ -17,6 +17,7 @@ import {
   clickGridRow,
   clickIonSegmentButton,
   waitForGridToLoad,
+  waitForModalInteractive,
   selectFromSelectionModal,
   clickIonSelectAndWaitForDialog,
   performDeleteAndWaitForRefetch,
@@ -81,7 +82,7 @@ test.describe('Items - Rename', () => {
     }
 
     // Wait for Save button to be enabled before clicking
-    const saveButton = createModal.locator('ion-button[title="Save"]');
+    const saveButton = createModal.getByRole('button', { name: 'Save', exact: true });
     await expect(saveButton).toBeEnabled({ timeout: 5000 });
 
     await saveButton.click();
@@ -207,7 +208,7 @@ test.describe('Items - Delete', () => {
     }
 
     // Wait for Save button to be enabled before clicking
-    const saveButton = createModal.locator('ion-button[title="Save"]');
+    const saveButton = createModal.getByRole('button', { name: 'Save', exact: true });
     await expect(saveButton).toBeEnabled({ timeout: 5000 });
 
     await saveButton.click();
@@ -252,9 +253,10 @@ test.describe('Items - Delete', () => {
       .filter({ hasText: 'Delete Item' });
     await expect(confirmDialog).toBeVisible({ timeout: 5000 });
 
-    // Click "CONFIRM DELETE" button and wait for dialog to close
+    // Click the danger button (labeled "Delete Item" like the dialog title)
+    // and wait for dialog to close
     const confirmButton = confirmDialog.getByRole('button', {
-      name: /confirm delete/i,
+      name: 'Delete Item',
     });
     await confirmButton.click();
     await expect(confirmDialog).not.toBeVisible({ timeout: 10000 });
@@ -274,16 +276,21 @@ test.describe('Categories - Delete', () => {
     await authedPage.waitForLoadState('domcontentloaded');
 
     // First create a category to delete
-    await authedPage.locator('ion-button[title="Add Category"]').click();
+    await authedPage.getByRole('button', { name: 'Add Category', exact: true }).click();
 
     const createModal = authedPage.locator('ion-modal.show-modal').last();
-    await expect(createModal).toBeVisible({ timeout: 5000 });
+    // Wait for the modal animation AND Ionic input hydration: filling
+    // immediately after visibility can race IonInput initialization, which
+    // wipes the value and leaves Save disabled.
+    await waitForModalInteractive(createModal);
 
     // Use unique name to avoid duplicates
     const categoryToDeleteName = `Category To Delete ${Date.now()}`;
-    await createModal
-      .locator('ion-input[placeholder="Enter category name"] input')
-      .fill(categoryToDeleteName);
+    const nameInput = createModal.locator(
+      'ion-input[placeholder="Enter category name"] input'
+    );
+    await nameInput.fill(categoryToDeleteName);
+    await expect(nameInput).toHaveValue(categoryToDeleteName);
 
     // Select type if required
     const typeSelect = createModal.locator('ion-select').first();
@@ -342,9 +349,10 @@ test.describe('Categories - Delete', () => {
       .filter({ hasText: 'Delete Category' });
     await expect(confirmDialog).toBeVisible({ timeout: 5000 });
 
-    // Click "Confirm Delete" button and wait for DELETE API response
+    // Click the danger button (labeled "Delete Category" like the dialog
+    // title) and wait for DELETE API response
     const confirmButton = confirmDialog.getByRole('button', {
-      name: /confirm delete/i,
+      name: 'Delete Category',
     });
 
     // Use performDeleteAndWaitForRefetch to ensure DELETE completes before checking UI

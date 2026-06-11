@@ -10,6 +10,7 @@ import { TEST_BUDGET_ID } from '../../fixtures/test-users';
 import {
   clickSaveButton,
   clickGridRow,
+  clickIonSegmentButton,
   waitForModalInteractive,
   waitForGridToLoad,
 } from '../../utils/test-helpers';
@@ -27,7 +28,7 @@ test.describe('Budgets - View & Navigation', () => {
     await expect(testBudgetRow).toBeVisible();
   });
 
-  test('should navigate to budget accounts when clicking open button', async ({
+  test('should navigate to budget planner when clicking open button', async ({
     authedPage,
   }) => {
     await authedPage.goto('/tracker/budgets');
@@ -44,15 +45,16 @@ test.describe('Budgets - View & Navigation', () => {
     await clickGridRow(testBudgetRow);
 
     // Wait for the Open button in toolbar to be enabled (indicates selection registered)
-    const openButton = authedPage.locator('ion-button[title="Open Budget"]');
+    const openButton = authedPage.getByRole('button', { name: 'Open Budget', exact: true });
     await expect(openButton).toBeEnabled({ timeout: 5000 });
 
     // Click the Open Budget button in the toolbar
     await openButton.click();
 
-    // Should navigate to the accounts page (Setup tab default)
-    // URL format: /tracker/budget/{id}/setup/accounts
-    await expect(authedPage).toHaveURL(/.*\/tracker\/budget\/.*\/setup\/accounts/, { timeout: 10000 });
+    // A fully set-up budget (the seeded Test Budget has accounts, categories,
+    // and items) opens straight to the Planner; only incomplete budgets land
+    // on the first empty setup segment (see BudgetsPage.getOpenBudgetRoute)
+    await expect(authedPage).toHaveURL(/.*\/tracker\/budget\/.*\/planner/, { timeout: 10000 });
   });
 
   test('should display setup tabs (accounts, categories, items) via segment', async ({
@@ -85,21 +87,15 @@ test.describe('Budgets - Create', () => {
     const budgetsGrid = authedPage.locator('[data-testid="budgets-data-grid"]');
     await expect(budgetsGrid).toBeVisible({ timeout: 10000 });
 
-    // Click add budget button in the toolbar (use aria-label since data-testid is on icon)
-    await authedPage.locator('ion-button[title="Create Budget"]').click();
+    // Click add budget button in the toolbar (EBToolbar native button, aria-label)
+    await authedPage.getByRole('button', { name: 'Create Budget', exact: true }).click();
 
-    // Wait for the method selector to appear and select "Create Manually"
-    const manualCard = authedPage.locator('.method-card').filter({ hasText: 'Create Manually' });
-    await expect(manualCard).toBeVisible({ timeout: 10000 });
-
-    // Wait for the Get Started button to be visible and enabled
-    const getStartedBtn = manualCard.locator('ion-button:has-text("Get Started")');
-    await expect(getStartedBtn).toBeVisible({ timeout: 5000 });
-    await getStartedBtn.click();
-
-    // Wait for the create budget modal to appear (use .show-modal to get the visible one)
+    // The create dialog opens directly with a Manual / AI Generated segment
     const modal = authedPage.locator('ion-modal.show-modal').last();
     await waitForModalInteractive(modal);
+
+    // Ensure Manual mode is selected (premium users default to AI mode)
+    await clickIonSegmentButton(modal.locator('ion-segment-button[value="manual"]'));
 
     // Use unique name to avoid duplicates from previous test runs
     const budgetName = `E2E Manual Budget ${Date.now()}`;
@@ -110,9 +106,8 @@ test.describe('Budgets - Create', () => {
     await nameInput.click();
     await nameInput.fill(budgetName);
 
-    // Click Save button (checkmark icon in header)
-    const saveButton = modal.locator('ion-button[title="Save"], ion-button ion-icon[name="checkmark-outline"]').first();
-    await saveButton.click();
+    // Click Save button in the modal toolbar
+    await clickSaveButton(modal);
 
     // Wait for the modal to close and verify budget appears in list
     await expect(modal).not.toBeVisible({ timeout: 10000 });
@@ -141,18 +136,18 @@ test.describe('Budgets - Create', () => {
     const budgetsGrid = authedPage.locator('[data-testid="budgets-data-grid"]');
     await expect(budgetsGrid).toBeVisible({ timeout: 10000 });
 
-    // Click add budget button (use aria-label since data-testid is on icon)
-    await authedPage.locator('ion-button[title="Create Budget"]').click();
+    // Click add budget button (EBToolbar native button, aria-label)
+    await authedPage.getByRole('button', { name: 'Create Budget', exact: true }).click();
 
-    // Wait for method selector and click "Bring Your Own AI" (BYOAI - free)
-    const byoaiCard = authedPage.locator('.method-card').filter({ hasText: 'Bring Your Own AI' });
-    await expect(byoaiCard).toBeVisible({ timeout: 5000 });
-    await byoaiCard.locator('ion-button:has-text("Get Started")').click();
-
-    // The AI dialog should open - this test verifies the flow starts correctly
-    // Full AI budget creation is a complex flow that would need additional mocking
+    // The create dialog opens with a Manual / AI Generated segment; switch to
+    // AI mode (free users get the Bring-Your-Own-AI copy-prompt flow)
     const aiDialog = authedPage.locator('ion-modal.show-modal').last();
-    await expect(aiDialog).toBeVisible({ timeout: 5000 });
+    await waitForModalInteractive(aiDialog);
+    await clickIonSegmentButton(aiDialog.locator('ion-segment-button[value="ai"]'));
+
+    // AI mode content should render - this test verifies the flow starts correctly
+    // Full AI budget creation is a complex flow that would need additional mocking
+    await expect(aiDialog.locator('ion-segment-button[value="ai"]')).toHaveClass(/segment-button-checked/);
 
     // Close the dialog for now (full AI flow is tested separately)
     await authedPage.getByRole('button', { name: 'Close' }).click();
@@ -160,17 +155,10 @@ test.describe('Budgets - Create', () => {
 });
 
 test.describe('Budgets - Edit', () => {
-  test('should edit budget name via double-click', async ({ authedPage }, testInfo) => {
-    // PLAYWRIGHT LIMITATION: Double-click/tap simulation unreliable on webkit and mobile browsers.
-    // This is NOT a user-facing issue - double-click works for real users.
-    // The toolbar edit button test covers this functionality on these browsers.
-    test.skip(
-      testInfo.project.name === 'webkit' ||
-        testInfo.project.name === 'mobile-chrome' ||
-        testInfo.project.name === 'mobile-safari',
-      'Playwright limitation: double-click/tap simulation unreliable'
-    );
-
+  test('should rename budget via edit modal', async ({ authedPage }) => {
+    // NOTE: Double-clicking a budget row now OPENS the budget (same as the
+    // Open button - see BudgetsPage.handleRowDoubleClick), it no longer opens
+    // the edit modal. Renaming goes through the toolbar Edit button.
     await authedPage.goto('/tracker/budgets');
 
     // Wait for the budgets grid to load
@@ -184,15 +172,13 @@ test.describe('Budgets - Edit', () => {
     await clickGridRow(testBudgetRow);
 
     // Wait for Edit button to be enabled (reliable signal that selection registered)
-    const editButton = authedPage.locator('ion-button[title="Edit Budget"]');
+    const editButton = authedPage.getByRole('button', { name: 'Edit Budget', exact: true });
     await expect(editButton).toBeEnabled({ timeout: 5000 });
-
-    // Double-click to open edit modal
-    await testBudgetRow.dblclick();
+    await editButton.click();
 
     // Wait for the edit modal to appear
     const modal = authedPage.locator('ion-modal.show-modal').last();
-    await expect(modal).toBeVisible({ timeout: 10000 });
+    await waitForModalInteractive(modal);
 
     // Edit budget name (target native input inside ion-input)
     const nameInput = modal.locator('ion-input[placeholder="Enter budget name"] input').first();
@@ -211,9 +197,8 @@ test.describe('Budgets - Edit', () => {
     // Restore original name for other tests
     const renamedRow = budgetsGrid.locator('.ag-row').filter({ hasText: 'Renamed Test Budget' }).first();
     await clickGridRow(renamedRow);
-    // Wait for Edit button to be enabled (reliable signal that selection registered)
-    await expect(authedPage.locator('ion-button[title="Edit Budget"]')).toBeEnabled({ timeout: 5000 });
-    await renamedRow.dblclick();
+    await expect(editButton).toBeEnabled({ timeout: 5000 });
+    await editButton.click();
 
     // Re-query modal and wait for it to be interactive
     const restoreModal = authedPage.locator('ion-modal.show-modal').last();
@@ -237,7 +222,7 @@ test.describe('Budgets - Edit', () => {
     await clickGridRow(testBudgetRow);
 
     // Wait for Edit button to be enabled (reliable signal that selection registered)
-    const editButton = authedPage.locator('ion-button[title="Edit Budget"]');
+    const editButton = authedPage.getByRole('button', { name: 'Edit Budget', exact: true });
     await expect(editButton).toBeEnabled({ timeout: 5000 });
 
     // Click edit button in toolbar
@@ -261,14 +246,15 @@ test.describe('Budgets - Backup & Restore', () => {
     const budgetsGrid = authedPage.locator('[data-testid="budgets-data-grid"]');
     await expect(budgetsGrid).toBeVisible({ timeout: 10000 });
 
-    // Click Restore from Backup button
-    const restoreButton = authedPage.locator('ion-button[title="Restore from Backup"]');
+    // Click Restore button (toolbar label was renamed from "Restore from Backup")
+    const restoreButton = authedPage.getByRole('button', { name: 'Restore', exact: true });
     await restoreButton.click();
 
-    // Wait for restore modal to appear
+    // Wait for restore modal to appear (StandardModalLayout renders the title
+    // in the EBToolbar, not ion-title)
     const restoreModal = authedPage.locator('ion-modal.show-modal').last();
     await expect(restoreModal).toBeVisible({ timeout: 5000 });
-    await expect(restoreModal.locator('ion-title')).toContainText('Restore Backup');
+    await expect(restoreModal.getByText('Restore Backup')).toBeVisible();
 
     // Verify the drop zone is visible
     const dropZone = restoreModal.locator('.drop-zone');

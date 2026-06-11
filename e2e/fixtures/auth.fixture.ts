@@ -44,6 +44,13 @@ type AuthFixtures = {
    * Get both primary and stranger pages for cross-user tests.
    */
   bothUsers: { primaryPage: Page; strangerPage: Page };
+
+  /**
+   * A second page authenticated as the SAME primary user in a separate
+   * browser context. Use together with authedPage for multi-client tests
+   * (SSE delivery, visibility-gated tab buffering, cross-client updates).
+   */
+  secondClientPage: Page;
 };
 
 /**
@@ -209,6 +216,22 @@ export const test = base.extend<AuthFixtures>({
     for (const ctx of contexts) {
       await ctx.close();
     }
+  },
+
+  /**
+   * Second client as the same primary user (separate context)
+   */
+  secondClientPage: async ({ browser }, use) => {
+    const context = await browser.newContext();
+    await setupAuthentication(
+      context,
+      TEST_USER.EMAIL,
+      TEST_USER.PASSWORD,
+      TEST_USER.DISPLAY_NAME
+    );
+    const page = await context.newPage();
+    await use(page);
+    await context.close();
   },
 
   /**

@@ -116,8 +116,10 @@ export class ApiClient {
     // ~1s+ that previously guaranteed a false SSE-confirmation timeout. The
     // optimistic UI + SSE safety net covers transient failures; callers can
     // still opt in via options.maxRetries.
+    // withRetry counts TOTAL attempts, so a single non-retried attempt is 1.
+    // (0 meant "never call fn at all" and broke every mutation app-wide.)
     const isIdempotent = method === 'GET' || method === 'HEAD';
-    const defaultRetries = isIdempotent ? ApiClient.DEFAULT_MAX_RETRIES : 0;
+    const defaultRetries = isIdempotent ? ApiClient.DEFAULT_MAX_RETRIES : 1;
     return withFetchTimeoutAndRetry(
       (signal) =>
         this.executeRequest<T>(method, path, body, signal, correlationId),

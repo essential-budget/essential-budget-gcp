@@ -98,7 +98,7 @@ test.describe('Categories - Create', () => {
 
     // Save button should be disabled without name
     // Note: Ionic's ion-button uses disabled attribute, not native HTML disabled
-    const saveButton = modal.locator('ion-button[title="Save"]');
+    const saveButton = modal.getByRole('button', { name: 'Save', exact: true });
     await expect(saveButton).toHaveAttribute('disabled', '');
 
     // Close modal
@@ -113,16 +113,20 @@ test.describe('Categories - Edit', () => {
     // Wait for page to load
     await authedPage.waitForLoadState('domcontentloaded');
 
-    // Find Income category in tree and double-click
-    const incomeItem = authedPage.locator('.tree-container').locator('[class*="tree-item"], [class*="sortable"]').filter({ hasText: /^Income$/ }).first();
-    await incomeItem.dblclick();
+    // Find the Income category ROW in the tree. Scope to .tree-item: the
+    // type-section header above the tree is also labeled "Income".
+    await expect(authedPage.locator('.tree-container')).toBeVisible({ timeout: 15000 });
+    const incomeItem = authedPage.locator('.tree-item').getByText('Income', { exact: true }).first();
+    await incomeItem.scrollIntoViewIfNeeded();
+    await incomeItem.dblclick({ force: true });
 
     // Wait for the edit modal to appear
     const modal = authedPage.locator('ion-modal.show-modal').last();
     await expect(modal).toBeVisible({ timeout: 5000 });
 
-    // Verify we're in edit mode (title says "Edit Category")
-    await expect(modal.locator('ion-title')).toContainText(/Edit Category|View Category/);
+    // Verify we're in edit mode (StandardModalLayout renders the title in
+    // the EBToolbar, not ion-title)
+    await expect(modal.getByText(/Edit Category|View Category/).first()).toBeVisible();
 
     // Close without changes
     await authedPage.getByRole('button', { name: 'Close' }).click();
@@ -135,8 +139,11 @@ test.describe('Categories - Edit', () => {
     // Wait for page to load
     await authedPage.waitForLoadState('domcontentloaded');
 
-    // Click to select a category (single click)
-    const incomeItem = authedPage.locator('.tree-container').locator('[class*="tree-item"], [class*="sortable"]').filter({ hasText: /^Income$/ }).first();
+    // Click to select a category ROW (scope to .tree-item: the type-section
+    // header above the tree is also labeled "Income")
+    await expect(authedPage.locator('.tree-container')).toBeVisible({ timeout: 15000 });
+    const incomeItem = authedPage.locator('.tree-item').getByText('Income', { exact: true }).first();
+    await incomeItem.scrollIntoViewIfNeeded();
     await incomeItem.click();
 
     // Wait for edit button to become enabled (indicates selection registered)
@@ -165,7 +172,7 @@ test.describe('Categories - Edit', () => {
     await expect(authedPage.locator('.tree-container')).toBeVisible({ timeout: 15000 });
 
     // First create a category to rename
-    const addCategoryBtn = authedPage.locator('ion-button[title="Add Category"]');
+    const addCategoryBtn = authedPage.getByRole('button', { name: 'Add Category', exact: true });
     await expect(addCategoryBtn).toBeEnabled({ timeout: 5000 });
     await addCategoryBtn.click();
 
