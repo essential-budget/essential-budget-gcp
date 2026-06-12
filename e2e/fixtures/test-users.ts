@@ -34,6 +34,12 @@ export const BAN_TARGET_USER = {
 // Well-known UUIDs for predictable test assertions
 export const TEST_BUDGET_ID = '00000000-0000-0000-0000-000000000001';
 export const STRANGER_BUDGET_ID = '00000000-0000-0000-0000-000000000002';
+// Dedicated budgets so specs that mutate sharing state never collide with
+// each other or with the authorization assertions about Test Budget (and
+// so no spec needs the rate-limited create-budget API: free tier allows 3
+// per month and the suite already uses all 3)
+export const SHARING_BUDGET_ID = '00000000-0000-4000-8000-000000000003';
+export const NOTIFY_BUDGET_ID = '00000000-0000-4000-8000-000000000004';
 
 // Account IDs
 export const TEST_CHECKING_ID = 'a0000000-0000-0000-0000-000000000001';

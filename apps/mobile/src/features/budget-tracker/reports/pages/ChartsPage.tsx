@@ -254,12 +254,13 @@ const ChartsPage: React.FC = () => {
           setCategories(cats || []);
           setItemEvents(events || []);
           setNonResolvedEvents(nonResolved || []);
-          // Mark as loaded only when all core data is present
-          const hasData =
-            (itms?.length ?? 0) > 0 &&
-            (accts?.length ?? 0) > 0 &&
-            (cats?.length ?? 0) > 0;
-          setIsDataLoaded(hasData);
+          // Loaded means every stream has EMITTED (null = not yet loaded,
+          // an empty array = loaded with no data). Requiring non-empty
+          // arrays here left budgets without items or categories on an
+          // infinite spinner: the "No Data Available" empty state below
+          // was unreachable.
+          const loaded = itms !== null && accts !== null && cats !== null;
+          setIsDataLoaded(loaded);
         }),
       error: (error) =>
         console.error('Error subscribing to chart data:', error),

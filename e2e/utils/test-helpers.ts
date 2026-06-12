@@ -344,7 +344,11 @@ export async function scrollGridUntilRowVisible(
   // (History) page in on AG Grid's bodyScrollEnd, which programmatic
   // scrollTop writes do not reliably produce.
   await viewport.hover();
-  const wheelStep = await viewport.evaluate((el) => el.clientHeight);
+  // Half-viewport steps: full-viewport jumps can outpace AG Grid's row
+  // mounting and skip past the target between visibility checks
+  const wheelStep = await viewport.evaluate((el) =>
+    Math.max(120, Math.floor(el.clientHeight / 2))
+  );
 
   while (Date.now() < deadline) {
     if (await row.isVisible().catch(() => false)) {
@@ -357,40 +361,57 @@ export async function scrollGridUntilRowVisible(
     }));
     await page.mouse.wheel(0, wheelStep);
     // Give AG Grid a beat to mount the newly scrolled-in rows
-    await page.waitForTimeout(200);
+    await page.waitForTimeout(250);
     const after = await viewport.evaluate((el) => ({
       top: el.scrollTop,
       height: el.scrollHeight,
     }));
     if (after.top === before.top && after.height === before.height) {
-      // Bottom reached and nothing mounted: wait for a possible
-      // infinite-scroll page load to grow the grid before giving up
-      const grew = await viewport
-        .evaluate(
-          (el, initialHeight) =>
-            new Promise<boolean>((resolvePromise) => {
-              const started = Date.now();
-              const poll = () => {
-                if (el.scrollHeight > initialHeight) return resolvePromise(true);
-                if (Date.now() - started > 4000) return resolvePromise(false);
-                setTimeout(poll, 100);
-              };
-              poll();
-            }),
-          before.height
-        )
-        .catch(() => false);
-      if (!grew) {
-        if (await row.isVisible().catch(() => false)) {
-          return row;
+      // Bottom reached: row mounting can lag the scroll, and infinite-scroll
+      // grids may still be loading their next page, so check patiently
+      // before giving up. (scrollHeight growth only happens for
+      // infinite-scroll loads; virtualized grids keep it constant.)
+      try {
+        await expect(row).toBeVisible({ timeout: 4000 });
+        await row.scrollIntoViewIfNeeded().catch(() => {});
+        return row;
+      } catch {
+        // One more pass in case an infinite-scroll page landed late and
+        // grew the grid below the current position
+        const grewLate = await viewport
+          .evaluate(
+            (el, initialHeight) => el.scrollHeight > initialHeight,
+            before.height
+          )
+          .catch(() => false);
+        if (!grewLate) {
+          throw new Error(
+            `Row matching ${rowText} not found in grid after scrolling to bottom`
+          );
         }
-        throw new Error(
-          `Row matching ${rowText} not found in grid after scrolling to bottom`
-        );
       }
     }
   }
   throw new Error(`Row matching ${rowText} not found in grid within ${timeout}ms`);
+}
+
+/**
+ * Assert a row is nowhere in a (virtualized, possibly infinite-scroll)
+ * grid by scrolling through it top to bottom.
+ */
+export async function expectGridRowAbsent(
+  grid: Locator,
+  rowText: string | RegExp,
+  timeout = 15000
+): Promise<void> {
+  let found = false;
+  try {
+    await scrollGridUntilRowVisible(grid, rowText, timeout);
+    found = true;
+  } catch {
+    // not found anywhere - expected
+  }
+  expect(found, `row "${rowText}" should not be in the grid`).toBe(false);
 }
 
 /**
@@ -400,7 +421,7 @@ export async function scrollGridUntilRowVisible(
  */
 export async function selectPlannerEventRow(
   page: Page,
-  eventName: string,
+  eventName: string | RegExp,
   timeout = 20000
 ): Promise<Locator> {
   const grid = page.locator('.ag-root-wrapper').first();

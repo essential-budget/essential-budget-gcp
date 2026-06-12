@@ -55,6 +55,11 @@ const BAN_TARGET_USER = {
 // Well-known UUIDs for test data (predictable for assertions)
 const TEST_BUDGET_ID = '00000000-0000-0000-0000-000000000001';
 const STRANGER_BUDGET_ID = '00000000-0000-0000-0000-000000000002';
+// Dedicated budgets for the sharing and notifications specs (see
+// e2e/fixtures/test-users.ts for why these are seeded rather than created
+// through the API)
+const SHARING_BUDGET_ID = '00000000-0000-4000-8000-000000000003';
+const NOTIFY_BUDGET_ID = '00000000-0000-4000-8000-000000000004';
 
 async function seedE2EData() {
   const sql = postgres(DATABASE_URL);
@@ -146,6 +151,15 @@ async function seedE2EData() {
 
     console.log('  ✓ User settings created');
 
+    // Make the primary test user premium via the manual override (the same
+    // seam admins use). Budget sharing is premium-gated, and the sharing/
+    // notifications specs drive it as this user. The stranger stays
+    // free-tier so both tiers remain represented in the suite.
+    await sql`
+      UPDATE users SET manual_premium_override = true WHERE id = ${testUser.id}
+    `;
+    console.log('  ✓ Primary user marked premium (manual override)');
+
     // === 3. CREATE BUDGETS ===
     console.log('Creating budgets...');
 
@@ -171,8 +185,21 @@ async function seedE2EData() {
       ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name
     `;
 
+    for (const [id, name] of [
+      [SHARING_BUDGET_ID, 'Sharing Budget'],
+      [NOTIFY_BUDGET_ID, 'Notify Budget'],
+    ]) {
+      await sql`
+        INSERT INTO budgets (id, name, currency, is_ai_generated)
+        VALUES (${id}::uuid, ${name}, 'USD', false)
+        ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name
+      `;
+    }
+
     console.log('  ✓ Created: Test Budget');
     console.log('  ✓ Created: Stranger Budget');
+    console.log('  ✓ Created: Sharing Budget');
+    console.log('  ✓ Created: Notify Budget');
 
     // === 4. CREATE BUDGET ACCESS (Ownership) ===
     console.log('Setting up budget ownership...');
@@ -206,6 +233,50 @@ async function seedE2EData() {
       )
       ON CONFLICT (budget_id, shared_with_email) DO NOTHING
     `;
+
+    for (const id of [SHARING_BUDGET_ID, NOTIFY_BUDGET_ID]) {
+      await sql`
+        INSERT INTO budget_access (
+          budget_id, shared_by_user_id, shared_with_email, shared_with_user_id, permission, accepted_at
+        )
+        VALUES (
+          ${id}::uuid,
+          ${testUser.id},
+          ${TEST_USER.EMAIL},
+          ${testUser.id},
+          'owner',
+          NOW()
+        )
+        ON CONFLICT (budget_id, shared_with_email) DO NOTHING
+      `;
+      // Minimal content so shared viewers see real data: one account,
+      // one expense category, one item with a one-time schedule.
+      // Skip when already present (re-seeding into an existing DB).
+      const existingContent = await sql`
+        SELECT id FROM accounts
+        WHERE budget_id = ${id}::uuid AND name = 'Shared Checking'
+      `;
+      if (existingContent.length > 0) continue;
+      const [acct] = await sql`
+        INSERT INTO accounts (budget_id, name, description, balance, icon_name, sort_order)
+        VALUES (${id}::uuid, 'Shared Checking', 'Seeded', 250000, 'card', 1)
+        RETURNING id
+      `;
+      const [cat] = await sql`
+        INSERT INTO categories (budget_id, type, name, icon_name, sort_order)
+        VALUES (${id}::uuid, 'E', 'Shared Expenses', 'cart', 1)
+        RETURNING id
+      `;
+      const [item] = await sql`
+        INSERT INTO items (budget_id, name, account_id, category_id, auto_pay, sort_order)
+        VALUES (${id}::uuid, 'Shared Item', ${acct.id}, ${cat.id}, false, 1)
+        RETURNING id
+      `;
+      await sql`
+        INSERT INTO schedules (item_id, amount, one_time_date)
+        VALUES (${item.id}, 4200, (NOW() + INTERVAL '7 days')::date)
+      `;
+    }
 
     console.log('  ✓ Budget ownership configured');
 
