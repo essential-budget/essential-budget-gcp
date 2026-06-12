@@ -40,6 +40,38 @@ export const STRANGER_BUDGET_ID = '00000000-0000-0000-0000-000000000002';
 // per month and the suite already uses all 3)
 export const SHARING_BUDGET_ID = '00000000-0000-4000-8000-000000000003';
 export const NOTIFY_BUDGET_ID = '00000000-0000-4000-8000-000000000004';
+// Empty, owned, single-purpose budgets for the SSE-sensitive planner specs.
+// These read the planner grid and depend on SSE-confirmed resolves; on the
+// shared Test Budget, the other specs' concurrent mutations flood the SSE
+// stream and trip the out-of-order force-refresh, which reloads the grid
+// mid-interaction (a real flake source). Each owning spec runs serially
+// against its own budget, so there is zero concurrent mutation on it.
+export const RESOLVE_BUDGET_ID = '00000000-0000-4000-8000-000000000005';
+export const SCHEDULE_BUDGET_ID = '00000000-0000-4000-8000-000000000006';
+export const TABBUF_BUDGET_ID = '00000000-0000-4000-8000-000000000007';
+// Dedicated budget for the SSE pipeline specs (offline replay + burst). The
+// bounded-recovery assertion counts bootstrap refetches, and every concurrent
+// mutation on a shared budget triggers an extra out-of-order force-refresh
+// bootstrap on this page's stream, so it must own its budget. Empty: each
+// test creates its own account.
+export const SSE_BUDGET_ID = '00000000-0000-4000-8000-000000000008';
+// Dedicated budget for the category-tree specs. With fullyParallel, the
+// category tests (and cross-file SSE force-refreshes) re-render a shared
+// tree mid-interaction. Seeded with the three parent categories the specs
+// assert on (Income / Expenses / Transfers).
+export const CATEGORIES_BUDGET_ID = '00000000-0000-4000-8000-000000000009';
+// Dedicated budget for the budget-rename spec. Renaming the shared Test
+// Budget leaves it renamed if the test's restore step fails, which cascades
+// into every spec that finds Test Budget by name. This budget is renamed
+// instead so the shared one is never mutated.
+export const RENAME_BUDGET_ID = '00000000-0000-4000-8000-00000000000a';
+// Dedicated budget for the history pagination/search serial block. It seeds
+// ~108 resolved events and infinite-scroll-paginates to find the OLDEST row.
+// On the shared budget, parallel specs resolving events push new history rows
+// and trigger SSE force-refreshes that reload the grid mid-scroll, resetting
+// the scroll so it never reaches the oldest row (fatal on slow browsers).
+// Empty: the spec seeds its own rows.
+export const HISTORY_BUDGET_ID = '00000000-0000-4000-8000-00000000000b';
 
 // Account IDs
 export const TEST_CHECKING_ID = 'a0000000-0000-0000-0000-000000000001';

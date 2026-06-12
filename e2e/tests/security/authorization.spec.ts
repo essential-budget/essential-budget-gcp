@@ -66,3 +66,64 @@ test.describe('Authorization - Budget Access', () => {
     expect([401, 403, 404]).toContain(response.status);
   });
 });
+
+test.describe('Auth - Session lifecycle', () => {
+  test('signing out clears the session and lands on the login screen', async ({
+    authedPage,
+  }) => {
+    await authedPage.goto('/');
+    await expect(authedPage.locator('ion-app')).toBeVisible({ timeout: 30000 });
+
+    // Open the hamburger menu and sign out
+    await authedPage
+      .getByRole('button', { name: 'Menu' })
+      .filter({ visible: true })
+      .first()
+      .click();
+    const menu = authedPage.locator('ion-modal.show-modal').last();
+    await expect(menu).toBeVisible({ timeout: 5000 });
+    await menu.getByText('Sign Out', { exact: true }).click();
+
+    // Lands on login with the sign-in affordance rendered
+    await expect(authedPage).toHaveURL(/.*\/login/, { timeout: 15000 });
+    await expect(
+      authedPage.getByText(/Sign in|Continue with Google/i).first()
+    ).toBeVisible({ timeout: 10000 });
+
+    // NOTE: post-logout route guarding is asserted in the deep-link test
+    // below using a clean context. It cannot be asserted here: the auth
+    // fixture's init script re-injects credentials on every navigation.
+  });
+
+  test('a deep link to a budget while signed out redirects to login', async ({
+    browser,
+  }) => {
+    // Fresh context with NO injected auth state
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    try {
+      await page.goto(`/tracker/budget/${TEST_BUDGET_ID}/planner`);
+      await expect(page).toHaveURL(/.*\/login/, { timeout: 20000 });
+      // No budget content leaked
+      await expect(
+        page.locator('.ag-root-wrapper')
+      ).not.toBeVisible();
+    } finally {
+      await context.close();
+    }
+  });
+
+  test('the session restores from IndexedDB on reload without re-login', async ({
+    authedPage,
+  }) => {
+    await authedPage.goto('/tracker/budgets');
+    const grid = authedPage.locator('[data-testid="budgets-data-grid"]');
+    await expect(grid).toBeVisible({ timeout: 15000 });
+
+    // Reload: Firebase restores the session from IndexedDB; the user
+    // stays signed in and the page renders without bouncing to login
+    await authedPage.reload();
+    await expect(grid).toBeVisible({ timeout: 20000 });
+    await expect(authedPage).not.toHaveURL(/.*\/login/);
+  });
+});

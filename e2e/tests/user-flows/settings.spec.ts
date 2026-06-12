@@ -5,6 +5,7 @@
  */
 
 import { test, expect } from '../../fixtures/auth.fixture';
+import { createApiClient } from '../../utils/api-factory';
 import { waitForAppReady } from '../../utils/test-helpers';
 
 test.describe('Settings - User Interface', () => {
@@ -115,5 +116,99 @@ test.describe('Settings - User Interface', () => {
     const appTitle = authedPage.locator('.app-title').first();
     await expect(appTitle).toBeVisible({ timeout: 10000 });
     await expect(appTitle).toContainText('Essential Budget');
+  });
+});
+
+test.describe('Settings - Preferences and profile', () => {
+  test('the date format preference persists across a reload', async ({
+    authedPage,
+  }) => {
+    await authedPage.goto('/user/settings');
+    await expect(authedPage.locator('ion-app')).toBeVisible({ timeout: 30000 });
+
+    // Open the Date Format select and choose the long format
+    const dateSelect = authedPage
+      .locator('ion-select')
+      .filter({ visible: true })
+      .nth(1); // timezone is the first select on the page
+    // More robust: find the select whose alert header is "Date Format" by
+    // checking each visible select's parent card text
+    const dateCard = authedPage
+      .locator('ion-card')
+      .filter({ hasText: 'Date Format' })
+      .first();
+    const select = dateCard.locator('ion-select').first();
+    await select.scrollIntoViewIfNeeded();
+    await authedPage.waitForTimeout(300);
+    await select.click();
+    const alert = authedPage.locator('ion-alert:not(.overlay-hidden)').last();
+    await expect(alert).toBeVisible({ timeout: 5000 });
+    await authedPage.waitForTimeout(300);
+    const longOption = alert.locator('button').filter({ hasText: /Long/ }).first();
+    const longChecked = alert
+      .locator('[aria-checked="true"]')
+      .filter({ hasText: /Long/ });
+    await expect(async () => {
+      await longOption.click();
+      await expect(longChecked).toBeVisible({ timeout: 1000 });
+    }).toPass({ timeout: 10000 });
+    await alert.locator('button').filter({ hasText: 'OK' }).click();
+    await expect(alert).not.toBeVisible({ timeout: 5000 });
+    await authedPage.waitForTimeout(800); // let the preference persist
+
+    // The preference survives a reload
+    await authedPage.reload();
+    await expect(authedPage.locator('ion-app')).toBeVisible({ timeout: 30000 });
+    const reloadedCard = authedPage
+      .locator('ion-card')
+      .filter({ hasText: 'Date Format' })
+      .first();
+    await expect(reloadedCard.locator('ion-select').first()).toContainText(
+      /Long/i,
+      { timeout: 15000 }
+    );
+
+    // Revert to the default so other specs see stable date rendering
+    const select2 = reloadedCard.locator('ion-select').first();
+    await select2.scrollIntoViewIfNeeded();
+    await authedPage.waitForTimeout(300);
+    await select2.click();
+    const alert2 = authedPage.locator('ion-alert:not(.overlay-hidden)').last();
+    await expect(alert2).toBeVisible({ timeout: 5000 });
+    await authedPage.waitForTimeout(300);
+    const shortOption = alert2.locator('button').filter({ hasText: /Short/ }).first();
+    const shortChecked = alert2
+      .locator('[aria-checked="true"]')
+      .filter({ hasText: /Short/ });
+    await expect(async () => {
+      await shortOption.click();
+      await expect(shortChecked).toBeVisible({ timeout: 1000 });
+    }).toPass({ timeout: 10000 });
+    await alert2.locator('button').filter({ hasText: 'OK' }).click();
+    await authedPage.waitForTimeout(800);
+  });
+
+  test('the profile page shows or sets the username', async ({
+    authedPage,
+  }) => {
+    // Ensure the test user has a username via the API first, so this test
+    // is deterministic regardless of whether a parallel spec set one. (A
+    // 409 means it was already set - also fine.)
+    const client = await createApiClient();
+    const username = 'e2e-profile-user';
+    const res = await client.api.put('/api/users/username', {
+      data: { username },
+    });
+    expect([200, 201, 409]).toContain(res.status());
+    await client.dispose();
+
+    await authedPage.goto('/user/profile');
+    await expect(authedPage.locator('ion-app')).toBeVisible({ timeout: 30000 });
+
+    // The profile shows a username handle (the first-time-setup modal does
+    // not appear because one is now set)
+    await expect(authedPage.getByText(/@[a-z0-9-]{3,}/i).first()).toBeVisible({
+      timeout: 20000,
+    });
   });
 });

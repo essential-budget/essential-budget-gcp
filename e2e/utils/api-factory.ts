@@ -34,7 +34,8 @@ export interface ApiClient {
  */
 export async function createApiClient(
   email: string = TEST_USER.EMAIL,
-  password: string = TEST_USER.PASSWORD
+  password: string = TEST_USER.PASSWORD,
+  baseURL: string = BACKEND_URL
 ): Promise<ApiClient> {
   const signInUrl = `http://${FIREBASE_AUTH_EMULATOR_HOST}/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=fake-api-key`;
   const response = await fetch(signInUrl, {
@@ -48,7 +49,7 @@ export async function createApiClient(
   const { idToken, localId } = await response.json();
 
   const api = await request.newContext({
-    baseURL: BACKEND_URL,
+    baseURL,
     extraHTTPHeaders: {
       Authorization: `Bearer ${idToken}`,
       'Content-Type': 'application/json',

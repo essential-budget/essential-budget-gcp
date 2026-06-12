@@ -46,10 +46,11 @@ export default defineConfig({
   // Test directory
   testDir: './tests',
 
-  // perf-prod specs assert production chunk behavior and only run under
-  // playwright.prod.config.ts (vite build + preview); against the dev
-  // server they would fail for reasons unrelated to the code under test
-  testIgnore: /perf-prod\//,
+  // perf-prod specs need the production build (playwright.prod.config.ts);
+  // multi specs need the two-backend topology (playwright.multi.config.ts).
+  // Both fail under the default dev-server config for reasons unrelated to
+  // the code under test.
+  testIgnore: [/perf-prod\//, /\/multi\//],
 
   // Test timeout - increased for slower browsers
   timeout: 60000,
@@ -65,8 +66,12 @@ export default defineConfig({
   // Fail fast on CI
   forbidOnly: isCI,
 
-  // Retries - retry once to handle flaky browser interactions
-  retries: 1,
+  // Retries. Default 0: a failure is a real signal, not something to paper
+  // over (the shared-budget races that used to need retries are fixed via
+  // per-spec dedicated budgets). The three slower engines below keep
+  // retries: 1 to absorb pure CPU-starvation timeouts on a busy local
+  // machine (not code races) - a genuine bug fails both attempts.
+  retries: 0,
 
   // Workers - use 2 in CI for parallelism (1 is too slow with 80+ tests)
   workers: isCI ? 2 : undefined,
@@ -139,21 +144,24 @@ export default defineConfig({
       dependencies: ['setup'],
     },
 
-    // Firefox tests (cross-browser)
+    // Firefox tests (cross-browser). retries: 1 absorbs CPU-starvation
+    // timeouts on a busy local machine, not code races (see retries note).
     {
       name: 'firefox',
       use: {
         ...devices['Desktop Firefox'],
       },
+      retries: 1,
       dependencies: ['setup'],
     },
 
-    // WebKit tests (Safari)
+    // WebKit tests (Safari). retries: 1 - slower engine, same rationale.
     {
       name: 'webkit',
       use: {
         ...devices['Desktop Safari'],
       },
+      retries: 1,
       dependencies: ['setup'],
     },
 
@@ -166,12 +174,14 @@ export default defineConfig({
       dependencies: ['setup'],
     },
 
-    // Mobile Safari (responsive)
+    // Mobile Safari (responsive). retries: 1 - slowest engine (mobile WebKit
+    // emulation), most prone to starvation timeouts under load; same rationale.
     {
       name: 'mobile-safari',
       use: {
         ...devices['iPhone 12'],
       },
+      retries: 1,
       dependencies: ['setup'],
     },
   ],

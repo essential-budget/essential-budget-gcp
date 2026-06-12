@@ -5,7 +5,7 @@
  */
 
 import { test, expect } from '../../fixtures/auth.fixture';
-import { TEST_BUDGET_ID } from '../../fixtures/test-users';
+import { TEST_BUDGET_ID, HISTORY_BUDGET_ID } from '../../fixtures/test-users';
 import {
   waitForGridToLoad,
   clickGridRow,
@@ -201,6 +201,12 @@ test.describe('History - Pagination, search, filters (#468)', () => {
   // so do it once and run the dependent assertions in order against it.
   test.describe.configure({ mode: 'serial' });
 
+  // Dedicated budget: this block seeds ~108 rows and infinite-scroll-
+  // paginates to the oldest. On the shared budget, parallel specs adding
+  // history rows + SSE force-refreshes reload the grid mid-scroll and reset
+  // the scroll, so it never reaches the oldest row (fatal on slow browsers).
+  const BUDGET_ID = HISTORY_BUDGET_ID;
+
   const PREFIX = `HistPg${Date.now()}`;
   const NEEDLE_NAME = `${PREFIX} Needle`;
   const NEEDLE_AMOUNT_CENTS = 8765; // $87.65 - unique amount for the $-search arm
@@ -213,25 +219,25 @@ test.describe('History - Pagination, search, filters (#468)', () => {
   async function seedHistoryRows(): Promise<void> {
     if (seeded) return;
     const client: ApiClient = await createApiClient();
-    const account = await createAccount(client, TEST_BUDGET_ID, {
+    const account = await createAccount(client, BUDGET_ID, {
       nm: `${PREFIX} Acct`,
       bal: 10000000, // $100,000 so the filler resolutions never go negative
       sort: 700,
     });
-    const category = await createCategory(client, TEST_BUDGET_ID, {
+    const category = await createCategory(client, BUDGET_ID, {
       nm: `${PREFIX} Cat`,
       typ: 'E',
       sort: 700,
     });
 
     const makeResolved = async (nm: string, amt: number, status: 'R' | 'D' = 'R') => {
-      const item: CreatedEntity = await createItem(client, TEST_BUDGET_ID, {
+      const item: CreatedEntity = await createItem(client, BUDGET_ID, {
         nm,
         act: account.id,
         cat: category.id,
         sch: [{ amt, on: new Date().toISOString() }],
       });
-      await resolveEventViaApi(client, TEST_BUDGET_ID, item, status);
+      await resolveEventViaApi(client, BUDGET_ID, item, status);
     };
 
     // Oldest first (created first = oldest history timestamps), then the
@@ -253,7 +259,7 @@ test.describe('History - Pagination, search, filters (#468)', () => {
   }
 
   async function openHistory(page: Page) {
-    await page.goto(`/tracker/budget/${TEST_BUDGET_ID}/history`);
+    await page.goto(`/tracker/budget/${BUDGET_ID}/history`);
     const grid = page.locator('.ag-root-wrapper').first();
     await expect(grid).toBeVisible({ timeout: 15000 });
     await waitForGridToLoad(grid);

@@ -6,7 +6,7 @@
  */
 
 import { test, expect } from '../../fixtures/auth.fixture';
-import { TEST_BUDGET_ID } from '../../fixtures/test-users';
+import { TEST_BUDGET_ID, SSE_BUDGET_ID } from '../../fixtures/test-users';
 import {
   createApiClient,
   createAccount,
@@ -78,6 +78,10 @@ test.describe('SSE - Cross-Window Synchronization', () => {
   });
 });
 
+// These run on a dedicated budget (SSE_BUDGET_ID): the bounded-recovery
+// assertion counts bootstrap refetches, and any concurrent mutation on a
+// shared budget triggers an extra out-of-order force-refresh bootstrap on
+// this page's stream. Owning the budget keeps the count deterministic.
 test.describe('SSE - Pipeline (#469)', () => {
   test('events missed while offline are replayed on reconnect with bounded recovery', async ({
     authedPage,
@@ -91,13 +95,13 @@ test.describe('SSE - Pipeline (#469)', () => {
 
     // Own account to mutate
     const client = await createApiClient();
-    const account = await createAccount(client, TEST_BUDGET_ID, {
+    const account = await createAccount(client, SSE_BUDGET_ID, {
       nm: `${prefix} Acct`,
       bal: 10000,
       sort: 500 + Math.floor(Math.random() * 10000),
     });
 
-    await authedPage.goto(`/tracker/budget/${TEST_BUDGET_ID}/setup/accounts`);
+    await authedPage.goto(`/tracker/budget/${SSE_BUDGET_ID}/setup/accounts`);
     const accountsGrid = authedPage.locator(
       '[data-testid="accounts-data-grid"]'
     );
@@ -112,7 +116,7 @@ test.describe('SSE - Pipeline (#469)', () => {
     await authedPage.context().setOffline(true);
     const renamed = `${prefix} Renamed Offline`;
     const putRes = await client.api.put(
-      `/api/budgets/${TEST_BUDGET_ID}/accounts/${account.id}`,
+      `/api/budgets/${SSE_BUDGET_ID}/accounts/${account.id}`,
       { data: { nm: renamed } }
     );
     expect(putRes.ok()).toBe(true);
@@ -148,13 +152,13 @@ test.describe('SSE - Pipeline (#469)', () => {
     const prefix = `SseBurst${Date.now()}`;
 
     const client = await createApiClient();
-    const account = await createAccount(client, TEST_BUDGET_ID, {
+    const account = await createAccount(client, SSE_BUDGET_ID, {
       nm: `${prefix} Acct V0`,
       bal: 10000,
       sort: 600 + Math.floor(Math.random() * 10000),
     });
 
-    await authedPage.goto(`/tracker/budget/${TEST_BUDGET_ID}/setup/accounts`);
+    await authedPage.goto(`/tracker/budget/${SSE_BUDGET_ID}/setup/accounts`);
     const accountsGrid = authedPage.locator(
       '[data-testid="accounts-data-grid"]'
     );
@@ -166,7 +170,7 @@ test.describe('SSE - Pipeline (#469)', () => {
     // five SSE events and must settle on the LAST one
     for (let v = 1; v <= 5; v++) {
       const res = await client.api.put(
-        `/api/budgets/${TEST_BUDGET_ID}/accounts/${account.id}`,
+        `/api/budgets/${SSE_BUDGET_ID}/accounts/${account.id}`,
         { data: { nm: `${prefix} Acct V${v}` } }
       );
       expect(res.ok()).toBe(true);

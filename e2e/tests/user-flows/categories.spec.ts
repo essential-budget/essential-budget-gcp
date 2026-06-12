@@ -5,11 +5,18 @@
  */
 
 import { test, expect } from '../../fixtures/auth.fixture';
-import { TEST_BUDGET_ID } from '../../fixtures/test-users';
+import { CATEGORIES_BUDGET_ID as TEST_BUDGET_ID } from '../../fixtures/test-users';
 import {
   clickSaveButton,
   clickIonSelectAndWaitForDialog,
 } from '../../utils/test-helpers';
+
+// Dedicated budget + serial: with fullyParallel the category tests mutate a
+// shared tree concurrently, and cross-file SSE force-refreshes re-render it
+// mid-interaction (a real flake source). This file owns its budget and runs
+// its tests one at a time, so the tree only ever changes from this test's own
+// actions. See e2e/fixtures/test-users.ts (CATEGORIES_BUDGET_ID).
+test.describe.configure({ mode: 'serial' });
 
 test.describe('Categories - View', () => {
   test('should display category tree with parents and children', async ({

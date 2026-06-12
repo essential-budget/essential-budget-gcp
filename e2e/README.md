@@ -4,8 +4,13 @@ Playwright end-to-end suite for the full app stack (Vite frontend, Bun
 backend, PostgreSQL, Redis, Firebase Auth Emulator).
 
 **This suite is run manually, never in CI** (decided 2026-06-12). Runs can
-afford long budgets, the full browser matrix, video artifacts, and
-network-throttled scenarios that would be too slow or flaky for a merge gate.
+afford long time budgets, the full 5-browser matrix, and video artifacts
+that would be too slow for a CI merge gate.
+
+**Every test must be deterministic.** A test that passes only on retry
+concludes nothing, so a "flaky" result is treated as a failure to fix
+(make the wait/assertion deterministic), never as a pass. Flakiness is a
+bug in the test, not an accepted cost. See "Determinism" below.
 
 ## Prerequisites
 
@@ -24,10 +29,13 @@ database first, so back-to-back runs are safe.
 
 | Command | What it does |
 |---|---|
-| `bun run test:e2e` | Full 5-browser matrix. The sign-off run. |
-| `bun run test:e2e:chromium` | Chromium only. The default while iterating. |
+| `bun run test:e2e` | **Chromium only.** The everyday command - fast (~2 min) and deterministic at `retries: 0`, so a failure is a real bug. Does NOT run the other browsers (see `test:e2e:matrix`). |
+| `bun run test:e2e:matrix` | **The cross-browser sign-off run.** All 5 browsers, resetting the DB between each project. Run this before merging anything browser-sensitive. The reset between projects is mandatory: in one shared run the five projects share one DB+user, so factory-created items (the history spec alone makes 108) and budgets (the create/ban/injection specs) multiply by 5 and blow past the per-budget item cap (250) and monthly budget-creation cap - 429s that look like failures but aren't. Slower engines (webkit, mobile-safari) carry `retries: 1` to absorb CPU-starvation timeouts on a busy machine; a real bug fails both attempts. |
+| `bun run test:e2e:chromium` | Chromium only, always resets the DB (no CI guard). Effectively the same coverage as `test:e2e`. |
 | `bun run test:e2e:fast <spec>` | One spec file on chromium, no retries. Fastest iteration loop, e.g. `bun run test:e2e:fast e2e/tests/user-flows/budgets.spec.ts` |
 | `bun run test:e2e:smoke` | Mutation pipeline smoke (~1 min): one real create/rename/delete round trip asserting each network call succeeds. Required before merging PRs that touch apps/mobile mutation paths or packages/sse-client. |
+| `bun run test:e2e:perf` | Production-build chunk-laziness suite (`playwright.prod.config.ts`, vite build + preview). |
+| `bun run test:e2e:multi` | Cross-instance SSE suite (`playwright.multi.config.ts`, two backend processes sharing Redis). |
 | `bun run test:e2e:headed` | Full matrix, headed browsers. |
 | `bun run test:e2e:ui` | Playwright UI mode (DB is reset once at launch). |
 | `bun run test:e2e:debug` | Playwright inspector. |
@@ -35,9 +43,9 @@ database first, so back-to-back runs are safe.
 | `bun run db:reset:e2e` | Reset the e2e DB only (rarely needed by hand now). |
 
 Recommended workflow: iterate on chromium (`test:e2e:fast` per spec, then
-`test:e2e:chromium` for the suite); run the full `test:e2e` matrix before
-sign-off. WebKit and mobile-safari are the usual sources of browser-specific
-drift (date inputs, drag interactions).
+`test:e2e` for the chromium suite); run `test:e2e:matrix` before sign-off.
+WebKit and mobile-safari are the usual sources of browser-specific drift
+(date inputs, drag interactions).
 
 ## Environment variables
 
@@ -86,6 +94,32 @@ exporting the real env vars before running.
    element state, SSE-driven UI change), never fixed timeouts, except where
    the assertion is about time itself (confirmation-timer tests).
 
+## Determinism (no flaky tests)
+
+A flaky test - one that passes only when retried - proves nothing: a green
+run can no longer be trusted to mean the code works. So flakiness is a bug
+in the test, fixed like any other bug:
+
+- **A "flaky" result is a failure.** When a run reports a test as flaky,
+  fix the test before moving on. Do not let the retry stand as a pass.
+- **Fix the cause, do not paper over it.** The usual causes here are races,
+  not randomness: waiting on a fixed timeout instead of a condition, racing
+  Ionic's input hydration, clicking before an overlay/animation settles, or
+  reading a virtualized grid before rows mount. Replace the racy step with
+  a condition (`expect(...).toBeVisible()`, `waitForResponse`, or an
+  `expect(async () => {...}).toPass()` retry block around the
+  fill-and-verify), or assert the deterministic invariant rather than a
+  non-deterministic count (see `perf-tab-buffering`: it asserts flush
+  correctness, not an unstable refetch count).
+- **Prove the fix.** Re-run the spec several times (and on a settled
+  machine - see Known gotchas) before calling it stable; a single green
+  run does not show a race is gone.
+- **`retries: 1` exists only to flag flakes, not to bless them.** The
+  config retries once so a flaky test surfaces as "flaky" rather than
+  silently passing; that label is a to-do, not an all-clear. `test:e2e:fast`
+  runs with `--retries=0` for exactly this reason - use it while
+  stabilizing a spec so a flake is an unambiguous red.
+
 ## Reports and artifacts
 
 - HTML report: `e2e/playwright-report/` (open with `bun run test:e2e:report`)
@@ -102,3 +136,14 @@ exporting the real env vars before running.
   stream never goes idle; wait on specific responses or elements instead.
 - The seeded budget IDs are well-known UUIDs (`...0001` Test Budget,
   `...0002` Stranger Budget) - see `scripts/database/e2e/seed-e2e-data.ts`.
+- **If a run is mysteriously slow or everything times out, suspect the
+  machine, not the tests.** These runs launch real browsers + Vite +
+  multiple backends; back-to-back full matrices on an already-busy box can
+  drive the load average into the hundreds and make every action hit its
+  timeout. Quick check: `bun run test:e2e:smoke` is a one-test mutation
+  round trip that passes in ~40s on a healthy machine - use it as a health
+  probe. If it's slow or fails, check `uptime` (load average) and
+  `vm_stat` (free pages / swap) before touching any spec; let the machine
+  settle or reboot, then re-run. The smoke spec's real job is the
+  pre-merge mutation gate, but its fixed, known-good shape also makes it a
+  good environment litmus test.

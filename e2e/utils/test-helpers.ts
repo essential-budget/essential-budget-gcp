@@ -336,36 +336,64 @@ export async function scrollGridUntilRowVisible(
   const page = grid.page();
   const deadline = Date.now() + timeout;
 
-  await expect(viewport).toBeVisible({ timeout: 10000 });
+  await expect(viewport).toBeVisible({ timeout: 15000 });
+  // Best-effort reset to top; the grid can re-render and detach the
+  // viewport between calls (notably on mobile WebKit), so never let a
+  // transient stale-element error abort the scroll.
   await viewport.evaluate((el) => {
     el.scrollTop = 0;
-  });
-  // Scroll with REAL wheel events over the viewport: infinite-scroll grids
-  // (History) page in on AG Grid's bodyScrollEnd, which programmatic
-  // scrollTop writes do not reliably produce.
-  await viewport.hover();
+  }).catch(() => {});
   // Half-viewport steps: full-viewport jumps can outpace AG Grid's row
   // mounting and skip past the target between visibility checks
-  const wheelStep = await viewport.evaluate((el) =>
-    Math.max(120, Math.floor(el.clientHeight / 2))
-  );
+  const wheelStep =
+    (await viewport
+      .evaluate((el) => Math.max(120, Math.floor(el.clientHeight / 2)))
+      .catch(() => 0)) || 300;
+
+  // Real wheel events page infinite-scroll grids in on AG Grid's
+  // bodyScrollEnd, which programmatic scrollTop alone does not reliably
+  // trigger. page.mouse.wheel is unsupported in mobile WebKit, so fall
+  // back to a synthetic WheelEvent + scroll dispatch there.
+  let canMouseWheel = true;
+  try {
+    await viewport.hover();
+  } catch {
+    canMouseWheel = false;
+  }
+  const scrollStep = async () => {
+    if (canMouseWheel) {
+      try {
+        await page.mouse.wheel(0, wheelStep);
+        return;
+      } catch {
+        canMouseWheel = false;
+      }
+    }
+    await viewport.evaluate((el, step) => {
+      el.scrollTop += step;
+      el.dispatchEvent(
+        new WheelEvent('wheel', { deltaY: step, bubbles: true })
+      );
+      el.dispatchEvent(new Event('scroll', { bubbles: true }));
+    }, wheelStep);
+  };
+
+  const measure = () =>
+    viewport
+      .evaluate((el) => ({ top: el.scrollTop, height: el.scrollHeight }))
+      .catch(() => null); // viewport detached mid-render; treat as "changed"
 
   while (Date.now() < deadline) {
     if (await row.isVisible().catch(() => false)) {
       await row.scrollIntoViewIfNeeded().catch(() => {});
       return row;
     }
-    const before = await viewport.evaluate((el) => ({
-      top: el.scrollTop,
-      height: el.scrollHeight,
-    }));
-    await page.mouse.wheel(0, wheelStep);
+    const before = await measure();
+    await scrollStep().catch(() => {});
     // Give AG Grid a beat to mount the newly scrolled-in rows
     await page.waitForTimeout(250);
-    const after = await viewport.evaluate((el) => ({
-      top: el.scrollTop,
-      height: el.scrollHeight,
-    }));
+    const after = await measure();
+    if (!before || !after) continue; // a re-render churned the viewport; retry
     if (after.top === before.top && after.height === before.height) {
       // Bottom reached: row mounting can lag the scroll, and infinite-scroll
       // grids may still be loading their next page, so check patiently
@@ -431,6 +459,43 @@ export async function selectPlannerEventRow(
 }
 
 /**
+ * Click a toolbar action by its accessible name, transparently handling the
+ * EBToolbar overflow: on narrow viewports (mobile projects) secondary
+ * actions collapse into a "More options" menu, so a direct button click
+ * finds nothing. Tries the visible toolbar button first, then falls back to
+ * opening "More options" and clicking the matching overflow item.
+ */
+export async function clickToolbarAction(
+  page: Page,
+  name: string,
+  timeout = 10000
+): Promise<void> {
+  const directButton = page
+    .getByRole('button', { name, exact: true })
+    .filter({ visible: true })
+    .first();
+  if (await directButton.isVisible().catch(() => false)) {
+    await directButton.click({ timeout });
+    return;
+  }
+
+  // Collapsed into the overflow menu
+  const moreButton = page
+    .getByRole('button', { name: /More options/i })
+    .filter({ visible: true })
+    .first();
+  await expect(moreButton).toBeVisible({ timeout });
+  await moreButton.click();
+  const overflowItem = page
+    .locator('ion-item')
+    .filter({ hasText: name })
+    .filter({ visible: true })
+    .first();
+  await expect(overflowItem).toBeVisible({ timeout });
+  await overflowItem.click();
+}
+
+/**
  * Resolve the currently selected planner event via the toolbar button.
  * Handles the optional "No Transactions Recorded" confirmation (shown for
  * tracking-enabled items with no recorded transactions) by choosing
@@ -449,7 +514,7 @@ export async function resolveSelectedEvent(
     { timeout }
   );
 
-  await page.getByRole('button', { name: 'Resolve Event' }).click();
+  await clickToolbarAction(page, 'Resolve Event');
 
   // Tracking-enabled items with no transactions show a confirmation modal
   const resolveAnyway = page.getByRole('button', { name: 'Resolve Anyway' });

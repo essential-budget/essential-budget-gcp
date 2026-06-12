@@ -14,7 +14,7 @@
  */
 
 import { test, expect } from '../../fixtures/auth.fixture';
-import { TEST_BUDGET_ID } from '../../fixtures/test-users';
+import { SCHEDULE_BUDGET_ID as TEST_BUDGET_ID } from '../../fixtures/test-users';
 import {
   createApiClient,
   createAccount,
@@ -24,6 +24,7 @@ import {
 } from '../../utils/api-factory';
 import {
   clickIonSelectAndWaitForDialog,
+  clickToolbarAction,
   expectGridRowAbsent,
   scrollGridUntilRowVisible,
   selectPlannerEventRow,
@@ -32,7 +33,8 @@ import {
 } from '../../utils/test-helpers';
 import type { Locator, Page } from '@playwright/test';
 
-/** Create an isolated item with the given schedules in the Test Budget. */
+/** Create an isolated item with the given schedules in the dedicated
+ * Schedule Sandbox budget (serial + isolated; see the note below). */
 async function createScheduledItem(
   prefix: string,
   schedules: FactorySchedule[]
@@ -93,6 +95,9 @@ function daysFromNowIso(days: number): string {
 function occurrence(itemName: string, n: number): RegExp {
   return new RegExp(`${itemName}\\s*#${n}(?!\\d)`);
 }
+
+// Serial + dedicated budget: see planner-resolve.spec.ts.
+test.describe.configure({ mode: 'serial' });
 
 test.describe('Schedules', () => {
   test('a one-time schedule generates exactly one event', async ({
@@ -190,7 +195,7 @@ test.describe('Schedules', () => {
 
     // Edit the schedule's frequency to Quarterly through the real form
     await selectPlannerEventRow(authedPage, occurrence(itemName, 1));
-    await authedPage.getByRole('button', { name: 'Edit Event' }).click();
+    await clickToolbarAction(authedPage, 'Edit Event');
     const eventModal = authedPage.locator('ion-modal.show-modal').last();
     await waitForModalInteractive(eventModal);
     // The event modal edits the EVENT; the schedule lives on the item -

@@ -7,10 +7,12 @@
 
 import { test, expect } from '../../fixtures/auth.fixture';
 import { TEST_BUDGET_ID } from '../../fixtures/test-users';
+import { readFileSync } from 'fs';
 import {
   clickSaveButton,
   clickGridRow,
   clickIonSegmentButton,
+  scrollGridUntilRowVisible,
   waitForModalInteractive,
   waitForGridToLoad,
 } from '../../utils/test-helpers';
@@ -159,6 +161,13 @@ test.describe('Budgets - Edit', () => {
     // NOTE: Double-clicking a budget row now OPENS the budget (same as the
     // Open button - see BudgetsPage.handleRowDoubleClick), it no longer opens
     // the edit modal. Renaming goes through the toolbar Edit button.
+    //
+    // Renames the dedicated "Rename Target" budget, NOT the shared Test
+    // Budget: a failed restore on the shared budget leaves it renamed and
+    // cascades into every spec that finds Test Budget by name. With a
+    // dedicated budget renamed to a unique value, no restore is needed (the
+    // per-run DB reset puts it back), which also removes the restore step
+    // that was the actual flake point on slower browsers.
     await authedPage.goto('/tracker/budgets');
 
     // Wait for the budgets grid to load
@@ -166,24 +175,38 @@ test.describe('Budgets - Edit', () => {
     await expect(budgetsGrid).toBeVisible({ timeout: 15000 });
     await waitForGridToLoad(budgetsGrid);
 
-    // Click to select the test budget row first
-    const testBudgetRow = budgetsGrid.locator('.ag-row').filter({ hasText: 'Test Budget' }).first();
-    await expect(testBudgetRow).toBeAttached({ timeout: 5000 });
-    await clickGridRow(testBudgetRow);
+    const editButton = authedPage.getByRole('button', {
+      name: 'Edit Budget',
+      exact: true,
+    });
 
-    // Wait for Edit button to be enabled (reliable signal that selection registered)
-    const editButton = authedPage.getByRole('button', { name: 'Edit Budget', exact: true });
-    await expect(editButton).toBeEnabled({ timeout: 5000 });
+    // Select the row, retrying the whole find-scroll-click until the toolbar
+    // confirms selection. The budgets list churns as parallel specs create
+    // budgets (sql-injection / xss / manual-create / restore), and AG Grid
+    // re-renders on each SSE event can detach the row mid-click so selection
+    // silently never registers (clickGridRow does not verify it).
+    await expect(async () => {
+      const targetRow = budgetsGrid
+        .locator('.ag-row')
+        .filter({ hasText: 'Rename Target' })
+        .first();
+      await targetRow.scrollIntoViewIfNeeded();
+      await clickGridRow(targetRow);
+      await expect(editButton).toBeEnabled({ timeout: 2000 });
+    }).toPass({ timeout: 20000 });
     await editButton.click();
 
     // Wait for the edit modal to appear
     const modal = authedPage.locator('ion-modal.show-modal').last();
     await waitForModalInteractive(modal);
 
-    // Edit budget name (target native input inside ion-input)
-    const nameInput = modal.locator('ion-input[placeholder="Enter budget name"] input').first();
+    // Edit budget name to a unique value (target native input inside ion-input)
+    const renamedName = `Renamed Budget ${Date.now()}`;
+    const nameInput = modal
+      .locator('ion-input[placeholder="Enter budget name"] input')
+      .first();
     await nameInput.clear();
-    await nameInput.fill('Renamed Test Budget');
+    await nameInput.fill(renamedName);
 
     // Click Save
     await clickSaveButton(modal);
@@ -191,23 +214,8 @@ test.describe('Budgets - Edit', () => {
     // Wait for modal to close
     await expect(modal).not.toBeVisible({ timeout: 10000 });
 
-    // Verify name changed in grid
-    await expect(budgetsGrid.locator('.ag-row').filter({ hasText: 'Renamed Test Budget' }).first()).toBeVisible();
-
-    // Restore original name for other tests
-    const renamedRow = budgetsGrid.locator('.ag-row').filter({ hasText: 'Renamed Test Budget' }).first();
-    await clickGridRow(renamedRow);
-    await expect(editButton).toBeEnabled({ timeout: 5000 });
-    await editButton.click();
-
-    // Re-query modal and wait for it to be interactive
-    const restoreModal = authedPage.locator('ion-modal.show-modal').last();
-    await waitForModalInteractive(restoreModal);
-    const nameInputAgain = restoreModal.locator('ion-input[placeholder="Enter budget name"] input').first();
-    await nameInputAgain.clear();
-    await nameInputAgain.fill('Test Budget');
-    await clickSaveButton(restoreModal);
-    await expect(restoreModal).not.toBeVisible({ timeout: 10000 });
+    // Verify name changed in grid (virtualized + sorted: scroll to find it)
+    await scrollGridUntilRowVisible(budgetsGrid, renamedName, 15000);
   });
 
   test('should edit budget name via toolbar edit button', async ({ authedPage }) => {
@@ -263,5 +271,139 @@ test.describe('Budgets - Backup & Restore', () => {
     // Close the modal using role-based selector
     await authedPage.getByRole('button', { name: 'Close' }).click();
     await expect(restoreModal).not.toBeVisible({ timeout: 5000 });
+  });
+});
+
+test.describe('Budgets - Backup & Restore round trip', () => {
+  test('a backup downloads with the budget contents and restores into a new budget without history', async ({
+    authedPage,
+  }, testInfo) => {
+    await authedPage.goto('/tracker/budgets');
+    const budgetsGrid = authedPage.locator('[data-testid="budgets-data-grid"]');
+    await expect(budgetsGrid).toBeVisible({ timeout: 15000 });
+    await waitForGridToLoad(budgetsGrid);
+
+    // --- EXPORT ---
+    const row = budgetsGrid.locator('.ag-row').filter({ hasText: 'Test Budget' }).first();
+    await clickGridRow(row);
+    const backupButton = authedPage.getByRole('button', {
+      name: 'Create Backup',
+      exact: true,
+    });
+    await expect(backupButton).toBeEnabled({ timeout: 5000 });
+    await backupButton.click();
+
+    const backupModal = authedPage.locator('ion-modal.show-modal').last();
+    await waitForModalInteractive(backupModal);
+
+    const downloadPromise = authedPage.waitForEvent('download', {
+      timeout: 30000,
+    });
+    await clickSaveButton(backupModal);
+    const download = await downloadPromise;
+    const backupPath = testInfo.outputPath('budget-backup.json');
+    await download.saveAs(backupPath);
+    await expect(backupModal).not.toBeVisible({ timeout: 10000 });
+
+    // The backup carries the budget contents and never includes history
+    const backup = JSON.parse(readFileSync(backupPath, 'utf-8'));
+    // The rename test running in a parallel worker may have the budget
+    // temporarily renamed ("Renamed Test Budget"); both forms are fine
+    expect(backup.budget?.nm).toMatch(/Test Budget/);
+    expect(Array.isArray(backup.accounts)).toBe(true);
+    expect(backup.accounts.length).toBeGreaterThan(0);
+    expect(Array.isArray(backup.categories)).toBe(true);
+    expect(Array.isArray(backup.items)).toBe(true);
+    expect(backup.history).toBeUndefined();
+
+    // --- RESTORE (with name remapping) ---
+    const restoredName = `Restored Budget ${Date.now()}`;
+    await authedPage
+      .getByRole('button', { name: 'Restore', exact: true })
+      .click();
+    const restoreModal = authedPage.locator('ion-modal.show-modal').last();
+    await waitForModalInteractive(restoreModal);
+
+    // Upload as a state-aware retried unit: the modal's open-reset effect
+    // can wipe an early upload, and a successful validation auto-advances
+    // to the details step (where the file input no longer exists)
+    const nameInput = restoreModal.locator(
+      'ion-input[placeholder="Enter budget name"] input'
+    );
+    const nextButton = restoreModal.getByRole('button', {
+      name: 'Next',
+      exact: true,
+    });
+    const fileRegistered = async () =>
+      (await nameInput.isVisible().catch(() => false)) ||
+      (await restoreModal
+        .getByText(/Remove file/)
+        .first()
+        .isVisible()
+        .catch(() => false));
+    await expect(
+      restoreModal.getByText('Drop your backup file here')
+    ).toBeVisible({ timeout: 10000 });
+    await expect(async () => {
+      if (!(await fileRegistered())) {
+        await restoreModal
+          .locator('input[type="file"]')
+          .setInputFiles(backupPath, { timeout: 3000 });
+      }
+      expect(await fileRegistered()).toBe(true);
+    }).toPass({ timeout: 25000 });
+
+    // The wizard has three steps (file -> details -> confirm); advance to
+    // details if validation did not auto-advance
+    if (!(await nameInput.isVisible().catch(() => false))) {
+      await expect(nextButton).toBeEnabled({ timeout: 15000 });
+      await nextButton.click();
+    }
+    await expect(nameInput).toBeVisible({ timeout: 10000 });
+
+    // Remap the name so the restore does not collide with Test Budget
+    await expect(async () => {
+      await nameInput.fill(restoredName);
+      await expect(nameInput).toHaveValue(restoredName);
+    }).toPass({ timeout: 10000 });
+
+    // Advance to the confirm step, then restore
+    await expect(nextButton).toBeEnabled({ timeout: 10000 });
+    await nextButton.click();
+    const restored = authedPage.waitForResponse(
+      (r) =>
+        /\/api\/backup\//.test(r.url()) &&
+        r.request().method() === 'POST' &&
+        r.ok(),
+      { timeout: 30000 }
+    );
+    await clickSaveButton(restoreModal);
+    await restored;
+    await expect(restoreModal).not.toBeVisible({ timeout: 15000 });
+
+    // The restored budget appears under its remapped name
+    const restoredRow = await scrollGridUntilRowVisible(
+      budgetsGrid,
+      restoredName
+    );
+    await expect(restoredRow).toBeVisible();
+
+    // Restore never recreates history: the restored budget's History is
+    // empty even though Test Budget has entries
+    await clickGridRow(restoredRow);
+    const openButton = authedPage.getByRole('button', {
+      name: 'Open Budget',
+      exact: true,
+    });
+    await expect(openButton).toBeEnabled({ timeout: 5000 });
+    await openButton.click();
+    await expect(authedPage).toHaveURL(/.*\/tracker\/budget\/.*/, {
+      timeout: 15000,
+    });
+    await authedPage.locator('ion-tab-button[tab="history"]').click();
+    await expect(authedPage).toHaveURL(/.*\/history/, { timeout: 5000 });
+    await expect(
+      authedPage.getByText('No History Events Found').first()
+    ).toBeVisible({ timeout: 15000 });
   });
 });

@@ -60,6 +60,15 @@ const STRANGER_BUDGET_ID = '00000000-0000-0000-0000-000000000002';
 // through the API)
 const SHARING_BUDGET_ID = '00000000-0000-4000-8000-000000000003';
 const NOTIFY_BUDGET_ID = '00000000-0000-4000-8000-000000000004';
+// Empty owned budgets for the SSE-sensitive planner specs (see
+// e2e/fixtures/test-users.ts for why these are isolated).
+const RESOLVE_BUDGET_ID = '00000000-0000-4000-8000-000000000005';
+const SCHEDULE_BUDGET_ID = '00000000-0000-4000-8000-000000000006';
+const TABBUF_BUDGET_ID = '00000000-0000-4000-8000-000000000007';
+const SSE_BUDGET_ID = '00000000-0000-4000-8000-000000000008';
+const CATEGORIES_BUDGET_ID = '00000000-0000-4000-8000-000000000009';
+const RENAME_BUDGET_ID = '00000000-0000-4000-8000-00000000000a';
+const HISTORY_BUDGET_ID = '00000000-0000-4000-8000-00000000000b';
 
 async function seedE2EData() {
   const sql = postgres(DATABASE_URL);
@@ -188,6 +197,13 @@ async function seedE2EData() {
     for (const [id, name] of [
       [SHARING_BUDGET_ID, 'Sharing Budget'],
       [NOTIFY_BUDGET_ID, 'Notify Budget'],
+      [RESOLVE_BUDGET_ID, 'Resolve Sandbox'],
+      [SCHEDULE_BUDGET_ID, 'Schedule Sandbox'],
+      [TABBUF_BUDGET_ID, 'Tab Buffer Sandbox'],
+      [SSE_BUDGET_ID, 'SSE Sandbox'],
+      [CATEGORIES_BUDGET_ID, 'Categories Sandbox'],
+      [RENAME_BUDGET_ID, 'Rename Target'],
+      [HISTORY_BUDGET_ID, 'History Sandbox'],
     ]) {
       await sql`
         INSERT INTO budgets (id, name, currency, is_ai_generated)
@@ -275,6 +291,45 @@ async function seedE2EData() {
       await sql`
         INSERT INTO schedules (item_id, amount, one_time_date)
         VALUES (${item.id}, 4200, (NOW() + INTERVAL '7 days')::date)
+      `;
+    }
+
+    // Sandbox budgets for the SSE-sensitive specs: owned but empty (each spec
+    // populates its own account/category/item, in isolation).
+    for (const id of [
+      RESOLVE_BUDGET_ID,
+      SCHEDULE_BUDGET_ID,
+      TABBUF_BUDGET_ID,
+      SSE_BUDGET_ID,
+      CATEGORIES_BUDGET_ID,
+      RENAME_BUDGET_ID,
+      HISTORY_BUDGET_ID,
+    ]) {
+      await sql`
+        INSERT INTO budget_access (
+          budget_id, shared_by_user_id, shared_with_email, shared_with_user_id, permission, accepted_at
+        )
+        VALUES (
+          ${id}::uuid, ${testUser.id}, ${TEST_USER.EMAIL}, ${testUser.id}, 'owner', NOW()
+        )
+        ON CONFLICT (budget_id, shared_with_email) DO NOTHING
+      `;
+    }
+
+    // The category-tree specs assert on the three default parent categories
+    // and rename/reorder them, so seed them on the dedicated Categories
+    // Sandbox. Skip when already present (re-seeding into an existing DB).
+    const existingCategorySandbox = await sql`
+      SELECT id FROM categories
+      WHERE budget_id = ${CATEGORIES_BUDGET_ID}::uuid AND name = 'Income'
+    `;
+    if (existingCategorySandbox.length === 0) {
+      await sql`
+        INSERT INTO categories (budget_id, type, name, icon_name, sort_order)
+        VALUES
+          (${CATEGORIES_BUDGET_ID}::uuid, 'I', 'Income', 'trending-up', 1),
+          (${CATEGORIES_BUDGET_ID}::uuid, 'E', 'Expenses', 'cart', 2),
+          (${CATEGORIES_BUDGET_ID}::uuid, 'T', 'Transfers', 'swap-horizontal', 3)
       `;
     }
 
@@ -478,7 +533,7 @@ async function seedE2EData() {
       VALUES (
         'e0000000-0000-0000-0000-000000000002'::uuid,
         ${rentItem.id},
-        -150000,
+        150000,
         true,
         false,
         1,
@@ -517,7 +572,7 @@ async function seedE2EData() {
       VALUES (
         'e0000000-0000-0000-0000-000000000003'::uuid,
         ${groceriesItem.id},
-        -20000,
+        20000,
         true,
         true,
         1,
@@ -639,8 +694,8 @@ async function seedE2EData() {
         '2025-09-01',
         'Rent',
         'Monthly apartment rent',
-        -150000,
-        -150000,
+        150000,
+        150000,
         ${checkingAccount.id},
         'Checking',
         ${housingCategory.id},

@@ -76,6 +76,15 @@ check_postgres_running() {
 # Drop database if exists
 drop_database() {
     log_warning "Dropping E2E database '$DATABASE_NAME' if it exists..."
+    # Terminate any lingering connections first. Playwright reuses the dev
+    # servers locally (reuseExistingServer), and a backend left holding the
+    # connection pool open makes dropdb fail with "database is being accessed
+    # by other users" - which, under `set -e`, aborts the whole test run on
+    # the SECOND invocation. Kicking those backends off lets the drop succeed
+    # every time; they reconnect to the freshly recreated database.
+    "$PSQL" -h "$DATABASE_HOST" -U "$DATABASE_USER" -d postgres -q -c \
+        "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '$DATABASE_NAME' AND pid <> pg_backend_pid();" \
+        >/dev/null 2>&1 || true
     "$DROPDB" --if-exists -h "$DATABASE_HOST" -U "$DATABASE_USER" "$DATABASE_NAME"
     log_success "Database dropped"
 }
