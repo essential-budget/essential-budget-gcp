@@ -188,11 +188,22 @@ export class ApiService {
       );
     }
     if (data.items !== undefined) {
-      this.stateManager.setItems(data.items);
+      // Refetch sink: reconcile against pending optimistic deletes/resolves so a
+      // pre-commit bootstrap snapshot cannot resurrect a just-removed event.
+      this.stateManager.hydrateServerItems(data.items);
     }
     if (data.changes !== undefined) {
       this.stateManager.setChanges(data.changes);
     }
+  }
+
+  /**
+   * Clear the refetch-guard protection for an optimistically resolved/deleted
+   * position. Called by undo so a subsequent refetch does not re-apply the
+   * resolve/delete that is being reversed.
+   */
+  clearOptimisticPositionOp(itemId: string, schId: string, pos: number): void {
+    this.stateManager.clearOptimisticPositionOp(itemId, schId, pos);
   }
 
   // ============= ACCOUNT OPERATIONS =============

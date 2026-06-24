@@ -2439,6 +2439,16 @@ export class BudgetTrackerService implements IBudgetTrackerService {
         throw new Error(`Cannot undo: ${validation.reason}`);
       }
 
+      // Reversing a resolve/delete: drop the refetch-guard entry so a later
+      // refetch does not re-apply the position change we are undoing.
+      if (historyItem.itmId && historyItem.schId) {
+        this.apiService.clearOptimisticPositionOp(
+          historyItem.itmId,
+          historyItem.schId,
+          historyItem.pos,
+        );
+      }
+
       // Add optimistic undo BEFORE API call for immediate UI feedback
       // Store the event to display as scheduled while undo is processing
       // Key includes schId to distinguish between different schedules with same position

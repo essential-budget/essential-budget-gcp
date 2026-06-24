@@ -796,6 +796,34 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       }
       const currency = budget.currency || 'USD';
 
+      // Idempotent delete: if this event is already deleted (its position is in
+      // schedule_deleted_positions), a second delete - e.g. a double-tap, or
+      // deleting an event that "reappeared" before the first delete confirmed -
+      // must NOT insert a duplicate 'D' history row. Return the existing entry.
+      // A delete -> undo -> delete sequence still creates a fresh row, because
+      // undo removes the deleted position from schedule_deleted_positions.
+      if (status === ItemEventStatus.Deleted) {
+        // row-security-ignore: caller's edit/owner access verified above; scoped to this budget_id
+        const [existingDeleted] = await this.sqlClient<Array<{ id: string }>>`
+          SELECT h.id
+          FROM history h
+          WHERE h.budget_id = ${budgetId}
+            AND h.schedule_id = ${schId}
+            AND h.position = ${itemEvent.pos}
+            AND h.status = ${ItemEventStatus.Deleted}
+            AND EXISTS (
+              SELECT 1 FROM schedule_deleted_positions sdp
+              WHERE sdp.schedule_id = ${schId}
+                AND sdp.position = ${itemEvent.pos}
+            )
+          ORDER BY h.created_at DESC
+          LIMIT 1
+        `;
+        if (existingDeleted) {
+          return existingDeleted.id;
+        }
+      }
+
       // Get current account and category info with RLS join
       const [account] = await this.sqlClient`
         SELECT a.id, a.name FROM accounts a

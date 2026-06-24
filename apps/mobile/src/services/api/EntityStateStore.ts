@@ -59,8 +59,25 @@ export interface EntityLoader {
   loadChanges(): Promise<void>;
 }
 
+interface OptimisticPositionOp {
+  itemId: string;
+  schId: string;
+  pos: number;
+  type: 'res' | 'del';
+  appliedAt: number;
+}
+
 export class EntityStateStore {
   private static instance: EntityStateStore;
+
+  // Short-TTL registry of optimistic resolve/delete position changes, so a
+  // refetch (bootstrap / reconnect / loadItems) that lands with a pre-commit
+  // server snapshot cannot resurrect a just-deleted or -resolved event - the
+  // "delete an event and it comes back" bug (2026-06-20). See
+  // hydrateServerItems(). Entries clear when the server reflects them, on
+  // rollback, on undo, or after the TTL (server is then the source of truth).
+  private static readonly OPTIMISTIC_POSITION_TTL_MS = 15_000;
+  private optimisticPositionOps = new Map<string, OptimisticPositionOp>();
 
   // Entity loader for SSE reconnection/refresh callbacks
   private entityLoader: EntityLoader | null = null;
@@ -278,6 +295,113 @@ export class EntityStateStore {
   setItems(items: Item[] | null): void {
     const normalized = items ? items.map(normalizeItemDates) : null;
     this.itemsSubject.next(normalized);
+  }
+
+  private optimisticPositionKey(
+    itemId: string,
+    schId: string,
+    pos: number,
+    type: 'res' | 'del',
+  ): string {
+    return `${itemId}:${schId}:${pos}:${type}`;
+  }
+
+  /**
+   * Record that a resolve ('res') or delete ('del') of a scheduled event was
+   * applied optimistically, so a stale refetch cannot revert it. Called by the
+   * atomic resolve/delete optimistic update.
+   */
+  registerOptimisticPositionOp(
+    itemId: string,
+    schId: string,
+    pos: number,
+    type: 'res' | 'del',
+  ): void {
+    this.optimisticPositionOps.set(
+      this.optimisticPositionKey(itemId, schId, pos, type),
+      { itemId, schId, pos, type, appliedAt: Date.now() },
+    );
+  }
+
+  /**
+   * Stop protecting a position (both res and del). Called on optimistic rollback
+   * (the mutation failed) and on undo (the resolve/delete is being reversed, so
+   * a refetch must NOT re-apply it).
+   */
+  clearOptimisticPositionOp(itemId: string, schId: string, pos: number): void {
+    this.optimisticPositionOps.delete(
+      this.optimisticPositionKey(itemId, schId, pos, 'res'),
+    );
+    this.optimisticPositionOps.delete(
+      this.optimisticPositionKey(itemId, schId, pos, 'del'),
+    );
+  }
+
+  /**
+   * Apply a server snapshot of items from a refetch (bootstrap / reconnect /
+   * loadItems) while preserving optimistic resolve/delete position changes the
+   * server has not caught up to yet.
+   *
+   * Why: a refetch can resolve with a snapshot taken BEFORE a just-committed
+   * optimistic delete (e.g. an in-flight login bootstrap, or the SSE-reconnect
+   * refresh). Raw setItems(serverItems) would then resurrect the event in the
+   * planner. Here we re-apply any still-pending op the snapshot is missing,
+   * confirm-and-clear ops the server already reflects, and drop ops past the
+   * TTL so the server is authoritative in steady state.
+   */
+  hydrateServerItems(items: Item[] | null): void {
+    if (!items || this.optimisticPositionOps.size === 0) {
+      this.setItems(items);
+      return;
+    }
+
+    const now = Date.now();
+    const opsByItem = new Map<string, OptimisticPositionOp[]>();
+    const resolvedKeys: string[] = [];
+
+    for (const [key, op] of this.optimisticPositionOps) {
+      if (now - op.appliedAt > EntityStateStore.OPTIMISTIC_POSITION_TTL_MS) {
+        resolvedKeys.push(key);
+        continue;
+      }
+      const list = opsByItem.get(op.itemId) ?? [];
+      list.push(op);
+      opsByItem.set(op.itemId, list);
+    }
+
+    const reconciled = items.map((item) => {
+      const ops = opsByItem.get(item.id);
+      if (!ops || ops.length === 0) return item;
+
+      let schedules = item.sch;
+      let changed = false;
+      for (const op of ops) {
+        const schedule = schedules?.find((s) => s.id === op.schId);
+        if (!schedule) continue;
+        const positions = schedule[op.type] ?? [];
+        if (positions.includes(op.pos)) {
+          // Server already reflects this op -> confirmed, stop protecting it.
+          resolvedKeys.push(
+            this.optimisticPositionKey(op.itemId, op.schId, op.pos, op.type),
+          );
+        } else {
+          // Snapshot predates the op -> re-apply so the refetch can't resurrect.
+          schedules = (schedules ?? []).map((s) =>
+            s.id === op.schId
+              ? { ...s, [op.type]: [...(s[op.type] ?? []), op.pos] }
+              : s,
+          );
+          changed = true;
+        }
+      }
+      return changed ? { ...item, sch: schedules } : item;
+    });
+
+    for (const key of resolvedKeys) {
+      this.optimisticPositionOps.delete(key);
+    }
+
+    this.setItems(reconciled);
   }
 
   setSelectedItem(item: Item | null): void {

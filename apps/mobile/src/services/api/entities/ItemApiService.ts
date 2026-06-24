@@ -121,7 +121,9 @@ export class ItemApiService {
         return;
       }
 
-      this.stateManager.setItems(response.items);
+      // Refetch sink: reconcile against pending optimistic deletes/resolves so a
+      // stale snapshot cannot resurrect a just-removed event.
+      this.stateManager.hydrateServerItems(response.items);
     } catch (error) {
       if (this.stateManager.budgetId === budgetId) {
         console.error('Failed to load items:', error);
@@ -375,6 +377,14 @@ export class ItemApiService {
             'res',
           );
           this.stateManager.setItems(updatedItems);
+          // Protect this optimistic resolve from a stale refetch (same race as
+          // delete: an in-flight bootstrap snapshot would otherwise un-resolve).
+          this.stateManager.registerOptimisticPositionOp(
+            itemEvent.item.id,
+            itemEvent.schId,
+            itemEvent.pos,
+            'res',
+          );
 
           if (currentSelectedItem?.id === itemEvent.item.id) {
             this.stateManager.setSelectedItem(
@@ -450,6 +460,11 @@ export class ItemApiService {
         },
 
         rollback: () => {
+          this.stateManager.clearOptimisticPositionOp(
+            itemEvent.item.id,
+            itemEvent.schId,
+            itemEvent.pos,
+          );
           this.stateManager.setItems(currentItems);
           if (currentSelectedItem?.id === itemEvent.item.id) {
             this.stateManager.setSelectedItem(currentSelectedItem);
@@ -493,6 +508,14 @@ export class ItemApiService {
             'del',
           );
           this.stateManager.setItems(updated);
+          // Protect this optimistic delete from being resurrected by an
+          // in-flight/stale refetch (bootstrap or SSE-reconnect refresh).
+          this.stateManager.registerOptimisticPositionOp(
+            itemEvent.item.id,
+            itemEvent.schId,
+            itemEvent.pos,
+            'del',
+          );
           if (currentSelectedItem?.id === itemEvent.item.id) {
             this.stateManager.setSelectedItem(
               updated.find((i) => i.id === itemEvent.item.id) || null,
@@ -515,6 +538,11 @@ export class ItemApiService {
         },
 
         rollback: () => {
+          this.stateManager.clearOptimisticPositionOp(
+            itemEvent.item.id,
+            itemEvent.schId,
+            itemEvent.pos,
+          );
           this.stateManager.setItems(currentItems);
 
           if (currentSelectedItem?.id === itemEvent.item.id) {

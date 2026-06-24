@@ -87,28 +87,37 @@ export async function withFetchTimeout<T>(
 ): Promise<T> {
   const { timeoutMs = 30000, timeoutMessage } = options;
   const controller = new AbortController();
-  let didTimeout = false;
 
-  const timeoutId = setTimeout(() => {
-    didTimeout = true;
-    controller.abort();
-  }, timeoutMs);
+  // The timeout is enforced TWO ways and both matter:
+  //   1. controller.abort() cancels an in-flight fetch and frees the socket.
+  //   2. The raced rejection GUARANTEES we settle even when `fn` awaits
+  //      something that never observes the signal. ApiClient awaits Firebase
+  //      getIdToken() BEFORE the fetch; a stalled token refresh after a
+  //      long-idle login is not a fetch, ignores the abort, and used to hang
+  //      the request forever with no timeout - the "History loads
+  //      indefinitely" bug (2026-06-20). Abort-only was that bug: aborting a
+  //      signal nothing is listening to yet never rejects anything.
+  // A non-timeout rejection from `fn` (e.g. external cancellation) still wins
+  // the race and propagates as-is, because `timeout` only rejects on OUR timer.
+  let timeoutId: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timeoutId = setTimeout(() => {
+      // Reject FIRST, then abort. `fn` may reject synchronously from its own
+      // abort handler; rejecting the timeout before calling abort() guarantees
+      // the race settles as a TimeoutError rather than that AbortError.
+      reject(
+        new TimeoutError(
+          timeoutMessage ?? `Request timed out after ${timeoutMs}ms`,
+        ),
+      );
+      controller.abort();
+    }, timeoutMs);
+  });
 
   try {
-    const result = await fn(controller.signal);
-    clearTimeout(timeoutId);
-    return result;
-  } catch (error) {
-    clearTimeout(timeoutId);
-
-    // Only convert AbortError to TimeoutError if WE caused the abort (via timeout)
-    // Other AbortErrors (e.g., from external cancellation) should propagate as-is
-    if (error instanceof Error && error.name === 'AbortError' && didTimeout) {
-      throw new TimeoutError(
-        timeoutMessage ?? `Request timed out after ${timeoutMs}ms`,
-      );
-    }
-    throw error;
+    return await Promise.race([fn(controller.signal), timeout]);
+  } finally {
+    if (timeoutId !== undefined) clearTimeout(timeoutId);
   }
 }
 
