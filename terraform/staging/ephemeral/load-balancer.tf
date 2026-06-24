@@ -18,6 +18,20 @@ resource "google_compute_backend_service" "backend" {
   protocol              = var.use_http2 ? "HTTP2" : "HTTP"
   load_balancing_scheme = "EXTERNAL_MANAGED"
 
+  # Do NOT add `timeout_sec` here. This backend uses a serverless NEG (Cloud
+  # Run), and serverless-NEG backend services reject the field ("Timeout sec is
+  # not supported for a backend service with Serverless network endpoint
+  # groups"). Request and SSE-stream lifetime is governed by the Cloud Run
+  # service request timeout and, for SSE, the app's 5-minute heartbeat reaper -
+  # never by an LB backend timeout. (Confirmed 2026-06-24; see
+  # docs/core-platform/deployment/lb-config/README.md "SSE backend timeout".)
+  #
+  # Prod additionally runs a second CDN-less backend service
+  # (backend-service-sse, same serverless NEG) that the url-map routes
+  # /api/sse/* to, so the CDN never touches text/event-stream. This staging
+  # template has a single backend service; replicate the SSE split before
+  # using this template for prod.
+
   backend {
     group = google_compute_region_network_endpoint_group.backend.id
   }

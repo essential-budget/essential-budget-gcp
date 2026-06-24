@@ -13,6 +13,7 @@
 
 import { auth } from '@/core/config/firebase-config';
 import { buildApiUrl } from '@/config/api';
+import { fetchWithAuth } from '@/services/api/fetchWithAuth';
 import { ApiErrorHandler } from '@eb-app/sse-client';
 import { AuthService } from '@/core/features/user-account/services/AuthService';
 import { withFetchTimeoutAndRetry, TimeoutError } from '@/utils/asyncUtils';
@@ -66,6 +67,10 @@ function dispatchRateLimitEvent(message: string): void {
 interface RequestHistoryEntry {
   timestamp: number;
   failed: boolean;
+  /** "METHOD /path" of a failed request, for the rate-limit diagnostic report. */
+  path?: string;
+  /** Classified failure reason (TIMEOUT / FETCH_FAILED / PREFLIGHT_FAILED / ...). */
+  errorName?: string;
 }
 
 export class ApiClient {
@@ -76,6 +81,8 @@ export class ApiClient {
   // Request history for rate limit detection (keep last 20 requests)
   private requestHistory: RequestHistoryEntry[] = [];
   private readonly MAX_HISTORY_SIZE = 20;
+  // Debounce for the rate-limit diagnostic report: at most one per cascade.
+  private lastRateLimitReportTs = 0;
 
   private constructor() {}
 
@@ -275,13 +282,14 @@ export class ApiClient {
 
       // Convert TimeoutError to SanitizedApiError
       if (error instanceof TimeoutError) {
-        this.recordRequest(true);
+        this.recordRequest(true, `${method} ${path}`, 'TIMEOUT');
         throw new SanitizedApiError(error.message, 'TIMEOUT');
       }
 
       // Check if this is likely a rate limit error masked as CORS
       if (this.isLikelyRateLimit(error)) {
-        this.recordRequest(true);
+        this.recordRequest(true, `${method} ${path}`, 'FETCH_FAILED');
+        this.reportRateLimitDiagnostic(`${method} ${path}`, error);
         const message =
           'Too many requests. Please wait a moment and try again.';
         dispatchRateLimitEvent(message);
@@ -289,14 +297,18 @@ export class ApiClient {
       }
 
       if (this.isLikelyPreflightFailure(error)) {
-        this.recordRequest(true);
+        this.recordRequest(true, `${method} ${path}`, 'PREFLIGHT_FAILED');
         throw new SanitizedApiError(
           'The request could not reach the server. Please try again in a moment.',
           'PREFLIGHT_FAILED',
         );
       }
 
-      this.recordRequest(true);
+      this.recordRequest(
+        true,
+        `${method} ${path}`,
+        error instanceof Error ? error.name : 'ERROR',
+      );
 
       // Sanitize all other errors (network failures, CORS blocks, etc.)
       const sanitized = this.errorHandler.sanitize(error);
@@ -304,11 +316,62 @@ export class ApiClient {
     }
   }
 
-  private recordRequest(failed: boolean): void {
-    this.requestHistory.push({ timestamp: Date.now(), failed });
+  private recordRequest(
+    failed: boolean,
+    path?: string,
+    errorName?: string,
+  ): void {
+    this.requestHistory.push({
+      timestamp: Date.now(),
+      failed,
+      path,
+      errorName,
+    });
     if (this.requestHistory.length > this.MAX_HISTORY_SIZE) {
       this.requestHistory.shift();
     }
+  }
+
+  /**
+   * Fire-and-forget diagnostic: when the rate-limit heuristic fires (a cascade
+   * of failed fetches that is NOT a server 429), report which requests failed
+   * and why to `/api/errors`, so the real cause (timeout vs connection reset vs
+   * Cloud Armor edge 429) is captured server-side instead of only surfacing as
+   * the generic "Too many requests" toast. Debounced to one report per cascade.
+   *
+   * Uses `fetchWithAuth` directly (not this client) so it cannot recurse through
+   * the very heuristic it is reporting, and never throws.
+   */
+  private reportRateLimitDiagnostic(label: string, error: unknown): void {
+    const now = Date.now();
+    if (now - this.lastRateLimitReportTs < 60_000) return;
+    this.lastRateLimitReportTs = now;
+
+    const recentFailures = this.requestHistory
+      .filter((e) => e.failed && e.timestamp > now - 60_000)
+      .map((e) => `${e.path ?? '?'} [${e.errorName ?? 'error'}]`);
+    const detail = error instanceof Error ? error.message : String(error);
+
+    const payload = {
+      error_name: 'ClientRateLimitHeuristic',
+      error_message:
+        `Rate-limit heuristic fired (no server 429). Current: ${label} - ${detail}. ` +
+        `Recent failed requests (60s): ${recentFailures.join(', ') || '(none captured)'}`,
+      error_stack: error instanceof Error ? (error.stack ?? null) : null,
+      component_stack: null,
+      url: typeof window !== 'undefined' ? window.location.href : null,
+      user_agent:
+        typeof navigator !== 'undefined' ? navigator.userAgent : 'unknown',
+      app_version:
+        (import.meta.env?.VITE_APP_VERSION as string | undefined) || 'unknown',
+    };
+
+    void fetchWithAuth(buildApiUrl('/api/errors'), {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }).catch(() => {
+      /* diagnostic is best-effort; never block or throw */
+    });
   }
 
   /**

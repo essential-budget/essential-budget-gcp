@@ -2,10 +2,16 @@ import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
 import { VersionConflictError } from '@eb-app/sse-client';
 
 // Mock dependencies with vi.hoisted
-const { mockGetIdToken, mockBuildApiUrl, mockAuthLogout } = vi.hoisted(() => ({
-  mockGetIdToken: vi.fn().mockResolvedValue('test-token'),
-  mockBuildApiUrl: vi.fn((path: string) => `https://api.test.com${path}`),
-  mockAuthLogout: vi.fn().mockResolvedValue(undefined),
+const { mockGetIdToken, mockBuildApiUrl, mockAuthLogout, mockFetchWithAuth } =
+  vi.hoisted(() => ({
+    mockGetIdToken: vi.fn().mockResolvedValue('test-token'),
+    mockBuildApiUrl: vi.fn((path: string) => `https://api.test.com${path}`),
+    mockAuthLogout: vi.fn().mockResolvedValue(undefined),
+    mockFetchWithAuth: vi.fn().mockResolvedValue({ ok: true }),
+  }));
+
+vi.mock('@/services/api/fetchWithAuth', () => ({
+  fetchWithAuth: mockFetchWithAuth,
 }));
 
 vi.mock('@/core/config/firebase-config', () => ({
@@ -389,6 +395,59 @@ describe('ApiClient', () => {
         name: 'SanitizedApiError',
         code: 'PREFLIGHT_FAILED',
       });
+    });
+  });
+
+  describe('rate-limit diagnostic report', () => {
+    it('reports the failed requests to /api/errors when the heuristic fires (no server 429)', async () => {
+      // Reset the singleton's failure history + debounce for a deterministic run.
+      (client as unknown as { requestHistory: unknown[] }).requestHistory = [];
+      (
+        client as unknown as { lastRateLimitReportTs: number }
+      ).lastRateLimitReportTs = 0;
+      mockFetchWithAuth.mockClear();
+      vi.spyOn(globalThis, 'fetch').mockRejectedValue(
+        new TypeError('Failed to fetch'),
+      );
+
+      // 3 consecutive connection failures: the 3rd trips isLikelyRateLimit
+      // (>= 2 prior failures in 60s) and fires the diagnostic report.
+      for (let i = 0; i < 3; i++) {
+        await expect(
+          client.request('GET', `/api/budgets/x${i}`),
+        ).rejects.toThrow();
+      }
+
+      const errorCalls = mockFetchWithAuth.mock.calls.filter((c) =>
+        String(c[0]).includes('/api/errors'),
+      );
+      expect(errorCalls.length).toBe(1);
+      const body = JSON.parse((errorCalls[0][1] as { body: string }).body) as {
+        error_name: string;
+        error_message: string;
+      };
+      expect(body.error_name).toBe('ClientRateLimitHeuristic');
+      expect(body.error_message).toContain('/api/budgets');
+    });
+
+    it('debounces: a second cascade within 60s does not double-report', async () => {
+      (client as unknown as { requestHistory: unknown[] }).requestHistory = [];
+      (
+        client as unknown as { lastRateLimitReportTs: number }
+      ).lastRateLimitReportTs = 0;
+      mockFetchWithAuth.mockClear();
+      vi.spyOn(globalThis, 'fetch').mockRejectedValue(
+        new TypeError('Failed to fetch'),
+      );
+
+      for (let i = 0; i < 5; i++) {
+        await expect(client.request('GET', `/api/x${i}`)).rejects.toThrow();
+      }
+
+      const errorCalls = mockFetchWithAuth.mock.calls.filter((c) =>
+        String(c[0]).includes('/api/errors'),
+      );
+      expect(errorCalls.length).toBe(1);
     });
   });
 });
