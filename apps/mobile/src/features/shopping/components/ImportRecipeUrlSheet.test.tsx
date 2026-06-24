@@ -35,6 +35,7 @@ vi.mock('@/core/components/StandardModalLayout', () => ({
 }));
 
 vi.mock('@ionic/react', () => ({
+  IonList: ({ children }: any) => <div>{children}</div>,
   IonItem: ({ children }: any) => <div>{children}</div>,
   IonNote: ({ children }: any) => <span>{children}</span>,
   IonText: ({ children }: any) => <span>{children}</span>,

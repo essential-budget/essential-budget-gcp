@@ -159,7 +159,7 @@ const AddToListSheet: React.FC<AddToListSheetProps> = ({
         ) : (
           <IonList>
             {activeRecipes.map((r) => (
-              <IonItem key={r.id}>
+              <IonItem key={r.id} lines="none">
                 <IonCheckbox
                   slot="start"
                   checked={selectedRecipes.has(r.id)}
@@ -198,7 +198,7 @@ const AddToListSheet: React.FC<AddToListSheetProps> = ({
           {productReceipts.map((r) => {
             const sub = receiptSubLabel(r);
             return (
-              <IonItem key={r.id}>
+              <IonItem key={r.id} lines="none">
                 <IonCheckbox
                   slot="start"
                   checked={selectedReceipts.has(r.id)}

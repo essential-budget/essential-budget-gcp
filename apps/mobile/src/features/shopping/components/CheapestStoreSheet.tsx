@@ -57,7 +57,7 @@ const CheapestStoreSheet: React.FC<Props> = ({
           <IonLabel>Cheapest store per item</IonLabel>
         </IonListHeader>
         {comparison.perItem.map((it) => (
-          <IonItem key={it.prod} lines="full">
+          <IonItem key={it.prod} lines="none">
             <IonLabel>{it.name}</IonLabel>
             <div slot="end" className="shopping-store-sheet__cell">
               <span>{money(it.price)}</span>
@@ -73,7 +73,7 @@ const CheapestStoreSheet: React.FC<Props> = ({
             <IonLabel>Your stores, this basket</IonLabel>
           </IonListHeader>
           {comparison.stores.map((s) => (
-            <IonItem key={s.store} lines="full">
+            <IonItem key={s.store} lines="none">
               <IonLabel>{s.store}</IonLabel>
               <div slot="end" className="shopping-store-sheet__cell">
                 <span>{money(s.total)}</span>

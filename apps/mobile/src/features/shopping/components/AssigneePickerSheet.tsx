@@ -79,7 +79,12 @@ const AssigneePickerSheet: React.FC<AssigneePickerSheetProps> = ({
     >
       <IonList>
         {currentUserId && (
-          <IonItem button detail={false} onClick={() => choose(currentUserId)}>
+          <IonItem
+            button
+            detail={false}
+            lines="none"
+            onClick={() => choose(currentUserId)}
+          >
             {meIsAssigned && (
               <IonIcon
                 slot="start"
@@ -103,6 +108,7 @@ const AssigneePickerSheet: React.FC<AssigneePickerSheetProps> = ({
               key={m.pgUserId}
               button
               detail={false}
+              lines="none"
               onClick={() => choose(m.pgUserId)}
             >
               {m.pgUserId === currentAssignee ? (
@@ -126,7 +132,12 @@ const AssigneePickerSheet: React.FC<AssigneePickerSheetProps> = ({
         )}
 
         {currentAssignee && (
-          <IonItem button detail={false} onClick={() => choose(null)}>
+          <IonItem
+            button
+            detail={false}
+            lines="none"
+            onClick={() => choose(null)}
+          >
             <IonLabel color="medium">Unassign</IonLabel>
           </IonItem>
         )}

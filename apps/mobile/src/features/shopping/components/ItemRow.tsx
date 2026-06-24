@@ -150,6 +150,7 @@ const ItemRow: React.FC<ItemRowProps> = ({
       <IonItem
         button
         detail={false}
+        lines="none"
         onClick={onEdit}
         className={
           item.chk
@@ -166,42 +167,48 @@ const ItemRow: React.FC<ItemRowProps> = ({
         />
         <IonLabel className="shopping-item-row__label">
           <span className="shopping-item-row__name">{item.nm}</span>
-          {qty && <IonNote className="shopping-item-row__qty">{qty}</IonNote>}
-          {showMap && (
-            <button
-              type="button"
-              className="shopping-item-row__budget"
-              aria-label={
-                mapping
-                  ? `Budget item: ${mapping.name}. Change`
-                  : `Set budget item for ${item.nm}`
-              }
-              onClick={(e) => {
-                e.stopPropagation();
-                onMap?.();
-              }}
-            >
-              {mapping
-                ? `Budget: ${mapping.name}${mapping.viaOverride ? ' (once)' : ''}`
-                : 'Set budget item'}
-            </button>
-          )}
-          {showAssign && (
-            <button
-              type="button"
-              className="shopping-item-row__assignee"
-              aria-label={
-                item.asgn
-                  ? `Assigned to ${assigneeLabel ?? 'a member'}. Change for ${item.nm}`
-                  : `Assign ${item.nm} to someone`
-              }
-              onClick={(e) => {
-                e.stopPropagation();
-                onAssign?.();
-              }}
-            >
-              {assignText}
-            </button>
+          {(qty || showMap || showAssign) && (
+            <div className="shopping-item-row__meta">
+              {qty && (
+                <IonNote className="shopping-item-row__qty">{qty}</IonNote>
+              )}
+              {showMap && (
+                <button
+                  type="button"
+                  className="shopping-item-row__budget"
+                  aria-label={
+                    mapping
+                      ? `Budget item: ${mapping.name}. Change`
+                      : `Set budget item for ${item.nm}`
+                  }
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onMap?.();
+                  }}
+                >
+                  {mapping
+                    ? `Budget: ${mapping.name}${mapping.viaOverride ? ' (once)' : ''}`
+                    : 'Set budget item'}
+                </button>
+              )}
+              {showAssign && (
+                <button
+                  type="button"
+                  className="shopping-item-row__assignee"
+                  aria-label={
+                    item.asgn
+                      ? `Assigned to ${assigneeLabel ?? 'a member'}. Change for ${item.nm}`
+                      : `Assign ${item.nm} to someone`
+                  }
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onAssign?.();
+                  }}
+                >
+                  {assignText}
+                </button>
+              )}
+            </div>
           )}
         </IonLabel>
         <div slot="end" className="shopping-item-row__end">

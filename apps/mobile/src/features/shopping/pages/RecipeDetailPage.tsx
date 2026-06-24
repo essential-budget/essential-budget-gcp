@@ -12,13 +12,11 @@
  * truth; the header is the live cache record, D6/D15).
  */
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useParams } from 'react-router';
 import {
   IonButton,
-  IonButtons,
   IonContent,
-  IonIcon,
   IonItem,
   IonLabel,
   IonList,
@@ -33,6 +31,8 @@ import {
   trashOutline,
 } from 'ionicons/icons';
 import { NumberUtils } from '@my-eb-app/shared';
+import { EBToolbar, type EBToolbarItem } from '@/core/components/EBToolbar';
+import { IconButton } from '@/core/components/IconButton';
 import { useSetAppHeaderConfig } from '@/core/components/AppHeader/AppHeaderContext';
 import { useNavigation } from '@/core/hooks/useNavigation';
 import { ROUTES } from '@/core/features/app/Routes';
@@ -126,37 +126,53 @@ const RecipeDetailPage: React.FC = () => {
     );
   };
 
+  // Secondary toolbar actions, right-aligned via the shared EBToolbar/IconButton
+  // like every other feature. Shown once the recipe has loaded.
+  const toolbarActions = useMemo<EBToolbarItem[]>(
+    () =>
+      recipe
+        ? [
+            {
+              id: 'edit',
+              icon: createOutline,
+              label: 'Edit recipe',
+              testId: 'recipe-edit',
+              onClick: () => setEditing(true),
+            },
+            {
+              id: 'share',
+              icon: shareOutline,
+              label: 'Publish recipe',
+              testId: 'recipe-publish',
+              onClick: () => setPublishing(true),
+            },
+            {
+              id: 'delete',
+              icon: trashOutline,
+              label: 'Delete recipe',
+              testId: 'recipe-delete',
+              onClick: () => setConfirmDelete(true),
+            },
+          ]
+        : [],
+    [recipe],
+  );
+
   return (
     <IonPage>
       <IonContent className="shopping-page">
-        <IonButtons className="shopping-detail__back">
-          <IonButton onClick={goBack} aria-label="Back to recipes">
-            <IonIcon slot="icon-only" icon={chevronBackOutline} />
-          </IonButton>
-          {recipe && (
-            <>
-              <IonButton
-                onClick={() => setEditing(true)}
-                aria-label="Edit recipe"
-              >
-                <IonIcon slot="icon-only" icon={createOutline} />
-              </IonButton>
-              <IonButton
-                onClick={() => setPublishing(true)}
-                aria-label="Publish recipe"
-              >
-                <IonIcon slot="icon-only" icon={shareOutline} />
-              </IonButton>
-              <IonButton
-                color="danger"
-                onClick={() => setConfirmDelete(true)}
-                aria-label="Delete recipe"
-              >
-                <IonIcon slot="icon-only" icon={trashOutline} />
-              </IonButton>
-            </>
-          )}
-        </IonButtons>
+        <EBToolbar
+          testId="recipe-detail-toolbar"
+          disableOverflow
+          leftContent={
+            <IconButton
+              ionIcon={chevronBackOutline}
+              ariaLabel="Back to recipes"
+              onClick={goBack}
+            />
+          }
+          rightItems={toolbarActions}
+        />
 
         {isLoading && detail === null ? (
           <DelayedSpinner delay={0} />
@@ -218,7 +234,7 @@ const RecipeDetailPage: React.FC = () => {
             ) : (
               <IonList className="shopping-detail__list">
                 {ingredients.map((ing) => (
-                  <IonItem key={ing.id}>
+                  <IonItem key={ing.id} lines="none">
                     <IonLabel>
                       {ing.nm}
                       {(ing.qty !== 1 || ing.unit) && (

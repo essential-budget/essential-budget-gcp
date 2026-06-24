@@ -60,7 +60,7 @@ const AreaForm: React.FC<{
 
   return (
     <div className="share-settings__area" data-testid="shared-area-form">
-      <IonItem lines="full">
+      <IonItem lines="none">
         <IonSelect
           label="State"
           labelPlacement="stacked"
@@ -77,7 +77,7 @@ const AreaForm: React.FC<{
           ))}
         </IonSelect>
       </IonItem>
-      <IonItem lines="full">
+      <IonItem lines="none">
         <IonInput
           label="City"
           labelPlacement="stacked"
@@ -87,7 +87,7 @@ const AreaForm: React.FC<{
           onIonInput={(e) => setCity(e.detail.value ?? '')}
         />
       </IonItem>
-      <IonItem lines="full">
+      <IonItem lines="none">
         <IonInput
           label="ZIP code"
           labelPlacement="stacked"

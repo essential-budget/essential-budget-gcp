@@ -7,7 +7,7 @@
  */
 
 import React, { useEffect, useState } from 'react';
-import { IonInput, IonItem, IonTextarea } from '@ionic/react';
+import { IonInput, IonItem, IonList, IonTextarea } from '@ionic/react';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import type {
   EnrichedShoppingListItem,
@@ -88,50 +88,52 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
       onSave={handleSave}
       saveDisabled={name.trim().length === 0}
     >
-      <IonItem>
-        <IonInput
-          label="Name"
-          labelPlacement="stacked"
-          value={name}
-          aria-label="Item name"
-          onIonInput={(e) => setName(e.detail.value ?? '')}
-        />
-      </IonItem>
-      <IonItem>
-        <IonInput
-          label="Quantity"
-          labelPlacement="stacked"
-          type="number"
-          inputmode="decimal"
-          min="0"
-          value={qty}
-          aria-label="Quantity"
-          onIonInput={(e) => setQty(e.detail.value ?? '')}
-        />
-      </IonItem>
-      <IonItem>
-        <IonInput
-          label="Set a price (optional)"
-          labelPlacement="stacked"
-          type="number"
-          inputmode="decimal"
-          min="0"
-          placeholder="0.00"
-          value={price}
-          aria-label="Manual price"
-          onIonInput={(e) => setPrice(e.detail.value ?? '')}
-        />
-      </IonItem>
-      <IonItem>
-        <IonTextarea
-          label="Note"
-          labelPlacement="stacked"
-          autoGrow
-          value={note}
-          aria-label="Note"
-          onIonInput={(e) => setNote(e.detail.value ?? '')}
-        />
-      </IonItem>
+      <IonList inset={true}>
+        <IonItem lines="none">
+          <IonInput
+            label="Name"
+            labelPlacement="stacked"
+            value={name}
+            aria-label="Item name"
+            onIonInput={(e) => setName(e.detail.value ?? '')}
+          />
+        </IonItem>
+        <IonItem lines="none">
+          <IonInput
+            label="Quantity"
+            labelPlacement="stacked"
+            type="number"
+            inputmode="decimal"
+            min="0"
+            value={qty}
+            aria-label="Quantity"
+            onIonInput={(e) => setQty(e.detail.value ?? '')}
+          />
+        </IonItem>
+        <IonItem lines="none">
+          <IonInput
+            label="Set a price (optional)"
+            labelPlacement="stacked"
+            type="number"
+            inputmode="decimal"
+            min="0"
+            placeholder="0.00"
+            value={price}
+            aria-label="Manual price"
+            onIonInput={(e) => setPrice(e.detail.value ?? '')}
+          />
+        </IonItem>
+        <IonItem lines="none">
+          <IonTextarea
+            label="Note"
+            labelPlacement="stacked"
+            autoGrow
+            value={note}
+            aria-label="Note"
+            onIonInput={(e) => setNote(e.detail.value ?? '')}
+          />
+        </IonItem>
+      </IonList>
     </StandardModalLayout>
   );
 };

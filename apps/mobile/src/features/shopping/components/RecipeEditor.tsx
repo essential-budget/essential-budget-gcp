@@ -162,52 +162,54 @@ const RecipeEditor: React.FC<RecipeEditorProps> = ({
       onSave={handleSave}
       saveDisabled={title.trim().length === 0}
     >
-      <IonItem>
-        <IonInput
-          label="Title"
-          labelPlacement="stacked"
-          value={title}
-          placeholder="Weeknight pasta"
-          aria-label="Recipe title"
-          onIonInput={(e) => setTitle(e.detail.value ?? '')}
-        />
-      </IonItem>
-      <IonItem>
-        <IonInput
-          label="Servings"
-          labelPlacement="stacked"
-          type="number"
-          inputmode="numeric"
-          min="1"
-          value={servings}
-          aria-label="Servings"
-          onIonInput={(e) => setServings(e.detail.value ?? '')}
-        />
-      </IonItem>
-      <IonItem>
-        <IonInput
-          label="Prep minutes"
-          labelPlacement="stacked"
-          type="number"
-          inputmode="numeric"
-          min="0"
-          value={prep}
-          aria-label="Prep minutes"
-          onIonInput={(e) => setPrep(e.detail.value ?? '')}
-        />
-      </IonItem>
-      <IonItem>
-        <IonInput
-          label="Cook minutes"
-          labelPlacement="stacked"
-          type="number"
-          inputmode="numeric"
-          min="0"
-          value={cook}
-          aria-label="Cook minutes"
-          onIonInput={(e) => setCook(e.detail.value ?? '')}
-        />
-      </IonItem>
+      <IonList inset={true}>
+        <IonItem lines="none">
+          <IonInput
+            label="Title"
+            labelPlacement="stacked"
+            value={title}
+            placeholder="Weeknight pasta"
+            aria-label="Recipe title"
+            onIonInput={(e) => setTitle(e.detail.value ?? '')}
+          />
+        </IonItem>
+        <IonItem lines="none">
+          <IonInput
+            label="Servings"
+            labelPlacement="stacked"
+            type="number"
+            inputmode="numeric"
+            min="1"
+            value={servings}
+            aria-label="Servings"
+            onIonInput={(e) => setServings(e.detail.value ?? '')}
+          />
+        </IonItem>
+        <IonItem lines="none">
+          <IonInput
+            label="Prep minutes"
+            labelPlacement="stacked"
+            type="number"
+            inputmode="numeric"
+            min="0"
+            value={prep}
+            aria-label="Prep minutes"
+            onIonInput={(e) => setPrep(e.detail.value ?? '')}
+          />
+        </IonItem>
+        <IonItem lines="none">
+          <IonInput
+            label="Cook minutes"
+            labelPlacement="stacked"
+            type="number"
+            inputmode="numeric"
+            min="0"
+            value={cook}
+            aria-label="Cook minutes"
+            onIonInput={(e) => setCook(e.detail.value ?? '')}
+          />
+        </IonItem>
+      </IonList>
 
       <IonItem lines="none">
         <IonLabel>
@@ -218,7 +220,7 @@ const RecipeEditor: React.FC<RecipeEditorProps> = ({
       <IonList>
         <IonReorderGroup disabled={false} onIonItemReorder={handleReorder}>
           {lines.map((line, idx) => (
-            <IonItem key={line.key}>
+            <IonItem key={line.key} lines="none">
               <IonInput
                 label={`Ingredient ${idx + 1}`}
                 labelPlacement="stacked"
@@ -246,17 +248,19 @@ const RecipeEditor: React.FC<RecipeEditorProps> = ({
         Add ingredient
       </IonButton>
 
-      <IonItem>
-        <IonTextarea
-          label="Instructions"
-          labelPlacement="stacked"
-          autoGrow
-          value={instructions}
-          placeholder="Bring a pot of water to a boil..."
-          aria-label="Instructions"
-          onIonInput={(e) => setInstructions(e.detail.value ?? '')}
-        />
-      </IonItem>
+      <IonList inset={true}>
+        <IonItem lines="none">
+          <IonTextarea
+            label="Instructions"
+            labelPlacement="stacked"
+            autoGrow
+            value={instructions}
+            placeholder="Bring a pot of water to a boil..."
+            aria-label="Instructions"
+            onIonInput={(e) => setInstructions(e.detail.value ?? '')}
+          />
+        </IonItem>
+      </IonList>
     </StandardModalLayout>
   );
 };

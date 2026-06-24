@@ -221,7 +221,7 @@ const ProductMappingPicker: React.FC<ProductMappingPickerProps> = ({
           <IonList>
             {groups.map((group) => (
               <IonItemGroup key={group.id}>
-                <IonItemDivider sticky>
+                <IonItemDivider sticky className="shopping-aisle__header">
                   <IonLabel>{group.name}</IonLabel>
                 </IonItemDivider>
                 {group.items.map((item) => (

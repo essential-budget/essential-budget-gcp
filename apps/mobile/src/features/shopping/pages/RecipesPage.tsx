@@ -18,8 +18,6 @@ import {
   IonActionSheet,
   IonButton,
   IonContent,
-  IonFab,
-  IonFabButton,
   IonIcon,
   IonItem,
   IonItemOption,
@@ -43,6 +41,7 @@ import {
   restaurantOutline,
   scanOutline,
 } from 'ionicons/icons';
+import { EBToolbar } from '@/core/components/EBToolbar';
 import { useSetAppHeaderConfig } from '@/core/components/AppHeader/AppHeaderContext';
 import { useNavigation } from '@/core/hooks/useNavigation';
 import { ROUTES } from '@/core/features/app/Routes';
@@ -236,7 +235,7 @@ const RecipesPage: React.FC = () => {
 
   const recipeRow = (recipe: Recipe, isActive: boolean) => (
     <IonItemSliding key={recipe.id}>
-      <IonItem button detail onClick={() => openRecipe(recipe.id)}>
+      <IonItem button detail lines="none" onClick={() => openRecipe(recipe.id)}>
         <IonLabel>{recipe.title}</IonLabel>
         <IonNote slot="end">
           {recipe.ingredientCount}{' '}
@@ -276,6 +275,37 @@ const RecipesPage: React.FC = () => {
   return (
     <IonPage>
       <IonContent className="shopping-page">
+        {/* Secondary toolbar: create "+" first, then import and scan, all
+            right-aligned via the shared EBToolbar/IconButton (search is a
+            full-width row below). */}
+        <EBToolbar
+          testId="recipes-toolbar"
+          disableOverflow
+          rightItems={[
+            {
+              id: 'create',
+              icon: addOutline,
+              label: 'New recipe',
+              testId: 'new-recipe',
+              onClick: () => setCreating(true),
+            },
+            {
+              id: 'import',
+              icon: linkOutline,
+              label: 'Import from a link',
+              testId: 'import-recipe',
+              onClick: () => setImporting(true),
+            },
+            {
+              id: 'scan',
+              icon: scanOutline,
+              label: 'Scan a recipe',
+              testId: 'scan-recipe',
+              disabled: scanning,
+              onClick: handleScanTap,
+            },
+          ]}
+        />
         {isLoading && recipes === null ? (
           <DelayedSpinner delay={0} />
         ) : error ? (
@@ -290,34 +320,13 @@ const RecipesPage: React.FC = () => {
         ) : (
           <>
             {(recipes?.length ?? 0) > 0 && (
-              <>
-                <IonSearchbar
-                  value={query}
-                  debounce={0}
-                  placeholder="Search recipes"
-                  aria-label="Search recipes"
-                  onIonInput={(e) => setQuery(e.detail.value ?? '')}
-                />
-                <div className="recipes-toolbar">
-                  <IonButton
-                    fill="clear"
-                    size="small"
-                    onClick={() => setImporting(true)}
-                  >
-                    <IonIcon slot="start" icon={linkOutline} />
-                    Import from a link
-                  </IonButton>
-                  <IonButton
-                    fill="clear"
-                    size="small"
-                    disabled={scanning}
-                    onClick={handleScanTap}
-                  >
-                    <IonIcon slot="start" icon={scanOutline} />
-                    Scan a recipe
-                  </IonButton>
-                </div>
-              </>
+              <IonSearchbar
+                value={query}
+                debounce={0}
+                placeholder="Search recipes"
+                aria-label="Search recipes"
+                onIonInput={(e) => setQuery(e.detail.value ?? '')}
+              />
             )}
             {archived.length > 0 && (
               <IonSegment
@@ -364,18 +373,6 @@ const RecipesPage: React.FC = () => {
                     <IonButton onClick={() => setCreating(true)}>
                       Create your first recipe
                     </IonButton>
-                    <IonButton fill="clear" onClick={() => setImporting(true)}>
-                      <IonIcon slot="start" icon={linkOutline} />
-                      Import from a link
-                    </IonButton>
-                    <IonButton
-                      fill="clear"
-                      disabled={scanning}
-                      onClick={handleScanTap}
-                    >
-                      <IonIcon slot="start" icon={scanOutline} />
-                      Scan a recipe
-                    </IonButton>
                   </>
                 )}
               </div>
@@ -384,15 +381,6 @@ const RecipesPage: React.FC = () => {
             )}
           </>
         )}
-
-        <IonFab slot="fixed" vertical="bottom" horizontal="end">
-          <IonFabButton
-            onClick={() => setCreating(true)}
-            aria-label="New recipe"
-          >
-            <IonIcon icon={addOutline} />
-          </IonFabButton>
-        </IonFab>
       </IonContent>
 
       <RecipeEditor

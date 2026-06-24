@@ -130,10 +130,6 @@
   list-style: none;
   margin: 0;
   padding: 0;
-
-  > li + li {
-    border-top: 1px solid $r-border-color;
-  }
 }
 
 .insight-row {
@@ -594,7 +590,6 @@
     align-items: center;
     gap: $r-space-3;
     padding: $r-space-2 $r-space-1;
-    border-bottom: 1px solid $r-border-color;
   }
 
   &__rank {
@@ -639,6 +634,5 @@
     padding: $r-space-3 0;
     font-size: $r-text-strong;
     font-weight: $r-weight-medium;
-    border-bottom: 1px solid $r-border-color;
   }
 }

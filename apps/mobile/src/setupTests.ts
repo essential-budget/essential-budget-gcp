@@ -42,3 +42,14 @@ window.matchMedia =
       removeListener: function () {},
     };
   };
+
+// Mock ResizeObserver: jsdom does not implement it, yet several shared
+// components observe layout with it (EBToolbar's responsive overflow, AppHeader,
+// the D3 chart layouts). Any test that mounts one of these needs the stub.
+if (typeof globalThis.ResizeObserver === 'undefined') {
+  globalThis.ResizeObserver = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  } as unknown as typeof ResizeObserver;
+}

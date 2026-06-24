@@ -1,8 +1,37 @@
 /**
- * Shopping lists + detail styling (shopping-list + recipes plan, section 11).
- * Layout only; colours come from Ionic theme variables so the feature inherits
- * the active budget theme.
+ * Shopping lists + recipes styling (shopping-list + recipes plan, section 11).
+ *
+ * Layout + type only. Every color comes from the app's Ionic theme variables and
+ * every font from the theme's heading/body families, so the feature inherits the
+ * active budget theme (light or dark) with no hard-coded surfaces. No horizontal
+ * rule lines anywhere: sections and rows separate by space and surface, matching
+ * the rest of the app.
+ *
+ * One type rhythm, shared across the feature (rem, scales with the user's font
+ * preference): eyebrow 0.78 · sub 0.85 · body 0.95 · strong 1.05 · title 1.25.
  */
+
+// Uppercase section label (aisle headers, card kickers): heading font, muted.
+@mixin shopping-eyebrow {
+  font-family: var(
+    --eb-theme-font-heading,
+    var(--ion-font-family, system-ui, sans-serif)
+  );
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ion-color-medium);
+}
+
+// Heading font for titles and emphasized headers.
+@mixin shopping-heading {
+  font-family: var(
+    --eb-theme-font-heading,
+    var(--ion-font-family, system-ui, sans-serif)
+  );
+  font-weight: var(--eb-theme-font-heading-weight, 600);
+}
 
 .shopping-page {
   --padding-bottom: 8px;
@@ -19,13 +48,15 @@
   padding: 48px 24px;
 
   h2 {
+    @include shopping-heading;
     margin: 0;
-    font-size: 1.1rem;
+    font-size: 1.25rem;
   }
 
   p {
     margin: 0;
     max-width: 22rem;
+    font-size: 0.95rem;
   }
 
   &__icon {
@@ -34,81 +65,106 @@
   }
 }
 
-/* First-run explainer --------------------------------------------------- */
+/* First-run explainer (IonCard, themed by Ionic) ------------------------ */
 
 .shopping-first-run {
   margin: 12px;
 
+  ion-card-title {
+    @include shopping-heading;
+    font-size: 1.05rem;
+  }
+
   p {
     margin: 0 0 8px;
+    font-size: 0.9rem;
   }
 }
 
-/* Detail page scaffolding ----------------------------------------------- */
-
-.shopping-detail__back {
-  padding: 4px 4px 0;
-}
-
+/* Detail page footer (basket / cost bar + add bar) ---------------------- */
+// A pinned bar on its own themed surface, lifted off the scrolling list by a
+// soft elevation shadow rather than a rule line.
 .shopping-detail__footer {
-  border-top: 1px solid var(--ion-color-step-150, #e0e0e0);
-  background: var(--ion-background-color, #fff);
+  background: var(--ion-item-background, var(--ion-background-color));
+  box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.12);
 }
 
 .shopping-detail__list {
   padding-bottom: 8px;
+  background: transparent;
 }
 
 /* Aisle sections -------------------------------------------------------- */
 
 .shopping-aisle__header {
-  font-size: 0.78rem;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--ion-color-medium);
-  min-height: 32px;
+  --background: transparent;
+  --color: var(--ion-color-medium);
+  --inner-border-width: 0;
+  --padding-start: 16px;
+  --padding-top: 10px;
+  --padding-bottom: 4px;
+  border: none;
+  min-height: 36px;
+
+  ion-label {
+    @include shopping-eyebrow;
+    margin: 0;
+  }
 }
 
 /* Item rows ------------------------------------------------------------- */
 
 .shopping-item-row {
+  --background: transparent;
+  --padding-top: 6px;
+  --padding-bottom: 6px;
+
   &--checked .shopping-item-row__name {
     text-decoration: line-through;
     color: var(--ion-color-medium);
   }
 
   &__label {
-    display: flex;
-    flex-direction: column;
+    // Let the meta line wrap instead of truncating, and stack above it.
+    white-space: normal;
   }
 
   &__name {
-    font-size: 0.98rem;
+    display: block;
+    font-size: 0.95rem;
+  }
+
+  // qty + budget + assignee share one wrapping line, spaced so the labels never
+  // run together ("Set budget item" / "Assign").
+  &__meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 12px;
+    margin-top: 3px;
   }
 
   &__qty {
-    font-size: 0.78rem;
+    font-size: 0.85rem;
     color: var(--ion-color-medium);
   }
 
   &__budget {
-    align-self: flex-start;
-    margin-top: 2px;
     padding: 0;
     background: none;
     border: none;
-    font-size: 0.74rem;
+    font-family: inherit;
+    font-size: 0.78rem;
     color: var(--ion-color-primary);
     cursor: pointer;
   }
 
   &__assignee {
-    align-self: flex-start;
-    margin-top: 2px;
     padding: 0;
     background: none;
     border: none;
-    font-size: 0.74rem;
+    font-family: inherit;
+    font-size: 0.78rem;
     color: var(--ion-color-medium);
     cursor: pointer;
   }
@@ -121,7 +177,7 @@
     display: flex;
     flex-direction: column;
     align-items: flex-end;
-    line-height: 1.15;
+    line-height: 1.2;
   }
 
   &__amount {
@@ -129,26 +185,32 @@
   }
 
   &__source {
-    font-size: 0.72rem;
+    font-size: 0.78rem;
     color: var(--ion-color-medium);
+  }
+
+  &__above-norm {
+    font-size: 0.78rem;
+    color: var(--ion-color-warning-shade);
+    font-weight: 600;
   }
 
   &__scan {
     --padding-start: 0;
     --padding-end: 0;
-    font-size: 0.78rem;
+    font-size: 0.85rem;
     margin: 0;
   }
 }
 
-/* Basket total bar ------------------------------------------------------ */
+/* Basket total / recipe cost bar ---------------------------------------- */
 
 .shopping-basket-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 8px 16px;
+  padding: 10px 16px;
 
   &--empty {
     justify-content: space-between;
@@ -170,7 +232,8 @@
   }
 
   &__amount {
-    font-size: 1.15rem;
+    @include shopping-heading;
+    font-size: 1.25rem;
     font-weight: 700;
   }
 
@@ -193,20 +256,19 @@
   &__input {
     flex: 1;
     --padding-start: 12px;
-    border: 1px solid var(--ion-color-step-200, #cfcfcf);
+    --padding-top: 8px;
+    --padding-bottom: 8px;
+    border: 1px solid var(--ion-border-color);
     border-radius: 10px;
   }
 
-  &__submit {
-    --padding-start: 10px;
-    --padding-end: 10px;
-    margin: 0;
-  }
-
+  // Suggestions float above the add bar on their own themed surface, set off by
+  // elevation rather than a top rule.
   &__suggestions {
     max-height: 40vh;
     overflow-y: auto;
-    border-top: 1px solid var(--ion-color-step-150, #e0e0e0);
+    background: var(--ion-item-background, var(--ion-background-color));
+    box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.12);
   }
 
   &__suggestion-name {
@@ -214,31 +276,114 @@
   }
 
   &__suggestion-aisle {
-    font-size: 0.74rem;
+    font-size: 0.78rem;
     color: var(--ion-color-medium);
   }
 }
 
-/* --- Phase 3: list intelligence ----------------------------------------- */
+/* List intelligence cards ----------------------------------------------- */
 
-.shopping-item-row__above-norm {
-  font-size: 0.72rem;
-  color: var(--ion-color-warning-shade, #b88300);
-  font-weight: 600;
+.shopping-insights {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 12px;
 }
+
+.shopping-insight-card {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--ion-card-background, var(--ion-item-background));
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+
+  &__head {
+    @include shopping-heading;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 4px;
+    font-size: 0.95rem;
+
+    ion-icon {
+      color: var(--ion-color-medium);
+    }
+  }
+
+  &__line {
+    margin: 2px 0;
+    font-size: 0.9rem;
+  }
+
+  &--locked {
+    opacity: 0.95;
+  }
+
+  &__preview {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 6px 0;
+
+    span {
+      height: 0.7rem;
+      border-radius: 4px;
+      background: rgba(var(--ion-color-medium-rgb), 0.25);
+
+      &:first-child {
+        width: 70%;
+      }
+      &:last-child {
+        width: 45%;
+      }
+    }
+  }
+
+  // Per-Item budget forecast rows: "Groceries .... $80.00".
+  &__forecast {
+    list-style: none;
+    margin: 4px 0 0;
+    padding: 0;
+    font-size: 0.85rem;
+
+    li {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 2px 0;
+
+      span:last-child {
+        white-space: nowrap;
+        font-variant-numeric: tabular-nums;
+      }
+    }
+  }
+
+  &__info {
+    color: var(--ion-color-medium);
+    font-size: 0.78rem;
+  }
+}
+
+.shopping-replenish__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* Estimate-vs-actual close-out banner ----------------------------------- */
 
 .shopping-closeout-banner {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  margin: 0.5rem 0.75rem;
-  padding: 0.5rem 0.75rem;
-  border-radius: 10px;
-  background: var(--ion-color-success-tint, #e8f6ee);
+  gap: 8px;
+  margin: 8px 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(var(--ion-color-success-rgb), 0.14);
 
   &__icon {
     font-size: 1.4rem;
-    color: var(--ion-color-success, #2dd36f);
+    color: var(--ion-color-success);
     flex-shrink: 0;
   }
 
@@ -258,95 +403,11 @@
   }
 }
 
-.shopping-insights {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  padding: 0.25rem 0.75rem;
-}
-
-.shopping-insight-card {
-  padding: 0.6rem 0.8rem;
-  border-radius: 10px;
-  background: var(--ion-color-step-50, #f7f7f7);
-
-  &__head {
-    display: flex;
-    align-items: center;
-    gap: 0.4rem;
-    font-weight: 600;
-    font-size: 0.86rem;
-    margin-bottom: 0.25rem;
-
-    ion-icon {
-      color: var(--ion-color-medium);
-    }
-  }
-
-  &__line {
-    margin: 0.15rem 0;
-    font-size: 0.86rem;
-  }
-
-  &--locked {
-    opacity: 0.95;
-  }
-
-  &__preview {
-    display: flex;
-    flex-direction: column;
-    gap: 0.35rem;
-    margin: 0.35rem 0;
-
-    span {
-      height: 0.7rem;
-      border-radius: 4px;
-      background: var(--ion-color-step-150, #e0e0e0);
-
-      &:first-child {
-        width: 70%;
-      }
-      &:last-child {
-        width: 45%;
-      }
-    }
-  }
-
-  // Per-Item budget forecast rows: "Groceries .... $80.00".
-  &__forecast {
-    list-style: none;
-    margin: 0.25rem 0 0;
-    padding: 0;
-    font-size: 0.84rem;
-
-    li {
-      display: flex;
-      justify-content: space-between;
-      gap: 0.5rem;
-      padding: 0.12rem 0;
-
-      span:last-child {
-        white-space: nowrap;
-        font-variant-numeric: tabular-nums;
-      }
-    }
-  }
-
-  &__info {
-    color: var(--ion-color-medium);
-    font-size: 0.78rem;
-  }
-}
-
-.shopping-replenish__chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem;
-}
+/* Cheapest-store sheet -------------------------------------------------- */
 
 .shopping-store-sheet {
   &__headline {
-    padding: 0.25rem 0.5rem 0.75rem;
+    padding: 4px 8px 12px;
     font-size: 0.9rem;
   }
 
@@ -356,7 +417,7 @@
     align-items: flex-end;
 
     ion-note {
-      font-size: 0.74rem;
+      font-size: 0.78rem;
     }
   }
 }
@@ -382,7 +443,7 @@
   text-align: right;
 
   &__src {
-    font-size: 0.72rem;
+    font-size: 0.78rem;
   }
 }
 
@@ -390,7 +451,8 @@
   padding: 8px 16px 16px;
 
   h2 {
-    font-size: 1rem;
+    @include shopping-heading;
+    font-size: 1.05rem;
     margin: 8px 0;
   }
 
@@ -400,6 +462,8 @@
   }
 }
 
+/* Add-from-source sheet hint -------------------------------------------- */
+
 .add-to-list__hint {
   display: block;
   padding: 16px;
@@ -408,12 +472,4 @@
 
 .add-to-list__sub {
   font-size: 0.78rem;
-}
-
-// Recipes list: the secondary "Import from a link" action, right-aligned under
-// the search bar (the primary create action stays on the FAB).
-.recipes-toolbar {
-  display: flex;
-  justify-content: flex-end;
-  padding: 0 8px 4px;
 }

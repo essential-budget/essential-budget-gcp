@@ -16,8 +16,6 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useParams } from 'react-router';
 import {
   IonContent,
-  IonFab,
-  IonFabButton,
   IonIcon,
   IonItem,
   IonItemOption,
@@ -36,6 +34,7 @@ import {
   type ItemReorderEventDetail,
 } from '@ionic/react';
 import { addOutline, cartOutline } from 'ionicons/icons';
+import { EBToolbar } from '@/core/components/EBToolbar';
 import { useSetAppHeaderConfig } from '@/core/components/AppHeader/AppHeaderContext';
 import { useNavigation } from '@/core/hooks/useNavigation';
 import { ROUTES } from '@/core/features/app/Routes';
@@ -105,7 +104,7 @@ const ShoppingListsPage: React.FC = () => {
 
   const listRow = (list: ShoppingList, isActive: boolean) => (
     <IonItemSliding key={list.id}>
-      <IonItem button detail onClick={() => openList(list.id)}>
+      <IonItem button detail lines="none" onClick={() => openList(list.id)}>
         <IonLabel>{list.nm}</IonLabel>
         <IonNote slot="end">
           {list.itemCount} {list.itemCount === 1 ? 'item' : 'items'}
@@ -143,6 +142,19 @@ const ShoppingListsPage: React.FC = () => {
   return (
     <IonPage>
       <IonContent className="shopping-page">
+        <EBToolbar
+          testId="shopping-lists-toolbar"
+          disableOverflow
+          rightItems={[
+            {
+              id: 'create',
+              icon: addOutline,
+              label: 'New shopping list',
+              testId: 'new-shopping-list',
+              onClick: () => setNameModal({}),
+            },
+          ]}
+        />
         {isLoading && lists === null ? (
           <DelayedSpinner delay={0} />
         ) : error ? (
@@ -215,15 +227,6 @@ const ShoppingListsPage: React.FC = () => {
             )}
           </>
         )}
-
-        <IonFab slot="fixed" vertical="bottom" horizontal="end">
-          <IonFabButton
-            onClick={() => setNameModal({})}
-            aria-label="New shopping list"
-          >
-            <IonIcon icon={addOutline} />
-          </IonFabButton>
-        </IonFab>
       </IonContent>
 
       <ListNameModal

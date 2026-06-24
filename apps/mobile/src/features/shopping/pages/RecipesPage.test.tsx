@@ -246,10 +246,10 @@ describe('RecipesPage', () => {
     ]);
   });
 
-  it('opens the import sheet from the empty state and imports a URL', async () => {
+  it('opens the import sheet from the toolbar with no recipes yet', async () => {
     const hook = mockHook({ recipes: [] });
     render(<RecipesPage />);
-    fireEvent.click(screen.getByText('Import from a link'));
+    fireEvent.click(screen.getByLabelText('Import from a link'));
     fireEvent.click(screen.getByText('import-save'));
     await waitFor(() =>
       expect(hook.importRecipe).toHaveBeenCalledWith('https://example.com/r'),
@@ -259,8 +259,8 @@ describe('RecipesPage', () => {
   it('opens the import sheet from the toolbar when recipes exist', async () => {
     const hook = mockHook({ recipes: [recipe()] });
     render(<RecipesPage />);
-    // The toolbar import button shows once there is at least one recipe.
-    fireEvent.click(screen.getByText('Import from a link'));
+    // The toolbar import button is always available.
+    fireEvent.click(screen.getByLabelText('Import from a link'));
     fireEvent.click(screen.getByText('import-save'));
     await waitFor(() => expect(hook.importRecipe).toHaveBeenCalledOnce());
     // Closing the sheet hides it.
@@ -279,8 +279,8 @@ describe('RecipesPage', () => {
     h.isPremium.mockReturnValue(false);
     mockHook({ recipes: [recipe()] });
     render(<RecipesPage />);
-    // The toolbar Scan button is present once a recipe exists.
-    fireEvent.click(screen.getByText('Scan a recipe'));
+    // The toolbar Scan button is always available.
+    fireEvent.click(screen.getByLabelText('Scan a recipe'));
     // Free -> the paywall, NOT the capture sheet.
     expect(screen.getByText('upgrade-modal')).toBeInTheDocument();
     expect(screen.queryByText('Take Photo')).not.toBeInTheDocument();
@@ -290,7 +290,7 @@ describe('RecipesPage', () => {
     h.isPremium.mockReturnValue(true);
     mockHook({ recipes: [recipe()] });
     render(<RecipesPage />);
-    fireEvent.click(screen.getByText('Scan a recipe'));
+    fireEvent.click(screen.getByLabelText('Scan a recipe'));
     // Premium -> the capture options, NOT the paywall.
     expect(screen.getByText('Take Photo')).toBeInTheDocument();
     expect(screen.queryByText('upgrade-modal')).not.toBeInTheDocument();
@@ -300,7 +300,7 @@ describe('RecipesPage', () => {
     h.isPremium.mockReturnValue(true);
     const hook = mockHook({ recipes: [recipe()] });
     render(<RecipesPage />);
-    fireEvent.click(screen.getByText('Scan a recipe'));
+    fireEvent.click(screen.getByLabelText('Scan a recipe'));
     fireEvent.click(screen.getByText('Take Photo'));
     await waitFor(() =>
       expect(hook.scanRecipe).toHaveBeenCalledWith({ imageBase64: 'aW1n' }),
@@ -317,7 +317,7 @@ describe('RecipesPage', () => {
     h.isPremium.mockReturnValue(true);
     const hook = mockHook({ recipes: [recipe()] });
     render(<RecipesPage />);
-    fireEvent.click(screen.getByText('Scan a recipe'));
+    fireEvent.click(screen.getByLabelText('Scan a recipe'));
     fireEvent.click(screen.getByText('Upload File or PDF'));
     await waitFor(() =>
       expect(hook.scanRecipe).toHaveBeenCalledWith({ pdfBase64: 'cGRm' }),
@@ -328,7 +328,7 @@ describe('RecipesPage', () => {
     h.isPremium.mockReturnValue(true);
     const hook = mockHook({ recipes: [recipe()] });
     render(<RecipesPage />);
-    fireEvent.click(screen.getByText('Scan a recipe'));
+    fireEvent.click(screen.getByLabelText('Scan a recipe'));
     fireEvent.click(screen.getByText('Choose from Library'));
     await waitFor(() =>
       expect(hook.scanRecipe).toHaveBeenCalledWith({ imageBase64: 'lib' }),
@@ -339,7 +339,7 @@ describe('RecipesPage', () => {
     h.isPremium.mockReturnValue(true);
     mockHook({ recipes: [recipe()] });
     render(<RecipesPage />);
-    fireEvent.click(screen.getByText('Scan a recipe'));
+    fireEvent.click(screen.getByLabelText('Scan a recipe'));
     expect(screen.getByText('Take Photo')).toBeInTheDocument();
     fireEvent.click(screen.getByText('scan-sheet-dismiss'));
     expect(screen.queryByText('Take Photo')).not.toBeInTheDocument();
@@ -349,7 +349,7 @@ describe('RecipesPage', () => {
     h.isPremium.mockReturnValue(false);
     mockHook({ recipes: [recipe()] });
     render(<RecipesPage />);
-    fireEvent.click(screen.getByText('Scan a recipe'));
+    fireEvent.click(screen.getByLabelText('Scan a recipe'));
     expect(screen.getByText('upgrade-modal')).toBeInTheDocument();
     fireEvent.click(screen.getByText('upgrade-close'));
     expect(screen.queryByText('upgrade-modal')).not.toBeInTheDocument();
@@ -360,7 +360,7 @@ describe('RecipesPage', () => {
     h.captureFromCamera.mockResolvedValueOnce([]);
     const hook = mockHook({ recipes: [recipe()] });
     render(<RecipesPage />);
-    fireEvent.click(screen.getByText('Scan a recipe'));
+    fireEvent.click(screen.getByLabelText('Scan a recipe'));
     fireEvent.click(screen.getByText('Take Photo'));
     await waitFor(() => expect(h.captureFromCamera).toHaveBeenCalled());
     expect(hook.scanRecipe).not.toHaveBeenCalled();
@@ -376,18 +376,18 @@ describe('RecipesPage', () => {
       }),
     });
     render(<RecipesPage />);
-    fireEvent.click(screen.getByText('Scan a recipe'));
+    fireEvent.click(screen.getByLabelText('Scan a recipe'));
     fireEvent.click(screen.getByText('Take Photo'));
     await waitFor(() =>
       expect(screen.getByText('upgrade-modal')).toBeInTheDocument(),
     );
   });
 
-  it('offers Scan a recipe from the empty state too', () => {
+  it('offers Scan a recipe from the toolbar with no recipes yet', () => {
     h.isPremium.mockReturnValue(false);
     mockHook({ recipes: [] });
     render(<RecipesPage />);
-    fireEvent.click(screen.getByText('Scan a recipe'));
+    fireEvent.click(screen.getByLabelText('Scan a recipe'));
     expect(screen.getByText('upgrade-modal')).toBeInTheDocument();
   });
 

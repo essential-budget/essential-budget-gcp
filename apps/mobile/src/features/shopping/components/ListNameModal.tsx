@@ -6,7 +6,7 @@
  */
 
 import React, { useEffect, useState } from 'react';
-import { IonInput, IonItem } from '@ionic/react';
+import { IonInput, IonItem, IonList } from '@ionic/react';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 
 interface ListNameModalProps {
@@ -49,17 +49,19 @@ const ListNameModal: React.FC<ListNameModalProps> = ({
       onSave={handleSave}
       saveDisabled={name.trim().length === 0}
     >
-      <IonItem>
-        <IonInput
-          label="List name"
-          labelPlacement="stacked"
-          value={name}
-          placeholder="Groceries"
-          autofocus
-          aria-label="List name"
-          onIonInput={(e) => setName(e.detail.value ?? '')}
-        />
-      </IonItem>
+      <IonList inset={true}>
+        <IonItem lines="none">
+          <IonInput
+            label="List name"
+            labelPlacement="stacked"
+            value={name}
+            placeholder="Groceries"
+            autofocus
+            aria-label="List name"
+            onIonInput={(e) => setName(e.detail.value ?? '')}
+          />
+        </IonItem>
+      </IonList>
     </StandardModalLayout>
   );
 };

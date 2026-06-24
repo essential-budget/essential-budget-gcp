@@ -12,16 +12,9 @@
  */
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  IonButton,
-  IonIcon,
-  IonInput,
-  IonItem,
-  IonLabel,
-  IonList,
-  IonNote,
-} from '@ionic/react';
+import { IonInput, IonItem, IonLabel, IonList, IonNote } from '@ionic/react';
 import { addOutline } from 'ionicons/icons';
+import { IconButton } from '@/core/components/IconButton';
 import type {
   CreateShoppingListItem,
   ShoppingSuggestion,
@@ -105,7 +98,7 @@ const AddItemBar: React.FC<AddItemBarProps> = ({ budgetId, onAdd }) => {
   return (
     <div className="shopping-add-bar">
       {showSuggestions && (
-        <IonList className="shopping-add-bar__suggestions" lines="full">
+        <IonList className="shopping-add-bar__suggestions" lines="none">
           {suggestions.map((s) => (
             <IonItem
               button
@@ -143,15 +136,14 @@ const AddItemBar: React.FC<AddItemBarProps> = ({ budgetId, onAdd }) => {
           // Delay so a suggestion tap (onMouseDown) wins over blur-close.
           onIonBlur={() => setTimeout(() => setFocused(false), 120)}
         />
-        <IonButton
-          type="submit"
-          fill="solid"
+        {/* Default button type inside the form is "submit", so this (and Enter
+            in the field) fires the form's onSubmit. Shared IconButton keeps the
+            add affordance consistent with the app's other icon actions. */}
+        <IconButton
+          ionIcon={addOutline}
+          ariaLabel="Add item"
           disabled={value.trim().length === 0}
-          aria-label="Add item"
-          className="shopping-add-bar__submit"
-        >
-          <IonIcon slot="icon-only" icon={addOutline} />
-        </IonButton>
+        />
       </form>
     </div>
   );

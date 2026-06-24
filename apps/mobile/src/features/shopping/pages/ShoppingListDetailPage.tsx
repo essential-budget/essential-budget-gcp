@@ -6,22 +6,12 @@
  * never a fabricated $0.00 (cold-start doc sections 2, 5).
  */
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useParams } from 'react-router';
-import {
-  IonButton,
-  IonButtons,
-  IonContent,
-  IonIcon,
-  IonList,
-  IonPage,
-  IonText,
-} from '@ionic/react';
-import {
-  chevronBackOutline,
-  addCircleOutline,
-  shareOutline,
-} from 'ionicons/icons';
+import { IonButton, IonContent, IonList, IonPage, IonText } from '@ionic/react';
+import { addOutline, chevronBackOutline, shareOutline } from 'ionicons/icons';
+import { EBToolbar, type EBToolbarItem } from '@/core/components/EBToolbar';
+import { IconButton } from '@/core/components/IconButton';
 import { useSetAppHeaderConfig } from '@/core/components/AppHeader/AppHeaderContext';
 import { useNavigation } from '@/core/hooks/useNavigation';
 import { ROUTES } from '@/core/features/app/Routes';
@@ -204,30 +194,47 @@ const ShoppingListDetailPage: React.FC = () => {
       ...(r.unit && { unit: r.unit }),
     });
 
+  // Secondary toolbar actions, right-aligned with the add "+" first, rendered by
+  // the shared EBToolbar/IconButton like every other feature. Only shown once the
+  // list has loaded (matches the page's own gating).
+  const toolbarActions = useMemo<EBToolbarItem[]>(
+    () =>
+      detail
+        ? [
+            {
+              id: 'add',
+              icon: addOutline,
+              label: 'Add from recipe or receipt',
+              testId: 'shopping-add-source',
+              onClick: () => setShowAddSource(true),
+            },
+            {
+              id: 'share',
+              icon: shareOutline,
+              label: 'Publish list',
+              testId: 'shopping-publish',
+              onClick: () => setPublishing(true),
+            },
+          ]
+        : [],
+    [detail],
+  );
+
   return (
     <IonPage>
       <IonContent className="shopping-page">
-        <IonButtons className="shopping-detail__back">
-          <IonButton onClick={goBack} aria-label="Back to lists">
-            <IonIcon slot="icon-only" icon={chevronBackOutline} />
-          </IonButton>
-          {detail && (
-            <>
-              <IonButton
-                onClick={() => setShowAddSource(true)}
-                aria-label="Add from recipe or receipt"
-              >
-                <IonIcon slot="icon-only" icon={addCircleOutline} />
-              </IonButton>
-              <IonButton
-                onClick={() => setPublishing(true)}
-                aria-label="Publish list"
-              >
-                <IonIcon slot="icon-only" icon={shareOutline} />
-              </IonButton>
-            </>
-          )}
-        </IonButtons>
+        <EBToolbar
+          testId="shopping-detail-toolbar"
+          disableOverflow
+          leftContent={
+            <IconButton
+              ionIcon={chevronBackOutline}
+              ariaLabel="Back to lists"
+              onClick={goBack}
+            />
+          }
+          rightItems={toolbarActions}
+        />
 
         {detail?.closeout && (
           <CloseoutSummaryBanner listId={listId} closeout={detail.closeout} />
