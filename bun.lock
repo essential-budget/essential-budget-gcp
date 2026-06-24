@@ -77,7 +77,7 @@
     },
     "apps/mobile": {
       "name": "@my-eb-app/mobile",
-      "version": "1.7.121",
+      "version": "1.7.324",
       "dependencies": {
         "@capacitor-firebase/authentication": "^7.2.0",
         "@capacitor/android": "^7.4.1",
@@ -105,6 +105,7 @@
         "@fullcalendar/interaction": "^6.1.19",
         "@fullcalendar/react": "^6.1.19",
         "@ionic/core": "^8.7.5",
+        "@ionic/pwa-elements": "^3.4.0",
         "@ionic/react": "^8.5.7",
         "@ionic/react-router": "^8.5.7",
         "@microsoft/fetch-event-source": "^2.0.1",
@@ -832,6 +833,8 @@
     "@ionic/cli-framework-output": ["@ionic/cli-framework-output@2.2.8", "", { "dependencies": { "@ionic/utils-terminal": "2.3.5", "debug": "^4.0.0", "tslib": "^2.0.1" } }, "sha512-TshtaFQsovB4NWRBydbNFawql6yul7d5bMiW1WYYf17hd99V6xdDdk3vtF51bw6sLkxON3bDQpWsnUc9/hVo3g=="],
 
     "@ionic/core": ["@ionic/core@8.7.5", "", { "dependencies": { "@stencil/core": "4.36.2", "ionicons": "^8.0.13", "tslib": "^2.1.0" } }, "sha512-Uk1qdGPoLHaVhd2FnYSAvRehd3VwwcPIfXaR51qiC7C2L5VhD27VyLSgDetc15G4U+VAIFjgUSR/pKdLFEuMPA=="],
+
+    "@ionic/pwa-elements": ["@ionic/pwa-elements@3.4.0", "", {}, "sha512-WmL7An4NOsvJvct4V/A8hudr+yXgLBHYmxzqWGsetZmzN7C6suLRS/KIh2P1t8cSYCYL7HRrbv8NrIChPkh6Ow=="],
 
     "@ionic/react": ["@ionic/react@8.7.5", "", { "dependencies": { "@ionic/core": "8.7.5", "ionicons": "^8.0.13", "tslib": "*" }, "peerDependencies": { "react": ">=16.8.6", "react-dom": ">=16.8.6" } }, "sha512-ID1in1YhmjlpLUF1aMv9zSEVc+ZiXs1fNWKJLK4U02LRQoNxmKagwYLxItAuls0KqduCErcqfC5pOcBJDtMl4Q=="],
 

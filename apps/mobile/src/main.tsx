@@ -1,4 +1,5 @@
 import { createRoot } from 'react-dom/client';
+import { defineCustomElements } from '@ionic/pwa-elements/loader';
 import App from './core/features/app/App';
 import { setupIonicReact } from '@ionic/react';
 import { ErrorBoundary } from './core/components/ErrorBoundary';
@@ -33,6 +34,13 @@ const root = createRoot(container!);
 setupIonicReact({
   mode: 'md',
 });
+
+// Register Ionic PWA Elements so Capacitor plugins that need browser UI work on
+// the web (https://capacitorjs.com/docs/web/pwa-elements). Without this the
+// camera plugin logs "Unable to load PWA Element 'pwa-camera-modal'" and its
+// web fallback can hang on cancel, wedging the receipt scan flow. No-op on
+// native, where the plugins use the real OS UI.
+void defineCustomElements(window);
 
 // Create error repository for logging app-level errors
 const errorRepository = new ApiErrorRepository();
