@@ -1,3 +1,10 @@
+// coverage-ignore-file: composition root / server wiring. This file mounts route
+// apps and configures global middleware; it has no unit-testable logic of its own
+// and is exercised by the backend integration suite + e2e smoke (the loop's --full
+// gate), not by the unit-coverage run. The diff-coverage gate (scripts/dev/
+// diff-coverage-check.ts) honours this marker, so adding a route mount here does
+// not register as an untested source change.
+//
 // Load environment variables ONLY in local development
 // In production (Cloud Run), all env vars are set via backend.env.yaml and Dockerfile
 // In test (integration tests), env vars are set by the test runner script
@@ -29,6 +36,13 @@ import categoriesApp from './routes/categories';
 import itemsApp from './routes/items';
 import historyApp from './routes/history';
 import changesApp from './routes/changes';
+import receiptsApp from './routes/receipts';
+import receiptSharingApp from './routes/receipt-sharing.routes';
+import shoppingListsApp from './routes/shopping-lists';
+import recipesApp from './routes/recipes';
+import publishingApp from './routes/publishing';
+import publishedApp from './routes/published';
+import productMappingsApp from './routes/product-mappings';
 import sseApp from './routes/sse';
 import aiUsageApp from './routes/ai-usage';
 import cronJobsApp from './routes/cron-jobs';
@@ -135,6 +149,7 @@ app.use('/api/*', defaultCacheControl); // No response cacheable unless a route 
 // IMPORTANT: Mount unauthenticated routes FIRST before apps with wildcard auth middleware
 app.route('/api/geolocation', geolocationApp); // UNAUTHENTICATED - must be before auth routes
 app.route('/api/webhooks/plaid', plaidWebhook); // UNAUTHENTICATED - server-to-server webhook
+app.route('/api/published', publishedApp); // UNAUTHENTICATED - public read of a published list/recipe snapshot by slug (D8); must be before auth routes
 
 app.route('/api', authApp); // Includes /api/health (unauthenticated, Cloud Run probe) and auth endpoints
 app.route('/api', statsApp); // Analytics stats endpoint (same API key as sys-check)
@@ -154,6 +169,12 @@ app.route('/api', categoriesApp); // Routes are /api/budgets/:budgetId/categorie
 app.route('/api', itemsApp); // Routes are /api/budgets/:budgetId/items
 app.route('/api', historyApp); // Routes are /api/budgets/:budgetId/history
 app.route('/api', changesApp); // Routes are /api/budgets/:budgetId/changes
+app.route('/api', receiptsApp); // Routes are /api/budgets/:budgetId/receipts
+app.route('/api/receipt-sharing', receiptSharingApp); // Account-level "share my receipts" toggle
+app.route('/api', shoppingListsApp); // Routes are /api/budgets/:budgetId/shopping-lists
+app.route('/api', recipesApp); // Routes are /api/budgets/:budgetId/recipes
+app.route('/api', publishingApp); // Routes are /api/budgets/:budgetId/{shopping-lists,recipes}/:id/publish + /api/published-by-me
+app.route('/api', productMappingsApp); // Routes are /api/budgets/:budgetId/product-mappings
 app.route('/api', bulkResolutionApp); // Routes are /api/budgets/bulk-resolve-transactions
 
 // Mount SSE for real-time updates

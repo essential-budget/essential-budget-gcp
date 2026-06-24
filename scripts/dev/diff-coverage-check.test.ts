@@ -1,0 +1,349 @@
+/**
+ * Tests for `coverageExemptLines` - the diff-coverage gate's exemption for bun's
+ * (V8) coverage false-negatives around multi-line tagged-template literals.
+ *
+ * The load-bearing assertion is the LAST test: a genuinely untested line (no
+ * covered multi-line template above it) is STILL flagged, so the exemption never
+ * masks a real coverage gap.
+ *
+ * Run: bun test scripts/dev/diff-coverage-check.test.ts (also run by diff-coverage.sh).
+ */
+
+import { describe, it, expect } from 'bun:test';
+import {
+  coverageExemptLines,
+  isDeclarativeRouteShellLine,
+} from './diff-coverage-check';
+
+describe('coverageExemptLines', () => {
+  it('exempts the close + trailing return + brace of an EXECUTED multi-line tagged template', () => {
+    const src = [
+      'async function f() {', //                    1
+      '  const rows = await this.sqlClient`', //     2  template opens (tagged), executed
+      '    SELECT * FROM t', //                      3
+      '    WHERE x = 1', //                          4
+      '  `;', //                                     5  template closes
+      '  return rows.map(toX);', //                  6  bun false-negative
+      '}', //                                        7  closing brace
+    ];
+    const cov = new Map<number, number>([
+      [2, 1], // the await/tag line ran
+      [6, 0], // bun wrongly reports 0
+      [7, 0],
+    ]);
+    const exempt = coverageExemptLines(src, cov);
+    expect(exempt.has(5)).toBe(true); // close line
+    expect(exempt.has(6)).toBe(true); // return continuation
+    expect(exempt.has(7)).toBe(true); // brace (Rule 2)
+  });
+
+  it('exempts a `.then(...)` continuation on the template close line', () => {
+    const src = [
+      '  return this.sqlClient`', //   1  tagged open, executed
+      '    SELECT 1', //               2
+      '  `.then((r) => r.map(toX));', // 3  close + continuation on one line
+      '}', //                          4
+    ];
+    const cov = new Map<number, number>([
+      [1, 1],
+      [3, 0],
+    ]);
+    const exempt = coverageExemptLines(src, cov);
+    expect(exempt.has(3)).toBe(true);
+  });
+
+  it('does NOT exempt the continuation when the template never executed', () => {
+    const src = [
+      '  const rows = await this.sqlClient`', // 1  open NOT covered (method never ran)
+      '    SELECT 1', //                         2
+      '  `;', //                                 3
+      '  return rows.map(toX);', //              4
+    ];
+    const cov = new Map<number, number>([
+      [1, 0],
+      [4, 0],
+    ]);
+    const exempt = coverageExemptLines(src, cov);
+    expect(exempt.has(4)).toBe(false); // cannot prove it ran -> stays flagged
+  });
+
+  it('exempts the return when the backtick sits on a continuation line but the statement START is covered (generic-typed sqlClient)', () => {
+    // `this.sqlClient<Generic>` puts the backtick on a continuation line; bun
+    // (and lcov SF-path merging) can leave that backtick line DA:0/undefined
+    // while the `const ... await` statement start is covered. The template still
+    // provably executed, so the return after the close is bun's false-negative.
+    const src = [
+      'async function f() {', //                       1
+      '    const rows = await this.sqlClient<', //      2  statement START (covered)
+      '      Array<{ a: string }>', //                  3  continuation
+      '    >`', //                                      4  backtick OPENS here (DA undefined)
+      '      SELECT 1', //                              5
+      '    `;', //                                      6  close
+      '    return rows.map(toX);', //                   7  bun false-negative
+      '}', //                                           8
+    ];
+    const cov = new Map<number, number>([
+      [2, 250], // the await/assignment ran
+      // line 4 (the backtick continuation) intentionally absent -> undefined
+      [7, 0],
+      [8, 0],
+    ]);
+    const exempt = coverageExemptLines(src, cov);
+    expect(exempt.has(6)).toBe(true); // close
+    expect(exempt.has(7)).toBe(true); // return continuation, via the covered lead-in
+  });
+
+  it('does NOT exempt the return when the WHOLE template statement lead-in is uncovered (safety)', () => {
+    // Same continuation-backtick shape, but NOTHING in the statement lead-in ran.
+    // The lead-in walk must not invent coverage -> the return stays flagged.
+    const src = [
+      'async function f() {', //                       1
+      '    const rows = await this.sqlClient<', //      2  statement START (NOT covered)
+      '      Array<{ a: string }>', //                  3
+      '    >`', //                                      4  backtick opens
+      '      SELECT 1', //                              5
+      '    `;', //                                      6  close
+      '    return rows.map(toX);', //                   7  must stay flagged
+      '}', //                                           8
+    ];
+    const cov = new Map<number, number>([
+      [2, 0],
+      [7, 0],
+    ]);
+    const exempt = coverageExemptLines(src, cov);
+    expect(exempt.has(7)).toBe(false); // cannot prove it ran -> stays flagged
+  });
+
+  it('lead-in walk stops at a prior statement boundary (does not borrow unrelated coverage)', () => {
+    // The covered line above is a DIFFERENT, already-terminated statement (ends
+    // with `;`), so it must NOT make an uncovered template's return exempt.
+    const src = [
+      '  doSomethingCovered();', //               1  a separate, covered statement
+      '  const rows = await sql<', //             2  this template stmt start NOT covered
+      '    Row[]', //                             3
+      '  >`', //                                  4  backtick opens
+      '    SELECT 1', //                          5
+      '  `;', //                                  6  close
+      '  return rows.map(toX);', //               7  must stay flagged
+    ];
+    const cov = new Map<number, number>([
+      [1, 5], // the unrelated prior statement ran
+      [2, 0], // the template's own statement did NOT
+      [7, 0],
+    ]);
+    expect(coverageExemptLines(src, cov).has(7)).toBe(false);
+  });
+
+  it('does NOT exempt a BRANCH continuation after a template', () => {
+    const src = [
+      '  const x = await sql`', // 1 covered
+      '    SELECT 1', //           2
+      '  `;', //                   3
+      '  if (!x) return null;', // 4 branch -> the null path must stay covered
+    ];
+    const cov = new Map<number, number>([
+      [1, 1],
+      [4, 0],
+    ]);
+    expect(coverageExemptLines(src, cov).has(4)).toBe(false);
+  });
+
+  it('does NOT exempt after an UNTAGGED multi-line template (not the bun-bug shape)', () => {
+    const src = [
+      '  const s = `', //  1 untagged (space before backtick)
+      '    multi', //      2
+      '  `;', //           3
+      '  return s;', //    4
+    ];
+    const cov = new Map<number, number>([
+      [1, 1],
+      [4, 0],
+    ]);
+    expect(coverageExemptLines(src, cov).has(4)).toBe(false);
+  });
+
+  it('does NOT exempt an untested line whose backtick is inside a STRING (the proven hole)', () => {
+    const src = [
+      'function h() {', //                1
+      '  const x = compute("end`");', //  2  untested; the backtick is string content
+      '  return x;', //                   3  untested
+      '}', //                             4
+    ];
+    const cov = new Map<number, number>([
+      [2, 0],
+      [3, 0],
+    ]);
+    const exempt = coverageExemptLines(src, cov);
+    expect(exempt.has(2)).toBe(false);
+    expect(exempt.has(3)).toBe(false);
+  });
+
+  it('does NOT exempt an untested line whose backtick is inside a COMMENT', () => {
+    const src = [
+      'function k() {', //                      1
+      '  doUntested(); // see `sql` helper', // 2  untested; backtick in a comment
+      '}', //                                   3
+    ];
+    const cov = new Map<number, number>([[2, 0]]);
+    expect(coverageExemptLines(src, cov).has(2)).toBe(false);
+  });
+
+  it('after a real covered template, exempts ONLY a `return` on close+1, not other statements', () => {
+    const src = [
+      '  const rows = await this.sqlClient`', // 1 covered template open
+      '    SELECT 1', //                         2
+      '  `;', //                                 3 close
+      '  const x = compute("oops`");', //        4 close+1 but NOT a return (backtick in string)
+      '  return x;', //                          5 a return, but close+2 (not the continuation)
+    ];
+    const cov = new Map<number, number>([
+      [1, 1],
+      [4, 0],
+      [5, 0],
+    ]);
+    const exempt = coverageExemptLines(src, cov);
+    expect(exempt.has(4)).toBe(false); // not a `return` -> stays flagged
+    expect(exempt.has(5)).toBe(false); // not close+1 -> stays flagged
+  });
+
+  it('STILL flags a genuinely untested line (the safety guarantee)', () => {
+    const src = [
+      'function g() {', //        1
+      '  doUntestedThing();', //  2  real gap (untested call)
+      '  return 42;', //          3  real gap (untested return, no template)
+      '}', //                     4
+    ];
+    const cov = new Map<number, number>([
+      [2, 0],
+      [3, 0],
+    ]);
+    const exempt = coverageExemptLines(src, cov);
+    expect(exempt.has(2)).toBe(false); // untested call NOT exempted
+    expect(exempt.has(3)).toBe(false); // untested return NOT exempted
+    expect(exempt.has(4)).toBe(true); // only the structural brace is exempt
+  });
+});
+
+/**
+ * `isDeclarativeRouteShellLine` - the exemption for a top-level router/tabs container
+ * that no Vitest test can load (it eagerly pulls the whole feature stack + Ionic's
+ * router), so its route wiring is verified by e2e, not unit coverage. The container
+ * is exempt from the "no coverage data" failure ONLY when EVERY changed code line
+ * qualifies; the safety guarantee (last tests) is that any real-logic line does NOT
+ * qualify, so such a file still fails until it is tested or its logic is extracted.
+ */
+describe('isDeclarativeRouteShellLine', () => {
+  it('accepts the exact wiring lines the recipe slice added to TabsContainer', () => {
+    // These are the changed code lines from TabsContainer.tsx (slice 4.4b).
+    const wiring = [
+      "const RecipesPage = lazy(() => import('@/features/shopping/pages/RecipesPage'));",
+      'const RecipeDetailPage = lazy(',
+      "  () => import('@/features/shopping/pages/RecipeDetailPage'),",
+      ');',
+      "import { selectedTabForPath } from './selectedTab';",
+      '  const selectedTab = selectedTabForPath(location.pathname);',
+      '          <Route',
+      '            exact',
+      '            path={ROUTES.BUDGET_TRACKER_RECIPE_DETAIL}',
+      '            render={() => (',
+      '              <Suspense fallback={<DelayedSpinner delay={0} />}>',
+      '                <RecipeDetailPage />',
+      '              </Suspense>',
+      '            )}',
+      '          />',
+    ];
+    for (const line of wiring) {
+      expect(isDeclarativeRouteShellLine(line)).toBe(true);
+    }
+  });
+
+  it('accepts <Redirect>, side-effect imports, blank/comment lines, and bare closers', () => {
+    expect(isDeclarativeRouteShellLine('          <Redirect')).toBe(true);
+    expect(isDeclarativeRouteShellLine("import './TabsContainer.scss';")).toBe(
+      true,
+    );
+    expect(isDeclarativeRouteShellLine('  // a comment-only line')).toBe(true);
+    expect(isDeclarativeRouteShellLine('')).toBe(true);
+    expect(isDeclarativeRouteShellLine('  </Switch>')).toBe(true);
+    expect(isDeclarativeRouteShellLine('        ),')).toBe(true);
+  });
+
+  it('does NOT accept a branch (the safety guarantee)', () => {
+    expect(
+      isDeclarativeRouteShellLine('  if (loadingState === "loading") {'),
+    ).toBe(false);
+    expect(
+      isDeclarativeRouteShellLine('    return <DelayedSpinner delay={0} />;'),
+    ).toBe(false);
+  });
+
+  it('does NOT accept a setState / effect / handler body line', () => {
+    expect(isDeclarativeRouteShellLine('    setLoadingState("ready");')).toBe(
+      false,
+    );
+    expect(
+      isDeclarativeRouteShellLine(
+        '    history.push(url.replace(":budgetId", budgetId));',
+      ),
+    ).toBe(false);
+    expect(
+      isDeclarativeRouteShellLine(
+        '  const [state, setState] = useState(false);',
+      ),
+    ).toBe(false);
+  });
+
+  it('does NOT accept a delegation whose RHS computes (operator or nested call)', () => {
+    // The whole point of the bare-delegation rule is that the logic lives in the
+    // imported helper (itself coverage-gated). A computed RHS hides logic -> stays gated.
+    expect(isDeclarativeRouteShellLine('  const tab = a ? b : c;')).toBe(false);
+    expect(isDeclarativeRouteShellLine('  const x = compute(a) + 1;')).toBe(
+      false,
+    );
+    expect(isDeclarativeRouteShellLine('  const y = f(g(z));')).toBe(false);
+    expect(isDeclarativeRouteShellLine('  const z = a && b;')).toBe(false);
+    expect(isDeclarativeRouteShellLine('  const ok = price > 10;')).toBe(false);
+  });
+
+  it('does NOT accept a real-but-untested function call statement', () => {
+    expect(isDeclarativeRouteShellLine('  doUntestedThing();')).toBe(false);
+    expect(
+      isDeclarativeRouteShellLine('  trackEvent("opened", payload);'),
+    ).toBe(false);
+  });
+
+  it('accepts a branch-free Hono server route registration (opener + bare args)', () => {
+    // The opener forms.
+    expect(isDeclarativeRouteShellLine('budgetSharingRoutes.get(')).toBe(true);
+    expect(isDeclarativeRouteShellLine('app.post(')).toBe(true);
+    expect(isDeclarativeRouteShellLine("app.route('/api', sub);")).toBe(false); // single-line w/ identifier arg -> not the opener form
+    expect(isDeclarativeRouteShellLine('recipesApp.use(')).toBe(true);
+    // The argument lines, each ending in a comma.
+    expect(
+      isDeclarativeRouteShellLine("  '/:id/assignable-members',"),
+    ).toBe(true);
+    expect(isDeclarativeRouteShellLine('  requireAuth,')).toBe(true);
+    expect(
+      isDeclarativeRouteShellLine('  getAssignableMembersHandler,'),
+    ).toBe(true);
+    expect(
+      isDeclarativeRouteShellLine("  requireBudgetAccess('edit'),"),
+    ).toBe(true);
+  });
+
+  it('does NOT accept a route registration that hides logic (the safety guarantee)', () => {
+    // An inline arrow handler on the registration line is real, untested logic.
+    expect(
+      isDeclarativeRouteShellLine("app.get('/x', (c) => {"),
+    ).toBe(false);
+    // A guard call whose arg is an IDENTIFIER (could be a computed permission),
+    // not a bare literal, stays gated.
+    expect(isDeclarativeRouteShellLine('  requireBudgetAccess(perm),')).toBe(
+      false,
+    );
+    // A bare identifier WITHOUT a trailing comma is a statement, not a call arg,
+    // so it must stay gated (a no-op expression statement still needs a test).
+    expect(isDeclarativeRouteShellLine('  someBareStatement;')).toBe(false);
+    expect(isDeclarativeRouteShellLine('  doWork()')).toBe(false);
+  });
+});

@@ -114,6 +114,38 @@ export type GetBudgetSharesResponse = z.infer<
 >;
 
 // ============================================================================
+// ASSIGNABLE-MEMBER ROSTER (shopping-list item assignment, plan slice 7.1b, D12)
+// ============================================================================
+
+/**
+ * One budget member a list item can be assigned to. The minimal identity an
+ * assignee picker needs (D12 guardrail 3): the stable `pgUserId` to write into
+ * `shopping_list_items.asgn`, and a display `label` (the public username when
+ * set, otherwise the email - the same field `/:id/shares` already exposes).
+ * No other PII travels with this roster.
+ *
+ * This is a purpose-built read for assignment only (D12 guardrail 1): it does
+ * NOT touch the `shareDetailsVisibleToAll` privacy feature, and the backend
+ * gates it on budget EDIT access via atomic `budget_access` RLS (guardrail 2),
+ * so the roster is exposed to editors (assignment is an edit capability).
+ */
+export const AssignableMemberSchema = z.object({
+  pgUserId: z.uuid(),
+  label: z.string(),
+});
+
+export type AssignableMember = z.infer<typeof AssignableMemberSchema>;
+
+/**
+ * Response for GET /api/budgets/:id/assignable-members.
+ */
+export const AssignableMembersResponseSchema = z.array(AssignableMemberSchema);
+
+export type AssignableMembersResponse = z.infer<
+  typeof AssignableMembersResponseSchema
+>;
+
+// ============================================================================
 // ERROR RESPONSE SCHEMA
 // ============================================================================
 

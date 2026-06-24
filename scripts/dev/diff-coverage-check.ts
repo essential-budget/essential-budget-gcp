@@ -1,0 +1,496 @@
+#!/usr/bin/env bun
+/**
+ * diff-coverage-check.ts - the loop's "every new line is tested" gate (deliverable #2).
+ *
+ * Fails (exit 1) if any NEW or CHANGED executable line of source is not hit by a test.
+ * This is the mechanical version of James's rule: all newly written code must have
+ * automated tests that validate it. See docs/core-platform/development/loop-driven-development.md.
+ *
+ * Usage:
+ *   bun scripts/dev/diff-coverage-check.ts --base <ref> <root>=<lcov> [<root>=<lcov> ...]
+ * where <root> is the workspace dir the lcov's SF paths are relative to, e.g.
+ *   bun scripts/dev/diff-coverage-check.ts --base HEAD apps/backend=apps/backend/coverage/lcov.info
+ *
+ * Rules:
+ *   - An added line that lcov marks executable (DA) with 0 hits -> UNCOVERED -> fail.
+ *   - A changed source file with NO coverage data at all (no test loaded it) -> fail,
+ *     unless the file carries a `coverage-ignore-file` marker (for type-only files),
+ *     or every changed CODE line is declarative route-shell wiring (a top-level
+ *     router/tabs container that can only be exercised by e2e; see
+ *     `isDeclarativeRouteShellLine`).
+ *   - Non-executable added lines (comments, types, blanks) are ignored: they never
+ *     appear as DA records.
+ *   - Lines bun's (V8) coverage provably mis-reports as DA:0 are exempted by
+ *     `coverageExemptLines` (see that function). The exemption is narrow and only
+ *     fires when execution provably reached the line, so real gaps still fail.
+ */
+import { execSync } from 'node:child_process';
+import { readFileSync, existsSync } from 'node:fs';
+import { resolve, join } from 'node:path';
+
+const sh = (cmd: string): string => {
+  try {
+    return execSync(cmd, {
+      shell: '/bin/bash',
+      encoding: 'utf8',
+      maxBuffer: 64 * 1024 * 1024,
+    });
+  } catch {
+    return '';
+  }
+};
+
+/**
+ * Lines the gate must NOT require coverage for, because bun's (V8) coverage
+ * mis-reports them as DA:0 even though they executed:
+ *
+ *  - Rule 1 (multi-line tagged-template continuation): bun does not credit the
+ *    closing-backtick line of a multi-line TAGGED template (e.g. a `this.sqlClient`
+ *    ...`` query) nor a `return` on the very next line. A character lexer that
+ *    tracks string / comment / template state finds the real template boundaries
+ *    (so a backtick inside a string or comment can never trigger this), and the
+ *    exemption fires ONLY when the template's OPENING line is covered: if the
+ *    tag/await ran, synchronous control flow provably reached the close line and
+ *    the `return` after it, so a DA:0 there is provably bun's false-negative, not
+ *    an untested line. Nothing else after the template is exempted.
+ *  - Rule 2 (closing-structure line): a line that is only closing punctuation
+ *    (`}`, `)`, `]`, `;`, `,`, a lone backtick) is structural, not an executable
+ *    target; mainstream coverage tools never count it.
+ *
+ * SAFE: a genuinely untested line (a call, a body statement, a return with no
+ * covered multi-line template directly above it) is never exempted, so real gaps
+ * still fail. Exported for direct unit testing (diff-coverage-check.test.ts).
+ *
+ * Known limitation (accepted): the lexer does not parse regex literals, so a
+ * regex whose source contains a backtick immediately after a word char (e.g.
+ * `/x`/`) could be mis-read as a template open. This shape is essentially never
+ * written (the repo's backtick-regexes are markdown fences, where the char before
+ * the backtick is `/` or an escape, so none qualify), and it would only matter
+ * with a second such construct plus a covered open line. Not handled, to avoid
+ * the regex-vs-division ambiguity introducing new bugs in the safety net.
+ */
+/**
+ * Did the STATEMENT that opens a multi-line tagged template execute? The
+ * template's backtick can sit on a continuation line (e.g.
+ * `const rows = await this.sqlClient<Generic>` <newline> `` `...` ``), and bun
+ * sometimes records the backtick continuation line as DA:0 while the statement
+ * START (the assignment/await) is covered - and, separately, lcov merge can key
+ * the backtick line's hit count under a different SF path so it reads as
+ * undefined for this file. So we treat the template as executed if the backtick
+ * line OR any line of its contiguous statement lead-in directly above it is
+ * covered. The lead-in is bounded (<= 6 lines) and stops at a statement boundary
+ * (a line ending in `;`, `{`, or `}`), so this never reaches up into an
+ * unrelated earlier statement.
+ */
+function templateOpenStatementCovered(
+  src: string[],
+  cov: Map<number, number>,
+  openLine: number,
+): boolean {
+  if ((cov.get(openLine) ?? 0) > 0) return true;
+  for (let ln = openLine - 1, steps = 0; ln >= 1 && steps < 6; ln--, steps++) {
+    const code = src[ln - 1]
+      .replace(/\/\*.*?\*\//g, '')
+      .replace(/\/\/.*$/, '')
+      .trimEnd();
+    if (code.trim() === '') continue;
+    // A line ending in `;` `{` or `}` is the END of a PRIOR statement (or a block
+    // boundary), so the template's own statement starts BELOW it. Stop here WITHOUT
+    // crediting that prior statement's coverage, so we never borrow an unrelated
+    // covered line's hit count.
+    if (/[;{}]$/.test(code)) break;
+    if ((cov.get(ln) ?? 0) > 0) return true;
+  }
+  return false;
+}
+
+export function coverageExemptLines(
+  src: string[],
+  cov: Map<number, number>,
+): Set<number> {
+  const exempt = new Set<number>();
+
+  // Rule 1: the continuation of an EXECUTED multi-line tagged-template literal.
+  // A character lexer tracks string / line-comment / block-comment / template
+  // state across the whole file, so a backtick inside a string or a comment can
+  // NEVER masquerade as a template delimiter (that fragility could otherwise
+  // exempt an unrelated untested line - the whole point is to not mask real gaps).
+  let mode: 'code' | 'block' = 'code'; // block = inside a /* ... */ comment
+  let tmplOpen: number | null = null; // 1-indexed line a multi-line template opened on
+  let tmplTagged = false;
+  for (let i = 0; i < src.length; i++) {
+    const line = src[i];
+    const lineNo = i + 1;
+    let j = 0;
+    while (j < line.length) {
+      if (tmplOpen !== null) {
+        // Inside a template literal: find its unescaped closing backtick.
+        const c = line[j];
+        if (c === '\\') {
+          j += 2;
+        } else if (c === '$' && line[j + 1] === '{') {
+          // Skip a ${ ... } interpolation (balanced braces on this line).
+          j += 2;
+          let depth = 1;
+          while (j < line.length && depth > 0) {
+            if (line[j] === '{') depth++;
+            else if (line[j] === '}') depth--;
+            j++;
+          }
+        } else if (c === '`') {
+          const closeLine = lineNo;
+          // Only a MULTI-line template, whose opening line actually executed: if
+          // the tag/await ran, synchronous control flow provably reached the
+          // close line and a `return` right after it, so a DA:0 there is provably
+          // bun's false-negative, not an untested line.
+          if (
+            tmplTagged &&
+            tmplOpen < closeLine &&
+            templateOpenStatementCovered(src, cov, tmplOpen)
+          ) {
+            exempt.add(closeLine);
+            const next = (src[closeLine] ?? '').trim(); // line after the close
+            if (/^return\b/.test(next)) exempt.add(closeLine + 1);
+          }
+          tmplOpen = null;
+          tmplTagged = false;
+          j++;
+        } else {
+          j++;
+        }
+        continue;
+      }
+      if (mode === 'block') {
+        const end = line.indexOf('*/', j);
+        if (end === -1) {
+          j = line.length;
+        } else {
+          j = end + 2;
+          mode = 'code';
+        }
+        continue;
+      }
+      // Normal code.
+      const c = line[j];
+      const two = line.slice(j, j + 2);
+      if (two === '//') {
+        j = line.length; // rest of line is a comment
+      } else if (two === '/*') {
+        mode = 'block';
+        j += 2;
+      } else if (c === '"' || c === "'") {
+        j++; // skip the string literal
+        while (j < line.length && line[j] !== c) {
+          if (line[j] === '\\') j++;
+          j++;
+        }
+        j++;
+      } else if (c === '`') {
+        const before = line.slice(0, j).trimEnd();
+        tmplTagged = /[\w)\]>]$/.test(before); // tag = identifier / ) / ] / > before `
+        tmplOpen = lineNo;
+        j++;
+      } else {
+        j++;
+      }
+    }
+  }
+
+  // Rule 2: closing-structure-only lines (after stripping any trailing comment).
+  for (let i = 0; i < src.length; i++) {
+    const code = src[i]
+      .replace(/\/\*.*?\*\//g, '')
+      .replace(/\/\/.*$/, '')
+      .trim();
+    if (code !== '' && /^[)\]};,`]+$/.test(code)) exempt.add(i + 1);
+  }
+
+  return exempt;
+}
+
+/**
+ * Classify whether a CHANGED source line is "declarative route-shell wiring": the
+ * kind of code that lives in a top-level router/tabs container which eagerly imports
+ * the whole feature stack (+ Ionic's router) and so is NEVER loaded by a Vitest unit
+ * test - it is exercised by e2e instead. This is NOT bun mis-reporting coverage (that
+ * is `coverageExemptLines`); it is a file with NO coverage record at all because no
+ * unit test can import it without pulling the entire app.
+ *
+ * A line qualifies ONLY if it is provably non-logic:
+ *  - a `lazy(() => import('...'))` route-component declaration (one line or split),
+ *  - a JSX route-registration element and its attributes / children / closers
+ *    (`<Route>`, `<Redirect>`, `<Suspense>`, `path=`, `exact`, `from=`/`to=`,
+ *    `component=`, `render={() => (`, a self-closing `<Page />`, `</Suspense>`, etc.),
+ *  - a branch-free SERVER route registration on a Hono-style router - the opener
+ *    `router.get(` / `.post(` / `.route(` etc., a bare string-literal path/prefix
+ *    argument, and bare middleware/handler reference arguments (`requireAuth,`,
+ *    `getXHandler,`, or a single guard call with only literal args like
+ *    `requireBudgetAccess('edit'),`). The handler's LOGIC must live in an imported,
+ *    independently coverage-gated function (an inline arrow handler does NOT
+ *    qualify and stays gated); this only credits the registration's wiring,
+ *    exercised at integration/e2e level - the server analog of `<Route .../>`,
+ *  - an `import ... from '...'` / `export ... from '...'` statement,
+ *  - a BARE delegation `const NAME = helper(args);` whose right-hand side is a single
+ *    call expression with NO operators (so it cannot hide a computed/branching value).
+ *    The delegated logic must live in the imported helper, which is independently
+ *    coverage-gated; the shell's call site is integration-level, covered by e2e.
+ *
+ * Anything with real control flow or computation (an `if`, a `&&`/`||`/`?:`, an
+ * arithmetic/comparison expression, a `useEffect`/handler body, a `setState`, a
+ * `return` of a computed value) does NOT qualify, so such a file still fails the
+ * no-coverage gate until it is tested or its logic is extracted to a tested helper.
+ *
+ * Exported for direct unit testing (diff-coverage-check.test.ts).
+ */
+export function isDeclarativeRouteShellLine(line: string): boolean {
+  const t = line
+    .replace(/\/\*.*?\*\//g, '')
+    .replace(/\/\/.*$/, '')
+    .trim();
+  if (t === '') return true; // blank-after-comment
+
+  // Pure structural closers / openers used by multi-line JSX + lazy() splits.
+  if (/^[)\]}>;,`(]+$/.test(t)) return true;
+  if (/^\/>$/.test(t)) return true; // self-closing JSX tag end:  />
+  if (/^<\/[A-Za-z][\w.]*>$/.test(t)) return true; // </Suspense>, </Switch>
+
+  // import / export ... from '...'  (module wiring, never an executable DA line).
+  if (/^(import|export)\b.*\bfrom\b\s*['"][^'"]+['"];?$/.test(t)) return true;
+  if (/^import\s+['"][^'"]+['"];?$/.test(t)) return true; // side-effect import
+
+  // lazy(() => import('...')) route-component declaration, single line or split open.
+  if (/^const\s+\w+\s*=\s*lazy\(\s*$/.test(t)) return true;
+  if (/^const\s+\w+\s*=\s*lazy\(\(\)\s*=>\s*import\([^)]*\)\s*\)?;?$/.test(t))
+    return true;
+  if (/^\(\)\s*=>\s*import\([^)]*\)\s*,?$/.test(t)) return true; // the split body line
+
+  // JSX route-registration element lines (open tags, the standard attributes, the
+  // render-prop opener, a self-closing page element, and the bare wrapper tags).
+  if (/^<(Route|Redirect|Switch|Suspense|IonRouterOutlet|IonTabs)\b/.test(t))
+    return true;
+  if (
+    /^(exact|path=|from=|to=|component=|fallback=|render=|key=|slot=)/.test(t)
+  )
+    return true;
+  if (/^render=\{\(\)\s*=>\s*\(?$/.test(t)) return true;
+  if (/^<[A-Z][\w.]*\s*\/>$/.test(t)) return true; // <RecipesPage />
+
+  // Branch-free SERVER route registration on a Hono-style router. The opener
+  // `app.get(` / `router.post(` / `.route(` etc. - a method call on a router
+  // identifier whose only same-line content is the call open (the path,
+  // middleware and handler arguments appear on their OWN lines below). An inline
+  // handler (`(c) =>` or a `{`-bodied function on the same line) does NOT match.
+  if (
+    /^[\w.]+\.(get|post|put|patch|delete|options|head|all|route|use|on)\(\s*$/.test(
+      t,
+    )
+  )
+    return true;
+  // The registration's arguments, EACH on its own line and ending in a comma so
+  // it is unambiguously a call argument (never a bare statement):
+  //  - a string-literal path/prefix: `'/:id/assignable-members',`
+  if (/^['"][^'"]*['"]\s*,$/.test(t)) return true;
+  //  - a bare middleware/handler REFERENCE (an identifier, no parens, so it cannot
+  //    be inline logic): `requireAuth,` / `getAssignableMembersHandler,`
+  if (/^[A-Za-z_$][\w$]*\s*,$/.test(t)) return true;
+  //  - a single guard call whose args are ONLY string/number/boolean literals (no
+  //    identifiers, no operators, no inline handler): `requireBudgetAccess('edit'),`
+  if (
+    /^[\w.]+\((\s*(['"][^'"]*['"]|\d+(\.\d+)?|true|false)\s*,?)*\s*\)\s*,$/.test(
+      t,
+    )
+  )
+    return true;
+
+  // Bare delegation to an extracted helper: `const x = callee(args);` where the
+  // right-hand side is exactly ONE call expression - a dotted-identifier callee and
+  // an argument list with no nested calls and no operators. The delegated logic
+  // lives in the imported helper, which is independently coverage-gated; this only
+  // credits the shell's call SITE. Anything with an operator (`a && b`, `x ? y : z`,
+  // `n + 1`) or a nested call is NOT a bare delegation and stays gated.
+  const delegation = t.match(/^const\s+\w+\s*=\s*([\w.]+)\(([^()]*)\);$/);
+  if (delegation) {
+    const args = delegation[2];
+    if (!/[?&|+\-*/<>=!]/.test(args)) return true;
+  }
+
+  return false;
+}
+
+if (import.meta.main) {
+  // ---- args ------------------------------------------------------------------
+  const argv = process.argv.slice(2);
+  let base = 'HEAD';
+  const lcovEntries: { root: string; file: string }[] = [];
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === '--base') {
+      base = argv[++i] ?? 'HEAD';
+      continue;
+    }
+    const eq = argv[i].indexOf('=');
+    if (eq > 0)
+      lcovEntries.push({
+        root: argv[i].slice(0, eq),
+        file: argv[i].slice(eq + 1),
+      });
+  }
+
+  const repoRoot = sh('git rev-parse --show-toplevel').trim();
+  const toRepoRel = (root: string, sf: string): string => {
+    const abs = sf.startsWith('/') ? sf : resolve(repoRoot, root, sf);
+    return abs.startsWith(repoRoot) ? abs.slice(repoRoot.length + 1) : sf;
+  };
+
+  // ---- 1. parse lcov -> Map<repoRelFile, Map<line, hits>> --------------------
+  const cov = new Map<string, Map<number, number>>();
+  for (const { root, file } of lcovEntries) {
+    if (!existsSync(file)) {
+      console.error(
+        `⚠️  diff-coverage: lcov not found: ${file} (did coverage run for ${root}?)`,
+      );
+      continue;
+    }
+    let cur: string | null = null;
+    for (const line of readFileSync(file, 'utf8').split('\n')) {
+      if (line.startsWith('SF:')) {
+        cur = toRepoRel(root, line.slice(3).trim());
+        if (!cov.has(cur)) cov.set(cur, new Map());
+      } else if (line.startsWith('DA:') && cur) {
+        const [ln, hits] = line.slice(3).split(',').map(Number);
+        const m = cov.get(cur)!;
+        m.set(ln, Math.max(m.get(ln) ?? 0, hits));
+      } else if (line === 'end_of_record') {
+        cur = null;
+      }
+    }
+  }
+
+  // ---- 2. which source files/lines are new or changed ------------------------
+  const isSource = (f: string): boolean =>
+    /^(apps\/[^/]+|packages\/[^/]+)\/src\/.*\.(ts|tsx)$/.test(f) &&
+    !/\.(test|spec)\.(ts|tsx)$/.test(f) &&
+    !/__tests__\//.test(f) &&
+    !/\.d\.ts$/.test(f) &&
+    !/types\.generated\.ts$/.test(f);
+
+  const changed = new Map<string, Set<number>>();
+
+  // tracked: unstaged + staged added lines (-U0 = added lines only)
+  const tracked = new Set(
+    `${sh(`git diff --name-only ${base}`)}\n${sh('git diff --name-only --cached')}`
+      .split('\n')
+      .map((s) => s.trim())
+      .filter(Boolean),
+  );
+  for (const f of tracked) {
+    if (!isSource(f)) continue;
+    const diff = sh(
+      `git diff -U0 --no-color ${base} -- "${f}"; git diff -U0 --no-color --cached -- "${f}"`,
+    );
+    const set = changed.get(f) ?? new Set<number>();
+    let newLine = 0;
+    for (const l of diff.split('\n')) {
+      const m = l.match(/^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/);
+      if (m) {
+        newLine = parseInt(m[1], 10);
+      } else if (l.startsWith('+') && !l.startsWith('+++')) {
+        set.add(newLine);
+        newLine++;
+      }
+    }
+    if (set.size) changed.set(f, set);
+  }
+
+  // untracked new files: every line is added
+  for (const f of sh('git ls-files --others --exclude-standard')
+    .split('\n')
+    .map((s) => s.trim())
+    .filter(Boolean)) {
+    if (!isSource(f)) continue;
+    const lines = readFileSync(join(repoRoot, f), 'utf8').split('\n').length;
+    const set = new Set<number>();
+    for (let i = 1; i <= lines; i++) set.add(i);
+    changed.set(f, set);
+  }
+
+  // Keep only added lines that are actual CODE. Comments/blank lines never need a test,
+  // and (since edits shift line numbers) must never be matched against coverage records.
+  const isCodeLine = (t: string): boolean => {
+    const s = t.trim();
+    return (
+      s !== '' &&
+      !s.startsWith('//') &&
+      !s.startsWith('/*') &&
+      !s.startsWith('*') &&
+      !s.startsWith('*/')
+    );
+  };
+  for (const [f, lines] of [...changed]) {
+    const p = join(repoRoot, f);
+    if (!existsSync(p)) continue;
+    const src = readFileSync(p, 'utf8').split('\n');
+    for (const ln of [...lines])
+      if (!isCodeLine(src[ln - 1] ?? '')) lines.delete(ln);
+    if (lines.size === 0) changed.delete(f);
+  }
+
+  // ---- 3. flag uncovered new lines + untested new files ----------------------
+  const uncovered = new Map<string, number[]>();
+  const noData: string[] = [];
+  for (const [f, lines] of changed) {
+    const src0 = existsSync(join(repoRoot, f))
+      ? readFileSync(join(repoRoot, f), 'utf8')
+      : '';
+    if (src0.includes('coverage-ignore-file')) continue;
+    const m = cov.get(f);
+    if (!m) {
+      // No coverage record at all: no unit test loaded this file. That is a real gap
+      // UNLESS every changed CODE line is declarative route-shell wiring (lazy-route
+      // declarations + branch-free <Route> JSX + a bare delegation to a tested
+      // helper) - a top-level router/tabs container can't be unit-loaded without the
+      // whole app, so its wiring is verified by e2e. Any real-logic changed line
+      // keeps the file failing here.
+      const srcLines = src0.split('\n');
+      const allWiring =
+        lines.size > 0 &&
+        [...lines].every((ln) =>
+          isDeclarativeRouteShellLine(srcLines[ln - 1] ?? ''),
+        );
+      if (!allWiring) noData.push(f);
+      continue;
+    }
+    // Drop bun's provable false-negatives (multi-line tagged-template continuations,
+    // closing-structure lines) so genuinely-tested code is not false-failed.
+    const exempt = coverageExemptLines(src0.split('\n'), m);
+    for (const ln of lines) {
+      if (m.get(ln) === 0 && !exempt.has(ln)) {
+        if (!uncovered.has(f)) uncovered.set(f, []);
+        uncovered.get(f)!.push(ln);
+      }
+    }
+  }
+
+  if (uncovered.size === 0 && noData.length === 0) {
+    console.log(
+      '✅ diff coverage: every new/changed line of source is exercised by a test',
+    );
+    process.exit(0);
+  }
+  if (noData.length) {
+    console.log(
+      '❌ diff coverage: changed source files with NO test coverage (no test loaded them):',
+    );
+    for (const f of noData) console.log(`     ${f}`);
+  }
+  if (uncovered.size) {
+    console.log(
+      '❌ diff coverage: new/changed executable lines not hit by any test:',
+    );
+    for (const [f, lns] of uncovered)
+      console.log(`     ${f}: lines ${lns.sort((a, b) => a - b).join(', ')}`);
+  }
+  console.log(
+    '   (add a test that exercises them, or mark a type-only file with a coverage-ignore-file comment)',
+  );
+  process.exit(1);
+}

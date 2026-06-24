@@ -1,0 +1,8 @@
+# Private real-receipt fixtures. Real receipts carry PII (emails, card
+# digits, addresses, account numbers) and must never enter git history.
+# run-golden-receipts.ts reads golden-local/ if it exists, so you get
+# real-world parse coverage locally without committing anything.
+golden-local/
+
+# Scratch space for dropping receipts before sorting them into fixtures.
+temp/

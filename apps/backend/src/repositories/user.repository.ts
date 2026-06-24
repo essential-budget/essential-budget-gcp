@@ -12,6 +12,14 @@ import {
   createBudgetRepository,
   type BudgetRepository,
 } from './budget.repository';
+import { createReceiptRepository } from './receipt.repository';
+import {
+  contributorKey,
+  resolveContributorSecret,
+  CONTRIBUTOR_KEY_SECRET_ENV,
+} from '../services/community-contributor-key';
+import { scheduleReceiptImageCleanup } from '../services/receipt-storage.service';
+import { enqueueStorageDeletions } from './storage-deletion.repository';
 
 /**
  * A budget the deleted user belonged to, captured before fn_delete_user
@@ -337,15 +345,43 @@ export class UserRepository extends BaseRepository<User> {
     const affectedBudgets = await this.getBudgetsAffectedByUserDeletion(userId);
     const deletedUserFirebaseUid = await this.getFirebaseUid(userId);
 
-    // row-security-ignore: Called after route-level authorization validates user owns account
-    await this.sqlClient`
-      SELECT fn_delete_user(
-        ${userId}::uuid,
-        ${auditContext?.ipAddress ?? null},
-        ${auditContext?.userAgent ?? null},
-        ${auditContext?.correlationId ?? null}
-      )
-    `;
+    // Receipt lifecycle (Plan 2.5): the user's sole-owned budgets cascade-delete
+    // with the account, taking their receipt rows, but the Storage image objects
+    // do not. Collect the image paths BEFORE deletion and schedule cleanup AFTER
+    // it commits (an aborted delete must not lose images). Also purge the user's
+    // staged community-price facts, keyed by the one-way contributor_key, since
+    // facts for their receipts in budgets shared with another owner survive the
+    // cascade. The weekly backstop is the safety net for both.
+    const receiptRepository = createReceiptRepository({
+      correlationId: this.correlationId,
+      transactionClient: this.transactionClient,
+      eventQueue: this.eventQueue,
+      firebaseUid: this.firebaseUid,
+    });
+    const receiptImagePaths =
+      await receiptRepository.listImagePathsForSoleOwnedBudgets(userId);
+    await this.purgeStagedContributionFacts(userId);
+
+    await this.executeInTransaction(async () => {
+      // row-security-ignore: Called after route-level authorization validates user owns account
+      await this.sqlClient`
+        SELECT fn_delete_user(
+          ${userId}::uuid,
+          ${auditContext?.ipAddress ?? null},
+          ${auditContext?.userAgent ?? null},
+          ${auditContext?.correlationId ?? null}
+        )
+      `;
+      // Durable image-deletion outbox (Fix A): enqueue the sole-owned budgets'
+      // receipt object paths in the SAME transaction as the account cascade, so
+      // an aborted delete never loses them and a committed one always has a
+      // durable to-delete record the drain cron retries until Storage confirms.
+      await enqueueStorageDeletions(this.sqlClient, receiptImagePaths);
+    });
+
+    // Post-commit best-effort immediate attempt (the drain cron is the
+    // guarantee; the weekly orphan sweep is the defense-in-depth backstop).
+    scheduleReceiptImageCleanup(receiptImagePaths);
 
     // Notify remaining members of shared budgets. publishEvent queues these
     // when an eventQueue is present (flushed post-commit) and publishes
@@ -354,6 +390,29 @@ export class UserRepository extends BaseRepository<User> {
       affectedBudgets,
       this.firebaseUid ?? deletedUserFirebaseUid ?? undefined,
     );
+  }
+
+  /**
+   * Purge the deleted user's staged community-price facts, keyed by the one-way
+   * contributor_key (the facts table has no user FK). Best-effort: no
+   * contributor secret means no pool in this environment, and a transient
+   * failure must not block account deletion; the weekly backstop is the
+   * guarantee. Published, k-anonymized rollups are unaffected (decision 8).
+   */
+  private async purgeStagedContributionFacts(userId: string): Promise<void> {
+    if (!process.env[CONTRIBUTOR_KEY_SECRET_ENV]) return; // no pool in this env
+    try {
+      const key = contributorKey(userId, resolveContributorSecret());
+      // row-security-ignore: facts carry no user FK; keyed by the one-way HMAC
+      // of the deleted user's id.
+      await this.sqlClient`
+        DELETE FROM shared_price_facts WHERE contributor_key = ${key}
+      `;
+    } catch (error) {
+      console.error('[UserRepository] staged-fact purge on delete failed', {
+        error,
+      });
+    }
   }
 
   /**

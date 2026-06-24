@@ -32,7 +32,13 @@ export class SanitizedApiError extends Error {
   }
 }
 
-const NEVER_RETRY_CODES = [
+/**
+ * SanitizedApiError codes that must never be retried. Exported so callers
+ * with their own retry loops (e.g. the receipt batch upload orchestrator)
+ * classify failures the same way: these are terminal 4xx-class outcomes
+ * (premium/quota/validation), not transient.
+ */
+export const NEVER_RETRY_CODES = [
   'RATE_LIMITED',
   'BAD_REQUEST',
   'UNAUTHORIZED',

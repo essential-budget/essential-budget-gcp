@@ -63,7 +63,7 @@ const subscriptionProto = Object.getPrototypeOf(createSubscriptionService());
 const subscriptionSpy = spyOn(
   subscriptionProto,
   'getSubscriptionStatus',
-).mockResolvedValue({ isPremium: true, tier: 'premium' });
+).mockResolvedValue({ isPremium: true, tier: 'premium', premiumSince: null });
 
 afterAll(() => {
   verifyIdTokenSpy.mockRestore();

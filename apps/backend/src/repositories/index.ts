@@ -19,6 +19,11 @@ export { ThemeRepository } from './theme.repository';
 export { IconSetRepository } from './icon-set.repository';
 export { GoogleFontsRepository } from './google-fonts.repository';
 export { AppUpdateRepository } from './app-update.repository';
+export { ReceiptRepository } from './receipt.repository';
+export { ShoppingListRepository } from './shopping-list.repository';
+export { RecipeRepository } from './recipe.repository';
+export { PublishedItemSetRepository } from './published-item-set.repository';
+export { ProductMappingRepository } from './product-mapping.repository';
 export { BaseRepository } from './base.repository';
 
 // Export factory functions (REQUIRED - use these for request isolation)
@@ -37,6 +42,12 @@ export { createThemeRepository } from './theme.repository';
 export { createIconSetRepository } from './icon-set.repository';
 export { createGoogleFontsRepository } from './google-fonts.repository';
 export { createAppUpdateRepository } from './app-update.repository';
+export { createReceiptRepository } from './receipt.repository';
+export { createShoppingListRepository } from './shopping-list.repository';
+export { createRecipeRepository } from './recipe.repository';
+export { createPublishedItemSetRepository } from './published-item-set.repository';
+export { createProductMappingRepository } from './product-mapping.repository';
+export { createReceiptShareSettingsRepository } from './receipt-share-settings.repository';
 export {
   OnboardingAnalyticsRepository,
   createOnboardingAnalyticsRepository,

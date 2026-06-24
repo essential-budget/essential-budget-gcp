@@ -46,6 +46,13 @@ export {
   type BaseBackupItem,
   type BaseFullSchedule,
   type BaseOneTimeSchedule,
+  // Receipt backup schemas + types (receipt plan 1 section 6)
+  baseReceiptBackupSchema,
+  baseReceiptLineItemBackupSchema,
+  baseMerchantAliasBackupSchema,
+  type BaseReceiptBackup,
+  type BaseReceiptLineItemBackup,
+  type BaseMerchantAliasBackup,
 } from './base';
 
 // Export normalizer for testing

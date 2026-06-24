@@ -5,6 +5,8 @@ export const ROUTES = {
   BUDGET_TRACKER: '/tracker',
   BUDGET_TRACKER_BUDGETS: '/tracker/budgets',
   BUDGET_TRACKER_PUBLIC_BUDGET: '/budgets/:budgetId/public',
+  // Public, unauthenticated view of a published list/recipe snapshot by slug (D8).
+  PUBLISHED_VIEW: '/published/:slug',
   BUDGET_TRACKER_ONBOARDING_AI: '/tracker/onboarding/ai',
   BUDGET_TRACKER_TABS: '/tracker/budget/:budgetId',
   BUDGET_TRACKER_SETUP: '/tracker/budget/:budgetId/setup',
@@ -15,6 +17,12 @@ export const ROUTES = {
   BUDGET_TRACKER_PLANNER_VIEW: '/tracker/budget/:budgetId/planner/:viewMode',
   BUDGET_TRACKER_MORE: '/tracker/budget/:budgetId/more',
   BUDGET_TRACKER_HISTORY: '/tracker/budget/:budgetId/history',
+  BUDGET_TRACKER_RECEIPTS: '/tracker/budget/:budgetId/receipts',
+  BUDGET_TRACKER_SHOPPING_LISTS: '/tracker/budget/:budgetId/shopping-lists',
+  BUDGET_TRACKER_SHOPPING_LIST_DETAIL:
+    '/tracker/budget/:budgetId/shopping-lists/:listId',
+  BUDGET_TRACKER_RECIPES: '/tracker/budget/:budgetId/recipes',
+  BUDGET_TRACKER_RECIPE_DETAIL: '/tracker/budget/:budgetId/recipes/:recipeId',
   BUDGET_TRACKER_REPORTS: '/tracker/budget/:budgetId/reports',
   BUDGET_TRACKER_REPORTS_CHART:
     '/tracker/budget/:budgetId/reports/charts/:chartName',
@@ -33,13 +41,7 @@ export const ROUTES = {
   PROFILE_BUDGETS: '/profiles/:username/budgets',
   PROFILE_THEMES: '/profiles/:username/themes',
   PROFILE_ICON_SETS: '/profiles/:username/icon-sets',
-  // Receipt Scanner (ON HOLD)
-  // RECEIPT_SCANNER: '/receipt-scanner',
-  // RECEIPT_DETAILS: '/receipt/:id',
-  // RECEIPT_LIST: '/receipts',
-  // Price Intelligence / Shopping Lists (ON HOLD)
-  // PRICE_INSIGHTS: '/price-insights',
-  // GROCERY_LIST: '/grocery-list',
+  PROFILE_LISTS: '/profiles/:username/lists',
   // User Pages
   USER: '/user',
   USER_BILLING: '/user/billing',

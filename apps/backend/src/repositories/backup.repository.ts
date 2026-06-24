@@ -22,6 +22,7 @@ import {
   createAccountRepository,
   createCategoryRepository,
   createItemRepository,
+  createReceiptRepository,
 } from './index';
 
 /**
@@ -36,6 +37,59 @@ interface ImportResult {
   itemCount: number;
   accountCount: number;
   categoryCount: number;
+}
+
+// Receipt backup row shapes (receipts tables are not in types.generated yet;
+// regenerate with db:generate-types after migration 074 and swap these out)
+interface ReceiptBackupRow {
+  id: string;
+  paid_from_account_id: string | null;
+  parse_status: string;
+  merchant_raw: string | null;
+  merchant_normalized: string | null;
+  store_address_raw: string | null;
+  store_city: string | null;
+  store_state: string | null;
+  store_postal: string | null;
+  store_country: string | null;
+  receipt_date: Date | null;
+  subtotal_amount: number | null;
+  tax_amount: number | null;
+  tip_amount: number | null;
+  total_amount: number | null;
+  currency: string;
+  image_path: string | null;
+  thumbnail_path: string | null;
+  image_phash: string | null;
+  image_sha256: string | null;
+  parse_model: string | null;
+  parse_confidence: string | number | null;
+  user_corrected: boolean;
+  fingerprint: string | null;
+}
+
+interface ReceiptLineBackupRow {
+  receipt_id: string;
+  line_no: number;
+  raw_text: string;
+  name_normalized: string | null;
+  brand: string | null;
+  product_canonical: string | null;
+  quantity: string | number | null;
+  unit: string | null;
+  unit_price: number | null;
+  total_price: number;
+  is_discount: boolean;
+  category_hint: string | null;
+  is_taxable: boolean | null;
+  is_tax_deductible: boolean;
+  taxonomy_version: number;
+}
+
+interface MerchantAliasBackupRow {
+  receipt_merchant: string;
+  bank_descriptor: string;
+  confirmed_count: number;
 }
 
 /**
@@ -74,48 +128,76 @@ export class BackupRepository extends BaseRepository<unknown> {
 
     // Fetch all related data in parallel
     // row-security-ignore: Budget access verified above (lines 64-70). All queries filter by budget_id.
-    const [accounts, categories, items, schedules, monthlyDates, weekdays] =
-      await Promise.all([
-        this.sqlClient<AccountRow[]>`
+    const [
+      accounts,
+      categories,
+      items,
+      schedules,
+      monthlyDates,
+      weekdays,
+      receiptRows,
+      receiptLineRows,
+      aliasRows,
+    ] = await Promise.all([
+      this.sqlClient<AccountRow[]>`
         SELECT * FROM accounts
         WHERE budget_id = ${budgetId}
         ORDER BY sort_order, name
       `,
-        this.sqlClient<CategoryRow[]>`
+      this.sqlClient<CategoryRow[]>`
         SELECT * FROM categories
         WHERE budget_id = ${budgetId}
         ORDER BY sort_order, name
       `,
-        // row-security-ignore: Budget access verified above (lines 64-70), budget_id filter applied
-        this.sqlClient<ItemRow[]>`
+      // row-security-ignore: Budget access verified above (lines 64-70), budget_id filter applied
+      this.sqlClient<ItemRow[]>`
         SELECT * FROM items
         WHERE budget_id = ${budgetId}
         ORDER BY sort_order, name
       `,
-        // row-security-ignore: JOINs through items table which has budget_id filter
-        this.sqlClient<ScheduleRow[]>`
+      // row-security-ignore: JOINs through items table which has budget_id filter
+      this.sqlClient<ScheduleRow[]>`
         SELECT s.* FROM schedules s
         INNER JOIN items i ON s.item_id = i.id
         WHERE i.budget_id = ${budgetId}
         ORDER BY s.item_id
       `,
-        // row-security-ignore: JOINs through items table which has budget_id filter
-        this.sqlClient<ScheduleMonthlyDateRow[]>`
+      // row-security-ignore: JOINs through items table which has budget_id filter
+      this.sqlClient<ScheduleMonthlyDateRow[]>`
         SELECT smd.* FROM schedule_monthly_dates smd
         INNER JOIN schedules s ON smd.schedule_id = s.id
         INNER JOIN items i ON s.item_id = i.id
         WHERE i.budget_id = ${budgetId}
         ORDER BY smd.schedule_id, smd.day_of_month
       `,
-        // row-security-ignore: JOINs through items table which has budget_id filter
-        this.sqlClient<ScheduleWeekdayRow[]>`
+      // row-security-ignore: JOINs through items table which has budget_id filter
+      this.sqlClient<ScheduleWeekdayRow[]>`
         SELECT sw.* FROM schedule_weekdays sw
         INNER JOIN schedules s ON sw.schedule_id = s.id
         INNER JOIN items i ON s.item_id = i.id
         WHERE i.budget_id = ${budgetId}
         ORDER BY sw.schedule_id, sw.day_of_week
       `,
-      ]);
+      // Receipts + line items + learned aliases (receipt plan 1 section 6)
+      // row-security-ignore: Budget access verified above, budget_id filter applied
+      this.sqlClient<ReceiptBackupRow[]>`
+        SELECT * FROM receipts
+        WHERE budget_id = ${budgetId}
+        ORDER BY created_at
+      `,
+      // row-security-ignore: Budget access verified above, budget_id filter applied
+      this.sqlClient<ReceiptLineBackupRow[]>`
+        SELECT * FROM receipt_line_items
+        WHERE budget_id = ${budgetId}
+        ORDER BY receipt_id, line_no
+      `,
+      // row-security-ignore: Budget access verified above, budget_id filter applied
+      this.sqlClient<MerchantAliasBackupRow[]>`
+        SELECT * FROM merchant_aliases
+        WHERE budget_id = ${budgetId}
+        ORDER BY receipt_merchant, bank_descriptor
+      `,
+    ]);
 
     // Build lookup maps for schedule-related data
     const monthlyDatesMap = new Map<string, number[]>();
@@ -274,6 +356,80 @@ export class BackupRepository extends BaseRepository<unknown> {
           trk: i.track_actuals ?? false,
           sch: itemSchedules, // Include actual schedule data
         };
+      }),
+      // Receipts (receipt plan 1 section 6): parsed data, line items, and
+      // image references. The backup format is name-based, so event
+      // attachments cannot survive restore and are not exported; paidFrom
+      // is exported as the account NAME and remapped on restore.
+      ...(receiptRows.length > 0 && {
+        receipts: receiptRows.map((r) => {
+          const paidFromAccount = r.paid_from_account_id
+            ? accounts.find((a) => a.id === r.paid_from_account_id)?.name
+            : undefined;
+          const receiptDate = r.receipt_date
+            ? this.normalizeDateToNoonUTC(r.receipt_date)
+            : null;
+          const lines = receiptLineRows
+            .filter((l) => l.receipt_id === r.id)
+            .map((l) => ({
+              line: l.line_no,
+              raw: l.raw_text,
+              nm: l.name_normalized ?? undefined,
+              brand: l.brand ?? undefined,
+              prod: l.product_canonical ?? undefined,
+              qty: l.quantity !== null ? Number(l.quantity) : undefined,
+              unit: l.unit ?? undefined,
+              unitPrice: l.unit_price ?? undefined,
+              tot: l.total_price,
+              disc: l.is_discount,
+              catHint: l.category_hint ?? undefined,
+              taxable: l.is_taxable,
+              ded: l.is_tax_deductible,
+              taxonomyVer: l.taxonomy_version,
+            }));
+          return {
+            pst: r.parse_status.trim() as 'P' | 'C' | 'F' | 'H',
+            mer: r.merchant_raw ?? undefined,
+            merN: r.merchant_normalized ?? undefined,
+            addr: r.store_address_raw ?? undefined,
+            city: r.store_city ?? undefined,
+            state: r.store_state ?? undefined,
+            postal: r.store_postal ?? undefined,
+            country: r.store_country?.trim() ?? undefined,
+            dt: receiptDate
+              ? receiptDate.toISOString().split('T')[0]
+              : undefined,
+            sub: r.subtotal_amount ?? undefined,
+            tax: r.tax_amount ?? undefined,
+            tip: r.tip_amount ?? undefined,
+            tot: r.total_amount ?? undefined,
+            cur: r.currency.trim(),
+            // Image paths are NOT exported. Restore is data-only for images
+            // (it nulls img/thumb), and there is no image-copy-on-restore
+            // feature - copying objects on restore is expensive and ripe for
+            // abuse - so the paths would only be dead, never-read data in the
+            // backup. (The schema keeps img/thumb optional so old backups still
+            // parse; restore ignores them.)
+            phash: r.image_phash ?? undefined,
+            sha: r.image_sha256 ?? undefined,
+            model: r.parse_model ?? undefined,
+            conf:
+              r.parse_confidence !== null
+                ? Number(r.parse_confidence)
+                : undefined,
+            corrected: r.user_corrected,
+            fp: r.fingerprint ?? undefined,
+            paidFromAccount,
+            ...(lines.length > 0 && { lines }),
+          };
+        }),
+      }),
+      ...(aliasRows.length > 0 && {
+        merchantAliases: aliasRows.map((a) => ({
+          mer: a.receipt_merchant,
+          bank: a.bank_descriptor,
+          cnt: a.confirmed_count,
+        })),
       }),
     };
 
@@ -676,6 +832,81 @@ export class BackupRepository extends BaseRepository<unknown> {
         } else {
           console.error(`[RESTORE] Failed to create item "${itemData.nm}"`);
         }
+      }
+
+      // Restore receipts + line items + merchant aliases (receipt plan 1
+      // section 6). Receipts restore UNATTACHED: the name-based backup
+      // format cannot preserve schedule/history identity. Images restore
+      // by Storage reference; a missing object renders as the "image
+      // unavailable" placeholder. paidFrom is remapped by account name.
+      if (
+        validatedData.receipts?.length ||
+        validatedData.merchantAliases?.length
+      ) {
+        const receiptRepo = createReceiptRepository(suppressedOptions);
+
+        for (const receiptData of validatedData.receipts ?? []) {
+          const paidFrom = receiptData.paidFromAccount
+            ? accountIdMap[receiptData.paidFromAccount]
+            : undefined;
+          const created = await receiptRepo.create(userId, budgetId, {
+            pst: receiptData.pst,
+            mer: receiptData.mer,
+            merN: receiptData.merN,
+            addr: receiptData.addr,
+            city: receiptData.city,
+            state: receiptData.state,
+            postal: receiptData.postal,
+            country: receiptData.country,
+            dt: receiptData.dt,
+            sub: receiptData.sub,
+            tax: receiptData.tax,
+            tip: receiptData.tip,
+            tot: receiptData.tot,
+            cur: receiptData.cur,
+            // SECURITY: never persist the backup's image path. It is
+            // attacker-controllable and was a cross-tenant injection vector (a
+            // crafted receipts/{victimBudget}/{victimReceipt} path). The backup
+            // carries no image bytes, so a restored receipt is legitimately
+            // image-less; read/delete derive paths from the row's own ids and so
+            // never touch a foreign object.
+            img: undefined,
+            thumb: undefined,
+            phash: receiptData.phash,
+            sha: receiptData.sha,
+            model: receiptData.model,
+            conf: receiptData.conf,
+            corrected: receiptData.corrected,
+            fp: receiptData.fp,
+            paidFrom,
+            // Fix C (migration 091): a restored/imported receipt is a recovered
+            // RECORD, not an original capture, so it must never feed the shared
+            // community price pool. Re-ingesting the same real purchase would
+            // double-count (same user, another budget) or fabricate a distinct
+            // contributor (a backup imported by another user), corrupting k>=20.
+            // It still counts in this budget's personal price history.
+            exempt: true,
+          });
+          if (created && receiptData.lines?.length) {
+            await receiptRepo.insertLineItems(
+              userId,
+              budgetId,
+              created.id,
+              receiptData.lines,
+            );
+          }
+        }
+
+        if (validatedData.merchantAliases?.length) {
+          await receiptRepo.insertMerchantAliases(
+            userId,
+            budgetId,
+            validatedData.merchantAliases,
+          );
+        }
+        console.log(
+          `[RESTORE] Restored ${validatedData.receipts?.length ?? 0} receipts, ${validatedData.merchantAliases?.length ?? 0} merchant aliases`,
+        );
       }
 
       return {

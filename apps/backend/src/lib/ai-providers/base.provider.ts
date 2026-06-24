@@ -14,6 +14,16 @@ export interface AIMessage {
   imageBase64?: string;
   /** MIME type for the image (default: 'image/png') */
   imageMimeType?: 'image/png' | 'image/jpeg';
+  /**
+   * Optional base64-encoded document (PDF) for multimodal models. Gemini
+   * extracts a PDF's natively embedded text losslessly, so for a text-based
+   * document (e.g. an emailed receipt) this is more accurate and cheaper than
+   * rasterizing to an image. Carried as an inlineData part, exactly like an
+   * image. A message may carry text plus an image OR a document.
+   */
+  fileBase64?: string;
+  /** MIME type for the document part (default: 'application/pdf'). */
+  fileMimeType?: 'application/pdf';
 }
 
 export interface AIResponse {
@@ -39,6 +49,13 @@ export interface AIResponse {
 export interface CompletionConfig {
   temperature?: number;
   responseSchema?: Record<string, unknown>; // JSON Schema for structured outputs
+  /**
+   * Cap on internal reasoning tokens (billed at the output rate). Use for
+   * deterministic extraction tasks where unbounded thinking is pure cost:
+   * the golden-receipt suite observed a stochastic 62,912-token spike
+   * (~57 cents for one scan) on a task that normally thinks <3,500.
+   */
+  thinkingBudget?: number;
 }
 
 /**

@@ -114,6 +114,12 @@ test.describe('SSE - Pipeline (#469)', () => {
 
     // Go offline, mutate server-side (as the same user), come back
     await authedPage.context().setOffline(true);
+    // Let the backend observe the dropped SSE stream before mutating, so the
+    // event is held as a pending (unacked) event for replay rather than written
+    // to a still-"connected" stream. Without this settle the missed-event
+    // precondition races connection cleanup and recovery can fall back to the
+    // bootstrap path, which never ACKs.
+    await authedPage.waitForTimeout(1000);
     const renamed = `${prefix} Renamed Offline`;
     const putRes = await client.api.put(
       `/api/budgets/${SSE_BUDGET_ID}/accounts/${account.id}`,
@@ -125,12 +131,17 @@ test.describe('SSE - Pipeline (#469)', () => {
     await authedPage.context().setOffline(false);
 
     // The missed event applies after reconnect via pending-event replay
-    // (#469): the rename shows up and the replayed event is ACKed.
+    // (#469): the rename shows up and the replayed event is ACKed. The ACK is
+    // debounced 1s and sent asynchronously (EventAckService), and the row can
+    // surface first via the reconnect bootstrap below, so poll for the ACK
+    // rather than reading the count the instant the row appears.
     await scrollGridUntilRowVisible(accountsGrid, renamed, 30000);
-    expect(
-      monitor.count(/\/api\/sse\/ack/),
-      'replayed events should be ACKed after reconnect'
-    ).toBeGreaterThan(0);
+    await expect
+      .poll(() => monitor.count(/\/api\/sse\/ack/), {
+        timeout: 10000,
+        message: 'replayed events should be ACKed after reconnect',
+      })
+      .toBeGreaterThan(0);
 
     // Recovery is BOUNDED: the client performs one consistency bootstrap
     // per reconnect by design (the sseReconnected "clearing cache" path,

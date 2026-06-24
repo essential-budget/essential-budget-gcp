@@ -1,0 +1,480 @@
+/**
+ * RecipesPage: the recipe list surface (plan section 11). Mirrors the shopping
+ * lists page behaviors over the reconciled `useRecipes` store: loading/error/
+ * empty states, active vs archived, server-backed search filtering, opening a
+ * recipe, the row actions (edit -> detail, archive/restore, delete), and create
+ * via the editor (create header then replace ingredients).
+ */
+import React from 'react';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import {
+  render,
+  screen,
+  fireEvent,
+  waitFor,
+  act,
+} from '@testing-library/react';
+import type { Recipe } from '@my-eb-app/shared/schemas/budget-tracker';
+
+const h = vi.hoisted(() => ({
+  navigate: vi.fn(),
+  useRecipes: vi.fn(),
+  searchRecipes: vi.fn(),
+  replaceIngredients: vi.fn(),
+  isPremium: vi.fn(() => true),
+  captureFromCamera: vi.fn(async () => [
+    { base64: 'aW1n', mimeType: 'image/jpeg' },
+  ]),
+  pickFromLibrary: vi.fn(async () => [
+    { images: [{ base64: 'lib', mimeType: 'image/jpeg' }], src: 'library' },
+  ]),
+  pickFiles: vi.fn(async () => [
+    {
+      images: [{ base64: 'doc', mimeType: 'image/jpeg' }],
+      pdfBase64: 'cGRm',
+      src: 'file',
+    },
+  ]),
+}));
+
+vi.mock('react-router', () => ({ useParams: () => ({ budgetId: 'b1' }) }));
+vi.mock('@/core/hooks/useNavigation', () => ({
+  useNavigation: () => ({ navigate: h.navigate }),
+}));
+vi.mock('@/core/components/AppHeader/AppHeaderContext', () => ({
+  useSetAppHeaderConfig: () => vi.fn(),
+}));
+vi.mock('@/core/components/DelayedSpinner', () => ({
+  default: () => <div>loading</div>,
+}));
+vi.mock('@/core/features/app/Routes', () => ({
+  ROUTES: {
+    BUDGET_TRACKER_RECIPE_DETAIL: '/tracker/budget/:budgetId/recipes/:recipeId',
+  },
+}));
+vi.mock('@/features/recipes/hooks/useRecipes', () => ({
+  useRecipes: h.useRecipes,
+}));
+vi.mock('@/features/recipes/services/RecipeApiService', () => ({
+  recipeApiService: {
+    searchRecipes: h.searchRecipes,
+    replaceIngredients: h.replaceIngredients,
+  },
+}));
+// RecipeEditor: expose buttons that fire onSave (header + 1 ingredient) + onClose.
+vi.mock('../components/RecipeEditor', () => ({
+  default: ({ isOpen, onSave, onClose }: any) =>
+    isOpen ? (
+      <div>
+        <button
+          onClick={() =>
+            onSave({ title: 'New', serv: 2 }, [{ nm: 'egg', raw: 'egg' }])
+          }
+        >
+          editor-save
+        </button>
+        <button onClick={onClose}>editor-close</button>
+      </div>
+    ) : null,
+}));
+// ImportRecipeUrlSheet: expose an import button (fires onImport) + close.
+vi.mock('../components/ImportRecipeUrlSheet', () => ({
+  default: ({ isOpen, onImport, onClose }: any) =>
+    isOpen ? (
+      <div>
+        <button onClick={() => onImport('https://example.com/r')}>
+          import-save
+        </button>
+        <button onClick={onClose}>import-close</button>
+      </div>
+    ) : null,
+}));
+vi.mock('@/core/features/subscription/services/SubscriptionService', () => ({
+  subscriptionService: { isPremium: h.isPremium },
+}));
+vi.mock(
+  '@/core/features/subscription/components/SubscribeToPremiumModal',
+  () => ({
+    SubscribeToPremiumModal: ({ isOpen, onClose }: any) =>
+      isOpen ? (
+        <div>
+          upgrade-modal
+          <button onClick={onClose}>upgrade-close</button>
+        </div>
+      ) : null,
+  }),
+);
+vi.mock('@/features/receipts/hooks/useReceiptCapture', () => ({
+  useReceiptCapture: () => ({
+    captureFromCamera: h.captureFromCamera,
+    pickFromLibrary: h.pickFromLibrary,
+    pickFiles: h.pickFiles,
+  }),
+}));
+
+vi.mock('@ionic/react', () => ({
+  // Render the action-sheet buttons so a test can click a capture source, plus
+  // a control that fires onDidDismiss (closes the sheet).
+  IonActionSheet: ({ isOpen, buttons = [], onDidDismiss }: any) =>
+    isOpen ? (
+      <div>
+        {buttons.map((b: any) => (
+          <button key={b.text} onClick={b.handler}>
+            {b.text}
+          </button>
+        ))}
+        <button onClick={onDidDismiss}>scan-sheet-dismiss</button>
+      </div>
+    ) : null,
+  IonPage: ({ children }: any) => <div>{children}</div>,
+  IonContent: ({ children }: any) => <div>{children}</div>,
+  IonList: ({ children }: any) => <div>{children}</div>,
+  IonItem: ({ children, onClick }: any) => (
+    <div onClick={onClick}>{children}</div>
+  ),
+  IonItemSliding: ({ children }: any) => <div>{children}</div>,
+  IonItemOptions: ({ children }: any) => <div>{children}</div>,
+  IonItemOption: ({ children, onClick, ...rest }: any) => (
+    <button aria-label={rest['aria-label']} onClick={onClick}>
+      {children}
+    </button>
+  ),
+  IonLabel: ({ children }: any) => <span>{children}</span>,
+  IonNote: ({ children }: any) => <span>{children}</span>,
+  IonText: ({ children }: any) => <span>{children}</span>,
+  IonButton: ({ children, onClick }: any) => (
+    <button onClick={onClick}>{children}</button>
+  ),
+  IonIcon: () => <span />,
+  IonFab: ({ children }: any) => <div>{children}</div>,
+  IonFabButton: ({ children, onClick, ...rest }: any) => (
+    <button aria-label={rest['aria-label']} onClick={onClick}>
+      {children}
+    </button>
+  ),
+  IonSearchbar: ({ onIonInput, ...rest }: any) => (
+    <input
+      aria-label={rest['aria-label']}
+      onChange={(e) => onIonInput?.({ detail: { value: e.target.value } })}
+    />
+  ),
+  IonSegment: ({ children, onIonChange }: any) => (
+    <div
+      data-testid="segment"
+      onClick={() => onIonChange?.({ detail: { value: 'archived' } })}
+    >
+      {children}
+    </div>
+  ),
+  IonSegmentButton: ({ children }: any) => <div>{children}</div>,
+}));
+
+import RecipesPage from './RecipesPage';
+
+const recipe = (over: Partial<Recipe> = {}): Recipe => ({
+  id: 'r1',
+  bgt: 'b1',
+  title: 'Pasta',
+  arch: false,
+  sort: 0,
+  ingredientCount: 3,
+  cre: new Date(),
+  upd: new Date(),
+  ver: 1,
+  ...over,
+});
+
+interface HookShape {
+  recipes: Recipe[] | null;
+  isLoading: boolean;
+  error: string | null;
+  reload: ReturnType<typeof vi.fn>;
+  createRecipe: ReturnType<typeof vi.fn>;
+  deleteRecipe: ReturnType<typeof vi.fn>;
+  renameRecipe: ReturnType<typeof vi.fn>;
+  archiveRecipe: ReturnType<typeof vi.fn>;
+  importRecipe: ReturnType<typeof vi.fn>;
+  scanRecipe: ReturnType<typeof vi.fn>;
+}
+
+function mockHook(over: Partial<HookShape> = {}): HookShape {
+  const base: HookShape = {
+    recipes: [],
+    isLoading: false,
+    error: null,
+    reload: vi.fn(),
+    createRecipe: vi.fn(async () => recipe({ id: 'new-id' })),
+    deleteRecipe: vi.fn(),
+    renameRecipe: vi.fn(),
+    archiveRecipe: vi.fn(),
+    importRecipe: vi.fn(async () => recipe({ id: 'imported' })),
+    scanRecipe: vi.fn(async () => recipe({ id: 'scanned' })),
+    ...over,
+  };
+  h.useRecipes.mockReturnValue(base);
+  return base;
+}
+
+describe('RecipesPage', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it('shows the spinner while first loading', () => {
+    mockHook({ recipes: null, isLoading: true });
+    render(<RecipesPage />);
+    expect(screen.getByText('loading')).toBeInTheDocument();
+  });
+
+  it('shows the error state with a retry', () => {
+    const reload = vi.fn();
+    mockHook({ error: 'boom', reload });
+    render(<RecipesPage />);
+    expect(screen.getByText('boom')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Try again'));
+    expect(reload).toHaveBeenCalledOnce();
+  });
+
+  it('shows the empty state and opens the create editor', async () => {
+    const created = mockHook({ recipes: [] });
+    render(<RecipesPage />);
+    expect(screen.getByText('No recipes yet')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Create your first recipe'));
+    fireEvent.click(screen.getByText('editor-save'));
+    await waitFor(() => expect(created.createRecipe).toHaveBeenCalledOnce());
+    // After creating the header, the typed ingredient is saved.
+    expect(h.replaceIngredients).toHaveBeenCalledWith('b1', 'new-id', [
+      { nm: 'egg', raw: 'egg' },
+    ]);
+  });
+
+  it('opens the import sheet from the empty state and imports a URL', async () => {
+    const hook = mockHook({ recipes: [] });
+    render(<RecipesPage />);
+    fireEvent.click(screen.getByText('Import from a link'));
+    fireEvent.click(screen.getByText('import-save'));
+    await waitFor(() =>
+      expect(hook.importRecipe).toHaveBeenCalledWith('https://example.com/r'),
+    );
+  });
+
+  it('opens the import sheet from the toolbar when recipes exist', async () => {
+    const hook = mockHook({ recipes: [recipe()] });
+    render(<RecipesPage />);
+    // The toolbar import button shows once there is at least one recipe.
+    fireEvent.click(screen.getByText('Import from a link'));
+    fireEvent.click(screen.getByText('import-save'));
+    await waitFor(() => expect(hook.importRecipe).toHaveBeenCalledOnce());
+    // Closing the sheet hides it.
+    fireEvent.click(screen.getByText('import-close'));
+    expect(screen.queryByText('import-save')).not.toBeInTheDocument();
+  });
+
+  it('renders active recipes and opens one on tap', () => {
+    mockHook({ recipes: [recipe({ title: 'Tacos' })] });
+    render(<RecipesPage />);
+    fireEvent.click(screen.getByText('Tacos'));
+    expect(h.navigate).toHaveBeenCalledWith('/tracker/budget/b1/recipes/r1');
+  });
+
+  it('a free user tapping "Scan a recipe" sees the upgrade paywall (no capture)', () => {
+    h.isPremium.mockReturnValue(false);
+    mockHook({ recipes: [recipe()] });
+    render(<RecipesPage />);
+    // The toolbar Scan button is present once a recipe exists.
+    fireEvent.click(screen.getByText('Scan a recipe'));
+    // Free -> the paywall, NOT the capture sheet.
+    expect(screen.getByText('upgrade-modal')).toBeInTheDocument();
+    expect(screen.queryByText('Take Photo')).not.toBeInTheDocument();
+  });
+
+  it('a premium user tapping "Scan a recipe" opens the capture sheet', () => {
+    h.isPremium.mockReturnValue(true);
+    mockHook({ recipes: [recipe()] });
+    render(<RecipesPage />);
+    fireEvent.click(screen.getByText('Scan a recipe'));
+    // Premium -> the capture options, NOT the paywall.
+    expect(screen.getByText('Take Photo')).toBeInTheDocument();
+    expect(screen.queryByText('upgrade-modal')).not.toBeInTheDocument();
+  });
+
+  it('scanning from the camera calls scanRecipe with the image and opens the new recipe', async () => {
+    h.isPremium.mockReturnValue(true);
+    const hook = mockHook({ recipes: [recipe()] });
+    render(<RecipesPage />);
+    fireEvent.click(screen.getByText('Scan a recipe'));
+    fireEvent.click(screen.getByText('Take Photo'));
+    await waitFor(() =>
+      expect(hook.scanRecipe).toHaveBeenCalledWith({ imageBase64: 'aW1n' }),
+    );
+    // On success it navigates to the scanned recipe's detail.
+    await waitFor(() =>
+      expect(h.navigate).toHaveBeenCalledWith(
+        '/tracker/budget/b1/recipes/scanned',
+      ),
+    );
+  });
+
+  it('scanning a PDF from the file picker sends the pdfBase64', async () => {
+    h.isPremium.mockReturnValue(true);
+    const hook = mockHook({ recipes: [recipe()] });
+    render(<RecipesPage />);
+    fireEvent.click(screen.getByText('Scan a recipe'));
+    fireEvent.click(screen.getByText('Upload File or PDF'));
+    await waitFor(() =>
+      expect(hook.scanRecipe).toHaveBeenCalledWith({ pdfBase64: 'cGRm' }),
+    );
+  });
+
+  it('scanning from the library sends the first picked image', async () => {
+    h.isPremium.mockReturnValue(true);
+    const hook = mockHook({ recipes: [recipe()] });
+    render(<RecipesPage />);
+    fireEvent.click(screen.getByText('Scan a recipe'));
+    fireEvent.click(screen.getByText('Choose from Library'));
+    await waitFor(() =>
+      expect(hook.scanRecipe).toHaveBeenCalledWith({ imageBase64: 'lib' }),
+    );
+  });
+
+  it('dismissing the capture sheet closes it', () => {
+    h.isPremium.mockReturnValue(true);
+    mockHook({ recipes: [recipe()] });
+    render(<RecipesPage />);
+    fireEvent.click(screen.getByText('Scan a recipe'));
+    expect(screen.getByText('Take Photo')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('scan-sheet-dismiss'));
+    expect(screen.queryByText('Take Photo')).not.toBeInTheDocument();
+  });
+
+  it('closing the upgrade paywall hides it', () => {
+    h.isPremium.mockReturnValue(false);
+    mockHook({ recipes: [recipe()] });
+    render(<RecipesPage />);
+    fireEvent.click(screen.getByText('Scan a recipe'));
+    expect(screen.getByText('upgrade-modal')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('upgrade-close'));
+    expect(screen.queryByText('upgrade-modal')).not.toBeInTheDocument();
+  });
+
+  it('a cancelled capture (no image) does not call scanRecipe', async () => {
+    h.isPremium.mockReturnValue(true);
+    h.captureFromCamera.mockResolvedValueOnce([]);
+    const hook = mockHook({ recipes: [recipe()] });
+    render(<RecipesPage />);
+    fireEvent.click(screen.getByText('Scan a recipe'));
+    fireEvent.click(screen.getByText('Take Photo'));
+    await waitFor(() => expect(h.captureFromCamera).toHaveBeenCalled());
+    expect(hook.scanRecipe).not.toHaveBeenCalled();
+    expect(h.navigate).not.toHaveBeenCalled();
+  });
+
+  it('routes a lapsed-premium 403 from the scan to the upgrade paywall', async () => {
+    h.isPremium.mockReturnValue(true);
+    mockHook({
+      recipes: [recipe()],
+      scanRecipe: vi.fn(async () => {
+        throw new Error('Premium subscription required');
+      }),
+    });
+    render(<RecipesPage />);
+    fireEvent.click(screen.getByText('Scan a recipe'));
+    fireEvent.click(screen.getByText('Take Photo'));
+    await waitFor(() =>
+      expect(screen.getByText('upgrade-modal')).toBeInTheDocument(),
+    );
+  });
+
+  it('offers Scan a recipe from the empty state too', () => {
+    h.isPremium.mockReturnValue(false);
+    mockHook({ recipes: [] });
+    render(<RecipesPage />);
+    fireEvent.click(screen.getByText('Scan a recipe'));
+    expect(screen.getByText('upgrade-modal')).toBeInTheDocument();
+  });
+
+  it('opens the detail to edit via the row action', () => {
+    mockHook({ recipes: [recipe()] });
+    render(<RecipesPage />);
+    fireEvent.click(screen.getByLabelText('Edit Pasta'));
+    expect(h.navigate).toHaveBeenCalledWith('/tracker/budget/b1/recipes/r1');
+  });
+
+  it('switches to the archived segment', () => {
+    mockHook({
+      recipes: [recipe({ id: 'r2', title: 'Old', arch: true })],
+    });
+    render(<RecipesPage />);
+    // The archived segment is offered because an archived recipe exists.
+    fireEvent.click(screen.getByTestId('segment'));
+    expect(screen.getByText('Old')).toBeInTheDocument();
+  });
+
+  it('opens and closes the create editor from the FAB', () => {
+    mockHook({ recipes: [recipe()] });
+    render(<RecipesPage />);
+    fireEvent.click(screen.getByLabelText('New recipe'));
+    expect(screen.getByText('editor-save')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('editor-close'));
+    expect(screen.queryByText('editor-save')).not.toBeInTheDocument();
+  });
+
+  it('shows no results gracefully when a search fails', async () => {
+    vi.useFakeTimers();
+    try {
+      mockHook({ recipes: [recipe({ title: 'Pasta' })] });
+      h.searchRecipes.mockRejectedValue(new Error('search down'));
+      render(<RecipesPage />);
+      fireEvent.change(screen.getByLabelText('Search recipes'), {
+        target: { value: 'x' },
+      });
+      await act(async () => {
+        await vi.runAllTimersAsync();
+      });
+      // A failed search yields an empty hit set, not a crash.
+      expect(
+        screen.getByText('No recipes match your search.'),
+      ).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('archives a recipe via the row action', () => {
+    const hook = mockHook({ recipes: [recipe()] });
+    render(<RecipesPage />);
+    fireEvent.click(screen.getByLabelText('Archive Pasta'));
+    expect(hook.archiveRecipe).toHaveBeenCalledWith('r1', true, 1);
+  });
+
+  it('deletes a recipe via the row action', () => {
+    const hook = mockHook({ recipes: [recipe()] });
+    render(<RecipesPage />);
+    fireEvent.click(screen.getByLabelText('Delete Pasta'));
+    expect(hook.deleteRecipe).toHaveBeenCalledWith('r1');
+  });
+
+  it('filters by the server search after debounce', async () => {
+    vi.useFakeTimers();
+    try {
+      mockHook({
+        recipes: [
+          recipe({ id: 'r1', title: 'Pasta' }),
+          recipe({ id: 'r2', title: 'Tacos' }),
+        ],
+      });
+      h.searchRecipes.mockResolvedValue([{ id: 'r2' }]);
+      render(<RecipesPage />);
+      fireEvent.change(screen.getByLabelText('Search recipes'), {
+        target: { value: 'tac' },
+      });
+      // Advance the debounce, then flush the search promise + the re-render.
+      await act(async () => {
+        await vi.runAllTimersAsync();
+      });
+      expect(h.searchRecipes).toHaveBeenCalledWith('b1', 'tac');
+      expect(screen.queryByText('Pasta')).not.toBeInTheDocument();
+      expect(screen.getByText('Tacos')).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

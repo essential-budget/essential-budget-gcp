@@ -1,0 +1,254 @@
+/**
+ * Receipt linking flows (receipt plan 1, Phase 3 e2e with stubbed parse).
+ *
+ * The seed data includes a 'Walmart Run' item (weekly Mondays, $14.93)
+ * matching the stub parse fixture, so the suggestion stages are
+ * deterministic:
+ *  - 1st upload: matcher suggestion (one-tap Link; never auto) ->
+ *    unattached -> Link flow.
+ *  - 2nd upload (different image, same stub fixture): merchant learning
+ *    with amount + date agreement -> AUTO-links with toast Undo; undo
+ *    restores the unlinked state; relinking later from receipt detail
+ *    works too (the toast is not a deadline).
+ */
+
+import { resolve } from 'path';
+import { test, expect, getFirebaseAuthData } from '../../fixtures/auth.fixture';
+import { RECEIPTS_BUDGET_ID, TEST_USER } from '../../fixtures/test-users';
+
+const WALMART_ITEM_ID = 'd0000000-0000-4000-8000-00000000000c';
+
+const FIXTURE_A = resolve(__dirname, '../../fixtures/receipt-sample.jpg');
+const FIXTURE_B = resolve(__dirname, '../../fixtures/receipt-sample-2.jpg');
+
+async function uploadFixture(
+  authedPage: import('@playwright/test').Page,
+  fixturePath: string,
+) {
+  const uploadResponse = authedPage.waitForResponse(
+    (response) =>
+      response.url().endsWith('/receipts') &&
+      response.request().method() === 'POST',
+  );
+  await authedPage.locator('[data-testid="scan-fab"]:visible').click();
+  const chooser = authedPage.waitForEvent('filechooser');
+  await authedPage.getByRole('button', { name: 'Upload File' }).click();
+  await (await chooser).setFiles(fixturePath);
+  const response = await uploadResponse;
+  expect(response.status()).toBe(201);
+  return (await response.json()).receipt.id as string;
+}
+
+test.describe('Receipt linking (stubbed parse)', () => {
+  test('suggestion link, merchant-learning auto-link, undo from toast, relink from detail', async ({
+    authedPage,
+  }) => {
+    await authedPage.goto(`/tracker/budget/${RECEIPTS_BUDGET_ID}/receipts`);
+    await expect(authedPage.locator('[data-testid="scan-fab"]:visible')).toBeVisible({
+      timeout: 10000,
+    });
+
+    // --- 1st upload: parses, stays unattached (matcher is one-tap only) ---
+    const firstId = await uploadFixture(authedPage, FIXTURE_A);
+    const firstRow = authedPage
+      .locator('[data-testid="receipt-row"]:visible')
+      .first();
+    await expect(firstRow).toContainText('Walmart', { timeout: 15000 });
+    await expect(
+      firstRow.locator('[data-testid="badge-attachment"]'),
+    ).toContainText('Not linked');
+
+    // Unattached -> Link flow: open detail, accept the matcher suggestion
+    await firstRow.click();
+    const modal = authedPage.locator('ion-modal.show-modal').last();
+    await expect(modal).toBeVisible();
+    await expect(modal.locator('[data-testid="suggestion-card"]')).toBeVisible({
+      timeout: 10000,
+    });
+    await expect(
+      modal.locator('[data-testid="suggestion-card"]'),
+    ).toContainText('Walmart Run');
+    // Matcher (non-transaction) suggestions expose the attach-mode choice
+    await expect(
+      modal.locator('[data-testid="attach-mode-choice"]'),
+    ).toBeVisible();
+    await modal.locator('[data-testid="accept-suggestion"]').click();
+    await expect(
+      modal.locator('[data-testid="link-section-linked"]'),
+    ).toBeVisible({ timeout: 10000 });
+    await modal.getByRole('button', { name: 'Close' }).click();
+    await expect(modal).not.toBeVisible();
+    await expect(
+      authedPage
+        .locator('[data-testid="receipt-row"]:visible')
+        .first()
+        .locator('[data-testid="badge-attachment"]'),
+    ).toContainText('Linked', { timeout: 10000 });
+
+    // --- 2nd upload: merchant learning auto-links; undo via toast ---
+    const secondId = await uploadFixture(authedPage, FIXTURE_B);
+    expect(secondId).not.toBe(firstId);
+    const autoToast = authedPage.locator(
+      'ion-toast[data-testid="auto-link-toast"]',
+    );
+    await expect(autoToast).toBeVisible({ timeout: 20000 });
+    await autoToast.locator('button', { hasText: 'Undo' }).click();
+
+    // Undo restores the unlinked state
+    const secondRow = authedPage
+      .locator('[data-testid="receipt-row"]:visible')
+      .first();
+    await expect(
+      secondRow.locator('[data-testid="badge-attachment"]'),
+    ).toContainText('Not linked', { timeout: 10000 });
+
+    // --- Relink later from receipt detail (the toast is not a deadline) ---
+    await secondRow.click();
+    const detailModal = authedPage.locator('ion-modal.show-modal').last();
+    await expect(
+      detailModal.locator('[data-testid="suggestion-card"]'),
+    ).toBeVisible({ timeout: 10000 });
+    await detailModal.locator('[data-testid="accept-suggestion"]').click();
+    await expect(
+      detailModal.locator('[data-testid="link-section-linked"]'),
+    ).toBeVisible({ timeout: 10000 });
+    await detailModal.locator('[data-testid="unlink-button"]').click();
+    await expect(
+      detailModal.locator('[data-testid="link-section-unattached"]'),
+    ).toBeVisible({ timeout: 10000 });
+    // Relink so the lifecycle scenario below has an attached receipt
+    await detailModal.locator('[data-testid="accept-suggestion"]').click();
+    await expect(
+      detailModal.locator('[data-testid="link-section-linked"]'),
+    ).toBeVisible({ timeout: 10000 });
+    await detailModal.getByRole('button', { name: 'Close' }).click();
+    await expect(detailModal).not.toBeVisible();
+
+    // --- Lifecycle detach (plan section 6 / 10.1): editing the schedule's
+    // timing cascades a detach in the same transaction; the receipt
+    // SURVIVES in the list and its badge flips live via SSE ---
+    const { idToken } = await getFirebaseAuthData(
+      TEST_USER.EMAIL,
+      TEST_USER.PASSWORD,
+    );
+    const editResponse = await authedPage.request.put(
+      `http://localhost:3000/api/budgets/${RECEIPTS_BUDGET_ID}/items/${WALMART_ITEM_ID}`,
+      {
+        headers: { Authorization: `Bearer ${idToken}` },
+        data: {
+          // Replace the weekly schedule with different timing (no id ->
+          // the old schedule cascade-deletes, which is a timing change)
+          sch: [
+            {
+              amt: 1493,
+              rep: true,
+              weekly: false,
+              evy: 1,
+              // The 10th keeps the first occurrence within the matcher's
+              // monthly date tolerance (5 days) of the fixture receipt
+              // date (2026-06-08), so the resolve scenario below can
+              // re-link through the suggestion UI after the detach.
+              dts: [10],
+              beg: '2026-06-10T12:00:00.000Z',
+            },
+          ],
+        },
+      },
+    );
+    expect(editResponse.ok()).toBe(true);
+
+    const rows = authedPage.locator('[data-testid="receipt-row"]:visible');
+    await expect(rows).toHaveCount(2); // both receipts survive
+    await expect(
+      rows.first().locator('[data-testid="badge-attachment"]'),
+    ).toContainText('Not linked', { timeout: 15000 });
+    await expect(
+      rows.nth(1).locator('[data-testid="badge-attachment"]'),
+    ).toContainText('Not linked', { timeout: 15000 });
+
+    // --- Resolve -> History strip (plan section 6 / 7.2): re-link one
+    // receipt to the replacement schedule, resolve that event; resolve
+    // stamps history_id on attached receipts, the badge flips to Resolved
+    // live (SSE), and the receipt shows in the History detail's strip ---
+    const relinkRow = rows.first();
+    await relinkRow.click();
+    const resolveModal = authedPage.locator('ion-modal.show-modal').last();
+    await expect(
+      resolveModal.locator('[data-testid="suggestion-card"]'),
+    ).toBeVisible({ timeout: 10000 });
+    await resolveModal.locator('[data-testid="accept-suggestion"]').click();
+    await expect(
+      resolveModal.locator('[data-testid="link-section-linked"]'),
+    ).toBeVisible({ timeout: 10000 });
+    await resolveModal.getByRole('button', { name: 'Close' }).click();
+    await expect(resolveModal).not.toBeVisible();
+
+    // Read back which occurrence it linked to, then resolve that event
+    const listResponse = await authedPage.request.get(
+      `http://localhost:3000/api/budgets/${RECEIPTS_BUDGET_ID}/receipts`,
+      { headers: { Authorization: `Bearer ${idToken}` } },
+    );
+    expect(listResponse.ok()).toBe(true);
+    const listBody = (await listResponse.json()) as {
+      receipts: Array<{ id: string; schId?: string; pos?: number }>;
+    };
+    const attached = listBody.receipts.find((receipt) => receipt.schId);
+    expect(attached).toBeTruthy();
+    // Replacement schedule: monthly on the 10th starting 2026-06-10, so
+    // pos N falls on the 15th of the Nth month from June 2026.
+    const dueOn = new Date(
+      Date.UTC(2026, 5 + (attached!.pos! - 1), 10, 12),
+    ).toISOString();
+    const resolveResponse = await authedPage.request.post(
+      `http://localhost:3000/api/budgets/${RECEIPTS_BUDGET_ID}/items/${WALMART_ITEM_ID}/resolve-event`,
+      {
+        headers: { Authorization: `Bearer ${idToken}` },
+        data: {
+          itemEvent: {
+            schId: attached!.schId,
+            pos: attached!.pos,
+            dueOn,
+            payOn: dueOn,
+            amt: 1493,
+            schedule: { amt: 1493 },
+            item: {
+              id: WALMART_ITEM_ID,
+              nm: 'Walmart Run',
+              act: 'a0000000-0000-4000-8000-00000000000c',
+              cat: 'c0000000-0000-4000-8000-00000000000c',
+            },
+          },
+          status: 'R',
+        },
+      },
+    );
+    expect(resolveResponse.ok()).toBe(true);
+
+    // Badge flips to Resolved via SSE (histId wins over schId/pos)
+    await expect(
+      authedPage
+        .locator('[data-testid="badge-attachment"]:visible', {
+          hasText: 'Resolved',
+        })
+        .first(),
+    ).toBeVisible({ timeout: 15000 });
+
+    // History detail shows the receipt in the strip
+    await authedPage.locator('ion-tab-button[tab="history"]').click();
+    await expect(authedPage.locator('.ag-root-wrapper').first()).toBeVisible({
+      timeout: 10000,
+    });
+    const historyRow = authedPage
+      .locator('.ag-row', { hasText: 'Walmart Run' })
+      .first();
+    await expect(historyRow).toBeVisible({ timeout: 10000 });
+    await historyRow.dblclick();
+    const historyModal = authedPage.locator('ion-modal.show-modal').last();
+    await expect(historyModal).toBeVisible({ timeout: 5000 });
+    const strip = historyModal.locator('[data-testid="event-receipts-strip"]');
+    await expect(strip).toBeVisible({ timeout: 10000 });
+    await expect(
+      strip.locator('[data-testid="event-receipt-row"]').first(),
+    ).toContainText('Walmart');
+  });
+});

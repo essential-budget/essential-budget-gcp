@@ -21,7 +21,6 @@ import {
   downloadOutline,
   speedometerOutline,
   // trophyOutline,
-  // receiptOutline,
   // cartOutline,
 } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
@@ -304,28 +303,6 @@ const HamburgerMenu: React.FC<HamburgerMenuProps> = ({
             }}
           >
             Goals
-          </IonLabel>
-        </IonItem> */}
-
-        {/* Receipts Menu */}
-        {/* <IonItem
-          lines="inset"
-          disabled
-          style={{ whiteSpace: 'nowrap', overflow: 'hidden' }}
-        >
-          <IonIcon
-            icon={receiptOutline}
-            slot="start"
-            style={{ minWidth: '24px' }}
-          />
-          <IonLabel
-            style={{
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-              whiteSpace: 'nowrap',
-            }}
-          >
-            Receipts
           </IonLabel>
         </IonItem> */}
 

@@ -2,6 +2,7 @@ import { Item } from '@my-eb-app/shared/types/budget-tracker';
 import type { UpdateItem } from '@my-eb-app/shared';
 import { hasSignificantScheduleChange, ACCESS_TYPE } from '@my-eb-app/shared';
 import { BaseRepository, RepositoryOptions } from './base.repository';
+import { createReceiptRepository } from './receipt.repository';
 import { VersionConflictError } from '../errors/version-conflict.error';
 import {
   createItemEvent,
@@ -700,6 +701,24 @@ export class ItemRepository extends BaseRepository<Item> {
               )
           `;
 
+            // Receipt lifecycle hook (receipt plan 1 section 6): timing
+            // changes and schedule deletions invalidate event positions, so
+            // unresolved receipts attached to these schedules detach in the
+            // same transaction. Resolved (history-stamped) receipts are
+            // immune. Publishes receipt.updated / receipt.bulk.updated via
+            // the shared post-commit event queue.
+            const receiptRepository = createReceiptRepository({
+              transactionClient: this.transactionClient,
+              firebaseUid: this.firebaseUid,
+              correlationId: this.correlationId,
+              eventQueue: this.eventQueue,
+            });
+            await receiptRepository.detachReceiptsForSchedules(
+              pgUserId,
+              budgetId,
+              scheduleIdsWithTimingChanges,
+            );
+
             // Publish delete event for changes if any were deleted
             if (changesToDelete.length > 0 && this.firebaseUid) {
               const changeIds = changesToDelete.map((c) => c.id);
@@ -978,12 +997,28 @@ export class ItemRepository extends BaseRepository<Item> {
     scheduleId: string,
     position: number,
   ) {
-    await this.addScheduleDeletedPosition(
-      pgUserId,
-      budgetId,
-      scheduleId,
-      position,
-    );
+    // One transaction: the deleted-position marker and the receipt detach
+    // (receipt plan 1 section 6 - single event deleted) land together.
+    await this.executeInTransaction(async () => {
+      await this.addScheduleDeletedPosition(
+        pgUserId,
+        budgetId,
+        scheduleId,
+        position,
+      );
+      const receiptRepository = createReceiptRepository({
+        transactionClient: this.transactionClient,
+        firebaseUid: this.firebaseUid,
+        correlationId: this.correlationId,
+        eventQueue: this.eventQueue,
+      });
+      await receiptRepository.detachReceiptsAtPosition(
+        pgUserId,
+        budgetId,
+        scheduleId,
+        position,
+      );
+    });
   }
 
   /**
@@ -1401,6 +1436,28 @@ export class ItemRepository extends BaseRepository<Item> {
         FOR UPDATE OF i
       `;
       if (!item) return;
+
+      // Receipt lifecycle hook (receipt plan 1 section 6): the item delete
+      // cascades its schedules away, so unresolved receipts attached to any
+      // of them detach in the same transaction (resolved ones are immune,
+      // like history rows, which survive via SET NULL).
+      // row-security-ignore: item locked above with RLS; schedules inherit via item_id
+      const itemSchedules = await this.sqlClient<Array<{ id: string }>>`
+        SELECT s.id FROM schedules s WHERE s.item_id = ${itemId}
+      `;
+      if (itemSchedules.length > 0) {
+        const receiptRepository = createReceiptRepository({
+          transactionClient: this.transactionClient,
+          firebaseUid: this.firebaseUid,
+          correlationId: this.correlationId,
+          eventQueue: this.eventQueue,
+        });
+        await receiptRepository.detachReceiptsForSchedules(
+          pgUserId,
+          item.budget_id,
+          itemSchedules.map((s) => s.id),
+        );
+      }
 
       // Delete the item (CASCADE will handle schedules, monthly_dates, weekdays, etc.)
       // Note: history.item_id and item_event_changes.item_id use SET NULL (not CASCADE)

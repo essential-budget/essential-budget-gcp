@@ -11,6 +11,7 @@ import {
 import { createCompositeEvent } from '../types/events';
 import { createItemRepository } from './item.repository';
 import { createAccountRepository } from './account.repository';
+import { createReceiptRepository } from './receipt.repository';
 
 // Backend-specific types
 interface HistoryOptions {
@@ -1109,6 +1110,36 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         `;
       }
 
+      // Receipt lifecycle hooks (receipt plan 1 section 6), same
+      // transaction: resolving stamps history_id on receipts attached at
+      // this (schedule_id, position) - schId/pos stay for undo; deleting
+      // the event detaches them instead. Receipt SSE events ride the shared
+      // post-commit queue alongside this method's own publish.
+      {
+        const receiptRepository = createReceiptRepository({
+          transactionClient: this.transactionClient,
+          firebaseUid: this.firebaseUid,
+          correlationId: this.correlationId,
+          eventQueue: this.eventQueue,
+        });
+        if (status === ItemEventStatus.Resolved) {
+          await receiptRepository.stampHistoryId(
+            pgUserId,
+            budgetId,
+            schId,
+            itemEvent.pos,
+            history.id,
+          );
+        } else if (status === ItemEventStatus.Deleted) {
+          await receiptRepository.detachReceiptsAtPosition(
+            pgUserId,
+            budgetId,
+            schId,
+            itemEvent.pos,
+          );
+        }
+      }
+
       // Fetch active transactions with RLS check via schedule→item→budget_access
       const transactions = await this.sqlClient`
         SELECT t.id, t.item_id, t.schedule_id, t.position, t.amount, t.date, t.description, t.source
@@ -1946,6 +1977,18 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           `;
         }
       }
+
+      // Receipt lifecycle hook (receipt plan 1 section 6 - undo resolve):
+      // null history_id on receipts stamped with this history row; their
+      // (schedule_id, position) attachment remains valid, so they re-attach
+      // to the re-opened event. Same transaction as the history delete.
+      const receiptRepository = createReceiptRepository({
+        transactionClient: this.transactionClient,
+        firebaseUid: this.firebaseUid,
+        correlationId: this.correlationId,
+        eventQueue: this.eventQueue,
+      });
+      await receiptRepository.unstampHistoryId(pgUserId, budgetId, historyId);
 
       // Delete the history record (transactions already restored above)
       // Defense-in-depth: RLS check embedded in WHERE clause

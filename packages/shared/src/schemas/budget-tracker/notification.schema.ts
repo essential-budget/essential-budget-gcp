@@ -27,6 +27,8 @@ export const NotificationTypeSchema = z.enum([
   'plaid_consent_expiring', // Bank connection consent expiring soon
   'plaid_connection_restored', // Bank connection self-healed (LOGIN_REPAIRED)
   'bill_due_digest', // Daily digest of bills due in the user's lead window
+  'receipt_price_low', // A scanned product hit the lowest price the user has seen
+  'receipt_recap_annual', // Year in Receipts is ready (January announcement)
 ]);
 
 export type NotificationType = z.infer<typeof NotificationTypeSchema>;
@@ -186,6 +188,38 @@ export const BillDueDigestDataSchema = z.object({
 });
 
 export type BillDueDigestData = z.infer<typeof BillDueDigestDataSchema>;
+
+/**
+ * "Milk just hit the lowest price you've seen" (receipt Plan 2, 2.0c). Created
+ * from the parse worker when a freshly scanned product beats its historical
+ * minimum on the budget; rate-limited to ~2 receipt pushes per user per month.
+ */
+export const ReceiptPriceLowDataSchema = z.object({
+  budgetId: z.uuid(),
+  budgetName: z.string().optional(),
+  product: z.string(), // product_canonical
+  productName: z.string(), // display name
+  priceCents: z.number().int(),
+  currency: z.string().length(3),
+  store: z.string().optional(),
+});
+
+export type ReceiptPriceLowData = z.infer<typeof ReceiptPriceLowDataSchema>;
+
+/**
+ * "Your Year in Receipts is ready" (receipt Plan 2, 2.0c, decision 5). Created
+ * by the January announcement cron; `year` is the per-user idempotency key.
+ */
+export const ReceiptRecapAnnualDataSchema = z.object({
+  budgetId: z.uuid(),
+  budgetName: z.string().optional(),
+  year: z.string(), // 'YYYY'
+  receiptsScanned: z.number().int().optional(),
+});
+
+export type ReceiptRecapAnnualData = z.infer<
+  typeof ReceiptRecapAnnualDataSchema
+>;
 
 // ============================================================================
 // RESPONSE ACTION SCHEMA

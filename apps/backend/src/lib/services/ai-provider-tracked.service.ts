@@ -13,6 +13,7 @@ import {
 import {
   calculateTokenCost,
   getMonthlyTokenLimit,
+  MONTHLY_AI_BUDGET_CENTS,
 } from '../config/ai-pricing.config';
 import { redisService } from '../../services/redis';
 import { createAiQuotaChangeEvent } from '../../types/events';
@@ -25,20 +26,74 @@ import type {
   ReasoningLevel,
 } from '../ai-providers';
 
+/** Subscription lookup seam (injectable for tests). */
+export type IsPremiumLookup = (pgUserId: string) => Promise<boolean>;
+
+async function defaultIsPremiumLookup(pgUserId: string): Promise<boolean> {
+  // Lazy import: subscription.service has a heavier dependency chain and
+  // this avoids any import-cycle risk inside lib/services
+  const { createSubscriptionService } = await import('./subscription.service');
+  const status =
+    await createSubscriptionService().getSubscriptionStatus(pgUserId);
+  return status.isPremium;
+}
+
 export class TrackedAIProvider {
   private repository: AIUsageRepository;
   private provider: AIProvider;
+  private isPremiumLookup: IsPremiumLookup;
 
-  constructor(repository?: AIUsageRepository, provider?: AIProvider) {
+  constructor(
+    repository?: AIUsageRepository,
+    provider?: AIProvider,
+    isPremiumLookup?: IsPremiumLookup,
+  ) {
     this.repository = repository || createAIUsageRepository();
     this.provider = provider || defaultBaseAIProvider;
+    this.isPremiumLookup = isPremiumLookup || defaultIsPremiumLookup;
+  }
+
+  /** Resolve the caller's tier-aware monthly token limit. */
+  private async resolveTokenLimit(userId: string): Promise<number> {
+    return getMonthlyTokenLimit(await this.isPremiumLookup(userId));
   }
 
   /**
-   * Check if user has exceeded monthly token limit
+   * Primary AI cap: block when the user has spent their unified monthly dollar
+   * budget (MONTHLY_AI_BUDGET_CENTS). General AI, receipt scanning, and recipe
+   * scanning all draw from this one budget. Cost is known only after a call, so
+   * this admits at most one final over-budget request, bounded by a single
+   * call's cost.
    */
-  private async checkTokenLimit(userId: string): Promise<void> {
-    const limit = getMonthlyTokenLimit();
+  private async checkDollarBudget(userId: string): Promise<void> {
+    const budget = await this.repository.checkMonthlyBudget(
+      userId,
+      MONTHLY_AI_BUDGET_CENTS,
+    );
+    if (!budget.allowed) {
+      const remainingDays = this.getDaysUntilMonthEnd();
+      throw new HTTPException(429, {
+        message: `Monthly AI budget reached ($${(MONTHLY_AI_BUDGET_CENTS / 100).toFixed(2)}). Resets in ${remainingDays} days.`,
+        cause: {
+          limitCents: budget.limitCents,
+          usedCents: budget.usedCents,
+          remainingCents: budget.remainingCents,
+          resetDate: this.getMonthEndDate().toISOString(),
+        },
+      });
+    }
+  }
+
+  /**
+   * Secondary backstop: the per-tier monthly token limit, which guards against
+   * pathological single-request token bursts. All metered endpoints (including
+   * receipt scans) count here; the unified dollar budget is the primary cap.
+   * Returns the resolved limit so callers can reuse it without a second
+   * subscription lookup.
+   */
+  private async checkTokenLimit(userId: string): Promise<number> {
+    const limit = await this.resolveTokenLimit(userId);
+
     const usage = await this.repository.getUserMonthlyUsage(userId);
 
     if (usage.totalTokens >= limit) {
@@ -61,6 +116,7 @@ export class TrackedAIProvider {
         `[AI Usage] User ${userId} has used ${percentUsed.toFixed(1)}% of monthly token limit`,
       );
     }
+    return limit;
   }
 
   /**
@@ -76,9 +132,12 @@ export class TrackedAIProvider {
     correlationId?: string,
     responseSchema?: Record<string, unknown>,
     quotaEvent?: { firebaseUid: string; limitCents: number },
+    thinkingBudget?: number,
   ): Promise<AIResponse & { requestId: string }> {
-    // Check token limit before making request
-    await this.checkTokenLimit(userId);
+    // Primary cap: the unified monthly dollar budget (all metered AI draws it).
+    await this.checkDollarBudget(userId);
+    // Secondary backstop: the per-tier token limit.
+    const tokenLimit = await this.checkTokenLimit(userId);
 
     const startTime = Date.now();
     const requestId = this.generateRequestId(); // Internal request ID for this AI call
@@ -88,6 +147,7 @@ export class TrackedAIProvider {
       const response = await this.provider.getCompletion(messages, level, {
         temperature,
         responseSchema,
+        thinkingBudget,
       });
       const responseTime = Date.now() - startTime;
 
@@ -124,12 +184,11 @@ export class TrackedAIProvider {
         },
       });
 
-      // Check if this request pushed user over limit
+      // Warn if this request pushed the user over their token backstop.
       const postUsage = await this.repository.getUserMonthlyUsage(userId);
-      const limit = getMonthlyTokenLimit();
-      if (postUsage.totalTokens >= limit) {
+      if (postUsage.totalTokens >= tokenLimit) {
         console.warn(
-          `[AI Usage] User ${userId} exceeded monthly limit with this request`,
+          `[AI Usage] User ${userId} exceeded monthly token backstop with this request`,
         );
       }
 
@@ -193,7 +252,7 @@ export class TrackedAIProvider {
     resetDate: string;
     requests: number;
   }> {
-    const limit = getMonthlyTokenLimit();
+    const limit = await this.resolveTokenLimit(userId);
     const usage = await this.repository.getUserMonthlyUsage(userId);
     const remaining = Math.max(0, limit - usage.totalTokens);
     const percentUsed = Math.ceil((usage.totalTokens / limit) * 100);
@@ -223,6 +282,8 @@ export class TrackedAIProvider {
     correlationId?: string,
   ): Promise<void> {
     try {
+      // The AI budget meter reflects ALL metered AI spend, including receipt
+      // and recipe scans, since they now draw the same unified dollar budget.
       const budget = await this.repository.checkMonthlyBudget(
         userId,
         limitCents,

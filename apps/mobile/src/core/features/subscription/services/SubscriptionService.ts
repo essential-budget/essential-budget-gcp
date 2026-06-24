@@ -26,7 +26,6 @@ interface SubscriptionStatus {
     advancedCharts: boolean;
     priceIntelligence: boolean;
     unlimitedBudgets: boolean;
-    receiptScanning: boolean;
   };
   billing?: {
     nextBillingDate?: Date;
@@ -110,7 +109,6 @@ export class SubscriptionService {
         advancedCharts: isPremium,
         priceIntelligence: isPremium,
         unlimitedBudgets: isPremium,
-        receiptScanning: isPremium,
       },
       billing:
         isPremium && data.subscriptionPeriodEnd
@@ -204,7 +202,6 @@ export class SubscriptionService {
           advancedCharts: true,
           priceIntelligence: true,
           unlimitedBudgets: true,
-          receiptScanning: true,
         },
       });
       return;
@@ -250,7 +247,6 @@ export class SubscriptionService {
           advancedCharts: isPremium,
           priceIntelligence: isPremium,
           unlimitedBudgets: isPremium,
-          receiptScanning: isPremium,
         },
         billing:
           isPremium && data.subscriptionPeriodEnd
@@ -281,7 +277,6 @@ export class SubscriptionService {
           advancedCharts: false,
           priceIntelligence: false,
           unlimitedBudgets: false,
-          receiptScanning: false,
         },
       });
       this.loading$.next(false);

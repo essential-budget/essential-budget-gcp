@@ -64,6 +64,12 @@ const DiscoverPage = lazy(
   () => import('@/features/theming/pages/DiscoverPage'),
 );
 const ProfilePage = lazy(() => import('@/features/theming/pages/ProfilePage'));
+// Public, unauthenticated view of a published list/recipe by slug (the consumer
+// side of the publish viral loop, D8). Lazy because it pulls the publishing
+// feature; reads its snapshot itself (no auth needed to view).
+const PublishedView = lazy(
+  () => import('@/features/publishing/pages/PublishedView'),
+);
 import {
   AppHeaderProvider,
   useAppHeaderConfig,
@@ -95,8 +101,6 @@ const StandalonePageWrapper: React.FC<{ children: React.ReactNode }> = ({
   );
 };
 // Receipt Scanner and Price Intelligence (ON HOLD)
-
-// const PriceInsightsPage = lazy(() => import('@/features/price-intelligence').then(m => ({ default: m.PriceInsightsPage })));
 
 /* Core CSS required for Ionic components to work properly */
 import '@ionic/react/css/core.css';
@@ -394,6 +398,15 @@ const AppContent: React.FC = () => {
             path={ROUTES.BUDGET_TRACKER_PUBLIC_BUDGET}
             component={PublicBudgetView}
           />
+          <Route
+            exact
+            path={ROUTES.PUBLISHED_VIEW}
+            render={() => (
+              <Suspense fallback={<DelayedSpinner delay={0} />}>
+                <PublishedView />
+              </Suspense>
+            )}
+          />
           <PrivateRoute exact path={ROUTES.HOME} component={HomePage} />
           <PrivateRoute
             path={ROUTES.BUDGET_TRACKER}
@@ -591,6 +604,21 @@ const AppContent: React.FC = () => {
           />
           <PrivateRoute
             exact
+            path={ROUTES.PROFILE_LISTS}
+            render={() => (
+              <Suspense fallback={<DelayedSpinner delay={0} />}>
+                <IonPage>
+                  <AppHeaderProvider>
+                    <StandalonePageWrapper>
+                      <ProfilePage />
+                    </StandalonePageWrapper>
+                  </AppHeaderProvider>
+                </IonPage>
+              </Suspense>
+            )}
+          />
+          <PrivateRoute
+            exact
             path={ROUTES.PROFILE}
             render={() => (
               <Suspense fallback={<DelayedSpinner delay={0} />}>
@@ -604,25 +632,6 @@ const AppContent: React.FC = () => {
               </Suspense>
             )}
           />
-          {/* Receipt Scanner and Price Intelligence (ON HOLD) */}
-          {/* <PrivateRoute
-            exact
-            path={ROUTES.RECEIPT_SCANNER}
-            render={() => (
-              <Suspense fallback={<DelayedSpinner delay={0} />}>
-                <ReceiptScannerPage />
-              </Suspense>
-            )}
-          />
-          <PrivateRoute
-            exact
-            path={ROUTES.PRICE_INSIGHTS}
-            render={() => (
-              <Suspense fallback={<DelayedSpinner delay={0} />}>
-                <PriceInsightsPage />
-              </Suspense>
-            )}
-          /> */}
           <Route path="*">
             <Redirect to={ROUTES.HOME} />
           </Route>

@@ -559,6 +559,95 @@ describe('MutationConfirmationTracker - Theme/IconSet Events', () => {
   });
 });
 
+describe('MutationConfirmationTracker - Shopping List / Recipe Events', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.useFakeTimers();
+    capturedHandlers.clear();
+    resetTrackerState();
+    initializeMutationConfirmationTracker();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  // Phase 7 / D15: every shopping-list, list-item, recipe and product-mapping
+  // mutation hook passes `awaitSSEConfirmation: true`, so the tracker MUST be
+  // subscribed to these event types or the confirmation always times out and
+  // forces a spurious SSE reconnect. One case per type proves the subscription.
+  const newEntityTypes = [
+    'shopping-list',
+    'shopping-list-item',
+    'recipe',
+    'product-mapping',
+  ] as const;
+
+  for (const eventType of newEntityTypes) {
+    it(`subscribes to '${eventType}' so its echo confirms a mutation`, () => {
+      mockIsConnected.mockReturnValue(true);
+      mockBudgetId.mockReturnValue('budget-123');
+
+      mutationConfirmationTracker.trackMutation(
+        `corr-${eventType}`,
+        5000,
+        true,
+      );
+      mutationConfirmationTracker.armTimeout(`corr-${eventType}`);
+      expect(mutationConfirmationTracker.pendingCount).toBe(1);
+
+      const handler = getHandler(eventType);
+      // A missing handler means the type is NOT subscribed: fail loudly rather
+      // than silently skip (the bug this slice fixes was exactly a missing sub).
+      expect(handler).toBeDefined();
+      handler!({
+        correlationId: `corr-${eventType}`,
+        operation: 'updated',
+        data: {},
+      });
+
+      // Confirmed by the echo: no pending mutation, so no timeout/reconnect.
+      expect(mutationConfirmationTracker.pendingCount).toBe(0);
+    });
+  }
+
+  it('does not confirm a shopping-list mutation from a non-matching correlationId', () => {
+    mockIsConnected.mockReturnValue(true);
+    mockBudgetId.mockReturnValue('budget-123');
+
+    mutationConfirmationTracker.trackMutation('corr-keep', 5000, true);
+    mutationConfirmationTracker.armTimeout('corr-keep');
+
+    const handler = getHandler('shopping-list');
+    expect(handler).toBeDefined();
+    handler!({
+      correlationId: 'someone-elses',
+      operation: 'created',
+      data: {},
+    });
+
+    expect(mutationConfirmationTracker.pendingCount).toBe(1);
+  });
+
+  it('confirms a recipe mutation before the timeout, so no reconnect fires', () => {
+    mockIsConnected.mockReturnValue(true);
+    mockBudgetId.mockReturnValue('budget-123');
+
+    mutationConfirmationTracker.trackMutation('corr-recipe', 2000, true);
+    mutationConfirmationTracker.armTimeout('corr-recipe');
+
+    const handler = getHandler('recipe');
+    expect(handler).toBeDefined();
+    handler!({ correlationId: 'corr-recipe', operation: 'updated', data: {} });
+
+    // Advancing past the old timeout must NOT tear down the stream: the echo
+    // already cleared the pending mutation.
+    vi.advanceTimersByTime(2100);
+    expect(mockDisconnect).not.toHaveBeenCalled();
+    expect(mutationConfirmationTracker.pendingCount).toBe(0);
+  });
+});
+
 describe('MutationConfirmationTracker - Edge Cases', () => {
   beforeEach(() => {
     vi.clearAllMocks();

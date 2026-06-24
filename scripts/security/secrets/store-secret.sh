@@ -28,6 +28,7 @@ VALID_SECRETS=(
     "PLAID_CLIENT_ID"
     "PLAID_SECRET"
     "PLAID_ENCRYPTION_KEY"
+    "RECEIPT_CONTRIBUTOR_KEY_SECRET"
 )
 
 # Function to check if secret name is valid
@@ -121,6 +122,11 @@ case "$SECRET_NAME" in
         echo -e "${CYAN}📝 Plaid Encryption Key${NC}"
         echo "  Used to encrypt Plaid access tokens at rest"
         echo "  Generate with: node -e \"console.log(require('crypto').randomBytes(32).toString('hex'))\""
+        ;;
+    "RECEIPT_CONTRIBUTOR_KEY_SECRET")
+        echo -e "${CYAN}📝 Receipt Community-Prices Contributor Key Secret${NC}"
+        echo "  Salts the one-way hashed contributor key for the community-prices pool"
+        echo "  Generate with: openssl rand -hex 32 (set once, never change it)"
         ;;
 esac
 echo ""

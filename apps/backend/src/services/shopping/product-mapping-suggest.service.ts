@@ -1,0 +1,82 @@
+/**
+ * AI product->Item placement (M4, Step 6, PREMIUM). Given unmapped products and
+ * the budget's Items, asks Gemini which Item each product best maps to. SUGGEST
+ * ONLY: nothing persists here - the user confirms via the normal upsert path.
+ *
+ * Premium gating + the daily rate limit live on the route; this service draws
+ * the unified AI budget through the tracked provider (which checks the dollar +
+ * token caps, records usage under the `product-mapping-suggest` endpoint label,
+ * and publishes the SSE quota event). Gemini only, same-model (no retry/escalation
+ * here - a malformed response degrades to all-null so the user maps manually).
+ */
+
+import { z } from 'zod';
+import { createItemRepository } from '../../repositories/item.repository';
+import { createTrackedAIProvider } from '../../lib/services/ai-provider-tracked.service';
+import { stripBoundsForGemini } from '../receipt-parse.schema';
+import { MONTHLY_AI_BUDGET_CENTS } from '../../lib/config/ai-pricing.config';
+import { SuggestProductMappingsResponseSchema } from '@my-eb-app/shared/schemas/budget-tracker';
+import type {
+  ProductMappingSuggestion,
+  SuggestProductMappings,
+} from '@my-eb-app/shared/schemas/budget-tracker';
+import type { Item } from '@my-eb-app/shared/types/budget-tracker';
+import type { RepositoryOptions } from '../../repositories/base.repository';
+import {
+  buildSuggestMessages,
+  parseAndValidateSuggestions,
+} from './product-mapping-suggest.core';
+
+/** Usage label (analytics only; all metered AI draws the unified budget). */
+export const PRODUCT_MAPPING_SUGGEST_ENDPOINT = 'product-mapping-suggest';
+
+/** The model's output shape, bounds stripped for Gemini structured output. */
+const suggestJsonSchema = stripBoundsForGemini(
+  z.toJSONSchema(SuggestProductMappingsResponseSchema),
+) as Record<string, unknown>;
+
+export async function suggestProductMappings(opts: {
+  pgUserId: string;
+  budgetId: string;
+  firebaseUid: string;
+  products: SuggestProductMappings['products'];
+  correlationId?: string;
+  options?: RepositoryOptions;
+}): Promise<ProductMappingSuggestion[]> {
+  const { pgUserId, budgetId, firebaseUid, products, correlationId, options } =
+    opts;
+
+  // The budget's Items are the candidate list (RLS via findByBudgetId).
+  const items = (
+    await createItemRepository().findByBudgetId(pgUserId, budgetId)
+  ).filter((i): i is Item => i != null);
+  // Nothing to map to -> no suggestions; skip the model (no spend).
+  if (items.length === 0) {
+    return products.map((p) => ({ prod: p.prod, itemId: null, confidence: 0 }));
+  }
+
+  const validItemIds = new Set(items.map((i) => i.id));
+  const messages = buildSuggestMessages(
+    items.map((i) => ({
+      id: i.id,
+      nm: i.nm,
+      catNm: i.category.nm,
+      typ: i.category.typ,
+    })),
+    products,
+  );
+
+  const tracked = createTrackedAIProvider(options);
+  const response = await tracked.getCompletion(
+    pgUserId,
+    PRODUCT_MAPPING_SUGGEST_ENDPOINT,
+    messages,
+    'low', // a classification; low reasoning keeps the cost down
+    0.2, // deterministic
+    correlationId,
+    suggestJsonSchema,
+    { firebaseUid, limitCents: MONTHLY_AI_BUDGET_CENTS },
+  );
+
+  return parseAndValidateSuggestions(response.content, validItemIds, products);
+}

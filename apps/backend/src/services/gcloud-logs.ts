@@ -12,7 +12,8 @@
  * returns empty/zero results to avoid GCloud API errors.
  */
 
-import { Logging, Entry } from '@google-cloud/logging';
+import type { Logging, Entry } from '@google-cloud/logging';
+import { lazyImport } from '../utils/lazy-module';
 
 // Check if we're in production (Cloud Run sets NODE_ENV=production)
 const IS_PRODUCTION = process.env.NODE_ENV === 'production';
@@ -23,8 +24,14 @@ const PROJECT_ID =
   process.env.GCP_PROJECT ||
   'your-firebase-app';
 
-// Initialize the Cloud Logging client only in production
-const logging = IS_PRODUCTION ? new Logging({ projectId: PROJECT_ID }) : null;
+// @google-cloud/logging is heavy (~0.6s to import) and only used by the admin
+// stats endpoint. Construct the client lazily so it stays off the cold-start
+// path. Returns null outside production (matches prior behaviour).
+const getLogging = lazyImport(async (): Promise<Logging | null> => {
+  if (!IS_PRODUCTION) return null;
+  const { Logging } = await import('@google-cloud/logging');
+  return new Logging({ projectId: PROJECT_ID });
+});
 
 // Error details for API response
 export interface ErrorDetails {
@@ -130,6 +137,7 @@ export class GCloudLogsService {
    */
   public async getErrorCount(startTime: Date, endTime: Date): Promise<number> {
     // Skip in local development
+    const logging = await getLogging();
     if (!logging) return 0;
 
     try {
@@ -160,6 +168,7 @@ export class GCloudLogsService {
     lastYear: number;
   }> {
     // Return zeros in local development
+    const logging = await getLogging();
     if (!logging) {
       return {
         last10mins: 0,
@@ -246,6 +255,7 @@ export class GCloudLogsService {
    */
   public async getRecentErrors(limit: number = 20): Promise<ErrorDetails[]> {
     // Return empty in local development
+    const logging = await getLogging();
     if (!logging) return [];
 
     try {
@@ -269,6 +279,7 @@ export class GCloudLogsService {
     limit: number = 10,
   ): Promise<TopError[]> {
     // Return empty in local development
+    const logging = await getLogging();
     if (!logging) return [];
 
     try {

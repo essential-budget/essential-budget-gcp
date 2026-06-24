@@ -33,6 +33,10 @@ export const NOTIFICATION_CHANNEL_DEFAULTS: Partial<
   budget_invite: { inApp: true, push: true },
   // Good news can wait: toast only, never push.
   plaid_connection_restored: { inApp: true, push: false },
+  // Receipt insights (Plan 2 2.0c): opt-in retention pushes, capped to ~2/month
+  // in the creator. Default on; a user can mute either channel in prefs.
+  receipt_price_low: { inApp: true, push: true },
+  receipt_recap_annual: { inApp: true, push: true },
 };
 
 /** Types that can ever send a push in v1 (derived from the matrix). */

@@ -21,6 +21,9 @@ describe('AI Features Integration Tests', () => {
 
   let aiUser: TestUser;
   let budgetId: string;
+  // A second user WITHOUT premium, to assert general AI is server-gated.
+  let freeUser: TestUser;
+  let freeBudgetId: string;
 
   beforeAll(async () => {
     await db.cleanupTestUsers();
@@ -45,10 +48,29 @@ describe('AI Features Integration Tests', () => {
       user: aiUser,
       body: { nm: 'AI Test Account', bal: 100000, sort: 1 },
     });
+
+    // Free-tier user (intentionally NOT granted premium) with their own budget,
+    // used to verify the server-side premium gate on general-AI endpoints.
+    freeUser = await createTestUser({ displayName: 'Free Tier User' });
+    await setUsernameForTestUser(freeUser);
+
+    const freeBudgetRes = await apiRequest<{ id: string }>({
+      method: 'POST',
+      path: '/api/budgets',
+      user: freeUser,
+      body: { nm: 'Free Tier Budget', cur: 'USD' },
+    });
+    freeBudgetId = freeBudgetRes.data.id;
+    await apiRequest({
+      method: 'POST',
+      path: `/api/budgets/${freeBudgetId}/accounts`,
+      user: freeUser,
+      body: { nm: 'Free Tier Account', bal: 100000, sort: 1 },
+    });
   });
 
   afterAll(async () => {
-    await cleanupTestUsers([aiUser]);
+    await cleanupTestUsers([aiUser, freeUser]);
     await db.close();
   });
 
@@ -136,6 +158,69 @@ describe('AI Features Integration Tests', () => {
 
       // Either success with empty results or validation error
       expect([200, 400]).toContain(response.status);
+    });
+  });
+
+  describe('Free tier is blocked from general AI (server-side gate)', () => {
+    it('returns 403 SUBSCRIPTION_REQUIRED for AI budget creation', async () => {
+      const response = await apiRequest({
+        method: 'POST',
+        path: '/api/budgets/create-with-ai',
+        user: freeUser,
+        body: { budgetName: 'Nope', currency: 'USD', fileSections: [] },
+        testName: 'free-create-with-ai-blocked',
+      });
+
+      expect(response.status).toBe(403);
+      expect((response.data as { code?: string })?.code).toBe(
+        'SUBSCRIPTION_REQUIRED',
+      );
+    });
+
+    it('returns 403 SUBSCRIPTION_REQUIRED for AI budget analysis', async () => {
+      const response = await apiRequest({
+        method: 'POST',
+        path: `/api/budgets/${freeBudgetId}/analyze`,
+        user: freeUser,
+        body: { transactions: [] },
+        testName: 'free-analyze-blocked',
+      });
+
+      expect(response.status).toBe(403);
+      expect((response.data as { code?: string })?.code).toBe(
+        'SUBSCRIPTION_REQUIRED',
+      );
+    });
+
+    it('still allows the non-AI promptOnly analyze mode for free users', async () => {
+      // promptOnly returns the generated prompt without an AI call, so it must
+      // not be premium-gated.
+      const response = await apiRequest({
+        method: 'POST',
+        path: `/api/budgets/${freeBudgetId}/analyze?promptOnly=true`,
+        user: freeUser,
+        body: { transactions: [] },
+        testName: 'free-analyze-promptonly-allowed',
+      });
+
+      expect(response.status).not.toBe(403);
+    });
+
+    it('still allows premium users to reach AI budget creation', async () => {
+      // Regression guard: the gate must not block premium users.
+      const response = await apiRequest({
+        method: 'POST',
+        path: '/api/budgets/create-with-ai',
+        user: aiUser,
+        body: {
+          budgetName: 'Premium AI Budget',
+          currency: 'USD',
+          fileSections: [],
+        },
+        testName: 'premium-create-with-ai-allowed',
+      });
+
+      expect(response.status).not.toBe(403);
     });
   });
 
@@ -281,6 +366,83 @@ describe('AI Features Integration Tests', () => {
         // Clean up the row so repeated test runs stay clean.
         await sql`DELETE FROM ai_usage WHERE request_id = ${requestId}`;
       } finally {
+        await sql.end({ timeout: 5 });
+      }
+    });
+  });
+
+  describe('AI budget meter includes receipt scans (unified AI budget)', () => {
+    // The main-menu AI dollar meter (/api/generate/quota) reflects ALL AI spend.
+    // Receipt scans are re-coupled into the ONE unified monthly AI budget (the
+    // old per-scan decoupling is retired), so a receipt-scan cost moves this
+    // meter just like a general AI cost does.
+    it('a receipt scan and a general AI cost both move the meter', async () => {
+      const sql = postgres(
+        process.env.DATABASE_URL || 'postgresql://localhost:5432/my_eb_app_dev',
+        { max: 2, idle_timeout: 5, connect_timeout: 10 },
+      );
+
+      const scanRequestId = `req_meter_scan_${Date.now()}`;
+      const generalRequestId = `req_meter_general_${Date.now()}`;
+
+      try {
+        const userRows = await sql<
+          { id: string }[]
+        >`SELECT id FROM users WHERE firebase_uid = ${aiUser.uid}`;
+        const pgUserId = userRows[0]!.id;
+        const repo = createAIUsageRepository();
+
+        const readMeterCents = async (): Promise<number> => {
+          const res = await apiRequest<{ usedCents: number }>({
+            method: 'GET',
+            path: '/api/generate/quota',
+            user: aiUser,
+            testName: 'meter-read',
+          });
+          return res.data.usedCents;
+        };
+
+        const before = await readMeterCents();
+
+        // A receipt-scan cost MUST move the meter (re-coupled into the unified budget).
+        await repo.recordUsage({
+          userId: pgUserId,
+          endpoint: 'receipt-parse',
+          model: 'gemini-3.5-flash',
+          reasoningLevel: 'medium',
+          promptTokens: 500,
+          completionTokens: 100,
+          totalTokens: 600,
+          responseTimeMs: 800,
+          promptCostCents: 0,
+          completionCostCents: 0,
+          totalCostCents: 25,
+          requestId: scanRequestId,
+          correlationId: `test-${scanRequestId}`,
+        });
+        const afterScan = await readMeterCents();
+        expect(afterScan).toBeCloseTo(before + 25, 5);
+
+        // A general AI cost MUST move the meter.
+        await repo.recordUsage({
+          userId: pgUserId,
+          endpoint: 'budget-create',
+          model: 'gemini-3.5-flash',
+          reasoningLevel: 'medium',
+          promptTokens: 500,
+          completionTokens: 100,
+          totalTokens: 600,
+          responseTimeMs: 800,
+          promptCostCents: 0,
+          completionCostCents: 0,
+          totalCostCents: 40,
+          requestId: generalRequestId,
+          correlationId: `test-${generalRequestId}`,
+        });
+        const afterGeneral = await readMeterCents();
+        expect(afterGeneral).toBeCloseTo(afterScan + 40, 5);
+      } finally {
+        await sql`DELETE FROM ai_usage WHERE request_id IN (${scanRequestId}, ${generalRequestId})`;
         await sql.end({ timeout: 5 });
       }
     });

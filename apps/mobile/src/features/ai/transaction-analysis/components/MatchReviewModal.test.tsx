@@ -17,6 +17,13 @@ vi.mock('@/core/features/app/contexts/AppContext', () => ({
   useApp: () => ({ currency: 'USD' }),
 }));
 
+// Not under test here; severs the receipts service import chain (SSE +
+// firebase singletons) that this suite's lightweight mocks don't cover.
+vi.mock('@/features/receipts/components/ReceiptSettlementCards', () => ({
+  __esModule: true,
+  default: () => null,
+}));
+
 vi.mock('@/core/components/StandardModalLayout', () => ({
   __esModule: true,
   default: ({ children, footer, isOpen, title }: any) =>

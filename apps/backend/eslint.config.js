@@ -29,6 +29,7 @@ export default [
         crypto: 'readonly',
         setTimeout: 'readonly',
         Response: 'readonly',
+        ReadableStream: 'readonly',
         File: 'readonly',
         URL: 'readonly',
         // Web Crypto API types (available in Bun)

@@ -124,3 +124,83 @@ describe('ItemDeleteConfirmDialog — loading state on rejection (P2.2)', () => 
     expect(screen.getByRole('button', { name: /Deleting\.\.\./ })).toBeTruthy();
   });
 });
+
+describe('ItemDeleteConfirmDialog — mapped products (M10)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockBudgetTrackerService.getChangesCountForItem.mockReturnValue(0);
+  });
+
+  it('warns about mapped products and offers reassign when count > 0', async () => {
+    const onReassign = vi.fn();
+    const { container } = render(
+      <ItemDeleteConfirmDialog
+        isOpen
+        onClose={vi.fn()}
+        onConfirm={vi.fn()}
+        item={sampleItem}
+        mappedProductCount={3}
+        onReassign={onReassign}
+      />,
+    );
+    const reassignBtn = await screen.findByRole('button', {
+      name: /Reassign to another item/i,
+    });
+    expect(container.textContent).toMatch(
+      /mapped to this item and will be unmapped/i,
+    );
+    expect(container.textContent).toContain('3'); // the plural count
+    fireEvent.click(reassignBtn);
+    expect(onReassign).toHaveBeenCalledTimes(1);
+  });
+
+  it('uses singular copy for a single mapped product', async () => {
+    const { container } = render(
+      <ItemDeleteConfirmDialog
+        isOpen
+        onClose={vi.fn()}
+        onConfirm={vi.fn()}
+        item={sampleItem}
+        mappedProductCount={1}
+        onReassign={vi.fn()}
+      />,
+    );
+    await screen.findByRole('button', { name: /Reassign to another item/i });
+    expect(container.textContent).toMatch(/shopping product is mapped/i);
+  });
+
+  it('shows no reassign offer when nothing is mapped', async () => {
+    render(
+      <ItemDeleteConfirmDialog
+        isOpen
+        onClose={vi.fn()}
+        onConfirm={vi.fn()}
+        item={sampleItem}
+        mappedProductCount={0}
+        onReassign={vi.fn()}
+      />,
+    );
+    // Wait for the analysis to resolve (the Delete button appears).
+    await screen.findByRole('button', { name: /Delete Item/i });
+    expect(
+      screen.queryByRole('button', { name: /Reassign to another item/i }),
+    ).toBeNull();
+  });
+
+  it('hides the reassign offer when the count is unknown (null)', async () => {
+    render(
+      <ItemDeleteConfirmDialog
+        isOpen
+        onClose={vi.fn()}
+        onConfirm={vi.fn()}
+        item={sampleItem}
+        mappedProductCount={null}
+        onReassign={vi.fn()}
+      />,
+    );
+    await screen.findByRole('button', { name: /Delete Item/i });
+    expect(
+      screen.queryByRole('button', { name: /Reassign to another item/i }),
+    ).toBeNull();
+  });
+});

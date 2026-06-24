@@ -1,0 +1,271 @@
+/**
+ * Product -> budget Item mapping repository (product-budget-item-mapping +
+ * tracked-posting plan, section 4.1, Step 2).
+ *
+ * Budget-scoped CRUD for the remembered rule (one Item per canonical product per
+ * budget, M2). Every query carries an atomic `budget_access` RLS check (reads
+ * need any accepted access; mutations need 'edit'/'owner'); an upsert also
+ * verifies the target Item belongs to the SAME budget so a mapping can never
+ * point across budgets. All mutations run in `executeInTransaction()` and are
+ * idempotent: the upsert is a single INSERT ... ON CONFLICT keyed by
+ * (budget, canonical, taxonomy_version), a repeat delete is a no-op. SSE events
+ * carry the complete, version-stamped mapping (D15), routed to collaborators.
+ *
+ * pgUserId is used for ALL database operations; firebaseUid is used ONLY for SSE
+ * routing (it reaches the repo via RepositoryOptions, never as a method arg).
+ */
+
+import { BaseRepository, type RepositoryOptions } from './base.repository';
+import { createProductMappingEvent } from '../types/events';
+import { PRODUCT_TAXONOMY_VERSION } from '@my-eb-app/shared';
+import type {
+  ProductBudgetMapping,
+  SetProductMapping,
+} from '@my-eb-app/shared/schemas/budget-tracker';
+
+interface ProductMappingRow {
+  id: string;
+  budget_id: string;
+  product_canonical: string;
+  taxonomy_version: number;
+  item_id: string;
+  created_by_user_id: string | null;
+  source: string;
+  created_at: Date;
+  updated_at: Date;
+  version: number;
+}
+
+function rowToMapping(row: ProductMappingRow): ProductBudgetMapping {
+  return {
+    id: row.id,
+    bgt: row.budget_id,
+    prod: row.product_canonical,
+    taxonomyVer: row.taxonomy_version,
+    itemId: row.item_id,
+    ...(row.created_by_user_id && { by: row.created_by_user_id }),
+    src: row.source === 'A' ? 'A' : 'M',
+    cre: row.created_at,
+    upd: row.updated_at,
+    ver: row.version,
+  };
+}
+
+export class ProductMappingRepository extends BaseRepository<ProductBudgetMapping> {
+  constructor(options?: RepositoryOptions) {
+    super(options);
+  }
+
+  /** All of a budget's mappings (read-level RLS via budget_access). */
+  async getMappings(
+    pgUserId: string,
+    budgetId: string,
+  ): Promise<ProductBudgetMapping[]> {
+    const rows = await this.sqlClient<ProductMappingRow[]>`
+      SELECT m.* FROM product_budget_mappings m
+      INNER JOIN budget_access ba ON ba.budget_id = m.budget_id
+      WHERE m.budget_id = ${budgetId}::uuid
+        AND ba.shared_with_user_id = ${pgUserId}::uuid
+        AND ba.accepted_at IS NOT NULL
+      ORDER BY m.product_canonical
+    `;
+    return rows.map(rowToMapping);
+  }
+
+  /**
+   * Remembered-rule lookup for posting (Step 3) / forecast (Step 4): the
+   * mappings for a set of canonical products. Read-level RLS via budget_access.
+   * Callers match by `prod` within the row's `taxonomyVer`.
+   */
+  async resolveForCanonicals(
+    pgUserId: string,
+    budgetId: string,
+    canonicals: string[],
+  ): Promise<ProductBudgetMapping[]> {
+    if (canonicals.length === 0) return [];
+    const rows = await this.sqlClient<ProductMappingRow[]>`
+      SELECT m.* FROM product_budget_mappings m
+      INNER JOIN budget_access ba ON ba.budget_id = m.budget_id
+      WHERE m.budget_id = ${budgetId}::uuid
+        AND m.product_canonical = ANY(${canonicals}::text[])
+        AND ba.shared_with_user_id = ${pgUserId}::uuid
+        AND ba.accepted_at IS NOT NULL
+    `;
+    return rows.map(rowToMapping);
+  }
+
+  /**
+   * Upsert one mapping - the picker's "always" path (M8). Atomic INSERT ...
+   * ON CONFLICT keyed by (budget, canonical, taxonomy_version): a fresh map
+   * inserts, re-mapping the same product updates the Item and bumps the version.
+   * RLS ('edit'/'owner') and the target-Item-in-budget check are both embedded,
+   * so no access (or an Item from another budget) yields no row -> null. The
+   * `inserted` flag (xmax = 0 only on a true INSERT) picks create vs update SSE.
+   */
+  async upsertMapping(
+    pgUserId: string,
+    budgetId: string,
+    input: SetProductMapping,
+  ): Promise<ProductBudgetMapping | null> {
+    const taxonomyVer = input.taxonomyVer ?? PRODUCT_TAXONOMY_VERSION;
+    return this.executeInTransaction(async () => {
+      // toctou-ignore: atomic upsert; RLS + item-in-budget embedded in the WHERE
+      const [row] = await this.sqlClient<
+        Array<ProductMappingRow & { inserted: boolean }>
+      >`
+        INSERT INTO product_budget_mappings
+          (budget_id, product_canonical, taxonomy_version, item_id, created_by_user_id, source)
+        SELECT ${budgetId}::uuid, ${input.prod}, ${taxonomyVer}, ${input.itemId}::uuid,
+               ${pgUserId}::uuid, ${input.src}
+        WHERE EXISTS (
+            SELECT 1 FROM budget_access ba
+            WHERE ba.budget_id = ${budgetId}::uuid
+              AND ba.shared_with_user_id = ${pgUserId}::uuid
+              AND ba.accepted_at IS NOT NULL
+              AND ba.permission IN ('edit', 'owner')
+          )
+          AND EXISTS (
+            SELECT 1 FROM items it
+            WHERE it.id = ${input.itemId}::uuid AND it.budget_id = ${budgetId}::uuid
+          )
+        ON CONFLICT (budget_id, product_canonical, taxonomy_version)
+        DO UPDATE SET
+          item_id = EXCLUDED.item_id,
+          source = EXCLUDED.source,
+          created_by_user_id = EXCLUDED.created_by_user_id,
+          version = product_budget_mappings.version + 1,
+          updated_at = now()
+        RETURNING *, (xmax = 0) AS inserted
+      `;
+      if (!row) return null; // no access, or target Item not in this budget
+      const mapping = rowToMapping(row);
+      await this.publishMappingEvent(
+        row.inserted ? 'create' : 'update',
+        pgUserId,
+        budgetId,
+        row,
+      );
+      return mapping;
+    });
+  }
+
+  /** Delete (unmap) one mapping by id. Idempotent: a second delete is a no-op. */
+  async deleteMapping(
+    pgUserId: string,
+    budgetId: string,
+    mappingId: string,
+  ): Promise<boolean> {
+    return this.executeInTransaction(async () => {
+      const [row] = await this.sqlClient<ProductMappingRow[]>`
+        DELETE FROM product_budget_mappings m
+        WHERE m.id = ${mappingId}::uuid
+          AND m.budget_id = ${budgetId}::uuid
+          AND EXISTS (
+            SELECT 1 FROM budget_access ba
+            WHERE ba.budget_id = m.budget_id
+              AND ba.shared_with_user_id = ${pgUserId}::uuid
+              AND ba.accepted_at IS NOT NULL
+              AND ba.permission IN ('edit', 'owner')
+          )
+        RETURNING *
+      `;
+      if (!row) return false; // already gone (or no access) - idempotent no-op
+      await this.publishMappingEvent('delete', pgUserId, budgetId, row);
+      return true;
+    });
+  }
+
+  /**
+   * Reassign every mapping pointing at `fromItemId` over to `toItemId` (M10,
+   * Step 5) - used before deleting an Item so its products keep a budget home
+   * instead of cascade-unmapping. Atomic + RLS ('edit'/'owner') with both Items
+   * verified in this budget; returns null (so the route 404s) when access fails
+   * or either Item is absent, distinct from a valid no-op (0 mappings).
+   *
+   * A simple repoint: the UNIQUE(budget, canonical, version) constraint already
+   * guarantees a canonical maps to exactly ONE Item, so the target can never
+   * already map a canonical the source maps - the UPDATE cannot conflict (if the
+   * invariant were ever broken it would throw, a loud failure, not silent loss).
+   * Each repointed row fires an `update` so collaborators' stores reconcile.
+   */
+  async reassignAllForItem(
+    pgUserId: string,
+    budgetId: string,
+    fromItemId: string,
+    toItemId: string,
+  ): Promise<{ reassigned: number } | null> {
+    return this.executeInTransaction(async () => {
+      // Gate: edit access + both Items live in this budget. Distinguishes a
+      // denied/invalid request (-> null -> 404) from a valid 0-mapping no-op.
+      // toctou-ignore: false positive (independent review 2026-06-21). This gate
+      // SELECT only chooses 404 vs 0-mapping no-op; the UPDATE below re-embeds atomic
+      // budget_access + items-in-budget RLS, so a stale read cannot cause an
+      // unauthorized write, making FOR UPDATE here unnecessary.
+      const [ok] = await this.sqlClient<Array<{ ok: boolean }>>`
+        SELECT true AS ok
+        WHERE EXISTS (
+            SELECT 1 FROM budget_access ba
+            WHERE ba.budget_id = ${budgetId}::uuid
+              AND ba.shared_with_user_id = ${pgUserId}::uuid
+              AND ba.accepted_at IS NOT NULL
+              AND ba.permission IN ('edit', 'owner')
+          )
+          AND EXISTS (SELECT 1 FROM items it WHERE it.id = ${fromItemId}::uuid AND it.budget_id = ${budgetId}::uuid)
+          AND EXISTS (SELECT 1 FROM items it WHERE it.id = ${toItemId}::uuid AND it.budget_id = ${budgetId}::uuid)
+      `;
+      if (!ok) return null; // no access, or an Item is not in this budget
+
+      // Repoint every mapping from -> to. RLS + target-in-budget re-embedded so
+      // the UPDATE is atomically safe regardless of the gate above.
+      // toctou-ignore: UPDATE with atomic budget_access + target-in-budget EXISTS
+      const movedRows = await this.sqlClient<ProductMappingRow[]>`
+        UPDATE product_budget_mappings a
+        SET item_id = ${toItemId}::uuid, version = a.version + 1, updated_at = now()
+        WHERE a.item_id = ${fromItemId}::uuid
+          AND a.budget_id = ${budgetId}::uuid
+          AND EXISTS (
+            SELECT 1 FROM budget_access ba
+            WHERE ba.budget_id = a.budget_id
+              AND ba.shared_with_user_id = ${pgUserId}::uuid
+              AND ba.accepted_at IS NOT NULL
+              AND ba.permission IN ('edit', 'owner')
+          )
+          AND EXISTS (SELECT 1 FROM items it WHERE it.id = ${toItemId}::uuid AND it.budget_id = ${budgetId}::uuid)
+        RETURNING *
+      `;
+      for (const row of movedRows) {
+        await this.publishMappingEvent('update', pgUserId, budgetId, row);
+      }
+      return { reassigned: movedRows.length };
+    });
+  }
+
+  // --- SSE -----------------------------------------------------------------
+
+  private async publishMappingEvent(
+    action: 'create' | 'update' | 'delete',
+    pgUserId: string,
+    budgetId: string,
+    row: ProductMappingRow,
+  ): Promise<void> {
+    if (!this.firebaseUid) return;
+    const shared = await this.getBudgetUserIds(pgUserId, budgetId);
+    await this.publishEvent(
+      createProductMappingEvent(
+        action,
+        this.firebaseUid,
+        budgetId,
+        row.id,
+        rowToMapping(row),
+        this.correlationId,
+        shared,
+      ),
+    );
+  }
+}
+
+export function createProductMappingRepository(
+  options?: RepositoryOptions,
+): ProductMappingRepository {
+  return new ProductMappingRepository(options);
+}

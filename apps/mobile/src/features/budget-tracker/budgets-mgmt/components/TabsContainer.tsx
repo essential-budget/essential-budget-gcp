@@ -20,6 +20,7 @@ import {
   calendarOutline,
   timeOutline,
   barChartOutline,
+  ellipsisHorizontal,
 } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
 import { combineLatest } from 'rxjs';
@@ -40,10 +41,24 @@ const ChartsPage = lazy(
   () => import('@/features/budget-tracker/reports/pages/ChartsPage'),
 );
 // Lazy load PlannerPage to defer loading ExportService (saves ~940 kB initial bundle)
+const ReceiptsPage = lazy(
+  () => import('@/features/receipts/pages/ReceiptsPage'),
+);
 const PlannerPage = lazy(
   () => import('@/features/budget-tracker/planner/pages/PlannerPage'),
 );
+const ShoppingListsPage = lazy(
+  () => import('@/features/shopping/pages/ShoppingListsPage'),
+);
+const ShoppingListDetailPage = lazy(
+  () => import('@/features/shopping/pages/ShoppingListDetailPage'),
+);
+const RecipesPage = lazy(() => import('@/features/shopping/pages/RecipesPage'));
+const RecipeDetailPage = lazy(
+  () => import('@/features/shopping/pages/RecipeDetailPage'),
+);
 import { useApp } from '@/core/features/app/contexts/AppContext';
+import { selectedTabForPath } from './selectedTab';
 
 interface RouteParams {
   budgetId: string;
@@ -58,16 +73,8 @@ const TabsContainer: React.FC = () => {
   const location = useLocation();
   const isOnline = useOnlineStatus();
 
-  // Determine which tab is selected based on current path
-  const getSelectedTab = (): string => {
-    const path = location.pathname;
-    if (path.includes('/planner')) return 'planner';
-    if (path.includes('/history')) return 'history';
-    if (path.includes('/reports')) return 'reports';
-    // Setup tab matches accounts, categories, items, or setup
-    return 'setup';
-  };
-  const selectedTab = getSelectedTab();
+  // Determine which tab is selected based on current path (pure, tested helper).
+  const selectedTab = selectedTabForPath(location.pathname);
 
   // Budget loading state
   const [loadingState, setLoadingState] = useState<LoadingState>('loading');
@@ -204,6 +211,7 @@ const TabsContainer: React.FC = () => {
   const isPlannerTabEnabled = isDataTabsEnabled;
   const isHistoryTabEnabled = true; // History tab is always enabled
   const isChartsTabEnabled = isDataTabsEnabled; // Charts need data to display
+  const isMoreTabEnabled = true; // More hosts Shopping Lists (works with zero data)
 
   const handleTabClick = (url: string) => {
     history.push(url.replace(':budgetId', budgetId));
@@ -247,7 +255,52 @@ const TabsContainer: React.FC = () => {
             )}
           />
           <Route exact path={ROUTES.BUDGET_TRACKER_MORE} component={MorePage} />
+          <Route
+            exact
+            path={ROUTES.BUDGET_TRACKER_SHOPPING_LIST_DETAIL}
+            render={() => (
+              <Suspense fallback={<DelayedSpinner delay={0} />}>
+                <ShoppingListDetailPage />
+              </Suspense>
+            )}
+          />
+          <Route
+            exact
+            path={ROUTES.BUDGET_TRACKER_SHOPPING_LISTS}
+            render={() => (
+              <Suspense fallback={<DelayedSpinner delay={0} />}>
+                <ShoppingListsPage />
+              </Suspense>
+            )}
+          />
+          <Route
+            exact
+            path={ROUTES.BUDGET_TRACKER_RECIPE_DETAIL}
+            render={() => (
+              <Suspense fallback={<DelayedSpinner delay={0} />}>
+                <RecipeDetailPage />
+              </Suspense>
+            )}
+          />
+          <Route
+            exact
+            path={ROUTES.BUDGET_TRACKER_RECIPES}
+            render={() => (
+              <Suspense fallback={<DelayedSpinner delay={0} />}>
+                <RecipesPage />
+              </Suspense>
+            )}
+          />
           <Route path={ROUTES.BUDGET_TRACKER_HISTORY} component={HistoryPage} />
+          <Route
+            exact
+            path={ROUTES.BUDGET_TRACKER_RECEIPTS}
+            render={() => (
+              <Suspense fallback={<DelayedSpinner delay={0} />}>
+                <ReceiptsPage />
+              </Suspense>
+            )}
+          />
           <Route
             exact
             path={ROUTES.BUDGET_TRACKER_REPORTS_SUBSCRIPTIONS}
@@ -328,16 +381,16 @@ const TabsContainer: React.FC = () => {
           <Icon ionIcon={timeOutline} />
           <IonLabel>History</IonLabel>
         </IonTabButton>
-        {/* <IonTabButton
+        <IonTabButton
           tab="more"
-          href="#"
+          selected={selectedTab === 'more'}
           onClick={() => handleTabClick(ROUTES.BUDGET_TRACKER_MORE)}
           disabled={!isMoreTabEnabled}
           className={!isMoreTabEnabled ? 'tab-disabled' : ''}
         >
-          <IonIcon icon={ellipsisHorizontal} />
+          <Icon ionIcon={ellipsisHorizontal} />
           <IonLabel>More</IonLabel>
-        </IonTabButton> */}
+        </IonTabButton>
       </IonTabBar>
     </IonTabs>
   );

@@ -16,6 +16,7 @@ import {
 import { z } from 'zod';
 import { getRepositoryOptions } from '../utils/repository-helpers';
 import { getAuthenticatedPgUser } from '../utils/user-helpers';
+import { requirePremium } from '../middleware/auth';
 import { MONTHLY_AI_BUDGET_CENTS } from '../lib/config/ai-pricing.config';
 import { sql } from '../db/config';
 import {
@@ -27,6 +28,15 @@ import {
 } from '../services/plaid-budget.helpers';
 import { getCorrelationId } from '../middleware/correlationId';
 import { checkRateLimit, RATE_LIMITS } from '../utils/rate-limiter';
+import {
+  AccountSectionSchema,
+  buildAutoResolveInput,
+} from '../services/auto-resolve.input';
+import { computeAutoResolveMatches } from '../services/auto-resolve.deterministic';
+import {
+  parseAiBudgetResponse,
+  aiResponseSeemsTruncated,
+} from '../services/ai-budget-response.parser';
 import { budgetAnalyzeRoutes } from './budget-analyze.routes';
 import {
   calculateTokenCost,
@@ -139,7 +149,10 @@ budgetAIRoutes.route('/', budgetAnalyzeRoutes);
  * - Validating the response with Zod schemas
  * - Creating the budget via the restore mechanism
  */
-budgetAIRoutes.post('/create-with-ai', async (c) => {
+// Premium-gated: AI budget creation consumes general-AI tokens, which the free
+// tier does not get (free users' only AI path is receipt scanning, separately
+// quota-metered). requirePremium runs first, returning 403 before any AI call.
+budgetAIRoutes.post('/create-with-ai', requirePremium, async (c) => {
   const correlationId = getCorrelationId(c);
 
   try {
@@ -337,82 +350,30 @@ budgetAIRoutes.post('/create-with-ai', async (c) => {
       );
     }
 
-    // Extract JSON from response
-    let jsonResponse;
-    let cleanedContent = aiResponse.content.trim();
-
-    // Log what we received for debugging
+    // Parse the AI response into JSON (markdown-fence tolerant, with a
+    // first-{...}-block fallback) or a ready-to-send 422. The pure logic lives
+    // in ai-budget-response.parser so it can be unit-tested in isolation.
     console.log(
       `[AI Create Budget] [${correlationId}] Raw response: ${
-        cleanedContent.length
-      } chars, first 500: ${cleanedContent.substring(0, 500)}`,
+        aiResponse.content.length
+      } chars, first 500: ${aiResponse.content.substring(0, 500)}`,
     );
-
-    // Check if response seems truncated
-    const lastChar = cleanedContent.trim().slice(-1);
-    const seemsTruncated =
-      lastChar !== '}' && !cleanedContent.trim().endsWith('```');
-    if (seemsTruncated) {
+    if (aiResponseSeemsTruncated(aiResponse.content)) {
       console.warn(
-        `[AI Create Budget] [${correlationId}] Response appears truncated! Last char:`,
-        lastChar,
+        `[AI Create Budget] [${correlationId}] Response appears truncated`,
       );
     }
 
-    // Remove markdown code blocks if present
-    if (cleanedContent.startsWith('```')) {
-      const endIndex = cleanedContent.lastIndexOf('```');
-      if (endIndex > 3) {
-        const startIndex = cleanedContent.indexOf('\n') + 1;
-        cleanedContent = cleanedContent.substring(startIndex, endIndex).trim();
-      } else {
-        // Response might be truncated - try to extract what we can
-        const startIndex = cleanedContent.indexOf('\n') + 1;
-        cleanedContent = cleanedContent.substring(startIndex).trim();
-      }
-    }
-
-    try {
-      jsonResponse = JSON.parse(cleanedContent);
-    } catch (firstError) {
+    const aiParse = parseAiBudgetResponse(aiResponse.content, {
+      exposeRaw: process.env.NODE_ENV !== 'production',
+    });
+    if (!aiParse.ok) {
       console.error(
-        `[AI Create Budget] [${correlationId}] Failed to parse cleaned content:`,
-        firstError,
+        `[AI Create Budget] [${correlationId}] ${aiParse.body.details}`,
       );
-
-      // Try to extract JSON object from the response
-      const jsonMatch = cleanedContent.match(/\{[\s\S]*\}/);
-      if (jsonMatch) {
-        try {
-          jsonResponse = JSON.parse(jsonMatch[0]);
-        } catch {
-          console.error(
-            `[AI Create Budget] [${correlationId}] Failed to parse JSON after extraction`,
-          );
-
-          // Return error to frontend for handling
-          return c.json(
-            {
-              error:
-                'AI response was not valid JSON. Please try again or use manual budget creation.',
-              details: 'The AI generated an invalid response format',
-              rawResponse: aiResponse.content.substring(0, 500), // Include snippet for debugging
-            },
-            422, // Unprocessable Entity
-          );
-        }
-      } else {
-        return c.json(
-          {
-            error:
-              'AI response did not contain valid JSON. Please try again or use manual budget creation.',
-            details: 'No JSON structure found in AI response',
-            rawResponse: aiResponse.content.substring(0, 500),
-          },
-          422,
-        );
-      }
+      return c.json(aiParse.body, aiParse.status);
     }
+    const jsonResponse = aiParse.data;
 
     // Save raw AI response locally for debugging (development only)
     await saveAIResponseLocally('budget', jsonResponse, correlationId);
@@ -581,31 +542,6 @@ budgetAIRoutes.post('/create-with-ai', async (c) => {
   }
 });
 
-// Schema for scheduled item events sent from frontend for prompt generation
-const ScheduledItemEventSchema = z
-  .object({
-    itemName: z.string().max(200).optional(),
-    nm: z.string().max(200).optional(),
-    amount: z.number().optional(),
-    amt: z.number().optional(),
-    date: z.string().max(30).optional(),
-    itemId: z.string().max(100).optional(),
-    pos: z.number().optional(),
-    trk: z.boolean().optional(),
-    bnk: z.string().max(200).optional(),
-    frequency: z.string().max(50).optional(),
-    periodStart: z.string().max(30).optional(),
-    periodEnd: z.string().max(30).optional(),
-  })
-  .passthrough(); // Allow additional fields from raw ItemEvent format
-
-const AccountSectionSchema = z.object({
-  accountId: z.string().max(100).optional(),
-  accountName: z.string().min(1).max(200),
-  content: z.string().max(500_000), // Transaction CSV — large but bounded
-  scheduledItemEvents: z.array(ScheduledItemEventSchema).max(500).default([]),
-});
-
 const MatchTransactionsRequestSchema = z.object({
   budgetId: z.string().uuid('Invalid budget ID format'),
   accountSections: z.array(AccountSectionSchema).min(1).max(20),
@@ -695,57 +631,22 @@ budgetAIRoutes.post('/match-transactions', async (c) => {
       `[Match Transactions] [${correlationId}] Found ${existingHashSet.size} existing transaction hashes for budget`,
     );
 
-    // Parse CSV sections into structured transactions. Replaces the former
-    // regex-based hash extraction (`/,"([a-f0-9]{16})"$/`) with the
-    // structured `parseAutoResolveCsvSection` parser. Transactions without a
-    // valid hash are skipped — same skip-without-crashing posture as before.
-    const { parseAutoResolveCsvSection } = await import(
-      '../services/auto-resolve.deterministic'
-    );
-    const autoResolveAccounts: import('../services/auto-resolve.deterministic').AutoResolveAccount[] =
-      [];
-    let totalTx = 0;
-    let totalFiltered = 0;
-
-    for (const section of accountSections) {
-      const parsedTxs = parseAutoResolveCsvSection(section.content || '');
-      totalTx += parsedTxs.length;
-      const newTxs = parsedTxs.filter((t) => {
-        if (existingHashSet.has(t.hash)) {
-          totalFiltered++;
-          return false;
-        }
-        return true;
-      });
-
-      const events: import('../services/auto-resolve.deterministic').AutoResolveEvent[] =
-        (section.scheduledItemEvents || []).map((e: any) => ({
-          itemId: e.itemId || e.item?.id || e.id || '',
-          pos: e.pos ?? 0,
-          trk: !!(e.trk || e.item?.trk),
-          amount: e.amount || e.amt || 0,
-          date: new Date(e.date || ''),
-          bnk: e.bnk || e.item?.bnk || null,
-          frequency: e.frequency || 'monthly',
-          periodStart: e.periodStart ? new Date(e.periodStart) : undefined,
-          periodEnd: e.periodEnd ? new Date(e.periodEnd) : undefined,
-          itemName: e.itemName || e.nm || '',
-        }));
-
-      autoResolveAccounts.push({
-        accountId: section.accountId || '',
-        accountName: section.accountName,
-        transactions: newTxs,
-        events,
-      });
-    }
+    // Build matcher input through the typed seam: CSV parsing, duplicate
+    // filtering, and event mapping (incl. frequency normalization) all live
+    // in `buildAutoResolveInput` — the receipt pipeline uses the same
+    // builder. See plan §4 item 4.
+    const {
+      input: autoResolveInput,
+      totalTransactions,
+      filteredDuplicates,
+    } = buildAutoResolveInput(accountSections, existingHashSet);
 
     console.log(
-      `[Match Transactions] [${correlationId}] Parsed ${totalTx} txs, filtered ${totalFiltered} duplicates`,
+      `[Match Transactions] [${correlationId}] Parsed ${totalTransactions} txs, filtered ${filteredDuplicates} duplicates`,
     );
 
     // Check if all transactions were filtered out (all duplicates)
-    const hasNewTransactions = autoResolveAccounts.some(
+    const hasNewTransactions = autoResolveInput.accounts.some(
       (a) => a.transactions.length > 0,
     );
     if (!hasNewTransactions) {
@@ -757,18 +658,12 @@ budgetAIRoutes.post('/match-transactions', async (c) => {
         matches: {},
         message:
           'All transactions have already been processed. No new matches found.',
-        filtered: totalFiltered,
+        filtered: filteredDuplicates,
       });
     }
 
     // Deterministic match
-    const { computeAutoResolveMatches } = await import(
-      '../services/auto-resolve.deterministic'
-    );
-    const matchResult = computeAutoResolveMatches({
-      accounts: autoResolveAccounts,
-      existingHashes: existingHashSet,
-    });
+    const matchResult = computeAutoResolveMatches(autoResolveInput);
 
     const matchCount = matchResult.reduce(
       (sum, a) => sum + a.events.reduce((es, e) => es + e.matches.length, 0),

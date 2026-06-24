@@ -43,6 +43,12 @@ export function getNotificationToastMessage(
       if (count > 1) return `${count} bills due soon`;
       return 'Bills due soon';
     }
+    case 'receipt_price_low': {
+      const name = asString(data.productName) ?? 'A grocery item';
+      return `${name} just hit a new low price`;
+    }
+    case 'receipt_recap_annual':
+      return 'Your Year in Receipts is ready';
     default:
       return 'You have a new notification';
   }

@@ -18,8 +18,7 @@ export const FEATURE_IDS = {
   PUBLIC_BUDGETS: 'PUBLIC_BUDGETS',
   BUDGET_SHARING: 'BUDGET_SHARING',
   INCREASED_LIMITS: 'INCREASED_LIMITS',
-  // RECEIPT_SCANNING: 'RECEIPT_SCANNING',
-  // PRICE_INTELLIGENCE: 'PRICE_INTELLIGENCE',
+  RECEIPT_SCANNING: 'RECEIPT_SCANNING',
   // PLANNER: 'PLANNER', // Not a premium feature - always available
   // DASHBOARD: 'DASHBOARD',
 } as const;
@@ -108,24 +107,15 @@ export const PREMIUM_FEATURES: PremiumFeature[] = [
     icon: 'trending-up-outline',
     isPremium: true,
   },
-  // Receipt scanning and price intelligence features are in development
-  // {
-  //   id: FEATURE_IDS.RECEIPT_SCANNING,
-  //   name: 'Receipt Scanning',
-  //   title: 'Receipt Scanning',
-  //   description:
-  //     'Scan receipts, track price trends, and generate optimized shopping lists',
-  //   icon: 'camera',
-  //   isPremium: true,
-  // },
-  // {
-  //   id: FEATURE_IDS.PRICE_INTELLIGENCE,
-  //   name: 'Price Intelligence',
-  //   title: 'Price Intelligence',
-  //   description: 'Get smart shopping recommendations and price tracking',
-  //   icon: 'pricetag',
-  //   isPremium: true,
-  // },
+  {
+    id: FEATURE_IDS.RECEIPT_SCANNING,
+    name: 'More Receipt Scanning',
+    title: 'More Receipt Scanning',
+    description:
+      'Scan many more receipts a month, well beyond the free plan, with full grocery insights, price tracking, and your shareable Year in Receipts. With a linked bank, every receipt also matches to the right transaction automatically.',
+    icon: 'receipt-outline',
+    isPremium: true,
+  },
 ];
 
 /**

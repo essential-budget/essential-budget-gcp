@@ -61,6 +61,14 @@ const TYPE_LABELS: Partial<
     title: 'Bank connection restored',
     description: 'When a connection starts working again',
   },
+  receipt_price_low: {
+    title: 'Lowest price alerts',
+    description: "When a grocery item hits the lowest price you've seen",
+  },
+  receipt_recap_annual: {
+    title: 'Year in Receipts',
+    description: 'A yearly recap of your grocery spending',
+  },
 };
 
 /**
@@ -75,6 +83,8 @@ export const ALERT_TYPE_DISPLAY_ORDER: NotificationType[] = [
   'plaid_reauth_required',
   'plaid_consent_expiring',
   'plaid_connection_restored',
+  'receipt_price_low',
+  'receipt_recap_annual',
 ];
 
 const BLOCKED_HELP_URL =

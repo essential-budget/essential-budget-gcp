@@ -6,7 +6,7 @@
  *
  * @see https://plaid.com/docs/api/webhooks/webhook-verification/
  */
-import { PlaidApi, PlaidEnvironments, Configuration } from 'plaid';
+import type { PlaidApi } from 'plaid';
 import { createHash, timingSafeEqual } from 'crypto';
 
 // Web Crypto API JWK type (Bun provides the crypto global but TypeScript needs the type)
@@ -25,7 +25,11 @@ const KEY_CACHE_TTL_MS = 30 * 60 * 1000; // 30 minutes
 /**
  * Get or create Plaid client for webhook verification
  */
-function getPlaidClient(): PlaidApi {
+async function getPlaidClient(): Promise<PlaidApi> {
+  // The plaid SDK (~0.35s to import) is only needed to verify Plaid webhooks.
+  // Load it lazily so it stays off the cold-start path.
+  const { PlaidApi, PlaidEnvironments, Configuration } = await import('plaid');
+
   const clientId = process.env.PLAID_CLIENT_ID;
   const secret = process.env.PLAID_SECRET;
   const environment = process.env.PLAID_ENV as string;
@@ -86,7 +90,7 @@ async function getPublicKey(keyId: string): Promise<CryptoKey | null> {
   }
 
   try {
-    const client = getPlaidClient();
+    const client = await getPlaidClient();
     const response = await client.webhookVerificationKeyGet({ key_id: keyId });
 
     // The key is returned as a JWK

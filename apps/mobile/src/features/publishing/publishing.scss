@@ -1,0 +1,85 @@
+// Publishing UI (shopping-list + recipes plan, section 8). Styles for the
+// PublishSheet (configure + result steps) and the "my published content"
+// management rows. Kept small and aligned with shopping.scss conventions.
+
+.publish-sheet__hint {
+  display: block;
+  padding: 8px 16px;
+}
+
+.publish-sheet__done {
+  display: block;
+  padding: 8px 16px 0;
+}
+
+.publish-sheet__share {
+  margin: 16px;
+}
+
+.published-row__icon {
+  color: var(--ion-color-medium);
+}
+
+.published-row__kind {
+  font-size: 0.78rem;
+  color: var(--ion-color-medium);
+}
+
+// PublishedView (the public consumer page).
+.published-view__container {
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 16px;
+}
+
+.published-view__state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 48px 24px;
+  text-align: center;
+}
+
+.published-view__icon {
+  font-size: 48px;
+  color: var(--ion-color-medium);
+}
+
+.published-view__badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.82rem;
+  color: var(--ion-color-medium);
+}
+
+.published-view__title {
+  margin: 8px 0 4px;
+}
+
+.published-view__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.published-view__headline {
+  display: block;
+  margin-bottom: 8px;
+}
+
+.published-view__add {
+  margin: 12px 0;
+}
+
+.published-view__section {
+  margin: 16px 0 4px;
+  font-size: 1.05rem;
+}
+
+.published-view__instructions {
+  display: block;
+  white-space: pre-wrap;
+}

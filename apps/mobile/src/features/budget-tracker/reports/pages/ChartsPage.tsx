@@ -47,7 +47,16 @@ import D3UpcomingBillsChart, {
 import SubscriptionsList from '../components/charts/SubscriptionsList';
 import ChartToolbar from '../components/ChartToolbar';
 import { PeriodType } from '../components/charts/PeriodSelector';
-import { chartTypes } from '../constants/chartTypes';
+import ReceiptInsightsDashboard from '@/features/receipts/insights/ReceiptInsightsDashboard';
+import YouVsAreaChart from '@/features/receipts/insights/community/charts/YouVsAreaChart';
+import SavingsFinderChart from '@/features/receipts/insights/community/charts/SavingsFinderChart';
+import StoreGridChart from '@/features/receipts/insights/community/charts/StoreGridChart';
+import BasketWaterfallChart from '@/features/receipts/insights/community/charts/BasketWaterfallChart';
+import {
+  chartTypes,
+  migrateReportId,
+  isReceiptReport,
+} from '../constants/chartTypes';
 import { usePlaidAccess } from '@/features/plaid';
 import {
   ReconciliationDialog,
@@ -107,13 +116,16 @@ const ChartsPage: React.FC = () => {
   // Detect subscriptions route (has its own path, not under /charts/:chartName)
   const isSubscriptionsRoute =
     window.location.pathname.endsWith('/subscriptions');
-  // Fall back to default chart if subscriptions URL is accessed without access
+  // Fall back to default chart if subscriptions URL is accessed without access.
+  // migrateReportId folds a bookmarked 'top-products' id into Insights so it
+  // never renders a blank body (Plan 2 2.0b).
+  const resolvedChartName = migrateReportId(chartName);
   const selectedChart =
     isSubscriptionsRoute && !isPlaidAvailable
       ? DEFAULT_CHART
       : isSubscriptionsRoute
         ? 'subscriptions'
-        : chartName || DEFAULT_CHART;
+        : resolvedChartName || DEFAULT_CHART;
 
   // Track if we've done URL normalization (entering via /reports without chartName)
   const hasNormalizedUrl = useRef(!!chartName || isSubscriptionsRoute);
@@ -174,7 +186,7 @@ const ChartsPage: React.FC = () => {
         const chartToUse =
           savedChart === 'subscriptions' && !isPlaidAvailable
             ? DEFAULT_CHART
-            : savedChart || DEFAULT_CHART;
+            : migrateReportId(savedChart) || DEFAULT_CHART;
         const normalizedRoute =
           chartToUse === 'subscriptions'
             ? ROUTES.BUDGET_TRACKER_REPORTS_SUBSCRIPTIONS.replace(
@@ -303,11 +315,11 @@ const ChartsPage: React.FC = () => {
     const chart = chartTypes.find((c) => c.id === selectedChart);
     if (chart) return chart.name;
 
-    // Search in children - return parent name only
+    // Search in children - return the child's own name (the specific report).
     for (const parent of chartTypes) {
       if (parent.children) {
         const child = parent.children.find((c) => c.id === selectedChart);
-        if (child) return parent.name;
+        if (child) return child.name;
       }
     }
     return '';
@@ -392,6 +404,66 @@ const ChartsPage: React.FC = () => {
               <strong>Note:</strong> Only expenses are shown in this chart.
             </p>
           </>
+        );
+      case 'insights':
+        return (
+          <>
+            <p style={{ margin: '0 0 12px 0' }}>
+              <strong>What it shows:</strong> Your personal grocery inflation,
+              the price trend of every product you rebuy, shrinkflation alerts,
+              a store-by-store basket comparison, and what you have saved.
+            </p>
+            <p style={{ margin: 0 }}>
+              <strong>Data source:</strong> Line items from itemized receipts
+              you scanned on the Receipts tab. Receipts still being reviewed do
+              not count until you confirm them.
+            </p>
+          </>
+        );
+      case 'community-trend':
+        return (
+          <>
+            <p style={{ margin: '0 0 12px 0' }}>
+              <strong>What it shows:</strong> What you pay for a product over
+              time (your purchases) against the community median for your area,
+              inside a shaded typical-price band.
+            </p>
+            <p style={{ margin: 0 }}>
+              <strong>Data source:</strong> Anonymized prices from shoppers near
+              you, shown only while you share your own receipts. Pick a product
+              and an area level (National to ZIP) from the controls above.
+            </p>
+          </>
+        );
+      case 'community-savings':
+        return (
+          <>
+            <p style={{ margin: '0 0 12px 0' }}>
+              <strong>What it shows:</strong> One bubble per product you rebuy.
+              Bubbles to the right are where you pay more than your area; bigger
+              bubbles are products you spend more on per year, so the top-right
+              is where to look first.
+            </p>
+            <p style={{ margin: 0 }}>
+              <strong>Tip:</strong> Tap a bubble to open that product over time.
+            </p>
+          </>
+        );
+      case 'community-stores':
+        return (
+          <p style={{ margin: 0 }}>
+            <strong>What it shows:</strong> A grid of your products against your
+            stores plus the area median, colored cheapest (green) to priciest
+            (red) per row, so you can see who is cheapest for what.
+          </p>
+        );
+      case 'community-basket':
+        return (
+          <p style={{ margin: 0 }}>
+            <strong>What it shows:</strong> Each product you rebuy as a step up
+            (you pay more than the area) or down (you pay less), accumulating to
+            a net, annualized to a yearly over/under for your basket.
+          </p>
         );
       case 'unresolved-expenses':
         return (
@@ -972,6 +1044,15 @@ const ChartsPage: React.FC = () => {
 
   const renderChart = () => {
     switch (selectedChart) {
+      case 'insights':
+        return (
+          <ReceiptInsightsDashboard
+            key="insights"
+            budgetId={budgetId}
+            currency={currency}
+            legendHeader={legendHeader}
+          />
+        );
       case 'cashflow-bars':
         return (
           <D3CashFlowChart
@@ -1087,6 +1168,47 @@ const ChartsPage: React.FC = () => {
             legendHeader={legendHeader}
           />
         );
+      case 'community-trend':
+        return (
+          <YouVsAreaChart
+            key="community-trend"
+            budgetId={budgetId}
+            currency={currency}
+            legendHeader={legendHeader}
+            onToolbarSettingsClick={setToolbarSettingsClick}
+          />
+        );
+      case 'community-savings':
+        return (
+          <SavingsFinderChart
+            key="community-savings"
+            budgetId={budgetId}
+            currency={currency}
+            legendHeader={legendHeader}
+            onOpenTrend={() => handleChartSelect('community-trend')}
+            onToolbarSettingsClick={setToolbarSettingsClick}
+          />
+        );
+      case 'community-stores':
+        return (
+          <StoreGridChart
+            key="community-stores"
+            budgetId={budgetId}
+            currency={currency}
+            legendHeader={legendHeader}
+            onToolbarSettingsClick={setToolbarSettingsClick}
+          />
+        );
+      case 'community-basket':
+        return (
+          <BasketWaterfallChart
+            key="community-basket"
+            budgetId={budgetId}
+            currency={currency}
+            legendHeader={legendHeader}
+            onToolbarSettingsClick={setToolbarSettingsClick}
+          />
+        );
       default:
         return null;
     }
@@ -1104,7 +1226,11 @@ const ChartsPage: React.FC = () => {
 
   // Show empty state for charts that need budget data
   // Subscriptions chart doesn't need budget events (data comes from Plaid)
-  if (filteredEvents.length === 0 && selectedChart !== 'subscriptions') {
+  if (
+    filteredEvents.length === 0 &&
+    selectedChart !== 'subscriptions' &&
+    !isReceiptReport(selectedChart)
+  ) {
     return (
       <IonContent>
         <div className="charts-empty-state">
@@ -1135,11 +1261,15 @@ const ChartsPage: React.FC = () => {
           disabled={filteredEvents.length === 0 || isHistoryLoading}
           onSettingsClick={toolbarSettingsClick ?? undefined}
           excludePeriods={['daily']}
-          showForecastPeriod={selectedChart !== 'subscriptions'}
+          showForecastPeriod={
+            selectedChart !== 'subscriptions' && !isReceiptReport(selectedChart)
+          }
           onGoToToday={handleGoToToday}
           isAtToday={periodOffset === 0}
           rightItems={chartRightItems}
-          hideDateRange={selectedChart === 'subscriptions'}
+          hideDateRange={
+            selectedChart === 'subscriptions' || isReceiptReport(selectedChart)
+          }
           onReconcile={
             // Hide reconcile for Plaid budgets when user is no longer premium —
             // Plaid budgets must not be updated via file upload, and Plaid sync requires premium.

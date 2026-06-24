@@ -1,0 +1,162 @@
+// Community charts (Plan 2.5 correction). These reports render inside the
+// Reports ChartLayout host, NOT the receipt insights dashboard, so they carry
+// their own styles (imported by CommunityChartFrame). Themed through Ionic CSS
+// variables + the shared receipts tokens, like the rest of the feature.
+
+@import '@/features/receipts/receipts-tokens.scss';
+
+/* Gated / recruiting body (shown instead of a chart) ---------------------- */
+.community-chart-gated {
+  max-width: $r-column;
+  margin: 0 auto;
+  padding: $r-space-4;
+  display: flex;
+  flex-direction: column;
+  gap: $r-space-3;
+}
+
+.community-gate {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: $r-space-3;
+
+  .shared-receipts__lead {
+    margin: 0;
+    color: var(--ion-text-color);
+    line-height: 1.5;
+  }
+
+  .shared-settings-link {
+    background: none;
+    border: none;
+    padding: 0;
+    font-size: $r-text-sub;
+    font-weight: $r-weight-medium;
+    color: var(--ion-color-primary);
+    cursor: pointer;
+  }
+
+  .shared-receipts__cta {
+    --border-radius: #{$r-radius-sm};
+    margin: 0;
+    max-width: 320px;
+
+    @media (max-width: 576px) {
+      width: 100%;
+      max-width: none;
+    }
+  }
+
+  .shared-receipts__note {
+    display: block;
+    margin: $r-space-2 0 0;
+    font-size: $r-text-sub;
+    color: var(--ion-color-medium);
+    line-height: 1.4;
+  }
+
+  .shared-buildarea {
+    width: 100%;
+    margin: 0;
+
+    &__pct {
+      display: block;
+      margin-top: $r-space-1;
+      font-size: $r-text-sub;
+      color: var(--ion-color-medium);
+      font-weight: $r-weight-medium;
+    }
+  }
+}
+
+/* Legend (the ChartLayout sidebar content) -------------------------------- */
+.community-legend {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: $r-text-sub;
+
+  > li {
+    display: flex;
+    align-items: center;
+    gap: $r-space-2;
+    padding: $r-space-1 0;
+  }
+
+  &__row {
+    cursor: default;
+
+    &[role='button'] {
+      cursor: pointer;
+    }
+  }
+
+  &__name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--ion-text-color);
+    font-size: $r-text-body;
+  }
+
+  &__delta {
+    font-weight: $r-weight-medium;
+    font-variant-numeric: tabular-nums;
+
+    &.is-up {
+      color: $r-up;
+    }
+    &.is-down {
+      color: $r-down;
+    }
+  }
+
+  &__sub {
+    flex-shrink: 0;
+    color: var(--ion-color-medium);
+    font-variant-numeric: tabular-nums;
+  }
+
+  &__note {
+    color: var(--ion-color-medium);
+    line-height: 1.4;
+  }
+
+  &__swatch {
+    flex-shrink: 0;
+    width: 16px;
+    height: 12px;
+    border-radius: 2px;
+
+    &.is-dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: var(--ion-color-success);
+    }
+    &.is-line {
+      height: 3px;
+      border-radius: 2px;
+      background: var(--ion-color-medium-shade, var(--ion-color-medium));
+    }
+    &.is-band {
+      background: var(--ion-color-medium);
+      opacity: 0.3;
+    }
+  }
+}
+
+/* Tooltip content --------------------------------------------------------- */
+.community-tooltip {
+  font-size: $r-text-sub;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+
+  &__title {
+    font-weight: $r-weight-bold;
+    margin-bottom: 2px;
+  }
+}

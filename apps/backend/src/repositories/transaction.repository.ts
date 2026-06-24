@@ -88,6 +88,12 @@ export class TransactionRepository extends BaseRepository<unknown> {
       date: string;
       description: string;
       hash: string;
+      /** Transaction source; defaults to 'bank-reconciled' (the Plaid path).
+       * Receipt-itemized posting passes 'manual' (Step 3). */
+      source?: string;
+      /** Origin receipt id for receipt-posted transactions (Step 3 provenance +
+       * reversal/idempotency); null for every other source. */
+      receiptId?: string | null;
     }>,
   ): Promise<Array<{ id: string; itemId: string; amount: number }>> {
     if (transactions.length === 0) return [];
@@ -99,6 +105,8 @@ export class TransactionRepository extends BaseRepository<unknown> {
     const dates = transactions.map((t) => t.date);
     const descriptions = transactions.map((t) => t.description);
     const hashes = transactions.map((t) => t.hash);
+    const sources = transactions.map((t) => t.source ?? 'bank-reconciled');
+    const receiptIds = transactions.map((t) => t.receiptId ?? null);
 
     // Defense-in-depth: RLS via WHERE EXISTS budget_access check.
     // Per-row NOT EXISTS skips matches whose archived twin already exists.
@@ -113,14 +121,16 @@ export class TransactionRepository extends BaseRepository<unknown> {
           unnest(${amounts}::numeric[])   AS amount,
           unnest(${dates}::date[])        AS date,
           unnest(${descriptions}::text[]) AS description,
-          unnest(${hashes}::text[])       AS hash
+          unnest(${hashes}::text[])       AS hash,
+          unnest(${sources}::text[])      AS source,
+          unnest(${receiptIds}::uuid[])   AS receipt_id
       )
       INSERT INTO transactions (
-        budget_id, item_id, schedule_id, position, amount, date, description, source, hash
+        budget_id, item_id, schedule_id, position, amount, date, description, source, hash, receipt_id
       )
       SELECT
         ${budgetId}, i.item_id, i.schedule_id, i.position, i.amount,
-        i.date, i.description, 'bank-reconciled', i.hash
+        i.date, i.description, i.source::transaction_source, i.hash, i.receipt_id
       FROM input i
       WHERE EXISTS (
         SELECT 1 FROM budget_access ba

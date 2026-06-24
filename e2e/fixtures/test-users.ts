@@ -31,6 +31,16 @@ export const BAN_TARGET_USER = {
   DISPLAY_NAME: 'Ban Target',
 };
 
+// Dedicated user for the Community Prices opt-in spec. Sharing is account-level
+// state, and the parallel community-pipeline specs require testUser sharing ON
+// and stranger sharing OFF, so toggling either would poison them. This spec
+// drives a user nobody else depends on.
+export const SHARE_TOGGLE_USER = {
+  EMAIL: 'share-toggle@e2etest.com',
+  PASSWORD: 'ShareToggle123!',
+  DISPLAY_NAME: 'Share Toggle',
+};
+
 // Well-known UUIDs for predictable test assertions
 export const TEST_BUDGET_ID = '00000000-0000-0000-0000-000000000001';
 export const STRANGER_BUDGET_ID = '00000000-0000-0000-0000-000000000002';
@@ -73,6 +83,42 @@ export const RENAME_BUDGET_ID = '00000000-0000-4000-8000-00000000000a';
 // Empty: the spec seeds its own rows.
 export const HISTORY_BUDGET_ID = '00000000-0000-4000-8000-00000000000b';
 
+/** Receipt feature specs: own sandbox so phash/fingerprint dedup and
+ * merchant learning are deterministic (receipt plan 1 e2e). */
+export const RECEIPTS_BUDGET_ID = '00000000-0000-4000-8000-00000000000c';
+
+/** Insights dashboard specs (Plan 2 2.0b): premium-owned budget pre-seeded
+ * with repeat-product line items across months, so the analytics are "ready"
+ * and isolated from the receipt-linking sandbox's exact counts. */
+export const INSIGHTS_BUDGET_ID = '00000000-0000-4000-8000-00000000000d';
+
+/** Recap specs (Plan 2 2.0c): premium-owned budget pre-seeded with receipts
+ * dated RELATIVE to the seed run (the featured year + the last completed month),
+ * so the Year/Month in Receipts decks are "ready" regardless of when the suite
+ * runs. Isolated from the insights sandbox so its exact analytics counts hold. */
+export const RECAP_BUDGET_ID = '00000000-0000-4000-8000-00000000000e';
+
+/** Community-prices specs (Plan 2.5): COMMUNITY_BUDGET_ID is testUser-owned and
+ * seeded with a 21-contributor `commmilk` cohort in Boise (publishes after the
+ * cron jobs run) plus a below-k `commtruffle` (stays suppressed).
+ * COMMUNITY_EMPTY_BUDGET_ID is an empty testUser budget for the suppressed
+ * "build your area" state. */
+export const COMMUNITY_BUDGET_ID = '00000000-0000-4000-8000-00000000000f';
+export const COMMUNITY_EMPTY_BUDGET_ID = '00000000-0000-4000-8000-000000000010';
+
+/** Receipt list-at-scale fixture: a testUser budget seeded with many receipts
+ * (see seed-e2e-data.ts) so the list can be exercised/screenshotted at volume. */
+export const LARGE_LIST_BUDGET_ID = '00000000-0000-4000-8000-000000000011';
+
+/** Community Prices opt-in spec: a budget solely owned by SHARE_TOGGLE_USER so
+ * the Settings page loads; the spec drives the opt-in toggle itself. */
+export const SHARE_TOGGLE_BUDGET_ID = '00000000-0000-4000-8000-000000000012';
+
+/** Electronic receipt (PDF) import spec (Plan 4 Milestone A): its own
+ * testUser-owned sandbox, so the spec never calls the rate-limited
+ * create-budget API (the suite is at the monthly create cap). */
+export const PDF_IMPORT_BUDGET_ID = '00000000-0000-4000-8000-000000000013';
+
 // Account IDs
 export const TEST_CHECKING_ID = 'a0000000-0000-0000-0000-000000000001';
 export const TEST_SAVINGS_ID = 'a0000000-0000-0000-0000-000000000002';
@@ -91,4 +137,7 @@ export const TEST_TRANSFER_ITEM_ID = 'd0000000-0000-0000-0000-000000000004';
 // Storage state file paths (absolute paths to avoid path resolution issues)
 const E2E_DIR = resolve(__dirname, '..');
 export const PRIMARY_AUTH_FILE = resolve(E2E_DIR, 'storage/primary-auth.json');
-export const STRANGER_AUTH_FILE = resolve(E2E_DIR, 'storage/stranger-auth.json');
+export const STRANGER_AUTH_FILE = resolve(
+  E2E_DIR,
+  'storage/stranger-auth.json',
+);

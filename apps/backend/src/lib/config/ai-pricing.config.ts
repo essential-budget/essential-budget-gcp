@@ -292,29 +292,57 @@ export function formatCost(cents: number): string {
 }
 
 /**
- * Get monthly token limit from environment
+ * Get monthly token limit from environment, by subscription tier.
  *
- * Default: 1M tokens per month
+ * Premium default: 1M tokens per month (AI_MONTHLY_TOKEN_LIMIT)
  * Cost at 60/40 split (60% input, 40% output) with Gemini 3.5 Flash:
  * - Input: 600K tokens @ $1.50/1M = $0.90
  * - Output: 400K tokens @ $9.00/1M = $3.60
  * - Total cost: $4.50 per 1M tokens
+ *
+ * Free default: 100K tokens per month (AI_MONTHLY_TOKEN_LIMIT_FREE). This is a
+ * secondary cost backstop, not a feature grant: the general-AI endpoints (AI
+ * budget create, AI budget analyze) are premium-gated, and the unified dollar
+ * budget below is the primary cap. A free user only spends tokens on receipt
+ * scans (bounded first by their 5/month scan count), so they normally stay far
+ * under this allowance.
  */
-/** Monthly AI budget in cents for premium subscribers ($3.00) */
-export const MONTHLY_AI_BUDGET_CENTS = 300;
+/**
+ * Monthly AI budget in cents for premium subscribers ($5.00). This is the
+ * SINGLE hard cap on all metered AI: general AI (budget create/analyze),
+ * receipt scanning, and recipe scanning all draw from it, so a user chooses how
+ * to spend their allowance. The per-tier token limit below remains as a
+ * secondary backstop against pathological single-request token bursts.
+ */
+export const MONTHLY_AI_BUDGET_CENTS = 500;
 
-export function getMonthlyTokenLimit(): number {
-  const limit = process.env.AI_MONTHLY_TOKEN_LIMIT;
-  if (!limit) {
-    // Default to 1M tokens per month
-    return 1_000_000;
-  }
+const DEFAULT_PREMIUM_TOKEN_LIMIT = 1_000_000;
+const DEFAULT_FREE_TOKEN_LIMIT = 100_000;
+
+/**
+ * AI usage endpoint label for receipt OCR scans. Receipt scans draw from the
+ * same unified monthly dollar budget (MONTHLY_AI_BUDGET_CENTS) as all other
+ * metered AI; this label is used to attribute scan cost for analytics and to
+ * keep the free tier's separate 5-scan count on-ramp (the count, not the
+ * dollars, is what bounds a free user first).
+ */
+export const RECEIPT_SCAN_AI_ENDPOINT = 'receipt-parse';
+
+function parseTokenLimit(envName: string, fallback: number): number {
+  const limit = process.env[envName];
+  if (!limit) return fallback;
   const parsed = parseInt(limit, 10);
   if (isNaN(parsed) || parsed <= 0) {
     console.warn(
-      `[Gemini Pricing] Invalid AI_MONTHLY_TOKEN_LIMIT: ${limit}, using default`,
+      `[Gemini Pricing] Invalid ${envName}: ${limit}, using default`,
     );
-    return 1_000_000;
+    return fallback;
   }
   return parsed;
+}
+
+export function getMonthlyTokenLimit(isPremium: boolean): number {
+  return isPremium
+    ? parseTokenLimit('AI_MONTHLY_TOKEN_LIMIT', DEFAULT_PREMIUM_TOKEN_LIMIT)
+    : parseTokenLimit('AI_MONTHLY_TOKEN_LIMIT_FREE', DEFAULT_FREE_TOKEN_LIMIT);
 }

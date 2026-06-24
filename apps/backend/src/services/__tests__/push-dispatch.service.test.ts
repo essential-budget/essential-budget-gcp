@@ -86,6 +86,43 @@ describe('PUSH_ELIGIBLE_TYPES', () => {
   });
 });
 
+describe('receipt push builders (Plan 2 2.0c)', () => {
+  it('receipt_price_low: formats the price and deep-links to insights', () => {
+    const builder = PUSH_ELIGIBLE_TYPES.receipt_price_low;
+    expect(builder).toBeDefined();
+    const content = builder!({
+      productName: 'Milk',
+      priceCents: 299,
+      currency: 'USD',
+      budgetId: 'b-1',
+    });
+    expect(content.title).toBe('Lowest price yet');
+    expect(content.body).toContain('Milk');
+    expect(content.body).toContain('$2.99');
+    expect(content.tag).toBe('receipt-price-low');
+    expect(content.url).toBe('/tracker/budget/b-1/reports/charts/insights');
+  });
+
+  it('receipt_price_low: falls back to generic copy without price or budget', () => {
+    const content = PUSH_ELIGIBLE_TYPES.receipt_price_low!({
+      productName: 'Eggs',
+    });
+    expect(content.body).toContain('Eggs');
+    expect(content.url).toBe('/notifications');
+  });
+
+  it('receipt_recap_annual: names the year and deep-links', () => {
+    const content = PUSH_ELIGIBLE_TYPES.receipt_recap_annual!({
+      year: '2025',
+      budgetId: 'b-2',
+    });
+    expect(content.title).toBe('Your Year in Receipts is ready');
+    expect(content.body).toContain('2025');
+    expect(content.tag).toBe('receipt-recap-annual');
+    expect(content.url).toBe('/tracker/budget/b-2/reports/charts/insights');
+  });
+});
+
 describe('buildBillDigestBody', () => {
   const bill = (itemName: string, amount: number) => ({ itemName, amount });
 

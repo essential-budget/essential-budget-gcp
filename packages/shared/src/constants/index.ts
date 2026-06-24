@@ -48,6 +48,14 @@ export const ERROR_CODES = {
   RECEIPT_PROCESSING_FAILED: 'RECEIPT_PROCESSING_FAILED',
 } as const;
 
+// Canonical product taxonomy (single source of truth for product_canonical;
+// shared by receipts, shopping lists, recipes, and import)
+export {
+  PRODUCT_TAXONOMY,
+  PRODUCT_TAXONOMY_VERSION,
+  normalizeCanonicalProduct,
+} from './product-taxonomy';
+
 // Export premium features
 export {
   PREMIUM_FEATURES,
@@ -67,6 +75,9 @@ export * from './BudgetingIconDescriptions';
 
 // Export database enum mappings
 export * from './db-enums';
+
+// Canonical schedule frequency vocabulary + normalizer
+export * from './frequency';
 
 // Notification alert channel matrix (toast/push defaults per type)
 export * from './notification-channels';

@@ -96,4 +96,75 @@ export const RATE_LIMITS = {
     maxRequests: 20,
     windowSeconds: 86400,
   } as RateLimitConfig,
+  /** Receipt tax report exports (heavy: PDF/ZIP builds): 20 per day */
+  RECEIPT_TAX_REPORT: {
+    maxRequests: 20,
+    windowSeconds: 86400,
+  } as RateLimitConfig,
+  /** Receipt images zip: heaviest export (full images), 5 per day */
+  RECEIPT_IMAGES_ZIP: {
+    maxRequests: 5,
+    windowSeconds: 86400,
+  } as RateLimitConfig,
+  /**
+   * Interactive receipt uploads per day (both tiers - scanning is free up to
+   * the monthly cap, Plan 2 decision 10). Uploads burn sharp CPU before the
+   * quota guard and failed parses release their quota slot, so the monthly
+   * scan quota alone does not bound an upload loop; this daily cap plus the
+   * per-user scan-cost cap (separate from the general-AI $3) bound the cost.
+   * The monthly scan quota (free 5, premium 50) bounds successful scans.
+   */
+  RECEIPT_UPLOAD: {
+    maxRequests: 60,
+    windowSeconds: 86400,
+  } as RateLimitConfig,
+  /** Receipt parse retries: each retry is 1-2 model calls */
+  RECEIPT_RETRY_PARSE: {
+    maxRequests: 10,
+    windowSeconds: 86400,
+  } as RateLimitConfig,
+  /**
+   * Bulk-backfill uploads (Plan 3): a separate, higher per-day counter so a
+   * legitimate "200 photos from the last 8 months" backfill is not blocked
+   * by the interactive 60/day cap. This bounds sharp CPU + storage writes
+   * only; actual AI spend is still capped by the monthly scan quota (200)
+   * and the $3 AI-budget gate, which are checked per upload.
+   */
+  RECEIPT_BATCH_UPLOAD: {
+    maxRequests: 400,
+    windowSeconds: 86400,
+  } as RateLimitConfig,
+  /** Layer-1 dedup precheck (Plan 3): cheap hash-set lookup, one call per
+   * batch (chunked at 400 hashes). Generous; abuse risk is negligible. */
+  RECEIPT_PRECHECK: {
+    maxRequests: 100,
+    windowSeconds: 86400,
+  } as RateLimitConfig,
+  /** AI product->Item placement (M4): premium-only, draws the unified AI budget;
+   * one Gemini call per picker-open or close-out batch. 100/day per user (the
+   * dollar budget is the real cap; this bounds the request rate). */
+  PRODUCT_MAPPING_SUGGEST: {
+    maxRequests: 100,
+    windowSeconds: 86400,
+  } as RateLimitConfig,
+  /**
+   * Recipe URL import (FREE; shopping-list plan section 8.5): each call triggers
+   * one outbound page fetch (the only user-supplied-URL fetch in the app, an
+   * SSRF/abuse surface). No AI cost, so the cap is generous but bounds a fetch
+   * loop: 60/day per user.
+   */
+  RECIPE_URL_IMPORT: {
+    maxRequests: 60,
+    windowSeconds: 86400,
+  } as RateLimitConfig,
+  /**
+   * Recipe scanning (PREMIUM, AI; shopping-list plan section 8.5): one Gemini
+   * vision call per scan, drawing the unified monthly AI budget. Premium-only,
+   * so the dollar budget is the real cap; this bounds the request rate (and the
+   * upload volume) per user: 100/day, matching PRODUCT_MAPPING_SUGGEST.
+   */
+  RECIPE_SCAN: {
+    maxRequests: 100,
+    windowSeconds: 86400,
+  } as RateLimitConfig,
 } as const;

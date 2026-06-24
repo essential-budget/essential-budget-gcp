@@ -1,0 +1,198 @@
+/**
+ * Receipt capture flow (receipt plan 1, Phase 2 e2e with stubbed parse).
+ *
+ * The backend runs with E2E_STUB_PARSE=1: the vision call returns a
+ * deterministic Walmart fixture (confident, reconciled -> no review), so
+ * this spec exercises the REAL upload -> persist-first -> parse-worker ->
+ * SSE pipeline with zero AI spend. The second upload of the same file
+ * exercises the duplicate path (fingerprint + phash match -> review).
+ */
+
+import { resolve } from 'path';
+import { readFileSync } from 'fs';
+import { test, expect, getFirebaseAuthData } from '../../fixtures/auth.fixture';
+import { TEST_BUDGET_ID, TEST_USER } from '../../fixtures/test-users';
+import { clickToolbarAction } from '../../utils/test-helpers';
+
+const FIXTURE_IMAGE = resolve(__dirname, '../../fixtures/receipt-sample.jpg');
+
+test.describe('Receipt capture (stubbed parse)', () => {
+  test('upload parses to a Walmart row; re-upload lands in review as a duplicate', async ({
+    authedPage,
+  }, testInfo) => {
+    await authedPage.goto(`/tracker/budget/${TEST_BUDGET_ID}/receipts`);
+
+    // Empty state with the capture CTA
+    await expect(
+      authedPage.locator('[data-testid="scan-fab"]:visible'),
+    ).toBeVisible({
+      timeout: 10000,
+    });
+
+    // --- Upload via file picker (the batch entry point) ---
+    const uploadResponsePromise = authedPage.waitForResponse(
+      (response) =>
+        response.url().includes('/receipts') &&
+        response.request().method() === 'POST',
+    );
+    await authedPage.locator('[data-testid="scan-fab"]:visible').click();
+    const fileChooserPromise = authedPage.waitForEvent('filechooser');
+    await authedPage.getByRole('button', { name: 'Upload File' }).click();
+    const fileChooser = await fileChooserPromise;
+    await fileChooser.setFiles(FIXTURE_IMAGE);
+
+    const uploadResponse = await uploadResponsePromise;
+    expect(uploadResponse.status()).toBe(201);
+    const firstReceiptId = (await uploadResponse.json()).receipt.id as string;
+
+    // Parse completion lands via SSE: the row shows the stub fixture's
+    // merchant and total. (Processing card may flash by too fast to pin.)
+    // :visible scoping: Ionic keeps prior page instances mounted, so
+    // unscoped testids match hidden copies too.
+    const row = authedPage
+      .locator('[data-testid="receipt-row"]:visible')
+      .first();
+    await expect(row).toContainText('Walmart', { timeout: 15000 });
+
+    // (Removed a stale assertion that a premium user sees a "scans left this month"
+    // count. Per the current monetization model, premium receipt scans draw the
+    // unified general AI usage budget, not a per-month scan count, so the count line
+    // is intentionally hidden for premium (scanQuota.ts: returns null for premium).
+    // The scan-quota-count code is obsolete and slated for a separate receipts
+    // cleanup. James, 2026-06-23.)
+    await expect(row).toContainText('14.93');
+    await expect(row).toContainText('3 items');
+    // No suggestion engine until Phase 3: saved unattached, no review flag
+    await expect(row.locator('[data-testid="badge-attachment"]')).toContainText(
+      'Not linked',
+    );
+    await expect(row.locator('[data-testid="badge-review"]')).toHaveCount(0);
+
+    // --- Review modal opens with parsed fields + effective tax rate ---
+    await row.click();
+    const modal = authedPage.locator('ion-modal.show-modal').last();
+    await expect(modal).toBeVisible();
+    await expect(modal).toContainText('Review Receipt');
+    await expect(
+      modal.locator('[data-testid="effective-tax-rate"]'),
+    ).toContainText('%');
+    await modal.getByRole('button', { name: 'Close' }).click();
+    await expect(modal).not.toBeVisible();
+
+    // --- Re-upload the same file: duplicate -> review queue ---
+    const secondUploadPromise = authedPage.waitForResponse(
+      (response) =>
+        response.url().includes('/receipts') &&
+        response.request().method() === 'POST',
+    );
+    await authedPage.locator('[data-testid="scan-fab"]:visible').click();
+    const secondChooserPromise = authedPage.waitForEvent('filechooser');
+    await authedPage.getByRole('button', { name: 'Upload File' }).click();
+    await (await secondChooserPromise).setFiles(FIXTURE_IMAGE);
+    const secondUpload = await secondUploadPromise;
+    expect(secondUpload.status()).toBe(201);
+    expect((await secondUpload.json()).duplicateWarning).toBe(true);
+
+    // The re-upload is detected as a duplicate: it still counts toward review
+    // (so the pinned chip appears) and its row carries the Possible duplicate
+    // badge. dupeOf takes display precedence over the generic review badge -
+    // the server-driven list reflects the post-parse duplicate_of fingerprint
+    // match (the old SSE-summary path omitted dupeOf and showed only "Review").
+    const reviewChip = authedPage.locator(
+      '[data-testid="review-chip"]:visible',
+    );
+    await expect(reviewChip).toBeVisible({ timeout: 15000 });
+    // Capture the chip so the themed run proves it stays legible (solid warning
+    // background + the theme's contrast text, not gold-on-gold).
+    await reviewChip.screenshot({
+      path: testInfo.outputPath('review-chip.png'),
+    });
+    // Active route page: under the cross-project matrix sequence, firefox can
+    // briefly keep a cached Ionic page instance mounted that :visible does not
+    // suppress, which inflates a global row query. Scoping to the non-hidden
+    // outlet page keeps these queries on the live list (a no-op on a single
+    // active page, so chromium is unaffected).
+    const activePage = authedPage.locator(
+      'ion-router-outlet > .ion-page:not(.ion-page-hidden)',
+    );
+    await expect(
+      activePage.locator('[data-testid="badge-duplicate"]:visible').first(),
+    ).toBeVisible();
+
+    // Both receipts visible chronologically (unattached is a first-class
+    // state, never an error). DB reset between runs keeps reruns clean;
+    // no other spec reads the receipts tab.
+    await expect(
+      activePage.locator('[data-testid="receipt-row"]:visible'),
+    ).toHaveCount(2);
+
+    // --- Tax report (D12 allocation) + CSV export download ---
+    // Mark the first receipt's first line deductible via the Itemize
+    // dialog's save endpoint, so the report has one deductible line.
+    const { idToken } = await getFirebaseAuthData(
+      TEST_USER.EMAIL,
+      TEST_USER.PASSWORD,
+    );
+    const headers = { Authorization: `Bearer ${idToken}` };
+    const detailResponse = await authedPage.request.get(
+      `http://localhost:3000/api/budgets/${TEST_BUDGET_ID}/receipts/${firstReceiptId}`,
+      { headers },
+    );
+    expect(detailResponse.ok()).toBe(true);
+    const detail = (await detailResponse.json()) as {
+      receipt: { ver: number };
+      lines: Array<{
+        line: number;
+        raw: string;
+        nm?: string;
+        tot: number;
+        disc?: boolean;
+        taxable?: boolean | null;
+      }>;
+    };
+    expect(detail.lines.length).toBeGreaterThan(0);
+    const linesUpdate = await authedPage.request.put(
+      `http://localhost:3000/api/budgets/${TEST_BUDGET_ID}/receipts/${firstReceiptId}/lines`,
+      {
+        headers,
+        data: {
+          ver: detail.receipt.ver,
+          lines: detail.lines.map((line, index) => ({
+            line: line.line,
+            raw: line.raw,
+            ...(line.nm ? { nm: line.nm } : {}),
+            tot: line.tot,
+            disc: line.disc ?? false,
+            taxable: line.taxable ?? null,
+            ded: index === 0,
+          })),
+        },
+      },
+    );
+    expect(linesUpdate.ok()).toBe(true);
+
+    // Open the report: summary reflects the single deductible line. Tax report
+    // is a secondary action, so on narrow phones it collapses into the toolbar
+    // "More options" menu (the Scan + is pinned and never collapses).
+    await clickToolbarAction(authedPage, 'Tax report');
+    const taxModal = authedPage.locator('ion-modal.show-modal').last();
+    await expect(taxModal).toBeVisible();
+    const summary = taxModal.locator('[data-testid="tax-report-summary"]');
+    await expect(summary).toBeVisible({ timeout: 10000 });
+    await expect(summary).toContainText('Deductible items: 1');
+
+    // CSV export round trip: a real download with the report contents
+    const downloadPromise = authedPage.waitForEvent('download');
+    await taxModal.getByRole('button', { name: 'CSV', exact: true }).click();
+    const download = await downloadPromise;
+    const year = new Date().getFullYear();
+    expect(download.suggestedFilename()).toBe(`tax-report-${year}.csv`);
+    const csv = readFileSync((await download.path()) as string, 'utf8');
+    expect(csv).toContain(
+      'Date,Merchant,Item,Category,Amount,Allocated Tax,Tax Basis,Total',
+    );
+    expect(csv).toContain('Walmart');
+    await taxModal.getByRole('button', { name: 'Close' }).click();
+    await expect(taxModal).not.toBeVisible();
+  });
+});

@@ -13,6 +13,10 @@ import {
 } from '../types/events';
 import type { BudgetRow } from '../db/types.generated';
 import { VersionConflictError } from '../errors/version-conflict.error';
+import { createReceiptRepository } from './receipt.repository';
+import { scheduleReceiptImageCleanup } from '../services/receipt-storage.service';
+import { enqueueStorageDeletions } from './storage-deletion.repository';
+import { isBudgetCreationLimitRelaxed } from '../utils/resource-limits';
 
 /**
  * BudgetRepository - Stateless backend repository for budget operations
@@ -415,8 +419,10 @@ export class BudgetRepository extends BaseRepository<Budget> {
   ): Promise<Budget> {
     return this.executeInTransaction(async () => {
       // Atomically check budget creation limit inside transaction
-      // Uses FOR UPDATE-style locking via counting within the transaction
-      if (isPremium !== undefined) {
+      // Uses FOR UPDATE-style locking via counting within the transaction.
+      // The e2e harness relaxes this anti-abuse cap (long-lived DB, fixed
+      // users) - production and the integration suite never set the flag.
+      if (isPremium !== undefined && !isBudgetCreationLimitRelaxed()) {
         const [limitRow] = await this.sqlClient<
           Array<{ allowed: boolean; used: number; limit_val: number }>
         >`
@@ -1067,7 +1073,24 @@ export class BudgetRepository extends BaseRepository<Budget> {
     // Uses getBudgetUserIds to include both shared users and public subscribers
     const sharedUsers = await this.getBudgetUserIds(userId, budgetId);
 
+    // Receipt lifecycle hook (receipt plan 1 section 6): receipt rows go
+    // with the budget cascade, but their Storage image objects do not -
+    // collect the paths before the rows disappear, enqueue cleanup after
+    // commit (never before: an aborted delete must not lose images).
+    let receiptImagePaths: string[] = [];
+
     await this.executeInTransaction(async () => {
+      const receiptRepository = createReceiptRepository({
+        transactionClient: this.transactionClient,
+        firebaseUid: this.firebaseUid,
+        correlationId: this.correlationId,
+        eventQueue: this.eventQueue,
+      });
+      receiptImagePaths = await receiptRepository.listImagePaths(
+        userId,
+        budgetId,
+      );
+
       // Delete the budget (cascades to accounts, which sets
       // plaid_accounts.budget_account_id = NULL via ON DELETE SET NULL).
       // Plaid items/accounts are NOT deleted — they are user-level resources
@@ -1078,6 +1101,12 @@ export class BudgetRepository extends BaseRepository<Budget> {
           ${budgetId}::uuid
         )
       `;
+
+      // Durable image-deletion outbox (Fix A): enqueue the derived receipt
+      // object paths in the SAME transaction as the cascade, so an aborted
+      // delete never loses them and a committed delete always has a durable
+      // to-delete record the drain cron retries until Storage confirms.
+      await enqueueStorageDeletions(this.sqlClient, receiptImagePaths);
 
       // Log deletion inside transaction for atomic limit tracking
       await this.sqlClient`
@@ -1111,6 +1140,9 @@ export class BudgetRepository extends BaseRepository<Budget> {
         ),
       );
     });
+
+    // Post-commit: best-effort image cleanup (orphan sweep is the backstop)
+    scheduleReceiptImageCleanup(receiptImagePaths);
   }
 
   /**
@@ -1889,6 +1921,66 @@ export class BudgetRepository extends BaseRepository<Budget> {
         END,
         created_at ASC
     `;
+  }
+
+  /**
+   * Roster of budget members a list item can be ASSIGNED to (plan slice 7.1b,
+   * D12 model C: anyone-assigns-anyone). Purpose-built for assignment only - it
+   * does NOT touch the `shareDetailsVisibleToAll` privacy feature behind
+   * `getBudgetShares` (D12 guardrail 1).
+   *
+   * Security (D12 guardrail 2): the caller's EDIT access is embedded ATOMICALLY
+   * in the query via `EXISTS (budget_access ... permission IN ('edit','owner'))`
+   * keyed to the SAME `budgetId`, so a non-editor (or non-member) gets an empty
+   * roster from the query itself, never a leak - a second defence layer behind
+   * the route's `requireBudgetAccess('edit')` gate (no check-then-act). Returns
+   * the minimal identity (D12 guardrail 3): the stable `pgUserId` and a display
+   * `label` (public username when set, else email). Only accepted members are
+   * included (pending/rejected invites are not assignable).
+   *
+   * `pgUserId` is the caller; never the firebaseUid (which is SSE-only).
+   */
+  async getAssignableMembers(
+    budgetId: string,
+    pgUserId: string,
+  ): Promise<Array<{ pgUserId: string; label: string }>> {
+    // row-security-ignore: the `users` JOIN is a label lookup, not a data read.
+    // The roster is read from `budget_access` (the RLS table), and the whole
+    // query is gated by the atomic caller-EXISTS below (caller must have
+    // edit/owner on the SAME budget), so `users` only resolves display names for
+    // members already authorized via budget_access. There is no per-user data
+    // table here to filter by user_id. Same sanctioned pattern as
+    // getBudgetShares' `LEFT JOIN users` above; proven by the RLS matrix in
+    // integration-tests/assignable-members.test.ts (outsider/viewer -> empty).
+    const rows = await this.sqlClient<
+      Array<{ pg_user_id: string; label: string }>
+    >`
+      SELECT
+        ba.shared_with_user_id AS pg_user_id,
+        COALESCE(u.username, u.email) AS label
+      FROM budget_access ba
+      INNER JOIN users u ON u.id = ba.shared_with_user_id
+      WHERE ba.budget_id = ${budgetId}::uuid
+        AND ba.accepted_at IS NOT NULL
+        AND ba.rejected_at IS NULL
+        AND ba.shared_with_user_id IS NOT NULL
+        AND EXISTS (
+          SELECT 1 FROM budget_access caller
+          WHERE caller.budget_id = ${budgetId}::uuid
+            AND caller.shared_with_user_id = ${pgUserId}::uuid
+            AND caller.accepted_at IS NOT NULL
+            AND caller.rejected_at IS NULL
+            AND caller.permission IN ('edit', 'owner')
+        )
+      ORDER BY
+        CASE ba.permission
+          WHEN 'owner' THEN 1
+          WHEN 'edit' THEN 2
+          WHEN 'view' THEN 3
+        END,
+        label ASC
+    `;
+    return rows.map((r) => ({ pgUserId: r.pg_user_id, label: r.label }));
   }
 
   /**

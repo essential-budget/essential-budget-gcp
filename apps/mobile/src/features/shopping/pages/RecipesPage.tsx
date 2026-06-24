@@ -1,0 +1,443 @@
+/**
+ * Recipes screen (shopping-list + recipes plan, sections 7.3, 11; reached from
+ * the budget More screen, next to Shopping Lists). Lists the budget's recipes,
+ * opens one, and manages them: create, rename, archive/restore, delete. An
+ * Active/Archived segment filters the same fetched set; a search box filters by
+ * title or ingredient over the server's own-recipe search.
+ *
+ * It is the recipe analog of `ShoppingListsPage`: it renders from the reconciled
+ * `useRecipes` store state (so optimistic create/delete/rename survive refetches,
+ * D15) and reuses the same RecipeEditor for both create and edit. Archive /
+ * restore reuse the same updateRecipe path as rename, so there is no bespoke
+ * mutation code.
+ */
+
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useParams } from 'react-router';
+import {
+  IonActionSheet,
+  IonButton,
+  IonContent,
+  IonFab,
+  IonFabButton,
+  IonIcon,
+  IonItem,
+  IonItemOption,
+  IonItemOptions,
+  IonItemSliding,
+  IonLabel,
+  IonList,
+  IonNote,
+  IonPage,
+  IonSearchbar,
+  IonSegment,
+  IonSegmentButton,
+  IonText,
+} from '@ionic/react';
+import {
+  addOutline,
+  cameraOutline,
+  documentOutline,
+  imagesOutline,
+  linkOutline,
+  restaurantOutline,
+  scanOutline,
+} from 'ionicons/icons';
+import { useSetAppHeaderConfig } from '@/core/components/AppHeader/AppHeaderContext';
+import { useNavigation } from '@/core/hooks/useNavigation';
+import { ROUTES } from '@/core/features/app/Routes';
+import DelayedSpinner from '@/core/components/DelayedSpinner';
+import { subscriptionService } from '@/core/features/subscription/services/SubscriptionService';
+import { SubscribeToPremiumModal } from '@/core/features/subscription/components/SubscribeToPremiumModal';
+import {
+  useReceiptCapture,
+  type PreparedReceipt,
+} from '@/features/receipts/hooks/useReceiptCapture';
+import type {
+  Recipe,
+  RecipeIngredientInput,
+  UpdateRecipe,
+} from '@my-eb-app/shared/schemas/budget-tracker';
+import { useRecipes } from '@/features/recipes/hooks/useRecipes';
+import { recipeApiService } from '@/features/recipes/services/RecipeApiService';
+import RecipeEditor from '../components/RecipeEditor';
+import ImportRecipeUrlSheet from '../components/ImportRecipeUrlSheet';
+import '../components/shopping.scss';
+
+/** The scan source the backend takes (`ScanRecipeSchema`): one base64 image OR
+ * a small PDF. A captured receipt-style upload carries `images[]` + an optional
+ * `pdfBase64`; for a single recipe scan we send the PDF when present (parsed as
+ * a document) else the first image's base64. Returns null if nothing usable was
+ * captured. */
+function toScanSource(
+  prepared: PreparedReceipt | undefined,
+): { imageBase64?: string; pdfBase64?: string } | null {
+  if (!prepared) return null;
+  if (prepared.pdfBase64) return { pdfBase64: prepared.pdfBase64 };
+  const first = prepared.images[0];
+  return first ? { imageBase64: first.base64 } : null;
+}
+
+interface RouteParams {
+  budgetId: string;
+}
+
+const SEARCH_DEBOUNCE_MS = 200;
+const bySort = (a: Recipe, b: Recipe) => a.sort - b.sort;
+
+const RecipesPage: React.FC = () => {
+  const { budgetId } = useParams<RouteParams>();
+  const { navigate } = useNavigation();
+  const setConfig = useSetAppHeaderConfig();
+  const {
+    recipes,
+    isLoading,
+    error,
+    reload,
+    createRecipe,
+    deleteRecipe,
+    archiveRecipe,
+    importRecipe,
+    scanRecipe,
+  } = useRecipes(budgetId);
+  const { captureFromCamera, pickFromLibrary, pickFiles } = useReceiptCapture();
+  // Premium status is session-stable (mirrors ShoppingListDetailPage's AI gate).
+  const isPremium = subscriptionService.isPremium();
+
+  const [segment, setSegment] = useState<'active' | 'archived'>('active');
+  const [query, setQuery] = useState('');
+  // Search runs server-side (title + ingredient FTS); null = not searching.
+  const [searchHits, setSearchHits] = useState<Set<string> | null>(null);
+  // The create modal (the FAB). Full editing with ingredients happens on the
+  // detail page, which has the loaded ingredients; the row's Edit opens it.
+  const [creating, setCreating] = useState(false);
+  // The free URL-import sheet (paste a recipe link; server parses JSON-LD, D10).
+  const [importing, setImporting] = useState(false);
+  // The premium AI-scan capture sheet (camera / library / PDF) and the upgrade
+  // paywall shown to free users (the conversion surface; section 8.5, D4).
+  const [scanSheet, setScanSheet] = useState(false);
+  const [showUpgrade, setShowUpgrade] = useState(false);
+  // Block re-entry while a scan is uploading + parsing (one AI call at a time).
+  const [scanning, setScanning] = useState(false);
+
+  useEffect(() => {
+    setConfig({ featureName: 'Recipes' });
+    return () => setConfig({});
+  }, [setConfig]);
+
+  // Debounced server search; matched ids filter the rendered set (so optimistic
+  // edits + archive state still apply on top of the cached headers).
+  const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    const q = query.trim();
+    if (searchTimer.current) clearTimeout(searchTimer.current);
+    if (q === '') {
+      setSearchHits(null);
+      return;
+    }
+    searchTimer.current = setTimeout(() => {
+      searchTimer.current = null;
+      void recipeApiService
+        .searchRecipes(budgetId, q)
+        .then((hits) => setSearchHits(new Set(hits.map((r) => r.id))))
+        .catch(() => setSearchHits(new Set()));
+    }, SEARCH_DEBOUNCE_MS);
+    return () => {
+      if (searchTimer.current) clearTimeout(searchTimer.current);
+    };
+  }, [query, budgetId]);
+
+  const { active, archived } = useMemo(() => {
+    let all = recipes ?? [];
+    if (searchHits) all = all.filter((r) => searchHits.has(r.id));
+    return {
+      active: all.filter((r) => !r.arch).sort(bySort),
+      archived: all.filter((r) => r.arch).sort(bySort),
+    };
+  }, [recipes, searchHits]);
+
+  const openRecipe = (recipeId: string) =>
+    navigate(
+      ROUTES.BUDGET_TRACKER_RECIPE_DETAIL.replace(
+        ':budgetId',
+        budgetId,
+      ).replace(':recipeId', recipeId),
+    );
+
+  // Create save: create the header then replace its ingredients in one flow.
+  // (Editing an existing recipe is done on the detail page, which has the loaded
+  // ingredients to pre-fill, so this list page only creates.)
+  const handleCreate = async (
+    header: UpdateRecipe & { title: string },
+    ingredients: RecipeIngredientInput[],
+  ) => {
+    const created = await createRecipe({
+      title: header.title,
+      ...(header.serv !== null &&
+        header.serv !== undefined && { serv: header.serv }),
+      ...(header.prep !== null &&
+        header.prep !== undefined && { prep: header.prep }),
+      ...(header.cook !== null &&
+        header.cook !== undefined && { cook: header.cook }),
+      ...(header.instr !== null &&
+        header.instr !== undefined &&
+        header.instr !== '' && { instr: header.instr }),
+    });
+    if (ingredients.length > 0) {
+      await recipeApiService.replaceIngredients(
+        budgetId,
+        created.id,
+        ingredients,
+      );
+    }
+  };
+
+  // Premium AI scan (section 8.5, D4): the ONE paid ingestion path. Free users
+  // tap into the upgrade paywall; premium users open the capture sheet. (The
+  // server also enforces `requirePremium`, so a lapsed-premium 403 mid-scan
+  // re-routes to the paywall below - the client gate is a fast pre-check.)
+  const handleScanTap = () => {
+    if (!isPremium) setShowUpgrade(true);
+    else setScanSheet(true);
+  };
+
+  // Run one scan from the chosen capture source, then open the new recipe. The
+  // hook throws on failure (showErrorToast surfaces 422 "couldn't read this" /
+  // 429 limits); a premium 403 (lapsed subscription) routes to the paywall.
+  const runScan = async (
+    capture: () => Promise<PreparedReceipt | null>,
+  ): Promise<void> => {
+    setScanning(true);
+    try {
+      const source = toScanSource((await capture()) ?? undefined);
+      if (!source) return; // cancelled the picker / unreadable file
+      const created = await scanRecipe(source);
+      if (created?.id) openRecipe(created.id);
+    } catch (err) {
+      if (err instanceof Error && /premium|subscription/i.test(err.message)) {
+        setShowUpgrade(true);
+      }
+      // Other errors already surfaced via the hook's toast (422 / 429).
+    } finally {
+      setScanning(false);
+    }
+  };
+
+  // Capture sources -> a single PreparedReceipt (the first image, or a PDF).
+  const scanFromCamera = () =>
+    void runScan(async () => {
+      const [image] = await captureFromCamera();
+      return image ? { images: [image], src: 'camera' } : null;
+    });
+  const scanFromLibrary = () =>
+    void runScan(async () => (await pickFromLibrary())[0] ?? null);
+  const scanFromFile = () =>
+    void runScan(async () => (await pickFiles())[0] ?? null);
+
+  const recipeRow = (recipe: Recipe, isActive: boolean) => (
+    <IonItemSliding key={recipe.id}>
+      <IonItem button detail onClick={() => openRecipe(recipe.id)}>
+        <IonLabel>{recipe.title}</IonLabel>
+        <IonNote slot="end">
+          {recipe.ingredientCount}{' '}
+          {recipe.ingredientCount === 1 ? 'ingredient' : 'ingredients'}
+        </IonNote>
+      </IonItem>
+      <IonItemOptions side="end">
+        <IonItemOption
+          color="medium"
+          onClick={() => openRecipe(recipe.id)}
+          aria-label={`Edit ${recipe.title}`}
+        >
+          Edit
+        </IonItemOption>
+        <IonItemOption
+          color="warning"
+          onClick={() => void archiveRecipe(recipe.id, isActive, recipe.ver)}
+          aria-label={
+            isActive ? `Archive ${recipe.title}` : `Restore ${recipe.title}`
+          }
+        >
+          {isActive ? 'Archive' : 'Restore'}
+        </IonItemOption>
+        <IonItemOption
+          color="danger"
+          onClick={() => void deleteRecipe(recipe.id)}
+          aria-label={`Delete ${recipe.title}`}
+        >
+          Delete
+        </IonItemOption>
+      </IonItemOptions>
+    </IonItemSliding>
+  );
+
+  const shown = segment === 'active' ? active : archived;
+
+  return (
+    <IonPage>
+      <IonContent className="shopping-page">
+        {isLoading && recipes === null ? (
+          <DelayedSpinner delay={0} />
+        ) : error ? (
+          <div className="shopping-empty">
+            <IonText color="medium">
+              <p>{error}</p>
+            </IonText>
+            <IonButton fill="outline" onClick={() => void reload()}>
+              Try again
+            </IonButton>
+          </div>
+        ) : (
+          <>
+            {(recipes?.length ?? 0) > 0 && (
+              <>
+                <IonSearchbar
+                  value={query}
+                  debounce={0}
+                  placeholder="Search recipes"
+                  aria-label="Search recipes"
+                  onIonInput={(e) => setQuery(e.detail.value ?? '')}
+                />
+                <div className="recipes-toolbar">
+                  <IonButton
+                    fill="clear"
+                    size="small"
+                    onClick={() => setImporting(true)}
+                  >
+                    <IonIcon slot="start" icon={linkOutline} />
+                    Import from a link
+                  </IonButton>
+                  <IonButton
+                    fill="clear"
+                    size="small"
+                    disabled={scanning}
+                    onClick={handleScanTap}
+                  >
+                    <IonIcon slot="start" icon={scanOutline} />
+                    Scan a recipe
+                  </IonButton>
+                </div>
+              </>
+            )}
+            {archived.length > 0 && (
+              <IonSegment
+                value={segment}
+                onIonChange={(e) =>
+                  setSegment(
+                    (e.detail.value as 'active' | 'archived') ?? 'active',
+                  )
+                }
+              >
+                <IonSegmentButton value="active">
+                  <IonLabel>Active</IonLabel>
+                </IonSegmentButton>
+                <IonSegmentButton value="archived">
+                  <IonLabel>Archived</IonLabel>
+                </IonSegmentButton>
+              </IonSegment>
+            )}
+
+            {shown.length === 0 ? (
+              <div className="shopping-empty">
+                {searchHits ? (
+                  <IonText color="medium">
+                    <p>No recipes match your search.</p>
+                  </IonText>
+                ) : segment === 'archived' ? (
+                  <IonText color="medium">
+                    <p>No archived recipes.</p>
+                  </IonText>
+                ) : (
+                  <>
+                    <IonIcon
+                      icon={restaurantOutline}
+                      className="shopping-empty__icon"
+                    />
+                    <h2>No recipes yet</h2>
+                    <IonText color="medium">
+                      <p>
+                        Save a meal as a recipe and see what it costs to make at
+                        your prices. Turn any recipe into a priced list in one
+                        tap.
+                      </p>
+                    </IonText>
+                    <IonButton onClick={() => setCreating(true)}>
+                      Create your first recipe
+                    </IonButton>
+                    <IonButton fill="clear" onClick={() => setImporting(true)}>
+                      <IonIcon slot="start" icon={linkOutline} />
+                      Import from a link
+                    </IonButton>
+                    <IonButton
+                      fill="clear"
+                      disabled={scanning}
+                      onClick={handleScanTap}
+                    >
+                      <IonIcon slot="start" icon={scanOutline} />
+                      Scan a recipe
+                    </IonButton>
+                  </>
+                )}
+              </div>
+            ) : (
+              <IonList>{shown.map((r) => recipeRow(r, !r.arch))}</IonList>
+            )}
+          </>
+        )}
+
+        <IonFab slot="fixed" vertical="bottom" horizontal="end">
+          <IonFabButton
+            onClick={() => setCreating(true)}
+            aria-label="New recipe"
+          >
+            <IonIcon icon={addOutline} />
+          </IonFabButton>
+        </IonFab>
+      </IonContent>
+
+      <RecipeEditor
+        isOpen={creating}
+        onClose={() => setCreating(false)}
+        onSave={handleCreate}
+      />
+
+      <ImportRecipeUrlSheet
+        isOpen={importing}
+        onClose={() => setImporting(false)}
+        onImport={importRecipe}
+      />
+
+      {/* Premium AI scan capture (section 8.5): a photo, a screenshot, or a
+          scanned PDF of a recipe with no machine-readable data. Only reached by
+          premium users (free taps open the paywall below). */}
+      <IonActionSheet
+        isOpen={scanSheet}
+        onDidDismiss={() => setScanSheet(false)}
+        header="Scan a recipe"
+        buttons={[
+          { text: 'Take Photo', icon: cameraOutline, handler: scanFromCamera },
+          {
+            text: 'Choose from Library',
+            icon: imagesOutline,
+            handler: scanFromLibrary,
+          },
+          {
+            text: 'Upload File or PDF',
+            icon: documentOutline,
+            handler: scanFromFile,
+          },
+          { text: 'Cancel', role: 'cancel' },
+        ]}
+      />
+
+      {/* Scan is the one premium piece of recipes (D4): free users get the
+          upgrade paywall instead of the capture sheet (the conversion moment). */}
+      <SubscribeToPremiumModal
+        isOpen={showUpgrade}
+        onClose={() => setShowUpgrade(false)}
+      />
+    </IonPage>
+  );
+};
+
+export default RecipesPage;

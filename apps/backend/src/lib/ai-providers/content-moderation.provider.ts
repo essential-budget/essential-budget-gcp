@@ -23,8 +23,11 @@
  * Ensures compliance with Apple App Store and Google Play Store policies.
  */
 
-import * as vision from '@google-cloud/vision';
-import { LanguageServiceClient, protos } from '@google-cloud/language';
+// Vision + Natural Language SDKs (~1.4s combined to import) are only used when
+// moderating user-generated content. Import types only and load the runtime
+// modules lazily so they stay off the cold-start path.
+import type * as vision from '@google-cloud/vision';
+import type { LanguageServiceClient } from '@google-cloud/language';
 import { getContentModerationCost } from '../config/ai-pricing.config';
 import { withRetry } from './retry';
 
@@ -191,16 +194,17 @@ export class ContentModerationProvider {
     if (this.visionInitialized) return;
 
     try {
+      const visionMod = await import('@google-cloud/vision');
       if (process.env.GOOGLE_CLOUD_KEYFILE) {
-        this.visionClient = new vision.ImageAnnotatorClient({
+        this.visionClient = new visionMod.ImageAnnotatorClient({
           keyFilename: process.env.GOOGLE_CLOUD_KEYFILE,
         });
       } else if (process.env.GOOGLE_CLOUD_CREDENTIALS) {
         const credentials = JSON.parse(process.env.GOOGLE_CLOUD_CREDENTIALS);
-        this.visionClient = new vision.ImageAnnotatorClient({ credentials });
+        this.visionClient = new visionMod.ImageAnnotatorClient({ credentials });
       } else {
         // In production, use default credentials (from service account)
-        this.visionClient = new vision.ImageAnnotatorClient();
+        this.visionClient = new visionMod.ImageAnnotatorClient();
       }
       this.visionInitialized = true;
       console.log('[ContentModeration] Vision API client initialized');
@@ -224,6 +228,7 @@ export class ContentModerationProvider {
     if (this.languageInitialized) return;
 
     try {
+      const languageMod = await import('@google-cloud/language');
       const clientOptions: {
         apiEndpoint: string;
         keyFilename?: string;
@@ -243,7 +248,9 @@ export class ContentModerationProvider {
       }
       // In production, default credentials from service account are used
 
-      this.languageClient = new LanguageServiceClient(clientOptions);
+      this.languageClient = new languageMod.LanguageServiceClient(
+        clientOptions,
+      );
       this.languageInitialized = true;
       console.log(
         '[ContentModeration] Natural Language API client initialized (US endpoint)',
@@ -743,6 +750,10 @@ export class ContentModerationProvider {
     }
 
     const startTime = Date.now();
+
+    // protos carries the runtime enum used below. initializeLanguage() above
+    // already loaded the module, so this import resolves from cache.
+    const { protos } = await import('@google-cloud/language');
 
     // Wrap the Natural Language API call with retry logic
     const retryResult = await withRetry(

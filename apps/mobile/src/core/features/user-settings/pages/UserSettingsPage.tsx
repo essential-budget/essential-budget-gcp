@@ -48,7 +48,8 @@ import {
   usePlaidLink,
 } from '@/features/plaid';
 import { IconButton } from '@/core/components/IconButton/IconButton';
-import { addOutline } from 'ionicons/icons';
+import { addOutline, peopleOutline } from 'ionicons/icons';
+import ReceiptShareSettings from '@/features/receipts/insights/ReceiptShareSettings';
 import './UserSettingsPage.scss';
 
 // Max width for mobile phones (excludes tablets)
@@ -306,6 +307,11 @@ export const UserSettingsPage: React.FC = () => {
           },
         ]
       : []),
+    {
+      id: 'community-prices',
+      label: 'Community Prices',
+      icon: peopleOutline,
+    },
     { id: 'clear-data', label: 'Clear Local Data', lucideIcon: 'Trash' },
   ];
 
@@ -664,6 +670,30 @@ export const UserSettingsPage: React.FC = () => {
                 </IonCardContent>
               </IonCard>
             )}
+
+            <IonCard id="community-prices">
+              <IonCardHeader>
+                <IonCardTitle>
+                  <div className="section-header">
+                    <Icon ionIcon={peopleOutline} />
+                    <span>Community Prices</span>
+                  </div>
+                </IonCardTitle>
+              </IonCardHeader>
+              <IonCardContent>
+                <p
+                  style={{
+                    color: 'var(--ion-color-medium)',
+                    marginBottom: '16px',
+                  }}
+                >
+                  Compare your grocery prices with shoppers in your area by
+                  contributing anonymized prices. Your comparisons appear on the
+                  Receipts tab.
+                </p>
+                <ReceiptShareSettings />
+              </IonCardContent>
+            </IonCard>
 
             <IonCard id="clear-data">
               <IonCardHeader>

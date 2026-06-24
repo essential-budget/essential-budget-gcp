@@ -14,6 +14,7 @@ import {
 import { z } from 'zod';
 import { getRepositoryOptions } from '../utils/repository-helpers';
 import { getAuthenticatedPgUser } from '../utils/user-helpers';
+import { createSubscriptionService } from '../lib/services/subscription.service';
 import { MONTHLY_AI_BUDGET_CENTS } from '../lib/config/ai-pricing.config';
 import { sql } from '../db/config';
 import {
@@ -158,6 +159,29 @@ budgetAnalyzeRoutes.post('/:budgetId/analyze', async (c) => {
         },
         400,
       );
+    }
+
+    // Free tier gets zero general-AI tokens: only the actual AI comparison
+    // path is premium-gated. The deterministic Plaid path, hashOnly, and
+    // promptOnly modes don't consume AI, so they stay available to everyone and
+    // are excluded here.
+    const willConsumeAI = !hashOnly && !promptOnly && !useDeterministicPlaid;
+    if (willConsumeAI) {
+      const subscriptionStatus =
+        await createSubscriptionService().getSubscriptionStatus(pgUser.id);
+      if (!subscriptionStatus.isPremium) {
+        return c.json(
+          {
+            error: 'Premium subscription required',
+            code: 'SUBSCRIPTION_REQUIRED',
+            message:
+              'AI budget analysis requires an active premium subscription.',
+            isPremium: false,
+            subscriptionTier: subscriptionStatus.tier,
+          },
+          403,
+        );
+      }
     }
 
     // Load budget items / categories (shared by all paths)

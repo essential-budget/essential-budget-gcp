@@ -1,0 +1,722 @@
+/**
+ * Unit Tests: receipt SSE cache application (receipt plan 1, 7.5
+ * reliability rules). Version-gated application makes delivery idempotent
+ * (duplicates are no-ops) and order-safe (stale events are no-ops).
+ */
+
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import type { Receipt } from '@my-eb-app/shared/schemas/budget-tracker';
+
+const { mockApiClient, mockSseSubscribe, mockReconnected$ } = vi.hoisted(
+  () => ({
+    mockApiClient: { request: vi.fn() },
+    mockSseSubscribe: vi.fn(),
+    mockReconnected$: { subscribe: vi.fn() },
+  }),
+);
+
+vi.mock('@/services/api/ApiClient', () => ({
+  ApiClient: { getInstance: () => mockApiClient },
+}));
+vi.mock('@/services/api/EntityStateStore', () => ({
+  EntityStateStore: {
+    getInstance: () => ({ sseReconnected$: mockReconnected$ }),
+  },
+}));
+vi.mock('@/services/DataSyncSSEService', () => ({
+  dataSyncSSE: { subscribe: mockSseSubscribe },
+}));
+vi.mock('@/services/api/fetchWithAuth', () => ({
+  fetchWithAuth: vi.fn(),
+}));
+
+import {
+  ReceiptApiService,
+  applyReceiptSummary,
+  isActiveReceiptQuery,
+} from './ReceiptApiService';
+
+function makeReceipt(overrides: Partial<Receipt> = {}): Receipt {
+  return {
+    id: 'r-1',
+    bgt: 'b-1',
+    ver: 2,
+    pst: 'C',
+    mer: 'Walmart',
+    tot: 1493,
+    lineCount: 3,
+    review: false,
+    dismissed: [],
+    cur: 'USD',
+    corrected: false,
+    cre: new Date(),
+    upd: new Date(),
+    ...overrides,
+  } as Receipt;
+}
+
+describe('applyReceiptSummary (version gating)', () => {
+  const summary = {
+    id: 'r-1',
+    bgt: 'b-1',
+    ver: 3,
+    pst: 'C' as const,
+    mer: 'Walmart Supercenter',
+    tot: 1500,
+    lineCount: 3,
+    review: true,
+  };
+
+  it('applies when the event version is newer', () => {
+    const next = applyReceiptSummary(makeReceipt({ ver: 2 }), summary);
+    expect(next!.ver).toBe(3);
+    expect(next!.mer).toBe('Walmart Supercenter');
+    expect(next!.review).toBe(true);
+  });
+
+  it('duplicate delivery is a no-op (same version)', () => {
+    const current = makeReceipt({ ver: 3 });
+    expect(applyReceiptSummary(current, summary)).toBe(current);
+  });
+
+  it('stale (out-of-order) delivery is a no-op', () => {
+    const current = makeReceipt({ ver: 5 });
+    expect(applyReceiptSummary(current, summary)).toBe(current);
+  });
+
+  it('detach events clear attachment fields', () => {
+    const attached = makeReceipt({ ver: 1, schId: 's-1', pos: 2 });
+    const detached = applyReceiptSummary(attached, {
+      ...summary,
+      ver: 2,
+      schId: undefined,
+      pos: undefined,
+    });
+    expect(detached!.schId).toBeUndefined();
+    expect(detached!.pos).toBeUndefined();
+  });
+});
+
+describe('ReceiptApiService event handlers', () => {
+  let service: ReceiptApiService;
+
+  beforeEach(() => {
+    ReceiptApiService._resetForTesting();
+    service = ReceiptApiService.getInstance();
+  });
+
+  it('bulk events merge every summary, version-gated per row', () => {
+    service._setListForTesting({
+      budgetId: 'b-1',
+      receipts: [
+        makeReceipt({ id: 'r-1', ver: 1, schId: 's-1', pos: 1 }),
+        makeReceipt({ id: 'r-2', ver: 9, schId: 's-1', pos: 2 }),
+      ],
+      reviewCount: 0,
+    });
+
+    service.handleReceiptBulkEvent({
+      budgetId: 'b-1',
+      data: [
+        // newer: applies (detach)
+        {
+          id: 'r-1',
+          bgt: 'b-1',
+          ver: 2,
+          pst: 'C',
+          lineCount: 3,
+          review: false,
+        },
+        // stale: no-op
+        {
+          id: 'r-2',
+          bgt: 'b-1',
+          ver: 3,
+          pst: 'C',
+          lineCount: 3,
+          review: false,
+        },
+      ],
+    });
+
+    const receipts = service.currentList!.receipts;
+    expect(receipts.find((r) => r.id === 'r-1')!.schId).toBeUndefined();
+    expect(receipts.find((r) => r.id === 'r-2')!.schId).toBe('s-1');
+    expect(receipts.find((r) => r.id === 'r-2')!.ver).toBe(9);
+  });
+
+  it('events for another budget are ignored', () => {
+    const state = {
+      budgetId: 'b-1',
+      receipts: [makeReceipt()],
+      reviewCount: 0,
+    };
+    service._setListForTesting(state);
+    service.handleReceiptEvent({
+      operation: 'deleted',
+      budgetId: 'b-OTHER',
+      entityId: 'r-1',
+      data: {
+        id: 'r-1',
+        bgt: 'b-OTHER',
+        ver: 99,
+        pst: 'C',
+        lineCount: 0,
+        review: false,
+      },
+    });
+    expect(service.currentList!.receipts).toHaveLength(1);
+  });
+
+  it('deleted events remove the row; created events prepend once', () => {
+    service._setListForTesting({
+      budgetId: 'b-1',
+      receipts: [makeReceipt({ id: 'r-1' })],
+      reviewCount: 0,
+    });
+    const createdSummary = {
+      id: 'r-new',
+      bgt: 'b-1',
+      ver: 1,
+      pst: 'P' as const,
+      lineCount: 0,
+      review: false,
+    };
+    service.handleReceiptEvent({
+      operation: 'created',
+      budgetId: 'b-1',
+      entityId: 'r-new',
+      data: createdSummary,
+    });
+    // duplicate created event is a no-op
+    service.handleReceiptEvent({
+      operation: 'created',
+      budgetId: 'b-1',
+      entityId: 'r-new',
+      data: createdSummary,
+    });
+    expect(service.currentList!.receipts.map((r) => r.id)).toEqual([
+      'r-new',
+      'r-1',
+    ]);
+
+    service.handleReceiptEvent({
+      operation: 'deleted',
+      budgetId: 'b-1',
+      entityId: 'r-1',
+      data: {
+        id: 'r-1',
+        bgt: 'b-1',
+        ver: 3,
+        pst: 'C',
+        lineCount: 0,
+        review: false,
+      },
+    });
+    expect(service.currentList!.receipts.map((r) => r.id)).toEqual(['r-new']);
+  });
+
+  it('upload response after the SSE created event does not duplicate the row', async () => {
+    service._setListForTesting({
+      budgetId: 'b-1',
+      receipts: [],
+      reviewCount: 0,
+    });
+    // SSE created (post-commit publish) wins the race...
+    service.handleReceiptEvent({
+      operation: 'created',
+      budgetId: 'b-1',
+      entityId: 'r-up',
+      data: {
+        id: 'r-up',
+        bgt: 'b-1',
+        ver: 1,
+        pst: 'P' as const,
+        lineCount: 0,
+        review: false,
+      },
+    });
+    // ...then the HTTP response lands with the full row
+    mockApiClient.request.mockResolvedValueOnce({
+      receipt: makeReceipt({ id: 'r-up', ver: 1, pst: 'P' }),
+      duplicateWarning: false,
+      quota: { used: 1, limit: 10, isPremium: false },
+    });
+    await service.upload('b-1', 'base64', 'image/jpeg');
+    expect(
+      service.currentList!.receipts.filter((r) => r.id === 'r-up'),
+    ).toHaveLength(1);
+  });
+
+  it('upload sends the PDF, src and segmentMode fields when provided', async () => {
+    mockApiClient.request.mockResolvedValueOnce({
+      receipt: makeReceipt({ id: 'r-pdf', ver: 1, pst: 'P' }),
+      duplicateWarning: false,
+      quota: { used: 1, limit: 10, isPremium: false },
+    });
+    await service.upload(
+      'b-1',
+      'IMG',
+      'image/jpeg',
+      undefined,
+      undefined,
+      undefined,
+      { src: 'file', pdfBase64: 'PDFDATA' },
+    );
+    const body = mockApiClient.request.mock.calls.at(-1)?.[2] as Record<
+      string,
+      unknown
+    >;
+    expect(body).toMatchObject({
+      imageBase64: 'IMG',
+      pdfBase64: 'PDFDATA',
+      src: 'file',
+    });
+    expect(body.segmentMode).toBeUndefined();
+  });
+
+  it('upload omits the electronic-receipt fields for a plain photo', async () => {
+    mockApiClient.request.mockResolvedValueOnce({
+      receipt: makeReceipt({ id: 'r-img', ver: 1, pst: 'P' }),
+      duplicateWarning: false,
+      quota: { used: 1, limit: 10, isPremium: false },
+    });
+    await service.upload('b-1', 'IMG', 'image/jpeg');
+    const body = mockApiClient.request.mock.calls.at(-1)?.[2] as Record<
+      string,
+      unknown
+    >;
+    expect(body.pdfBase64).toBeUndefined();
+    expect(body.src).toBeUndefined();
+    expect(body.segmentMode).toBeUndefined();
+  });
+
+  it('review count tracks review-flag transitions from updates', () => {
+    service._setListForTesting({
+      budgetId: 'b-1',
+      receipts: [makeReceipt({ id: 'r-1', ver: 1, review: false })],
+      reviewCount: 0,
+    });
+    service.handleReceiptEvent({
+      operation: 'updated',
+      budgetId: 'b-1',
+      entityId: 'r-1',
+      data: {
+        id: 'r-1',
+        bgt: 'b-1',
+        ver: 2,
+        pst: 'C',
+        lineCount: 0,
+        review: true,
+      },
+    });
+    expect(service.currentList!.reviewCount).toBe(1);
+  });
+});
+
+describe('receipt-batch (excessive tier) handler', () => {
+  let service: ReceiptApiService;
+
+  beforeEach(() => {
+    ReceiptApiService._resetForTesting();
+    service = ReceiptApiService.getInstance();
+    mockApiClient.request.mockReset();
+  });
+
+  const counts = {
+    total: 10,
+    parsed: 4,
+    failed: 1,
+    held: 2,
+    duplicates: 3,
+    pending: 3,
+  };
+
+  it('progress emits to batchUpdates$ and never reloads the list', () => {
+    service._setListForTesting({
+      budgetId: 'b-1',
+      receipts: [],
+      reviewCount: 0,
+    });
+    const seen: Array<{ operation: string; batchId: string }> = [];
+    const sub = service.batchUpdates$.subscribe((u) =>
+      seen.push({ operation: u.operation, batchId: u.batchId }),
+    );
+
+    service.handleReceiptBatchEvent({
+      operation: 'progress',
+      budgetId: 'b-1',
+      data: { batchId: 'batch-1', counts },
+    });
+
+    expect(seen).toEqual([{ operation: 'progress', batchId: 'batch-1' }]);
+    // Progress is transient; no refetch (that is the per-entity storm we avoid).
+    expect(mockApiClient.request).not.toHaveBeenCalled();
+    sub.unsubscribe();
+  });
+
+  it('complete emits and triggers one list refetch for the loaded budget', () => {
+    service._setListForTesting({
+      budgetId: 'b-1',
+      receipts: [],
+      reviewCount: 0,
+    });
+    mockApiClient.request.mockResolvedValue({ receipts: [], reviewCount: 0 });
+
+    service.handleReceiptBatchEvent({
+      operation: 'complete',
+      budgetId: 'b-1',
+      data: { batchId: 'batch-1', counts },
+    });
+
+    expect(mockApiClient.request).toHaveBeenCalledTimes(1);
+    expect(mockApiClient.request).toHaveBeenCalledWith(
+      'GET',
+      '/api/budgets/b-1/receipts',
+    );
+  });
+
+  it('complete for a different budget does not refetch', () => {
+    service._setListForTesting({
+      budgetId: 'b-1',
+      receipts: [],
+      reviewCount: 0,
+    });
+    service.handleReceiptBatchEvent({
+      operation: 'complete',
+      budgetId: 'b-OTHER',
+      data: { batchId: 'batch-2', counts },
+    });
+    expect(mockApiClient.request).not.toHaveBeenCalled();
+  });
+});
+
+describe('bulk-attach (B-3) API methods', () => {
+  let service: ReceiptApiService;
+  beforeEach(() => {
+    vi.clearAllMocks();
+    ReceiptApiService._resetForTesting();
+    service = ReceiptApiService.getInstance();
+  });
+
+  it('getBatchMatchedEvents GETs the matched-events endpoint', async () => {
+    mockApiClient.request.mockResolvedValueOnce({
+      candidates: [{ receiptId: 'r-9' }],
+    });
+    const out = await service.getBatchMatchedEvents('b-1', 'batch-1');
+    expect(mockApiClient.request).toHaveBeenCalledWith(
+      'GET',
+      '/api/budgets/b-1/receipts/batch/batch-1/matched-events',
+    );
+    expect(out).toEqual([{ receiptId: 'r-9' }]);
+  });
+
+  it('bulkAttach POSTs the targets with the correlation id', async () => {
+    mockApiClient.request.mockResolvedValueOnce({ attached: 2, skipped: 1 });
+    const targets = [
+      { receiptId: 'r-1', schId: 's-1', pos: 1, stage: 'matcher' as const },
+      { receiptId: 'r-2', schId: 's-2', pos: 2, histId: 'h-2' },
+    ];
+    const out = await service.bulkAttach('b-1', 'batch-1', targets, {
+      correlationId: 'corr-1',
+    });
+    expect(mockApiClient.request).toHaveBeenCalledWith(
+      'POST',
+      '/api/budgets/b-1/receipts/batch/batch-1/bulk-attach',
+      { targets },
+      { correlationId: 'corr-1' },
+    );
+    expect(out).toEqual({ attached: 2, skipped: 1 });
+  });
+});
+
+describe('receiptsChanged$ (live-refresh signal for derived views)', () => {
+  let service: ReceiptApiService;
+  beforeEach(() => {
+    ReceiptApiService._resetForTesting();
+    service = ReceiptApiService.getInstance();
+  });
+
+  const summary = {
+    id: 'r-1',
+    bgt: 'b-9',
+    ver: 1,
+    pst: 'C' as const,
+    lineCount: 0,
+    review: false,
+  };
+  const counts = {
+    total: 0,
+    parsed: 0,
+    failed: 0,
+    held: 0,
+    duplicates: 0,
+    pending: 0,
+  };
+
+  it('emits the budgetId on a receipt event even when the list is not loaded', () => {
+    // The Insights dashboard relies on this: it must learn about a change even
+    // when the receipts LIST was never loaded for that budget.
+    const seen: (string | null)[] = [];
+    service.receiptsChanged$.subscribe((b) => seen.push(b));
+    service.handleReceiptEvent({
+      operation: 'updated',
+      budgetId: 'b-9',
+      entityId: 'r-1',
+      data: summary,
+    });
+    expect(seen).toEqual(['b-9']);
+  });
+
+  it('emits on a bulk event', () => {
+    const seen: (string | null)[] = [];
+    service.receiptsChanged$.subscribe((b) => seen.push(b));
+    service.handleReceiptBulkEvent({ budgetId: 'b-9', data: [summary] });
+    expect(seen).toEqual(['b-9']);
+  });
+
+  it('emits on batch complete but not on batch progress', () => {
+    const seen: (string | null)[] = [];
+    service.receiptsChanged$.subscribe((b) => seen.push(b));
+    service.handleReceiptBatchEvent({
+      operation: 'progress',
+      budgetId: 'b-9',
+      data: { batchId: 'x', counts },
+    });
+    service.handleReceiptBatchEvent({
+      operation: 'complete',
+      budgetId: 'b-9',
+      data: { batchId: 'x', counts },
+    });
+    expect(seen).toEqual(['b-9']);
+  });
+});
+
+describe('community read endpoints (URL construction)', () => {
+  let service: ReceiptApiService;
+
+  beforeEach(() => {
+    ReceiptApiService._resetForTesting();
+    service = ReceiptApiService.getInstance();
+    mockApiClient.request.mockReset().mockResolvedValue({});
+  });
+
+  it('getCommunityDashboard omits geo by default, appends it when set', async () => {
+    await service.getCommunityDashboard('b1');
+    expect(mockApiClient.request).toHaveBeenLastCalledWith(
+      'GET',
+      '/api/budgets/b1/receipts/community',
+    );
+    await service.getCommunityDashboard('b1', 'S');
+    expect(mockApiClient.request).toHaveBeenLastCalledWith(
+      'GET',
+      '/api/budgets/b1/receipts/community?geo=S',
+    );
+  });
+
+  it('getCommunitySeries URL-encodes the product and appends geo', async () => {
+    await service.getCommunitySeries('b1', 'comm milk', 'P');
+    expect(mockApiClient.request).toHaveBeenLastCalledWith(
+      'GET',
+      '/api/budgets/b1/receipts/community/series/comm%20milk?geo=P',
+    );
+  });
+
+  it('getStoreGrid hits the store-grid endpoint', async () => {
+    await service.getStoreGrid('b1');
+    expect(mockApiClient.request).toHaveBeenLastCalledWith(
+      'GET',
+      '/api/budgets/b1/receipts/community/store-grid',
+    );
+  });
+
+  it('getStoreGrid pins the area column to the chosen geo level', async () => {
+    await service.getStoreGrid('b1', 'S');
+    expect(mockApiClient.request).toHaveBeenLastCalledWith(
+      'GET',
+      '/api/budgets/b1/receipts/community/store-grid?geo=S',
+    );
+  });
+
+  it('getRefundSuggestion GETs the per-receipt endpoint and returns the payload (Plan 5 Phase 2)', async () => {
+    const suggestion = {
+      originalId: 'o1',
+      merchant: 'Desk Co',
+      date: '2026-02-01',
+      totalCents: 10000,
+    };
+    mockApiClient.request.mockResolvedValueOnce({ suggestion });
+    const result = await service.getRefundSuggestion('b1', 'r1');
+    expect(mockApiClient.request).toHaveBeenLastCalledWith(
+      'GET',
+      '/api/budgets/b1/receipts/r1/refund-suggestion',
+    );
+    expect(result).toEqual({ suggestion });
+  });
+
+  it('queryList builds the receipts URL with every sort/filter param (Plan 1 7.4)', async () => {
+    mockApiClient.request.mockResolvedValueOnce({ receipts: [] });
+    await service.queryList(
+      'b1',
+      {
+        sort: 'amount',
+        dir: 'asc',
+        attachment: 'unattached',
+        merchant: 'walmart',
+        account: 'a1',
+        notItemized: true,
+        review: true,
+      },
+      200,
+      0,
+    );
+    const url = mockApiClient.request.mock.calls.at(-1)?.[1] as string;
+    expect(url.startsWith('/api/budgets/b1/receipts?')).toBe(true);
+    for (const part of [
+      'sort=amount',
+      'dir=asc',
+      'attachment=unattached',
+      'merchant=walmart',
+      'account=a1',
+      'notItemized=true',
+      'review=true',
+      'limit=200',
+      'offset=0',
+    ]) {
+      expect(url).toContain(part);
+    }
+  });
+
+  it('queryList omits unset params and defaults the limit', async () => {
+    mockApiClient.request.mockResolvedValueOnce({ receipts: [] });
+    await service.queryList('b1', {});
+    const url = mockApiClient.request.mock.calls.at(-1)?.[1] as string;
+    expect(url).not.toContain('sort=');
+    expect(url).not.toContain('merchant=');
+    expect(url).not.toContain('attachment=');
+    expect(url).toContain('limit=50');
+  });
+
+  it('queryList returns { receipts, reviewCount }, defaulting reviewCount to 0', async () => {
+    // The paging hook reads reviewCount for the review chip off every page, so
+    // the shape is a contract: passthrough when present, 0 when the backend
+    // omits it (e.g. an older response).
+    const receipts = [makeReceipt({ id: 'r1' })];
+    mockApiClient.request.mockResolvedValueOnce({ receipts, reviewCount: 4 });
+    expect(await service.queryList('b1', {})).toEqual({
+      receipts,
+      reviewCount: 4,
+    });
+
+    mockApiClient.request.mockResolvedValueOnce({ receipts: [] });
+    expect(await service.queryList('b1', {})).toEqual({
+      receipts: [],
+      reviewCount: 0,
+    });
+  });
+});
+
+describe('isActiveReceiptQuery', () => {
+  it('treats the default view (date desc, no filter) as inactive', () => {
+    expect(isActiveReceiptQuery({})).toBe(false);
+    expect(isActiveReceiptQuery({ sort: 'date', dir: 'desc' })).toBe(false);
+  });
+
+  it('treats any filter or non-default sort as active', () => {
+    expect(isActiveReceiptQuery({ sort: 'amount' })).toBe(true);
+    expect(isActiveReceiptQuery({ dir: 'asc' })).toBe(true);
+    expect(isActiveReceiptQuery({ merchant: 'x' })).toBe(true);
+    expect(isActiveReceiptQuery({ account: 'a1' })).toBe(true);
+    expect(isActiveReceiptQuery({ attachment: 'unattached' })).toBe(true);
+    expect(isActiveReceiptQuery({ notItemized: true })).toBe(true);
+    expect(isActiveReceiptQuery({ review: true })).toBe(true);
+  });
+});
+
+describe('loadList out-of-order sequencing', () => {
+  let service: ReceiptApiService;
+
+  beforeEach(() => {
+    ReceiptApiService._resetForTesting();
+    service = ReceiptApiService.getInstance();
+    mockApiClient.request.mockReset();
+  });
+
+  it('drops a stale resolution: the newest loadList wins', async () => {
+    // Two overlapping loads; resolve the FIRST (older) one LAST.
+    let resolveFirst: (v: unknown) => void = () => {};
+    let resolveSecond: (v: unknown) => void = () => {};
+    mockApiClient.request
+      .mockImplementationOnce(() => new Promise((r) => (resolveFirst = r)))
+      .mockImplementationOnce(() => new Promise((r) => (resolveSecond = r)));
+
+    const first = service.loadList('b-1');
+    const second = service.loadList('b-1');
+
+    // Newest (second) resolves first and applies.
+    resolveSecond({
+      receipts: [makeReceipt({ id: 'r-new' })],
+      reviewCount: 1,
+    });
+    await second;
+    expect(service.currentList?.receipts.map((r) => r.id)).toEqual(['r-new']);
+
+    // Older (first) resolves later and must NOT clobber the newer cache.
+    resolveFirst({
+      receipts: [makeReceipt({ id: 'r-old' })],
+      reviewCount: 0,
+    });
+    await first;
+    expect(service.currentList?.receipts.map((r) => r.id)).toEqual(['r-new']);
+  });
+});
+
+describe('synthetic SSE-created placeholder priority', () => {
+  let service: ReceiptApiService;
+
+  beforeEach(() => {
+    ReceiptApiService._resetForTesting();
+    service = ReceiptApiService.getInstance();
+    mockApiClient.request.mockReset();
+  });
+
+  it('a real fetched receipt replaces the synthetic placeholder at equal version', async () => {
+    service._setListForTesting({
+      budgetId: 'b-1',
+      receipts: [],
+      reviewCount: 0,
+    });
+
+    // SSE 'created' lands first: synthetic row (hardcoded USD, no lines).
+    service.handleReceiptEvent({
+      operation: 'created',
+      budgetId: 'b-1',
+      entityId: 'r-1',
+      data: {
+        id: 'r-1',
+        bgt: 'b-1',
+        ver: 1,
+        pst: 'P',
+        lineCount: 0,
+        review: false,
+      },
+    });
+    expect(service.currentList?.receipts[0].cur).toBe('USD');
+
+    // The real detail fetch resolves at the SAME version: it must win.
+    mockApiClient.request.mockResolvedValueOnce({
+      receipt: makeReceipt({
+        id: 'r-1',
+        ver: 1,
+        cur: 'CAD',
+        mer: 'Real Store',
+      }),
+      lines: [],
+    });
+    await service.refreshOne('b-1', 'r-1');
+
+    const row = service.currentList?.receipts.find((r) => r.id === 'r-1');
+    expect(row?.cur).toBe('CAD');
+    expect(row?.mer).toBe('Real Store');
+  });
+});

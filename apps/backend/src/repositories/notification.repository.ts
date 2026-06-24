@@ -24,6 +24,14 @@ interface NotificationRow {
 }
 
 /**
+ * Receipt push cadence (Plan 2 2.0c, decision 5: ~2/month opt-in cap). The
+ * price-low creator counts BOTH receipt push types in the current calendar
+ * month against this, so a January user who got the annual announcement gets at
+ * most one more price-low that month.
+ */
+export const RECEIPT_PUSH_MONTHLY_CAP = 2;
+
+/**
  * NotificationRepository - Handles notification persistence and retrieval
  *
  * Notifications are auto-pruned to keep only the last 100 per user (via database trigger).
@@ -466,6 +474,127 @@ export class NotificationRepository extends BaseRepository<Notification> {
     if (rows.length === 0) {
       return false;
     }
+
+    const notification = this.toApiFormat(rows[0]);
+
+    if (firebaseUid) {
+      const event = createNotificationChangeEvent(firebaseUid, notification);
+      redisService.publish('data-changes', event).catch((error) => {
+        console.error(
+          '[NotificationRepository] Failed to publish SSE event:',
+          error,
+        );
+      });
+    }
+
+    dispatchPushForNotification(pgUserId, notification).catch((error) => {
+      console.error(
+        '[NotificationRepository] Push dispatch failed (non-fatal):',
+        error,
+      );
+    });
+
+    return true;
+  }
+
+  /**
+   * "Lowest price you've seen" retention push (Plan 2 2.0c). Rate-limited to
+   * RECEIPT_PUSH_MONTHLY_CAP receipt pushes per user per calendar month
+   * (decision 5's ~2/month cap), counting BOTH receipt push types. Returns true
+   * when a row was inserted and a push dispatched, false when capped. The caller
+   * (the parse worker) is fire-and-forget, so a non-fatal cap just skips.
+   *
+   * The count-then-insert is not atomic: two scans hitting a new low in the same
+   * instant could both pass and produce a third push in a month. The cap is a
+   * soft "~2/month" guideline, so that bound is acceptable and unguarded.
+   */
+  async createReceiptPriceLowNotification(
+    pgUserId: string,
+    data: {
+      budgetId: string;
+      product: string;
+      productName: string;
+      priceCents: number;
+      currency: string;
+    } & Record<string, unknown>,
+    firebaseUid?: string,
+  ): Promise<boolean> {
+    // row-security-ignore: Count for an explicit, authorized user_id
+    const [{ count }] = await this.sqlClient<Array<{ count: number }>>`
+      SELECT COUNT(*)::int AS count FROM notifications
+      WHERE user_id = ${pgUserId}
+        AND type IN ('receipt_price_low', 'receipt_recap_annual')
+        AND created_at >= date_trunc('month', now())
+    `;
+    if (count >= RECEIPT_PUSH_MONTHLY_CAP) {
+      return false;
+    }
+
+    // row-security-ignore: Insert with explicit user_id from authorized context
+    const rows = await this.sqlClient<NotificationRow[]>`
+      INSERT INTO notifications (user_id, type, data)
+      VALUES (${pgUserId}, 'receipt_price_low', ${this.sqlClient.json(data as never)})
+      RETURNING id, user_id, type, data, read_at, actioned_at, response_action, created_at
+    `;
+
+    const notification = this.toApiFormat(rows[0]);
+
+    if (firebaseUid) {
+      const event = createNotificationChangeEvent(firebaseUid, notification);
+      redisService.publish('data-changes', event).catch((error) => {
+        console.error(
+          '[NotificationRepository] Failed to publish SSE event:',
+          error,
+        );
+      });
+    }
+
+    dispatchPushForNotification(pgUserId, notification).catch((error) => {
+      console.error(
+        '[NotificationRepository] Push dispatch failed (non-fatal):',
+        error,
+      );
+    });
+
+    return true;
+  }
+
+  /**
+   * "Your Year in Receipts is ready" announcement (Plan 2 2.0c, decision 5).
+   * Idempotent per user per year via a pre-check on data->>'year'. The January
+   * cron runs once a year, so a partial unique index (as bill-due needs for its
+   * hourly cadence) is unnecessary; the pre-check plus once-yearly cadence makes
+   * a duplicate vanishingly unlikely. Returns true when a row was inserted.
+   */
+  async createReceiptRecapAnnualNotification(
+    pgUserId: string,
+    data: { budgetId: string; year: string } & Record<string, unknown>,
+    firebaseUid?: string,
+  ): Promise<boolean> {
+    if (typeof data?.year !== 'string' || data.year.length === 0) {
+      throw new Error(
+        'createReceiptRecapAnnualNotification requires data.year (YYYY); it is the idempotency key.',
+      );
+    }
+
+    // row-security-ignore: Pre-check for an explicit, authorized user_id
+    const existing = await this.sqlClient<Array<{ exists: boolean }>>`
+      SELECT true AS exists FROM notifications
+      WHERE user_id = ${pgUserId}
+        AND type = 'receipt_recap_annual'
+        AND data->>'year' = ${data.year}
+      LIMIT 1
+    `;
+    if (existing.length > 0) {
+      return false;
+    }
+
+    // row-security-ignore: Insert with explicit user_id from authorized context
+    const rows = await this.sqlClient<NotificationRow[]>`
+      INSERT INTO notifications (user_id, type, data)
+      VALUES (${pgUserId}, 'receipt_recap_annual', ${this.sqlClient.json(data as never)})
+      RETURNING id, user_id, type, data, read_at, actioned_at, response_action, created_at
+    `;
 
     const notification = this.toApiFormat(rows[0]);
 

@@ -27,11 +27,33 @@ export function recordCompareBudgetInvocation(payload: {
 }
 
 export function recordAutoResolveInvocation(payload: {
-  source: CompareBudgetSource;
+  source: CompareBudgetSource | 'receipt';
   tier: CompareBudgetTier;
   path: 'deterministic' | 'ai';
   matchCount: number;
   correlationId: string;
 }): void {
   console.log(PREFIX, 'auto_resolve_invocation', JSON.stringify(payload));
+}
+
+/**
+ * Receipt match telemetry (receipt plan 1, section 8): suggestion shown /
+ * accepted / overridden / auto-attached / undone / none. The auto-attach
+ * undo rate is the tuning signal for the auto-link confidence threshold
+ * (7.3): tighten immediately if undo rates rise.
+ */
+export type ReceiptMatchEvent =
+  | 'suggestion_shown'
+  | 'suggestion_accepted'
+  | 'suggestion_overridden'
+  | 'auto_attached'
+  | 'auto_attach_undone'
+  | 'no_match';
+
+export function recordReceiptMatchEvent(payload: {
+  event: ReceiptMatchEvent;
+  stage?: 'transaction' | 'merchant' | 'matcher';
+  correlationId?: string;
+}): void {
+  console.log(PREFIX, 'receipt_match', JSON.stringify(payload));
 }

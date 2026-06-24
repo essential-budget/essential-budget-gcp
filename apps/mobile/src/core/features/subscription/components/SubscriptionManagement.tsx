@@ -52,7 +52,6 @@ interface SubscriptionStatus {
     advancedCharts: boolean;
     priceIntelligence: boolean;
     unlimitedBudgets: boolean;
-    receiptScanning: boolean;
   };
   billing?: {
     nextBillingDate?: Date;

@@ -12,7 +12,7 @@ packages/*/node_modules
 bun.lockb
 
 # testing
-/coverage
+coverage/
 
 # production
 /dist
@@ -75,8 +75,15 @@ scripts/testing/.pids/
 scripts/testing/logs/
 scripts/testing/nginx-test.conf
 
-# Claude automation artifacts
-.claude/
+# Claude automation artifacts: ignore all of .claude/ EXCEPT the version-controlled
+# dev-loop skill + workflow (local settings and other skills stay ignored).
+.claude/*
+!.claude/skills/
+.claude/skills/*
+!.claude/skills/run-loop/
+!.claude/workflows/
+.claude/workflows/*
+!.claude/workflows/run-loop.js
 .claude-task-loop.log
 .claude-task-status
 
@@ -85,6 +92,7 @@ e2e/storage/
 e2e/test-results/
 e2e/playwright-report/
 e2e/.auth/
+e2e/screenshots/
 
 # Debug logs
 logs/

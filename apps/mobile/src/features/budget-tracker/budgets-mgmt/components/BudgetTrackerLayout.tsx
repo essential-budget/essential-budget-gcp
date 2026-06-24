@@ -41,6 +41,8 @@ const BudgetTrackerHeader: React.FC = () => {
     return () => subscription.unsubscribe();
   }, [budgetTrackerService]);
 
+  // A page that sets its own contextName (e.g. Receipts -> "Receipts") overrides
+  // the budget name in the chip; otherwise the selected budget name shows.
   return (
     <AppHeader
       onSearch={config.onSearch}
@@ -48,7 +50,7 @@ const BudgetTrackerHeader: React.FC = () => {
       filteredCount={config.filteredCount}
       additionalToolbar={config.additionalToolbar}
       featureName={config.featureName}
-      contextName={selectedBudget?.nm || config.contextName}
+      contextName={config.contextName ?? selectedBudget?.nm}
     />
   );
 };

@@ -22,6 +22,7 @@ import {
   afterEach,
 } from 'bun:test';
 import { TrackedAIProvider } from '../ai-provider-tracked.service';
+import { RECEIPT_SCAN_AI_ENDPOINT } from '../../config/ai-pricing.config';
 import {
   AIProvider,
   type AIMessage,
@@ -74,11 +75,16 @@ class StubAIProvider extends AIProvider {
 }
 
 /**
- * Repository stub that captures recordUsage calls and lets each test
- * configure the monthly-usage check (which is called twice per request).
+ * Repository stub that captures recordUsage calls and lets each test configure
+ * the monthly token usage AND the unified dollar-budget check. getCompletion
+ * now runs the dollar budget gate first (primary cap), then the token limit
+ * (secondary backstop), so both seams are stubbed here.
  */
-function makeRepoStub(monthlyUsage: Partial<UserMonthlyUsage> = {}) {
-  const baseMonthlyUsage: UserMonthlyUsage = {
+function makeRepoStub(
+  monthlyUsage: Partial<UserMonthlyUsage> = {},
+  budget: { allowed?: boolean; remainingCents?: number } = {},
+) {
+  const defaults: UserMonthlyUsage = {
     totalTokens: 0,
     promptTokens: 0,
     completionTokens: 0,
@@ -89,23 +95,46 @@ function makeRepoStub(monthlyUsage: Partial<UserMonthlyUsage> = {}) {
     textCostCents: 0,
     imageCostCents: 0,
     imageCount: 0,
-    ...monthlyUsage,
+  };
+  // Monthly usage counts ALL metered AI (general + receipt/recipe scans).
+  const baseMonthlyUsage: UserMonthlyUsage = { ...defaults, ...monthlyUsage };
+
+  // Unified dollar budget result. Defaults to "plenty left" so token-limit
+  // tests exercise the token gate; set allowed:false to exercise the dollar gate.
+  const allowed = budget.allowed ?? true;
+  const budgetResult = {
+    allowed,
+    usedCents: allowed ? 0 : 500,
+    limitCents: 500,
+    remainingCents: budget.remainingCents ?? (allowed ? 500 : 0),
+    textCostCents: 0,
+    imageCostCents: 0,
+    requestCount: 0,
+    imageCount: 0,
   };
 
   const recordUsage = mock(
     async (_entry: AIUsageEntry): Promise<void> => undefined,
   );
   const getUserMonthlyUsage = mock(async (_userId: string) => baseMonthlyUsage);
+  const checkMonthlyBudget = mock(
+    async (_userId: string, _limitCents: number) => budgetResult,
+  );
 
-  const repo: Pick<AIUsageRepository, 'recordUsage' | 'getUserMonthlyUsage'> = {
+  const repo: Pick<
+    AIUsageRepository,
+    'recordUsage' | 'getUserMonthlyUsage' | 'checkMonthlyBudget'
+  > = {
     recordUsage,
     getUserMonthlyUsage,
+    checkMonthlyBudget,
   };
 
   return {
     repo: repo as unknown as AIUsageRepository,
     recordUsage,
     getUserMonthlyUsage,
+    checkMonthlyBudget,
   };
 }
 
@@ -130,7 +159,7 @@ describe('TrackedAIProvider — thinking tokens', () => {
     };
     const provider = new StubAIProvider(stubResponse);
     const { repo, recordUsage } = makeRepoStub();
-    const tracked = new TrackedAIProvider(repo, provider);
+    const tracked = new TrackedAIProvider(repo, provider, async () => true);
 
     await tracked.getCompletion(
       TEST_USER_ID,
@@ -167,7 +196,7 @@ describe('TrackedAIProvider — thinking tokens', () => {
     };
     const provider = new StubAIProvider(stubResponse);
     const { repo, recordUsage } = makeRepoStub();
-    const tracked = new TrackedAIProvider(repo, provider);
+    const tracked = new TrackedAIProvider(repo, provider, async () => true);
 
     await tracked.getCompletion(
       TEST_USER_ID,
@@ -195,7 +224,7 @@ describe('TrackedAIProvider — thinking tokens', () => {
     };
     const provider = new StubAIProvider(stubResponse);
     const { repo, recordUsage } = makeRepoStub();
-    const tracked = new TrackedAIProvider(repo, provider);
+    const tracked = new TrackedAIProvider(repo, provider, async () => true);
 
     await tracked.getCompletion(
       TEST_USER_ID,
@@ -225,7 +254,7 @@ describe('TrackedAIProvider — thinking tokens', () => {
     const provider = new StubAIProvider(stubResponse);
     const providerSpy = spyOn(provider, 'getCompletion');
     const { repo, recordUsage } = makeRepoStub({ totalTokens: 999_999_999 });
-    const tracked = new TrackedAIProvider(repo, provider);
+    const tracked = new TrackedAIProvider(repo, provider, async () => true);
 
     await expect(
       tracked.getCompletion(
@@ -238,5 +267,146 @@ describe('TrackedAIProvider — thinking tokens', () => {
 
     expect(providerSpy).not.toHaveBeenCalled();
     expect(recordUsage).not.toHaveBeenCalled();
+  });
+});
+
+describe('TrackedAIProvider — tier-aware monthly token limit', () => {
+  const okResponse: AIResponse = {
+    content: '{}',
+    tokens: { prompt: 100, completion: 50, thinking: 0, total: 150 },
+    provider: 'gemini',
+    model: 'gemini-3.5-flash',
+    temperature: 0.2,
+  };
+
+  it('free users are capped at 100K general-AI tokens (premium would still pass)', async () => {
+    const { repo, recordUsage } = makeRepoStub({ totalTokens: 150_000 });
+    const provider = new StubAIProvider(okResponse);
+
+    const freeTracked = new TrackedAIProvider(
+      repo,
+      provider,
+      async () => false,
+    );
+    await expect(
+      freeTracked.getCompletion(TEST_USER_ID, 'budget-create', TEST_MESSAGES),
+    ).rejects.toThrow(/Monthly AI token limit exceeded \(100,000 tokens\)/);
+    expect(recordUsage).not.toHaveBeenCalled();
+
+    const premiumTracked = new TrackedAIProvider(
+      repo,
+      provider,
+      async () => true,
+    );
+    const response = await premiumTracked.getCompletion(
+      TEST_USER_ID,
+      'budget-create',
+      TEST_MESSAGES,
+    );
+    expect(response.requestId).toBeTruthy();
+    expect(recordUsage).toHaveBeenCalledTimes(1);
+  });
+
+  it('premium users are capped at 1M general-AI tokens', async () => {
+    const { repo, recordUsage } = makeRepoStub({ totalTokens: 1_000_000 });
+    const tracked = new TrackedAIProvider(
+      repo,
+      new StubAIProvider(okResponse),
+      async () => true,
+    );
+    await expect(
+      tracked.getCompletion(TEST_USER_ID, 'budget-create', TEST_MESSAGES),
+    ).rejects.toThrow(/Monthly AI token limit exceeded \(1,000,000 tokens\)/);
+    expect(recordUsage).not.toHaveBeenCalled();
+  });
+
+  it('getUserUsage reports the caller tier limit', async () => {
+    const { repo } = makeRepoStub({ totalTokens: 50_000 });
+    const freeTracked = new TrackedAIProvider(
+      repo,
+      new StubAIProvider(okResponse),
+      async () => false,
+    );
+    const usage = await freeTracked.getUserUsage(TEST_USER_ID);
+    expect(usage.limit).toBe(100_000);
+    expect(usage.remaining).toBe(50_000);
+    expect(usage.percentUsed).toBe(50);
+  });
+});
+
+describe('TrackedAIProvider — unified dollar budget (primary cap)', () => {
+  const okResponse: AIResponse = {
+    content: '{}',
+    tokens: { prompt: 100, completion: 50, thinking: 0, total: 150 },
+    provider: 'gemini',
+    model: 'gemini-3.5-flash',
+    temperature: 0.2,
+  };
+
+  it('blocks any endpoint when the unified dollar budget is spent, before the provider runs', async () => {
+    // Token usage is trivial, but the dollar budget is exhausted: the dollar
+    // gate (checked first) must throw before the provider is called.
+    const { repo, recordUsage, checkMonthlyBudget } = makeRepoStub(
+      { totalTokens: 10 },
+      { allowed: false },
+    );
+    const provider = new StubAIProvider(okResponse);
+    const providerSpy = spyOn(provider, 'getCompletion');
+    const tracked = new TrackedAIProvider(repo, provider, async () => true);
+
+    await expect(
+      tracked.getCompletion(TEST_USER_ID, 'budget-create', TEST_MESSAGES),
+    ).rejects.toThrow(/Monthly AI budget reached/);
+
+    expect(checkMonthlyBudget).toHaveBeenCalled();
+    expect(providerSpy).not.toHaveBeenCalled();
+    expect(recordUsage).not.toHaveBeenCalled();
+  });
+
+  it('blocks a receipt scan on the same dollar budget (scans are no longer decoupled)', async () => {
+    // A receipt scan now draws the unified budget like any other endpoint, so
+    // an exhausted budget blocks it too.
+    const { repo, recordUsage } = makeRepoStub(
+      { totalTokens: 10 },
+      { allowed: false },
+    );
+    const tracked = new TrackedAIProvider(
+      repo,
+      new StubAIProvider(okResponse),
+      async () => true,
+    );
+
+    await expect(
+      tracked.getCompletion(
+        TEST_USER_ID,
+        RECEIPT_SCAN_AI_ENDPOINT,
+        TEST_MESSAGES,
+      ),
+    ).rejects.toThrow(/Monthly AI budget reached/);
+    expect(recordUsage).not.toHaveBeenCalled();
+  });
+
+  it('a receipt scan proceeds and is recorded when the budget has room', async () => {
+    // Budget OK + tokens under the limit: the scan runs and is recorded for
+    // cost analytics, counting toward the same unified budget.
+    const { repo, recordUsage, checkMonthlyBudget } = makeRepoStub(
+      { totalTokens: 10 },
+      { allowed: true },
+    );
+    const tracked = new TrackedAIProvider(
+      repo,
+      new StubAIProvider(okResponse),
+      async () => true,
+    );
+
+    const response = await tracked.getCompletion(
+      TEST_USER_ID,
+      RECEIPT_SCAN_AI_ENDPOINT,
+      TEST_MESSAGES,
+    );
+
+    expect(response.requestId).toBeTruthy();
+    expect(checkMonthlyBudget).toHaveBeenCalled();
+    expect(recordUsage).toHaveBeenCalledTimes(1);
   });
 });

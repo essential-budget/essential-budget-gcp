@@ -150,16 +150,22 @@ app.get('/stats', requirePremium, async (c) => {
 
 /**
  * GET /api/ai-usage/limit
- * Get the monthly token limit configuration
+ * Get the caller's tier-aware monthly token limit
  */
 app.get('/limit', requireAuth, async (c) => {
-  const limit = getMonthlyTokenLimit();
+  const pgUserId = c.get('pgUserId');
+  const { createSubscriptionService } = await import(
+    '../lib/services/subscription.service'
+  );
+  const status =
+    await createSubscriptionService().getSubscriptionStatus(pgUserId);
+  const limit = getMonthlyTokenLimit(status.isPremium);
 
   return c.json({
     success: true,
     limit,
     limitFormatted: limit.toLocaleString(),
-    description: `Premium users are limited to ${limit.toLocaleString()} tokens per month`,
+    description: `Your plan includes ${limit.toLocaleString()} AI tokens per month`,
     resetDate: new Date(
       new Date().getFullYear(),
       new Date().getMonth() + 1,

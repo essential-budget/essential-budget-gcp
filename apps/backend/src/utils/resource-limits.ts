@@ -14,6 +14,22 @@ interface LimitCheckResult {
 }
 
 /**
+ * E2E-only escape hatch for the monthly budget-creation cap. The e2e suite
+ * builds many budgets for a small set of fixed users against a long-lived
+ * database, so the production anti-abuse limit (premium 10 / free 3 per
+ * calendar month) would 429 mid-suite once a month's runs accumulate - exactly
+ * the receipt-viewer flake (createBudget -> 429 "10/10").
+ *
+ * Gated on an env var that ONLY the Playwright harness sets (see
+ * e2e/playwright.config.ts BACKEND_ENV). Production never sets it, and neither
+ * does the `bun test` integration runner, so the limit stays fully enforced
+ * there - integration-tests/resource-limits.test.ts still exercises it.
+ */
+export function isBudgetCreationLimitRelaxed(): boolean {
+  return process.env.E2E_RELAX_RESOURCE_LIMITS === '1';
+}
+
+/**
  * Read-only check of budget creation usage for display purposes (GET handler).
  * Does NOT acquire advisory lock — use the DB function directly inside a
  * transaction for atomic enforcement (see budget.repository.ts create()).

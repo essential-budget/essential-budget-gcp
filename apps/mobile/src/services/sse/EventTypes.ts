@@ -23,6 +23,9 @@ export type EventType =
   | 'icon-set'
   | 'icon-generation-progress'
   | 'notification'
+  | 'receipt'
+  | 'receipt-bulk'
+  | 'receipt-batch'
   | 'app-update'
   | 'credit-balance'
   | 'plaid_transactions_fetched'
@@ -32,7 +35,12 @@ export type EventType =
 /**
  * Operation types for data changes
  */
-export type OperationType = 'created' | 'updated' | 'deleted' | 'progress';
+export type OperationType =
+  | 'created'
+  | 'updated'
+  | 'deleted'
+  | 'progress'
+  | 'complete';
 
 /**
  * Base structure for all data change events
@@ -44,6 +52,38 @@ export interface DataChangeEvent {
   timestamp: string;
   correlationId?: string;
   data?: any;
+}
+
+/**
+ * Receipt events (receipt plan 1, section 7.5). `data` is a summary
+ * payload (id, ver, parse state, merchant, date, total, attachment,
+ * lineCount, review) - enough to update a list row without a fetch.
+ * Clients apply an event only when data.ver exceeds the local version.
+ */
+export interface ReceiptChangeEvent extends DataChangeEvent {
+  eventType: 'receipt';
+  entityId: string;
+  budgetId: string;
+  data: any;
+}
+
+/** Bulk tier: one logical operation touching 2..200 receipts; data is an
+ * array of summaries, chunked at 50 per event. */
+export interface ReceiptBulkChangeEvent extends DataChangeEvent {
+  eventType: 'receipt-bulk';
+  operation: 'updated';
+  budgetId: string;
+  data: any[];
+}
+
+/** Excessive tier (Plan 3 bulk backfill): a batch emits no per-entity
+ * events, only throttled `progress` (counts) and a terminal `complete`
+ * that triggers one list refetch. `data` is a ReceiptBatchProgress. */
+export interface ReceiptBatchChangeEvent extends DataChangeEvent {
+  eventType: 'receipt-batch';
+  operation: 'progress' | 'complete';
+  budgetId: string;
+  data: any;
 }
 
 export interface BudgetChangeEvent extends DataChangeEvent {

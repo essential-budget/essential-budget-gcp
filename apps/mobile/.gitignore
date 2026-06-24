@@ -30,6 +30,8 @@ yarn-error.log*
 .firebase/
 firebase-debug.log
 service-account.json
+# local auth-emulator export (bun run emulate --export-on-exit); per-machine, not a shared fixture
+/seed/
 
 # SSL certificates for local development
 certs/

@@ -571,6 +571,8 @@ usersApp.get('/bootstrap', async (c) => {
     ] = await Promise.all([
       userRepository.getUsername(pgUserId),
       userRepository.loadSettings(pgUserId),
+      // The AI meter shown on bootstrap reflects ALL metered AI spend, including
+      // receipt and recipe scans, which draw the same unified dollar budget.
       aiUsageRepo.checkMonthlyBudget(pgUserId, MONTHLY_AI_BUDGET_CENTS),
       subscriptionRepo.findByUserId(pgUserId),
       subscriptionService.getSubscriptionStatus(pgUserId),

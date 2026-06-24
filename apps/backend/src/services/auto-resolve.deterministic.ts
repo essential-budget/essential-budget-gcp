@@ -13,7 +13,10 @@
  */
 
 import { normalizeMerchantString } from './compare-budget.deterministic';
-import type { AITransactionMatchingResponse } from '@my-eb-app/shared';
+import type {
+  AITransactionMatchingResponse,
+  CanonicalFrequency,
+} from '@my-eb-app/shared';
 
 // ============================================================================
 // Constants — every threshold named. See plan §3 / PromptGenerationService.ts
@@ -25,8 +28,15 @@ import type { AITransactionMatchingResponse } from '@my-eb-app/shared';
  * Date tolerance by frequency, in days. Mirrors the AI prompt's matching
  * criteria. Tighten if the matcher over-matches across periods; loosen if
  * it under-matches near the period edge.
+ *
+ * Keyed on the shared canonical vocabulary — callers must normalize producer
+ * strings with `normalizeFrequency` before building events (plan §4 item 1).
+ * `daily` is 1 (not 0): bank transactions routinely post a day late, and the
+ * oldest-event-first assignment keeps neighbors from stealing each other's
+ * transaction in the common case.
  */
-export const DATE_TOLERANCE_DAYS: Record<string, number> = {
+export const DATE_TOLERANCE_DAYS: Record<CanonicalFrequency, number> = {
+  daily: 1,
   weekly: 2,
   biweekly: 3,
   semi_monthly: 3,
@@ -62,7 +72,7 @@ export interface AutoResolveEvent {
   amount: number; // cents
   date: Date;
   bnk?: string | null;
-  frequency: string; // canonical: 'weekly' | 'biweekly' | 'monthly' | etc.
+  frequency: CanonicalFrequency;
   periodStart?: Date;
   periodEnd?: Date;
   /** Item name — used as a secondary signal for tracking events when bnk is missing. */
@@ -86,9 +96,40 @@ export interface AutoResolveInput {
 // Per-rule helpers
 // ============================================================================
 
+const DAY_MS = 1000 * 60 * 60 * 24;
+
+/**
+ * Normalize to noon UTC on the same UTC calendar day, mirroring
+ * `BaseRepository.normalizeDateToNoonUTC` and the noon convention in
+ * docs/core-platform/development/patterns/date-patterns.md. All date
+ * comparisons in this matcher are calendar-day comparisons; inputs arrive
+ * with mixed times (CSV dates at midnight UTC, periods at noon, receipt
+ * dates with real capture times), so both sides must be normalized first
+ * (plan §4 items 2-3).
+ */
+export function toNoonUtc(date: Date): Date {
+  return new Date(
+    Date.UTC(
+      date.getUTCFullYear(),
+      date.getUTCMonth(),
+      date.getUTCDate(),
+      12,
+      0,
+      0,
+      0,
+    ),
+  );
+}
+
+/**
+ * Whole calendar days between two dates, symmetric in argument order.
+ * The previous `Math.abs(Math.floor(ms / DAY_MS))` inflated "before"
+ * distances by a day whenever the timestamps' times differed (floor of a
+ * negative ms rounds away from zero) — plan §4 item 3.
+ */
 function daysBetween(a: Date, b: Date): number {
-  const ms = a.getTime() - b.getTime();
-  return Math.abs(Math.floor(ms / (1000 * 60 * 60 * 24)));
+  const ms = toNoonUtc(a).getTime() - toNoonUtc(b).getTime();
+  return Math.floor(Math.abs(ms) / DAY_MS);
 }
 
 /** Date-tolerance check per event frequency. */
@@ -202,16 +243,20 @@ function matchTrackingEvents(
   for (const event of trackingEvents) {
     const signal = normalizeMerchantString(event.bnk ?? event.itemName ?? '');
     if (signal.length < 3) continue;
-    const periodStart =
-      event.periodStart ??
-      new Date(event.date.getTime() - 30 * 24 * 60 * 60 * 1000);
-    const periodEnd =
-      event.periodEnd ??
-      new Date(event.date.getTime() + 30 * 24 * 60 * 60 * 1000);
+    // Calendar-day period bounds. Periods arrive at noon while CSV
+    // transaction dates parse to midnight UTC; comparing raw timestamps
+    // excluded every first-day transaction (plan §4 item 2).
+    const periodStart = toNoonUtc(
+      event.periodStart ?? new Date(event.date.getTime() - 30 * DAY_MS),
+    );
+    const periodEnd = toNoonUtc(
+      event.periodEnd ?? new Date(event.date.getTime() + 30 * DAY_MS),
+    );
 
     for (const tx of account.transactions) {
       if (!unmatched.has(tx.hash)) continue;
-      if (tx.date < periodStart || tx.date > periodEnd) continue;
+      const txDay = toNoonUtc(tx.date);
+      if (txDay < periodStart || txDay > periodEnd) continue;
       const description = normalizeMerchantString(tx.description);
       if (!description.includes(signal)) continue;
       matches.push({ event, tx });
@@ -304,7 +349,17 @@ export function parseAutoResolveCsvLine(
   if (firstComma === -1 || lastComma === firstComma) return null;
 
   const dateStr = withoutHash.slice(0, firstComma).trim();
-  const description = withoutHash.slice(firstComma + 1, lastComma).trim();
+  // The frontend always wraps the description in double quotes
+  // (`usePlannerMode.ts`: `"${tx.description}"`); strip exactly one
+  // surrounding pair so quotes don't leak into merchant matching.
+  let description = withoutHash.slice(firstComma + 1, lastComma).trim();
+  if (
+    description.length >= 2 &&
+    description.startsWith('"') &&
+    description.endsWith('"')
+  ) {
+    description = description.slice(1, -1).trim();
+  }
   const amountStr = withoutHash.slice(lastComma + 1).trim();
 
   const amountNum = parseFloat(amountStr);

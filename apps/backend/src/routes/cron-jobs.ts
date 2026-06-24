@@ -88,6 +88,17 @@
  * their delivery hour (timezone cohorts; default 09:00 local). Evaluated
  * hourly; idempotent per user per local day (partial unique index).
  * Schedule: Hourly at :10
+ *
+ * ### POST /cron/receipt-recap-announce
+ * Create one opt-in receipt_recap_annual notification per user with eligible
+ * receipts in the year that just ended. Idempotent per user per year.
+ * Schedule: Once in early January (e.g. Jan 2 at 17:00 UTC)
+ *
+ * ### POST /cron/storage-deletion-drain
+ * Drain the pending_storage_deletions outbox: delete queued receipt objects from
+ * Storage and remove the row only once Storage confirms; failures stay queued
+ * with backoff. The no-permanent-orphans guarantee for budget/receipt/account
+ * deletes (Fix A). Schedule: every few minutes.
  */
 
 import { Hono } from 'hono';
@@ -107,6 +118,9 @@ import { runPaddleReconciliation } from '../jobs/paddle-reconciliation.job';
 import { runBudgetCreationLogCleanup } from '../jobs/budget-creation-log-cleanup.job';
 import { runPlaidPartitionManagement } from '../jobs/plaid-partition-management.job';
 import { runBillDueDigestJob } from '../jobs/bill-due-digest.job';
+import { runReceiptRecapAnnounceJob } from '../jobs/receipt-recap-announce.job';
+import { runReceiptContributionJob } from '../jobs/receipt-contribution.job';
+import { runReceiptRollupJob } from '../jobs/receipt-rollup.job';
 import { runJob } from '../utils/job-runner';
 
 const app = new Hono();
@@ -351,6 +365,59 @@ app.delete('/user-behavior-analytics', async (c) => {
 });
 
 /**
+ * Receipt stuck-parse reaper (receipt plan 1, 7.11): flip rows stuck in
+ * 'P' past the timeout to 'F' so clients never show an eternal spinner.
+ * Run every few minutes; the list route's lazy check is the fast path.
+ */
+app.post('/receipt-parse-reaper', async (c) => {
+  return runJob(c, 'receipt-parse-reaper', async () => {
+    const { runReceiptParseReaper } = await import(
+      '../jobs/receipt-maintenance.job'
+    );
+    const result = await runReceiptParseReaper();
+    return { ...result };
+  });
+});
+
+/**
+ * Receipt orphaned-object sweep (receipt plan 1, 7.11): weekly backstop
+ * deleting Storage objects whose receipt row no longer exists.
+ */
+app.post('/receipt-orphan-sweep', async (c) => {
+  return runJob(c, 'receipt-orphan-sweep', async () => {
+    const { runReceiptOrphanSweep } = await import(
+      '../jobs/receipt-maintenance.job'
+    );
+    const result = await runReceiptOrphanSweep();
+    return { ...result };
+  });
+});
+
+/**
+ * Durable storage-deletion drain (Fix A, receipt storage + contribution
+ * integrity): delete queued receipt objects from Storage and remove the outbox
+ * row only once Storage confirms; failed deletes stay queued with backoff and a
+ * poison-pill cap. The no-permanent-orphans guarantee for budget / receipt /
+ * account deletes. Run every few minutes; the weekly orphan sweep is the
+ * defense-in-depth backstop.
+ */
+app.post('/storage-deletion-drain', async (c) => {
+  return runJob(c, 'storage-deletion-drain', async () => {
+    const { runStorageDeletionDrain } = await import(
+      '../jobs/storage-deletion.job'
+    );
+    const result = await runStorageDeletionDrain();
+    return {
+      processed: result.processed,
+      deleted: result.deleted,
+      failed: result.failed,
+      poisoned: result.poisoned,
+      hasMore: result.hasMore,
+    };
+  });
+});
+
+/**
  * Cleanup old job execution logs
  */
 app.post('/cleanup-job-logs', async (c) => {
@@ -380,6 +447,85 @@ app.post('/bill-due-digests', async (c) => {
       skipped: result.skipped,
       failed: result.failed,
       hasMore: result.hasMore,
+    };
+  });
+});
+
+/**
+ * Year in Receipts announcement (Plan 2 2.0c, decision 5): one opt-in
+ * receipt_recap_annual notification per user who has eligible receipts in the
+ * year that just ended (current UTC year - 1). Idempotent per user per year.
+ * The recaps themselves are generated on demand when opened; this only nudges.
+ * Schedule: once in early January (e.g. Jan 2 at 17:00 UTC).
+ */
+app.post('/receipt-recap-announce', async (c) => {
+  return runJob(c, 'receipt-recap-announce', async () => {
+    const result = await runReceiptRecapAnnounceJob();
+    return {
+      year: result.year,
+      processed: result.processed,
+      announced: result.announced,
+      skipped: result.skipped,
+      failed: result.failed,
+      hasMore: result.hasMore,
+    };
+  });
+});
+
+/**
+ * Community price contribution (Plan 2 phase 2.5; incremental model, migration
+ * 086): drain the shared_price_contribution_queue outbox, upserting/deleting
+ * each changed receipt's eligible line-item facts in shared_price_facts. Work
+ * scales with changed receipts, not the whole pool. Read only by the rollup
+ * job. Schedule: off-peak daily (before the rollup job).
+ */
+app.post('/receipt-price-contribution', async (c) => {
+  return runJob(c, 'receipt-price-contribution', async () => {
+    const result = await runReceiptContributionJob();
+    return {
+      processed: result.processed,
+      factsInserted: result.factsInserted,
+      factsDeleted: result.factsDeleted,
+      failed: result.failed,
+      hasMore: result.hasMore,
+    };
+  });
+});
+
+/**
+ * Community price contribution backstop (Plan 2.5 incremental model): weekly
+ * safety net that drops facts whose contributor no longer exists (a deleted
+ * account whose synchronous purge was missed). Keyed on user existence, not
+ * sharing state. Schedule: weekly, off-peak.
+ */
+app.post('/receipt-price-contribution-backstop', async (c) => {
+  return runJob(c, 'receipt-price-contribution-backstop', async () => {
+    const { runReceiptContributionBackstop } = await import(
+      '../jobs/receipt-maintenance.job'
+    );
+    const result = await runReceiptContributionBackstop();
+    return {
+      usersScanned: result.usersScanned,
+      factsSwept: result.factsSwept,
+    };
+  });
+});
+
+/**
+ * Community price rollup (Plan 2 phase 2.5; decisions 1/2/8): aggregate the
+ * staging shared_price_facts into the published, k-anonymized
+ * community_price_rollups (>= 20 distinct contributors per cell at every geo
+ * level, MAD outlier trim, contributor quarantine, sticky atomic publish). The
+ * ONLY reader of shared_price_facts. Schedule: off-peak daily, after the
+ * contribution job.
+ */
+app.post('/receipt-price-rollup', async (c) => {
+  return runJob(c, 'receipt-price-rollup', async () => {
+    const result = await runReceiptRollupJob();
+    return {
+      factsRead: result.factsRead,
+      cellsPublished: result.cellsPublished,
+      contributorsStruck: result.contributorsStruck,
     };
   });
 });

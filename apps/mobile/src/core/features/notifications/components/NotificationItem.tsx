@@ -30,6 +30,8 @@ import {
   warningOutline,
   hourglassOutline,
   calendarOutline,
+  pricetagOutline,
+  sparklesOutline,
 } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
 import { useState } from 'react';
@@ -44,6 +46,8 @@ import type {
   PlaidConsentExpiringData,
   PlaidConnectionRestoredData,
   BillDueDigestData,
+  ReceiptPriceLowData,
+  ReceiptRecapAnnualData,
 } from '@my-eb-app/shared/schemas';
 import { useNotifications } from '../contexts/NotificationContext';
 import { useNavigation } from '@/core/hooks/useNavigation';
@@ -84,6 +88,10 @@ export function getNotificationIcon(
       return { ionIcon: checkmarkCircleOutline };
     case 'bill_due_digest':
       return { ionIcon: calendarOutline };
+    case 'receipt_price_low':
+      return { ionIcon: pricetagOutline };
+    case 'receipt_recap_annual':
+      return { ionIcon: sparklesOutline };
     case 'theme_published':
       return { ionIcon: colorPaletteOutline };
     case 'icon_set_published':
@@ -133,6 +141,10 @@ export function getNotificationTitle(notification: Notification): string {
       return `Bank Connection Restored`;
     case 'bill_due_digest':
       return `Bills Due Soon`;
+    case 'receipt_price_low':
+      return `Lowest Price Yet`;
+    case 'receipt_recap_annual':
+      return `Your Year in Receipts`;
     case 'theme_published':
       return `New Theme Available`;
     case 'icon_set_published':
@@ -242,6 +254,26 @@ export function getNotificationDescription(notification: Notification): string {
     case 'app_update': {
       const updateData = data as AppUpdateData;
       return `Version ${updateData.newVersion} is available (you're on ${updateData.currentVersion})`;
+    }
+    case 'receipt_price_low': {
+      const low = data as Partial<ReceiptPriceLowData>;
+      const name = low.productName || 'A grocery item';
+      const price =
+        typeof low.priceCents === 'number'
+          ? (low.priceCents / 100).toLocaleString('en-US', {
+              style: 'currency',
+              currency: low.currency || 'USD',
+            })
+          : null;
+      return price
+        ? `${name} just hit the lowest price you've seen (${price}).`
+        : `${name} just hit the lowest price you've seen.`;
+    }
+    case 'receipt_recap_annual': {
+      const recap = data as Partial<ReceiptRecapAnnualData>;
+      return recap.year
+        ? `Your ${recap.year} grocery recap is ready: top products, savings, and the prices that moved.`
+        : `Your grocery year in review is ready.`;
     }
     default: {
       const _exhaustive: never = notification.type;

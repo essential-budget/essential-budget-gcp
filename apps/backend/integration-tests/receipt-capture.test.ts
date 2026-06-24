@@ -1,0 +1,588 @@
+/**
+ * Receipt capture pipeline integration tests (receipt plan 1, Phase 2).
+ *
+ * Real-DB coverage of the D8 state machine (P -> C, P -> F, F -> retry),
+ * atomic quota accounting (pending reserves, success consumes, failure
+ * releases; no overspend at the boundary), the stuck-parse reaper, the
+ * stubbed parse worker end-to-end (incl. fingerprint-duplicate flagging),
+ * and the user-edit surfaces (field edit recompute semantics, Itemize
+ * line replacement).
+ */
+
+import {
+  describe,
+  test,
+  expect,
+  beforeAll,
+  afterAll,
+  beforeEach,
+  afterEach,
+  spyOn,
+} from 'bun:test';
+import { sql } from '../src/db/config';
+import { randomUUID } from 'crypto';
+import { createReceiptRepository } from '../src/repositories/receipt.repository';
+import { runReceiptParse } from '../src/services/receipt-parse.service';
+import { runReceiptParseReaper } from '../src/jobs/receipt-maintenance.job';
+import { redisService } from '../src/services/redis';
+
+const RUN_ID = randomUUID().slice(0, 8);
+const FIREBASE_UID = (id: string) => `firebase_${id}`;
+
+let userId: string;
+let budgetId: string;
+let publishSpy: ReturnType<typeof spyOn>;
+
+function repo() {
+  return createReceiptRepository({ firebaseUid: FIREBASE_UID(userId) });
+}
+
+async function createPending(
+  overrides: { sha?: string; createdBy?: string } = {},
+) {
+  const receipt = await repo().create(userId, budgetId, {
+    pst: 'P',
+    sha: overrides.sha,
+    createdBy: overrides.createdBy ?? userId,
+  });
+  expect(receipt).not.toBeNull();
+  return receipt!;
+}
+
+beforeAll(async () => {
+  process.env.E2E_STUB_PARSE = '1';
+  userId = randomUUID();
+  await sql`
+    INSERT INTO users (id, firebase_uid, email)
+    VALUES (${userId}, ${FIREBASE_UID(userId)}, ${`receipt-capture-${RUN_ID}@example.com`})
+  `;
+  budgetId = randomUUID();
+  await sql`
+    INSERT INTO budgets (id, name, currency) VALUES (${budgetId}, 'Capture Test', 'USD')
+  `;
+  await sql`
+    INSERT INTO budget_access (budget_id, shared_with_user_id, shared_with_email, permission, accepted_at)
+    VALUES (${budgetId}, ${userId}, ${`receipt-capture-${RUN_ID}@example.com`}, 'owner', NOW())
+  `;
+});
+
+afterAll(async () => {
+  delete process.env.E2E_STUB_PARSE;
+  await sql`DELETE FROM budgets WHERE id = ${budgetId}`;
+  await sql`DELETE FROM users WHERE id = ${userId}`;
+});
+
+beforeEach(() => {
+  publishSpy = spyOn(redisService, 'publish').mockImplementation(
+    () => Promise.resolve() as Promise<never>,
+  );
+});
+afterEach(() => {
+  publishSpy.mockRestore();
+});
+
+describe('D8 state machine', () => {
+  test('completeParse: P -> C writes fields + lines atomically, bumps version', async () => {
+    const receipt = await createPending();
+    const completed = await repo().completeParse(
+      userId,
+      budgetId,
+      receipt.id,
+      {
+        mer: 'Walmart',
+        merN: 'WALMART',
+        dt: '2026-06-08',
+        sub: 1381,
+        tax: 112,
+        tot: 1493,
+        cur: 'USD',
+        model: 'test-model',
+        conf: 0.96,
+        fp: 'fp-state-1',
+        review: false,
+      },
+      [
+        { line: 1, raw: 'MILK', tot: 348, taxable: false },
+        { line: 2, raw: 'PAPER', tot: 899, taxable: true },
+      ],
+    );
+    expect(completed).not.toBeNull();
+    expect(completed!.pst).toBe('C');
+    expect(completed!.mer).toBe('Walmart');
+    expect(completed!.lineCount).toBe(2);
+    expect(completed!.ver).toBe(2);
+    expect(completed!.review).toBe(false);
+
+    // State guard: completing again is a no-op (returns null)
+    const again = await repo().completeParse(
+      userId,
+      budgetId,
+      receipt.id,
+      {
+        model: 'test-model',
+        conf: 0.5,
+        fp: 'fp-state-1b',
+        review: true,
+      },
+      [],
+    );
+    expect(again).toBeNull();
+  });
+
+  test('failParse: P -> F with error; resetForRetry: F -> P', async () => {
+    const receipt = await createPending();
+    await repo().failParse(userId, budgetId, receipt.id, 'Model exploded');
+
+    const [row] = await sql<
+      Array<{ parse_status: string; parse_error: string; version: number }>
+    >`SELECT parse_status, parse_error, version FROM receipts WHERE id = ${receipt.id}`;
+    expect(row.parse_status).toBe('F');
+    expect(row.parse_error).toBe('Model exploded');
+    expect(row.version).toBe(2);
+
+    const retried = await repo().resetForRetry(userId, budgetId, receipt.id);
+    expect(retried).not.toBeNull();
+    expect(retried!.pst).toBe('P');
+    expect(retried!.perr).toBeUndefined();
+
+    // resetForRetry only applies to F rows
+    const again = await repo().resetForRetry(userId, budgetId, receipt.id);
+    expect(again).toBeNull();
+  });
+});
+
+describe('quota accounting (atomic, 7.11 no-overspend)', () => {
+  let quotaUserId: string;
+
+  beforeAll(async () => {
+    quotaUserId = randomUUID();
+    await sql`
+      INSERT INTO users (id, firebase_uid, email)
+      VALUES (${quotaUserId}, ${FIREBASE_UID(quotaUserId)}, ${`receipt-quota-${RUN_ID}@example.com`})
+    `;
+    await sql`
+      INSERT INTO budget_access (budget_id, shared_with_user_id, shared_with_email, permission, accepted_at)
+      VALUES (${budgetId}, ${quotaUserId}, ${`receipt-quota-${RUN_ID}@example.com`}, 'edit', NOW())
+    `;
+  });
+  afterAll(async () => {
+    await sql`DELETE FROM receipts WHERE created_by_user_id = ${quotaUserId}`;
+    await sql`DELETE FROM users WHERE id = ${quotaUserId}`;
+  });
+
+  test('pending reserves, failure releases, success consumes', async () => {
+    const quotaRepo = createReceiptRepository({
+      firebaseUid: FIREBASE_UID(quotaUserId),
+    });
+    const guard = { limit: 2, windowStart: null };
+
+    const first = await quotaRepo.create(
+      quotaUserId,
+      budgetId,
+      { pst: 'P', createdBy: quotaUserId },
+      guard,
+    );
+    const second = await quotaRepo.create(
+      quotaUserId,
+      budgetId,
+      { pst: 'P', createdBy: quotaUserId },
+      guard,
+    );
+    expect(first).not.toBeNull();
+    expect(second).not.toBeNull();
+
+    // Boundary: third insert is atomically refused
+    const third = await quotaRepo.create(
+      quotaUserId,
+      budgetId,
+      { pst: 'P', createdBy: quotaUserId },
+      guard,
+    );
+    expect(third).toBeNull();
+    expect(await quotaRepo.countQuotaUsage(quotaUserId, null)).toBe(2);
+
+    // A failed parse releases its reservation
+    await quotaRepo.failParse(quotaUserId, budgetId, first!.id, 'boom');
+    expect(await quotaRepo.countQuotaUsage(quotaUserId, null)).toBe(1);
+    const afterRelease = await quotaRepo.create(
+      quotaUserId,
+      budgetId,
+      { pst: 'P', createdBy: quotaUserId },
+      guard,
+    );
+    expect(afterRelease).not.toBeNull();
+
+    // Monthly window: usage outside the window does not count
+    const futureWindow = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    expect(await quotaRepo.countQuotaUsage(quotaUserId, futureWindow)).toBe(0);
+  });
+});
+
+describe('stuck-parse reaper (7.11)', () => {
+  test('aged P rows flip to F; fresh ones survive', async () => {
+    const stale = await createPending();
+    const fresh = await createPending();
+    await sql`
+      UPDATE receipts SET created_at = NOW() - interval '30 minutes'
+      WHERE id = ${stale.id}
+    `;
+
+    const result = await runReceiptParseReaper();
+    expect(result.reapedCount).toBeGreaterThanOrEqual(1);
+
+    const [staleRow] = await sql<
+      Array<{ parse_status: string; parse_error: string }>
+    >`SELECT parse_status, parse_error FROM receipts WHERE id = ${stale.id}`;
+    expect(staleRow.parse_status).toBe('F');
+    expect(staleRow.parse_error).toBe('Parse timed out');
+
+    const [freshRow] = await sql<
+      Array<{ parse_status: string }>
+    >`SELECT parse_status FROM receipts WHERE id = ${fresh.id}`;
+    expect(freshRow.parse_status).toBe('P');
+  });
+});
+
+describe('stubbed parse worker end-to-end', () => {
+  test('parses to C with line items, fingerprint, and no review flag', async () => {
+    const receipt = await createPending({ sha: 'a'.repeat(64) });
+    await runReceiptParse({
+      receiptId: receipt.id,
+      budgetId,
+      pgUserId: userId,
+      firebaseUid: FIREBASE_UID(userId),
+      imagePath: 'unused-by-stub',
+      imageSha256: 'a'.repeat(64),
+      imageBase64: 'unused-by-stub',
+    });
+
+    const parsed = await repo().findById(userId, budgetId, receipt.id);
+    expect(parsed!.pst).toBe('C');
+    expect(parsed!.mer).toBe('Walmart');
+    expect(parsed!.merN).toBe('WALMART');
+    expect(parsed!.tot).toBe(1493);
+    expect(parsed!.city).toBe('Denver');
+    expect(parsed!.country).toBe('US');
+    expect(parsed!.lineCount).toBe(3);
+    expect(parsed!.fp).toMatch(/^[0-9a-f]{32}$/);
+    expect(parsed!.review).toBe(false);
+    expect(parsed!.model).toBe('stub-parse');
+
+    const lines = await repo().getLineItems(userId, budgetId, receipt.id);
+    expect(lines).toHaveLength(3);
+    expect(lines[0].raw).toBe('GV 2% MLK GAL');
+    expect(lines[0].taxable).toBe(false);
+    expect(lines[2].taxable).toBe(true); // printed 'T' code mapped (D12)
+    expect(lines[2].prod).toBe('printer paper');
+  });
+
+  test('a second identical parse is fingerprint-flagged for review', async () => {
+    const receipt = await createPending({ sha: 'b'.repeat(64) });
+    await runReceiptParse({
+      receiptId: receipt.id,
+      budgetId,
+      pgUserId: userId,
+      firebaseUid: FIREBASE_UID(userId),
+      imagePath: 'unused-by-stub',
+      imageSha256: 'b'.repeat(64),
+    });
+    const parsed = await repo().findById(userId, budgetId, receipt.id);
+    expect(parsed!.pst).toBe('C');
+    expect(parsed!.review).toBe(true); // duplicate of the previous test's receipt
+
+    const reviewCount = await repo().countNeedsReview(userId, budgetId);
+    expect(reviewCount).toBeGreaterThanOrEqual(1);
+    const reviewList = await repo().listByBudget(userId, budgetId, {
+      review: true,
+    });
+    expect(reviewList.some((r) => r.id === receipt.id)).toBe(true);
+  });
+
+  test('phashDuplicate flag from the upload pre-check forces review', async () => {
+    const receipt = await createPending({ sha: 'c'.repeat(64) });
+    await runReceiptParse({
+      receiptId: receipt.id,
+      budgetId,
+      pgUserId: userId,
+      firebaseUid: FIREBASE_UID(userId),
+      imagePath: 'unused-by-stub',
+      imageSha256: 'c'.repeat(64),
+      phashDuplicate: true,
+    });
+    const parsed = await repo().findById(userId, budgetId, receipt.id);
+    expect(parsed!.review).toBe(true);
+  });
+});
+
+describe('user edits', () => {
+  test('updateReceiptFields marks corrected, clears review, bumps version', async () => {
+    const receipt = await createPending();
+    await repo().completeParse(
+      userId,
+      budgetId,
+      receipt.id,
+      {
+        mer: 'Walmrt', // OCR typo
+        merN: 'WALMRT',
+        dt: '2026-06-08',
+        tot: 1493,
+        model: 'test',
+        conf: 0.5,
+        fp: 'fp-edit-1',
+        review: true,
+      },
+      [],
+    );
+
+    const updated = await repo().updateReceiptFields(
+      userId,
+      budgetId,
+      receipt.id,
+      { mer: 'Walmart', merN: 'WALMART', fp: 'fp-edit-1-fixed' },
+    );
+    expect(updated!.mer).toBe('Walmart');
+    expect(updated!.corrected).toBe(true);
+    expect(updated!.review).toBe(false);
+    expect(updated!.ver).toBe(3); // create(1) -> complete(2) -> edit(3)
+    expect(updated!.fp).toBe('fp-edit-1-fixed');
+  });
+
+  test('updateReceiptFields enforces version conflicts', async () => {
+    const receipt = await createPending();
+    await expect(
+      repo().updateReceiptFields(
+        userId,
+        budgetId,
+        receipt.id,
+        { mer: 'X' },
+        99,
+      ),
+    ).rejects.toThrow(/modified by another user/);
+  });
+
+  test('replaceLineItems swaps lines and refreshes the count (Itemize save)', async () => {
+    const receipt = await createPending();
+    await repo().insertLineItems(userId, budgetId, receipt.id, [
+      { line: 1, raw: 'OLD LINE', tot: 100 },
+    ]);
+
+    const updated = await repo().replaceLineItems(
+      userId,
+      budgetId,
+      receipt.id,
+      [
+        { line: 1, raw: 'NEW A', tot: 200, ded: true, taxable: true },
+        { line: 2, raw: 'NEW B', tot: 300 },
+      ],
+    );
+    expect(updated!.lineCount).toBe(2);
+    expect(updated!.corrected).toBe(true);
+
+    const lines = await repo().getLineItems(userId, budgetId, receipt.id);
+    expect(lines.map((l) => l.raw)).toEqual(['NEW A', 'NEW B']);
+    expect(lines[0].ded).toBe(true);
+  });
+});
+
+describe('long receipts (multi-segment)', () => {
+  test('segment count persists; delete returns every segment path', async () => {
+    const receipt = await repo().create(userId, budgetId, {
+      pst: 'C',
+      mer: 'CostMart',
+      merN: 'COSTMART',
+      dt: '2026-06-10',
+      tot: 18750,
+      fp: `fp-long-${RUN_ID}`,
+      img: `receipts/${budgetId}/long.jpg`,
+      thumb: `receipts/${budgetId}/long_thumb.jpg`,
+      createdBy: userId,
+      segmentCount: 3,
+    });
+    expect(receipt!.segs).toBe(3);
+
+    const result = await repo().delete(userId, budgetId, receipt!.id);
+    // Paths derive from the receipt's own (budget, id), not the stored
+    // image_path (Fix D); the segment count drives the _seg{n} variants.
+    expect(result!.imagePaths.sort()).toEqual(
+      [
+        `receipts/${budgetId}/${receipt!.id}.jpg`,
+        `receipts/${budgetId}/${receipt!.id}_seg2.jpg`,
+        `receipts/${budgetId}/${receipt!.id}_seg3.jpg`,
+        `receipts/${budgetId}/${receipt!.id}_thumb.jpg`,
+      ].sort(),
+    );
+  });
+
+  test('budget-wide image path collection includes segments', async () => {
+    const receipt = await repo().create(userId, budgetId, {
+      pst: 'C',
+      mer: 'CostMart',
+      merN: 'COSTMART',
+      dt: '2026-06-11',
+      tot: 9999,
+      fp: `fp-long2-${RUN_ID}`,
+      img: `receipts/${budgetId}/long2.jpg`,
+      thumb: `receipts/${budgetId}/long2_thumb.jpg`,
+      createdBy: userId,
+      segmentCount: 2,
+    });
+    const paths = await repo().listImagePaths(userId, budgetId);
+    // Derived from the receipt's own ids (Fix D), not the stored image_path.
+    expect(paths).toContain(`receipts/${budgetId}/${receipt!.id}.jpg`);
+    expect(paths).toContain(`receipts/${budgetId}/${receipt!.id}_seg2.jpg`);
+    expect(paths).toContain(`receipts/${budgetId}/${receipt!.id}_thumb.jpg`);
+    await sql`DELETE FROM receipts WHERE id = ${receipt!.id}`;
+  });
+});
+
+describe('durable scan ledger (migration 077)', () => {
+  let ledgerUserId: string;
+  const repoFor = () =>
+    createReceiptRepository({ firebaseUid: FIREBASE_UID(ledgerUserId) });
+
+  beforeAll(async () => {
+    ledgerUserId = randomUUID();
+    await sql`
+      INSERT INTO users (id, firebase_uid, email)
+      VALUES (${ledgerUserId}, ${FIREBASE_UID(ledgerUserId)}, ${`receipt-ledger-${RUN_ID}@example.com`})
+    `;
+    await sql`
+      INSERT INTO budget_access (budget_id, shared_with_user_id, shared_with_email, permission, accepted_at)
+      VALUES (${budgetId}, ${ledgerUserId}, ${`receipt-ledger-${RUN_ID}@example.com`}, 'edit', NOW())
+    `;
+  });
+  afterAll(async () => {
+    await sql`DELETE FROM receipts WHERE created_by_user_id = ${ledgerUserId}`;
+    await sql`DELETE FROM users WHERE id = ${ledgerUserId}`;
+  });
+
+  test('deleting a receipt does NOT refund the allowance', async () => {
+    const guard = { limit: 2, windowStart: null };
+    const first = await repoFor().create(
+      ledgerUserId,
+      budgetId,
+      { pst: 'P', createdBy: ledgerUserId },
+      guard,
+    );
+    const second = await repoFor().create(
+      ledgerUserId,
+      budgetId,
+      { pst: 'P', createdBy: ledgerUserId },
+      guard,
+    );
+    expect(first).not.toBeNull();
+    expect(second).not.toBeNull();
+    expect(await repoFor().countQuotaUsage(ledgerUserId, null)).toBe(2);
+
+    // Delete one: the receipt row goes, the ledger row survives
+    const deleted = await repoFor().delete(ledgerUserId, budgetId, first!.id);
+    expect(deleted).not.toBeNull();
+    expect(await repoFor().countQuotaUsage(ledgerUserId, null)).toBe(2);
+
+    // The atomic INSERT guard counts the ledger too: still refused
+    const third = await repoFor().create(
+      ledgerUserId,
+      budgetId,
+      { pst: 'P', createdBy: ledgerUserId },
+      guard,
+    );
+    expect(third).toBeNull();
+  });
+
+  test('failed parses still release; restored receipts (no scanner) never count', async () => {
+    // The surviving receipt from above fails: 2 -> 1
+    const [live] = await sql<Array<{ id: string }>>`
+      SELECT id FROM receipts WHERE created_by_user_id = ${ledgerUserId}
+    `;
+    await repoFor().failParse(ledgerUserId, budgetId, live.id, 'boom');
+    expect(await repoFor().countQuotaUsage(ledgerUserId, null)).toBe(1);
+
+    // Backup-restore path: created without createdBy -> no ledger row
+    const restored = await repoFor().create(ledgerUserId, budgetId, {
+      pst: 'C',
+      mer: 'Restored Mart',
+      merN: 'RESTORED MART',
+      dt: '2026-06-01',
+      tot: 500,
+      fp: `fp-restored-${RUN_ID}`,
+    });
+    expect(restored).not.toBeNull();
+    expect(await repoFor().countQuotaUsage(ledgerUserId, null)).toBe(1);
+    await sql`DELETE FROM receipts WHERE id = ${restored!.id}`;
+  });
+});
+
+describe('Receipt scan-cost gate (shared unified AI budget)', () => {
+  let gateUserId: string;
+
+  beforeAll(async () => {
+    gateUserId = randomUUID();
+    await sql`
+      INSERT INTO users (id, firebase_uid, email)
+      VALUES (${gateUserId}, ${FIREBASE_UID(gateUserId)}, ${`receipt-gate-${RUN_ID}@example.com`})
+    `;
+  });
+  afterAll(async () => {
+    await sql`DELETE FROM users WHERE id = ${gateUserId}`;
+  });
+
+  test('all metered AI draws the unified $5 budget; scanning stops when it cannot afford one more scan', async () => {
+    const { receiptScanCostGate } = await import('../src/routes/receipts');
+    const { createAIUsageRepository } = await import(
+      '../src/repositories/ai-usage.repository'
+    );
+    const usageRepo = createAIUsageRepository();
+
+    // No usage yet: gate passes (full $5 available).
+    expect(await receiptScanCostGate(gateUserId)).toBeNull();
+
+    // General AI spend now DOES count toward the same budget, but $2.00 is well
+    // under the $5.00 cap, so scanning stays open.
+    await usageRepo.recordUsage({
+      userId: gateUserId,
+      endpoint: 'budget-create',
+      model: 'gemini-3.5-flash',
+      promptTokens: 1000,
+      completionTokens: 500,
+      totalTokens: 1500,
+      responseTimeMs: 1000,
+      promptCostCents: 100,
+      completionCostCents: 100,
+      totalCostCents: 200,
+    });
+    expect(await receiptScanCostGate(gateUserId)).toBeNull();
+
+    // Receipt-scan spend draws the SAME budget. $2.00 + $2.50 = $4.50 used,
+    // 50c remaining, still enough for one more scan.
+    await usageRepo.recordUsage({
+      userId: gateUserId,
+      endpoint: 'receipt-parse',
+      model: 'gemini-3.5-flash',
+      promptTokens: 1000,
+      completionTokens: 500,
+      totalTokens: 1500,
+      responseTimeMs: 1000,
+      promptCostCents: 125,
+      completionCostCents: 125,
+      totalCostCents: 250,
+    });
+    expect(await receiptScanCostGate(gateUserId)).toBeNull();
+
+    // More spend reaches the $5.00 cap, leaving under one scan's headroom.
+    await usageRepo.recordUsage({
+      userId: gateUserId,
+      endpoint: 'receipt-parse',
+      model: 'gemini-3.5-flash',
+      promptTokens: 1000,
+      completionTokens: 500,
+      totalTokens: 1500,
+      responseTimeMs: 1000,
+      promptCostCents: 25,
+      completionCostCents: 25,
+      totalCostCents: 50,
+    });
+    // 200 + 250 + 50 = 500c used vs the 500c cap: 0c remaining, refused.
+    const refusal = await receiptScanCostGate(gateUserId);
+    expect(refusal).toContain('AI budget reached');
+  });
+});

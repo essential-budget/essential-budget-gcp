@@ -33,6 +33,7 @@ SECRETS=(
     "GEMINI_API_KEY"
     "REDIS_AUTH_TOKEN"
     "CRON_AUTH_TOKEN"
+    "RECEIPT_CONTRIBUTOR_KEY_SECRET"
 )
 
 # Grant access to each secret

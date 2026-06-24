@@ -6,9 +6,13 @@
  * Calculates viewBox from actual content bounds to prevent stroke cropping.
  */
 
-import potrace from 'potrace';
-import sharp from 'sharp';
 import { optimize, type Config as SvgoConfig } from 'svgo';
+import { lazyImport } from '../utils/lazy-module';
+
+// potrace + sharp are heavy (~2.4s combined to import) and only used during
+// icon generation. Load them lazily so they stay off the cold-start path.
+const loadPotrace = lazyImport(() => import('potrace').then((m) => m.default));
+const loadSharp = lazyImport(() => import('sharp').then((m) => m.default));
 import { writeFile, mkdir } from 'fs/promises';
 import { join } from 'path';
 import { svgPathBbox } from 'svg-path-bbox';
@@ -126,6 +130,7 @@ export async function convertPngToSvg(
       ? cornerSmoothingToAlphaMax(mergedOptions.cornerSmoothing)
       : (mergedOptions.alphaMax ?? 1.0);
 
+  const potrace = await loadPotrace();
   return new Promise((resolve) => {
     const trace = new potrace.Potrace();
 
@@ -285,6 +290,7 @@ async function preprocessForPotrace(
   targetSize = 512,
 ): Promise<Buffer> {
   try {
+    const sharp = await loadSharp();
     // Get original dimensions for logging
     const originalMeta = await sharp(pngData).metadata();
     console.log(

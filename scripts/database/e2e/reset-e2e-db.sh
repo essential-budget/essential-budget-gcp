@@ -125,6 +125,15 @@ SQL
     log_success "Database roles configured"
 }
 
+# Flush the local redis used by the dev/e2e backend (best-effort)
+flush_redis() {
+    if docker exec my-eb-app-redis redis-cli FLUSHALL > /dev/null 2>&1; then
+        log_info "Flushed redis (rate-limit counters reset)"
+    else
+        log_warning "Could not flush redis (container not running?); rate-limit counters may carry over"
+    fi
+}
+
 # Grant all permissions to current user and db_owner for E2E testing
 grant_permissions() {
     log_info "Granting permissions to current user and db_owner..."
@@ -241,6 +250,11 @@ main() {
 
     # Grant all permissions to current user for E2E testing
     grant_permissions
+
+    # Flush redis so rate-limit counters (receipt uploads, retries) start
+    # fresh: they live outside Postgres and would otherwise accumulate
+    # across local runs until specs hit daily caps
+    flush_redis
 
     echo ""
     log_success "E2E database ready: $DATABASE_NAME"

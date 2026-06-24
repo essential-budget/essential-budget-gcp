@@ -15,6 +15,7 @@ import { useAppToast } from '@/core/hooks/useAppToast';
 import { useApiRequest, type ApiCallOptions } from '@/core/hooks/useApiRequest';
 import { lockClosedOutline } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
+import EventReceiptsStrip from '@/features/receipts/components/EventReceiptsStrip';
 import { Pencil, Trash } from 'lucide-react';
 import { IconButton } from '@/core/components/IconButton';
 import { useApp } from '@/core/features/app/contexts/AppContext';
@@ -138,6 +139,10 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
   const { request, requestOrThrow } = useApiRequest();
   const [presentAlert] = useIonAlert();
   const [isSaving, setIsSaving] = useState(false);
+  // True while the receipt strip has a scan/parse in flight: drives the
+  // standard AI wait overlay (pig) and blocks the dialog from closing until
+  // the receipt is read.
+  const [receiptBusy, setReceiptBusy] = useState(false);
   const [formData, setFormData] = useState<FormData>({
     nm: '',
     amt: '',
@@ -862,6 +867,9 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
         canDismiss={canDismissModal}
         onSave={!isReadOnly ? handleSave : undefined}
         saveDisabled={isSaving}
+        isLoading={receiptBusy}
+        loadingIndicator={receiptBusy ? 'ai-pig' : 'spinner'}
+        loadingMessage="Reading your receipt…"
       >
         <IonContent>
           <IonList className="eb-form item-event-edit-form" inset={true}>
@@ -1599,6 +1607,16 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
               </>
             )}
           </IonList>
+
+          {/* Attached receipts + scan entry point (receipt plan 1, 7.2) */}
+          {itemEvent?.schId && (
+            <EventReceiptsStrip
+              budgetId={itemEvent.item.bgt}
+              schId={itemEvent.schId}
+              pos={itemEvent.pos}
+              onBusyChange={setReceiptBusy}
+            />
+          )}
 
           {/* Delete Button */}
           {!isReadOnly && (

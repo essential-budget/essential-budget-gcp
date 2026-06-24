@@ -1,0 +1,614 @@
+/**
+ * Year-end tax report (receipt plan 1, section 7.10).
+ *
+ * Pure SQL over indexed line items + the shared D12 allocation math
+ * (allocation is computed here at query time, never persisted, so a
+ * corrected receipt retroactively fixes every line's share). Exports:
+ * PDF (primary artifact, pdf-lib - no headless browser), CSV, and the
+ * supporting receipt images as ZIP. Generated on demand, streamed,
+ * never stored server-side.
+ */
+
+import { sql as defaultSql } from '../db/config';
+import type postgres from 'postgres';
+import { computeTaxAllocation } from '@my-eb-app/shared';
+import { downloadReceiptImage } from './receipt-image.service';
+import {
+  netRefundsAgainstGross,
+  type TaxReportReceipt,
+  type TaxReportRefund,
+  type ClassifiedRefund,
+  type GrossReceipt,
+} from './receipt-tax-report.netting';
+import {
+  loadRefundDetectReceipts,
+  buildUnlinkedRefundSurface,
+  type UnlinkedRefundSuggestion,
+} from './receipt-refund-detect.service';
+
+export type { TaxReportReceipt, TaxReportRefund, UnlinkedRefundSuggestion };
+
+export interface TaxReportLine {
+  receiptId: string;
+  merchant: string | null;
+  receiptDate: string | null; // ISO
+  lineName: string;
+  categoryHint: string | null;
+  amountCents: number;
+  allocatedTaxCents: number;
+  taxIsEstimate: boolean;
+}
+
+export interface TaxReportGroup {
+  category: string;
+  itemCount: number;
+  subtotalCents: number;
+  taxCents: number;
+}
+
+export interface TaxReport {
+  year: number;
+  deductibleItemCount: number;
+  // Gross (pre-refund) deductible - the existing basis.
+  deductibleSubtotalCents: number;
+  allocatedTaxCents: number;
+  totalCents: number; // gross total = deductible subtotal + allocated tax
+  // Refund netting (Plan 5, R3/R4): same-tax-year, same-currency linked
+  // refunds only. Shown alongside gross so the basis is always auditable.
+  refundAdjustmentsCents: number; // total refund applied against gross this year
+  netDeductibleCents: number; // Σ per-receipt max(0, gross - refund)
+  overRefundedCount: number; // receipts whose refunds exceeded gross (floored at 0)
+  currencyMismatchCount: number; // linked refunds skipped: different currency
+  anyEstimated: boolean;
+  groups: TaxReportGroup[];
+  lines: TaxReportLine[];
+  receipts: TaxReportReceipt[];
+  // R4: refunds dated in THIS year for a deduction taken in an EARLIER year.
+  // Not netted here; surfaced so the user/CPA can apply the tax-benefit rule.
+  priorYearAdjustments: TaxReportRefund[];
+  priorYearAdjustmentsCents: number;
+  // R7: refund-shaped receipts dated this year that the user has NOT linked to
+  // a purchase, but the matcher proposes a deductible original for. A nudge -
+  // never netted, never auto-linked; the user confirms each from the receipt.
+  unlinkedRefundCount: number;
+  unlinkedRefunds: UnlinkedRefundSuggestion[];
+  /** Coverage note: receipts in the year with zero line items. */
+  receiptsInYear: number;
+  notItemizedReceipts: number;
+}
+
+/** Plain-language scope note shown on the report (R3/R4): what it nets and
+ * what it deliberately leaves to the user or their CPA. No em dashes. */
+export const TAX_REPORT_SCOPE_NOTE =
+  'This report sums the items you marked tax-deductible (gross), subtracts ' +
+  'refunds and credits you linked that fall in the same tax year and currency ' +
+  '(refunds), and shows the result (net). Net is never less than zero. Refunds ' +
+  'you received this year for a purchase deducted in an earlier year are listed ' +
+  'separately and are not subtracted here; how to treat them is your or your ' +
+  "CPA's call. This report is generated from your receipts and is not tax advice.";
+
+interface ReportReceiptRow {
+  id: string;
+  merchant_raw: string | null;
+  receipt_date: Date | null;
+  tax_amount: number | null;
+  store_country: string | null;
+  thumbnail_path: string | null;
+  image_path: string | null;
+}
+
+interface ReportLineRow {
+  id: string;
+  receipt_id: string;
+  raw_text: string;
+  name_normalized: string | null;
+  category_hint: string | null;
+  total_price: number;
+  is_discount: boolean;
+  is_taxable: boolean | null;
+  is_tax_deductible: boolean;
+}
+
+/** A linked refund receipt dated in the report year, joined to the original
+ * it adjusts (Plan 5). */
+interface RefundRow {
+  id: string;
+  merchant_raw: string | null;
+  receipt_date: Date | null;
+  tax_amount: number | null;
+  store_country: string | null;
+  currency: string;
+  original_id: string;
+  original_merchant: string | null;
+  original_date: Date | null;
+  original_currency: string;
+}
+
+export async function buildTaxReport(
+  pgUserId: string,
+  budgetId: string,
+  year: number,
+  sql: postgres.Sql | postgres.TransactionSql = defaultSql,
+): Promise<TaxReport> {
+  const yearStart = `${year}-01-01`;
+  const yearEnd = `${year}-12-31`;
+  const isoDateOf = (d: Date | null): string | null =>
+    d ? new Date(d).toISOString().split('T')[0] : null;
+  const inReportYear = (d: Date | null): boolean =>
+    d !== null && new Date(d).getUTCFullYear() === year;
+
+  // Original (non-refund) receipts in the year that carry at least one
+  // deductible line, plus coverage counts. RLS via budget_access join. The
+  // `adjusts_receipt_id IS NULL` filter keeps a linked refund from being
+  // counted as its own deduction (decision R1) - it only ever subtracts.
+  const receipts = await sql<ReportReceiptRow[]>`
+    SELECT DISTINCT r.id, r.merchant_raw, r.receipt_date, r.tax_amount,
+           r.store_country, r.thumbnail_path, r.image_path
+    FROM receipts r
+    INNER JOIN budget_access ba ON ba.budget_id = r.budget_id
+    INNER JOIN receipt_line_items rli ON rli.receipt_id = r.id
+    WHERE r.budget_id = ${budgetId}::uuid
+      AND r.adjusts_receipt_id IS NULL
+      AND r.receipt_date BETWEEN ${yearStart} AND ${yearEnd}
+      AND rli.is_tax_deductible = true
+      AND ba.shared_with_user_id = ${pgUserId}::uuid
+      AND ba.accepted_at IS NOT NULL
+  `;
+
+  const [coverage] = await sql<
+    Array<{ receipts_in_year: string; not_itemized: string }>
+  >`
+    SELECT COUNT(*) as receipts_in_year,
+           COUNT(*) FILTER (WHERE r.line_item_count = 0) as not_itemized
+    FROM receipts r
+    INNER JOIN budget_access ba ON ba.budget_id = r.budget_id
+    WHERE r.budget_id = ${budgetId}::uuid
+      AND r.receipt_date BETWEEN ${yearStart} AND ${yearEnd}
+      AND ba.shared_with_user_id = ${pgUserId}::uuid
+      AND ba.accepted_at IS NOT NULL
+  `;
+
+  const lines: TaxReportLine[] = [];
+  const groupMap = new Map<string, TaxReportGroup>();
+  // Gross (pre-refund) deductible per original receipt, used to net refunds.
+  const grossByReceipt = new Map<
+    string,
+    { merchant: string | null; date: string | null; gross: number }
+  >();
+  let anyEstimated = false;
+
+  for (const receipt of receipts) {
+    const receiptLines = await sql<ReportLineRow[]>`
+      SELECT rli.id, rli.receipt_id, rli.raw_text, rli.name_normalized,
+             rli.category_hint, rli.total_price, rli.is_discount,
+             rli.is_taxable, rli.is_tax_deductible
+      FROM receipt_line_items rli
+      WHERE rli.receipt_id = ${receipt.id}::uuid
+        AND rli.budget_id = ${budgetId}::uuid
+      ORDER BY rli.line_no
+    `;
+
+    // Shared D12 allocation over the WHOLE receipt's lines
+    const allocation = computeTaxAllocation({
+      taxAmount: receipt.tax_amount ?? undefined,
+      storeCountry: receipt.store_country?.trim() ?? undefined,
+      lines: receiptLines.map((line) => ({
+        id: line.id,
+        tot: Number(line.total_price),
+        disc: line.is_discount,
+        taxable: line.is_taxable,
+        ded: line.is_tax_deductible,
+      })),
+    });
+    if (allocation.isEstimate && allocation.deductibleTax > 0) {
+      anyEstimated = true;
+    }
+    grossByReceipt.set(receipt.id, {
+      merchant: receipt.merchant_raw,
+      date: isoDateOf(receipt.receipt_date),
+      gross: allocation.deductibleSubtotal + allocation.deductibleTax,
+    });
+
+    for (const line of receiptLines) {
+      if (!line.is_tax_deductible || line.is_discount) continue;
+      const taxShare = allocation.taxByLineId.get(line.id) ?? 0;
+      const category = line.category_hint?.trim() || 'Other';
+      lines.push({
+        receiptId: receipt.id,
+        merchant: receipt.merchant_raw,
+        receiptDate: isoDateOf(receipt.receipt_date),
+        lineName: line.name_normalized ?? line.raw_text,
+        categoryHint: line.category_hint,
+        amountCents: Number(line.total_price),
+        allocatedTaxCents: taxShare,
+        taxIsEstimate: allocation.isEstimate,
+      });
+
+      const group = groupMap.get(category) ?? {
+        category,
+        itemCount: 0,
+        subtotalCents: 0,
+        taxCents: 0,
+      };
+      group.itemCount += 1;
+      group.subtotalCents += Number(line.total_price);
+      group.taxCents += taxShare;
+      groupMap.set(category, group);
+    }
+  }
+
+  // Linked refunds/credits dated in THIS year, joined to the original they
+  // adjust. DISTINCT collapses the per-deductible-line fan-out from the join.
+  const refundRows = await sql<RefundRow[]>`
+    SELECT DISTINCT r.id, r.merchant_raw, r.receipt_date, r.tax_amount,
+           r.store_country, r.currency,
+           r.adjusts_receipt_id AS original_id,
+           o.merchant_raw AS original_merchant,
+           o.receipt_date AS original_date,
+           o.currency AS original_currency
+    FROM receipts r
+    INNER JOIN budget_access ba ON ba.budget_id = r.budget_id
+    INNER JOIN receipts o
+      ON o.id = r.adjusts_receipt_id AND o.budget_id = r.budget_id
+    INNER JOIN receipt_line_items rli ON rli.receipt_id = r.id
+    WHERE r.budget_id = ${budgetId}::uuid
+      AND r.adjusts_receipt_id IS NOT NULL
+      AND r.receipt_date BETWEEN ${yearStart} AND ${yearEnd}
+      AND rli.is_tax_deductible = true
+      AND ba.shared_with_user_id = ${pgUserId}::uuid
+      AND ba.accepted_at IS NOT NULL
+  `;
+
+  // Allocate each refund's OWN deductible (R2: the same per-line flag + shared
+  // allocation math, applied in the subtract direction) and classify it. The
+  // netting rules themselves are the pure netRefundsAgainstGross.
+  const classifiedRefunds: ClassifiedRefund[] = [];
+  for (const refund of refundRows) {
+    const refundLines = await sql<ReportLineRow[]>`
+      SELECT rli.id, rli.receipt_id, rli.raw_text, rli.name_normalized,
+             rli.category_hint, rli.total_price, rli.is_discount,
+             rli.is_taxable, rli.is_tax_deductible
+      FROM receipt_line_items rli
+      WHERE rli.receipt_id = ${refund.id}::uuid
+        AND rli.budget_id = ${budgetId}::uuid
+      ORDER BY rli.line_no
+    `;
+    const allocation = computeTaxAllocation({
+      taxAmount: refund.tax_amount ?? undefined,
+      storeCountry: refund.store_country?.trim() ?? undefined,
+      lines: refundLines.map((line) => ({
+        id: line.id,
+        tot: Number(line.total_price),
+        disc: line.is_discount,
+        taxable: line.is_taxable,
+        ded: line.is_tax_deductible,
+      })),
+    });
+    classifiedRefunds.push({
+      refundId: refund.id,
+      merchant: refund.merchant_raw,
+      refundDate: isoDateOf(refund.receipt_date),
+      originalId: refund.original_id,
+      originalMerchant: refund.original_merchant,
+      originalDate: isoDateOf(refund.original_date),
+      amountCents: allocation.deductibleSubtotal + allocation.deductibleTax,
+      originalInReportYear: inReportYear(refund.original_date),
+      sameCurrency: refund.currency.trim() === refund.original_currency.trim(),
+    });
+  }
+
+  const grossReceipts: GrossReceipt[] = [...grossByReceipt.entries()].map(
+    ([receiptId, g]) => ({
+      receiptId,
+      merchant: g.merchant,
+      receiptDate: g.date,
+      grossCents: g.gross,
+    }),
+  );
+  const netting = netRefundsAgainstGross(grossReceipts, classifiedRefunds);
+
+  // R7: refund-shaped receipts this year the user never linked, whose proposed
+  // original is deductible. Detection scans the WHOLE budget (an original may
+  // predate the report year), then we keep refunds dated in-year.
+  const detectRows = await loadRefundDetectReceipts(pgUserId, budgetId, sql);
+  const unlinkedRefunds = buildUnlinkedRefundSurface(detectRows, year);
+
+  const deductibleSubtotalCents = lines.reduce(
+    (sum, l) => sum + l.amountCents,
+    0,
+  );
+  const allocatedTaxCents = lines.reduce(
+    (sum, l) => sum + l.allocatedTaxCents,
+    0,
+  );
+
+  return {
+    year,
+    deductibleItemCount: lines.length,
+    deductibleSubtotalCents,
+    allocatedTaxCents,
+    totalCents: deductibleSubtotalCents + allocatedTaxCents,
+    refundAdjustmentsCents: netting.refundAdjustmentsCents,
+    netDeductibleCents: netting.netDeductibleCents,
+    overRefundedCount: netting.overRefundedCount,
+    currencyMismatchCount: netting.currencyMismatchCount,
+    anyEstimated,
+    groups: [...groupMap.values()].sort(
+      (a, b) => b.subtotalCents - a.subtotalCents,
+    ),
+    lines: lines.sort((a, b) =>
+      (a.receiptDate ?? '').localeCompare(b.receiptDate ?? ''),
+    ),
+    receipts: netting.receipts,
+    priorYearAdjustments: netting.priorYearAdjustments,
+    priorYearAdjustmentsCents: netting.priorYearAdjustmentsCents,
+    unlinkedRefundCount: unlinkedRefunds.length,
+    unlinkedRefunds,
+    receiptsInYear: Number(coverage?.receipts_in_year ?? 0),
+    notItemizedReceipts: Number(coverage?.not_itemized ?? 0),
+  };
+}
+
+function dollars(cents: number): string {
+  return (cents / 100).toFixed(2);
+}
+
+function csvEscape(value: string): string {
+  return /[",\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
+}
+
+/** CSV export for spreadsheet workflows. */
+export function taxReportToCsv(report: TaxReport): string {
+  const rows = [
+    'Date,Merchant,Item,Category,Amount,Allocated Tax,Tax Basis,Total',
+    ...report.lines.map((line) =>
+      [
+        line.receiptDate ?? '',
+        csvEscape(line.merchant ?? ''),
+        csvEscape(line.lineName),
+        csvEscape(line.categoryHint ?? 'Other'),
+        dollars(line.amountCents),
+        dollars(line.allocatedTaxCents),
+        line.taxIsEstimate ? 'estimate' : 'printed codes',
+        dollars(line.amountCents + line.allocatedTaxCents),
+      ].join(','),
+    ),
+    '',
+    // Gross / refund / net basis (R3): three explicit lines, never one number.
+    `Gross deductible,,,,${dollars(report.deductibleSubtotalCents)},${dollars(report.allocatedTaxCents)},,${dollars(report.totalCents)}`,
+    `Refunds applied (same year),,,,,,,${dollars(-report.refundAdjustmentsCents)}`,
+    `Net deductible,,,,,,,${dollars(report.netDeductibleCents)}`,
+  ];
+
+  if (report.priorYearAdjustments.length > 0) {
+    rows.push(
+      '',
+      csvEscape(
+        `Adjustments received in ${report.year} for prior-year deductions (not netted above)`,
+      ),
+      'Refund Date,Merchant,For Purchase,Purchase Date,Amount',
+      ...report.priorYearAdjustments.map((adj) =>
+        [
+          adj.refundDate ?? '',
+          csvEscape(adj.merchant ?? ''),
+          csvEscape(adj.originalMerchant ?? ''),
+          adj.originalDate ?? '',
+          dollars(adj.amountCents),
+        ].join(','),
+      ),
+    );
+  }
+
+  if (report.unlinkedRefunds.length > 0) {
+    rows.push(
+      '',
+      csvEscape(
+        `${report.unlinkedRefundCount} possible refund${report.unlinkedRefundCount === 1 ? '' : 's'} not accounted for (review and link to subtract)`,
+      ),
+      'Refund Date,Merchant,Looks Like A Refund For,Purchase Date',
+      ...report.unlinkedRefunds.map((u) =>
+        [
+          u.refundDate ?? '',
+          csvEscape(u.merchant ?? ''),
+          csvEscape(u.originalMerchant ?? ''),
+          u.originalDate ?? '',
+        ].join(','),
+      ),
+    );
+  }
+
+  rows.push('', csvEscape(TAX_REPORT_SCOPE_NOTE));
+  return rows.join('\n');
+}
+
+/**
+ * PDF export (the artifact handed to an accountant). pdf-lib: pure JS,
+ * no headless browser on Cloud Run. Optional appendix embeds compressed
+ * receipt thumbnails (hundreds of full images would make heavyweight
+ * files).
+ */
+export async function taxReportToPdf(
+  report: TaxReport,
+  options: {
+    includeImages: boolean;
+    loadThumbnail?: (receiptId: string) => Promise<Buffer | null>;
+  },
+): Promise<Uint8Array> {
+  const { PDFDocument, StandardFonts, rgb } = await import('pdf-lib');
+  const pdf = await PDFDocument.create();
+  const font = await pdf.embedFont(StandardFonts.Helvetica);
+  const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
+
+  const pageSize: [number, number] = [612, 792]; // US Letter
+  let page = pdf.addPage(pageSize);
+  let y = 740;
+
+  const writeLine = (
+    text: string,
+    options2: { size?: number; isBold?: boolean; x?: number } = {},
+  ) => {
+    if (y < 60) {
+      page = pdf.addPage(pageSize);
+      y = 740;
+    }
+    page.drawText(text, {
+      x: options2.x ?? 50,
+      y,
+      size: options2.size ?? 10,
+      font: options2.isBold ? bold : font,
+      color: rgb(0.1, 0.1, 0.1),
+    });
+    y -= (options2.size ?? 10) + 6;
+  };
+
+  // Word-wrap for long paragraphs (the scope note): writeLine does not wrap.
+  const writeWrapped = (text: string, size = 8) => {
+    const maxWidth = 512;
+    let lineText = '';
+    for (const word of text.split(' ')) {
+      const candidate = lineText ? `${lineText} ${word}` : word;
+      if (font.widthOfTextAtSize(candidate, size) > maxWidth && lineText) {
+        writeLine(lineText, { size });
+        lineText = word;
+      } else {
+        lineText = candidate;
+      }
+    }
+    if (lineText) writeLine(lineText, { size });
+  };
+
+  writeLine(`Tax Report ${report.year}`, { size: 20, isBold: true });
+  y -= 8;
+  writeLine(`Deductible items: ${report.deductibleItemCount}`);
+  writeLine(
+    `Gross deductible subtotal: $${dollars(report.deductibleSubtotalCents)}`,
+  );
+  writeLine(
+    `Allocated sales tax${report.anyEstimated ? ' (incl. estimates)' : ''}: $${dollars(report.allocatedTaxCents)}`,
+  );
+  writeLine(`Gross deductible: $${dollars(report.totalCents)}`, {
+    isBold: true,
+  });
+  writeLine(
+    `Refunds applied (same tax year): -$${dollars(report.refundAdjustmentsCents)}`,
+  );
+  writeLine(`Net deductible: $${dollars(report.netDeductibleCents)}`, {
+    isBold: true,
+  });
+  if (report.overRefundedCount > 0) {
+    writeLine(
+      `Note: refunds exceeded the deductible on ${report.overRefundedCount} receipt${report.overRefundedCount === 1 ? '' : 's'}; net floored at $0.`,
+      { size: 8 },
+    );
+  }
+  if (report.currencyMismatchCount > 0) {
+    writeLine(
+      `Note: ${report.currencyMismatchCount} linked refund${report.currencyMismatchCount === 1 ? ' was' : 's were'} in a different currency and not applied.`,
+      { size: 8 },
+    );
+  }
+  y -= 10;
+
+  writeLine('By category', { size: 14, isBold: true });
+  for (const group of report.groups) {
+    writeLine(
+      `${group.category}: ${group.itemCount} item${group.itemCount === 1 ? '' : 's'}, $${dollars(group.subtotalCents)} + $${dollars(group.taxCents)} tax`,
+    );
+  }
+  y -= 10;
+
+  writeLine('Items', { size: 14, isBold: true });
+  for (const line of report.lines) {
+    writeLine(
+      `${line.receiptDate ?? 'No date'}  ${line.merchant ?? ''}  ${line.lineName}  $${dollars(line.amountCents)} + $${dollars(line.allocatedTaxCents)}${line.taxIsEstimate ? ' (est.)' : ''} tax`,
+    );
+  }
+  y -= 10;
+
+  if (report.priorYearAdjustments.length > 0) {
+    writeLine(
+      `Adjustments received in ${report.year} for prior-year deductions`,
+      { size: 14, isBold: true },
+    );
+    writeLine("Not subtracted above; treatment is your or your CPA's call.", {
+      size: 8,
+    });
+    for (const adj of report.priorYearAdjustments) {
+      writeLine(
+        `${adj.refundDate ?? 'No date'}  ${adj.merchant ?? ''}  for ${adj.originalMerchant ?? 'a prior purchase'} (${adj.originalDate ?? 'n/a'})  $${dollars(adj.amountCents)}`,
+      );
+    }
+    writeLine(
+      `Prior-year adjustments total: $${dollars(report.priorYearAdjustmentsCents)}`,
+      { isBold: true },
+    );
+    y -= 10;
+  }
+
+  if (report.unlinkedRefunds.length > 0) {
+    writeLine(
+      `${report.unlinkedRefundCount} possible refund${report.unlinkedRefundCount === 1 ? '' : 's'} not accounted for`,
+      { size: 14, isBold: true },
+    );
+    writeLine(
+      'Refund-shaped receipts this year that are not linked to a purchase. Review and link each in the app to subtract it; none are subtracted here.',
+      { size: 8 },
+    );
+    for (const u of report.unlinkedRefunds) {
+      writeLine(
+        `${u.refundDate ?? 'No date'}  ${u.merchant ?? ''}  looks like a refund for ${u.originalMerchant ?? 'a purchase'} (${u.originalDate ?? 'n/a'})`,
+      );
+    }
+    y -= 10;
+  }
+
+  writeLine(
+    `From ${report.receiptsInYear} receipt${report.receiptsInYear === 1 ? '' : 's'}; ${report.notItemizedReceipts} receipt${report.notItemizedReceipts === 1 ? ' is' : 's are'} not itemized.`,
+  );
+  writeWrapped(TAX_REPORT_SCOPE_NOTE, 8);
+
+  if (options.includeImages && options.loadThumbnail) {
+    const receiptIds = [...new Set(report.lines.map((l) => l.receiptId))];
+    for (const receiptId of receiptIds) {
+      const thumbnail = await options.loadThumbnail(receiptId);
+      if (!thumbnail) continue;
+      try {
+        const image = await pdf.embedJpg(thumbnail);
+        const appendixPage = pdf.addPage(pageSize);
+        const scale = Math.min(500 / image.width, 650 / image.height, 1);
+        appendixPage.drawImage(image, {
+          x: 56,
+          y: 740 - image.height * scale,
+          width: image.width * scale,
+          height: image.height * scale,
+        });
+      } catch {
+        // Unreadable image: skip; the data section is the report
+      }
+    }
+  }
+
+  return pdf.save();
+}
+
+/** ZIP of the supporting receipt images for the year's deductible lines. */
+export async function taxReportImagesZip(
+  report: TaxReport,
+  budgetId: string,
+  loadImagePath: (receiptId: string) => Promise<string | null>,
+): Promise<Buffer> {
+  const JSZip = (await import('jszip')).default;
+  const zip = new JSZip();
+  const receiptIds = [...new Set(report.lines.map((l) => l.receiptId))];
+  for (const receiptId of receiptIds) {
+    const path = await loadImagePath(receiptId);
+    if (!path) continue;
+    try {
+      const image = await downloadReceiptImage(path);
+      zip.file(`${budgetId}-${receiptId}.jpg`, image);
+    } catch {
+      // Missing object: skip (image-unavailable rule, 7.11)
+    }
+  }
+  return zip.generateAsync({ type: 'nodebuffer' });
+}

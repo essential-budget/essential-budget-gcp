@@ -17,7 +17,14 @@ import type {
   Theme,
   IconSet,
   Notification,
+  ReceiptSummary,
+  ReceiptBatchProgress,
+  ShoppingListSummary,
+  ShoppingListItem,
+  RecipeSummary,
+  ProductBudgetMapping,
 } from '@my-eb-app/shared/schemas/budget-tracker';
+import { MAX_RECEIPT_IDS_PER_EVENT } from '@my-eb-app/shared/schemas/budget-tracker';
 import type { CreditBalance } from '@my-eb-app/shared';
 
 // Import Subscription from backend repository
@@ -47,13 +54,20 @@ export interface BaseChangeEvent {
     | 'icon-set'
     | 'icon-generation-progress'
     | 'notification'
+    | 'receipt'
+    | 'receipt-bulk'
+    | 'receipt-batch'
+    | 'shopping-list'
+    | 'shopping-list-item'
+    | 'recipe'
+    | 'product-mapping'
     | 'app-update'
     | 'credit-balance'
     | 'plaid_transactions_fetched'
     | 'plaid_item_updated'
     | 'plaid_item_deleted'
     | 'user:disabled';
-  operation: 'created' | 'updated' | 'deleted' | 'progress';
+  operation: 'created' | 'updated' | 'deleted' | 'progress' | 'complete';
   userId?: string; // User who triggered the event (for routing when available)
   sharedUserIds?: string[]; // Users with shared access (for budget sharing)
   broadcastToAll?: boolean; // If true, broadcast to ALL connected users (for system events)
@@ -296,6 +310,100 @@ export interface NotificationChangeEvent extends BaseChangeEvent {
 }
 
 /**
+ * Receipt change event (receipt plan 1 section 7.5, single tier).
+ * Carries summary fields only - enough to render a list row without a
+ * fetch. Line items never travel over SSE; clients apply events only when
+ * data.ver exceeds the local version (version-gated application).
+ */
+export interface ReceiptChangeEvent extends BaseChangeEvent {
+  eventType: 'receipt';
+  entityId: string;
+  budgetId: string;
+  data: ReceiptSummary;
+}
+
+/**
+ * Receipt bulk change event (plan 1 section 7.5, bulk tier).
+ * One logical operation touching 2..200 receipts (bulk attach, lifecycle
+ * detach from a schedule edit). Chunked at MAX_RECEIPT_IDS_PER_EVENT
+ * summaries per event; inner per-receipt publishes are suppressed.
+ */
+export interface ReceiptBulkChangeEvent extends BaseChangeEvent {
+  eventType: 'receipt-bulk';
+  operation: 'updated';
+  budgetId: string;
+  data: ReceiptSummary[];
+}
+
+/**
+ * Receipt batch change event (plan 1 section 7.5, excessive tier; Plan 3
+ * bulk backfill). A backfill batch emits NO per-entity receipt events at
+ * all - only throttled `progress` (counts, transient/lossy) and one
+ * terminal `complete` (client-triggered when uploads finish) that makes
+ * every connected client refetch the list once. Routed by budgetId like
+ * receipt-bulk. Carries no per-receipt rows: counts only.
+ */
+export interface ReceiptBatchChangeEvent extends BaseChangeEvent {
+  eventType: 'receipt-batch';
+  operation: 'progress' | 'complete';
+  budgetId: string;
+  data: ReceiptBatchProgress;
+}
+
+/**
+ * Shopping list change event (shopping-list + recipes plan, section 10).
+ * Mirrors the receipt event pattern: carries a COMPLETE, version-stamped list
+ * header (`ShoppingListSummary`) so a collaborator can render the row without a
+ * fetch. Item rows travel as their own `shopping-list-item` events. Clients
+ * apply an event only when `data.ver` exceeds the local version (D15).
+ */
+export interface ShoppingListChangeEvent extends BaseChangeEvent {
+  eventType: 'shopping-list';
+  entityId: string; // list id
+  budgetId: string;
+  data: ShoppingListSummary;
+}
+
+/**
+ * Shopping list item change event (plan section 10). Carries the COMPLETE,
+ * version-stamped stored item - never the per-viewer price enrichment, which
+ * each collaborator computes locally (D8). `listId` lets clients route the item
+ * to its list without parsing `data`.
+ */
+export interface ShoppingListItemChangeEvent extends BaseChangeEvent {
+  eventType: 'shopping-list-item';
+  entityId: string; // item id
+  budgetId: string;
+  listId: string;
+  data: ShoppingListItem;
+}
+
+/**
+ * Recipe change event (plan section 10). Carries a COMPLETE, version-stamped
+ * recipe header (`RecipeSummary`); ingredients never travel over SSE (prices
+ * are per-viewer, D8). Version-gated apply (D15).
+ */
+export interface RecipeChangeEvent extends BaseChangeEvent {
+  eventType: 'recipe';
+  entityId: string; // recipe id
+  budgetId: string;
+  data: RecipeSummary;
+}
+
+/**
+ * Product -> budget Item mapping change event (product-budget-item-mapping plan,
+ * Step 2). Carries the COMPLETE, version-stamped mapping so a collaborator can
+ * apply the rule change (or removal) without a fetch. Version-gated apply (D15).
+ * On 'delete', `data` is the mapping as it was just before removal.
+ */
+export interface ProductMappingChangeEvent extends BaseChangeEvent {
+  eventType: 'product-mapping';
+  entityId: string; // mapping id
+  budgetId: string;
+  data: ProductBudgetMapping;
+}
+
+/**
  * App Update change event
  * Sent to ALL connected users when a new app version is deployed
  * This is a system-wide broadcast event (uses broadcastToAll flag)
@@ -372,6 +480,13 @@ export type DataChangeEvent =
   | IconSetChangeEvent
   | IconGenerationProgressEvent
   | NotificationChangeEvent
+  | ReceiptChangeEvent
+  | ReceiptBulkChangeEvent
+  | ReceiptBatchChangeEvent
+  | ShoppingListChangeEvent
+  | ShoppingListItemChangeEvent
+  | RecipeChangeEvent
+  | ProductMappingChangeEvent
   | AppUpdateChangeEvent
   | CreditBalanceChangeEvent
   | PlaidTransactionsFetchedEvent
@@ -464,6 +579,42 @@ export function isNotificationChangeEvent(
   event: DataChangeEvent,
 ): event is NotificationChangeEvent {
   return event.eventType === 'notification';
+}
+
+export function isReceiptChangeEvent(
+  event: DataChangeEvent,
+): event is ReceiptChangeEvent {
+  return event.eventType === 'receipt';
+}
+
+export function isReceiptBulkChangeEvent(
+  event: DataChangeEvent,
+): event is ReceiptBulkChangeEvent {
+  return event.eventType === 'receipt-bulk';
+}
+
+export function isShoppingListChangeEvent(
+  event: DataChangeEvent,
+): event is ShoppingListChangeEvent {
+  return event.eventType === 'shopping-list';
+}
+
+export function isShoppingListItemChangeEvent(
+  event: DataChangeEvent,
+): event is ShoppingListItemChangeEvent {
+  return event.eventType === 'shopping-list-item';
+}
+
+export function isRecipeChangeEvent(
+  event: DataChangeEvent,
+): event is RecipeChangeEvent {
+  return event.eventType === 'recipe';
+}
+
+export function isProductMappingChangeEvent(
+  event: DataChangeEvent,
+): event is ProductMappingChangeEvent {
+  return event.eventType === 'product-mapping';
 }
 
 export function isAppUpdateChangeEvent(
@@ -1104,5 +1255,249 @@ export function createCreditBalanceChangeEvent(
     eventType: 'credit-balance',
     operation: 'updated',
     data: balance,
+  };
+}
+
+/**
+ * Create a receipt change event (single tier, plan 1 section 7.5).
+ */
+export function createReceiptEvent(
+  action: 'create' | 'update' | 'delete',
+  userId: string,
+  budgetId: string,
+  receiptId: string,
+  data: ReceiptSummary,
+  correlationId?: string,
+  sharedUserIds?: string[],
+): ReceiptChangeEvent {
+  const operation: BaseChangeEvent['operation'] =
+    action === 'create'
+      ? 'created'
+      : action === 'update'
+        ? 'updated'
+        : 'deleted';
+
+  return {
+    ...createBaseEvent(
+      'receipt',
+      operation,
+      userId,
+      sharedUserIds,
+      correlationId,
+    ),
+    eventType: 'receipt',
+    operation,
+    entityId: receiptId,
+    budgetId,
+    data,
+  };
+}
+
+/**
+ * Create receipt bulk change events, chunked at MAX_RECEIPT_IDS_PER_EVENT
+ * summaries per event (plan 1 section 7.5 bulk tier). A 120-receipt detach
+ * yields 3 events. Returns [] for an empty input; callers above the
+ * excessive-tier threshold must not call this at all.
+ */
+export function createReceiptBulkEvents(
+  userId: string,
+  budgetId: string,
+  summaries: ReceiptSummary[],
+  correlationId?: string,
+  sharedUserIds?: string[],
+): ReceiptBulkChangeEvent[] {
+  const events: ReceiptBulkChangeEvent[] = [];
+  for (let i = 0; i < summaries.length; i += MAX_RECEIPT_IDS_PER_EVENT) {
+    events.push({
+      ...createBaseEvent(
+        'receipt-bulk',
+        'updated',
+        userId,
+        sharedUserIds,
+        correlationId,
+      ),
+      eventType: 'receipt-bulk',
+      operation: 'updated',
+      budgetId,
+      data: summaries.slice(i, i + MAX_RECEIPT_IDS_PER_EVENT),
+    });
+  }
+  return events;
+}
+
+/**
+ * Create a receipt batch event (excessive tier, plan 1 section 7.5; Plan 3).
+ * `progress` is transient/lossy (throttled counts); `complete` is the
+ * terminal refetch signal. Routed by budgetId to all members.
+ */
+export function createReceiptBatchEvent(
+  operation: 'progress' | 'complete',
+  userId: string,
+  budgetId: string,
+  data: ReceiptBatchProgress,
+  correlationId?: string,
+  sharedUserIds?: string[],
+): ReceiptBatchChangeEvent {
+  return {
+    ...createBaseEvent(
+      'receipt-batch',
+      operation,
+      userId,
+      sharedUserIds,
+      correlationId,
+    ),
+    eventType: 'receipt-batch',
+    operation,
+    budgetId,
+    data,
+  };
+}
+
+/**
+ * Create a shopping list change event (plan section 10). Mirrors
+ * createReceiptEvent: `userId` is the actor's Firebase UID, `sharedUserIds` the
+ * budget's collaborator Firebase UIDs (from getBudgetUserIds), `data` a
+ * complete version-stamped header.
+ */
+export function createShoppingListEvent(
+  action: 'create' | 'update' | 'delete',
+  userId: string,
+  budgetId: string,
+  listId: string,
+  data: ShoppingListSummary,
+  correlationId?: string,
+  sharedUserIds?: string[],
+): ShoppingListChangeEvent {
+  const operation: BaseChangeEvent['operation'] =
+    action === 'create'
+      ? 'created'
+      : action === 'update'
+        ? 'updated'
+        : 'deleted';
+
+  return {
+    ...createBaseEvent(
+      'shopping-list',
+      operation,
+      userId,
+      sharedUserIds,
+      correlationId,
+    ),
+    eventType: 'shopping-list',
+    operation,
+    entityId: listId,
+    budgetId,
+    data,
+  };
+}
+
+/**
+ * Create a shopping list ITEM change event (plan section 10). `data` is the
+ * complete version-stamped stored item (no per-viewer price, D8).
+ */
+export function createShoppingListItemEvent(
+  action: 'create' | 'update' | 'delete',
+  userId: string,
+  budgetId: string,
+  listId: string,
+  itemId: string,
+  data: ShoppingListItem,
+  correlationId?: string,
+  sharedUserIds?: string[],
+): ShoppingListItemChangeEvent {
+  const operation: BaseChangeEvent['operation'] =
+    action === 'create'
+      ? 'created'
+      : action === 'update'
+        ? 'updated'
+        : 'deleted';
+
+  return {
+    ...createBaseEvent(
+      'shopping-list-item',
+      operation,
+      userId,
+      sharedUserIds,
+      correlationId,
+    ),
+    eventType: 'shopping-list-item',
+    operation,
+    entityId: itemId,
+    budgetId,
+    listId,
+    data,
+  };
+}
+
+/**
+ * Create a recipe change event (plan section 10). `data` is a complete
+ * version-stamped recipe header; ingredients never travel over SSE (D8).
+ */
+export function createRecipeEvent(
+  action: 'create' | 'update' | 'delete',
+  userId: string,
+  budgetId: string,
+  recipeId: string,
+  data: RecipeSummary,
+  correlationId?: string,
+  sharedUserIds?: string[],
+): RecipeChangeEvent {
+  const operation: BaseChangeEvent['operation'] =
+    action === 'create'
+      ? 'created'
+      : action === 'update'
+        ? 'updated'
+        : 'deleted';
+
+  return {
+    ...createBaseEvent(
+      'recipe',
+      operation,
+      userId,
+      sharedUserIds,
+      correlationId,
+    ),
+    eventType: 'recipe',
+    operation,
+    entityId: recipeId,
+    budgetId,
+    data,
+  };
+}
+
+/**
+ * Create a product -> budget Item mapping change event (mapping plan Step 2).
+ * `data` is the complete version-stamped mapping; on 'delete' it is the mapping
+ * as it was just before removal so clients can reconcile by id.
+ */
+export function createProductMappingEvent(
+  action: 'create' | 'update' | 'delete',
+  userId: string,
+  budgetId: string,
+  mappingId: string,
+  data: ProductBudgetMapping,
+  correlationId?: string,
+  sharedUserIds?: string[],
+): ProductMappingChangeEvent {
+  const operation: BaseChangeEvent['operation'] =
+    action === 'create'
+      ? 'created'
+      : action === 'update'
+        ? 'updated'
+        : 'deleted';
+
+  return {
+    ...createBaseEvent(
+      'product-mapping',
+      operation,
+      userId,
+      sharedUserIds,
+      correlationId,
+    ),
+    eventType: 'product-mapping',
+    operation,
+    entityId: mappingId,
+    budgetId,
+    data,
   };
 }

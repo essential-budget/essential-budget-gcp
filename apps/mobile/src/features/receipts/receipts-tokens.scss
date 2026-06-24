@@ -1,0 +1,66 @@
+// Receipts design tokens (visual-cleanup pass).
+//
+// A small, shared scale layered on top of the app's existing Ionic tokens so the
+// whole Receipts feature reads with one spacing rhythm, one type ramp, and one
+// color story. Imported by receipts.scss and insights/insights.scss. This file
+// holds SASS variables only (no CSS rules), so importing it into both sheets
+// emits nothing on its own and never duplicates output - same pattern as
+// theme/variables.scss.
+//
+// No parallel palette: spacing and type are plain values; every color aliases an
+// existing semantic Ionic token.
+
+// Spacing scale (4px base) ----------------------------------------------------
+$r-space-1: 4px;
+$r-space-2: 8px;
+$r-space-3: 12px;
+$r-space-4: 16px;
+$r-space-5: 24px;
+$r-space-6: 32px;
+
+// Type scale (collapsed from ~13 ad-hoc sizes) --------------------------------
+$r-text-eyebrow: 0.78rem; // uppercase section labels / kickers
+$r-text-sub: 0.85rem; // captions, secondary values, hints
+$r-text-body: 0.95rem; // default body copy
+$r-text-strong: 1.05rem; // emphasized body / small block headers
+$r-text-title: 1.5rem; // recap slide titles
+$r-text-stat-sm: 1.8rem; // secondary stats
+$r-text-stat: 2.4rem; // primary stats
+$r-text-hero: 3rem; // hero number
+
+// Font weights
+$r-weight-medium: 600;
+$r-weight-bold: 700;
+$r-weight-heavy: 800;
+
+// Uppercase eyebrow label tracking
+$r-eyebrow-tracking: 0.06em;
+
+// Radius / borders ------------------------------------------------------------
+$r-radius: 12px; // cards (matches the app's card convention)
+$r-radius-sm: 8px; // thumbnails, inputs, small chips
+$r-card-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+$r-border-color: var(--ion-color-step-100, rgba(0, 0, 0, 0.08));
+
+// Centered reading column (My Receipts cards already use this; the Shared
+// Receipts panel and the mode segment now match it instead of stretching).
+$r-column: 720px;
+
+// Semantic color story --------------------------------------------------------
+// Price direction: up = more expensive = danger, down = cheaper = success.
+// Charts read the same Ionic tokens at runtime, so SCSS and D3 stay in lockstep.
+$r-up: var(--ion-color-danger);
+$r-down: var(--ion-color-success);
+$r-axis: var(--ion-color-medium);
+$r-muted: var(--ion-color-medium);
+
+// Shared patterns -------------------------------------------------------------
+// The uppercase section label used by card titles, detail headers, and recap
+// kickers. One definition so every eyebrow looks identical.
+@mixin r-eyebrow {
+  font-size: $r-text-eyebrow;
+  font-weight: $r-weight-bold;
+  letter-spacing: $r-eyebrow-tracking;
+  text-transform: uppercase;
+  color: var(--ion-color-medium);
+}

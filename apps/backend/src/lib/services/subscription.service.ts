@@ -22,6 +22,25 @@ export interface UserSubscription {
   manualPremiumReason?: string;
   manualPremiumSetAt?: Date;
   manualPremiumSetBy?: string;
+  /** When the subscription row was first created (Paddle activation). */
+  createdAt?: Date;
+}
+
+/**
+ * Earliest point the user became premium, for time-boxed entitlements like
+ * the receipt backfill boost (first 60 days of premium, Plan 3 B-4). Uses
+ * the earliest of the Paddle subscription creation and a manual override
+ * grant; null when neither is known (caller treats null as "no boost").
+ */
+export function derivePremiumSince(
+  subscription: UserSubscription,
+): Date | null {
+  const candidates = [
+    subscription.createdAt,
+    subscription.manualPremiumSetAt,
+  ].filter((d): d is Date => d instanceof Date);
+  if (candidates.length === 0) return null;
+  return candidates.reduce((a, b) => (a.getTime() <= b.getTime() ? a : b));
 }
 
 class SubscriptionService {
@@ -64,6 +83,7 @@ class SubscriptionService {
         manualPremiumReason: subscription.manualPremiumReason,
         manualPremiumSetAt: subscription.manualPremiumSetAt,
         manualPremiumSetBy: subscription.manualPremiumSetBy,
+        createdAt: subscription.createdAt ?? undefined,
       };
     } catch (error) {
       console.error(
@@ -107,8 +127,11 @@ class SubscriptionService {
   async getSubscriptionStatus(userId: string): Promise<{
     isPremium: boolean;
     tier: SubscriptionTier;
+    /** Earliest premium activation; powers the receipt backfill boost. */
+    premiumSince: Date | null;
   }> {
     const subscription = await this.getUserSubscription(userId);
+    const premiumSince = derivePremiumSince(subscription);
 
     // Canceled subscription: still premium if within paid period
     // Date comparison is timezone-safe: Paddle sends UTC ISO 8601, DB stores timestamptz (UTC),
@@ -122,12 +145,14 @@ class SubscriptionService {
         return {
           isPremium: false,
           tier: 'free',
+          premiumSince: null,
         };
       }
       // Still in paid period - user retains premium
       return {
         isPremium: subscription.tier !== 'free',
         tier: subscription.tier,
+        premiumSince,
       };
     }
 
@@ -139,6 +164,7 @@ class SubscriptionService {
     return {
       isPremium,
       tier: subscription.tier,
+      premiumSince: isPremium ? premiumSince : null,
     };
   }
 }

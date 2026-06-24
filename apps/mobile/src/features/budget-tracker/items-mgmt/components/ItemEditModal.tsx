@@ -46,6 +46,7 @@ import {
   SelectionModal,
   type SelectionOption,
 } from '@/core/components/SelectionModal';
+import { productMappingApiService } from '@/features/shopping/services/ProductMappingApiService';
 import CategoryEditModal from '@/features/budget-tracker/categories-mgmt/components/CategoryEditModal';
 import AccountEditModal from '@/features/budget-tracker/accounts-mgmt/components/AccountEditModal';
 import './ItemEditModal.scss';
@@ -157,6 +158,12 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
 
   // Dialog states
   const [showDeleteConfirmDialog, setShowDeleteConfirmDialog] = useState(false);
+  // M10: how many shopping products map to this Item (null = not yet loaded),
+  // and the reassign-target picker shown before deleting to keep those mappings.
+  const [mappedProductCount, setMappedProductCount] = useState<number | null>(
+    null,
+  );
+  const [showReassignPicker, setShowReassignPicker] = useState(false);
 
   // Helper to check if category is top-level (handles both undefined and empty string)
   const isTopLevel = (c: Category) => !c.par || c.par === '';
@@ -410,11 +417,56 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
 
   const handleDeleteItem = () => {
     setShowDeleteConfirmDialog(true);
+    // Count the shopping products mapped to this Item so we can offer to
+    // reassign them before the delete cascade-unmaps them (M10). A failed/empty
+    // read leaves the count null, which simply hides the offer (delete still
+    // unmaps, the existing safe behavior).
+    if (item?.id && item.bgt) {
+      void productMappingApiService
+        .getMappings(item.bgt)
+        .then((mappings) =>
+          setMappedProductCount(
+            mappings.filter((m) => m.itemId === item.id).length,
+          ),
+        )
+        .catch(() => setMappedProductCount(null));
+    }
   };
 
   const handleDeleteConfirmDialogClose = () => {
     setShowDeleteConfirmDialog(false);
+    setMappedProductCount(null);
   };
+
+  // Reassign every product mapped to this Item over to another Item, then leave
+  // the delete dialog open with a cleared count so the user can finish deleting
+  // (M10). The mappings now point at the target, so the cascade unmaps nothing.
+  const handleReassignTo = async (targetItemId: string) => {
+    setShowReassignPicker(false);
+    await requestOrThrow(
+      (opts) =>
+        productMappingApiService.reassignMappings(
+          item!.bgt,
+          item!.id,
+          targetItemId,
+          opts,
+        ),
+      {
+        context: 'reassign product mappings',
+        successMessage: 'Products moved to the other item',
+      },
+    );
+    setMappedProductCount(0);
+  };
+
+  // Other budget Items the user can reassign this Item's products to.
+  const reassignTargetOptions: SelectionOption[] = itemsToCheck
+    .filter((it) => it.id !== item?.id)
+    .map((it) => ({
+      id: it.id,
+      label: it.nm,
+      sublabel: liveCategories.find((c) => c.id === it.cat)?.nm,
+    }));
 
   const handleDeleteConfirm = async () => {
     setIsSaving(true);
@@ -1039,8 +1091,26 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
           onClose={handleDeleteConfirmDialogClose}
           onConfirm={handleDeleteConfirm}
           item={item}
+          mappedProductCount={mappedProductCount}
+          onReassign={
+            reassignTargetOptions.length > 0
+              ? () => setShowReassignPicker(true)
+              : undefined
+          }
         />
       )}
+
+      {/* Reassign this Item's mapped products to another Item before delete (M10). */}
+      <SelectionModal
+        isOpen={showReassignPicker}
+        onClose={() => setShowReassignPicker(false)}
+        onSelect={(id) => void handleReassignTo(id)}
+        title="Reassign products to"
+        options={reassignTargetOptions}
+        showSearch
+        searchPlaceholder="Search items..."
+        emptyMessage="No other items to reassign to"
+      />
 
       {/* Category Selection Modal */}
       <SelectionModal

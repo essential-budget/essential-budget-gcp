@@ -27,6 +27,7 @@ import StandardModalLayout from '@/core/components/StandardModalLayout';
 import HistoryUndoConfirmDialog from './HistoryUndoConfirmDialog';
 import { NumberUtils } from '@/core/utils/NumberUtils';
 import { useApp } from '@/core/features/app/contexts/AppContext';
+import EventReceiptsStrip from '@/features/receipts/components/EventReceiptsStrip';
 import { format } from 'date-fns';
 import {
   getCategoryColor,
@@ -67,6 +68,10 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
   // Fetch full history item data when modal opens
   const [historyItem, setHistoryItem] = useState<HistoryItem | null>(null);
   const [isLoadingHistoryItem, setIsLoadingHistoryItem] = useState(false);
+  // True while the receipt strip has a scan/parse in flight: drives the
+  // standard AI wait overlay (pig) and blocks the dialog from closing until
+  // the receipt is read.
+  const [receiptBusy, setReceiptBusy] = useState(false);
 
   // Convert categories to CategoryForColor format for color resolution
   const categoriesForColor = useMemo(
@@ -239,7 +244,9 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
       isOpen={isOpen}
       onClose={onClose}
       title="Event History"
-      isLoading={isLoadingHistoryItem}
+      isLoading={isLoadingHistoryItem || receiptBusy}
+      loadingIndicator={receiptBusy ? 'ai-pig' : 'spinner'}
+      loadingMessage={receiptBusy ? 'Reading your receipt…' : undefined}
     >
       <IonContent className="history-view-modal">
         {/* Show content only when history item is loaded */}
@@ -742,6 +749,19 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
                     )}
                   </div>
                 </IonList>
+
+                {/* Attached receipts + scan entry point (receipt plan 1,
+                    7.2/7.4): a scan from History lands as a history_id
+                    attachment */}
+                {historyItem?.id && historyItem.bgtId && (
+                  <EventReceiptsStrip
+                    budgetId={historyItem.bgtId}
+                    schId={historyItem.schId}
+                    pos={historyItem.pos}
+                    histId={historyItem.id}
+                    onBusyChange={setReceiptBusy}
+                  />
+                )}
               </>
             )}
 

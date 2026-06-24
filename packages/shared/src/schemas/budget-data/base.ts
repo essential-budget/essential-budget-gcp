@@ -215,6 +215,80 @@ export const baseBudgetDataSchema = z.preprocess(
   aiBudgetDataRawSchema,
 );
 
+// =============================================================================
+// Receipt backup schemas (receipt plan 1 section 6)
+// =============================================================================
+
+/**
+ * Receipt line item in a backup. Mirrors receipt_line_items minus IDs.
+ */
+export const baseReceiptLineItemBackupSchema = z
+  .object({
+    line: z.number().int(),
+    raw: z.string(),
+    nm: z.string().optional(),
+    brand: z.string().optional(),
+    prod: z.string().optional(),
+    qty: z.number().optional(),
+    unit: z.string().optional(),
+    unitPrice: z.number().int().optional(),
+    tot: z.number().int(),
+    disc: z.boolean().optional(),
+    catHint: z.string().optional(),
+    taxable: z.boolean().nullish(),
+    ded: z.boolean().optional(),
+    taxonomyVer: z.number().int().optional(),
+  })
+  .strip();
+
+/**
+ * Receipt in a backup. The backup format is name-based (no entity IDs
+ * survive restore), so event attachments (schedule/position/history) and
+ * transaction hashes are intentionally NOT included - receipts restore
+ * unattached with full parsed data, line items, and image references.
+ * `paidFromAccount` carries the account NAME and is remapped on restore.
+ * Images are not embedded; `img`/`thumb` restore by Storage reference.
+ */
+export const baseReceiptBackupSchema = z
+  .object({
+    pst: z.enum(['P', 'C', 'F', 'H']).optional(),
+    mer: z.string().optional(),
+    merN: z.string().optional(),
+    addr: z.string().optional(),
+    city: z.string().optional(),
+    state: z.string().optional(),
+    postal: z.string().optional(),
+    country: z.string().optional(),
+    dt: z.string().optional(), // receipt date, YYYY-MM-DD
+    sub: z.number().int().optional(),
+    tax: z.number().int().optional(),
+    tip: z.number().int().optional(),
+    tot: z.number().int().optional(),
+    cur: z.string().optional(),
+    img: z.string().optional(),
+    thumb: z.string().optional(),
+    phash: z.string().optional(),
+    sha: z.string().optional(),
+    model: z.string().optional(),
+    conf: z.number().optional(),
+    corrected: z.boolean().optional(),
+    fp: z.string().optional(),
+    paidFromAccount: z.string().optional(),
+    lines: z.array(baseReceiptLineItemBackupSchema).optional(),
+  })
+  .strip();
+
+/**
+ * Learned merchant alias in a backup (receipt plan 1 section 7.7).
+ */
+export const baseMerchantAliasBackupSchema = z
+  .object({
+    mer: z.string(),
+    bank: z.string(),
+    cnt: z.number().int().optional(),
+  })
+  .strip();
+
 /**
  * Raw backup data schema - supports both recurring and one-time schedules.
  * Use for backup/restore where users may have one-time items.
@@ -227,6 +301,9 @@ export const baseBackupDataSchema = z
     accounts: z.array(baseAccountSchema).min(1),
     categories: z.array(baseCategorySchema).min(1),
     items: z.array(baseBackupItemSchema),
+    // Optional for backward compatibility with pre-receipt backups
+    receipts: z.array(baseReceiptBackupSchema).optional(),
+    merchantAliases: z.array(baseMerchantAliasBackupSchema).optional(),
   })
   .strip();
 
@@ -246,6 +323,13 @@ export type BaseBackupData = z.infer<typeof baseBackupDataSchema>;
 export type BaseFullSchedule = z.infer<typeof baseFullScheduleSchema>;
 export type BaseOneTimeSchedule = z.infer<typeof baseOneTimeScheduleSchema>;
 export type BaseBackupItem = z.infer<typeof baseBackupItemSchema>;
+export type BaseReceiptBackup = z.infer<typeof baseReceiptBackupSchema>;
+export type BaseReceiptLineItemBackup = z.infer<
+  typeof baseReceiptLineItemBackupSchema
+>;
+export type BaseMerchantAliasBackup = z.infer<
+  typeof baseMerchantAliasBackupSchema
+>;
 
 // Shared types
 export type BaseAccount = z.infer<typeof baseAccountSchema>;

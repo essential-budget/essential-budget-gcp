@@ -1,0 +1,419 @@
+/**
+ * Shopping lists + detail styling (shopping-list + recipes plan, section 11).
+ * Layout only; colours come from Ionic theme variables so the feature inherits
+ * the active budget theme.
+ */
+
+.shopping-page {
+  --padding-bottom: 8px;
+}
+
+/* Empty / error states -------------------------------------------------- */
+
+.shopping-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 12px;
+  padding: 48px 24px;
+
+  h2 {
+    margin: 0;
+    font-size: 1.1rem;
+  }
+
+  p {
+    margin: 0;
+    max-width: 22rem;
+  }
+
+  &__icon {
+    font-size: 48px;
+    color: var(--ion-color-medium);
+  }
+}
+
+/* First-run explainer --------------------------------------------------- */
+
+.shopping-first-run {
+  margin: 12px;
+
+  p {
+    margin: 0 0 8px;
+  }
+}
+
+/* Detail page scaffolding ----------------------------------------------- */
+
+.shopping-detail__back {
+  padding: 4px 4px 0;
+}
+
+.shopping-detail__footer {
+  border-top: 1px solid var(--ion-color-step-150, #e0e0e0);
+  background: var(--ion-background-color, #fff);
+}
+
+.shopping-detail__list {
+  padding-bottom: 8px;
+}
+
+/* Aisle sections -------------------------------------------------------- */
+
+.shopping-aisle__header {
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ion-color-medium);
+  min-height: 32px;
+}
+
+/* Item rows ------------------------------------------------------------- */
+
+.shopping-item-row {
+  &--checked .shopping-item-row__name {
+    text-decoration: line-through;
+    color: var(--ion-color-medium);
+  }
+
+  &__label {
+    display: flex;
+    flex-direction: column;
+  }
+
+  &__name {
+    font-size: 0.98rem;
+  }
+
+  &__qty {
+    font-size: 0.78rem;
+    color: var(--ion-color-medium);
+  }
+
+  &__budget {
+    align-self: flex-start;
+    margin-top: 2px;
+    padding: 0;
+    background: none;
+    border: none;
+    font-size: 0.74rem;
+    color: var(--ion-color-primary);
+    cursor: pointer;
+  }
+
+  &__assignee {
+    align-self: flex-start;
+    margin-top: 2px;
+    padding: 0;
+    background: none;
+    border: none;
+    font-size: 0.74rem;
+    color: var(--ion-color-medium);
+    cursor: pointer;
+  }
+
+  &__end {
+    text-align: right;
+  }
+
+  &__price {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    line-height: 1.15;
+  }
+
+  &__amount {
+    font-weight: 600;
+  }
+
+  &__source {
+    font-size: 0.72rem;
+    color: var(--ion-color-medium);
+  }
+
+  &__scan {
+    --padding-start: 0;
+    --padding-end: 0;
+    font-size: 0.78rem;
+    margin: 0;
+  }
+}
+
+/* Basket total bar ------------------------------------------------------ */
+
+.shopping-basket-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 16px;
+
+  &--empty {
+    justify-content: space-between;
+  }
+
+  &__nudge {
+    font-size: 0.85rem;
+  }
+
+  &__total {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+  }
+
+  &__label {
+    color: var(--ion-color-medium);
+    font-size: 0.85rem;
+  }
+
+  &__amount {
+    font-size: 1.15rem;
+    font-weight: 700;
+  }
+
+  &__pending {
+    font-size: 0.78rem;
+    text-align: right;
+  }
+}
+
+/* Add-item bar ---------------------------------------------------------- */
+
+.shopping-add-bar {
+  &__form {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+  }
+
+  &__input {
+    flex: 1;
+    --padding-start: 12px;
+    border: 1px solid var(--ion-color-step-200, #cfcfcf);
+    border-radius: 10px;
+  }
+
+  &__submit {
+    --padding-start: 10px;
+    --padding-end: 10px;
+    margin: 0;
+  }
+
+  &__suggestions {
+    max-height: 40vh;
+    overflow-y: auto;
+    border-top: 1px solid var(--ion-color-step-150, #e0e0e0);
+  }
+
+  &__suggestion-name {
+    display: block;
+  }
+
+  &__suggestion-aisle {
+    font-size: 0.74rem;
+    color: var(--ion-color-medium);
+  }
+}
+
+/* --- Phase 3: list intelligence ----------------------------------------- */
+
+.shopping-item-row__above-norm {
+  font-size: 0.72rem;
+  color: var(--ion-color-warning-shade, #b88300);
+  font-weight: 600;
+}
+
+.shopping-closeout-banner {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.5rem 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 10px;
+  background: var(--ion-color-success-tint, #e8f6ee);
+
+  &__icon {
+    font-size: 1.4rem;
+    color: var(--ion-color-success, #2dd36f);
+    flex-shrink: 0;
+  }
+
+  &__text {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-width: 0;
+
+    strong {
+      font-size: 0.9rem;
+    }
+
+    ion-note {
+      font-size: 0.78rem;
+    }
+  }
+}
+
+.shopping-insights {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.25rem 0.75rem;
+}
+
+.shopping-insight-card {
+  padding: 0.6rem 0.8rem;
+  border-radius: 10px;
+  background: var(--ion-color-step-50, #f7f7f7);
+
+  &__head {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-weight: 600;
+    font-size: 0.86rem;
+    margin-bottom: 0.25rem;
+
+    ion-icon {
+      color: var(--ion-color-medium);
+    }
+  }
+
+  &__line {
+    margin: 0.15rem 0;
+    font-size: 0.86rem;
+  }
+
+  &--locked {
+    opacity: 0.95;
+  }
+
+  &__preview {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    margin: 0.35rem 0;
+
+    span {
+      height: 0.7rem;
+      border-radius: 4px;
+      background: var(--ion-color-step-150, #e0e0e0);
+
+      &:first-child {
+        width: 70%;
+      }
+      &:last-child {
+        width: 45%;
+      }
+    }
+  }
+
+  // Per-Item budget forecast rows: "Groceries .... $80.00".
+  &__forecast {
+    list-style: none;
+    margin: 0.25rem 0 0;
+    padding: 0;
+    font-size: 0.84rem;
+
+    li {
+      display: flex;
+      justify-content: space-between;
+      gap: 0.5rem;
+      padding: 0.12rem 0;
+
+      span:last-child {
+        white-space: nowrap;
+        font-variant-numeric: tabular-nums;
+      }
+    }
+  }
+
+  &__info {
+    color: var(--ion-color-medium);
+    font-size: 0.78rem;
+  }
+}
+
+.shopping-replenish__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+.shopping-store-sheet {
+  &__headline {
+    padding: 0.25rem 0.5rem 0.75rem;
+    font-size: 0.9rem;
+  }
+
+  &__cell {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+
+    ion-note {
+      font-size: 0.74rem;
+    }
+  }
+}
+
+/* Recipe detail --------------------------------------------------------- */
+
+.recipe-meta {
+  display: block;
+  padding: 0 16px;
+
+  p {
+    margin: 4px 0 8px;
+    font-size: 0.85rem;
+  }
+}
+
+.recipe-ingredient__qty {
+  color: var(--ion-color-medium);
+  font-size: 0.85rem;
+}
+
+.shopping-price {
+  text-align: right;
+
+  &__src {
+    font-size: 0.72rem;
+  }
+}
+
+.recipe-instructions {
+  padding: 8px 16px 16px;
+
+  h2 {
+    font-size: 1rem;
+    margin: 8px 0;
+  }
+
+  p {
+    margin: 0;
+    white-space: pre-wrap;
+  }
+}
+
+.add-to-list__hint {
+  display: block;
+  padding: 16px;
+  text-align: center;
+}
+
+.add-to-list__sub {
+  font-size: 0.78rem;
+}
+
+// Recipes list: the secondary "Import from a link" action, right-aligned under
+// the search bar (the primary create action stays on the FAB).
+.recipes-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  padding: 0 8px 4px;
+}

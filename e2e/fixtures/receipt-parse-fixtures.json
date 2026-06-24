@@ -1,0 +1,95 @@
+{
+  "d675841474c842f5850996113317ff2d0af23560b96a85958c66d1f1970f9077": {
+    "merchant": "Walmart",
+    "storeAddressRaw": "1234 Main St, Denver, CO 80202",
+    "storeCity": "Denver",
+    "storeState": "CO",
+    "storePostal": "80202",
+    "storeCountry": "US",
+    "receiptDate": "2026-06-08",
+    "subtotalCents": 1381,
+    "taxCents": 69,
+    "tipCents": null,
+    "totalCents": 1450,
+    "currency": "USD",
+    "confidence": 0.95,
+    "lineItems": [
+      {
+        "lineNo": 1,
+        "rawText": "GV 2% MLK GAL",
+        "name": "Great Value 2% Milk",
+        "brand": "Great Value",
+        "canonicalProduct": "milk",
+        "quantity": 1,
+        "unit": "gal",
+        "unitPriceCents": 348,
+        "totalPriceCents": 348,
+        "isDiscount": false,
+        "taxabilityCode": "F",
+        "categoryHint": "Groceries"
+      },
+      {
+        "lineNo": 2,
+        "rawText": "BANANAS",
+        "name": "Bananas",
+        "brand": null,
+        "canonicalProduct": "bananas",
+        "quantity": null,
+        "unit": null,
+        "unitPriceCents": null,
+        "totalPriceCents": 134,
+        "isDiscount": false,
+        "taxabilityCode": "F",
+        "categoryHint": "Groceries"
+      },
+      {
+        "lineNo": 3,
+        "rawText": "HP PRINTER PAPER",
+        "name": "HP Printer Paper",
+        "brand": "HP",
+        "canonicalProduct": "printer paper",
+        "quantity": 1,
+        "unit": "ea",
+        "unitPriceCents": 899,
+        "totalPriceCents": 899,
+        "isDiscount": false,
+        "taxabilityCode": "T",
+        "categoryHint": "Office supplies"
+      }
+    ]
+  },
+  "548d26f45deeb45233fc5289b1a96352d17be11f10c0047f6fdbde471d575e07": {
+    "fail": "Simulated model failure (e2e fixture)"
+  },
+  "4ba7f5fc6aec2ba12d038aaa827c9554c16264b41bc760eac86abeb89e37be6b": {
+    "merchant": "Corner Cafe",
+    "storeAddressRaw": "88 Oak Ave, Boulder, CO 80301",
+    "storeCity": "Boulder",
+    "storeState": "CO",
+    "storePostal": "80301",
+    "storeCountry": "US",
+    "receiptDate": "2026-06-08",
+    "subtotalCents": 400,
+    "taxCents": 0,
+    "tipCents": null,
+    "totalCents": 400,
+    "currency": "USD",
+    "confidence": 0.95,
+    "lineItems": [
+      {
+        "lineNo": 1,
+        "rawText": "DRIP COFFEE",
+        "name": "Drip Coffee",
+        "brand": null,
+        "canonicalProduct": "coffee",
+        "quantity": 1,
+        "unit": "ea",
+        "unitPriceCents": 400,
+        "totalPriceCents": 400,
+        "isDiscount": false,
+        "taxabilityCode": "T",
+        "categoryHint": "Dining out"
+      }
+    ]
+  }
+}

@@ -1,0 +1,1127 @@
+/**
+ * ReceiptApiService - receipt CRUD + capture upload + live cache
+ * (receipt plan 1, Phase 2).
+ *
+ * Budget-scoped list cache kept fresh by SSE `receipt` / `receipt-bulk`
+ * events with VERSION-GATED application (plan 7.5 reliability rules):
+ * an event applies only when its summary version exceeds the locally
+ * cached one, so duplicate or out-of-order delivery is a no-op. Missed
+ * events heal via reconnection cache clear + refetch-on-load; the
+ * processing-card poll fallback lives in useReceipts.
+ */
+
+import { BehaviorSubject, Subject } from 'rxjs';
+import { ApiClient } from '@/services/api/ApiClient';
+import { EntityStateStore } from '@/services/api/EntityStateStore';
+import { dataSyncSSE } from '@/services/DataSyncSSEService';
+import { fetchWithAuth } from '@/services/api/fetchWithAuth';
+import type {
+  Receipt,
+  ReceiptLineItem,
+  ReceiptSummary,
+  ReceiptBatchCounts,
+  ReceiptInsightsDashboard,
+  ReceiptProductDetail,
+  ReceiptRecap,
+  ReceiptShareSettings,
+  ReceiptShareArea,
+  CommunityDashboard,
+  CommunityProductCheck,
+  CommunityProductSeries,
+  CommunityGeoLevel,
+  StoreGrid,
+} from '@my-eb-app/shared/schemas/budget-tracker';
+import type { ApiCallOptions } from '@/core/hooks/useApiRequest';
+
+/** A `receipt-batch` SSE update (excessive tier, Plan 3): counts only. */
+export interface ReceiptBatchUpdate {
+  operation: 'progress' | 'complete';
+  budgetId: string;
+  batchId: string;
+  counts: ReceiptBatchCounts;
+}
+
+/** Authoritative batch state (triage screen + progress poll fallback). */
+export interface ReceiptBatchState {
+  batchId: string;
+  counts: ReceiptBatchCounts;
+  receipts: Receipt[];
+}
+
+/** One bulk-link candidate (Plan 3 B-3 "Matched events"): a parsed, unlinked
+ * backfill receipt and the strongest suggestion the engine found for it. */
+export interface ReceiptMatchCandidate {
+  receiptId: string;
+  merchant: string | null;
+  total: number | null;
+  date: string | null;
+  suggestion: {
+    stage: 'transaction' | 'merchant' | 'matcher';
+    confidence: 'high' | 'medium';
+    schId: string;
+    pos: number;
+    histId?: string;
+    txHash?: string;
+    itemId: string;
+    itemName: string;
+    eventDate?: string;
+  };
+}
+
+export interface ReceiptQuota {
+  /** Whether a scan can start now. Free: count remaining > 0 AND AI budget can
+   * cover a scan. Premium: AI budget can cover a scan. Drives the scan button's
+   * disabled state for both tiers. */
+  canScan: boolean;
+  isPremium: boolean;
+  /** Free-tier scan count on-ramp ("X of N scans left"). null for premium,
+   * which has no count cap (bounded by the shared monthly AI budget instead). */
+  used: number | null;
+  limit: number | null;
+  remaining: number | null;
+}
+
+export interface ReceiptListState {
+  budgetId: string;
+  receipts: Receipt[];
+  reviewCount: number;
+}
+
+interface UploadResponse {
+  receipt: Receipt;
+  duplicateWarning: boolean;
+  quota: { used: number; limit: number; isPremium: boolean };
+}
+
+export interface ReceiptSuggestion {
+  stage: 'transaction' | 'merchant' | 'matcher';
+  confidence: 'high' | 'medium';
+  autoAttach: boolean;
+  schId: string;
+  pos: number;
+  histId?: string;
+  txHash?: string;
+  itemId: string;
+  itemName: string;
+  eventDate?: string;
+}
+
+/** Server-side list sort + filters (Plan 1 7.4). All optional; an all-empty
+ * query is the default view (receipt date, newest first, no filter). */
+export interface ReceiptListQuery {
+  sort?: 'date' | 'amount' | 'merchant';
+  dir?: 'asc' | 'desc';
+  attachment?: 'attached' | 'resolved' | 'unattached';
+  merchant?: string;
+  account?: string;
+  notItemized?: boolean;
+  review?: boolean;
+}
+
+/** True when the query asks for anything beyond the default (date desc, no
+ * filter), i.e. the list must be served from the backend rather than the
+ * SSE-cached default view. */
+export function isActiveReceiptQuery(q: ReceiptListQuery): boolean {
+  return Boolean(
+    q.attachment ||
+      q.merchant ||
+      q.account ||
+      q.notItemized ||
+      q.review ||
+      (q.sort && q.sort !== 'date') ||
+      (q.dir && q.dir !== 'desc'),
+  );
+}
+
+/** Plan 5 Phase 2 (R7): the proposed original purchase for an unlinked refund. */
+export interface RefundSuggestion {
+  originalId: string;
+  merchant: string | null;
+  date: string | null;
+  totalCents: number | null;
+}
+
+export interface ReceiptSettlementCandidate {
+  receiptId: string;
+  receiptMerchant: string | null;
+  receiptDate: string;
+  receiptTotal: number;
+  bankHash: string;
+  bankDescription: string;
+  bankDate: string;
+  bankAmount: number;
+  tipDelta: number;
+  lowConfidence: boolean;
+}
+
+/** Merge a summary event into a cached receipt, version-gated. */
+export function applyReceiptSummary(
+  current: Receipt | undefined,
+  summary: ReceiptSummary,
+): Receipt | undefined {
+  if (!current) return undefined;
+  if (summary.ver <= (current.ver ?? 0)) return current; // stale/duplicate: no-op
+  return {
+    ...current,
+    ver: summary.ver,
+    pst: summary.pst,
+    mer: summary.mer ?? current.mer,
+    dt: summary.dt ?? current.dt,
+    tot: summary.tot ?? current.tot,
+    schId: summary.schId,
+    pos: summary.pos,
+    histId: summary.histId,
+    mode: summary.mode,
+    lineCount: summary.lineCount,
+    review: summary.review,
+    adj: summary.adj ?? current.adj,
+  };
+}
+
+export class ReceiptApiService {
+  private static instance: ReceiptApiService;
+  private apiClient = ApiClient.getInstance();
+
+  private listSubject = new BehaviorSubject<ReceiptListState | null>(null);
+  public readonly list$ = this.listSubject.asObservable();
+
+  // Excessive-tier batch updates (Plan 3): the triage screen and any
+  // progress UI subscribe; transient, no replay (lossy by design).
+  private batchUpdatesSubject = new Subject<ReceiptBatchUpdate>();
+  public readonly batchUpdates$ = this.batchUpdatesSubject.asObservable();
+
+  // Live-refresh signal for DERIVED receipt views (the Insights dashboard,
+  // Plan 2 2.0b): fires the budgetId whenever any receipt event for that
+  // budget arrives, or null on SSE reconnect (global invalidation). Decoupled
+  // from list$ on purpose - it must fire even when the receipts LIST is not
+  // loaded for that budget (the user can be on Insights without ever having
+  // opened the Receipts tab), so subscribers debounce + refetch on their own.
+  private receiptsChangedSubject = new Subject<string | null>();
+  public readonly receiptsChanged$ = this.receiptsChangedSubject.asObservable();
+
+  private thumbnailUrls = new Map<string, string>();
+
+  // Monotonic token so overlapping loadList calls cannot clobber newer cache
+  // state with an older response: only the latest dispatched request applies.
+  private loadListToken = 0;
+
+  // Ids of receipts whose cached row is the optimistic SSE-created PLACEHOLDER
+  // (synthetic: hardcoded cur 'USD', no real lines). A real fetched/detail row
+  // for the same id must win at EQUAL version (mergeFull is `ver >=`), so we
+  // never let the placeholder's guessed fields stick once real data arrives.
+  private syntheticIds = new Set<string>();
+
+  private constructor() {
+    EntityStateStore.getInstance().sseReconnected$.subscribe(() => {
+      // Missed-event healing: drop the cache; pages refetch on demand
+      this.listSubject.next(null);
+      // Global invalidation for derived views (insights): they may have missed
+      // receipt events while disconnected, so refetch regardless of budget.
+      this.receiptsChangedSubject.next(null);
+    });
+
+    dataSyncSSE.subscribe('receipt', (event) =>
+      this.handleReceiptEvent(
+        event as {
+          operation: string;
+          budgetId: string;
+          entityId: string;
+          data: ReceiptSummary;
+        },
+      ),
+    );
+    dataSyncSSE.subscribe('receipt-bulk', (event) =>
+      this.handleReceiptBulkEvent(
+        event as { budgetId: string; data: ReceiptSummary[] },
+      ),
+    );
+    dataSyncSSE.subscribe('receipt-batch', (event) =>
+      this.handleReceiptBatchEvent(
+        event as {
+          operation: 'progress' | 'complete';
+          budgetId: string;
+          data: { batchId: string; counts: ReceiptBatchCounts };
+        },
+      ),
+    );
+  }
+
+  static getInstance(): ReceiptApiService {
+    if (!ReceiptApiService.instance) {
+      ReceiptApiService.instance = new ReceiptApiService();
+    }
+    return ReceiptApiService.instance;
+  }
+
+  /** @internal test seam */
+  static _resetForTesting(): void {
+    ReceiptApiService.instance = undefined as unknown as ReceiptApiService;
+  }
+
+  get currentList(): ReceiptListState | null {
+    return this.listSubject.value;
+  }
+
+  /** @internal exposed for SSE handler tests */
+  _setListForTesting(state: ReceiptListState | null): void {
+    this.listSubject.next(state);
+  }
+
+  handleReceiptEvent(event: {
+    operation: string;
+    budgetId: string;
+    entityId: string;
+    data: ReceiptSummary;
+  }): void {
+    // Signal derived views BEFORE the list-state early return: the Insights
+    // dashboard must learn about the change even when the receipts list is not
+    // loaded for this budget.
+    this.receiptsChangedSubject.next(event.budgetId);
+    const state = this.listSubject.value;
+    if (!state || state.budgetId !== event.budgetId) return;
+
+    if (event.operation === 'deleted') {
+      this.syntheticIds.delete(event.entityId);
+      this.listSubject.next({
+        ...state,
+        receipts: state.receipts.filter((r) => r.id !== event.entityId),
+        reviewCount: state.receipts.find(
+          (r) => r.id === event.entityId && r.review,
+        )
+          ? Math.max(0, state.reviewCount - 1)
+          : state.reviewCount,
+      });
+      return;
+    }
+
+    if (event.operation === 'created') {
+      if (state.receipts.some((r) => r.id === event.entityId)) return;
+      const summary = event.data;
+      const created: Receipt = {
+        id: summary.id,
+        bgt: summary.bgt,
+        ver: summary.ver,
+        pst: summary.pst,
+        mer: summary.mer,
+        dt: summary.dt,
+        tot: summary.tot,
+        schId: summary.schId,
+        pos: summary.pos,
+        histId: summary.histId,
+        mode: summary.mode,
+        lineCount: summary.lineCount,
+        review: summary.review,
+        dismissed: [],
+        cur: 'USD',
+        corrected: false,
+        segs: 1,
+        src: 'camera',
+        pdf: false,
+        cre: new Date(),
+        upd: new Date(),
+      } as Receipt;
+      this.syntheticIds.add(created.id);
+      this.listSubject.next({
+        ...state,
+        receipts: [created, ...state.receipts],
+      });
+      return;
+    }
+
+    // updated: version-gated merge
+    let reviewDelta = 0;
+    const receipts = state.receipts.map((r) => {
+      if (r.id !== event.entityId) return r;
+      const next = applyReceiptSummary(r, event.data);
+      if (next && next !== r) {
+        reviewDelta += (next.review ? 1 : 0) - (r.review ? 1 : 0);
+      }
+      return next ?? r;
+    });
+    this.listSubject.next({
+      ...state,
+      receipts,
+      reviewCount: Math.max(0, state.reviewCount + reviewDelta),
+    });
+  }
+
+  handleReceiptBulkEvent(event: {
+    budgetId: string;
+    data: ReceiptSummary[];
+  }): void {
+    this.receiptsChangedSubject.next(event.budgetId);
+    const state = this.listSubject.value;
+    if (!state || state.budgetId !== event.budgetId) return;
+    const byId = new Map(event.data.map((s) => [s.id, s]));
+    let reviewDelta = 0;
+    const receipts = state.receipts.map((r) => {
+      const summary = byId.get(r.id);
+      if (!summary) return r;
+      const next = applyReceiptSummary(r, summary);
+      if (next && next !== r) {
+        reviewDelta += (next.review ? 1 : 0) - (r.review ? 1 : 0);
+      }
+      return next ?? r;
+    });
+    this.listSubject.next({
+      ...state,
+      receipts,
+      reviewCount: Math.max(0, state.reviewCount + reviewDelta),
+    });
+  }
+
+  /**
+   * Excessive tier (Plan 3): batch progress/complete carry counts only,
+   * never per-receipt rows. Progress feeds subscribers (triage screen,
+   * progress UI); complete additionally triggers ONE list refetch so the
+   * batch's new receipts appear for every connected member without the
+   * per-entity event storm the tier exists to avoid.
+   */
+  handleReceiptBatchEvent(event: {
+    operation: 'progress' | 'complete';
+    budgetId: string;
+    data: { batchId: string; counts: ReceiptBatchCounts };
+  }): void {
+    this.batchUpdatesSubject.next({
+      operation: event.operation,
+      budgetId: event.budgetId,
+      batchId: event.data.batchId,
+      counts: event.data.counts,
+    });
+    if (event.operation === 'complete') {
+      // A backfill finished landing: refresh derived views (insights) and, if
+      // the list is loaded for this budget, refetch it too.
+      this.receiptsChangedSubject.next(event.budgetId);
+      if (this.listSubject.value?.budgetId === event.budgetId) {
+        void this.loadList(event.budgetId).catch(() => {
+          // Refetch is best-effort; focus/reconnect healing is the backstop.
+        });
+      }
+    }
+  }
+
+  // ==========================================================================
+  // API calls (all mutations accept (opts) for correlation flow)
+  // ==========================================================================
+
+  /**
+   * Server-side sort + filter + paging query (Plan 1 7.4; infinite scroll).
+   * Unlike loadList, this does NOT write the shared SSE cache: the list is
+   * served page-by-page from here (useReceipts accumulates the pages), so the
+   * cache stays a separate concern owned by RefundLinkSection and the bulk
+   * backfill flow. The caller pages via limit/offset and treats a full page
+   * (returned count === limit) as "there may be more" and a short page as the
+   * end. `reviewCount` is the budget-wide needs-review count (unaffected by the
+   * filter), so the review chip can read it from any page response.
+   */
+  async queryList(
+    budgetId: string,
+    query: ReceiptListQuery,
+    limit = 50,
+    offset = 0,
+  ): Promise<{ receipts: Receipt[]; reviewCount: number }> {
+    const params = new URLSearchParams();
+    if (query.sort) params.set('sort', query.sort);
+    if (query.dir) params.set('dir', query.dir);
+    if (query.attachment) params.set('attachment', query.attachment);
+    if (query.merchant) params.set('merchant', query.merchant);
+    if (query.account) params.set('account', query.account);
+    if (query.notItemized) params.set('notItemized', 'true');
+    if (query.review) params.set('review', 'true');
+    params.set('limit', String(limit));
+    params.set('offset', String(offset));
+    const response = await this.apiClient.request<{
+      receipts: Receipt[];
+      reviewCount?: number;
+    }>('GET', `/api/budgets/${budgetId}/receipts?${params.toString()}`);
+    return {
+      receipts: response.receipts,
+      reviewCount: response.reviewCount ?? 0,
+    };
+  }
+
+  async loadList(
+    budgetId: string,
+    review?: boolean,
+  ): Promise<ReceiptListState> {
+    // Tag this request; only the newest one is allowed to write the cache.
+    const token = ++this.loadListToken;
+    const query = review !== undefined ? `?review=${review}` : '';
+    const response = await this.apiClient.request<{
+      receipts: Receipt[];
+      reviewCount: number;
+    }>('GET', `/api/budgets/${budgetId}/receipts${query}`);
+    const state: ReceiptListState = {
+      budgetId,
+      receipts: response.receipts,
+      reviewCount: response.reviewCount,
+    };
+    // Drop a stale resolution: a newer loadList was dispatched after this one,
+    // so applying this older response would clobber the fresher cache.
+    if (review === undefined && token === this.loadListToken) {
+      this.listSubject.next(state);
+    }
+    return state;
+  }
+
+  /**
+   * Insights dashboard (Plan 2, Phase 2.0b). The backend gates the premium
+   * cards by the viewer's subscription, so a free viewer gets the hero plus
+   * null premium cards (rendered as locked previews). Read-only.
+   */
+  async getInsights(budgetId: string): Promise<ReceiptInsightsDashboard> {
+    return this.apiClient.request<ReceiptInsightsDashboard>(
+      'GET',
+      `/api/budgets/${budgetId}/receipts/insights`,
+    );
+  }
+
+  /** Per-product detail (Plan 2 section 3.2). Premium-gated server-side. */
+  async getProductDetail(
+    budgetId: string,
+    product: string,
+  ): Promise<ReceiptProductDetail> {
+    return this.apiClient.request<ReceiptProductDetail>(
+      'GET',
+      `/api/budgets/${budgetId}/receipts/insights/products/${encodeURIComponent(product)}`,
+    );
+  }
+
+  /**
+   * Year in Receipts recap (Plan 2, Phase 2.0c), computed on demand. The
+   * backend returns the headline counters for everyone and nulls the rich
+   * stats for free viewers (the deck renders those as a locked preview).
+   */
+  async getRecapYear(budgetId: string, year: string): Promise<ReceiptRecap> {
+    return this.apiClient.request<ReceiptRecap>(
+      'GET',
+      `/api/budgets/${budgetId}/receipts/insights/recap/year/${year}`,
+    );
+  }
+
+  /** Month in Receipts recap (Plan 2, Phase 2.0c). `month` is 'YYYY-MM'. */
+  async getRecapMonth(budgetId: string, month: string): Promise<ReceiptRecap> {
+    return this.apiClient.request<ReceiptRecap>(
+      'GET',
+      `/api/budgets/${budgetId}/receipts/insights/recap/month/${month}`,
+    );
+  }
+
+  async getDetail(
+    budgetId: string,
+    receiptId: string,
+  ): Promise<{ receipt: Receipt; lines: ReceiptLineItem[] }> {
+    return this.apiClient.request(
+      'GET',
+      `/api/budgets/${budgetId}/receipts/${receiptId}`,
+    );
+  }
+
+  async getQuota(budgetId: string): Promise<ReceiptQuota> {
+    return this.apiClient.request(
+      'GET',
+      `/api/budgets/${budgetId}/receipts/quota`,
+    );
+  }
+
+  // Account-level "share my receipts" toggle (Plan 2 decisions 7/8/10). Not
+  // budget-scoped: the consent is per user. Feeds Plan 2.5's community pool.
+  async getShareSettings(): Promise<ReceiptShareSettings> {
+    return this.apiClient.request('GET', `/api/receipt-sharing`);
+  }
+
+  async setShareSettings(enabled: boolean): Promise<ReceiptShareSettings> {
+    return this.apiClient.request('PUT', `/api/receipt-sharing`, { enabled });
+  }
+
+  /** Save the user's self-specified community area (Plan 2.5). */
+  async setShareArea(area: ReceiptShareArea): Promise<ReceiptShareSettings> {
+    return this.apiClient.request('PUT', `/api/receipt-sharing`, { area });
+  }
+
+  /**
+   * Community prices / Shared Receipts (Plan 2.5). Served from the published,
+   * k-anonymized rollups only; the backend enforces the data-for-data access
+   * gate and returns eligible:false with no pooled data for a non-contributing
+   * viewer (so the app renders the locked / opt-in state). Read-only.
+   */
+  async getCommunityDashboard(
+    budgetId: string,
+    geo?: CommunityGeoLevel,
+  ): Promise<CommunityDashboard> {
+    const query = geo ? `?geo=${geo}` : '';
+    return this.apiClient.request<CommunityDashboard>(
+      'GET',
+      `/api/budgets/${budgetId}/receipts/community${query}`,
+    );
+  }
+
+  /**
+   * Weekly community price series for one product at one geo level (chart 1).
+   * Served from the published rollups only, behind the same data-for-data gate;
+   * a suppressed series (no published cell for the level/area) comes back with
+   * `suppressed: true` and no weeks. Read-only.
+   */
+  async getCommunitySeries(
+    budgetId: string,
+    product: string,
+    geo?: CommunityGeoLevel,
+  ): Promise<CommunityProductSeries> {
+    const query = geo ? `?geo=${geo}` : '';
+    return this.apiClient.request<CommunityProductSeries>(
+      'GET',
+      `/api/budgets/${budgetId}/receipts/community/series/${encodeURIComponent(
+        product,
+      )}${query}`,
+    );
+  }
+
+  /**
+   * Store cheat-sheet (chart 3): the viewer's per-store unit prices for their
+   * repeat products + the area median. Per-store data is their own; the area
+   * column is gated (eligible:false -> no area median). `geo` pins the area
+   * column to one level (else finest published). Read-only.
+   */
+  async getStoreGrid(
+    budgetId: string,
+    geo?: CommunityGeoLevel,
+  ): Promise<StoreGrid> {
+    const query = geo ? `?geo=${geo}` : '';
+    return this.apiClient.request<StoreGrid>(
+      'GET',
+      `/api/budgets/${budgetId}/receipts/community/store-grid${query}`,
+    );
+  }
+
+  /** Per-product Community Price Check for the product-detail block. */
+  async getCommunityProductCheck(
+    budgetId: string,
+    product: string,
+  ): Promise<CommunityProductCheck> {
+    return this.apiClient.request<CommunityProductCheck>(
+      'GET',
+      `/api/budgets/${budgetId}/receipts/community/price/${encodeURIComponent(product)}`,
+    );
+  }
+
+  async upload(
+    budgetId: string,
+    imageBase64: string,
+    mimeType: string,
+    attachment?: { schId: string; pos: number; histId?: string },
+    opts?: ApiCallOptions,
+    /** Long receipts: extra overlapping photos of the SAME receipt,
+     * top-to-bottom order; merged into one parse server-side. For an
+     * oversized PDF (extras.segmentMode 'distinct') these are non-overlapping
+     * rasterized pages instead. */
+    additionalImagesBase64?: string[],
+    /** Electronic receipt + capture-source metadata (Plan 4). `pdfBase64` is
+     * the original document (parsed natively); `imageBase64` then carries the
+     * rendered first page. `src` is the capture method. */
+    extras?: {
+      src?: 'camera' | 'library' | 'file' | 'share';
+      pdfBase64?: string;
+      segmentMode?: 'overlap' | 'distinct';
+    },
+  ): Promise<UploadResponse> {
+    const response = await this.apiClient.request<UploadResponse>(
+      'POST',
+      `/api/budgets/${budgetId}/receipts`,
+      {
+        imageBase64,
+        mimeType,
+        ...(additionalImagesBase64?.length && { additionalImagesBase64 }),
+        ...(extras?.pdfBase64 && { pdfBase64: extras.pdfBase64 }),
+        ...(extras?.src && { src: extras.src }),
+        ...(extras?.segmentMode && { segmentMode: extras.segmentMode }),
+        ...attachment,
+      },
+      { correlationId: opts?.correlationId, timeoutMs: 30000 },
+    );
+    // Seed the cache so the processing card appears instantly. mergeFull
+    // dedupes by id: the SSE receipt.created event (published post-commit)
+    // can arrive BEFORE this HTTP response.
+    this.mergeFull(response.receipt);
+    return response;
+  }
+
+  // ==========================================================================
+  // Plan 3 bulk backfill: layer-1 precheck, batch upload, status, complete
+  // ==========================================================================
+
+  /** Layer-1 dedup: which of these file shas already exist in the budget? */
+  async precheck(budgetId: string, shas: string[]): Promise<string[]> {
+    if (shas.length === 0) return [];
+    const response = await this.apiClient.request<{ known: string[] }>(
+      'POST',
+      `/api/budgets/${budgetId}/receipts/precheck`,
+      { shas },
+    );
+    return response.known;
+  }
+
+  /**
+   * Upload one file as part of a backfill batch. Unlike upload(), this does
+   * NOT seed the list cache: batch rows are in the excessive SSE tier and
+   * the triage screen / batch-complete refetch own their display, so we do
+   * not want 156 processing cards fanning into the main list one by one.
+   */
+  async uploadToBatch(
+    budgetId: string,
+    imageBase64: string,
+    mimeType: string,
+    uploadBatchId: string,
+    opts?: ApiCallOptions,
+  ): Promise<UploadResponse> {
+    return this.apiClient.request<UploadResponse>(
+      'POST',
+      `/api/budgets/${budgetId}/receipts`,
+      { imageBase64, mimeType, uploadBatchId },
+      { correlationId: opts?.correlationId, timeoutMs: 30000 },
+    );
+  }
+
+  /** Authoritative batch state for the triage screen / progress poll. */
+  async getBatchStatus(
+    budgetId: string,
+    batchId: string,
+  ): Promise<ReceiptBatchState> {
+    const response = await this.apiClient.request<{
+      batchId: string;
+      counts: ReceiptBatchCounts;
+      receipts: Receipt[];
+    }>('GET', `/api/budgets/${budgetId}/receipts/batch/${batchId}`);
+    return response;
+  }
+
+  /** Terminal signal: emits one receipt-batch complete to all members. */
+  async completeBatch(
+    budgetId: string,
+    batchId: string,
+  ): Promise<ReceiptBatchCounts> {
+    const response = await this.apiClient.request<{
+      batchId: string;
+      counts: ReceiptBatchCounts;
+    }>('POST', `/api/budgets/${budgetId}/receipts/batch/${batchId}/complete`);
+    return response.counts;
+  }
+
+  // -- Triage bulk actions (Plan 3 B-2). Batch rows are SSE-suppressed, so
+  // callers refetch batch status on success rather than awaiting SSE. --
+
+  /** Discard every duplicate-flagged (held or fingerprint) row in a batch. */
+  async discardBatchDuplicates(
+    budgetId: string,
+    batchId: string,
+    opts?: ApiCallOptions,
+  ): Promise<{ deletedCount: number; counts: ReceiptBatchCounts }> {
+    return this.apiClient.request(
+      'POST',
+      `/api/budgets/${budgetId}/receipts/batch/${batchId}/discard-duplicates`,
+      undefined,
+      { correlationId: opts?.correlationId },
+    );
+  }
+
+  /** Retry every failed row in a batch (F -> P, bounded re-parse). */
+  async retryBatchFailed(
+    budgetId: string,
+    batchId: string,
+    opts?: ApiCallOptions,
+  ): Promise<{ retried: number; counts: ReceiptBatchCounts }> {
+    return this.apiClient.request(
+      'POST',
+      `/api/budgets/${budgetId}/receipts/batch/${batchId}/retry-failed`,
+      undefined,
+      { correlationId: opts?.correlationId },
+    );
+  }
+
+  /** Bulk-link candidates for a finished batch (the "Matched events" group).
+   * Computed on demand (expensive vs counts), so the triage screen fetches it
+   * once when parsing settles, not on every status poll. */
+  async getBatchMatchedEvents(
+    budgetId: string,
+    batchId: string,
+  ): Promise<ReceiptMatchCandidate[]> {
+    const response = await this.apiClient.request<{
+      candidates: ReceiptMatchCandidate[];
+    }>(
+      'GET',
+      `/api/budgets/${budgetId}/receipts/batch/${batchId}/matched-events`,
+    );
+    return response.candidates;
+  }
+
+  /** Link the accepted matches in one atomic call (Annotation mode). Batch
+   * rows are SSE-suppressed in general, but bulk-attach rides the bulk tier,
+   * so the linked rows refresh the main list; the triage screen also refetches
+   * its status + matched-events on success. */
+  async bulkAttach(
+    budgetId: string,
+    batchId: string,
+    targets: Array<{
+      receiptId: string;
+      schId: string;
+      pos: number;
+      histId?: string;
+      txHash?: string;
+      stage?: 'transaction' | 'merchant' | 'matcher';
+    }>,
+    opts?: ApiCallOptions,
+  ): Promise<{ attached: number; skipped: number }> {
+    return this.apiClient.request(
+      'POST',
+      `/api/budgets/${budgetId}/receipts/batch/${batchId}/bulk-attach`,
+      { targets },
+      { correlationId: opts?.correlationId },
+    );
+  }
+
+  /** Keep a held near-duplicate: H -> P + re-parse. */
+  async keepHeld(
+    budgetId: string,
+    receiptId: string,
+    opts?: ApiCallOptions,
+  ): Promise<Receipt> {
+    const response = await this.apiClient.request<{ receipt: Receipt }>(
+      'POST',
+      `/api/budgets/${budgetId}/receipts/${receiptId}/keep`,
+      undefined,
+      { correlationId: opts?.correlationId },
+    );
+    return response.receipt;
+  }
+
+  async updateFields(
+    budgetId: string,
+    receiptId: string,
+    patch: Record<string, unknown>,
+    opts?: ApiCallOptions,
+  ): Promise<Receipt> {
+    const response = await this.apiClient.request<{ receipt: Receipt }>(
+      'PATCH',
+      `/api/budgets/${budgetId}/receipts/${receiptId}`,
+      patch,
+      { correlationId: opts?.correlationId },
+    );
+    this.mergeFull(response.receipt);
+    return response.receipt;
+  }
+
+  async replaceLines(
+    budgetId: string,
+    receiptId: string,
+    lines: Array<Record<string, unknown>>,
+    ver?: number,
+    opts?: ApiCallOptions,
+  ): Promise<Receipt> {
+    const response = await this.apiClient.request<{ receipt: Receipt }>(
+      'PUT',
+      `/api/budgets/${budgetId}/receipts/${receiptId}/lines`,
+      { lines, ver },
+      { correlationId: opts?.correlationId },
+    );
+    this.mergeFull(response.receipt);
+    return response.receipt;
+  }
+
+  /**
+   * Plan 5 (R1/R5): mark this receipt as a refund/credit for `adj` (the
+   * original it adjusts), or unlink with `adj = null`. The tax report nets at
+   * query time; the changed row comes back to merge + confirm over SSE.
+   */
+  async setAdjusts(
+    budgetId: string,
+    receiptId: string,
+    adj: string | null,
+    ver?: number,
+    opts?: ApiCallOptions,
+  ): Promise<Receipt> {
+    const response = await this.apiClient.request<{ receipt: Receipt }>(
+      'PUT',
+      `/api/budgets/${budgetId}/receipts/${receiptId}/adjusts`,
+      { adj, ver },
+      { correlationId: opts?.correlationId },
+    );
+    this.mergeFull(response.receipt);
+    return response.receipt;
+  }
+
+  async retryParse(
+    budgetId: string,
+    receiptId: string,
+    opts?: ApiCallOptions,
+  ): Promise<Receipt> {
+    const response = await this.apiClient.request<{ receipt: Receipt }>(
+      'POST',
+      `/api/budgets/${budgetId}/receipts/${receiptId}/retry-parse`,
+      undefined,
+      { correlationId: opts?.correlationId },
+    );
+    this.mergeFull(response.receipt);
+    return response.receipt;
+  }
+
+  async delete(
+    budgetId: string,
+    receiptId: string,
+    opts?: ApiCallOptions,
+  ): Promise<void> {
+    await this.apiClient.request(
+      'DELETE',
+      `/api/budgets/${budgetId}/receipts/${receiptId}`,
+      undefined,
+      { correlationId: opts?.correlationId },
+    );
+    const state = this.listSubject.value;
+    if (state && state.budgetId === budgetId) {
+      this.listSubject.next({
+        ...state,
+        receipts: state.receipts.filter((r) => r.id !== receiptId),
+      });
+    }
+  }
+
+  // ==========================================================================
+  // Phase 3: suggestions, link/unlink, reconciliation (7.3/7.7)
+  // ==========================================================================
+
+  async getSuggestions(
+    budgetId: string,
+    receiptId: string,
+  ): Promise<{
+    suggestions: ReceiptSuggestion[];
+    bnkOffer?: { itemId: string; itemName: string; merchant: string };
+  }> {
+    return this.apiClient.request(
+      'GET',
+      `/api/budgets/${budgetId}/receipts/${receiptId}/suggestions`,
+    );
+  }
+
+  /**
+   * Plan 5 Phase 2 (R7): the deterministic matcher's proposed original for an
+   * unlinked refund, or null. A proposal only - applying it is the user's
+   * setAdjusts call (R5: app proposes, user confirms).
+   */
+  async getRefundSuggestion(
+    budgetId: string,
+    receiptId: string,
+  ): Promise<{ suggestion: RefundSuggestion | null }> {
+    return this.apiClient.request(
+      'GET',
+      `/api/budgets/${budgetId}/receipts/${receiptId}/refund-suggestion`,
+    );
+  }
+
+  async attach(
+    budgetId: string,
+    receiptId: string,
+    target: {
+      schId: string;
+      pos: number;
+      mode: 'A' | 'R';
+      histId?: string;
+      txHash?: string;
+      ver?: number;
+      source?: 'suggestion' | 'auto' | 'manual' | 'override';
+      stage?: 'transaction' | 'merchant' | 'matcher';
+    },
+    opts?: ApiCallOptions,
+  ): Promise<Receipt> {
+    const response = await this.apiClient.request<{ receipt: Receipt }>(
+      'POST',
+      `/api/budgets/${budgetId}/receipts/${receiptId}/attach`,
+      target,
+      { correlationId: opts?.correlationId },
+    );
+    this.mergeFull(response.receipt);
+    return response.receipt;
+  }
+
+  async detach(
+    budgetId: string,
+    receiptId: string,
+    options?: { ver?: number; wasAutoAttach?: boolean },
+    opts?: ApiCallOptions,
+  ): Promise<{ receipt: Receipt; removedTransaction: boolean }> {
+    const response = await this.apiClient.request<{
+      receipt: Receipt;
+      removedTransaction: boolean;
+    }>(
+      'POST',
+      `/api/budgets/${budgetId}/receipts/${receiptId}/detach`,
+      options ?? {},
+      { correlationId: opts?.correlationId },
+    );
+    this.mergeFull(response.receipt);
+    return response;
+  }
+
+  async acceptBnkOffer(
+    budgetId: string,
+    receiptId: string,
+    itemId: string,
+    opts?: ApiCallOptions,
+  ): Promise<void> {
+    await this.apiClient.request(
+      'POST',
+      `/api/budgets/${budgetId}/receipts/${receiptId}/accept-bnk-offer`,
+      { itemId },
+      { correlationId: opts?.correlationId },
+    );
+  }
+
+  async listForAttachment(
+    budgetId: string,
+    where: { schId?: string; pos?: number; histId?: string },
+  ): Promise<Receipt[]> {
+    const params = new URLSearchParams();
+    if (where.schId) params.set('schId', where.schId);
+    if (where.pos !== undefined) params.set('pos', String(where.pos));
+    if (where.histId) params.set('histId', where.histId);
+    const response = await this.apiClient.request<{ receipts: Receipt[] }>(
+      'GET',
+      `/api/budgets/${budgetId}/receipts-for-attachment?${params.toString()}`,
+    );
+    return response.receipts;
+  }
+
+  async countForSchedules(
+    budgetId: string,
+    scheduleIds: string[],
+  ): Promise<number> {
+    if (scheduleIds.length === 0) return 0;
+    const response = await this.apiClient.request<{ count: number }>(
+      'GET',
+      `/api/budgets/${budgetId}/receipts-count-for-schedules?scheduleIds=${scheduleIds.join(',')}`,
+    );
+    return response.count;
+  }
+
+  async reconcileCheck(
+    budgetId: string,
+    transactions: Array<{
+      hash: string;
+      date: string;
+      description: string;
+      amount: number;
+      accountId?: string;
+    }>,
+  ): Promise<ReceiptSettlementCandidate[]> {
+    const response = await this.apiClient.request<{
+      candidates: ReceiptSettlementCandidate[];
+    }>('POST', `/api/budgets/${budgetId}/receipts/reconcile-check`, {
+      transactions,
+    });
+    return response.candidates;
+  }
+
+  async reconcileApply(
+    budgetId: string,
+    receiptId: string,
+    bank: { hash: string; date: string; description: string; amount: number },
+    opts?: ApiCallOptions,
+  ): Promise<Receipt> {
+    const response = await this.apiClient.request<{ receipt: Receipt }>(
+      'POST',
+      `/api/budgets/${budgetId}/receipts/${receiptId}/reconcile`,
+      { bank },
+      { correlationId: opts?.correlationId },
+    );
+    this.mergeFull(response.receipt);
+    return response.receipt;
+  }
+
+  async reconcileDismiss(
+    budgetId: string,
+    receiptId: string,
+    bankHash: string,
+    opts?: ApiCallOptions,
+  ): Promise<void> {
+    await this.apiClient.request(
+      'POST',
+      `/api/budgets/${budgetId}/receipts/${receiptId}/reconcile-dismiss`,
+      { bankHash },
+      { correlationId: opts?.correlationId },
+    );
+  }
+
+  /** Refetch one receipt and merge (processing-card poll fallback). */
+  async refreshOne(budgetId: string, receiptId: string): Promise<Receipt> {
+    const { receipt } = await this.getDetail(budgetId, receiptId);
+    this.mergeFull(receipt);
+    return receipt;
+  }
+
+  /**
+   * Merge a REAL (fetched/detail/mutation-response) receipt into the cache.
+   * Callers only ever pass real rows here, so an incoming row supersedes a
+   * synthetic SSE-created placeholder for the same id even at EQUAL version,
+   * and clears the placeholder marker.
+   */
+  private mergeFull(receipt: Receipt): void {
+    const state = this.listSubject.value;
+    if (!state || state.budgetId !== receipt.bgt) return;
+    const wasSynthetic = this.syntheticIds.delete(receipt.id);
+    const exists = state.receipts.some((r) => r.id === receipt.id);
+    const receipts = exists
+      ? state.receipts.map((r) => {
+          if (r.id !== receipt.id) return r;
+          // A real row replaces the synthetic placeholder at equal version
+          // (the placeholder's cur/lines were guesses); otherwise apply the
+          // usual version gate.
+          const newerOrEqual = (receipt.ver ?? 0) >= (r.ver ?? 0);
+          const placeholderAtEqualVer =
+            wasSynthetic && (receipt.ver ?? 0) === (r.ver ?? 0);
+          return newerOrEqual || placeholderAtEqualVer ? receipt : r;
+        })
+      : [receipt, ...state.receipts];
+    const reviewCount = receipts.filter((r) => r.review).length;
+    this.listSubject.next({ ...state, receipts, reviewCount });
+  }
+
+  /**
+   * Thumbnails stream through the backend with auth headers, so plain
+   * <img src> cannot load them; fetch once and hand out an object URL.
+   */
+  async getThumbnailUrl(
+    budgetId: string,
+    receiptId: string,
+  ): Promise<string | null> {
+    const key = `${budgetId}:${receiptId}`;
+    const cached = this.thumbnailUrls.get(key);
+    if (cached) return cached;
+    try {
+      const response = await fetchWithAuth(
+        `/api/budgets/${budgetId}/receipts/${receiptId}/thumbnail`,
+        { method: 'GET' },
+      );
+      if (!response.ok) return null;
+      const url = URL.createObjectURL(await response.blob());
+      this.thumbnailUrls.set(key, url);
+      return url;
+    } catch {
+      return null;
+    }
+  }
+
+  async getImageUrl(
+    budgetId: string,
+    receiptId: string,
+  ): Promise<string | null> {
+    try {
+      const response = await fetchWithAuth(
+        `/api/budgets/${budgetId}/receipts/${receiptId}/image`,
+        { method: 'GET' },
+      );
+      if (!response.ok) return null;
+      return URL.createObjectURL(await response.blob());
+    } catch {
+      return null;
+    }
+  }
+}
+
+export const receiptApiService = ReceiptApiService.getInstance();

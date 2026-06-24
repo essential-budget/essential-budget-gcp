@@ -32,6 +32,7 @@ SECRETS=(
     "PLAID_CLIENT_ID"
     "PLAID_SECRET"
     "PLAID_ENCRYPTION_KEY"
+    "RECEIPT_CONTRIBUTOR_KEY_SECRET"
 )
 
 # Check if any secrets are already configured
@@ -97,6 +98,13 @@ echo "   • PLAID_CLIENT_ID: Plaid Dashboard → Keys (same for sandbox and pro
 echo "   • PLAID_SECRET: Plaid Dashboard → Keys (use the Sandbox secret for local dev)"
 echo "   • PLAID_ENCRYPTION_KEY: Generate with:"
 echo "     node -e \"console.log(require('crypto').randomBytes(32).toString('hex'))\""
+echo ""
+
+echo -e "${YELLOW}6. Receipt Community-Prices Contributor Key Secret:${NC}"
+echo "   • RECEIPT_CONTRIBUTOR_KEY_SECRET: a random salt for the community-prices"
+echo "     pool (it hashes user ids so contributors can be counted without being"
+echo "     identified). Local mimics production; generate your own local value:"
+echo "     openssl rand -hex 32"
 echo ""
 
 echo -e "${CYAN}═══════════════════════════════════════════${NC}"
@@ -189,56 +197,64 @@ fi
 # Paddle API Key
 store_secret \
     "PADDLE_API_KEY" \
-    "1/8: Paddle API Key (should start with 'pdl_')" \
+    "1/9: Paddle API Key (should start with 'pdl_')" \
     "^pdl_" \
     "$SKIP_EXISTING"
 
 # Paddle Webhook Secret
 store_secret \
     "PADDLE_WEBHOOK_SECRET" \
-    "2/8: Paddle Webhook Secret (should start with 'pdl_ntfset_')" \
+    "2/9: Paddle Webhook Secret (should start with 'pdl_ntfset_')" \
     "^pdl_ntfset_" \
     "$SKIP_EXISTING"
 
 # Gemini API Key
 store_secret \
     "GEMINI_API_KEY" \
-    "3/8: Gemini API Key" \
+    "3/9: Gemini API Key" \
     "" \
     "$SKIP_EXISTING"
 
 # Google Fonts API Key
 store_secret \
     "GOOGLE_FONTS_API_KEY" \
-    "4/8: Google Fonts API Key" \
+    "4/9: Google Fonts API Key" \
     "" \
     "$SKIP_EXISTING"
 
 # Asana Personal Access Token
 store_secret \
     "LOCAL_ASANA_PERSONAL_ACCESS_TOKEN" \
-    "5/8: Asana Personal Access Token (LOCAL ONLY - starts with '1/' or '0/')" \
+    "5/9: Asana Personal Access Token (LOCAL ONLY - starts with '1/' or '0/')" \
     "" \
     "$SKIP_EXISTING"
 
 # Plaid Client ID
 store_secret \
     "PLAID_CLIENT_ID" \
-    "6/8: Plaid Client ID (from Plaid Dashboard → Keys)" \
+    "6/9: Plaid Client ID (from Plaid Dashboard → Keys)" \
     "" \
     "$SKIP_EXISTING"
 
 # Plaid Secret
 store_secret \
     "PLAID_SECRET" \
-    "7/8: Plaid Secret (use Sandbox secret for local dev)" \
+    "7/9: Plaid Secret (use Sandbox secret for local dev)" \
     "" \
     "$SKIP_EXISTING"
 
 # Plaid Encryption Key
 store_secret \
     "PLAID_ENCRYPTION_KEY" \
-    "8/8: Plaid Encryption Key (64 hex chars — generate with: node -e \"console.log(require('crypto').randomBytes(32).toString('hex'))\")" \
+    "8/9: Plaid Encryption Key (64 hex chars — generate with: node -e \"console.log(require('crypto').randomBytes(32).toString('hex'))\")" \
+    "^[0-9a-f]{64}$" \
+    "$SKIP_EXISTING"
+
+# Receipt Community-Prices Contributor Key Secret (local mimics production; the
+# community-prices job requires it, no fallback). Any random value works locally.
+store_secret \
+    "RECEIPT_CONTRIBUTOR_KEY_SECRET" \
+    "9/9: Receipt Community-Prices Contributor Key Secret (64 hex chars — generate with: openssl rand -hex 32)" \
     "^[0-9a-f]{64}$" \
     "$SKIP_EXISTING"
 

@@ -57,5 +57,6 @@ variable "secret_names" {
     "PLAID_CLIENT_ID",
     "PLAID_SECRET",
     "PLAID_ENCRYPTION_KEY",
+    "RECEIPT_CONTRIBUTOR_KEY_SECRET", # Plan 2.5 community-price contributor HMAC salt; wired into the service env and read by the receipt-price-contribution/rollup cron jobs.
   ]
 }

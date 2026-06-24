@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { IonContent, IonText, IonButton } from '@ionic/react';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import { useApp } from '@/core/features/app/contexts/AppContext';
@@ -11,6 +11,10 @@ interface ScheduleDeleteConfirmDialogProps {
   onConfirm: () => void;
   analysis: ScheduleChangeAnalysis;
   scheduleIndex: number;
+  /** When provided, the dialog also reports how many receipts the
+   * deletion will unlink (receipt plan 1, section 6). */
+  budgetId?: string;
+  scheduleId?: string;
 }
 
 /**
@@ -19,8 +23,34 @@ interface ScheduleDeleteConfirmDialogProps {
  */
 const ScheduleDeleteConfirmDialog: React.FC<
   ScheduleDeleteConfirmDialogProps
-> = ({ isOpen, onClose, onConfirm, analysis, scheduleIndex }) => {
+> = ({
+  isOpen,
+  onClose,
+  onConfirm,
+  analysis,
+  scheduleIndex,
+  budgetId,
+  scheduleId,
+}) => {
   const { currency } = useApp();
+  const [receiptCount, setReceiptCount] = useState(0);
+
+  useEffect(() => {
+    if (!isOpen || !budgetId || !scheduleId) return;
+    let cancelled = false;
+    void import('@/features/receipts/services/ReceiptApiService').then(
+      ({ receiptApiService }) =>
+        receiptApiService
+          .countForSchedules(budgetId, [scheduleId])
+          .then((count) => {
+            if (!cancelled) setReceiptCount(count);
+          })
+          .catch(() => undefined),
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, budgetId, scheduleId]);
 
   const formatCurrencyAmount = (amountInCents: number): string => {
     return NumberUtils.formatCurrency(amountInCents, currency);
@@ -61,6 +91,15 @@ const ScheduleDeleteConfirmDialog: React.FC<
               )}
             </ul>
           </IonText>
+          {receiptCount > 0 && (
+            <IonText data-testid="receipts-unlink-count">
+              <p>
+                {receiptCount} receipt{receiptCount !== 1 ? 's' : ''} will be
+                unlinked (the receipt{receiptCount !== 1 ? 's' : ''} stay
+                {receiptCount === 1 ? 's' : ''} in your Receipts list).
+              </p>
+            </IonText>
+          )}
 
           <div className="modal-action-buttons" style={{ marginTop: '1.5rem' }}>
             <IonButton

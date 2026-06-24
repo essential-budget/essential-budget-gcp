@@ -29,6 +29,27 @@ export async function waitForAppReady(page: Page, timeout = 30000): Promise<void
 }
 
 /**
+ * Park the pointer on empty space and drop focus before the end-of-test
+ * screenshot. Playwright leaves the cursor wherever the last action landed, so
+ * a list row (or any `button` item) can render with a stray hover/active band
+ * in the auto-captured screenshot. Call at the end of a test whose final shot
+ * should look idle.
+ */
+export async function parkCursor(page: Page): Promise<void> {
+  await page.mouse.move(2, 2);
+  await page.evaluate(() => {
+    (document.activeElement as HTMLElement | null)?.blur();
+    // Closing a modal restores focus to its trigger; for an ion-item row that
+    // focus lives on a shadow-DOM <button>, which blurring activeElement does
+    // not reach. Clear it directly so the row has no lingering focus highlight.
+    document.querySelectorAll('ion-item').forEach((el) => {
+      (el as HTMLElement).blur();
+      el.shadowRoot?.querySelector('button')?.blur();
+    });
+  });
+}
+
+/**
  * Click a Save button after waiting for it to be enabled.
  * Prevents flaky tests when form validation is async.
  *

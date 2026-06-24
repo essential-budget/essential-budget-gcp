@@ -38,7 +38,9 @@ import {
   heartOutline,
   openOutline,
   eyeOutline,
+  globeOutline,
 } from 'ionicons/icons';
+import MyPublishedList from '@/features/publishing/components/MyPublishedList';
 import { useAppHeaderConfig } from '@/core/components/AppHeader/AppHeaderContext';
 import EmptyListMessage from '@/core/components/EmptyListMessage';
 import DelayedSpinner from '@/core/components/DelayedSpinner';
@@ -70,7 +72,7 @@ import type {
 } from '@my-eb-app/shared/schemas/budget-tracker';
 import './ProfilePage.scss';
 
-type ProfileSegment = 'budgets' | 'iconSets' | 'themes';
+type ProfileSegment = 'budgets' | 'iconSets' | 'themes' | 'lists';
 
 interface ProfileIconSet extends IconSetListItem {
   isLiked?: boolean;
@@ -110,6 +112,7 @@ const ProfilePage: React.FC = () => {
   const segment: ProfileSegment = useMemo(() => {
     if (location.pathname.includes('/themes')) return 'themes';
     if (location.pathname.includes('/icon-sets')) return 'iconSets';
+    if (location.pathname.includes('/lists')) return 'lists';
     return 'budgets'; // Default to budgets (includes /budgets and base profile URL)
   }, [location.pathname]);
   const [iconSets, setIconSets] = useState<ProfileIconSet[]>([]);
@@ -196,7 +199,10 @@ const ProfilePage: React.FC = () => {
       const currentSegmentVisible =
         (segment === 'budgets' && response.visBudgets) ||
         (segment === 'themes' && response.visThemes) ||
-        (segment === 'iconSets' && response.visIconSets);
+        (segment === 'iconSets' && response.visIconSets) ||
+        // The "lists" tab is an owner-only management surface, not a public
+        // visibility flag, so it is always valid for the owner.
+        (segment === 'lists' && response.isOwnProfile);
 
       if (!currentSegmentVisible) {
         // Redirect to first visible tab (use replace since this is URL normalization)
@@ -601,6 +607,9 @@ const ProfilePage: React.FC = () => {
 
   // Render toolbar based on segment (matches community toolbar style)
   const renderToolbar = () => {
+    // The owner-only "lists" tab renders its own self-contained surface and
+    // needs no profile toolbar.
+    if (segment === 'lists') return null;
     const items =
       segment === 'iconSets'
         ? iconSets
@@ -860,6 +869,12 @@ const ProfilePage: React.FC = () => {
       );
     }
 
+    // Owner-only "my published lists & recipes" tab. Self-contained (own fetch +
+    // unpublish/share), so it bypasses the public grid machinery below.
+    if (segment === 'lists' && isOwnProfile) {
+      return <MyPublishedList />;
+    }
+
     // Own profile that's hidden (backend returns data with profileVisible=false for owner)
     if (profileInfo && !profileInfo.profileVisible && isOwnProfile) {
       return (
@@ -981,6 +996,18 @@ const ProfilePage: React.FC = () => {
               >
                 <Icon ionIcon={imagesOutline} />
                 <IonLabel>Icon Sets</IonLabel>
+              </IonTabButton>
+            )}
+            {isOwnProfile && (
+              <IonTabButton
+                tab="lists"
+                selected={segment === 'lists'}
+                onClick={() =>
+                  navigate(ROUTES.PROFILE_LISTS.replace(':username', username))
+                }
+              >
+                <Icon ionIcon={globeOutline} />
+                <IonLabel>Published</IonLabel>
               </IonTabButton>
             )}
           </IonTabBar>

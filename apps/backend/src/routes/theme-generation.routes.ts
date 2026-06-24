@@ -107,6 +107,8 @@ generationRoutes.get('/quota', async (c) => {
     const pgUser = await getAuthenticatedPgUser(c, options);
 
     const aiUsageRepo = createAIUsageRepository();
+    // The menu AI meter reflects ALL metered AI spend, including receipt and
+    // recipe scans, which draw the same unified dollar budget.
     const budget = await aiUsageRepo.checkMonthlyBudget(
       pgUser.id,
       MONTHLY_AI_BUDGET_CENTS,

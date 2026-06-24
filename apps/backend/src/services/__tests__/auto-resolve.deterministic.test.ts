@@ -92,6 +92,74 @@ describe('withinDate', () => {
     const event = makeEvent({ itemId: 'e', frequency: 'weekly' });
     expect(withinDate(tx, event)).toBe(false);
   });
+  it('daily within ±1 day', () => {
+    const tx = makeTx({
+      hash: 'h',
+      date: new Date(NOW.getTime() + 1 * 86400000),
+    });
+    const event = makeEvent({ itemId: 'e', frequency: 'daily' });
+    expect(withinDate(tx, event)).toBe(true);
+  });
+  it('daily beyond ±1 day', () => {
+    const tx = makeTx({
+      hash: 'h',
+      date: new Date(NOW.getTime() + 2 * 86400000),
+    });
+    const event = makeEvent({ itemId: 'e', frequency: 'daily' });
+    expect(withinDate(tx, event)).toBe(false);
+  });
+
+  // Time-component hardening (plan §4 items 2-3): CSV transaction dates
+  // parse to midnight UTC, event dates and receipt dates carry other times.
+  // Distances are calendar days, symmetric in direction.
+  describe('with mixed time components', () => {
+    it('tolerance boundary AFTER the event: midnight tx, noon event', () => {
+      const event = makeEvent({
+        itemId: 'e',
+        frequency: 'monthly',
+        date: new Date('2026-05-20T12:00:00Z'),
+      });
+      const atBoundary = makeTx({
+        hash: 'h',
+        date: new Date('2026-05-25T00:00:00Z'), // 5 calendar days after
+      });
+      const pastBoundary = makeTx({
+        hash: 'h2',
+        date: new Date('2026-05-26T00:00:00Z'), // 6 calendar days after
+      });
+      expect(withinDate(atBoundary, event)).toBe(true);
+      expect(withinDate(pastBoundary, event)).toBe(false);
+    });
+    it('tolerance boundary BEFORE the event is symmetric (old impl rejected day 5)', () => {
+      const event = makeEvent({
+        itemId: 'e',
+        frequency: 'monthly',
+        date: new Date('2026-05-20T12:00:00Z'),
+      });
+      const atBoundary = makeTx({
+        hash: 'h',
+        date: new Date('2026-05-15T00:00:00Z'), // 5 calendar days before
+      });
+      const pastBoundary = makeTx({
+        hash: 'h2',
+        date: new Date('2026-05-14T00:00:00Z'), // 6 calendar days before
+      });
+      expect(withinDate(atBoundary, event)).toBe(true);
+      expect(withinDate(pastBoundary, event)).toBe(false);
+    });
+    it('receipt-style intraday timestamps count as the same calendar day', () => {
+      const event = makeEvent({
+        itemId: 'e',
+        frequency: 'weekly',
+        date: new Date('2026-05-20T00:00:00Z'),
+      });
+      const tx = makeTx({
+        hash: 'h',
+        date: new Date('2026-05-22T18:43:09Z'), // 2 calendar days, 2.78 raw days
+      });
+      expect(withinDate(tx, event)).toBe(true);
+    });
+  });
 });
 
 // ============================================================================
@@ -118,6 +186,20 @@ describe('withinAmount', () => {
     const tx = makeTx({ hash: 'h', amount: 10000 });
     const event = makeEvent({ itemId: 'e', amount: 12000 });
     expect(withinAmount(tx, event)).toBe(false);
+  });
+  // DELIBERATE: withinAmount compares absolute values. Bank CSVs sign
+  // amounts by direction while the app stores transaction amounts unsigned
+  // (sign is derived from the category type), so the matcher is sign-blind
+  // by design. This test documents that contract — do not "fix" it.
+  it('is sign-blind: negative tx amount matches positive event amount', () => {
+    const tx = makeTx({ hash: 'h', amount: -10000 });
+    const event = makeEvent({ itemId: 'e', amount: 10000 });
+    expect(withinAmount(tx, event)).toBe(true);
+  });
+  it('is sign-blind: both negative matches', () => {
+    const tx = makeTx({ hash: 'h', amount: -10200 });
+    const event = makeEvent({ itemId: 'e', amount: -10000 });
+    expect(withinAmount(tx, event)).toBe(true);
   });
 });
 
@@ -364,6 +446,56 @@ describe('computeAutoResolveMatches', () => {
     expect(result[0].events[0].matches).toHaveLength(2);
   });
 
+  // Plan §4 item 2: periods arrive with noon timestamps while CSV
+  // transactions parse to midnight UTC. Period membership is by calendar
+  // day, so first- and last-day transactions are included.
+  it('tracking period includes first-day transaction (midnight tx vs noon periodStart)', () => {
+    const accounts: AutoResolveAccount[] = [
+      {
+        accountId: ACCT,
+        accountName: 'Checking',
+        transactions: [
+          makeTx({
+            hash: 'h-first',
+            description: 'WALMART',
+            date: new Date('2026-05-01T00:00:00Z'),
+            amount: 4000,
+          }),
+          makeTx({
+            hash: 'h-last',
+            description: 'WALMART',
+            date: new Date('2026-05-31T18:30:00Z'), // receipt-style real time
+            amount: 2500,
+          }),
+          makeTx({
+            hash: 'h-out',
+            description: 'WALMART',
+            date: new Date('2026-06-01T00:00:00Z'),
+            amount: 3000,
+          }),
+        ],
+        events: [
+          makeEvent({
+            itemId: 'i-trk',
+            trk: true,
+            bnk: 'WALMART',
+            amount: 10000,
+            date: new Date('2026-05-15T12:00:00Z'),
+            periodStart: new Date('2026-05-01T12:00:00Z'),
+            periodEnd: new Date('2026-05-31T12:00:00Z'),
+          }),
+        ],
+      },
+    ];
+    const result = computeAutoResolveMatches({
+      accounts,
+      existingHashes: new Set(),
+    });
+    expect(result).toHaveLength(1);
+    const hashes = result[0].events[0].matches.map((m) => m.hash).sort();
+    expect(hashes).toEqual(['h-first', 'h-last']);
+  });
+
   it('tracking event with weak signal → matches none (conservative)', () => {
     const accounts: AutoResolveAccount[] = [
       {
@@ -409,6 +541,30 @@ describe('parseAutoResolveCsvLine', () => {
     expect(result).not.toBeNull();
     expect(result!.description).toBe('ACME, INC. PAYMENT');
     expect(result!.amount).toBe(1000);
+  });
+  // The frontend always quotes descriptions (`usePlannerMode.ts` emits
+  // `Date,"Description",Amount,"hash"`); the quotes must not leak into the
+  // description used for merchant matching.
+  it('strips surrounding quotes from description (frontend always quotes)', () => {
+    const result = parseAutoResolveCsvLine(
+      '2026-05-01,"SPOTIFY",10.99,"a1b2c3d4e5f6a1b2"',
+    );
+    expect(result).not.toBeNull();
+    expect(result!.description).toBe('SPOTIFY');
+  });
+  it('strips quotes around description containing commas', () => {
+    const result = parseAutoResolveCsvLine(
+      '2026-05-01,"ACME, INC. PAYMENT",10.00,"a1b2c3d4e5f6a1b2"',
+    );
+    expect(result).not.toBeNull();
+    expect(result!.description).toBe('ACME, INC. PAYMENT');
+  });
+  it('parses negative amounts', () => {
+    const result = parseAutoResolveCsvLine(
+      '2026-05-01,"REFUND ACME",-10.99,"a1b2c3d4e5f6a1b2"',
+    );
+    expect(result).not.toBeNull();
+    expect(result!.amount).toBe(-1099);
   });
   it('returns null for line without hash', () => {
     expect(parseAutoResolveCsvLine('2026-05-01,SPOTIFY,10.99')).toBeNull();

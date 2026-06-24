@@ -27,6 +27,7 @@ import { NumberUtils } from '@/core/utils/NumberUtils';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import ProgressBar from '@/core/components/ProgressBar';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
+import ReceiptSettlementCards from '@/features/receipts/components/ReceiptSettlementCards';
 import { calculateTrackingGroupTotals } from '../utils/projectedBalance';
 import { logOrphanMatch } from '../utils/orphanMatchDiagnostic';
 import './MatchReviewModal.scss';
@@ -117,6 +118,32 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
     new Set(),
   );
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set());
+
+  // Settlement reconciliation input (receipt plan 1, 7.7). Memoized on a stable
+  // signature of the transactions so the array reference only changes when the
+  // underlying bank rows do. Without this, every render handed
+  // ReceiptSettlementCards a fresh array, re-POSTing reconcile-check on each
+  // render and discarding the user's optimistic card removals.
+  const settlementBudgetId = matches[0]?.itemEvent?.item?.bgt;
+  const settlementSignature = matches
+    .map(
+      (m) =>
+        `${m.transaction.hash ?? ''}|${m.transaction.date}|${m.transaction.description}|${Math.round(Math.abs(m.transaction.amount))}`,
+    )
+    .join(';');
+  // Keyed on the stable signature, not `matches`, on purpose: the reference
+  // only changes when the underlying bank rows do (exhaustive-deps is off for
+  // .tsx in this repo, so no suppression comment is needed).
+  const settlementTransactions = useMemo(
+    () =>
+      matches.map((m) => ({
+        hash: m.transaction.hash,
+        date: m.transaction.date,
+        description: m.transaction.description,
+        amount: Math.round(Math.abs(m.transaction.amount)),
+      })),
+    [settlementSignature],
+  );
 
   // Function to get period from tracking item event
   const getPeriodForTrackingItem = (
@@ -1140,6 +1167,16 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
           paddingBottom: visibleMatchCount > 0 ? '80px' : '16px',
         }}
       >
+        {/* Settlement reconciliation (receipt plan 1, 7.7): incoming bank
+            transactions that look like the twin of a receipt-recorded
+            transaction surface here, before matches are applied */}
+        {matches.length > 0 && settlementBudgetId && (
+          <ReceiptSettlementCards
+            budgetId={settlementBudgetId}
+            transactions={settlementTransactions}
+          />
+        )}
+
         {/* Summary */}
         <IonCard>
           <IonCardContent>

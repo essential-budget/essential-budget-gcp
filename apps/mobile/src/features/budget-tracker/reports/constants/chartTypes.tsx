@@ -7,6 +7,12 @@ import {
   BarChart3,
   GitBranch,
   RefreshCw,
+  TrendingUp,
+  Receipt,
+  LineChart,
+  PiggyBank,
+  LayoutGrid,
+  ShoppingBasket,
 } from 'lucide-react';
 
 export interface ChartType {
@@ -15,6 +21,28 @@ export interface ChartType {
   icon: React.ReactNode;
   description: string;
   children?: ChartType[];
+}
+
+/** The community (Shared Receipts) chart reports, grouped under Receipts. Each
+ * is a top-level report with its own ChartLayout host; the sharing gate is
+ * handled inside each chart. */
+export const COMMUNITY_REPORT_IDS = [
+  'community-trend',
+  'community-savings',
+  'community-stores',
+  'community-basket',
+] as const;
+
+/** Every receipt-derived report (personal insights + the community charts).
+ * These are non-temporal (no budget period navigator) and do not depend on
+ * budget events, so ChartsPage treats them like Subscriptions. */
+export const RECEIPT_REPORT_IDS: string[] = [
+  'insights',
+  ...COMMUNITY_REPORT_IDS,
+];
+
+export function isReceiptReport(id: string): boolean {
+  return RECEIPT_REPORT_IDS.includes(id);
 }
 
 export const chartTypes: ChartType[] = [
@@ -62,4 +90,57 @@ export const chartTypes: ChartType[] = [
       },
     ],
   },
+  {
+    id: 'receipts',
+    name: 'Receipts',
+    icon: <Receipt size={20} />,
+    description: 'Insights from your scanned receipts and your community',
+    children: [
+      {
+        id: 'insights',
+        name: 'Insights',
+        icon: <TrendingUp size={18} />,
+        description:
+          'Your grocery inflation, price watch, and savings, from scanned receipts',
+      },
+      {
+        id: 'community-trend',
+        name: 'You vs your area',
+        icon: <LineChart size={18} />,
+        description:
+          'Your price for a product over time against the community median',
+      },
+      {
+        id: 'community-savings',
+        name: 'Savings Finder',
+        icon: <PiggyBank size={18} />,
+        description: 'Where you overpay vs your area, sized by what you spend',
+      },
+      {
+        id: 'community-stores',
+        name: 'Store cheat-sheet',
+        icon: <LayoutGrid size={18} />,
+        description: 'Which of your stores is cheapest for each product',
+      },
+      {
+        id: 'community-basket',
+        name: 'Basket vs area',
+        icon: <ShoppingBasket size={18} />,
+        description:
+          'Your whole basket against the area, as a yearly over/under',
+      },
+    ],
+  },
 ];
+
+/**
+ * Report-id migration: the standalone 'top-products' report was folded into the
+ * Insights report (Plan 2 2.0b). Map a saved or bookmarked id forward so it
+ * never resolves to a removed report and renders a blank body. Pass-through for
+ * everything else (including undefined).
+ */
+export function migrateReportId(
+  id: string | null | undefined,
+): string | null | undefined {
+  return id === 'top-products' ? 'insights' : id;
+}

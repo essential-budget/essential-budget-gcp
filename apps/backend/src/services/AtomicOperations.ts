@@ -295,12 +295,23 @@ export class AtomicOperations {
         date: string;
         description: string;
         hash: string;
+        // Optional provenance; defaults preserve the Plaid path. Receipt-itemized
+        // posting (Step 3) passes source='manual' + the origin receiptId.
+        source?: string;
+        receiptId?: string | null;
       };
       matchReason: string;
       confidence: number;
     }>,
     correlationId?: string,
     firebaseUid?: string, // Firebase UID for SSE routing (connections keyed by Firebase UID, not PostgreSQL user ID)
+    options?: {
+      // Receipt-itemized posting (Step 3) fills the budget EVENT but leaves the
+      // account balance to Plaid/manual (matching today's Record mode and
+      // avoiding a balance-side double-count). The Plaid path leaves this off and
+      // keeps applying balance impact as before.
+      skipBalanceImpact?: boolean;
+    },
   ): Promise<{
     success: boolean;
     resolvedCount: number;
@@ -414,6 +425,8 @@ export class AtomicOperations {
         const txDates: string[] = [];
         const txDescriptions: string[] = [];
         const txHashes: string[] = [];
+        const txSources: string[] = [];
+        const txReceiptIds: (string | null)[] = [];
 
         for (const match of matches) {
           const hashKey = `${match.itemId}-${match.transaction.hash}`;
@@ -454,6 +467,8 @@ export class AtomicOperations {
           txDates.push(match.transaction.date);
           txDescriptions.push(match.transaction.description);
           txHashes.push(match.transaction.hash);
+          txSources.push(match.transaction.source ?? 'bank-reconciled');
+          txReceiptIds.push(match.transaction.receiptId ?? null);
 
           // Mark as "to be inserted" within this call so we don't re-add the
           // same hash twice in one batch. The cross-call hash dedup is handled by
@@ -474,6 +489,8 @@ export class AtomicOperations {
             date: txDates[i],
             description: txDescriptions[i],
             hash: txHashes[i],
+            source: txSources[i],
+            receiptId: txReceiptIds[i],
           }));
           // bulkInsert is idempotent and returns the actually-inserted rows
           // (skipped duplicates count as success — already on file). We use
@@ -492,7 +509,7 @@ export class AtomicOperations {
           // source -/dest +). createHistoryEntry no longer applies balance
           // changes when transactions exist on the event, so this is the
           // single source of balance updates for the bulk-resolve path.
-          if (insertedTxRows.length > 0) {
+          if (insertedTxRows.length > 0 && !options?.skipBalanceImpact) {
             const accountRepository = createAccountRepository(txOptions);
             const impact =
               await accountRepository.applyTransactionBalanceImpact(

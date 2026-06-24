@@ -437,6 +437,7 @@ SECRETS_TO_LOAD=(
     "PLAID_CLIENT_ID"
     "PLAID_SECRET"
     "PLAID_ENCRYPTION_KEY"
+    "RECEIPT_CONTRIBUTOR_KEY_SECRET"
 )
 
 # Load each secret from Keychain

@@ -1,0 +1,124 @@
+{
+  "backupDate": "2026-06-14T12:00:00.000Z",
+  "backupVersion": 1,
+  "theme": {
+    "nm": "Medieval",
+    "desc": "Earth-toned, muted colors, aged",
+    "stylePreset": null,
+    "data": {
+      "light": {
+        "colors": {
+          "primary": "#B89B5E",
+          "primaryContrast": "#2B2416",
+          "primaryShade": "#9F844D",
+          "primaryTint": "#D6C089",
+          "secondary": "#6F7F4E",
+          "secondaryContrast": "#1F2616",
+          "tertiary": "#6B7280",
+          "tertiaryContrast": "#111827",
+          "success": "#5E8C61",
+          "successContrast": "#0F1A12",
+          "warning": "#C9A24D",
+          "warningContrast": "#2A1F0A",
+          "danger": "#8B3A3A",
+          "dangerContrast": "#ffffff",
+          "info": "#7A8C99",
+          "infoContrast": "#111827",
+          "background": "#F3EAD7",
+          "backgroundAlt": "#EADFC8",
+          "surface": "#E6D8BC",
+          "surfaceAlt": "#DED2B6",
+          "text": "#2B2416",
+          "textSecondary": "#5E5545",
+          "textMuted": "#8A816F",
+          "textInverse": "#FFFFFF",
+          "border": "#B8AE9C",
+          "borderLight": "#D2C7AE",
+          "borderFocus": "#8A9A5B",
+          "palette": [
+            "#8A9A5B",
+            "#B89B5E",
+            "#6F7F4E",
+            "#8B3A3A",
+            "#C9A24D",
+            "#7A8C99",
+            "#5F5B52",
+            "#7B5E3B"
+          ],
+          "income": "#5E8C61"
+        },
+        "typography": {
+          "heading": "Alegreya",
+          "body": "Grenze"
+        },
+        "grid": {
+          "row": "#F7F0E1",
+          "rowAlt": "#EFE6D2",
+          "rowBorder": "#CFC3A8",
+          "col": "#F7F0E1",
+          "colAlt": "#ECE1CB",
+          "colBorder": "#CFC3A8"
+        }
+      },
+      "dark": {
+        "colors": {
+          "primary": "#D1B572",
+          "primaryContrast": "#1E1B16",
+          "primaryShade": "#B79C5E",
+          "primaryTint": "#E3D2A1",
+          "secondary": "#8A9F5A",
+          "secondaryContrast": "#1E1B16",
+          "tertiary": "#8A8F99",
+          "tertiaryContrast": "#F5F5F4",
+          "success": "#7FAE86",
+          "successContrast": "#0F1A12",
+          "warning": "#E0B85C",
+          "warningContrast": "#2A1F0A",
+          "danger": "#C15C5C",
+          "dangerContrast": "#1E0B0B",
+          "info": "#8FA6B5",
+          "infoContrast": "#0E1A22",
+          "background": "#1E1B16",
+          "backgroundAlt": "#26221B",
+          "surface": "#2A261E",
+          "surfaceAlt": "#312C23",
+          "text": "#F5F1E6",
+          "textSecondary": "#CFC6B8",
+          "textMuted": "#9A9486",
+          "textInverse": "#1E1B16",
+          "border": "#4A4336",
+          "borderLight": "#5A5242",
+          "borderFocus": "#9FB06A",
+          "palette": [
+            "#A8B876",
+            "#D1B572",
+            "#8A9F5A",
+            "#C15C5C",
+            "#E0B85C",
+            "#8FA6B5",
+            "#8A857B",
+            "#A07A4F"
+          ],
+          "income": "#7FAE86"
+        },
+        "typography": {
+          "heading": "Alegreya",
+          "body": "Grenze"
+        },
+        "grid": {
+          "row": "#26221B",
+          "rowAlt": "#2D281F",
+          "rowBorder": "#4A4336",
+          "col": "#26221B",
+          "colAlt": "#2B261E",
+          "colBorder": "#4A4336"
+        }
+      }
+    },
+    "ai": false,
+    "pub": false,
+    "likeCnt": 0,
+    "dlCnt": 0,
+    "ver": 20
+  }
+}

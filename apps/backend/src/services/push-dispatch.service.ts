@@ -1,5 +1,5 @@
 import type { Notification, NotificationType } from '@my-eb-app/shared/schemas';
-import { resolveChannelPref } from '@my-eb-app/shared';
+import { resolveChannelPref, NumberUtils } from '@my-eb-app/shared';
 import { getAdminMessaging } from '../lib/firebase-admin';
 import { checkRateLimit, type RateLimitConfig } from '../utils/rate-limiter';
 import { createPushTokenRepository } from '../repositories/push-token.repository';
@@ -116,6 +116,41 @@ export const PUSH_ELIGIBLE_TYPES: Partial<
     tag: 'bill-due-digest',
     url: '/notifications',
   }),
+  receipt_price_low: (data) => {
+    const name = asString(data.productName) ?? 'A grocery item';
+    const price =
+      typeof data.priceCents === 'number'
+        ? NumberUtils.formatCurrency(
+            data.priceCents,
+            asString(data.currency) ?? 'USD',
+          )
+        : null;
+    const budgetId = asString(data.budgetId);
+    return {
+      title: 'Lowest price yet',
+      body: price
+        ? `${name} just hit the lowest price you've seen (${price}).`
+        : `${name} just hit the lowest price you've seen.`,
+      tag: 'receipt-price-low',
+      url: budgetId
+        ? `/tracker/budget/${budgetId}/reports/charts/insights`
+        : '/notifications',
+    };
+  },
+  receipt_recap_annual: (data) => {
+    const year = asString(data.year);
+    const budgetId = asString(data.budgetId);
+    return {
+      title: 'Your Year in Receipts is ready',
+      body: year
+        ? `See your ${year} grocery recap: top products, savings, and the prices that moved.`
+        : 'See your grocery year in review: top products, savings, and the prices that moved.',
+      tag: 'receipt-recap-annual',
+      url: budgetId
+        ? `/tracker/budget/${budgetId}/reports/charts/insights`
+        : '/notifications',
+    };
+  },
 };
 
 export interface PushDispatchResult {

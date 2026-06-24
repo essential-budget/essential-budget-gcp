@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { IonText } from '@ionic/react';
+import { IonText, IonButton } from '@ionic/react';
 import ConfirmDeleteDialog from '@/core/components/ConfirmDeleteDialog';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import type {
@@ -12,6 +12,11 @@ interface ItemDeleteConfirmDialogProps {
   onClose: () => void;
   onConfirm: () => void;
   item: Item;
+  /** Shopping products mapped to this Item (M10). >0 shows the reassign offer;
+   * null = unknown (count not loaded), which simply hides the offer. */
+  mappedProductCount?: number | null;
+  /** Open the "reassign these products to another Item" picker (M10). */
+  onReassign?: () => void;
 }
 
 interface DeleteAnalysisResult {
@@ -32,6 +37,8 @@ const ItemDeleteConfirmDialog: React.FC<ItemDeleteConfirmDialogProps> = ({
   onClose,
   onConfirm,
   item,
+  mappedProductCount,
+  onReassign,
 }) => {
   const { budgetTrackerService } = useApp();
   const [analysis, setAnalysis] = useState<DeleteAnalysisResult | null>(null);
@@ -174,6 +181,24 @@ const ItemDeleteConfirmDialog: React.FC<ItemDeleteConfirmDialogProps> = ({
           </p>
         )}
       </IonText>
+
+      {/* Mapped shopping products (M10): warn + offer reassign before unmap. */}
+      {!!mappedProductCount && mappedProductCount > 0 && (
+        <IonText>
+          <p style={{ marginTop: '1rem' }}>
+            <strong>{mappedProductCount}</strong> shopping{' '}
+            {mappedProductCount === 1 ? 'product is' : 'products are'} mapped to
+            this item and will be unmapped. To keep{' '}
+            {mappedProductCount === 1 ? 'it' : 'them'}, reassign to another item
+            first.
+          </p>
+          {onReassign && (
+            <IonButton fill="outline" size="small" onClick={onReassign}>
+              Reassign to another item
+            </IonButton>
+          )}
+        </IonText>
+      )}
     </ConfirmDeleteDialog>
   );
 };

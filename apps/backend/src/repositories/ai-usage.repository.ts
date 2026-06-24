@@ -252,7 +252,8 @@ export class AIUsageRepository {
     // Record the usage first
     await this.recordImageUsage(usage);
 
-    // Fetch updated quota and broadcast SSE event
+    // Fetch updated quota and broadcast SSE event (the meter reflects ALL
+    // metered AI spend, including receipt and recipe scans).
     try {
       const budget = await this.checkMonthlyBudget(usage.userId, limitCents);
       const percentUsed = Math.ceil(
@@ -318,11 +319,12 @@ export class AIUsageRepository {
       }
 
       const row = result[0];
+      const usedCents = parseFloat(row.used_cents);
       return {
-        allowed: row.allowed,
-        usedCents: parseFloat(row.used_cents),
-        limitCents: parseFloat(row.limit_cents),
-        remainingCents: parseFloat(row.remaining_cents),
+        allowed: usedCents <= limitCents,
+        usedCents,
+        limitCents,
+        remainingCents: Math.max(0, limitCents - usedCents),
         textCostCents: parseFloat(row.text_cost_cents),
         imageCostCents: parseFloat(row.image_cost_cents),
         requestCount: parseInt(row.request_count),
@@ -345,7 +347,8 @@ export class AIUsageRepository {
   }
 
   /**
-   * Get current month's usage for a user
+   * Get current month's usage for a user. Counts ALL metered AI (general AI,
+   * receipt scans, recipe scans) - they share one unified dollar budget.
    */
   async getUserMonthlyUsage(userId: string): Promise<UserMonthlyUsage> {
     const startOfMonth = new Date();

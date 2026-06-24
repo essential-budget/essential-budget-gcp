@@ -275,4 +275,48 @@ describe('NotificationItem helpers', () => {
       expect(icon.ionIcon).not.toMatch(/mail/i);
     });
   });
+
+  describe('receipt_price_low', () => {
+    const low = buildNotification({
+      type: 'receipt_price_low',
+      data: {
+        budgetId: 'b-1',
+        product: 'milk',
+        productName: 'Milk',
+        priceCents: 299,
+        currency: 'USD',
+      },
+    });
+
+    it('titles and describes a new low with the formatted price', () => {
+      expect(getNotificationTitle(low)).toBe('Lowest Price Yet');
+      const desc = getNotificationDescription(low);
+      expect(desc).toContain('Milk');
+      expect(desc).toContain('$2.99');
+    });
+
+    it('has a pricetag icon distinct from the generic mail icon', () => {
+      const icon = getNotificationIcon('receipt_price_low', false);
+      expect(icon.ionIcon).toBeDefined();
+      expect(icon.ionIcon).not.toMatch(/mail/i);
+    });
+  });
+
+  describe('receipt_recap_annual', () => {
+    const recap = buildNotification({
+      type: 'receipt_recap_annual',
+      data: { budgetId: 'b-1', year: '2025' },
+    });
+
+    it('titles the recap and names the year', () => {
+      expect(getNotificationTitle(recap)).toBe('Your Year in Receipts');
+      expect(getNotificationDescription(recap)).toContain('2025');
+    });
+
+    it('has a distinct icon', () => {
+      const icon = getNotificationIcon('receipt_recap_annual', false);
+      expect(icon.ionIcon).toBeDefined();
+      expect(icon.ionIcon).not.toMatch(/mail/i);
+    });
+  });
 });

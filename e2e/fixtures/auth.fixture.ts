@@ -13,6 +13,12 @@
 
 import { test as base, Page, BrowserContext, expect } from '@playwright/test';
 import { TEST_USER, STRANGER_USER } from './test-users';
+import {
+  captureScreenshot,
+  captureIfEnabled,
+  screenshotsEnabled,
+} from '../utils/screenshots';
+import { addThemeInitScript } from '../utils/apply-theme';
 
 const FIREBASE_AUTH_EMULATOR_HOST = 'localhost:9099';
 const FIREBASE_API_KEY = 'fake-api-key-for-emulator';
@@ -37,7 +43,7 @@ type AuthFixtures = {
   authenticateAs: (
     email: string,
     password: string,
-    displayName: string
+    displayName: string,
   ) => Promise<{ page: Page; context: BrowserContext }>;
 
   /**
@@ -56,9 +62,9 @@ type AuthFixtures = {
 /**
  * Sign in via Firebase Auth Emulator REST API
  */
-async function getFirebaseAuthData(
+export async function getFirebaseAuthData(
   email: string,
-  password: string
+  password: string,
 ): Promise<{
   idToken: string;
   refreshToken: string;
@@ -90,7 +96,7 @@ async function getFirebaseAuthData(
  */
 function createFirebaseAuthInitScript(
   authData: Awaited<ReturnType<typeof getFirebaseAuthData>>,
-  displayName: string
+  displayName: string,
 ): string {
   const authState = {
     uid: authData.localId,
@@ -156,14 +162,45 @@ async function setupAuthentication(
   context: BrowserContext,
   email: string,
   password: string,
-  displayName: string
+  displayName: string,
 ): Promise<void> {
   const authData = await getFirebaseAuthData(email, password);
   const initScript = createFirebaseAuthInitScript(authData, displayName);
   await context.addInitScript(initScript);
+
+  // Themed projects carry `metadata.themeFile`; when present, apply that theme
+  // before the app boots so screenshots show a genuinely themed user (the
+  // receipts UI follows the theme's color roles). Untouched for default runs.
+  const themeFile = base.info().project.metadata?.themeFile as
+    | string
+    | undefined;
+  if (themeFile) {
+    await addThemeInitScript(context, themeFile);
+  }
 }
 
-export const test = base.extend<AuthFixtures>({
+// Auto-capture: when CAPTURE_SCREENSHOTS is set, every test saves a final-state
+// screenshot of the default page (see utils/screenshots.ts). This MUST be an
+// automatic fixture, not a top-level `test.afterEach` in this shared module: a
+// hook registered here only attaches to the first spec that triggers this
+// module's load (once per worker), so most specs would never capture. An auto
+// fixture is part of the `test` object and runs for every test that uses it. It
+// is only wired in when enabled, so normal runs never instantiate the page
+// fixture for it. Pages in OTHER contexts (strangerPage, secondClientPage, ...)
+// can't be reached here - their context is closed in their own teardown first -
+// so those fixtures capture themselves below.
+const withCapture = base.extend<{ autoScreenshot: void }>({
+  autoScreenshot: [
+    async ({ page }, use, testInfo) => {
+      await use();
+      await captureScreenshot(page, testInfo);
+    },
+    { auto: true },
+  ],
+});
+const baseTest = (screenshotsEnabled ? withCapture : base) as typeof base;
+
+export const test = baseTest.extend<AuthFixtures>({
   /**
    * Pre-authenticated page as primary test user
    */
@@ -172,7 +209,7 @@ export const test = base.extend<AuthFixtures>({
       context,
       TEST_USER.EMAIL,
       TEST_USER.PASSWORD,
-      TEST_USER.DISPLAY_NAME
+      TEST_USER.DISPLAY_NAME,
     );
     await use(page);
   },
@@ -180,16 +217,17 @@ export const test = base.extend<AuthFixtures>({
   /**
    * Pre-authenticated stranger page
    */
-  strangerPage: async ({ browser }, use) => {
+  strangerPage: async ({ browser }, use, testInfo) => {
     const context = await browser.newContext();
     await setupAuthentication(
       context,
       STRANGER_USER.EMAIL,
       STRANGER_USER.PASSWORD,
-      STRANGER_USER.DISPLAY_NAME
+      STRANGER_USER.DISPLAY_NAME,
     );
     const page = await context.newPage();
     await use(page);
+    await captureIfEnabled(page, testInfo, 'stranger');
     await context.close();
   },
 
@@ -202,7 +240,7 @@ export const test = base.extend<AuthFixtures>({
     const authenticate = async (
       email: string,
       password: string,
-      displayName: string
+      displayName: string,
     ) => {
       const context = await browser.newContext();
       contexts.push(context);
@@ -221,29 +259,30 @@ export const test = base.extend<AuthFixtures>({
   /**
    * Second client as the same primary user (separate context)
    */
-  secondClientPage: async ({ browser }, use) => {
+  secondClientPage: async ({ browser }, use, testInfo) => {
     const context = await browser.newContext();
     await setupAuthentication(
       context,
       TEST_USER.EMAIL,
       TEST_USER.PASSWORD,
-      TEST_USER.DISPLAY_NAME
+      TEST_USER.DISPLAY_NAME,
     );
     const page = await context.newPage();
     await use(page);
+    await captureIfEnabled(page, testInfo, 'client-2');
     await context.close();
   },
 
   /**
    * Both users for cross-user testing
    */
-  bothUsers: async ({ browser }, use) => {
+  bothUsers: async ({ browser }, use, testInfo) => {
     const primaryContext = await browser.newContext();
     await setupAuthentication(
       primaryContext,
       TEST_USER.EMAIL,
       TEST_USER.PASSWORD,
-      TEST_USER.DISPLAY_NAME
+      TEST_USER.DISPLAY_NAME,
     );
     const primaryPage = await primaryContext.newPage();
 
@@ -252,12 +291,14 @@ export const test = base.extend<AuthFixtures>({
       strangerContext,
       STRANGER_USER.EMAIL,
       STRANGER_USER.PASSWORD,
-      STRANGER_USER.DISPLAY_NAME
+      STRANGER_USER.DISPLAY_NAME,
     );
     const strangerPage = await strangerContext.newPage();
 
     await use({ primaryPage, strangerPage });
 
+    await captureIfEnabled(primaryPage, testInfo, 'primary');
+    await captureIfEnabled(strangerPage, testInfo, 'stranger');
     await primaryContext.close();
     await strangerContext.close();
   },

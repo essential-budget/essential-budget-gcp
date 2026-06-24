@@ -26,6 +26,7 @@ import {
   validateCanModifyShare,
   validateCanRemoveShare,
 } from '../security/sharing.security';
+import { getAssignableMembersHandler } from './assignable-members.handler';
 
 // Type for user context from auth middleware
 interface UserContext {
@@ -442,6 +443,18 @@ budgetSharingRoutes.get('/:id/shares', requireBudgetAccess(), async (c) => {
     );
   }
 });
+
+// GET /api/budgets/:id/assignable-members - roster a shopping-list item can be
+// assigned to (plan slice 7.1b, D12 model C). EDIT-gated; the handler lives in
+// its own small module (assignable-members.handler) so its wiring is unit-
+// testable without importing this heavyweight file under bun's global
+// mock.module. The repository query embeds the same atomic budget_access edit
+// check as a second defence layer.
+budgetSharingRoutes.get(
+  '/:id/assignable-members',
+  requireBudgetAccess('edit'),
+  getAssignableMembersHandler,
+);
 
 // PATCH /api/budgets/:id/share/:shareUserId - Update share permission
 budgetSharingRoutes.patch(

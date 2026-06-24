@@ -10,7 +10,10 @@
 
 import { defineConfig, devices } from '@playwright/test';
 import { resolve } from 'path';
-import { E2E_SYS_CHECK_API_KEY, E2E_CRON_AUTH_TOKEN } from './fixtures/test-env';
+import {
+  E2E_SYS_CHECK_API_KEY,
+  E2E_CRON_AUTH_TOKEN,
+} from './fixtures/test-env';
 
 const isCI = !!process.env.CI;
 
@@ -38,8 +41,28 @@ const BACKEND_ENV = {
   // values locally; specs import the same constants from fixtures/test-env.ts.
   SYS_CHECK_API_KEY: E2E_SYS_CHECK_API_KEY,
   CRON_AUTH_TOKEN: E2E_CRON_AUTH_TOKEN,
+  // Community-prices contributor salt (required; no fallback). Arbitrary fixed
+  // value for e2e - the pool data is seeded + thrown away each run.
+  RECEIPT_CONTRIBUTOR_KEY_SECRET: 'e2e-receipt-contributor-key-secret',
+  // Receipt vision parse is stubbed (deterministic fixture JSON keyed by
+  // image hash); e2e never spends AI tokens (receipt plan 1, 10.1).
+  // Images land on local disk (no Storage emulator in this harness).
+  E2E_STUB_PARSE: '1',
+  E2E_PARSE_FIXTURES_PATH: resolve(
+    __dirname,
+    'fixtures/receipt-parse-fixtures.json',
+  ),
+  RECEIPT_STORAGE_DIR: '/tmp/eb-e2e-receipt-storage',
+  // Relax the monthly budget-creation cap (premium 10 / free 3): the suite
+  // builds many budgets for a few fixed users against a long-lived DB, so the
+  // production anti-abuse limit would 429 mid-suite once a month's runs pile
+  // up. The limit stays enforced in prod + the integration suite (neither sets
+  // this). The receipt scan cap (receipt-scan-cap.spec) is a SEPARATE limit and
+  // is intentionally left on.
+  E2E_RELAX_RESOURCE_LIMITS: '1',
   FRONTEND_URL: 'http://localhost:5173',
-  ALLOWED_ORIGINS: 'http://localhost:4000,https://localhost:4000,http://localhost:5173,https://localhost:5173',
+  ALLOWED_ORIGINS:
+    'http://localhost:4000,https://localhost:4000,http://localhost:5173,https://localhost:5173',
 };
 
 export default defineConfig({
@@ -94,8 +117,9 @@ export default defineConfig({
     // Trace - only locally (adds overhead in CI)
     trace: isCI ? 'off' : 'on-first-retry',
 
-    // Screenshot on failure
-    screenshot: 'only-on-failure',
+    // Screenshot every test (pass or fail), full page. Kept always (see
+    // preserveOutput below) so there is a screenshot artifact for every test.
+    screenshot: { mode: 'on', fullPage: true },
 
     // Video - only locally (adds significant overhead in CI). Manual runs can
     // afford keeping video for every failure, not just retried ones.
@@ -138,6 +162,26 @@ export default defineConfig({
     // Chromium tests (primary browser)
     {
       name: 'chromium',
+      use: {
+        ...devices['Desktop Chrome'],
+      },
+      dependencies: ['setup'],
+    },
+
+    // Chromium under a custom theme (receipt specs only). Pairs with the
+    // default `chromium` project so each receipt test is captured twice - once
+    // on the default palette, once on a community/AI-style theme - to verify the
+    // receipts UI follows the theme's color roles. The auth fixture reads
+    // `metadata.themeFile` and injects the theme before boot.
+    {
+      name: 'chromium-themed',
+      testMatch: /receipt.*\.spec\.ts$/,
+      metadata: {
+        themeFile: resolve(
+          PROJECT_ROOT,
+          'test-data/Medieval_theme_2026-06-14.json',
+        ),
+      },
       use: {
         ...devices['Desktop Chrome'],
       },
@@ -225,8 +269,9 @@ export default defineConfig({
   // Output directory for test artifacts
   outputDir: 'test-results',
 
-  // Preserve output on failure
-  preserveOutput: 'failures-only',
+  // Keep output for every test (not just failures) so the per-test screenshots
+  // above are retained for passing tests too.
+  preserveOutput: 'always',
 
   // Global timeout for the entire test run
   globalTimeout: 30 * 60 * 1000, // 30 minutes

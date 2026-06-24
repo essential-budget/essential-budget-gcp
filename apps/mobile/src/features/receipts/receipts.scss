@@ -1,0 +1,227 @@
+// Receipts feature styles (receipt plan 1, 7.4).
+// One sheet for the whole feature: list rows, review modal, tax report,
+// and the event receipts strip. Without the thumbnail constraint the raw
+// <img> renders at natural size and blows up the list layout.
+//
+// Spacing, radius, and badge colors come from the shared receipts token scale.
+
+@import '@/features/receipts/receipts-tokens.scss';
+
+.receipt-row-thumbnail,
+.receipt-row-thumbnail-placeholder {
+  width: 44px;
+  height: 44px;
+  border-radius: $r-radius-sm;
+  flex-shrink: 0;
+}
+
+// Bulk-backfill upload progress (Plan 3): a thin bar + count under the
+// toolbar while a batch uploads.
+.receipts-batch-progress {
+  padding: $r-space-1 $r-space-4 $r-space-2;
+
+  ion-note {
+    display: block;
+    margin-top: $r-space-1;
+    font-size: $r-text-sub;
+  }
+}
+
+// Triage screen: a duplicate's keep/discard row sits under its group header.
+.triage-duplicate-row {
+  --padding-start: #{$r-space-6};
+}
+
+// Matched-events bulk-accept row: indented under its group header like the
+// duplicate rows, with the link checkbox in the start slot.
+.triage-match-row {
+  --padding-start: #{$r-space-6};
+}
+
+.receipt-row-thumbnail {
+  object-fit: cover;
+}
+
+.receipt-row-thumbnail-placeholder {
+  background: var(--ion-color-light-shade, #e0e0e0);
+}
+
+// Status chips sit on their own wrapping line under the meta, so several at
+// once never crowd the amount off the row. The container's gap spaces them, so
+// the chip itself carries no inline margin (which would double against the gap).
+.receipt-row-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $r-space-1;
+  margin-top: $r-space-1;
+}
+
+// List-row status badges. One consistent treatment so a row never reads as
+// "badge soup": saturated pills are reserved for states that need attention
+// (New / Possible duplicate / Review / Scan failed / Linked), while the
+// default "Not linked" is a quiet outline chip that does not shout on every
+// row. Meaning is unchanged - only visual weight.
+.receipt-badge {
+  font-weight: $r-weight-medium;
+
+  &--muted {
+    --background: transparent;
+    --color: var(--ion-color-medium);
+    border: 1px solid var(--ion-color-step-200, rgba(0, 0, 0, 0.12));
+  }
+}
+
+// The amount is pinned to the row end and never shrinks, so it stays visible
+// no matter how many status chips wrap on the left.
+.receipt-row-amount {
+  flex-shrink: 0;
+  align-self: center;
+  font-weight: $r-weight-medium;
+}
+
+.receipt-review-loading {
+  display: flex;
+  justify-content: center;
+  padding: $r-space-6 0;
+}
+
+.receipt-review-image {
+  display: block;
+  width: 100%;
+  max-height: 320px;
+  object-fit: contain;
+  border-radius: $r-radius-sm;
+  margin: $r-space-2 0;
+  background: var(--ion-color-light, #f4f5f8);
+}
+
+.receipt-review-image-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 120px;
+  margin: $r-space-2 0;
+  border-radius: $r-radius-sm;
+  background: var(--ion-color-light, #f4f5f8);
+  color: var(--ion-color-medium, #92949c);
+}
+
+.receipt-itemize-line {
+  display: flex;
+  flex-direction: column;
+  gap: $r-space-1;
+  width: 100%;
+  padding: $r-space-1 0;
+}
+
+.receipt-itemize-line__main {
+  display: flex;
+  align-items: center;
+  gap: $r-space-2;
+}
+
+// The amount column. A credit shows a leading "-" and the success color
+// (the feature's "in your favor / cheaper" direction, $r-down), so a
+// reduction reads as a credit at a glance.
+.receipt-itemize-amount {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.receipt-itemize-line--credit .receipt-itemize-amount {
+  color: $r-down;
+}
+
+.receipt-itemize-amount__sign {
+  font-weight: $r-weight-medium;
+}
+
+.receipt-itemize-line__meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: $r-space-3;
+}
+
+// Per-line flag (Credit / Deductible): a muted label beside its checkbox.
+// The active Credit flag doubles as the credit tag - success-colored and
+// emphasized so a classified credit line is unmistakable.
+.receipt-line-flag {
+  display: inline-flex;
+  align-items: center;
+  gap: $r-space-1;
+}
+
+.receipt-line-flag__label {
+  font-size: $r-text-sub;
+  color: $r-muted;
+}
+
+.receipt-line-flag--credit .receipt-line-flag__label {
+  color: $r-down;
+  font-weight: $r-weight-medium;
+}
+
+.receipt-itemize-footer {
+  padding: $r-space-2 $r-space-4;
+}
+
+.receipt-itemize-credit-hint {
+  display: block;
+  margin-top: $r-space-1;
+  font-size: $r-text-sub;
+}
+
+// Refund/credit link section + tax-report notes (Plan 5).
+.receipt-report-note {
+  font-size: $r-text-sub;
+  color: $r-muted;
+}
+
+.receipt-refund-link {
+  margin: $r-space-2 0;
+}
+
+.receipt-refund-picker-search {
+  margin: $r-space-2 $r-space-4;
+}
+
+// `ion-chip.` prefix outranks Ionic's `.ion-color-warning`, so the override sticks.
+ion-chip.receipts-review-chip {
+  margin: $r-space-2 $r-space-4;
+  // color="warning" defaults to warning-colored TEXT on a pale tint of itself
+  // (gold-on-gold, unreadable under gold-warning themes). Use the solid warning
+  // background paired with its theme-defined contrast color so it stays legible
+  // in any theme.
+  --background: var(--ion-color-warning);
+  --color: var(--ion-color-warning-contrast);
+  font-weight: $r-weight-medium;
+}
+
+// Ionic's `ion-radio-group` host has no `display` (only `vertical-align`), so it
+// is `display: inline`. An inline element wrapping only block-level `ion-item`
+// rows computes a zero-height box on WebKit/Safari (Chromium/Firefox union the
+// child rects), which makes the group register as hidden to visibility checks
+// even though the radios paint. A block box measures consistently across engines;
+// the rows are already full-width blocks, so there is no visual change.
+ion-radio-group.receipt-attach-mode {
+  display: block;
+}
+
+.tax-report-exports {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $r-space-2;
+  padding: $r-space-2 $r-space-4;
+}
+
+.event-receipts-strip {
+  padding: $r-space-1 0;
+}
+
+.settlement-card-actions {
+  display: flex;
+  gap: $r-space-2;
+}

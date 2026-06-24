@@ -1,0 +1,213 @@
+/**
+ * Unit Tests: ReceiptListItem (receipt plan 1, 7.4 list row) - processing
+ * card, badge matrix (new / failed / review / attachment), and the
+ * "items vs Not itemized" chip. Pure render states; thumbnail fetch mocked.
+ */
+
+import React from 'react';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent } from '@testing-library/react';
+import type { Receipt } from '@my-eb-app/shared/schemas/budget-tracker';
+
+const { mockGetThumbnailUrl } = vi.hoisted(() => ({
+  mockGetThumbnailUrl: vi.fn(),
+}));
+
+vi.mock('../services/ReceiptApiService', () => ({
+  receiptApiService: { getThumbnailUrl: mockGetThumbnailUrl },
+}));
+
+vi.mock('./ItemizeReceiptDialog', () => ({
+  formatCents: (cents?: number, cur = 'USD') =>
+    cents === undefined ? '' : `${cur} ${(cents / 100).toFixed(2)}`,
+}));
+
+vi.mock('@ionic/react', () => ({
+  IonItem: ({ children, onClick, ...rest }: any) => (
+    <div role="button" onClick={onClick} data-testid={rest['data-testid']}>
+      {children}
+    </div>
+  ),
+  IonLabel: ({ children }: any) => <div>{children}</div>,
+  IonNote: ({ children }: any) => <span>{children}</span>,
+  IonBadge: ({ children, className, ...rest }: any) => (
+    <span data-testid={rest['data-testid']} className={className}>
+      {children}
+    </span>
+  ),
+  IonSpinner: () => <span data-testid="spinner" />,
+}));
+
+import ReceiptListItem, { attachmentState } from './ReceiptListItem';
+
+function makeReceipt(overrides: Partial<Receipt> = {}): Receipt {
+  return {
+    id: 'r-1',
+    bgt: 'b-1',
+    ver: 1,
+    pst: 'C',
+    mer: 'Walmart',
+    dt: new Date('2026-06-08T12:00:00Z'),
+    tot: 1493,
+    cur: 'USD',
+    lineCount: 3,
+    review: false,
+    dismissed: [],
+    corrected: false,
+    segs: 1,
+    cre: new Date(),
+    upd: new Date(),
+    ...overrides,
+  } as Receipt;
+}
+
+beforeEach(() => {
+  mockGetThumbnailUrl.mockReset();
+  mockGetThumbnailUrl.mockResolvedValue('blob:thumb');
+});
+
+describe('attachmentState precedence (plan section 6)', () => {
+  it('histId wins over (schId, pos)', () => {
+    expect(
+      attachmentState(makeReceipt({ histId: 'h-1', schId: 's-1', pos: 1 })),
+    ).toBe('resolved');
+  });
+  it('(schId, pos 0) without histId is attached', () => {
+    expect(attachmentState(makeReceipt({ schId: 's-1', pos: 0 }))).toBe(
+      'attached',
+    );
+  });
+  it('neither is unattached', () => {
+    expect(attachmentState(makeReceipt())).toBe('unattached');
+  });
+});
+
+describe('processing card (pst = P)', () => {
+  it('renders the spinner card instead of a row, still clickable', () => {
+    const onClick = vi.fn();
+    render(
+      <ReceiptListItem receipt={makeReceipt({ pst: 'P' })} onClick={onClick} />,
+    );
+    expect(screen.getByTestId('receipt-processing-card')).toBeInTheDocument();
+    expect(screen.getByText('Reading receipt…')).toBeInTheDocument();
+    expect(screen.queryByTestId('receipt-row')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('receipt-processing-card'));
+    expect(onClick).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not fetch a thumbnail while parsing', () => {
+    render(
+      <ReceiptListItem
+        receipt={makeReceipt({ pst: 'P', thumb: 'receipts/b-1/r-1_thumb.jpg' })}
+        onClick={vi.fn()}
+      />,
+    );
+    expect(mockGetThumbnailUrl).not.toHaveBeenCalled();
+  });
+});
+
+describe('badge matrix', () => {
+  it('completed unattached row: merchant, items chip, "Not linked", total', () => {
+    render(<ReceiptListItem receipt={makeReceipt()} onClick={vi.fn()} />);
+    expect(screen.getByText('Walmart')).toBeInTheDocument();
+    expect(screen.getByText(/3 items/)).toBeInTheDocument();
+    expect(screen.getByTestId('badge-attachment')).toHaveTextContent(
+      'Not linked',
+    );
+    expect(screen.getByText('USD 14.93')).toBeInTheDocument();
+    expect(screen.queryByTestId('badge-new')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('badge-failed')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('badge-review')).not.toBeInTheDocument();
+  });
+
+  it('failed parse shows "Scan failed" and never the review badge', () => {
+    render(
+      <ReceiptListItem
+        receipt={makeReceipt({ pst: 'F', review: true })}
+        onClick={vi.fn()}
+      />,
+    );
+    expect(screen.getByTestId('badge-failed')).toHaveTextContent('Scan failed');
+    expect(screen.queryByTestId('badge-review')).not.toBeInTheDocument();
+  });
+
+  it('needs-review completed parse shows the Review badge', () => {
+    render(
+      <ReceiptListItem
+        receipt={makeReceipt({ review: true })}
+        onClick={vi.fn()}
+      />,
+    );
+    expect(screen.getByTestId('badge-review')).toHaveTextContent('Review');
+  });
+
+  it('fingerprint-flagged row shows "Possible duplicate" instead of Review', () => {
+    render(
+      <ReceiptListItem
+        receipt={makeReceipt({ review: true, dupeOf: 'orig-1' })}
+        onClick={vi.fn()}
+      />,
+    );
+    expect(screen.getByTestId('badge-duplicate')).toHaveTextContent(
+      'Possible duplicate',
+    );
+    // The duplicate decision supersedes the generic review badge.
+    expect(screen.queryByTestId('badge-review')).not.toBeInTheDocument();
+  });
+
+  it('isNew shows the New badge (auto-filed until seen, 7.1)', () => {
+    render(<ReceiptListItem receipt={makeReceipt()} onClick={vi.fn()} isNew />);
+    expect(screen.getByTestId('badge-new')).toHaveTextContent('New');
+  });
+
+  it('the default "Not linked" badge is muted; linked/resolved are not', () => {
+    const { unmount } = render(
+      <ReceiptListItem receipt={makeReceipt()} onClick={vi.fn()} />,
+    );
+    expect(screen.getByTestId('badge-attachment').className).toContain(
+      'receipt-badge--muted',
+    );
+    unmount();
+    render(
+      <ReceiptListItem
+        receipt={makeReceipt({ schId: 's-1', pos: 0 })}
+        onClick={vi.fn()}
+      />,
+    );
+    expect(screen.getByTestId('badge-attachment').className).not.toContain(
+      'receipt-badge--muted',
+    );
+  });
+
+  it('linked receipt shows "Linked"; resolved shows "Resolved"', () => {
+    const { unmount } = render(
+      <ReceiptListItem
+        receipt={makeReceipt({ schId: 's-1', pos: 0 })}
+        onClick={vi.fn()}
+      />,
+    );
+    expect(screen.getByTestId('badge-attachment')).toHaveTextContent('Linked');
+    unmount();
+    render(
+      <ReceiptListItem
+        receipt={makeReceipt({ histId: 'h-1' })}
+        onClick={vi.fn()}
+      />,
+    );
+    expect(screen.getByTestId('badge-attachment')).toHaveTextContent(
+      'Resolved',
+    );
+  });
+
+  it('zero lines reads "Not itemized"; missing merchant/date fall back', () => {
+    render(
+      <ReceiptListItem
+        receipt={makeReceipt({ lineCount: 0, mer: undefined, dt: undefined })}
+        onClick={vi.fn()}
+      />,
+    );
+    expect(screen.getByText('Unknown merchant')).toBeInTheDocument();
+    expect(screen.getByText(/No date/)).toBeInTheDocument();
+    expect(screen.getByText(/Not itemized/)).toBeInTheDocument();
+  });
+});

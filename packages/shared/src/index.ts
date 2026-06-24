@@ -120,6 +120,7 @@ export {
 
 // Constants
 export * from './constants';
+export * from './utils/receiptTaxAllocation';
 
 // Core
 export * from './core/event-bus';
@@ -132,6 +133,7 @@ export * from './utils/TransactionHasher';
 export * from './utils/IntelligentTransactionParser';
 export * from './utils/DateUtils';
 export * from './utils/NumberUtils';
+export * from './utils/basket';
 export * from './utils/ScheduleFormatUtils';
 export * from './utils/ItemEventCalculator';
 export * from './utils/JsonUtils';

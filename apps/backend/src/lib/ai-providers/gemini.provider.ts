@@ -51,6 +51,81 @@ export function buildTokensFromUsage(
   };
 }
 
+/**
+ * Assemble the generateContent config. Pure and exported for unit tests
+ * (same pattern as buildTokensFromUsage).
+ *
+ * - thinkingBudget caps internal reasoning (billed at the output rate);
+ *   used by deterministic extraction tasks like receipt parsing, where
+ *   the golden suite observed a stochastic 62,912-token spike.
+ * - responseSchema is sent as responseJsonSchema (standard JSON Schema),
+ *   NOT the OpenAPI-style responseSchema field: our schemas come from
+ *   z.toJSONSchema(), and the OpenAPI field rejects standard keywords it
+ *   emits (pattern, anyOf null unions) with a 400. Found live by the
+ *   golden-receipt suite.
+ */
+export function buildGenerationConfig(input: {
+  temperature: number;
+  maxOutputTokens: number;
+  systemInstruction?: string;
+  thinkingBudget?: number;
+  responseSchema?: Record<string, unknown>;
+}): Record<string, unknown> {
+  const generationConfig: Record<string, unknown> = {
+    temperature: input.temperature,
+    maxOutputTokens: input.maxOutputTokens,
+    responseMimeType: 'application/json', // Required for JSON output
+    systemInstruction: input.systemInstruction, // @google/genai SDK uses string format
+  };
+  if (input.thinkingBudget !== undefined) {
+    generationConfig.thinkingConfig = {
+      thinkingBudget: input.thinkingBudget,
+    };
+  }
+  if (input.responseSchema) {
+    generationConfig.responseJsonSchema = input.responseSchema;
+  }
+  return generationConfig;
+}
+
+type GeminiPart =
+  | { text: string }
+  | { inlineData: { mimeType: string; data: string } };
+
+/**
+ * Convert provider messages into the Gemini `contents` array: each message
+ * becomes a text part plus an optional inlineData part for an image or a
+ * document (PDF). A PDF rides the same inlineData shape as an image. Pure and
+ * exported for unit tests.
+ */
+export function buildGeminiContents(
+  conversationMessages: AIMessage[],
+): Array<{ role: 'model' | 'user'; parts: GeminiPart[] }> {
+  return conversationMessages.map((msg) => {
+    const parts: GeminiPart[] = [{ text: msg.content }];
+    if (msg.imageBase64) {
+      parts.push({
+        inlineData: {
+          mimeType: msg.imageMimeType || 'image/png',
+          data: msg.imageBase64,
+        },
+      });
+    }
+    if (msg.fileBase64) {
+      parts.push({
+        inlineData: {
+          mimeType: msg.fileMimeType || 'application/pdf',
+          data: msg.fileBase64,
+        },
+      });
+    }
+    return {
+      role: msg.role === 'assistant' ? 'model' : ('user' as const),
+      parts,
+    };
+  });
+}
+
 export class GeminiProvider extends AIProvider {
   readonly providerId = 'gemini';
   private client: GoogleGenAI | null = null;
@@ -106,44 +181,23 @@ export class GeminiProvider extends AIProvider {
     const systemMessage = messages.find((m) => m.role === 'system');
     const conversationMessages = messages.filter((m) => m.role !== 'system');
 
-    // Convert messages to Gemini format (with optional image support)
-    const contents = conversationMessages.map((msg) => {
-      const parts: Array<
-        { text: string } | { inlineData: { mimeType: string; data: string } }
-      > = [{ text: msg.content }];
+    // Convert messages to Gemini format (text + optional image/document parts)
+    const contents = buildGeminiContents(conversationMessages);
 
-      // Add image part if provided (for vision capabilities)
-      if (msg.imageBase64) {
-        parts.push({
-          inlineData: {
-            mimeType: msg.imageMimeType || 'image/png',
-            data: msg.imageBase64,
-          },
-        });
-      }
-
-      return {
-        role: msg.role === 'assistant' ? 'model' : 'user',
-        parts,
-      };
-    });
-
-    // Build generation config
+    // Build generation config (pure helper, unit-tested)
     const effectiveTemperature =
       config?.temperature ?? this.getDefaultTemperature(level);
     const maxOutputTokens = getModelMaxOutputTokens(model);
-    const generationConfig: Record<string, unknown> = {
+    const generationConfig = buildGenerationConfig({
       temperature: effectiveTemperature,
       maxOutputTokens,
-      responseMimeType: 'application/json', // Required for JSON output
-      systemInstruction: systemMessage?.content, // @google/genai SDK uses string format
-    };
-
-    // Add structured schema validation if provided (premium users)
-    if (config?.responseSchema) {
-      generationConfig.responseSchema = config.responseSchema;
+      systemInstruction: systemMessage?.content,
+      thinkingBudget: config?.thinkingBudget,
+      responseSchema: config?.responseSchema,
+    });
+    if (generationConfig.responseJsonSchema) {
       console.log(
-        '[GeminiProvider] Using structured outputs with responseSchema',
+        '[GeminiProvider] Using structured outputs with responseJsonSchema',
       );
     }
 

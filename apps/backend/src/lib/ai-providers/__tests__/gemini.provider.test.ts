@@ -7,7 +7,10 @@
  */
 
 import { describe, it, expect } from 'bun:test';
-import { buildTokensFromUsage } from '../gemini.provider';
+import {
+  buildTokensFromUsage,
+  buildGenerationConfig,
+} from '../gemini.provider';
 
 describe('buildTokensFromUsage', () => {
   it('handles a complete usageMetadata payload from a thinking-capable model', () => {
@@ -79,5 +82,32 @@ describe('buildTokensFromUsage', () => {
       thinking: 0,
       total: 0,
     });
+  });
+});
+
+describe('buildGenerationConfig', () => {
+  const base = { temperature: 0.2, maxOutputTokens: 65535 };
+
+  it('caps thinking when a budget is given (receipt-parse cost guard)', () => {
+    const config = buildGenerationConfig({ ...base, thinkingBudget: 8192 });
+    expect(config.thinkingConfig).toEqual({ thinkingBudget: 8192 });
+  });
+
+  it('omits thinkingConfig when no budget is given (model default)', () => {
+    const config = buildGenerationConfig(base);
+    expect(config.thinkingConfig).toBeUndefined();
+  });
+
+  it('a zero budget (thinking disabled) is still sent', () => {
+    const config = buildGenerationConfig({ ...base, thinkingBudget: 0 });
+    expect(config.thinkingConfig).toEqual({ thinkingBudget: 0 });
+  });
+
+  it('sends schemas as responseJsonSchema, never the OpenAPI field', () => {
+    const schema = { type: 'object', properties: {} };
+    const config = buildGenerationConfig({ ...base, responseSchema: schema });
+    expect(config.responseJsonSchema).toBe(schema);
+    expect(config.responseSchema).toBeUndefined();
+    expect(config.responseMimeType).toBe('application/json');
   });
 });
