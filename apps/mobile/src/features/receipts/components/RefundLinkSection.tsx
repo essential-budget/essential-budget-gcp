@@ -140,8 +140,8 @@ const RefundLinkSection: React.FC<RefundLinkSectionProps> = ({
           opts,
         ),
       {
-        context: targetId ? 'link refund' : 'unlink refund',
-        successMessage: targetId ? 'Marked as a refund' : 'Refund link removed',
+        context: targetId ? 'mark as refund' : 'remove refund',
+        successMessage: targetId ? 'Marked as a refund' : 'Refund removed',
         awaitSSEConfirmation: true,
         onSuccess: (updated: Receipt) => onChanged(updated),
       },
@@ -169,7 +169,7 @@ const RefundLinkSection: React.FC<RefundLinkSectionProps> = ({
             onClick={() => void link(null)}
             data-testid="refund-unlink"
           >
-            Unlink
+            Remove
           </IonButton>
         </IonItem>
       ) : (
@@ -229,8 +229,8 @@ const RefundLinkSection: React.FC<RefundLinkSectionProps> = ({
       {refundsHere.length > 0 && (
         <IonItem lines="none" data-testid="refunds-here">
           <IonNote className="receipt-report-note">
-            {refundsHere.length} refund{refundsHere.length === 1 ? '' : 's'}{' '}
-            linked to this purchase; the year-end report nets{' '}
+            This purchase has {refundsHere.length} refund
+            {refundsHere.length === 1 ? '' : 's'}; the year-end report nets{' '}
             {refundsHere.length === 1 ? 'it' : 'them'} against it.
           </IonNote>
         </IonItem>

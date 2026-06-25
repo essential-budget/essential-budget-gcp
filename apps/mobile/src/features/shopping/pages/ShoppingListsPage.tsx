@@ -105,11 +105,11 @@ const ShoppingListsPage: React.FC = () => {
   const listRow = (list: ShoppingList, isActive: boolean) => (
     <IonItemSliding key={list.id}>
       <IonItem button detail lines="none" onClick={() => openList(list.id)}>
+        {isActive && <IonReorder slot="start" />}
         <IonLabel>{list.nm}</IonLabel>
         <IonNote slot="end">
           {list.itemCount} {list.itemCount === 1 ? 'item' : 'items'}
         </IonNote>
-        {isActive && <IonReorder slot="end" />}
       </IonItem>
       <IonItemOptions side="end">
         <IonItemOption

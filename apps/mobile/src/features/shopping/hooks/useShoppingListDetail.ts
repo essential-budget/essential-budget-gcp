@@ -183,6 +183,22 @@ export function useShoppingListDetail(budgetId: string, listId: string) {
     [budgetId, listId, request, scheduleRefetch],
   );
 
+  // Delete the whole list (detail-page toolbar action). Same canonical `request`
+  // path the lists overview uses, so the lists store reconciles via SSE when the
+  // page navigates back. The caller navigates away on success.
+  const deleteList = useCallback(
+    () =>
+      request(
+        (opts) => shoppingListApiService.deleteList(budgetId, listId, opts),
+        {
+          context: 'delete shopping list',
+          awaitSSEConfirmation: true,
+          successMessage: 'List deleted',
+        },
+      ),
+    [budgetId, listId, request],
+  );
+
   // Drag-and-drop / add-from-source (D16): bulk merge-by-canonical, server-side.
   // Both refetch on success so the merged items are priced in the viewer's
   // context. `requestOrThrow` so the AddToListSheet's StandardModalLayout can
@@ -237,6 +253,7 @@ export function useShoppingListDetail(budgetId: string, listId: string) {
     assignItem,
     editItem,
     deleteItem,
+    deleteList,
     addRecipes,
     addReceipts,
   };

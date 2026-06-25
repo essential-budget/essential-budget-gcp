@@ -10,9 +10,16 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useParams } from 'react-router';
 import { IonButton, IonContent, IonList, IonPage, IonText } from '@ionic/react';
-import { addOutline, chevronBackOutline, shareOutline } from 'ionicons/icons';
+import {
+  addOutline,
+  chevronBackOutline,
+  globeOutline,
+  trashOutline,
+} from 'ionicons/icons';
 import { EBToolbar, type EBToolbarItem } from '@/core/components/EBToolbar';
 import { IconButton } from '@/core/components/IconButton';
+import ConfirmDeleteDialog from '@/core/components/ConfirmDeleteDialog';
+import { ROUTES } from '@/core/features/app/Routes';
 import { useSetAppHeaderConfig } from '@/core/components/AppHeader/AppHeaderContext';
 import { useNavigation } from '@/core/hooks/useNavigation';
 import DelayedSpinner from '@/core/components/DelayedSpinner';
@@ -44,7 +51,7 @@ interface RouteParams {
 
 const ShoppingListDetailPage: React.FC = () => {
   const { budgetId, listId } = useParams<RouteParams>();
-  const { goBack } = useNavigation();
+  const { navigate, goBack } = useNavigation();
   const setConfig = useSetAppHeaderConfig();
   const {
     detail,
@@ -56,6 +63,7 @@ const ShoppingListDetailPage: React.FC = () => {
     assignItem,
     editItem,
     deleteItem,
+    deleteList,
     addRecipes,
     addReceipts,
   } = useShoppingListDetail(budgetId, listId);
@@ -75,7 +83,13 @@ const ShoppingListDetailPage: React.FC = () => {
     useState<EnrichedShoppingListItem | null>(null);
   const [showAddSource, setShowAddSource] = useState(false);
   const [publishing, setPublishing] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const mapping = useProductMappings(budgetId);
+
+  const goToLists = () =>
+    navigate(
+      ROUTES.BUDGET_TRACKER_SHOPPING_LISTS.replace(':budgetId', budgetId),
+    );
 
   // The budget Item the currently-edited product maps to (resolved rule or
   // override), surfaced as the dropdown in the edit dialog. Null for products
@@ -157,11 +171,20 @@ const ShoppingListDetailPage: React.FC = () => {
               onClick: () => setShowAddSource(true),
             },
             {
-              id: 'share',
-              icon: shareOutline,
+              id: 'publish',
+              // Globe = "make public", matching the publish/published icon used
+              // across the publishing feature (MyPublishedList, PublishedView).
+              icon: globeOutline,
               label: 'Publish list',
               testId: 'shopping-publish',
               onClick: () => setPublishing(true),
+            },
+            {
+              id: 'delete',
+              icon: trashOutline,
+              label: 'Delete list',
+              testId: 'shopping-delete',
+              onClick: () => setConfirmDelete(true),
             },
           ]
         : [],
@@ -281,6 +304,25 @@ const ShoppingListDetailPage: React.FC = () => {
         onPublish={(opts) => publishList(listId, opts)}
         onShare={sharePublished}
       />
+
+      <ConfirmDeleteDialog
+        isOpen={confirmDelete}
+        onClose={() => setConfirmDelete(false)}
+        title="Delete list"
+        confirmLabel="Delete list"
+        onConfirm={async () => {
+          await deleteList();
+          setConfirmDelete(false);
+          goToLists();
+        }}
+      >
+        <IonText>
+          <p>
+            Delete &quot;{detail?.list.nm ?? 'this list'}&quot;? This cannot be
+            undone.
+          </p>
+        </IonText>
+      </ConfirmDeleteDialog>
     </IonPage>
   );
 };

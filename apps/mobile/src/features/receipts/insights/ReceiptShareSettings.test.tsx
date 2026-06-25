@@ -130,6 +130,28 @@ describe('ReceiptShareSettings', () => {
     expect(setEnabled).toHaveBeenCalledWith(true);
   });
 
+  it('not sharing -> only the contribute info popover (no area section)', () => {
+    setup({ settings: settings({ enabled: false }) });
+    expect(screen.queryByTestId('share-area-section')).toBeNull();
+    expect(screen.getAllByTestId('info-popover')).toHaveLength(1);
+  });
+
+  it('sharing -> area is a distinct section with its own info popover', () => {
+    setup({ settings: settings({ enabled: true, area: EMPTY_AREA }) });
+    // The area lives in its own labeled section, separate from the toggle.
+    expect(screen.getByTestId('share-area-section')).toBeTruthy();
+    expect(screen.getByText(/your area for comparison/i)).toBeTruthy();
+    // Two info popovers now: one for contributing, one for the area.
+    const infos = screen.getAllByTestId('info-popover');
+    expect(infos).toHaveLength(2);
+    // The area popover explains it only affects comparison, never contribution.
+    const areaInfo = infos.find((n) =>
+      /counted under the store location/i.test(n.textContent ?? ''),
+    );
+    expect(areaInfo).toBeTruthy();
+    expect(areaInfo?.textContent).toMatch(/which area you compare against/i);
+  });
+
   it('sharing -> area form shown; saving persists the cleaned area', async () => {
     const { setArea } = setup({
       settings: settings({ enabled: true, area: EMPTY_AREA }),

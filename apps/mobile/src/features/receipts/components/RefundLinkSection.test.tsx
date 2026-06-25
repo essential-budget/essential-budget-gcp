@@ -196,7 +196,13 @@ describe('RefundLinkSection', () => {
     expect(screen.getByTestId('refund-for-label').textContent).toContain(
       'Desk Co',
     );
-    fireEvent.click(screen.getByTestId('refund-unlink'));
+    // The refund action must NOT borrow the attachment flow's "link" wording
+    // (the list badges use Linked / Not linked); it reads "Remove" instead, so
+    // a "Not linked" receipt that is also a refund never looks self-contradictory.
+    const removeButton = screen.getByTestId('refund-unlink');
+    expect(removeButton.textContent).toContain('Remove');
+    expect(removeButton.textContent).not.toContain('Unlink');
+    fireEvent.click(removeButton);
     await waitFor(() => expect(mockSetAdjusts).toHaveBeenCalledTimes(1));
     expect(mockSetAdjusts).toHaveBeenCalledWith(
       'bud',

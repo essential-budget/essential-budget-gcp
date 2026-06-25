@@ -27,7 +27,7 @@ import {
 import {
   chevronBackOutline,
   createOutline,
-  shareOutline,
+  globeOutline,
   trashOutline,
 } from 'ionicons/icons';
 import { NumberUtils } from '@my-eb-app/shared';
@@ -130,8 +130,10 @@ const RecipeDetailPage: React.FC = () => {
               onClick: () => setEditing(true),
             },
             {
-              id: 'share',
-              icon: shareOutline,
+              id: 'publish',
+              // Globe = "make public", matching the publish icon used across the
+              // publishing feature and the shopping list detail toolbar.
+              icon: globeOutline,
               label: 'Publish recipe',
               testId: 'recipe-publish',
               onClick: () => setPublishing(true),

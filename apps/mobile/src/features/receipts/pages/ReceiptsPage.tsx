@@ -49,7 +49,7 @@ import {
   cameraOutline,
   imagesOutline,
   documentOutline,
-  statsChartOutline,
+  barChartOutline,
   documentTextOutline,
   funnelOutline,
 } from 'ionicons/icons';
@@ -472,25 +472,20 @@ const ReceiptsPage: React.FC = () => {
     else setShowCaptureSheet(true);
   }, [quota]);
 
-  // Secondary toolbar actions, rendered by the shared EBToolbar (responsive
-  // overflow, consistent icon buttons). These may collapse into the "More
-  // options" menu on narrow screens; the primary Scan "+" never does - it is
-  // pinned via EBToolbar's fixed rightContent slot below so the core action of
-  // the tab is always one tap away.
+  // Secondary toolbar actions (Reports, Filter, Tax report), left-aligned via
+  // EBToolbar's leftItems. They may collapse into the "More options" menu on
+  // narrow screens; the primary Scan "+" never does - it is pinned right via
+  // EBToolbar's fixed rightContent slot below so the core action of the tab is
+  // always one tap away.
   const toolbarItems = useMemo<EBToolbarItem[]>(
     () => [
       {
-        id: 'filter',
-        icon: funnelOutline,
-        label: isFiltered ? 'Filters on' : 'Filter',
-        testId: 'open-receipts-filter',
-        onClick: () => setShowFilter(true),
-      },
-      {
-        id: 'insights',
-        icon: statsChartOutline,
-        label: 'Insights',
-        testId: 'open-insights',
+        id: 'reports',
+        // Same icon as the Reports tab (TabsContainer) so the entry reads as
+        // "Reports" across the app. Opens the receipt insights view.
+        icon: barChartOutline,
+        label: 'Reports',
+        testId: 'open-reports',
         onClick: () =>
           navigate(
             ROUTES.BUDGET_TRACKER_REPORTS_CHART.replace(
@@ -498,6 +493,13 @@ const ReceiptsPage: React.FC = () => {
               budgetId,
             ).replace(':chartName', 'insights'),
           ),
+      },
+      {
+        id: 'filter',
+        icon: funnelOutline,
+        label: isFiltered ? 'Filters on' : 'Filter',
+        testId: 'open-receipts-filter',
+        onClick: () => setShowFilter(true),
       },
       {
         id: 'tax-report',
@@ -513,14 +515,15 @@ const ReceiptsPage: React.FC = () => {
   return (
     <IonPage>
       <IonContent>
-        {/* Allowance line (left): free sees "X of N scans left"; premium sees
-            nothing (its shared AI budget is in the main menu meter) unless that
-            budget is too low to scan. Hidden for read-only members. */}
+        {/* Allowance line (centered between the left actions and the Scan "+"):
+            free sees "X of N scans left"; premium sees nothing (its shared AI
+            budget is in the main menu meter) unless that budget is too low to
+            scan. Hidden for read-only members. */}
         <EBToolbar
           className="receipts-toolbar"
           testId="receipts-toolbar"
-          rightItems={toolbarItems}
-          leftContent={
+          leftItems={toolbarItems}
+          centerContent={
             quota && !isReadOnly && quotaLabel ? (
               <IonNote
                 color={scanQuotaColor(quota)}

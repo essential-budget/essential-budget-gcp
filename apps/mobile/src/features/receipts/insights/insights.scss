@@ -266,6 +266,22 @@
     padding: $r-space-5 0;
   }
 
+  // The comparison-area sub-section is set apart from the contribute toggle so
+  // the two read as distinct settings (no rule line: spacing + its own heading).
+  &__section {
+    &--area {
+      margin-top: $r-space-5;
+      padding-top: $r-space-4;
+    }
+  }
+
+  &__section-desc {
+    margin: $r-space-1 0 $r-space-3;
+    font-size: $r-text-sub;
+    color: var(--ion-color-medium);
+    line-height: 1.4;
+  }
+
   &__area {
     margin-top: $r-space-2;
 

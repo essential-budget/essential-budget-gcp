@@ -36,8 +36,20 @@ vi.mock('@/core/components/AppHeader/AppHeaderContext', () => ({
 vi.mock('@/core/components/DelayedSpinner', () => ({
   default: () => <div>loading</div>,
 }));
+vi.mock('@/core/components/ConfirmDeleteDialog', () => ({
+  default: ({ isOpen, onConfirm, onClose, confirmLabel }: any) =>
+    isOpen ? (
+      <div>
+        <button onClick={() => void onConfirm()}>{confirmLabel}</button>
+        <button onClick={onClose}>cancel-delete</button>
+      </div>
+    ) : null,
+}));
 vi.mock('@/core/features/app/Routes', () => ({
-  ROUTES: { BUDGET_TRACKER_RECEIPTS: '/tracker/budget/:budgetId/receipts' },
+  ROUTES: {
+    BUDGET_TRACKER_RECEIPTS: '/tracker/budget/:budgetId/receipts',
+    BUDGET_TRACKER_SHOPPING_LISTS: '/tracker/budget/:budgetId/shopping-lists',
+  },
 }));
 vi.mock('../hooks/useShoppingListDetail', () => ({
   useShoppingListDetail: h.useShoppingListDetail,
@@ -208,6 +220,7 @@ function mockHook(over: Record<string, unknown> = {}) {
     assignItem: vi.fn(async () => {}),
     editItem: vi.fn(async () => {}),
     deleteItem: vi.fn(async () => {}),
+    deleteList: vi.fn(async () => {}),
     addRecipes: vi.fn(async () => {}),
     addReceipts: vi.fn(async () => {}),
     ...over,
@@ -320,6 +333,18 @@ describe('ShoppingListDetailPage', () => {
     await waitFor(() => expect(h.publishList).toHaveBeenCalledWith('l1', {}));
     fireEvent.click(screen.getByText('publish-close'));
     expect(screen.queryByText('publish-sheet-list')).not.toBeInTheDocument();
+  });
+
+  it('deletes this list from the toolbar and returns to the lists page', async () => {
+    const hook = mockHook();
+    render(<ShoppingListDetailPage />);
+    // Toolbar trash button opens the confirm dialog; confirming deletes + leaves.
+    fireEvent.click(screen.getByLabelText('Delete list'));
+    fireEvent.click(screen.getByText('Delete list', { selector: 'button' }));
+    await waitFor(() => expect(hook.deleteList).toHaveBeenCalledOnce());
+    expect(h.navigate).toHaveBeenCalledWith(
+      '/tracker/budget/b1/shopping-lists',
+    );
   });
 
   describe('assignment (7.1b, D12 model C)', () => {
