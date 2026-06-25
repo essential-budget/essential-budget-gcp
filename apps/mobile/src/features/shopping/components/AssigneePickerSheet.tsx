@@ -3,8 +3,8 @@
  * plan, 7.1b; D12 model C: anyone-assigns-anyone).
  *
  * Any editor can assign any item to any budget member, claim it for themselves,
- * or clear the assignment. Selection acts immediately (like
- * ProductMappingPicker), so there is no Save button. This sheet only reports the
+ * or clear the assignment. Selection acts immediately, so there is no Save
+ * button. This sheet only reports the
  * choice via `onAssign`; the page drives it through
  * `useShoppingListDetail.assignItem` (the canonical tap-to-act path, like
  * `setItemChecked`) via plain `request`, so a failure or version conflict

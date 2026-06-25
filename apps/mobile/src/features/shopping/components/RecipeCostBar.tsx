@@ -13,7 +13,7 @@
  */
 
 import React from 'react';
-import { IonButton, IonText } from '@ionic/react';
+import { IonText } from '@ionic/react';
 import { NumberUtils } from '@my-eb-app/shared';
 import type { RecipeCost } from '@my-eb-app/shared/schemas/budget-tracker';
 
@@ -21,40 +21,20 @@ interface RecipeCostBarProps {
   cost: RecipeCost;
   /** Whether the recipe has any ingredients at all. */
   hasIngredients: boolean;
-  /** Opens the scan flow (the cold-start nudge). */
-  onScan?: () => void;
 }
 
 const RecipeCostBar: React.FC<RecipeCostBarProps> = ({
   cost,
   hasIngredients,
-  onScan,
 }) => {
   if (!hasIngredients) return null;
 
   const { total, pricedCount, unpricedCount, approxCount, perServing, cur } =
     cost;
 
-  // Nothing priced yet: a nudge, not a zero.
-  if (pricedCount === 0) {
-    return (
-      <div className="shopping-basket-bar shopping-basket-bar--empty">
-        <IonText color="medium" className="shopping-basket-bar__nudge">
-          Scan a receipt to see what this costs to make.
-        </IonText>
-        {onScan && (
-          <IonButton
-            size="small"
-            fill="clear"
-            onClick={onScan}
-            className="shopping-basket-bar__scan"
-          >
-            Scan
-          </IonButton>
-        )}
-      </div>
-    );
-  }
+  // Nothing priced yet: show nothing, never a fabricated $0.00 or a prompt that
+  // jumps to another tab. The cost appears here on its own once prices exist.
+  if (pricedCount === 0) return null;
 
   return (
     <div className="shopping-basket-bar">

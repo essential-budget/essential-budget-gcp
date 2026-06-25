@@ -12,7 +12,7 @@
  */
 
 import React from 'react';
-import { IonButton, IonText } from '@ionic/react';
+import { IonText } from '@ionic/react';
 import { NumberUtils } from '@my-eb-app/shared';
 import type { BasketSummary } from '@my-eb-app/shared/schemas/budget-tracker';
 
@@ -20,39 +20,20 @@ interface BasketTotalBarProps {
   basket: BasketSummary;
   /** Whether the list has any (unchecked or checked) items at all. */
   hasItems: boolean;
-  /** Opens the scan flow (the cold-start nudge). */
-  onScan?: () => void;
 }
 
 const BasketTotalBar: React.FC<BasketTotalBarProps> = ({
   basket,
   hasItems,
-  onScan,
 }) => {
   if (!hasItems) return null;
 
   const { total, pricedCount, unpricedCount, cur } = basket;
 
-  // Nothing priced yet: a nudge, not a zero.
-  if (pricedCount === 0) {
-    return (
-      <div className="shopping-basket-bar shopping-basket-bar--empty">
-        <IonText color="medium" className="shopping-basket-bar__nudge">
-          Scan a receipt to start seeing what your basket costs.
-        </IonText>
-        {onScan && (
-          <IonButton
-            size="small"
-            fill="clear"
-            onClick={onScan}
-            className="shopping-basket-bar__scan"
-          >
-            Scan
-          </IonButton>
-        )}
-      </div>
-    );
-  }
+  // Nothing priced yet: show nothing (a plain list), never a fabricated $0.00
+  // or a prompt that jumps the user to another tab. Prices appear here on their
+  // own once receipts (or a manual price) give the basket a real total.
+  if (pricedCount === 0) return null;
 
   return (
     <div className="shopping-basket-bar">

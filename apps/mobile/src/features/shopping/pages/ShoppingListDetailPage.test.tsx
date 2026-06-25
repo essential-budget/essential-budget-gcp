@@ -20,7 +20,6 @@ const h = vi.hoisted(() => ({
   useShoppingListDetail: vi.fn(),
   useProductMappings: vi.fn(),
   useAssignableMembers: vi.fn(),
-  isPremium: vi.fn(() => true),
   publishList: vi.fn(async () => ({ slug: 's', title: 't' })),
   sharePublished: vi.fn(),
 }));
@@ -107,9 +106,6 @@ vi.mock('../components/AssigneePickerSheet', () => ({
       </div>
     ) : null,
 }));
-vi.mock('../components/ProductMappingPicker', () => ({
-  default: ({ isOpen }: any) => (isOpen ? <div>map-picker</div> : null),
-}));
 vi.mock('../components/ListInsights', () => ({
   default: () => <div>insights</div>,
 }));
@@ -148,20 +144,6 @@ vi.mock('@/features/publishing/components/PublishSheet', () => ({
       </div>
     ) : null,
 }));
-vi.mock('../services/ProductMappingApiService', () => ({
-  productMappingApiService: { suggestMappings: vi.fn() },
-}));
-vi.mock('@/core/features/subscription/services/SubscriptionService', () => ({
-  subscriptionService: { isPremium: h.isPremium },
-}));
-vi.mock(
-  '@/core/features/subscription/components/SubscribeToPremiumModal',
-  () => ({
-    SubscribeToPremiumModal: ({ isOpen }: any) =>
-      isOpen ? <div>upgrade</div> : null,
-  }),
-);
-
 vi.mock('@ionic/react', () => ({
   IonPage: ({ children }: any) => <div>{children}</div>,
   IonContent: ({ children }: any) => <div>{children}</div>,
@@ -236,7 +218,6 @@ function mockHook(over: Record<string, unknown> = {}) {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  h.isPremium.mockReturnValue(true);
   h.useProductMappings.mockReturnValue({
     items: [],
     categories: [],

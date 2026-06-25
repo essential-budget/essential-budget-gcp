@@ -1,18 +1,15 @@
 /**
- * RecipeCostBar cold-start + estimate honesty (plan sections 7.3; cold-start doc
- * sections 2, 5): never a fabricated $0.00; a scan nudge when nothing is priced;
+ * RecipeCostBar cold-start + estimate honesty (plan section 7.3; D13): never a
+ * fabricated $0.00 - it renders nothing until something is priced, then shows
  * the cost-to-make total + per-serving + the honest "not yet priced" /
- * "approximate" notes otherwise (D13).
+ * "approximate" notes.
  */
 import React from 'react';
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import type { RecipeCost } from '@my-eb-app/shared/schemas/budget-tracker';
 
 vi.mock('@ionic/react', () => ({
-  IonButton: ({ children, onClick }: any) => (
-    <button onClick={onClick}>{children}</button>
-  ),
   IonText: ({ children }: any) => <span>{children}</span>,
 }));
 
@@ -35,21 +32,11 @@ describe('RecipeCostBar', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it('nudges a scan instead of showing $0.00 when nothing is priced', () => {
-    const onScan = vi.fn();
-    render(
-      <RecipeCostBar
-        cost={cost({ unpricedCount: 4 })}
-        hasIngredients
-        onScan={onScan}
-      />,
+  it('renders nothing when nothing is priced (no fabricated $0.00)', () => {
+    const { container } = render(
+      <RecipeCostBar cost={cost({ unpricedCount: 4 })} hasIngredients />,
     );
-    expect(
-      screen.getByText(/Scan a receipt to see what this costs to make/i),
-    ).toBeInTheDocument();
-    expect(screen.queryByText(/\$0\.00/)).not.toBeInTheDocument();
-    fireEvent.click(screen.getByText('Scan'));
-    expect(onScan).toHaveBeenCalledOnce();
+    expect(container).toBeEmptyDOMElement();
   });
 
   it('shows the cost-to-make total when priced', () => {

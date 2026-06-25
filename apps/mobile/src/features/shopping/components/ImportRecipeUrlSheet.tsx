@@ -19,6 +19,7 @@ import React, { useEffect, useState } from 'react';
 import { IonItem, IonInput, IonList, IonNote, IonText } from '@ionic/react';
 import { ImportRecipeUrlSchema } from '@my-eb-app/shared/schemas/budget-tracker';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
+import FieldLabel from '@/core/components/FieldLabel';
 
 interface ImportRecipeUrlSheetProps {
   isOpen: boolean;
@@ -58,17 +59,19 @@ const ImportRecipeUrlSheet: React.FC<ImportRecipeUrlSheetProps> = ({
     >
       <IonList inset={true}>
         <IonItem lines="none">
-          <IonInput
-            label="Recipe URL"
-            labelPlacement="stacked"
-            type="url"
-            inputmode="url"
-            autocapitalize="off"
-            value={url}
-            placeholder="https://example.com/recipe"
-            aria-label="Recipe URL"
-            onIonInput={(e) => setUrl(e.detail.value ?? '')}
-          />
+          <div style={{ width: '100%' }}>
+            <FieldLabel label="Recipe URL" />
+            <IonInput
+              className="no-underline"
+              type="url"
+              inputmode="url"
+              autocapitalize="off"
+              value={url}
+              placeholder="https://example.com/recipe"
+              aria-label="Recipe URL"
+              onIonInput={(e) => setUrl(e.detail.value ?? '')}
+            />
+          </div>
         </IonItem>
       </IonList>
       <IonText color="medium" className="add-to-list__hint">

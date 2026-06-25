@@ -5,11 +5,11 @@
  * RecipeEditor pre-filled with the loaded ingredients; deleting returns to the
  * list.
  *
- * Like the list detail, it stays useful on day one and advertises the payoff:
- * unpriced ingredients show a "Scan to see your price" affordance and the cost
- * bar nudges a first scan rather than a fabricated $0.00 (cold-start doc).
- * Renders from the reconciled `useRecipeDetail` store state (single source of
- * truth; the header is the live cache record, D6/D15).
+ * Like the list detail, it stays a plain, useful view on day one: unpriced
+ * ingredients show no price and the cost bar stays hidden until something is
+ * priced - never a fabricated $0.00, and never a prompt to another tab. Renders
+ * from the reconciled `useRecipeDetail` store state (single source of truth; the
+ * header is the live cache record, D6/D15).
  */
 
 import React, { useEffect, useMemo, useState } from 'react';
@@ -78,8 +78,6 @@ const RecipeDetailPage: React.FC = () => {
     return () => setConfig({});
   }, [setConfig, detail?.recipe.title]);
 
-  const goToScan = () =>
-    navigate(ROUTES.BUDGET_TRACKER_RECEIPTS.replace(':budgetId', budgetId));
   const goToRecipes = () =>
     navigate(ROUTES.BUDGET_TRACKER_RECIPES.replace(':budgetId', budgetId));
 
@@ -90,18 +88,10 @@ const RecipeDetailPage: React.FC = () => {
   const cur = cost?.cur ?? 'USD';
 
   const priceCell = (ing: EnrichedRecipeIngredient) => {
+    // Unpriced: show nothing (a plain ingredient row). The price fills in on its
+    // own once a receipt covers this ingredient - never a tap-out to scan.
     if (ing.estSource === 'none' || ing.estUnitPrice === undefined) {
-      return (
-        <IonButton
-          slot="end"
-          size="small"
-          fill="clear"
-          onClick={goToScan}
-          aria-label={`Scan to see your price for ${ing.nm}`}
-        >
-          Scan to see your price
-        </IonButton>
-      );
+      return null;
     }
     const amount = NumberUtils.formatCurrency(
       ing.lineTotal ?? ing.estUnitPrice,
@@ -264,13 +254,7 @@ const RecipeDetailPage: React.FC = () => {
       </IonContent>
 
       <div className="shopping-detail__footer">
-        {cost && (
-          <RecipeCostBar
-            cost={cost}
-            hasIngredients={hasIngredients}
-            onScan={goToScan}
-          />
-        )}
+        {cost && <RecipeCostBar cost={cost} hasIngredients={hasIngredients} />}
       </div>
 
       <RecipeEditor

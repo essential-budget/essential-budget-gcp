@@ -1,33 +1,25 @@
 /**
  * List intelligence surfaces (shopping-list + recipes plan, section 7.2, Phase
- * 3; cold-start doc section 5). Three on-demand cards under a priced list:
- *   - Where to buy: cheapest single store + per-item split (opens the sheet).
- *     Locked-but-previewed until there are enough scans to compare (cold-start).
+ * 3). Two on-demand cards under a priced list:
  *   - Due to rebuy: replenish suggestions (tap to add).
  *   - Budget forecast: per-Item projected draw from the product->Item mapping
  *     ("this list pulls ~$80 from Groceries"), M7 / Step 4.
  *
- * All three are computed reads (no mutation, no store reconciliation). They
- * refetch when the list's item set changes.
+ * Both are computed reads (no mutation, no store reconciliation). They refetch
+ * when the list's item set changes.
  */
 
 import React, { useEffect, useState } from 'react';
-import { IonButton, IonIcon, IonNote } from '@ionic/react';
-import {
-  lockClosedOutline,
-  pricetagsOutline,
-  walletOutline,
-} from 'ionicons/icons';
+import { IonIcon, IonNote } from '@ionic/react';
+import { walletOutline } from 'ionicons/icons';
 import { NumberUtils } from '@my-eb-app/shared';
 import type {
   ListBudgetForecast,
-  ListStoreComparison,
   ReplenishItem,
   ReplenishResult,
 } from '@my-eb-app/shared/schemas/budget-tracker';
 import { shoppingListApiService } from '../services/ShoppingListApiService';
 import ReplenishCard from './ReplenishCard';
-import CheapestStoreSheet from './CheapestStoreSheet';
 
 interface Props {
   budgetId: string;
@@ -35,7 +27,6 @@ interface Props {
   /** Changes when items are added/removed, so the insights refetch. */
   itemSignature: string;
   onAddReplenish: (item: ReplenishItem) => void;
-  onScan: () => void;
 }
 
 const ListInsights: React.FC<Props> = ({
@@ -43,23 +34,18 @@ const ListInsights: React.FC<Props> = ({
   listId,
   itemSignature,
   onAddReplenish,
-  onScan,
 }) => {
-  const [store, setStore] = useState<ListStoreComparison | null>(null);
   const [replenish, setReplenish] = useState<ReplenishResult | null>(null);
   const [forecast, setForecast] = useState<ListBudgetForecast | null>(null);
-  const [sheetOpen, setSheetOpen] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
     const svc = shoppingListApiService;
     void Promise.allSettled([
-      svc.getStoreComparison(budgetId, listId),
       svc.getReplenish(budgetId, listId),
       svc.getListBudgetForecast(budgetId, listId),
-    ]).then(([s, r, f]) => {
+    ]).then(([r, f]) => {
       if (cancelled) return;
-      setStore(s.status === 'fulfilled' ? s.value : null);
       setReplenish(r.status === 'fulfilled' ? r.value : null);
       setForecast(f.status === 'fulfilled' ? f.value : null);
     });
@@ -74,50 +60,6 @@ const ListInsights: React.FC<Props> = ({
 
   return (
     <div className="shopping-insights">
-      {/* Where to buy: ready -> summary + sheet; sparse -> cold-start locked. */}
-      {store && store.state === 'ready' && store.cheapestStore ? (
-        <div className="shopping-insight-card">
-          <div className="shopping-insight-card__head">
-            <IonIcon icon={pricetagsOutline} aria-hidden="true" />
-            <span>Where to buy</span>
-          </div>
-          <p className="shopping-insight-card__line">
-            Cheapest one stop: <strong>{store.cheapestStore}</strong>,{' '}
-            {money(store.cheapestStoreTotal, store.cur)}
-            {store.savedBySplitting > 0 && (
-              <>
-                {' '}
-                · save {money(store.savedBySplitting, store.cur)} by splitting
-              </>
-            )}
-          </p>
-          <IonButton
-            fill="clear"
-            size="small"
-            onClick={() => setSheetOpen(true)}
-          >
-            See where to buy each item
-          </IonButton>
-        </div>
-      ) : store ? (
-        <div className="shopping-insight-card shopping-insight-card--locked">
-          <div className="shopping-insight-card__head">
-            <IonIcon icon={lockClosedOutline} aria-hidden="true" />
-            <span>Where to buy</span>
-          </div>
-          <div className="shopping-insight-card__preview" aria-hidden="true">
-            <span />
-            <span />
-          </div>
-          <IonNote>
-            Scan a few receipts to unlock where this basket is cheapest.
-          </IonNote>
-          <IonButton fill="clear" size="small" onClick={onScan}>
-            Scan a receipt
-          </IonButton>
-        </div>
-      ) : null}
-
       {replenish && <ReplenishCard result={replenish} onAdd={onAddReplenish} />}
 
       {/* Budget forecast: per-Item projected draw from the product->Item
@@ -158,14 +100,6 @@ const ListInsights: React.FC<Props> = ({
             </IonNote>
           )}
         </div>
-      )}
-
-      {store && store.state === 'ready' && (
-        <CheapestStoreSheet
-          isOpen={sheetOpen}
-          onClose={() => setSheetOpen(false)}
-          comparison={store}
-        />
       )}
     </div>
   );

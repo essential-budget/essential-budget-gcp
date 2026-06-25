@@ -3,11 +3,11 @@
  * cold-start doc section 5).
  *
  * Check off (the core interaction, optimistic + HTTP-authoritative via the
- * hook), swipe to delete, tap the body to edit. The price cell reflects the
- * estimate source honestly: your own price, an "about $X near you" community
- * estimate (with the geo level it came from), a manual price, or - when nothing
- * is known yet - a quiet "Scan to see your price" affordance, NEVER $0.00
- * (cold-start doc section 2).
+ * hook), swipe to delete, tap the body to edit (name, quantity, price, note,
+ * and the budget-item mapping all live in the edit dialog). The price cell
+ * reflects the estimate source honestly: your own price, an "about $X near you"
+ * community estimate (with the geo level it came from), or a manual price; when
+ * nothing is known yet it shows nothing, NEVER $0.00 (cold-start doc section 2).
  */
 
 import React from 'react';
@@ -19,7 +19,6 @@ import {
   IonCheckbox,
   IonLabel,
   IonNote,
-  IonButton,
 } from '@ionic/react';
 import { NumberUtils } from '@my-eb-app/shared';
 import type {
@@ -33,13 +32,6 @@ interface ItemRowProps {
   onToggle: (checked: boolean) => void;
   onEdit: () => void;
   onDelete: () => void;
-  /** Opens the scan flow from an unpriced row's affordance. */
-  onScan?: () => void;
-  /** The budget Item this product maps to (resolved rule or override), if any. */
-  mapping?: { name: string; viaOverride: boolean } | null;
-  /** Opens the budget-item picker for this product. Only shown for items that
-   * carry a canonical key (the mapping is keyed by product, not by row). */
-  onMap?: () => void;
   /** Human label for this item's assignee (resolved from the roster), if known.
    * When the item is assigned to the current viewer this is the literal "Mine".
    */
@@ -75,23 +67,11 @@ function quantityText(item: EnrichedShoppingListItem): string | null {
 const PriceCell: React.FC<{
   item: EnrichedShoppingListItem;
   cur: string;
-  onScan?: () => void;
-}> = ({ item, cur, onScan }) => {
-  // Unpriced: the cold-start affordance, never a zero.
+}> = ({ item, cur }) => {
+  // Unpriced: show nothing (a plain row). A price fills in on its own once a
+  // receipt (or a manual price) covers this product - never a tap-out to scan.
   if (item.estSource === 'none' || item.lineTotal === undefined) {
-    return (
-      <IonButton
-        fill="clear"
-        size="small"
-        className="shopping-item-row__scan"
-        onClick={(e) => {
-          e.stopPropagation();
-          onScan?.();
-        }}
-      >
-        Scan to see your price
-      </IonButton>
-    );
+    return null;
   }
 
   const amount = NumberUtils.formatCurrency(item.lineTotal, cur);
@@ -130,14 +110,10 @@ const ItemRow: React.FC<ItemRowProps> = ({
   onToggle,
   onEdit,
   onDelete,
-  onScan,
-  mapping,
-  onMap,
   assigneeLabel,
   onAssign,
 }) => {
   const qty = quantityText(item);
-  const showMap = Boolean(item.prod) && onMap !== undefined;
   const showAssign = onAssign !== undefined;
   const assignText = item.asgn
     ? assigneeLabel
@@ -167,29 +143,10 @@ const ItemRow: React.FC<ItemRowProps> = ({
         />
         <IonLabel className="shopping-item-row__label">
           <span className="shopping-item-row__name">{item.nm}</span>
-          {(qty || showMap || showAssign) && (
+          {(qty || showAssign) && (
             <div className="shopping-item-row__meta">
               {qty && (
                 <IonNote className="shopping-item-row__qty">{qty}</IonNote>
-              )}
-              {showMap && (
-                <button
-                  type="button"
-                  className="shopping-item-row__budget"
-                  aria-label={
-                    mapping
-                      ? `Budget item: ${mapping.name}. Change`
-                      : `Set budget item for ${item.nm}`
-                  }
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onMap?.();
-                  }}
-                >
-                  {mapping
-                    ? `Budget: ${mapping.name}${mapping.viaOverride ? ' (once)' : ''}`
-                    : 'Set budget item'}
-                </button>
               )}
               {showAssign && (
                 <button
@@ -212,7 +169,7 @@ const ItemRow: React.FC<ItemRowProps> = ({
           )}
         </IonLabel>
         <div slot="end" className="shopping-item-row__end">
-          <PriceCell item={item} cur={cur} onScan={onScan} />
+          <PriceCell item={item} cur={cur} />
         </div>
       </IonItem>
       <IonItemOptions side="end">

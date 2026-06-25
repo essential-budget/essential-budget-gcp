@@ -8,6 +8,7 @@
 import React, { useEffect, useState } from 'react';
 import { IonInput, IonItem, IonList } from '@ionic/react';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
+import FieldLabel from '@/core/components/FieldLabel';
 
 interface ListNameModalProps {
   isOpen: boolean;
@@ -51,15 +52,17 @@ const ListNameModal: React.FC<ListNameModalProps> = ({
     >
       <IonList inset={true}>
         <IonItem lines="none">
-          <IonInput
-            label="List name"
-            labelPlacement="stacked"
-            value={name}
-            placeholder="Groceries"
-            autofocus
-            aria-label="List name"
-            onIonInput={(e) => setName(e.detail.value ?? '')}
-          />
+          <div style={{ width: '100%' }}>
+            <FieldLabel label="List name" />
+            <IonInput
+              className="no-underline"
+              value={name}
+              placeholder="Groceries"
+              autofocus
+              aria-label="List name"
+              onIonInput={(e) => setName(e.detail.value ?? '')}
+            />
+          </div>
         </IonItem>
       </IonList>
     </StandardModalLayout>

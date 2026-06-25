@@ -1,14 +1,25 @@
 /**
- * Edit-an-item modal: name, quantity, an optional manual price (the cold-start
+ * Edit-a-product modal: name, quantity, an optional manual price (the cold-start
  * fallback so a basket can total before any receipt exists, cold-start doc
- * section 4), and a note. Async `onSave` throws on failure so
- * StandardModalLayout surfaces it. Only changed fields are sent; clearing the
- * manual price sends null to drop it.
+ * section 4), a note, and the budget-item mapping (a dropdown - products that
+ * carry a canonical key can map to a budget Item, which feeds the budget
+ * forecast). Async `onSave` throws on failure so StandardModalLayout surfaces it.
+ * Only changed fields are sent; clearing the manual price sends null to drop it.
+ * The budget-item mapping is a separate persisted rule, applied immediately on
+ * selection (not part of the save patch).
  */
 
 import React, { useEffect, useState } from 'react';
-import { IonInput, IonItem, IonList, IonTextarea } from '@ionic/react';
+import {
+  IonInput,
+  IonItem,
+  IonList,
+  IonSelect,
+  IonSelectOption,
+  IonTextarea,
+} from '@ionic/react';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
+import FieldLabel from '@/core/components/FieldLabel';
 import type {
   EnrichedShoppingListItem,
   UpdateShoppingListItem,
@@ -22,6 +33,14 @@ interface ItemEditModalProps {
     item: EnrichedShoppingListItem,
     patch: UpdateShoppingListItem,
   ) => Promise<unknown>;
+  /** Budget Items offered in the mapping dropdown. Only meaningful for a product
+   * that carries a canonical key; omit to hide the field. */
+  budgetItems?: { id: string; nm: string }[];
+  /** The budget Item this product currently maps to, or null. */
+  mappedItemId?: string | null;
+  /** Map this product to a budget Item (persisted rule), or null to clear.
+   * Applied immediately on change, like the app's other tap-to-act mappings. */
+  onSetBudgetItem?: (itemId: string | null) => void;
 }
 
 function centsToDollars(cents: number | undefined): string {
@@ -33,6 +52,9 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
   onClose,
   item,
   onSave,
+  budgetItems,
+  mappedItemId = null,
+  onSetBudgetItem,
 }) => {
   const [name, setName] = useState('');
   const [qty, setQty] = useState('1');
@@ -84,55 +106,91 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
     <StandardModalLayout
       isOpen={isOpen}
       onClose={onClose}
-      title="Edit item"
+      title="Edit Product"
       onSave={handleSave}
       saveDisabled={name.trim().length === 0}
     >
       <IonList inset={true}>
         <IonItem lines="none">
-          <IonInput
-            label="Name"
-            labelPlacement="stacked"
-            value={name}
-            aria-label="Item name"
-            onIonInput={(e) => setName(e.detail.value ?? '')}
-          />
+          <div style={{ width: '100%' }}>
+            <FieldLabel label="Name" />
+            <IonInput
+              className="no-underline"
+              value={name}
+              aria-label="Item name"
+              onIonInput={(e) => setName(e.detail.value ?? '')}
+            />
+          </div>
         </IonItem>
         <IonItem lines="none">
-          <IonInput
-            label="Quantity"
-            labelPlacement="stacked"
-            type="number"
-            inputmode="decimal"
-            min="0"
-            value={qty}
-            aria-label="Quantity"
-            onIonInput={(e) => setQty(e.detail.value ?? '')}
-          />
+          <div style={{ width: '100%' }}>
+            <FieldLabel label="Quantity" />
+            <IonInput
+              className="no-underline"
+              type="number"
+              inputmode="decimal"
+              min="0"
+              value={qty}
+              aria-label="Quantity"
+              onIonInput={(e) => setQty(e.detail.value ?? '')}
+            />
+          </div>
         </IonItem>
         <IonItem lines="none">
-          <IonInput
-            label="Set a price (optional)"
-            labelPlacement="stacked"
-            type="number"
-            inputmode="decimal"
-            min="0"
-            placeholder="0.00"
-            value={price}
-            aria-label="Manual price"
-            onIonInput={(e) => setPrice(e.detail.value ?? '')}
-          />
+          <div style={{ width: '100%' }}>
+            <FieldLabel label="Set a price (optional)" />
+            <IonInput
+              className="no-underline"
+              type="number"
+              inputmode="decimal"
+              min="0"
+              placeholder="0.00"
+              value={price}
+              aria-label="Manual price"
+              onIonInput={(e) => setPrice(e.detail.value ?? '')}
+            />
+          </div>
         </IonItem>
         <IonItem lines="none">
-          <IonTextarea
-            label="Note"
-            labelPlacement="stacked"
-            autoGrow
-            value={note}
-            aria-label="Note"
-            onIonInput={(e) => setNote(e.detail.value ?? '')}
-          />
+          <div style={{ width: '100%' }}>
+            <FieldLabel label="Note" />
+            <IonTextarea
+              className="no-underline"
+              autoGrow
+              value={note}
+              aria-label="Note"
+              onIonInput={(e) => setNote(e.detail.value ?? '')}
+            />
+          </div>
         </IonItem>
+        {/* Budget-item mapping: only for products with a canonical key. Picking
+            one persists the rule immediately (drives the budget forecast);
+            "None" clears it. */}
+        {item?.prod && budgetItems && budgetItems.length > 0 && (
+          <IonItem lines="none">
+            <div style={{ width: '100%' }}>
+              <FieldLabel label="Budget item" />
+              <IonSelect
+                className="no-underline"
+                aria-label="Budget item"
+                interface="popover"
+                placeholder="None"
+                value={mappedItemId ?? ''}
+                onIonChange={(e) => {
+                  const next = (e.detail.value as string) || null;
+                  if (next !== (mappedItemId ?? null)) onSetBudgetItem?.(next);
+                }}
+              >
+                <IonSelectOption value="">None</IonSelectOption>
+                {budgetItems.map((b) => (
+                  <IonSelectOption key={b.id} value={b.id}>
+                    {b.nm}
+                  </IonSelectOption>
+                ))}
+              </IonSelect>
+            </div>
+          </IonItem>
+        )}
       </IonList>
     </StandardModalLayout>
   );

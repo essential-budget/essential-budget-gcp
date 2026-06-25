@@ -1,7 +1,8 @@
 /**
- * ItemRow price-cell states (plan section 7.1; cold-start doc section 5): your
- * price, a community estimate with its geo level, and the unpriced "Scan to see
- * your price" affordance - never $0.00. Plus check-off + delete wiring.
+ * ItemRow price-cell states (plan section 7.1): your price, a community estimate
+ * with its geo level, and the unpriced state (renders nothing, never $0.00).
+ * Plus check-off, delete, and assignee wiring. The budget-item mapping lives in
+ * the edit dialog now, not on the row.
  */
 import React from 'react';
 import { describe, it, expect, vi } from 'vitest';
@@ -122,8 +123,7 @@ describe('ItemRow price cell', () => {
     expect(screen.getByText('in your state')).toBeInTheDocument();
   });
 
-  it('shows the scan affordance and no zero when unpriced', () => {
-    const onScan = vi.fn();
+  it('renders no price (and no $0.00) when unpriced', () => {
     render(
       <ItemRow
         item={item({ estSource: 'none' })}
@@ -131,14 +131,14 @@ describe('ItemRow price cell', () => {
         onToggle={noop}
         onEdit={noop}
         onDelete={noop}
-        onScan={onScan}
       />,
     );
-    const scan = screen.getByText(/Scan to see your price/i);
-    expect(scan).toBeInTheDocument();
+    // A plain row: no fabricated zero and no tap-out-to-scan affordance.
+    expect(
+      screen.queryByText(/Scan to see your price/i),
+    ).not.toBeInTheDocument();
     expect(screen.queryByText(/\$0\.00/)).not.toBeInTheDocument();
-    fireEvent.click(scan);
-    expect(onScan).toHaveBeenCalled();
+    expect(screen.getByText('milk')).toBeInTheDocument();
   });
 
   it('toggles check-off and deletes via the options', () => {
@@ -158,86 +158,6 @@ describe('ItemRow price cell', () => {
 
     fireEvent.click(screen.getByLabelText('Delete eggs'));
     expect(onDelete).toHaveBeenCalled();
-  });
-});
-
-describe('ItemRow budget-mapping affordance', () => {
-  it('shows the mapped budget item name when mapped', () => {
-    render(
-      <ItemRow
-        item={item({ prod: 'milk' })}
-        cur="USD"
-        onToggle={noop}
-        onEdit={noop}
-        onDelete={noop}
-        mapping={{ name: 'Groceries', viaOverride: false }}
-        onMap={noop}
-      />,
-    );
-    expect(screen.getByText('Budget: Groceries')).toBeInTheDocument();
-  });
-
-  it('marks a one-off override with "(once)"', () => {
-    render(
-      <ItemRow
-        item={item({ prod: 'milk' })}
-        cur="USD"
-        onToggle={noop}
-        onEdit={noop}
-        onDelete={noop}
-        mapping={{ name: 'Household', viaOverride: true }}
-        onMap={noop}
-      />,
-    );
-    expect(screen.getByText('Budget: Household (once)')).toBeInTheDocument();
-  });
-
-  it('prompts to set a budget item when the product is unmapped', () => {
-    render(
-      <ItemRow
-        item={item({ prod: 'milk' })}
-        cur="USD"
-        onToggle={noop}
-        onEdit={noop}
-        onDelete={noop}
-        mapping={null}
-        onMap={noop}
-      />,
-    );
-    expect(screen.getByText('Set budget item')).toBeInTheDocument();
-  });
-
-  it('hides the affordance for an item with no canonical key', () => {
-    render(
-      <ItemRow
-        item={item({ prod: undefined })}
-        cur="USD"
-        onToggle={noop}
-        onEdit={noop}
-        onDelete={noop}
-        onMap={noop}
-      />,
-    );
-    expect(screen.queryByText('Set budget item')).not.toBeInTheDocument();
-  });
-
-  it('opens the picker without triggering edit (stops propagation)', () => {
-    const onMap = vi.fn();
-    const onEdit = vi.fn();
-    render(
-      <ItemRow
-        item={item({ prod: 'milk' })}
-        cur="USD"
-        onToggle={noop}
-        onEdit={onEdit}
-        onDelete={noop}
-        mapping={null}
-        onMap={onMap}
-      />,
-    );
-    fireEvent.click(screen.getByText('Set budget item'));
-    expect(onMap).toHaveBeenCalledTimes(1);
-    expect(onEdit).not.toHaveBeenCalled();
   });
 });
 

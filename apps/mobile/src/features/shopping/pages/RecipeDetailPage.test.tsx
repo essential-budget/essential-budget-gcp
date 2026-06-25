@@ -59,10 +59,8 @@ vi.mock('../components/RecipeEditor', () => ({
     ) : null,
 }));
 vi.mock('../components/RecipeCostBar', () => ({
-  default: ({ cost, hasIngredients, onScan }: any) =>
-    hasIngredients ? (
-      <button onClick={onScan}>cost-bar-{cost.total}</button>
-    ) : null,
+  default: ({ cost, hasIngredients }: any) =>
+    hasIngredients ? <div>cost-bar-{cost.total}</div> : null,
 }));
 vi.mock('@/features/publishing/hooks/usePublishing', () => ({
   usePublishing: () => ({
@@ -191,13 +189,6 @@ describe('RecipeDetailPage', () => {
     expect(hook.reload).toHaveBeenCalledOnce();
   });
 
-  it('scans from the cost bar', () => {
-    mockHook();
-    render(<RecipeDetailPage />);
-    fireEvent.click(screen.getByText('cost-bar-500'));
-    expect(h.navigate).toHaveBeenCalledWith('/tracker/budget/b1/receipts');
-  });
-
   it('renders the header meta, instructions and the cost bar', () => {
     mockHook();
     render(<RecipeDetailPage />);
@@ -208,14 +199,17 @@ describe('RecipeDetailPage', () => {
     expect(screen.getByText('cost-bar-500')).toBeInTheDocument();
   });
 
-  it('shows the unpriced affordance instead of $0.00', () => {
+  it('shows no price for an unpriced ingredient (no $0.00, no scan)', () => {
     mockHook({
       detail: detail({ ingredients: [ing({ estSource: 'none' })] }),
     });
     render(<RecipeDetailPage />);
+    // A plain ingredient row: the name shows, with no fabricated zero and no
+    // tap-out-to-scan affordance.
+    expect(screen.getByText('flour')).toBeInTheDocument();
     expect(
-      screen.getByLabelText('Scan to see your price for flour'),
-    ).toBeInTheDocument();
+      screen.queryByText(/Scan to see your price/i),
+    ).not.toBeInTheDocument();
     expect(screen.queryByText(/\$0\.00/)).not.toBeInTheDocument();
   });
 

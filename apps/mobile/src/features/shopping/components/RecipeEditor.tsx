@@ -31,6 +31,7 @@ import {
 } from '@ionic/react';
 import { addOutline, closeOutline } from 'ionicons/icons';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
+import FieldLabel from '@/core/components/FieldLabel';
 import type {
   Recipe,
   RecipeDetail,
@@ -164,50 +165,58 @@ const RecipeEditor: React.FC<RecipeEditorProps> = ({
     >
       <IonList inset={true}>
         <IonItem lines="none">
-          <IonInput
-            label="Title"
-            labelPlacement="stacked"
-            value={title}
-            placeholder="Weeknight pasta"
-            aria-label="Recipe title"
-            onIonInput={(e) => setTitle(e.detail.value ?? '')}
-          />
+          <div style={{ width: '100%' }}>
+            <FieldLabel label="Title" />
+            <IonInput
+              className="no-underline"
+              value={title}
+              placeholder="Weeknight pasta"
+              aria-label="Recipe title"
+              onIonInput={(e) => setTitle(e.detail.value ?? '')}
+            />
+          </div>
         </IonItem>
         <IonItem lines="none">
-          <IonInput
-            label="Servings"
-            labelPlacement="stacked"
-            type="number"
-            inputmode="numeric"
-            min="1"
-            value={servings}
-            aria-label="Servings"
-            onIonInput={(e) => setServings(e.detail.value ?? '')}
-          />
+          <div style={{ width: '100%' }}>
+            <FieldLabel label="Servings" />
+            <IonInput
+              className="no-underline"
+              type="number"
+              inputmode="numeric"
+              min="1"
+              value={servings}
+              aria-label="Servings"
+              onIonInput={(e) => setServings(e.detail.value ?? '')}
+            />
+          </div>
         </IonItem>
         <IonItem lines="none">
-          <IonInput
-            label="Prep minutes"
-            labelPlacement="stacked"
-            type="number"
-            inputmode="numeric"
-            min="0"
-            value={prep}
-            aria-label="Prep minutes"
-            onIonInput={(e) => setPrep(e.detail.value ?? '')}
-          />
+          <div style={{ width: '100%' }}>
+            <FieldLabel label="Prep minutes" />
+            <IonInput
+              className="no-underline"
+              type="number"
+              inputmode="numeric"
+              min="0"
+              value={prep}
+              aria-label="Prep minutes"
+              onIonInput={(e) => setPrep(e.detail.value ?? '')}
+            />
+          </div>
         </IonItem>
         <IonItem lines="none">
-          <IonInput
-            label="Cook minutes"
-            labelPlacement="stacked"
-            type="number"
-            inputmode="numeric"
-            min="0"
-            value={cook}
-            aria-label="Cook minutes"
-            onIonInput={(e) => setCook(e.detail.value ?? '')}
-          />
+          <div style={{ width: '100%' }}>
+            <FieldLabel label="Cook minutes" />
+            <IonInput
+              className="no-underline"
+              type="number"
+              inputmode="numeric"
+              min="0"
+              value={cook}
+              aria-label="Cook minutes"
+              onIonInput={(e) => setCook(e.detail.value ?? '')}
+            />
+          </div>
         </IonItem>
       </IonList>
 
@@ -222,8 +231,7 @@ const RecipeEditor: React.FC<RecipeEditorProps> = ({
           {lines.map((line, idx) => (
             <IonItem key={line.key} lines="none">
               <IonInput
-                label={`Ingredient ${idx + 1}`}
-                labelPlacement="stacked"
+                className="no-underline"
                 value={line.text}
                 placeholder="2 cups flour"
                 aria-label={`Ingredient ${idx + 1}`}
@@ -250,15 +258,17 @@ const RecipeEditor: React.FC<RecipeEditorProps> = ({
 
       <IonList inset={true}>
         <IonItem lines="none">
-          <IonTextarea
-            label="Instructions"
-            labelPlacement="stacked"
-            autoGrow
-            value={instructions}
-            placeholder="Bring a pot of water to a boil..."
-            aria-label="Instructions"
-            onIonInput={(e) => setInstructions(e.detail.value ?? '')}
-          />
+          <div style={{ width: '100%' }}>
+            <FieldLabel label="Instructions" />
+            <IonTextarea
+              className="no-underline"
+              autoGrow
+              value={instructions}
+              placeholder="Bring a pot of water to a boil..."
+              aria-label="Instructions"
+              onIonInput={(e) => setInstructions(e.detail.value ?? '')}
+            />
+          </div>
         </IonItem>
       </IonList>
     </StandardModalLayout>

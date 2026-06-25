@@ -22,6 +22,7 @@ import { US_STATES } from './usStates';
 import type { ReceiptShareArea } from '@my-eb-app/shared/schemas/budget-tracker';
 import { useReceiptSharing } from './useReceiptSharing';
 import InfoPopover from '@/core/components/InfoPopover';
+import FieldLabel from '@/core/components/FieldLabel';
 
 /** Privacy + deletion explainer shown in the Contribute info popover. */
 const CONTRIBUTE_INFO =
@@ -61,41 +62,49 @@ const AreaForm: React.FC<{
   return (
     <div className="share-settings__area" data-testid="shared-area-form">
       <IonItem lines="none">
-        <IonSelect
-          label="State"
-          labelPlacement="stacked"
-          placeholder="Select a state"
-          interface="popover"
-          value={stateVal}
-          data-testid="area-state"
-          onIonChange={(e) => setStateVal(e.detail.value ?? '')}
-        >
-          {US_STATES.map((s) => (
-            <IonSelectOption key={s.code} value={s.code}>
-              {s.name}
-            </IonSelectOption>
-          ))}
-        </IonSelect>
+        <div style={{ width: '100%' }}>
+          <FieldLabel label="State" />
+          <IonSelect
+            aria-label="State"
+            placeholder="Select a state"
+            interface="popover"
+            value={stateVal}
+            data-testid="area-state"
+            onIonChange={(e) => setStateVal(e.detail.value ?? '')}
+          >
+            {US_STATES.map((s) => (
+              <IonSelectOption key={s.code} value={s.code}>
+                {s.name}
+              </IonSelectOption>
+            ))}
+          </IonSelect>
+        </div>
       </IonItem>
       <IonItem lines="none">
-        <IonInput
-          label="City"
-          labelPlacement="stacked"
-          placeholder="e.g. Sacramento"
-          value={city}
-          data-testid="area-city"
-          onIonInput={(e) => setCity(e.detail.value ?? '')}
-        />
+        <div style={{ width: '100%' }}>
+          <FieldLabel label="City" />
+          <IonInput
+            className="no-underline"
+            aria-label="City"
+            placeholder="e.g. Sacramento"
+            value={city}
+            data-testid="area-city"
+            onIonInput={(e) => setCity(e.detail.value ?? '')}
+          />
+        </div>
       </IonItem>
       <IonItem lines="none">
-        <IonInput
-          label="ZIP code"
-          labelPlacement="stacked"
-          placeholder="e.g. 95814"
-          value={postal}
-          data-testid="area-postal"
-          onIonInput={(e) => setPostal(e.detail.value ?? '')}
-        />
+        <div style={{ width: '100%' }}>
+          <FieldLabel label="ZIP code" />
+          <IonInput
+            className="no-underline"
+            aria-label="ZIP code"
+            placeholder="e.g. 95814"
+            value={postal}
+            data-testid="area-postal"
+            onIonInput={(e) => setPostal(e.detail.value ?? '')}
+          />
+        </div>
       </IonItem>
       <IonButton
         disabled={!canSave}

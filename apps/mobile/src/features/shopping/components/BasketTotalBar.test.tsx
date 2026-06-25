@@ -1,7 +1,6 @@
 /**
- * BasketTotalBar cold-start states (cold-start doc sections 2, 5): never a
- * fabricated $0.00; a nudge when nothing is priced; the running total + honest
- * unpriced count otherwise.
+ * BasketTotalBar states: never a fabricated $0.00 - it renders nothing until
+ * something is priced, then shows the running total + the honest unpriced count.
  */
 import React from 'react';
 import { describe, it, expect, vi } from 'vitest';
@@ -9,9 +8,6 @@ import { render, screen } from '@testing-library/react';
 import type { BasketSummary } from '@my-eb-app/shared/schemas/budget-tracker';
 
 vi.mock('@ionic/react', () => ({
-  IonButton: ({ children, onClick }: any) => (
-    <button onClick={onClick}>{children}</button>
-  ),
   IonText: ({ children }: any) => <span>{children}</span>,
 }));
 
@@ -33,12 +29,11 @@ describe('BasketTotalBar', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it('nudges a scan instead of showing $0.00 when nothing is priced', () => {
-    render(<BasketTotalBar basket={basket({ unpricedCount: 3 })} hasItems />);
-    expect(
-      screen.getByText(/Scan a receipt to start seeing/i),
-    ).toBeInTheDocument();
-    expect(screen.queryByText(/\$0\.00/)).not.toBeInTheDocument();
+  it('renders nothing when nothing is priced (no fabricated $0.00)', () => {
+    const { container } = render(
+      <BasketTotalBar basket={basket({ unpricedCount: 3 })} hasItems />,
+    );
+    expect(container).toBeEmptyDOMElement();
   });
 
   it('shows the running total and the unpriced count when partially priced', () => {
