@@ -236,6 +236,39 @@ describe('bulkAttachReceipts', () => {
     expect(skipped.length).toBe(2);
   });
 
+  test('D8 exclusivity: skips a bank-match target whose receipt already itemized-posted; annotation target still links', async () => {
+    const batchId = randomUUID();
+    const posted = await seedBatchReceipt(batchId);
+    const plain = await seedBatchReceipt(batchId);
+    // `posted` already itemized-posted (an open receipt_id-tagged transaction that
+    // moved the balance). A bulk bank-match onto it must be skipped, not link it.
+    await sql`
+      INSERT INTO transactions (budget_id, item_id, schedule_id, "position", amount, date, description, source, receipt_id, in_history)
+      VALUES (${budgetId}, ${itemId}, ${scheduleId}, 0, 500, ${TODAY}, 'itemized', 'manual', ${posted.id}::uuid, false)
+    `;
+
+    const { attached, skipped } = await repo().bulkAttachReceipts(
+      userId,
+      budgetId,
+      [
+        // bank-match (txHash) onto a receipt that already posted -> skipped (D8)
+        { receiptId: posted.id, schId: scheduleId, pos: 8, txHash: 'banktxhash000088' },
+        { receiptId: plain.id, schId: scheduleId, pos: 9 }, // annotation -> links
+      ],
+    );
+    expect(attached.map((r) => r.id)).toEqual([plain.id]);
+    expect(skipped).toEqual([posted.id]);
+
+    // The posted receipt stayed unlinked AND not bank-matched.
+    const [row] = await sql<
+      Array<{ schedule_id: string | null; matched_transaction_hash: string | null }>
+    >`SELECT schedule_id, matched_transaction_hash FROM receipts WHERE id = ${posted.id}`;
+    expect(row.schedule_id).toBeNull();
+    expect(row.matched_transaction_hash).toBeNull();
+
+    await sql`DELETE FROM transactions WHERE receipt_id = ${posted.id}::uuid`;
+  });
+
   test('RLS: a non-member links nothing and emits no event', async () => {
     const batchId = randomUUID();
     const r = await seedBatchReceipt(batchId);

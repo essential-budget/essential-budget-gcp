@@ -14,7 +14,13 @@
  * strip stops blocking and falls back to the passive "(reading…)" row.
  */
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { IonButton, IonItem, IonLabel, IonNote } from '@ionic/react';
 import { attachOutline, cameraOutline } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
@@ -24,7 +30,6 @@ import type { Receipt } from '@my-eb-app/shared/schemas/budget-tracker';
 import { receiptApiService } from '../services/ReceiptApiService';
 import { useReceiptCapture } from '../hooks/useReceiptCapture';
 import { formatCents } from './ItemizeReceiptDialog';
-import ReceiptReviewModal from './ReceiptReviewModal';
 import '../receipts.scss';
 
 /**
@@ -45,6 +50,22 @@ interface EventReceiptsStripProps {
    * read. Fires false on unmount so a closing modal never stays blocked.
    */
   onBusyChange?: (busy: boolean) => void;
+  /**
+   * Open the full-page receipt detail (D7 / slice 5d). The strip is reused
+   * inside two host modals, so it does NOT own navigation: it raises the open
+   * intent and each host runs its own dismiss-then-navigate (via
+   * `useOpenReceiptDetail`), otherwise the detail page would render behind the
+   * host's modal overlay.
+   *
+   * `targetEvent` (slice 8 / D5): in the live event-edit context the strip
+   * passes the event the receipt belongs to so the detail page pre-selects it
+   * as the association target. Omitted in the History context (a resolved
+   * event), so a History open stays a plain attachment view.
+   */
+  onOpenReceipt: (
+    receiptId: string,
+    targetEvent?: { schId: string; pos: number },
+  ) => void;
 }
 
 const EventReceiptsStrip: React.FC<EventReceiptsStripProps> = ({
@@ -53,12 +74,12 @@ const EventReceiptsStrip: React.FC<EventReceiptsStripProps> = ({
   pos,
   histId,
   onBusyChange,
+  onOpenReceipt,
 }) => {
   const { request } = useApiRequest();
   const { isReadOnly } = useBudgetPermission();
   const { captureFromCamera } = useReceiptCapture();
   const [receipts, setReceipts] = useState<Receipt[] | null>(null);
-  const [openReceiptId, setOpenReceiptId] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   // After the safety cap elapses we stop blocking even if a parse is still
   // pending; reset at the start of each new scan.
@@ -67,6 +88,20 @@ const EventReceiptsStrip: React.FC<EventReceiptsStripProps> = ({
   // during the camera-open window would launch two captures. This ref is set
   // synchronously, before the camera opens, to drop the second tap.
   const scanInFlight = useRef(false);
+  // Slice 8 (D5): the just-scanned receipt to auto-open once it finishes
+  // parsing. The detail page loads the receipt + its parsed lines ONCE, so we
+  // wait for the parse to complete (the same wait the busy overlay already
+  // spans) before navigating, rather than landing on an empty "reading…" page.
+  const [autoOpenId, setAutoOpenId] = useState<string | null>(null);
+
+  // The event this strip belongs to, surfaced to the detail page as the
+  // association pre-target (D5). Defined ONLY in the live event-edit context
+  // (schId + pos, no histId): a History attachment points at a resolved event
+  // that the confirm cannot post toward, so opens from History carry no target.
+  const eventTarget = useMemo(
+    () => (!histId && schId && pos !== undefined ? { schId, pos } : undefined),
+    [histId, schId, pos],
+  );
 
   const reload = useCallback(() => {
     void receiptApiService
@@ -117,6 +152,20 @@ const EventReceiptsStrip: React.FC<EventReceiptsStripProps> = ({
   }, [busy, onBusyChange]);
   useEffect(() => () => onBusyChange?.(false), [onBusyChange]);
 
+  // Slice 8 (D5): once the just-scanned receipt finishes parsing (no longer
+  // 'P', whether it completed or failed), open the detail page pre-targeted to
+  // this event. Driven by the same SSE-fed `receipts` refresh that clears the
+  // busy overlay, so the page never opens on a still-reading receipt. The host
+  // runs its own dismiss-then-navigate (and may veto on unsaved edits).
+  useEffect(() => {
+    if (!autoOpenId || !receipts) return;
+    const scanned = receipts.find((r) => r.id === autoOpenId);
+    if (scanned && scanned.pst !== 'P') {
+      setAutoOpenId(null);
+      onOpenReceipt(autoOpenId, eventTarget);
+    }
+  }, [autoOpenId, receipts, onOpenReceipt, eventTarget]);
+
   const handleScan = async () => {
     if (!schId || pos === undefined) return;
     // Synchronous in-flight guard: a second tap before the camera returns
@@ -129,7 +178,7 @@ const EventReceiptsStrip: React.FC<EventReceiptsStripProps> = ({
       if (images.length === 0) return;
       setParseWaitExpired(false);
       setUploading(true);
-      await request(
+      const result = await request(
         (opts) =>
           receiptApiService.upload(
             budgetId,
@@ -148,6 +197,12 @@ const EventReceiptsStrip: React.FC<EventReceiptsStripProps> = ({
           },
         },
       );
+      // D5: queue the auto-open of the freshly-scanned receipt, but only in the
+      // live event-edit context (eventTarget present). A History scan keeps its
+      // attach-only behavior. The auto-open effect fires once the parse settles.
+      if (result.ok && result.data && eventTarget) {
+        setAutoOpenId(result.data.receipt.id);
+      }
     } finally {
       scanInFlight.current = false;
     }
@@ -163,7 +218,7 @@ const EventReceiptsStrip: React.FC<EventReceiptsStripProps> = ({
           key={receipt.id}
           button
           lines="none"
-          onClick={() => setOpenReceiptId(receipt.id)}
+          onClick={() => onOpenReceipt(receipt.id, eventTarget)}
           data-testid="event-receipt-row"
         >
           <Icon ionIcon={attachOutline} slot="start" />
@@ -185,17 +240,6 @@ const EventReceiptsStrip: React.FC<EventReceiptsStripProps> = ({
           <Icon ionIcon={cameraOutline} />
           &nbsp;Scan receipt
         </IonButton>
-      )}
-      {openReceiptId && (
-        <ReceiptReviewModal
-          isOpen={!!openReceiptId}
-          onClose={() => {
-            setOpenReceiptId(null);
-            reload();
-          }}
-          budgetId={budgetId}
-          receiptId={openReceiptId}
-        />
       )}
     </div>
   );

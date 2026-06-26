@@ -55,6 +55,32 @@ export interface DataChangeEvent {
 }
 
 /**
+ * One account's server-authoritative balance move (D9 / slice 7b).
+ * Amounts are minor units (cents). `before` and `after` are the exact
+ * post-commit balances the server returned, never a client prediction.
+ */
+export interface BalanceChange {
+  accountId: string;
+  before: number;
+  after: number;
+}
+
+/** Where a balance change originated, tagged by the backend for attribution. */
+export type BalanceChangeSource = 'receipt' | 'transaction' | 'plaid';
+
+/**
+ * The balance-change signal the backend attaches to a composite SSE event's
+ * `data` (slice 7b-1). The before/after balance toast (slice 7b-2) reads this
+ * off composite events that match the user's own correlation ID. Empty
+ * `balanceChanges` (e.g. a bank-matched receipt) means no balance moved, so no
+ * toast.
+ */
+export interface CompositeBalanceSignal {
+  balanceChanges?: BalanceChange[];
+  source?: BalanceChangeSource;
+}
+
+/**
  * Receipt events (receipt plan 1, section 7.5). `data` is a summary
  * payload (id, ver, parse state, merchant, date, total, attachment,
  * lineCount, review) - enough to update a list row without a fetch.
@@ -97,6 +123,14 @@ export interface AccountChangeEvent extends DataChangeEvent {
   entityId: string;
   budgetId: string;
   data: any;
+  /**
+   * Slice 7b-3 / D9: present when this account-update event accompanies a balance
+   * MOVE (a manual single-transaction edit, or a receipt delete/detach/re-confirm).
+   * The before/after balance toast (useBalanceChangeToast) reads `{ before, after }`
+   * for the account `entityId`; absent on a plain field edit that moved no balance.
+   */
+  balanceChange?: { before: number; after: number };
+  balanceSource?: BalanceChangeSource;
 }
 
 export interface CategoryChangeEvent extends DataChangeEvent {

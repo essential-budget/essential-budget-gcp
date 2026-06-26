@@ -44,6 +44,9 @@ const ChartsPage = lazy(
 const ReceiptsPage = lazy(
   () => import('@/features/receipts/pages/ReceiptsPage'),
 );
+const ReceiptDetailPage = lazy(
+  () => import('@/features/receipts/pages/ReceiptDetailPage'),
+);
 const PlannerPage = lazy(
   () => import('@/features/budget-tracker/planner/pages/PlannerPage'),
 );
@@ -292,6 +295,15 @@ const TabsContainer: React.FC = () => {
             )}
           />
           <Route path={ROUTES.BUDGET_TRACKER_HISTORY} component={HistoryPage} />
+          <Route
+            exact
+            path={ROUTES.BUDGET_TRACKER_RECEIPT_DETAIL}
+            render={() => (
+              <Suspense fallback={<DelayedSpinner delay={0} />}>
+                <ReceiptDetailPage />
+              </Suspense>
+            )}
+          />
           <Route
             exact
             path={ROUTES.BUDGET_TRACKER_RECEIPTS}

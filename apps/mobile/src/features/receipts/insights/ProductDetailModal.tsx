@@ -22,7 +22,7 @@ import type {
   CommunityProductCheck,
 } from '@my-eb-app/shared/schemas/budget-tracker';
 import { receiptApiService } from '../services/ReceiptApiService';
-import ReceiptReviewModal from '../components/ReceiptReviewModal';
+import { useOpenReceiptDetail } from '../hooks/useOpenReceiptDetail';
 import { money } from './components/InsightCardShell';
 import { levelLabel } from './communityLabels';
 
@@ -202,16 +202,20 @@ const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
     'loading',
   );
   const [selected, setSelected] = useState<number | null>(null);
-  const [viewReceiptId, setViewReceiptId] = useState<string | null>(null);
   const [community, setCommunity] = useState<CommunityProductCheck | null>(
     null,
   );
 
+  // Drill from a purchase point to the canonical receipt detail PAGE (D7).
+  // This modal lives on the insights page, so it dismisses itself first, then
+  // navigates (shared dismiss-then-navigate hook) - otherwise the page would
+  // render behind this overlay.
+  const openReceipt = useOpenReceiptDetail(budgetId, onClose);
+
   useEffect(() => {
-    // Reset selection + any stacked receipt modal whenever the product changes
-    // (including to null when the modal closes), so reopening starts clean.
+    // Reset selection whenever the product changes (including to null when the
+    // modal closes), so reopening starts clean.
     setSelected(null);
-    setViewReceiptId(null);
     setCommunity(null);
     if (!product) return;
     let cancelled = false;
@@ -294,7 +298,7 @@ const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                     type="button"
                     className="insight-detail__view"
                     data-testid="detail-view-receipt"
-                    onClick={() => setViewReceiptId(point.rcptId)}
+                    onClick={() => openReceipt(point.rcptId)}
                   >
                     View receipt
                   </button>
@@ -398,14 +402,6 @@ const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
           )}
         </div>
       </StandardModalLayout>
-      {viewReceiptId && (
-        <ReceiptReviewModal
-          isOpen
-          onClose={() => setViewReceiptId(null)}
-          budgetId={budgetId}
-          receiptId={viewReceiptId}
-        />
-      )}
     </>
   );
 };

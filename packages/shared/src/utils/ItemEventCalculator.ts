@@ -896,7 +896,7 @@ function getHeaderInfo(
  * @param dueDate - The due date of the event (start of period)
  * @returns Object with start and end ISO date strings, or null if not applicable
  */
-function calculatePeriodForTrackingEvent(
+export function calculatePeriodForTrackingEvent(
   schedule: Schedule,
   dueDate: Date,
 ): { start: string; end: string } | null {

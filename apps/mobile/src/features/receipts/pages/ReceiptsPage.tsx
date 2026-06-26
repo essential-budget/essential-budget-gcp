@@ -86,7 +86,7 @@ import {
   scanQuotaLabel,
   isAtFreeScanCap,
 } from '../utils/scanQuota';
-import ReceiptReviewModal from '../components/ReceiptReviewModal';
+import { receiptDetailPath } from '../utils/receiptRoutes';
 import BatchTriageModal from '../components/BatchTriageModal';
 import TaxReportModal from '../components/TaxReportModal';
 import ReceiptsFilterModal from '../components/ReceiptsFilterModal';
@@ -170,7 +170,6 @@ const ReceiptsPage: React.FC = () => {
   const [showSharePrompt, setShowSharePrompt] = useState(false);
   const [triageBatchId, setTriageBatchId] = useState<string | null>(null);
   const [quota, setQuota] = useState<ReceiptQuota | null>(null);
-  const [openReceiptId, setOpenReceiptId] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   // Auto-link toast (7.3): Undo is a shortcut, not a deadline - unlink
   // stays available from receipt detail indefinitely.
@@ -472,6 +471,17 @@ const ReceiptsPage: React.FC = () => {
     else setShowCaptureSheet(true);
   }, [quota]);
 
+  // Opening a receipt navigates to its full-page detail (slice 5a). Every open
+  // site on this page - the list row, the review chip, and the post-upload
+  // auto-link toast's "View" (migrated in slice 5d-3) - routes through here, so
+  // there is one navigation primitive and no receipt-review modal left.
+  const openReceipt = useCallback(
+    (receiptId: string) => {
+      navigate(receiptDetailPath(budgetId, receiptId));
+    },
+    [navigate, budgetId],
+  );
+
   // Secondary toolbar actions (Reports, Filter, Tax report), left-aligned via
   // EBToolbar's leftItems. They may collapse into the "More options" menu on
   // narrow screens; the primary Scan "+" never does - it is pinned right via
@@ -584,7 +594,7 @@ const ReceiptsPage: React.FC = () => {
             data-testid="review-chip"
             onClick={() => {
               const next = receipts.find((r) => r.review);
-              if (next) setOpenReceiptId(next.id);
+              if (next) openReceipt(next.id);
             }}
           >
             <IonLabel>
@@ -639,7 +649,7 @@ const ReceiptsPage: React.FC = () => {
                     next.delete(receipt.id);
                     return next;
                   });
-                  setOpenReceiptId(receipt.id);
+                  openReceipt(receipt.id);
                 }}
               />
             ))}
@@ -666,15 +676,6 @@ const ReceiptsPage: React.FC = () => {
           }
           buttons={captureActions}
         />
-
-        {openReceiptId && (
-          <ReceiptReviewModal
-            isOpen={!!openReceiptId}
-            onClose={() => setOpenReceiptId(null)}
-            budgetId={budgetId}
-            receiptId={openReceiptId}
-          />
-        )}
 
         <IonToast
           isOpen={toastMessage !== null}
@@ -780,7 +781,7 @@ const ReceiptsPage: React.FC = () => {
             {
               text: 'View',
               handler: () => {
-                if (autoLinkToast) setOpenReceiptId(autoLinkToast.receiptId);
+                if (autoLinkToast) openReceipt(autoLinkToast.receiptId);
               },
             },
             { text: 'Undo', handler: () => void handleUndoAutoLink() },

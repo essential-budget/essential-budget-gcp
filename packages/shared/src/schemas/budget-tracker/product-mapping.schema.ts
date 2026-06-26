@@ -57,6 +57,36 @@ export const SetProductMappingSchema = z.object({
 export type SetProductMapping = z.infer<typeof SetProductMappingSchema>;
 
 /**
+ * Bulk upsert many mappings at once - the receipt "Needs mapping" section's
+ * map-many path (free bulk-manual-map + premium accept-all both land here). Every
+ * row follows the same per-canonical key as the single upsert, applied in ONE
+ * atomic transaction so the burst either all commits or all rolls back. `src`
+ * defaults per row to manual; accept-all sends 'A'. Bounded to the same 50-product
+ * batch as the AI suggest call so one screenful maps in a single request.
+ */
+export const BulkSetProductMappingsSchema = z.object({
+  mappings: z.array(SetProductMappingSchema).min(1).max(50),
+});
+export type BulkSetProductMappings = z.infer<
+  typeof BulkSetProductMappingsSchema
+>;
+
+/**
+ * Result of a bulk upsert: every saved mapping (the same version-stamped shape
+ * the single upsert returns), plus the canonicals that were SKIPPED because their
+ * target Item is not in this budget (the atomic guard rejected them). A skip is
+ * not an error - the client re-targets those products and retries - so the call
+ * still succeeds (200) and reports both sets.
+ */
+export const BulkSetProductMappingsResultSchema = z.object({
+  mappings: z.array(ProductBudgetMappingSchema),
+  skipped: z.array(z.string()), // canonicals whose Item was not in this budget
+});
+export type BulkSetProductMappingsResult = z.infer<
+  typeof BulkSetProductMappingsResultSchema
+>;
+
+/**
  * Reassign every product mapped to one Item over to another Item (M10, Step 5).
  * Used when deleting a budget Item that has mappings: rather than let the delete
  * cascade-unmap those products, the user can move them to another Item first.

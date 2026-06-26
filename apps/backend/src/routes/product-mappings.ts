@@ -26,6 +26,7 @@ import { checkRateLimit, RATE_LIMITS } from '../utils/rate-limiter';
 import { suggestProductMappings } from '../services/shopping/product-mapping-suggest.service';
 import {
   SetProductMappingSchema,
+  BulkSetProductMappingsSchema,
   ReassignProductMappingsSchema,
   SuggestProductMappingsSchema,
 } from '@my-eb-app/shared/schemas/budget-tracker';
@@ -76,6 +77,30 @@ productMappingsApp.put(
     } catch (error) {
       console.error('Error saving product mapping:', error);
       return c.json({ error: 'Failed to save product mapping' }, 500);
+    }
+  },
+);
+
+// PUT bulk upsert many mappings (the receipt "Needs mapping" map-many path; free
+// bulk-manual-map + premium accept-all both land here). One atomic transaction,
+// one SSE per saved row. Returns the saved mappings plus the canonicals skipped
+// because their target Item is not in this budget (a 200 with both sets, not a
+// failure - the client re-targets those and retries).
+productMappingsApp.put(
+  '/budgets/:budgetId/product-mappings/bulk',
+  requireBudgetAccess('edit'),
+  jsonValidator(BulkSetProductMappingsSchema),
+  async (c) => {
+    const budgetId = c.get('budgetId')!;
+    const pgUserId = c.get('pgUserId')!;
+    const { mappings } = c.req.valid('json');
+    try {
+      const repo = createProductMappingRepository(getRepositoryOptions(c));
+      const result = await repo.upsertMany(pgUserId, budgetId, mappings);
+      return c.json(result);
+    } catch (error) {
+      console.error('Error bulk-saving product mappings:', error);
+      return c.json({ error: 'Failed to save product mappings' }, 500);
     }
   },
 );

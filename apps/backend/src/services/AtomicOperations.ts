@@ -311,6 +311,11 @@ export class AtomicOperations {
       // avoiding a balance-side double-count). The Plaid path leaves this off and
       // keeps applying balance impact as before.
       skipBalanceImpact?: boolean;
+      // Slice 7b / D9: tags the composite event's balance-change signal so the
+      // mobile balance-toast hook can attribute the change. Defaults to
+      // 'transaction' (manual matching / Plaid-derived resolution); the receipt
+      // confirm passes 'receipt'.
+      balanceSource?: 'receipt' | 'transaction' | 'plaid';
     },
   ): Promise<{
     success: boolean;
@@ -354,6 +359,14 @@ export class AtomicOperations {
         // (via per-insert balance impact in Phase 2 or via the no-tx resolve
         // branch in Phase 4). Used by the composite SSE payload below.
         const affectedAccountIds = new Set<string>();
+        // Slice 7b / D9: server-authoritative per-account before/after for the
+        // balance toast. Keyed by accountId; `before` is captured at the FIRST
+        // impact in the batch and `after` at the LAST, so an account touched more
+        // than once reports its true net change.
+        const balanceChangeMap = new Map<
+          string,
+          { before: number; after: number }
+        >();
 
         // ============================================================
         // BATCH PHASE 1: Fetch all data upfront (1 query each vs N)
@@ -491,6 +504,14 @@ export class AtomicOperations {
             hash: txHashes[i],
             source: txSources[i],
             receiptId: txReceiptIds[i],
+            // Slice 3c / D8: stamp whether this row's bank-balance impact is
+            // applied below, so reversal reverses balance for exactly the rows
+            // that moved it (immune to any later receipt-column mutation). Only
+            // receipt-posted rows carry the flag; every other path leaves it
+            // null. The whole batch shares one skipBalanceImpact, so the apply
+            // block below moves balance iff this is true.
+            balanceApplied:
+              txReceiptIds[i] != null ? !options?.skipBalanceImpact : null,
           }));
           // bulkInsert is idempotent and returns the actually-inserted rows
           // (skipped duplicates count as success — already on file). We use
@@ -522,6 +543,15 @@ export class AtomicOperations {
               );
             for (const id of impact.affectedAccountIds) {
               affectedAccountIds.add(id);
+            }
+            // Slice 7b / D9: merge the per-account before/after, keeping the
+            // earliest `before` and the latest `after` for the net change.
+            for (const bc of impact.balanceChanges) {
+              const existing = balanceChangeMap.get(bc.accountId);
+              balanceChangeMap.set(bc.accountId, {
+                before: existing?.before ?? bc.before,
+                after: bc.after,
+              });
             }
           }
 
@@ -895,6 +925,12 @@ export class AtomicOperations {
                 updatedChangeRecords?: unknown[];
                 history?: unknown[];
                 accounts?: unknown[];
+                balanceChanges?: Array<{
+                  accountId: string;
+                  before: number;
+                  after: number;
+                }>;
+                source?: 'receipt' | 'transaction' | 'plaid';
               };
             }
           ).data = {
@@ -902,6 +938,16 @@ export class AtomicOperations {
             updatedChangeRecords: changeRecordsData,
             history: historyRecordsData,
             accounts: accountsData,
+            // Slice 7b / D9: per-account before/after + the source tag for the
+            // mobile balance-toast hook. The event already carries correlationId
+            // (own-action filter). Empty when nothing moved a balance (e.g. a
+            // bank-matched receipt) so the hook shows no toast for a zero-net.
+            balanceChanges: [...balanceChangeMap].map(([accountId, v]) => ({
+              accountId,
+              before: v.before,
+              after: v.after,
+            })),
+            source: options?.balanceSource ?? 'transaction',
           };
 
           // Queue for publish after commit (a mid-transaction publish would be

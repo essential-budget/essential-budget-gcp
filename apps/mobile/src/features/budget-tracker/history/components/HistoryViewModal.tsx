@@ -28,6 +28,7 @@ import HistoryUndoConfirmDialog from './HistoryUndoConfirmDialog';
 import { NumberUtils } from '@/core/utils/NumberUtils';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import EventReceiptsStrip from '@/features/receipts/components/EventReceiptsStrip';
+import { useOpenReceiptDetail } from '@/features/receipts/hooks/useOpenReceiptDetail';
 import { format } from 'date-fns';
 import {
   getCategoryColor,
@@ -72,6 +73,12 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
   // standard AI wait overlay (pig) and blocks the dialog from closing until
   // the receipt is read.
   const [receiptBusy, setReceiptBusy] = useState(false);
+  // Opening a receipt from the strip dismisses this modal first, then deep-links
+  // to the full-page receipt detail (so the page never renders behind the modal).
+  const openReceiptDetail = useOpenReceiptDetail(
+    historyItem?.bgtId ?? '',
+    onClose,
+  );
 
   // Convert categories to CategoryForColor format for color resolution
   const categoriesForColor = useMemo(
@@ -760,6 +767,7 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
                     pos={historyItem.pos}
                     histId={historyItem.id}
                     onBusyChange={setReceiptBusy}
+                    onOpenReceipt={openReceiptDetail}
                   />
                 )}
               </>

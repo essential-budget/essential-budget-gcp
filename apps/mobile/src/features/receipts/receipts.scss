@@ -86,25 +86,65 @@
   padding: $r-space-6 0;
 }
 
+// Receipt detail PAGE: a centered reading column (not an edge-to-edge dialog),
+// with the receipt and the itemized split as distinct cards stacked in the column.
+.receipt-detail {
+  max-width: $r-column;
+  margin: 0 auto;
+  // Bottom padding clears the sticky Confirm footer so the last card is reachable.
+  padding: $r-space-4 $r-space-4 $r-space-6;
+  display: flex;
+  flex-direction: column;
+  gap: $r-space-4;
+}
+
+// The receipt itself (image + editable header fields + link/refund) as ONE card.
+.receipt-review {
+  background: var(--ion-card-background, var(--ion-item-background, #fff));
+  border-radius: $r-radius;
+  box-shadow: $r-card-shadow;
+  padding: $r-space-3;
+  display: flex;
+  flex-direction: column;
+  gap: $r-space-1;
+
+  ion-list {
+    background: transparent;
+    padding: 0;
+  }
+  // No divider lines inside the card; rows separate by rhythm, not rules.
+  ion-item {
+    --background: transparent;
+    --border-color: transparent;
+    --inner-border-width: 0;
+    --padding-start: 0;
+    --inner-padding-end: 0;
+    --min-height: 44px;
+  }
+}
+
 .receipt-review-image {
   display: block;
   width: 100%;
-  max-height: 320px;
+  max-height: 260px;
   object-fit: contain;
   border-radius: $r-radius-sm;
-  margin: $r-space-2 0;
+  margin-bottom: $r-space-2;
   background: var(--ion-color-light, #f4f5f8);
 }
 
+// Unavailable image: a quiet, intentional placeholder, not a heavy dark band.
 .receipt-review-image-placeholder {
   display: flex;
   align-items: center;
   justify-content: center;
-  height: 120px;
-  margin: $r-space-2 0;
+  height: 72px;
+  margin-bottom: $r-space-2;
   border-radius: $r-radius-sm;
-  background: var(--ion-color-light, #f4f5f8);
+  border: 1px dashed var(--ion-color-step-150, rgba(0, 0, 0, 0.12));
+  background: transparent;
   color: var(--ion-color-medium, #92949c);
+  font-size: $r-text-sub;
 }
 
 .receipt-itemize-line {
@@ -200,16 +240,6 @@ ion-chip.receipts-review-chip {
   font-weight: $r-weight-medium;
 }
 
-// Ionic's `ion-radio-group` host has no `display` (only `vertical-align`), so it
-// is `display: inline`. An inline element wrapping only block-level `ion-item`
-// rows computes a zero-height box on WebKit/Safari (Chromium/Firefox union the
-// child rects), which makes the group register as hidden to visibility checks
-// even though the radios paint. A block box measures consistently across engines;
-// the rows are already full-width blocks, so there is no visual change.
-ion-radio-group.receipt-attach-mode {
-  display: block;
-}
-
 .tax-report-exports {
   display: flex;
   flex-wrap: wrap;
@@ -224,4 +254,160 @@ ion-radio-group.receipt-attach-mode {
 .settlement-card-actions {
   display: flex;
   gap: $r-space-2;
+}
+
+// Itemized event-association panel (slice 5b): the needs-mapping section, one
+// event-grouped card per budget Item, and the sticky Confirm footer. Theme vars
+// only (no hex fallbacks) so it tracks light/dark; no separator lines.
+// The itemized split: the needs-mapping card, one card per event bucket, and a
+// sticky Confirm footer, stacked with the same rhythm as the rest of the column.
+.receipt-association {
+  display: flex;
+  flex-direction: column;
+  gap: $r-space-4;
+}
+
+// "Needs mapping" reads as its own card (matches the receipt + bucket cards).
+.receipt-association__needs {
+  background: var(--ion-card-background, var(--ion-item-background, #fff));
+  border-radius: $r-radius;
+  box-shadow: $r-card-shadow;
+  padding: $r-space-2 0;
+}
+
+.receipt-association__loading {
+  display: flex;
+  justify-content: center;
+  padding: $r-space-4 0;
+}
+
+.receipt-association__needs-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: $r-space-2;
+  padding-right: $r-space-2;
+}
+
+.receipt-association__needs-title {
+  padding: $r-space-2 $r-space-4 0;
+  font-weight: $r-weight-medium;
+}
+
+// The bulk map-many bar (slice 6): shown only while products are multi-selected.
+.receipt-association__bulk {
+  padding: $r-space-1 $r-space-4 $r-space-2;
+}
+
+// The "Suggest with AI" accept-all banner (slice 7): premium one-tap mapping;
+// free users see the premium note and tap into the upgrade paywall.
+.receipt-association__ai {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: $r-space-2;
+  padding: 0 $r-space-4 $r-space-1;
+}
+
+.receipt-association__ai-note {
+  font-size: $r-text-sub;
+  color: $r-muted;
+}
+
+.receipt-association__line-amt {
+  display: block;
+  font-size: $r-text-sub;
+  color: $r-muted;
+}
+
+.receipt-association__card {
+  padding: $r-space-4;
+  border-radius: $r-radius;
+  background: var(--ion-card-background, var(--ion-item-background, #fff));
+  box-shadow: $r-card-shadow;
+}
+
+.receipt-association__card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: $r-space-2;
+  margin-bottom: $r-space-2;
+}
+
+.receipt-association__card-item {
+  font-weight: $r-weight-medium;
+}
+
+.receipt-association__card-event {
+  display: flex;
+  align-items: center;
+  gap: $r-space-1;
+  font-size: $r-text-sub;
+  color: $r-muted;
+  text-align: right;
+}
+
+.receipt-event-picker__date {
+  display: block;
+  font-size: $r-text-sub;
+  color: $r-muted;
+}
+
+.receipt-event-picker__more {
+  display: block;
+  width: 100%;
+  padding: $r-space-2;
+  background: transparent;
+  border: none;
+  color: var(--ion-color-primary);
+  font-size: $r-text-sub;
+  text-align: center;
+  cursor: pointer;
+}
+
+.receipt-association__line,
+.receipt-association__fee,
+.receipt-association__card-total {
+  display: flex;
+  justify-content: space-between;
+  gap: $r-space-2;
+  padding: $r-space-1 0;
+}
+
+.receipt-association__fee {
+  color: $r-muted;
+  font-size: $r-text-sub;
+}
+
+.receipt-association__card-total {
+  margin-top: $r-space-1;
+  font-weight: $r-weight-medium;
+}
+
+// Sticky Confirm footer: pinned to the bottom of the column, lifted off the
+// scrolling content with a hairline + shadow so it always reads as the action bar.
+.receipt-association__footer {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  gap: $r-space-2;
+  margin: 0 calc(-1 * #{$r-space-4});
+  padding: $r-space-3 $r-space-4
+    calc(#{$r-space-3} + env(safe-area-inset-bottom, 0px));
+  background: var(--ion-background-color);
+  border-top: 1px solid var(--ion-color-step-100, rgba(0, 0, 0, 0.08));
+  box-shadow: 0 -2px 8px rgba(0, 0, 0, 0.06);
+}
+
+.receipt-association__total-row {
+  display: flex;
+  justify-content: space-between;
+  font-weight: $r-weight-medium;
+}
+
+.receipt-association__track-note {
+  font-size: $r-text-sub;
+  color: $r-muted;
 }

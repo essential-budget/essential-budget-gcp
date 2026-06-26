@@ -94,6 +94,12 @@ export interface BudgetChangeEvent extends BaseChangeEvent {
 }
 
 /**
+ * Where a server-authoritative balance change originated (slice 7b / D9). Tagged
+ * onto the SSE so the mobile before/after balance toast can attribute it.
+ */
+export type BalanceChangeSource = 'receipt' | 'transaction' | 'plaid';
+
+/**
  * Account change event
  */
 export interface AccountChangeEvent extends BaseChangeEvent {
@@ -101,6 +107,16 @@ export interface AccountChangeEvent extends BaseChangeEvent {
   entityId: string;
   budgetId: string;
   data: Account;
+  /**
+   * Slice 7b-3 / D9: present when this account-update event accompanies a balance
+   * MOVE - a manual single-transaction add/edit/delete, or a receipt reversal
+   * (delete / detach / re-confirm). Carries the server-authoritative `{ before,
+   * after }` (minor units) so the mobile balance toast shows the change; existing
+   * account-sync handlers ignore it. Absent on a plain field edit that moved no
+   * balance.
+   */
+  balanceChange?: { before: number; after: number };
+  balanceSource?: BalanceChangeSource;
 }
 
 /**
@@ -790,6 +806,10 @@ export function createAccountEvent(
   data: Account,
   correlationId?: string,
   sharedUserIds?: string[],
+  // Slice 7b-3 / D9: a balance-move event also carries the server-authoritative
+  // before/after + its source so the mobile balance toast can show it.
+  balanceChange?: { before: number; after: number },
+  source?: BalanceChangeSource,
 ): DataChangeEvent {
   const operation: BaseChangeEvent['operation'] =
     action === 'create'
@@ -811,6 +831,8 @@ export function createAccountEvent(
     entityType: 'account',
     budgetId,
     data,
+    ...(balanceChange ? { balanceChange } : {}),
+    ...(source ? { balanceSource: source } : {}),
   } as DataChangeEvent;
 }
 

@@ -123,6 +123,7 @@ import '../../../theme/global.scss';
 import { loadLocaleTranslations } from '../../../translations';
 import DelayedSpinner from '../../components/DelayedSpinner';
 import { useAppLifecycle } from '@/hooks/useAppLifecycle';
+import { BalanceChangeToastMount } from '@/hooks/BalanceChangeToastMount';
 import {
   ThemeContext,
   useThemeApplication,
@@ -882,6 +883,7 @@ const App: React.FC = () => {
                       <NavigationBridge />
                       <FullscreenOverlayProvider>
                         <AppContent />
+                        <BalanceChangeToastMount />
                       </FullscreenOverlayProvider>
                       <div id="portal-root" className={darkClasses.join(' ')} />
                     </IonReactRouter>

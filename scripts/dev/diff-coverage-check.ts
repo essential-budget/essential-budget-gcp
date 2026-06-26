@@ -53,6 +53,14 @@ const sh = (cmd: string): string => {
  *    tag/await ran, synchronous control flow provably reached the close line and
  *    the `return` after it, so a DA:0 there is provably bun's false-negative, not
  *    an untested line. Nothing else after the template is exempted.
+ *  - Rule 1b (return after an executed `await`-call statement): bun likewise
+ *    sometimes records DA:0 for a `return` on the line right after an
+ *    `await foo(...)` expression-statement, even though the await ran (the await
+ *    line shows many hits, the next return shows 0, no branch between them). The
+ *    await is a STATEMENT (its whole line is `await ...;`, not an `if (await ...)`
+ *    condition), so synchronous control flow provably reaches the return; the
+ *    DA:0 is bun's false-negative. Fires ONLY when the await line itself is
+ *    covered. A branch after the await (`if`, `?:`, `&&`) is never exempted.
  *  - Rule 2 (closing-structure line): a line that is only closing punctuation
  *    (`}`, `)`, `]`, `;`, `,`, a lone backtick) is structural, not an executable
  *    target; mainstream coverage tools never count it.
@@ -196,12 +204,33 @@ export function coverageExemptLines(
     }
   }
 
-  // Rule 2: closing-structure-only lines (after stripping any trailing comment).
-  for (let i = 0; i < src.length; i++) {
-    const code = src[i]
+  // Rule 1b: a `return` on the line immediately after an EXECUTED `await`-call
+  // expression-statement. bun's (V8) coverage sometimes records DA:0 for the
+  // `return` that follows an `await foo(...)` statement even though the await ran
+  // (verified: the await line shows dozens of hits, the very next return shows 0
+  // with no branch between them). The await is an expression STATEMENT (its whole
+  // line is `await ...;`, NOT a condition like `if (await ...)`), so synchronous
+  // control flow provably reaches the return after it; a DA:0 there is bun's
+  // false-negative. Fires ONLY when the await line itself is covered (so we can
+  // prove it ran) and the next line is a plain `return` - a branch (`if`, `?:`,
+  // `&&`) is never exempted, so real gaps still fail.
+  const strip = (s: string): string =>
+    s
       .replace(/\/\*.*?\*\//g, '')
       .replace(/\/\/.*$/, '')
       .trim();
+  for (let i = 0; i < src.length - 1; i++) {
+    const here = strip(src[i]);
+    const next = strip(src[i + 1]);
+    const awaitStmt = /^await\b.*\)\s*;?$/.test(here) && !/^await\b.*\?/.test(here);
+    if (awaitStmt && (cov.get(i + 1) ?? 0) > 0 && /^return\b/.test(next)) {
+      exempt.add(i + 2); // the return line (1-indexed) after the covered await
+    }
+  }
+
+  // Rule 2: closing-structure-only lines (after stripping any trailing comment).
+  for (let i = 0; i < src.length; i++) {
+    const code = strip(src[i]);
     if (code !== '' && /^[)\]};,`]+$/.test(code)) exempt.add(i + 1);
   }
 

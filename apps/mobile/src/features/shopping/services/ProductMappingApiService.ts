@@ -24,11 +24,12 @@ import { PRODUCT_TAXONOMY_VERSION } from '@my-eb-app/shared';
 import type {
   ProductBudgetMapping,
   SetProductMapping,
+  BulkSetProductMappingsResult,
   ReassignProductMappingsResult,
   ProductMappingSuggestion,
 } from '@my-eb-app/shared/schemas/budget-tracker';
 import type { ApiCallOptions } from '@/core/hooks/useApiRequest';
-import { ProductMappingStore } from './ProductMappingStore';
+import { ProductMappingStore, mappingKey } from './ProductMappingStore';
 
 export class ProductMappingApiService {
   private static instance: ProductMappingApiService;
@@ -141,6 +142,83 @@ export class ProductMappingApiService {
       rollback();
       throw error;
     }
+  }
+
+  /**
+   * Bulk-upsert many product rules at once - the receipt "Needs mapping" map-many
+   * path (slice 6 free bulk-manual-map; the same atomic endpoint also serves the
+   * premium accept-all, slice 7). Optimistically applies every row through the
+   * store (a new add or a re-point, exactly like setMapping), calls the atomic
+   * bulk endpoint, and on HTTP FAILURE rolls every row back and re-throws
+   * (HTTP-authoritative - it never swallows an error). On success each new row's
+   * temp id is swapped for its server row; any canonical the server SKIPPED (its
+   * target Item is not in this budget) has its optimistic op rolled back so the
+   * product returns to Needs-mapping. Inputs are de-duplicated by canonical (last
+   * wins) so one product is never double-applied. Returns the bulk result.
+   */
+  async setMany(
+    budgetId: string,
+    inputs: SetProductMapping[],
+    opts?: ApiCallOptions,
+  ): Promise<BulkSetProductMappingsResult> {
+    // De-dupe by canonical so each product yields exactly one optimistic op.
+    const byKey = new Map<string, SetProductMapping>();
+    for (const input of inputs) {
+      const taxonomyVer = input.taxonomyVer ?? PRODUCT_TAXONOMY_VERSION;
+      byKey.set(mappingKey(input.prod, taxonomyVer), { ...input, taxonomyVer });
+    }
+    const rows = Array.from(byKey.values());
+
+    // Apply each row optimistically, tracking its rollback (+ temp id for adds).
+    const pending = rows.map((input) => {
+      const taxonomyVer = input.taxonomyVer ?? PRODUCT_TAXONOMY_VERSION;
+      // A persisted rule clears any "just this time" override for that product.
+      this.store.clearOverride(input.prod, taxonomyVer);
+      const existing = this.store.findByCanonical(input.prod, taxonomyVer);
+      if (existing) {
+        const rollback = this.store.optimisticPatch(existing.id, {
+          itemId: input.itemId,
+          src: input.src,
+        });
+        return { input, taxonomyVer, rollback, tempId: undefined };
+      }
+      const tempId = `temp-${generateCorrelationId()}`;
+      const rollback = this.store.optimisticAdd(
+        this.makeTempMapping(tempId, budgetId, input, taxonomyVer),
+      );
+      return { input, taxonomyVer, rollback, tempId };
+    });
+
+    let result: BulkSetProductMappingsResult;
+    try {
+      result = await this.apiClient.request<BulkSetProductMappingsResult>(
+        'PUT',
+        `/api/budgets/${budgetId}/product-mappings/bulk`,
+        { mappings: rows },
+        { correlationId: opts?.correlationId },
+      );
+    } catch (error) {
+      pending.forEach((p) => p.rollback());
+      throw error;
+    }
+
+    const skipped = new Set(result.skipped);
+    const savedByKey = new Map(
+      result.mappings.map((m) => [mappingKey(m.prod, m.taxonomyVer), m]),
+    );
+    for (const p of pending) {
+      if (skipped.has(p.input.prod)) {
+        // Server rejected this canonical (Item not in budget) -> revert its op.
+        p.rollback();
+        continue;
+      }
+      if (p.tempId) {
+        const real = savedByKey.get(mappingKey(p.input.prod, p.taxonomyVer));
+        if (real) this.store.confirmAdd(p.tempId, real);
+      }
+      // Existing re-point rows: their patch op clears on the next reconciling refetch.
+    }
+    return result;
   }
 
   /** Delete (unmap) a product's persisted rule by mapping id. */

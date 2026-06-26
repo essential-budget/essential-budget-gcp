@@ -430,6 +430,60 @@ describe('bulk-attach (B-3) API methods', () => {
   });
 });
 
+describe('itemized association API methods (slice 5b)', () => {
+  let service: ReceiptApiService;
+  beforeEach(() => {
+    vi.clearAllMocks();
+    ReceiptApiService._resetForTesting();
+    service = ReceiptApiService.getInstance();
+  });
+
+  it('getProposedAssociation GETs the endpoint and unwraps { proposal }', async () => {
+    const proposal = { receiptId: 'r-1', buckets: [], needsMapping: [] };
+    mockApiClient.request.mockResolvedValueOnce({ proposal });
+    const out = await service.getProposedAssociation('b-1', 'r-1');
+    expect(mockApiClient.request).toHaveBeenCalledWith(
+      'GET',
+      '/api/budgets/b-1/receipts/r-1/proposed-association',
+    );
+    expect(out).toBe(proposal);
+  });
+
+  it('confirmAssociation POSTs the event overrides with the correlation id', async () => {
+    mockApiClient.request.mockResolvedValueOnce({
+      posted: 2,
+      resolved: 0,
+      itemsTracked: ['i-1'],
+    });
+    const events = [{ itemId: 'i-1', schId: 's-1', pos: 3 }];
+    const out = await service.confirmAssociation('b-1', 'r-1', events, {
+      correlationId: 'corr-9',
+    });
+    expect(mockApiClient.request).toHaveBeenCalledWith(
+      'POST',
+      '/api/budgets/b-1/receipts/r-1/confirm-association',
+      { events },
+      { correlationId: 'corr-9' },
+    );
+    expect(out).toEqual({ posted: 2, resolved: 0, itemsTracked: ['i-1'] });
+  });
+
+  it('confirmAssociation sends an empty body when no overrides are given', async () => {
+    mockApiClient.request.mockResolvedValueOnce({
+      posted: 0,
+      resolved: 0,
+      itemsTracked: [],
+    });
+    await service.confirmAssociation('b-1', 'r-1');
+    expect(mockApiClient.request).toHaveBeenCalledWith(
+      'POST',
+      '/api/budgets/b-1/receipts/r-1/confirm-association',
+      {},
+      { correlationId: undefined },
+    );
+  });
+});
+
 describe('receiptsChanged$ (live-refresh signal for derived views)', () => {
   let service: ReceiptApiService;
   beforeEach(() => {

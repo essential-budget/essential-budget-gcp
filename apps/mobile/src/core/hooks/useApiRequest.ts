@@ -6,6 +6,7 @@ import { mutationConfirmationTracker } from '@/services/sse/MutationConfirmation
 import { EntityStateStore } from '@/services/api/EntityStateStore';
 import { isVersionConflictError } from '@eb-app/sse-client';
 import { generateCorrelationId } from '@eb-app/sse-client';
+import { recordOwnAction } from '@/services/sse/ownActionCorrelations';
 
 // Singletons for error sanitization and state management
 const apiErrorHandler = new ApiErrorHandler();
@@ -259,6 +260,12 @@ export function useApiRequest() {
     // Generate correlation ID if tracking SSE confirmation or using optimistic updates
     const correlationId =
       awaitSSEConfirmation || optimistic ? generateCorrelationId() : undefined;
+
+    // Remember this as one of our own actions so SSE-driven own-action features
+    // (the D9 balance toast) can tell a co-editor's change on a shared budget
+    // from a change we initiated. Lifecycle-independent of the optimistic /
+    // confirmation registries, which clear before a debounced toast fires.
+    if (correlationId) recordOwnAction(correlationId);
 
     // Pre-flight offline check
     if (checkOffline && guardOffline()) {

@@ -290,9 +290,86 @@ describe('attach / detach (7.3, D5)', () => {
     await sql`DELETE FROM receipts WHERE id = ${receipt.id}`;
   });
 
+  test('D8 exclusivity: a bank-match attach is refused once the receipt has open itemized postings; annotation-only attach still allowed', async () => {
+    const receipt = await seedParsedReceipt();
+    // Simulate a confirmed itemized association: a receipt_id-tagged, open
+    // (in_history=false) transaction that moved the bank balance as a cash spend.
+    await sql`
+      INSERT INTO transactions (budget_id, item_id, schedule_id, "position", amount, date, description, source, receipt_id, in_history)
+      VALUES (${budgetId}, ${itemId}, ${scheduleId}, 0, 500, ${TODAY}, 'itemized', 'manual', ${receipt.id}::uuid, false)
+    `;
+
+    // A bank-match attach (txHash present) is refused (D8): a receipt is cash XOR
+    // bank-matched, never both, or the balance double-counts (this cash posting
+    // moved -500 AND the matched bank feed moved it too). The guard is the
+    // no-double-count business rule.
+    await expect(
+      repo().attachReceipt(userId, budgetId, receipt.id, {
+        schId: scheduleId,
+        pos: 30,
+        mode: 'A',
+        txHash: 'banktxhash000099',
+      }),
+    ).rejects.toThrow(/itemized postings|bank-matched/i);
+
+    // The whole attach rolled back: the receipt stayed unlinked AND not
+    // bank-matched (matched_transaction_hash null).
+    const [row] = (await sql`
+      SELECT matched_transaction_hash AS h, schedule_id AS s
+      FROM receipts WHERE id = ${receipt.id}::uuid
+    `) as unknown as Array<{ h: string | null; s: string | null }>;
+    expect(row.h).toBeNull();
+    expect(row.s).toBeNull();
+
+    // An ANNOTATION-only attach (no txHash) is still allowed - it adds no
+    // double-counting bank charge.
+    const attached = await repo().attachReceipt(userId, budgetId, receipt.id, {
+      schId: scheduleId,
+      pos: 31,
+      mode: 'A',
+    });
+    expect(attached!.schId).toBe(scheduleId);
+    expect(attached!.txHash).toBeUndefined();
+
+    await sql`DELETE FROM transactions WHERE receipt_id = ${receipt.id}::uuid`;
+    await sql`DELETE FROM receipts WHERE id = ${receipt.id}`;
+  });
+
+  test('D8 exclusivity covers the resolve window: a bank-match attach is refused even when the postings are RESOLVED (in_history=true)', async () => {
+    const receipt = await seedParsedReceipt();
+    // A receipt_id-tagged posting that has been RESOLVED into history. The old
+    // guard filtered on in_history=false, so it found zero open postings here and
+    // wrongly allowed the bank-match attach during the resolve window. The
+    // broadened guard refuses while ANY receipt_id-tagged transaction exists.
+    await sql`
+      INSERT INTO transactions (budget_id, item_id, schedule_id, "position", amount, date, description, source, receipt_id, in_history, balance_applied)
+      VALUES (${budgetId}, ${itemId}, ${scheduleId}, 0, 500, ${TODAY}, 'itemized', 'manual', ${receipt.id}::uuid, true, true)
+    `;
+
+    await expect(
+      repo().attachReceipt(userId, budgetId, receipt.id, {
+        schId: scheduleId,
+        pos: 32,
+        mode: 'A',
+        txHash: 'banktxhash000100',
+      }),
+    ).rejects.toThrow(/itemized postings|bank-matched/i);
+
+    const [row] = (await sql`
+      SELECT matched_transaction_hash AS h, schedule_id AS s
+      FROM receipts WHERE id = ${receipt.id}::uuid
+    `) as unknown as Array<{ h: string | null; s: string | null }>;
+    expect(row.h).toBeNull();
+    expect(row.s).toBeNull();
+
+    await sql`DELETE FROM transactions WHERE receipt_id = ${receipt.id}::uuid`;
+    await sql`DELETE FROM receipts WHERE id = ${receipt.id}`;
+  });
+
   // Record-mode posting + its bank-settlement reconciliation are retired in
-  // Step 3b (actuals post the itemized way; see receipt-itemized-posting.test.ts).
-  // Annotation attach (linking a receipt to an event/transaction) stays.
+  // Step 3b (actuals post the itemized way, on user confirm; see
+  // receipt-association-confirm.test.ts). Annotation attach (linking a receipt to
+  // an event/transaction) stays.
 
   test('7.8: a view-only member cannot attach or detach', async () => {
     const receipt = await seedParsedReceipt();

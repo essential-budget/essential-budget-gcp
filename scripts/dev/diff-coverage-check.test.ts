@@ -206,6 +206,58 @@ describe('coverageExemptLines', () => {
     expect(exempt.has(5)).toBe(false); // not close+1 -> stays flagged
   });
 
+  it('exempts a `return` after an EXECUTED await-call statement (Rule 1b)', () => {
+    // bun records DA:0 for the return after an `await foo(...)` statement even
+    // though the await line ran (no branch between them -> it provably reached).
+    const src = [
+      'async function f() {', //                          1
+      '    const action = row.inserted ? "c" : "u";', //  2
+      '    await this.publish(action, x, y, row);', //     3  await statement, covered
+      '    return toMapping(row);', //                     4  bun false-negative
+      '}', //                                              5
+    ];
+    const cov = new Map<number, number>([
+      [2, 51],
+      [3, 68], // the await ran
+      [4, 0], // bun wrongly reports 0
+      [5, 0],
+    ]);
+    const exempt = coverageExemptLines(src, cov);
+    expect(exempt.has(4)).toBe(true); // return after the covered await
+  });
+
+  it('does NOT exempt the return when the await statement is UNcovered (Rule 1b safety)', () => {
+    const src = [
+      'async function f() {', //                  1
+      '    await this.publish(a, b, c, row);', //  2  await NOT covered (never ran)
+      '    return toMapping(row);', //             3  must stay flagged
+      '}', //                                      4
+    ];
+    const cov = new Map<number, number>([
+      [2, 0],
+      [3, 0],
+    ]);
+    expect(coverageExemptLines(src, cov).has(3)).toBe(false);
+  });
+
+  it('does NOT exempt a return after an `if (await ...)` branch (Rule 1b safety)', () => {
+    // An await inside a CONDITION is a branch, not a fall-through statement, so the
+    // return after it is a real branch outcome that must stay covered.
+    const src = [
+      'async function f() {', //              1
+      '    if (await guard(x)) return a;', // 2  branch condition, covered
+      '    return b;', //                     3  a different branch outcome
+      '}', //                                 4
+    ];
+    const cov = new Map<number, number>([
+      [2, 5],
+      [3, 0], // the else-fallthrough return genuinely never ran
+    ]);
+    // Line 2 is `if (await ...)`, not a bare `await ...;` statement, so Rule 1b
+    // must NOT fire for line 3.
+    expect(coverageExemptLines(src, cov).has(3)).toBe(false);
+  });
+
   it('STILL flags a genuinely untested line (the safety guarantee)', () => {
     const src = [
       'function g() {', //        1

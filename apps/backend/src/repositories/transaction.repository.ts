@@ -94,6 +94,13 @@ export class TransactionRepository extends BaseRepository<unknown> {
       /** Origin receipt id for receipt-posted transactions (Step 3 provenance +
        * reversal/idempotency); null for every other source. */
       receiptId?: string | null;
+      /** Did this row's bank-balance impact get applied at insert (slice 3c /
+       * D8)? Set ONLY for receipt-posted rows (true = cash/unsynced moved the
+       * balance, false = bank-matched balance-inert post); null otherwise. Read
+       * back at reverse time so `reverseReceiptPostings` reverses balance for
+       * exactly the rows that moved it, immune to any later receipt-column
+       * mutation. */
+      balanceApplied?: boolean | null;
     }>,
   ): Promise<Array<{ id: string; itemId: string; amount: number }>> {
     if (transactions.length === 0) return [];
@@ -107,6 +114,12 @@ export class TransactionRepository extends BaseRepository<unknown> {
     const hashes = transactions.map((t) => t.hash);
     const sources = transactions.map((t) => t.source ?? 'bank-reconciled');
     const receiptIds = transactions.map((t) => t.receiptId ?? null);
+    // Receipt-posted rows carry true/false (whether their balance impact was
+    // applied); everything else is null. A bare `${jsBoolArray}::boolean[]` does
+    // NOT round-trip (postgres.js sends a scalar boolean -> "cannot cast type
+    // boolean to boolean[]"), so wrap it with the driver's array helper, which
+    // encodes a real boolean[] (nulls preserved). See `this.sqlClient.array` below.
+    const balanceApplied = transactions.map((t) => t.balanceApplied ?? null);
 
     // Defense-in-depth: RLS via WHERE EXISTS budget_access check.
     // Per-row NOT EXISTS skips matches whose archived twin already exists.
@@ -123,14 +136,15 @@ export class TransactionRepository extends BaseRepository<unknown> {
           unnest(${descriptions}::text[]) AS description,
           unnest(${hashes}::text[])       AS hash,
           unnest(${sources}::text[])      AS source,
-          unnest(${receiptIds}::uuid[])   AS receipt_id
+          unnest(${receiptIds}::uuid[])   AS receipt_id,
+          unnest(${this.sqlClient.array(balanceApplied)}::boolean[]) AS balance_applied
       )
       INSERT INTO transactions (
-        budget_id, item_id, schedule_id, position, amount, date, description, source, hash, receipt_id
+        budget_id, item_id, schedule_id, position, amount, date, description, source, hash, receipt_id, balance_applied
       )
       SELECT
         ${budgetId}, i.item_id, i.schedule_id, i.position, i.amount,
-        i.date, i.description, i.source::transaction_source, i.hash, i.receipt_id
+        i.date, i.description, i.source::transaction_source, i.hash, i.receipt_id, i.balance_applied
       FROM input i
       WHERE EXISTS (
         SELECT 1 FROM budget_access ba

@@ -18,6 +18,8 @@ export const ROUTES = {
   BUDGET_TRACKER_MORE: '/tracker/budget/:budgetId/more',
   BUDGET_TRACKER_HISTORY: '/tracker/budget/:budgetId/history',
   BUDGET_TRACKER_RECEIPTS: '/tracker/budget/:budgetId/receipts',
+  BUDGET_TRACKER_RECEIPT_DETAIL:
+    '/tracker/budget/:budgetId/receipts/:receiptId',
   BUDGET_TRACKER_SHOPPING_LISTS: '/tracker/budget/:budgetId/shopping-lists',
   BUDGET_TRACKER_SHOPPING_LIST_DETAIL:
     '/tracker/budget/:budgetId/shopping-lists/:listId',

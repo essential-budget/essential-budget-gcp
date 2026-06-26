@@ -1500,11 +1500,25 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
       }
 
       // Record-mode posting (creating one whole-receipt transaction) is retired
-      // (Step 3b): actuals post the itemized way (receipt-itemized-posting.service).
-      // Attach is now annotation only - it links the receipt to an event/history
-      // row (and, for a bank match, the bank hash), without generating spend.
+      // (Step 3b): actuals post the itemized way, on user confirm
+      // (receipt-association.service `confirmAssociation`). Attach is now
+      // annotation only - it links the receipt to an event/history row (and, for a
+      // bank match, the bank hash), without generating spend.
 
-      // toctou-ignore: schedule existence + RLS embedded in the UPDATE WHERE
+      // D8 mutual-exclusivity guard (itemized-association slice 3c): a receipt is
+      // EITHER cash/unsynced (its itemized post moved the bank balance) OR
+      // bank-matched (balance-inert; the Plaid feed owns the balance) - never both,
+      // or the balance double-counts. So a bank-match attach (txHash present) is
+      // refused while this receipt has ANY receipt_id-tagged transaction (open OR
+      // already resolved into history - the rule holds across every history state,
+      // not just open postings). Reversal soundness no longer depends on this guard
+      // (each posted row records its own balance_applied at apply time, migration
+      // 097), so it is purely the no-double-count business rule now. An
+      // annotation-only attach (no txHash) is unaffected.
+      const isBankMatch = target.txHash != null;
+
+      // toctou-ignore: schedule existence + RLS + the bank-match exclusivity guard
+      // are all embedded in the UPDATE WHERE (atomic against a concurrent confirm).
       const [row] = await this.sqlClient<ReceiptRow[]>`
         UPDATE receipts r
         SET schedule_id = ${target.schId}::uuid,
@@ -1521,11 +1535,42 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
             WHERE s.id = ${target.schId}::uuid
               AND i.budget_id = ${budgetId}::uuid
           )
+          AND (
+            ${!isBankMatch}
+            OR NOT EXISTS (
+              SELECT 1 FROM transactions t
+              WHERE t.budget_id = ${budgetId}::uuid
+                AND t.receipt_id = ${receiptId}::uuid
+            )
+          )
         RETURNING r.*
       `;
       if (!row) {
-        // Schedule vanished between suggestion and attach: clean failure
-        // rolls back any generated transaction too.
+        // The atomic guard rejected for one of two reasons; disambiguate for a
+        // clear error. A bank-match attach blocked by existing itemized postings
+        // (open or resolved) is the D8 exclusivity rule; otherwise the schedule
+        // vanished between suggestion and attach (a clean failure that rolls back
+        // any generated transaction too).
+        if (isBankMatch) {
+          const [posting] = await this.sqlClient<Array<{ one: number }>>`
+            SELECT 1 AS one FROM transactions t
+            WHERE t.budget_id = ${budgetId}::uuid
+              AND t.receipt_id = ${receiptId}::uuid
+              AND EXISTS (
+                SELECT 1 FROM budget_access ba
+                WHERE ba.budget_id = t.budget_id
+                  AND ba.shared_with_user_id = ${pgUserId}::uuid
+                  AND ba.accepted_at IS NOT NULL
+                  AND ba.permission IN ('edit', 'owner')
+              )
+            LIMIT 1
+          `;
+          if (posting) {
+            throw new Error(
+              'Receipt already has itemized postings and cannot also be bank-matched: reverse the association first',
+            );
+          }
+        }
         throw new Error('Event no longer exists');
       }
 
@@ -1542,7 +1587,10 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
    * links cannot both win and a vanished schedule fails cleanly. A target that
    * is already linked, not in a parsed state, or whose schedule no longer
    * exists is SKIPPED (its id returned in `skipped`) rather than failing the
-   * rest of the set. The linked rows publish as chunked receipt.bulk.updated
+   * rest of the set. A bank-match target (txHash present) for a receipt that
+   * already has ANY itemized postings (open or resolved) is likewise SKIPPED (the
+   * D8 mutual-exclusivity guard, same reasoning as `attachReceipt`). The linked rows
+   * publish as chunked receipt.bulk.updated
    * (50 ids/event) - the one path where batch-tagged rows DO emit per-entity
    * events, because the user explicitly chose to link them.
    */
@@ -1562,8 +1610,9 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
       const attachedRows: ReceiptRow[] = [];
       const skipped: string[] = [];
       for (const target of targets) {
-        // toctou-ignore: schedule existence + RLS + not-already-linked all
-        // embedded in the UPDATE WHERE.
+        // toctou-ignore: schedule existence + RLS + not-already-linked + the D8
+        // bank-match exclusivity guard all embedded in the UPDATE WHERE.
+        const skipExclusivityGuard = target.txHash == null;
         const [row] = await this.sqlClient<ReceiptRow[]>`
           UPDATE receipts r
           SET schedule_id = ${target.schId}::uuid,
@@ -1589,6 +1638,14 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
               INNER JOIN items i ON i.id = s.item_id
               WHERE s.id = ${target.schId}::uuid
                 AND i.budget_id = ${budgetId}::uuid
+            )
+            AND (
+              ${skipExclusivityGuard}
+              OR NOT EXISTS (
+                SELECT 1 FROM transactions t
+                WHERE t.budget_id = ${budgetId}::uuid
+                  AND t.receipt_id = ${target.receiptId}::uuid
+              )
             )
           RETURNING r.*
         `;
@@ -1683,6 +1740,11 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
         budgetId,
         receiptId,
         sql: this.sqlClient,
+        // Slice 7b-3 / D9: broadcast the reversed balance (money comes back) so the
+        // before/after toast shows it; queued into this transaction, own-action only.
+        firebaseUid: this.firebaseUid,
+        correlationId: this.correlationId,
+        eventQueue: this.eventQueue,
       });
       if (reversed.removed > 0) removedTransaction = true;
 
@@ -2178,14 +2240,20 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
       }
 
       // Reverse any itemized receipt postings (Step 3): this receipt's
-      // open-event transactions + hash guards (resolved ones are immutable; no
-      // balance to reverse - posting skips balance impact). receipt_id has no FK,
-      // so this must be explicit, not a cascade.
+      // open-event transactions + hash guards (resolved ones are immutable).
+      // reverseReceiptPostings also reverses the bank-balance impact (D8) unless
+      // the receipt is bank-matched, reading each posting's balance_applied flag.
+      // receipt_id has no FK, so this must be explicit, not a cascade.
       await reverseReceiptPostings({
         pgUserId,
         budgetId,
         receiptId,
         sql: this.sqlClient,
+        // Slice 7b-3 / D9: broadcast the restored balance so the before/after toast
+        // fires on delete; queued into this transaction, own-action only.
+        firebaseUid: this.firebaseUid,
+        correlationId: this.correlationId,
+        eventQueue: this.eventQueue,
       });
 
       // Line items go via ON DELETE CASCADE.

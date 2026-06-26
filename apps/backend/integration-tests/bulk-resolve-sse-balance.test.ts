@@ -8,14 +8,7 @@
  * the UI shows stale numbers until the next refetch.
  */
 
-import {
-  describe,
-  test,
-  expect,
-  beforeAll,
-  afterAll,
-  spyOn,
-} from 'bun:test';
+import { describe, test, expect, beforeAll, afterAll, spyOn } from 'bun:test';
 import { sql } from '../src/db/config';
 import { randomUUID } from 'crypto';
 import { atomicOperations } from '../src/services/AtomicOperations';
@@ -121,8 +114,8 @@ describe('bulk-resolve emits one composite SSE with affected accounts', () => {
     // count and inspect the call. The real publish is non-blocking and
     // `.catch`-handled; replacing it with a resolved-promise stub keeps the
     // bulk operation on the same control flow it has in production.
-    const publishSpy = spyOn(redisService, 'publish').mockImplementation(
-      () => Promise.resolve(),
+    const publishSpy = spyOn(redisService, 'publish').mockImplementation(() =>
+      Promise.resolve(),
     );
 
     try {
@@ -190,15 +183,46 @@ describe('bulk-resolve emits one composite SSE with affected accounts', () => {
       // The composite carries the post-update balance for every touched
       // account under data.accounts, so the frontend can re-render without a
       // refetch.
-      const event = dataChannelCalls[0][1] as {
-        data: { accounts: Array<{ id: string; bal: number }> };
+      const event = dataChannelCalls[0][1] as unknown as {
+        data: {
+          accounts: Array<{ id: string; bal: number }>;
+          balanceChanges: Array<{
+            accountId: string;
+            before: number;
+            after: number;
+          }>;
+          source: string;
+        };
       };
       expect(event.data.accounts).toHaveLength(2);
       const eventBalances = new Map(
         event.data.accounts.map((a) => [a.id, a.bal]),
       );
-      expect(eventBalances.get(accountAId)).toBe(startingBalance - expenseAmountA);
-      expect(eventBalances.get(accountBId)).toBe(startingBalance - expenseAmountB);
+      expect(eventBalances.get(accountAId)).toBe(
+        startingBalance - expenseAmountA,
+      );
+      expect(eventBalances.get(accountBId)).toBe(
+        startingBalance - expenseAmountB,
+      );
+
+      // Slice 7b / D9: the SAME composite carries server-authoritative
+      // per-account before/after + the source tag for the balance toast.
+      expect(event.data.balanceChanges).toHaveLength(2);
+      const changes = new Map(
+        event.data.balanceChanges.map((c) => [c.accountId, c]),
+      );
+      expect(changes.get(accountAId)).toEqual({
+        accountId: accountAId,
+        before: startingBalance,
+        after: startingBalance - expenseAmountA,
+      });
+      expect(changes.get(accountBId)).toEqual({
+        accountId: accountBId,
+        before: startingBalance,
+        after: startingBalance - expenseAmountB,
+      });
+      // No balanceSource passed -> defaults to the generic 'transaction' tag.
+      expect(event.data.source).toBe('transaction');
     } finally {
       publishSpy.mockRestore();
     }

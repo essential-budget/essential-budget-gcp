@@ -21,6 +21,7 @@ const PG_USER_ID = '11111111-1111-4111-8111-111111111111';
 const repo = {
   getMappings: mock(async () => [] as unknown[]),
   upsertMapping: mock(async () => null as unknown),
+  upsertMany: mock(async () => ({ mappings: [], skipped: [] }) as unknown),
   deleteMapping: mock(async () => true),
   reassignAllForItem: mock(async () => null as unknown),
 };
@@ -99,6 +100,7 @@ beforeEach(() => {
   Object.values(repo).forEach((m) => m.mockClear());
   repo.getMappings.mockResolvedValue([]);
   repo.upsertMapping.mockResolvedValue(null);
+  repo.upsertMany.mockResolvedValue({ mappings: [], skipped: [] });
   repo.deleteMapping.mockResolvedValue(true);
   repo.reassignAllForItem.mockResolvedValue(null);
   suggestMock.mockClear();
@@ -154,6 +156,70 @@ describe('product-mappings route wiring', () => {
   it('PUT upsert rejects an empty product with 400', async () => {
     const res = await app.request(B, putJson({ prod: '', itemId: 'i1' }));
     expect(res.status).toBe(400);
+  });
+
+  it('PUT bulk maps many and returns saved + skipped', async () => {
+    repo.upsertMany.mockResolvedValueOnce({
+      mappings: [
+        { id: 'm1', bgt: 'b1', prod: 'milk', itemId: 'i1', src: 'M', ver: 1 },
+      ],
+      skipped: ['caviar'],
+    });
+    const res = await app.request(
+      `${B}/bulk`,
+      putJson({
+        mappings: [
+          { prod: 'milk', itemId: 'i1' },
+          { prod: 'caviar', itemId: 'other' },
+        ],
+      }),
+    );
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      mappings: [
+        { id: 'm1', bgt: 'b1', prod: 'milk', itemId: 'i1', src: 'M', ver: 1 },
+      ],
+      skipped: ['caviar'],
+    });
+    expect(repo.upsertMany).toHaveBeenCalledTimes(1);
+    expect(repo.upsertMapping).not.toHaveBeenCalled(); // not captured by single PUT
+  });
+
+  it('PUT bulk rejects an empty mappings list with 400 (Zod)', async () => {
+    const res = await app.request(`${B}/bulk`, putJson({ mappings: [] }));
+    expect(res.status).toBe(400);
+    expect(repo.upsertMany).not.toHaveBeenCalled();
+  });
+
+  it('PUT bulk rejects a malformed row with 400 (missing itemId)', async () => {
+    const res = await app.request(
+      `${B}/bulk`,
+      putJson({ mappings: [{ prod: 'milk' }] }),
+    );
+    expect(res.status).toBe(400);
+    expect(repo.upsertMany).not.toHaveBeenCalled();
+  });
+
+  it('PUT bulk rejects more than 50 rows with 400', async () => {
+    const tooMany = Array.from({ length: 51 }, (_, i) => ({
+      prod: `p${i}`,
+      itemId: 'i1',
+    }));
+    const res = await app.request(`${B}/bulk`, putJson({ mappings: tooMany }));
+    expect(res.status).toBe(400);
+    expect(repo.upsertMany).not.toHaveBeenCalled();
+  });
+
+  it('PUT bulk returns 500 when the repository throws', async () => {
+    repo.upsertMany.mockRejectedValueOnce(new Error('db down'));
+    const res = await app.request(
+      `${B}/bulk`,
+      putJson({ mappings: [{ prod: 'milk', itemId: 'i1' }] }),
+    );
+    expect(res.status).toBe(500);
+    expect(((await res.json()) as { error: string }).error).toBe(
+      'Failed to save product mappings',
+    );
   });
 
   it('DELETE is idempotent success even when the repo reports no row', async () => {

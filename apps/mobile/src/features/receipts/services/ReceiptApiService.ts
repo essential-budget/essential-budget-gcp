@@ -30,6 +30,9 @@ import type {
   CommunityProductSeries,
   CommunityGeoLevel,
   StoreGrid,
+  ProposedAssociation,
+  AssociationEventChoice,
+  ConfirmAssociationResponse,
 } from '@my-eb-app/shared/schemas/budget-tracker';
 import type { ApiCallOptions } from '@/core/hooks/useApiRequest';
 
@@ -524,6 +527,52 @@ export class ReceiptApiService {
     );
   }
 
+  // ==========================================================================
+  // Itemized event association (association plan, slices 3a/3b -> page 5b)
+  // ==========================================================================
+
+  /**
+   * Receipt -> event itemized split PREVIEW (slice 3a). Read-only: how the
+   * receipt's product lines would split across budget Items + their open events,
+   * with tax/fees allocated proportionally and any unmapped product surfaced in
+   * `needsMapping`. Scanning posts nothing (D1); the user confirms in a separate
+   * step. The route wraps it as `{ proposal }`.
+   */
+  async getProposedAssociation(
+    budgetId: string,
+    receiptId: string,
+  ): Promise<ProposedAssociation> {
+    const { proposal } = await this.apiClient.request<{
+      proposal: ProposedAssociation;
+    }>(
+      'GET',
+      `/api/budgets/${budgetId}/receipts/${receiptId}/proposed-association`,
+    );
+    return proposal;
+  }
+
+  /**
+   * COMMIT the itemized split (slice 3b): posts one transaction per mapped Item
+   * toward its chosen event and turns tracking ON for every involved Item (D4).
+   * The server recomputes the proposal authoritatively; the body carries only the
+   * user's per-bucket event overrides (omit to accept each default). Re-confirming
+   * reverses then reposts (idempotent). A mutation: pass `(opts)` so the
+   * correlationId flows through for SSE confirmation.
+   */
+  async confirmAssociation(
+    budgetId: string,
+    receiptId: string,
+    events?: AssociationEventChoice[],
+    opts?: ApiCallOptions,
+  ): Promise<ConfirmAssociationResponse> {
+    return this.apiClient.request<ConfirmAssociationResponse>(
+      'POST',
+      `/api/budgets/${budgetId}/receipts/${receiptId}/confirm-association`,
+      events ? { events } : {},
+      { correlationId: opts?.correlationId },
+    );
+  }
+
   // Account-level "share my receipts" toggle (Plan 2 decisions 7/8/10). Not
   // budget-scoped: the consent is per user. Feeds Plan 2.5's community pool.
   async getShareSettings(): Promise<ReceiptShareSettings> {
@@ -921,7 +970,8 @@ export class ReceiptApiService {
     target: {
       schId: string;
       pos: number;
-      mode: 'A' | 'R';
+      /** Annotation only; the Record-mode ('R') path was retired (D6). */
+      mode: 'A';
       histId?: string;
       txHash?: string;
       ver?: number;

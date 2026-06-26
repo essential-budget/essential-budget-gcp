@@ -52,7 +52,6 @@ vi.mock('../services/ReceiptApiService', () => ({
 vi.mock('./ItemizeReceiptDialog', () => ({
   formatCents: (cents?: number) => `$${((cents ?? 0) / 100).toFixed(2)}`,
 }));
-vi.mock('./ReceiptReviewModal', () => ({ default: () => null }));
 vi.mock('@/core/components/Icon', () => ({
   Icon: () => null,
 }));
@@ -81,7 +80,12 @@ describe('EventReceiptsStrip double-tap guard', () => {
     );
 
     const { findByTestId } = render(
-      <EventReceiptsStrip budgetId="b-1" schId="s-1" pos={0} />,
+      <EventReceiptsStrip
+        budgetId="b-1"
+        schId="s-1"
+        pos={0}
+        onOpenReceipt={vi.fn()}
+      />,
     );
 
     // Wait for the empty list to resolve so the scan button renders.
@@ -118,6 +122,7 @@ describe('EventReceiptsStrip AI wait state', () => {
         schId="s-1"
         pos={0}
         onBusyChange={onBusyChange}
+        onOpenReceipt={vi.fn()}
       />,
     );
 
@@ -137,5 +142,156 @@ describe('EventReceiptsStrip AI wait state', () => {
     await waitFor(() => {
       expect(onBusyChange).toHaveBeenLastCalledWith(false);
     });
+  });
+});
+
+describe('EventReceiptsStrip open-receipt intent', () => {
+  it('raises onOpenReceipt with the receipt id + the event target when a row is tapped (slice 8)', async () => {
+    const onOpenReceipt = vi.fn();
+    mockListForAttachment.mockResolvedValue([
+      { id: 'rc-7', mer: 'Store', tot: 1500, pst: 'C' },
+    ]);
+
+    const { findByTestId } = render(
+      <EventReceiptsStrip
+        budgetId="b-1"
+        schId="s-1"
+        pos={0}
+        onOpenReceipt={onOpenReceipt}
+      />,
+    );
+
+    const row = await findByTestId('event-receipt-row');
+    fireEvent.click(row);
+
+    // The strip does NOT open a modal itself - it hands the open intent to the
+    // host, which dismisses then navigates to the detail page. In the live
+    // event context it carries the event so the page pre-targets it (D5).
+    expect(onOpenReceipt).toHaveBeenCalledWith('rc-7', {
+      schId: 's-1',
+      pos: 0,
+    });
+  });
+
+  it('carries NO event target when opened from a History attachment (resolved event)', async () => {
+    const onOpenReceipt = vi.fn();
+    mockListForAttachment.mockResolvedValue([
+      { id: 'rc-7', mer: 'Store', tot: 1500, pst: 'C' },
+    ]);
+
+    const { findByTestId } = render(
+      <EventReceiptsStrip
+        budgetId="b-1"
+        schId="s-1"
+        pos={0}
+        histId="h-1"
+        onOpenReceipt={onOpenReceipt}
+      />,
+    );
+
+    const row = await findByTestId('event-receipt-row');
+    fireEvent.click(row);
+
+    // histId present -> History context: a resolved event the confirm can't
+    // post toward, so no pre-target rides the open.
+    expect(onOpenReceipt).toHaveBeenCalledWith('rc-7', undefined);
+  });
+});
+
+describe('EventReceiptsStrip scan auto-opens the pre-targeted detail page (slice 8 / D5)', () => {
+  const flush = () => new Promise((r) => setTimeout(r, 0));
+
+  it('opens the just-scanned receipt with the event target once its parse settles', async () => {
+    const onOpenReceipt = vi.fn();
+    let attached: Array<Record<string, unknown>> = [];
+    mockListForAttachment.mockImplementation(async () => attached);
+    mockUpload.mockResolvedValue({ receipt: { id: 'r-9' } });
+    // request() runs the upload and surfaces its response as data (like the real
+    // hook), so the strip can read the new receipt id.
+    mockRequest.mockImplementation(
+      async (fn: (opts: unknown) => Promise<unknown>) => {
+        const data = await fn({});
+        return { ok: true, data };
+      },
+    );
+    mockCaptureFromCamera.mockResolvedValue([
+      { base64: 'x', mimeType: 'image/jpeg' },
+    ]);
+
+    const { findByTestId } = render(
+      <EventReceiptsStrip
+        budgetId="b-1"
+        schId="s-1"
+        pos={0}
+        onOpenReceipt={onOpenReceipt}
+      />,
+    );
+
+    const scanButton = await findByTestId('scan-for-event');
+
+    // Scan: the upload resolves to r-9 and the reload shows it still parsing.
+    attached = [{ id: 'r-9', pst: 'P' }];
+    await act(async () => {
+      fireEvent.click(scanButton);
+      await flush();
+    });
+    // Still reading -> the page must NOT open on an empty receipt yet.
+    expect(onOpenReceipt).not.toHaveBeenCalled();
+
+    // Parse completes; the SSE-driven refresh sees the read receipt.
+    attached = [{ id: 'r-9', pst: 'C', mer: 'Store', tot: 1000 }];
+    await act(async () => {
+      mockReceiptsChanged.emit('b-1');
+      await flush();
+    });
+
+    await waitFor(() =>
+      expect(onOpenReceipt).toHaveBeenCalledWith('r-9', {
+        schId: 's-1',
+        pos: 0,
+      }),
+    );
+    // Fires exactly once (the pending id is cleared on open).
+    expect(onOpenReceipt).toHaveBeenCalledTimes(1);
+  });
+
+  it('does NOT auto-open after a History scan (no live event to target)', async () => {
+    const onOpenReceipt = vi.fn();
+    let attached: Array<Record<string, unknown>> = [];
+    mockListForAttachment.mockImplementation(async () => attached);
+    mockUpload.mockResolvedValue({ receipt: { id: 'r-9' } });
+    mockRequest.mockImplementation(
+      async (fn: (opts: unknown) => Promise<unknown>) => {
+        const data = await fn({});
+        return { ok: true, data };
+      },
+    );
+    mockCaptureFromCamera.mockResolvedValue([
+      { base64: 'x', mimeType: 'image/jpeg' },
+    ]);
+
+    const { findByTestId } = render(
+      <EventReceiptsStrip
+        budgetId="b-1"
+        schId="s-1"
+        pos={0}
+        histId="h-1"
+        onOpenReceipt={onOpenReceipt}
+      />,
+    );
+
+    const scanButton = await findByTestId('scan-for-event');
+    attached = [{ id: 'r-9', pst: 'P' }];
+    await act(async () => {
+      fireEvent.click(scanButton);
+      await flush();
+    });
+    attached = [{ id: 'r-9', pst: 'C', mer: 'Store', tot: 1000 }];
+    await act(async () => {
+      mockReceiptsChanged.emit('b-1');
+      await flush();
+    });
+
+    expect(onOpenReceipt).not.toHaveBeenCalled();
   });
 });

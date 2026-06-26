@@ -12,7 +12,10 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Item, Category } from '@my-eb-app/shared/types/budget-tracker';
-import type { ProductBudgetMapping } from '@my-eb-app/shared/schemas/budget-tracker';
+import type {
+  ProductBudgetMapping,
+  SetProductMapping,
+} from '@my-eb-app/shared/schemas/budget-tracker';
 import { useApiRequest } from '@/core/hooks/useApiRequest';
 import { EntityStateStore } from '@/services/api/EntityStateStore';
 import { productMappingApiService } from '../services/ProductMappingApiService';
@@ -128,6 +131,44 @@ export function useProductMappings(budgetId: string) {
     [budgetId, request, scheduleRefetch],
   );
 
+  /**
+   * Ask the AI which budget Item each product best maps to (premium accept-all,
+   * slice 7). A plain read (no store hydration, no optimism, no SSE
+   * confirmation), but it goes through the same `request` seam for the offline
+   * check + the error toast (a lapsed-premium 403 / daily-limit 429 surfaces).
+   * Returns the `ApiResult` so the caller can persist the confident suggestions
+   * via `setMany`; the route is `requirePremium`, so the client gate is a
+   * fast pre-check, not the security boundary.
+   */
+  const suggest = useCallback(
+    (products: Array<{ prod: string; nm: string }>) =>
+      request(
+        () => productMappingApiService.suggestMappings(budgetId, products),
+        {
+          context: 'suggest product mappings with AI',
+        },
+      ),
+    [budgetId, request],
+  );
+
+  /**
+   * Persist many product rules at once - the receipt "Needs mapping" bulk
+   * map-many path (slice 6). One atomic request through the same
+   * HTTP-authoritative seam as setAlways; refetches on success.
+   */
+  const setMany = useCallback(
+    (inputs: SetProductMapping[]) =>
+      request(
+        (opts) => productMappingApiService.setMany(budgetId, inputs, opts),
+        {
+          context: 'map products to budget items',
+          awaitSSEConfirmation: true,
+          onSuccess: scheduleRefetch,
+        },
+      ),
+    [budgetId, request, scheduleRefetch],
+  );
+
   /** Record a one-off override that does NOT change the saved rule (M8). */
   const setJustThisTime = useCallback(
     (prod: string, taxonomyVer: number, itemId: string) =>
@@ -164,6 +205,8 @@ export function useProductMappings(budgetId: string) {
     resolve,
     ruleFor,
     setAlways,
+    setMany,
+    suggest,
     setJustThisTime,
     unmap,
   };

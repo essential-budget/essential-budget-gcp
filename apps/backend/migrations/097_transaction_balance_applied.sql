@@ -1,0 +1,30 @@
+-- Migration 097: per-transaction balance-applied provenance (receipt itemized
+-- association, slice 3c / D8).
+--
+-- A receipt-posted transaction moves the bank balance only when the receipt is
+-- NOT bank-matched (cash/unsynced = real spend); a bank-matched receipt's posting
+-- is balance-inert (the Plaid feed already moved that balance). Reversal must
+-- reverse the balance for EXACTLY the rows that moved it.
+--
+-- Previously `reverseReceiptPostings` re-derived "did this move balance?" at
+-- reverse time by reading the receipt's `matched_transaction_hash`. That column
+-- is a receipt-level property and is MUTABLE across a posting's lifecycle (an
+-- attach can set it, a detach can clear it), and the apply-time guard that tried
+-- to freeze it only covered open postings (in_history = false). Across a
+-- resolve -> attach/detach -> undo round trip the reverse-time read could disagree
+-- with the apply-time decision, silently stranding a moved balance (or phantom-
+-- reversing one that never moved). We instead RECORD the decision on each
+-- transaction at apply time, immune to any later receipt-column mutation.
+--
+-- `balance_applied` is set ONLY on receipt-posted rows: true = its bank-balance
+-- impact was applied at insert (cash/unsynced), false = it was balance-inert
+-- (bank-matched). Every other transaction leaves it NULL; the receipt reversal is
+-- the only reader and only touches receipt_id-tagged rows. The flag rides on the
+-- transaction row, which resolve/undo UPDATE in place (in_history flip, stable
+-- row id), so it survives the round trip unchanged.
+--
+-- transactions is partitioned, so the column propagates to all partitions. No new
+-- ownership/grant: this ALTERs an existing db_owner-owned, db_app-granted table
+-- (same pattern as migration 094's receipt_id column).
+
+ALTER TABLE transactions ADD COLUMN IF NOT EXISTS balance_applied boolean;

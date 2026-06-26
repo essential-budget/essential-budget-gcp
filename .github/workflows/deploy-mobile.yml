@@ -130,6 +130,19 @@ jobs:
           path: apps/mobile/dist/
           retention-days: 30
 
+      # firebase-tools runs its Workload Identity -> Google STS token exchange over
+      # Node's fetch. The ubuntu-24.04 runner image default Node bumped to 22.23.0
+      # (image 20260622.220), whose networking layer breaks that exchange with
+      # "Invalid response body ... Premature close", surfacing as the generic
+      # "Failed to authenticate, have you run firebase login?". Node 22.22.3 (image
+      # 20260615.205) was the last default that deployed green. Pin Node here so the
+      # deploy no longer follows the runner image default. (Backend deploys are
+      # unaffected: they auth via gcloud, not Node.)
+      - name: Pin Node for Firebase deploy
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.22.3
+
       - name: Deploy to Firebase Hosting
         run: |
           cd apps/mobile

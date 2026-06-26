@@ -502,26 +502,10 @@ export async function runReceiptParse(job: ReceiptParseJob): Promise<void> {
           );
         });
 
-      // Itemized tracked posting (Step 3, section 5.2): post each mapped tracking
-      // Item's grouped total toward its open event for the receipt's period,
-      // feeding the accumulate-then-resolve engine. Fire-and-forget: never blocks
-      // or fails the parse; an unmapped or non-tracking receipt simply no-ops.
-      void import('./receipt-itemized-posting.service')
-        .then(({ postReceiptToTrackedItems }) =>
-          postReceiptToTrackedItems({
-            pgUserId: job.pgUserId,
-            budgetId: job.budgetId,
-            receiptId: job.receiptId,
-            firebaseUid: job.firebaseUid,
-            correlationId: job.correlationId,
-          }),
-        )
-        .catch((error) => {
-          console.error(
-            '[Receipt Parse] Itemized posting failed (non-fatal):',
-            error,
-          );
-        });
+      // Itemized posting is now USER-CONFIRMED, not parse-time (plan D1): scanning
+      // computes nothing on the ledger. The user opens the receipt and confirms a
+      // proposed split (receipt-association.service `confirmAssociation`), which is
+      // the only moment transactions post.
     }
 
     // Auto-link (7.3, user decision: ON): a clean parse with a

@@ -1,9 +1,11 @@
 /**
  * ProductDetailModal tests (Plan 2 section 3.2 / 3.4): the detail loads and
  * renders, and tapping a purchase point reveals a "View receipt" affordance
- * that opens the canonical receipt detail (the drill-to-evidence chain). The
- * D3 chart runs for real against jsdom with getTotalLength polyfilled; the
- * receipt modal is stubbed (its own tests cover it).
+ * that drills to the canonical receipt detail PAGE (the drill-to-evidence
+ * chain). Since this modal sits on the insights page, "View receipt" dismisses
+ * the modal first, then navigates (slice 5d), so the page never renders behind
+ * the overlay. The D3 chart runs for real against jsdom with getTotalLength
+ * polyfilled.
  */
 
 import React from 'react';
@@ -11,10 +13,12 @@ import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import type { ReceiptProductDetail } from '@my-eb-app/shared/schemas/budget-tracker';
 
-const { mockGetProductDetail, mockGetCommunityCheck } = vi.hoisted(() => ({
-  mockGetProductDetail: vi.fn(),
-  mockGetCommunityCheck: vi.fn(),
-}));
+const { mockGetProductDetail, mockGetCommunityCheck, mockNavigate } =
+  vi.hoisted(() => ({
+    mockGetProductDetail: vi.fn(),
+    mockGetCommunityCheck: vi.fn(),
+    mockNavigate: vi.fn(),
+  }));
 
 vi.mock('../services/ReceiptApiService', () => ({
   receiptApiService: {
@@ -35,10 +39,8 @@ vi.mock('@/core/components/StandardModalLayout', () => ({
       </div>
     ) : null,
 }));
-vi.mock('../components/ReceiptReviewModal', () => ({
-  default: ({ receiptId }: any) => (
-    <div data-testid="review-modal">{receiptId}</div>
-  ),
+vi.mock('@/core/hooks/useNavigation', () => ({
+  useNavigation: () => ({ navigate: mockNavigate }),
 }));
 
 import ProductDetailModal from './ProductDetailModal';
@@ -72,6 +74,7 @@ beforeAll(() => {
 });
 
 beforeEach(() => {
+  mockNavigate.mockReset();
   mockGetProductDetail.mockReset().mockResolvedValue(DETAIL);
   // Default: not eligible, so the community block does not render unless a test
   // opts in.
@@ -95,13 +98,14 @@ describe('ProductDetailModal', () => {
     expect(mockGetProductDetail).toHaveBeenCalledWith('b1', 'milk');
   });
 
-  it('tapping a point reveals "View receipt", which opens that receipt', async () => {
+  it('tapping a point reveals "View receipt", which dismisses then navigates to that receipt page', async () => {
+    const onClose = vi.fn();
     const { container } = render(
       <ProductDetailModal
         budgetId="b1"
         product="milk"
         currency="USD"
-        onClose={() => {}}
+        onClose={onClose}
       />,
     );
     await screen.findByText('Your stores');
@@ -117,8 +121,16 @@ describe('ProductDetailModal', () => {
     const view = await screen.findByTestId('detail-view-receipt');
     fireEvent.click(view);
 
-    const reviewModal = await screen.findByTestId('review-modal');
-    expect(reviewModal.textContent).toBe('rc-1');
+    // Dismiss-then-navigate: the modal closes first (so the page does not render
+    // behind this overlay), then we deep-link to the receipt detail page. This
+    // host has no unsaved-changes guard, so the navigation lands on the next
+    // microtask after the synchronous dismiss.
+    expect(onClose).toHaveBeenCalledTimes(1);
+    await waitFor(() =>
+      expect(mockNavigate).toHaveBeenCalledWith(
+        '/tracker/budget/b1/receipts/rc-1',
+      ),
+    );
   });
 
   it('does not fetch when no product is open', () => {

@@ -16,6 +16,7 @@ import { useApiRequest, type ApiCallOptions } from '@/core/hooks/useApiRequest';
 import { lockClosedOutline } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
 import EventReceiptsStrip from '@/features/receipts/components/EventReceiptsStrip';
+import { useOpenReceiptDetail } from '@/features/receipts/hooks/useOpenReceiptDetail';
 import { Pencil, Trash } from 'lucide-react';
 import { IconButton } from '@/core/components/IconButton';
 import { useApp } from '@/core/features/app/contexts/AppContext';
@@ -706,6 +707,25 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
     }
     return true;
   };
+
+  // Opening a receipt from the strip must respect this modal's unsaved-changes
+  // guard: run canDismissModal() FIRST (it prompts on unsaved edits), and only
+  // when the dismissal is confirmed close the modal and let the hook navigate.
+  // If the user chooses to keep editing, return false so the hook does NOT
+  // navigate - navigating first would strand the discard prompt over the
+  // receipts route and desync this modal's isOpen. Setting isClosingRef short-
+  // circuits IonModal's own canDismiss so the prompt can never fire twice.
+  const dismissForReceiptOpen = async (): Promise<boolean> => {
+    const canClose = await canDismissModal();
+    if (!canClose) return false;
+    isClosingRef.current = true;
+    onClose();
+    return true;
+  };
+  const openReceiptDetail = useOpenReceiptDetail(
+    itemEvent?.item.bgt ?? '',
+    dismissForReceiptOpen,
+  );
 
   // Handle modal close
   const handleClose = () => {
@@ -1615,6 +1635,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
               schId={itemEvent.schId}
               pos={itemEvent.pos}
               onBusyChange={setReceiptBusy}
+              onOpenReceipt={openReceiptDetail}
             />
           )}
 

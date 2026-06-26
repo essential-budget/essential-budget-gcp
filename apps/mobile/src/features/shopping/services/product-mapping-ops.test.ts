@@ -183,6 +183,90 @@ describe('product mapping refetch-reconciliation guard (D15)', () => {
     expect(resolved).toEqual({ itemId: 'item-C', viaOverride: false }); // rule, not override
   });
 
+  it('setMany bulk-adds new mappings optimistically, confirms server ids, and survives a stale refetch (slice 6)', async () => {
+    mockRequest.mockResolvedValueOnce({
+      mappings: [
+        mapping('real-1', 'milk', 'item-A'),
+        mapping('real-2', 'eggs', 'item-A'),
+      ],
+      skipped: [],
+    });
+    const result = await svc.setMany(BUDGET, [
+      { prod: 'milk', itemId: 'item-A', src: 'M' },
+      { prod: 'eggs', itemId: 'item-A', src: 'M' },
+    ]);
+    expect(result.skipped).toEqual([]);
+    expect(itemFor(store, 'milk')).toBe('item-A');
+    expect(itemFor(store, 'eggs')).toBe('item-A');
+    // Temp rows were swapped for the server ids.
+    expect(
+      rows(store)
+        .map((m) => m.id)
+        .sort(),
+    ).toEqual(['real-1', 'real-2']);
+
+    // A stale refetch predating the bulk must not drop the new rules.
+    store.hydrate(BUDGET, []);
+    expect(itemFor(store, 'milk')).toBe('item-A');
+    expect(itemFor(store, 'eggs')).toBe('item-A');
+  });
+
+  it('a failed setMany rolls back every optimistic row and re-throws (slice 6)', async () => {
+    mockRequest.mockRejectedValueOnce(new Error('bulk boom'));
+    await expect(
+      svc.setMany(BUDGET, [
+        { prod: 'milk', itemId: 'item-A', src: 'M' },
+        { prod: 'eggs', itemId: 'item-A', src: 'M' },
+      ]),
+    ).rejects.toThrow('bulk boom');
+    expect(rows(store)).toEqual([]); // both temps removed
+  });
+
+  it('setMany reverts a canonical the server SKIPPED while keeping the saved ones (slice 6)', async () => {
+    mockRequest.mockResolvedValueOnce({
+      mappings: [mapping('real-1', 'milk', 'item-A')],
+      skipped: ['eggs'], // its target Item was not in this budget
+    });
+    const result = await svc.setMany(BUDGET, [
+      { prod: 'milk', itemId: 'item-A', src: 'M' },
+      { prod: 'eggs', itemId: 'item-X', src: 'M' },
+    ]);
+    expect(result.skipped).toEqual(['eggs']);
+    expect(itemFor(store, 'milk')).toBe('item-A'); // saved
+    expect(itemFor(store, 'eggs')).toBeUndefined(); // reverted to unmapped
+    expect(rows(store).map((m) => m.id)).toEqual(['real-1']);
+  });
+
+  it('setMany de-dupes duplicate canonicals into one row, last wins (slice 6)', async () => {
+    mockRequest.mockResolvedValueOnce({
+      mappings: [mapping('real-1', 'milk', 'item-B')],
+      skipped: [],
+    });
+    await svc.setMany(BUDGET, [
+      { prod: 'milk', itemId: 'item-A', src: 'M' },
+      { prod: 'milk', itemId: 'item-B', src: 'M' }, // same canonical -> wins
+    ]);
+    const body = mockRequest.mock.calls[0][2] as { mappings: unknown[] };
+    expect(body.mappings).toHaveLength(1);
+    expect((body.mappings[0] as { itemId: string }).itemId).toBe('item-B');
+    expect(itemFor(store, 'milk')).toBe('item-B');
+    expect(rows(store)).toHaveLength(1);
+  });
+
+  it('setMany re-points an existing rule in bulk, surviving a stale refetch with the old Item (slice 6)', async () => {
+    store.hydrate(BUDGET, [mapping('m1', 'milk', 'item-A')]);
+    mockRequest.mockResolvedValueOnce({
+      mappings: [mapping('m1', 'milk', 'item-B', { ver: 2 })],
+      skipped: [],
+    });
+    await svc.setMany(BUDGET, [{ prod: 'milk', itemId: 'item-B', src: 'M' }]);
+    expect(itemFor(store, 'milk')).toBe('item-B');
+
+    // Stale refetch with the OLD Item must not revert the re-point.
+    store.hydrate(BUDGET, [mapping('m1', 'milk', 'item-A')]);
+    expect(itemFor(store, 'milk')).toBe('item-B');
+  });
+
   it('reassign repoints every mapping from one Item to another, surviving a stale refetch (M10)', async () => {
     store.hydrate(BUDGET, [
       mapping('m1', 'milk', 'item-A'),

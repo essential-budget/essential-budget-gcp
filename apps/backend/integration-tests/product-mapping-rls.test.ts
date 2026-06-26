@@ -292,6 +292,82 @@ describe('product mapping behavior (M2/M6/M8/M10, D15)', () => {
   });
 });
 
+describe('upsertMany (bulk map-many, receipt "Needs mapping")', () => {
+  test('maps many products in one call (owner)', async () => {
+    const result = await repo(ownerId).upsertMany(ownerId, budgetId, [
+      { prod: 'milk', itemId: itemA, src: 'M' },
+      { prod: 'eggs', itemId: itemB, src: 'M' },
+      { prod: 'bread', itemId: itemA, src: 'A' },
+    ]);
+    expect(result.skipped).toEqual([]);
+    expect(result.mappings).toHaveLength(3);
+    expect(result.mappings.map((m) => m.prod).sort()).toEqual([
+      'bread',
+      'eggs',
+      'milk',
+    ]);
+    expect(result.mappings.find((m) => m.prod === 'bread')?.src).toBe('A');
+    expect(await repo(ownerId).getMappings(ownerId, budgetId)).toHaveLength(3);
+  });
+
+  test('a cross-budget Item is reported as skipped, the rest still map', async () => {
+    const result = await repo(ownerId).upsertMany(ownerId, budgetId, [
+      { prod: 'milk', itemId: itemA, src: 'M' },
+      { prod: 'caviar', itemId: otherItem, src: 'M' }, // Item in another budget
+    ]);
+    expect(result.mappings).toHaveLength(1);
+    expect(result.mappings[0]!.prod).toBe('milk');
+    expect(result.skipped).toEqual(['caviar']);
+    // Only the valid one persisted.
+    const all = await repo(ownerId).getMappings(ownerId, budgetId);
+    expect(all).toHaveLength(1);
+    expect(all[0]!.prod).toBe('milk');
+  });
+
+  test('re-mapping the same products replaces the Item and bumps version (idempotent)', async () => {
+    await repo(ownerId).upsertMany(ownerId, budgetId, [
+      { prod: 'milk', itemId: itemA, src: 'M' },
+      { prod: 'eggs', itemId: itemA, src: 'M' },
+    ]);
+    const second = await repo(ownerId).upsertMany(ownerId, budgetId, [
+      { prod: 'milk', itemId: itemB, src: 'M' },
+      { prod: 'eggs', itemId: itemB, src: 'M' },
+    ]);
+    expect(second.skipped).toEqual([]);
+    expect(second.mappings.every((m) => m.itemId === itemB)).toBe(true);
+    expect(second.mappings.every((m) => m.ver === 2)).toBe(true); // each re-pointed
+    const all = await repo(ownerId).getMappings(ownerId, budgetId);
+    expect(all).toHaveLength(2); // no duplicate rows for the same canonicals
+  });
+
+  test('viewer/outsider cannot bulk-map (every row skipped, nothing persists)', async () => {
+    const denied = await repo(viewerId).upsertMany(viewerId, budgetId, [
+      { prod: 'milk', itemId: itemA, src: 'M' },
+      { prod: 'eggs', itemId: itemB, src: 'M' },
+    ]);
+    expect(denied.mappings).toEqual([]);
+    expect(denied.skipped.sort()).toEqual(['eggs', 'milk']);
+    const denied2 = await repo(outsiderId).upsertMany(outsiderId, budgetId, [
+      { prod: 'milk', itemId: itemA, src: 'M' },
+    ]);
+    expect(denied2.mappings).toEqual([]);
+    expect(denied2.skipped).toEqual(['milk']);
+    // Nothing the unauthorized callers tried persisted.
+    expect(await repo(ownerId).getMappings(ownerId, budgetId)).toEqual([]);
+  });
+
+  test('SSE fires once per saved row only (skipped rows fire nothing)', async () => {
+    publishSpy.mockClear();
+    const result = await repo(ownerId).upsertMany(ownerId, budgetId, [
+      { prod: 'milk', itemId: itemA, src: 'M' }, // create -> SSE
+      { prod: 'eggs', itemId: itemB, src: 'M' }, // create -> SSE
+      { prod: 'caviar', itemId: otherItem, src: 'M' }, // skipped -> no SSE
+    ]);
+    expect(result.mappings).toHaveLength(2);
+    expect(publishSpy).toHaveBeenCalledTimes(2); // one per saved row, none for the skip
+  });
+});
+
 describe('reassignAllForItem (M10 reassign-before-delete, Step 5)', () => {
   test('repoints every mapping from one Item to another (owner)', async () => {
     await repo(ownerId).upsertMapping(ownerId, budgetId, {

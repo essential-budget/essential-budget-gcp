@@ -1,11 +1,7 @@
 import { BaseRepository, RepositoryOptions } from './base.repository';
 import { ItemEventChange } from '@my-eb-app/shared/types/budget-tracker';
 import { ACCESS_TYPE } from '@my-eb-app/shared/schemas';
-import {
-  createItemEventChangeEvent,
-  createAccountEvent,
-  BulkChangeEvent,
-} from '../types/events';
+import { createItemEventChangeEvent, BulkChangeEvent } from '../types/events';
 import { VersionConflictError } from '../errors/version-conflict.error';
 import { createAccountRepository } from './account.repository';
 
@@ -1279,43 +1275,30 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
     budgetId: string,
     items: Array<{ itemId: string; amount: number }>,
   ): Promise<void> {
+    // Share this repository's transaction + SSE context with the account repo so
+    // its balance UPDATE joins this transaction and its account-update events queue
+    // into the same post-commit flush (firebaseUid for routing, correlationId for
+    // the own-action toast filter).
     const accountRepository = createAccountRepository({
       transactionClient: this.transactionClient,
+      eventQueue: this.eventQueue,
       correlationId: this.correlationId,
+      firebaseUid: this.firebaseUid,
     });
     const impact = await accountRepository.applyTransactionBalanceImpact(
       pgUserId,
       budgetId,
       items,
     );
-    if (impact.affectedAccountIds.length === 0) return;
-
-    if (!this.firebaseUid) {
-      // SSE routing requires Firebase UID. Without it the frontend won't
-      // receive the account update; balance changes in the DB but the UI
-      // stays stale.
-      console.error(
-        '[ItemEventChange.applyBalanceImpactAndBroadcast] missing firebaseUid; account balances updated in DB but no SSE published',
-      );
-      return;
-    }
-
-    const sharedUsers = await this.getBudgetUserIds(pgUserId, budgetId);
-    for (const accountId of impact.affectedAccountIds) {
-      const account = await accountRepository.findById(pgUserId, accountId);
-      if (!account) continue;
-      await this.publishEvent(
-        createAccountEvent(
-          'update',
-          this.firebaseUid,
-          budgetId,
-          accountId,
-          account,
-          this.correlationId,
-          sharedUsers,
-        ),
-      );
-    }
+    // Slice 7b-3 / D9: broadcast the per-account before/after through the shared
+    // broadcaster, tagged 'transaction' (a manual single-transaction edit). No-op
+    // when nothing moved a balance.
+    await accountRepository.broadcastBalanceChanges(
+      pgUserId,
+      budgetId,
+      impact.balanceChanges,
+      'transaction',
+    );
   }
 
   /**

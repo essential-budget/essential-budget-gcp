@@ -3,6 +3,7 @@ import {
   test,
   expect,
   beforeEach,
+  afterEach,
   afterAll,
   mock,
   spyOn,
@@ -64,6 +65,13 @@ const { HistoryRepository } = await import(
 );
 const { BudgetRepository } = await import(
   '../../repositories/budget.repository'
+);
+const { ItemRepository } = await import('../../repositories/item.repository');
+const { TransactionRepository } = await import(
+  '../../repositories/transaction.repository'
+);
+const { AccountRepository } = await import(
+  '../../repositories/account.repository'
 );
 const { AtomicOperations } = await import('../AtomicOperations');
 type DataChangeEvent = import('../../types/events').DataChangeEvent;
@@ -307,5 +315,386 @@ describe('AtomicOperations.bulkRestore SSE threading', () => {
     expect(result.success).toBe(false);
     expect(result.error).toBe('disk full');
     expect(publishedEvents).toHaveLength(0);
+  });
+});
+
+/**
+ * bulkResolveTransactions stamps the per-transaction balance_applied flag (slice
+ * 3c / D8): a receipt-posted row records whether its bank-balance impact moved at
+ * apply time, so the reversal can reverse exactly the rows that moved it. This
+ * drives the real engine over mocked repositories (the existing db/config + redis
+ * mocks) up to the batch INSERT and asserts the flag bulkInsert receives. Item is
+ * tracking-but-below-budget so the event is NOT resolved (no createHistoryEntry).
+ */
+describe('AtomicOperations.bulkResolveTransactions balance_applied stamp', () => {
+  const SCHEDULE_ID = '55555555-5555-4555-8555-555555555555';
+  const RECEIPT_ID = '66666666-6666-4666-8666-666666666666';
+  const TRACKING_ITEM = {
+    id: ITEM_ID,
+    name: 'Groceries',
+    account_id: '77777777-7777-4777-8777-777777777777',
+    category_id: '88888888-8888-4888-8888-888888888888',
+    transfer_to_account_id: null,
+    track_actuals: true, // tracking; below budget below -> not resolved
+    account_name: 'Checking',
+    category_name: 'Groceries',
+    category_type: 'expense',
+    icon_name: null,
+    description: null,
+  };
+
+  // Holds the transactionsToInsert array bulkInsert received, for assertions.
+  let lastBulkInsertRows: Array<{
+    receiptId?: string | null;
+    balanceApplied?: boolean | null;
+  }> = [];
+  const spies: Array<{ mockRestore: () => void }> = [];
+
+  beforeEach(() => {
+    lastBulkInsertRows = [];
+    const add = <T extends { mockRestore: () => void }>(s: T): T => {
+      spies.push(s);
+      return s;
+    };
+    // Data fetch returns one tracking item, no change record, budget 20000.
+    add(
+      spyOn(
+        ItemEventChangeRepository.prototype,
+        'findChangesWithFullDetailsRaw',
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      ).mockResolvedValue([] as any),
+    );
+    add(
+      spyOn(
+        ItemEventChangeRepository.prototype,
+        'bulkCreateMinimal',
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      ).mockResolvedValue(undefined as any),
+    );
+    add(
+      spyOn(
+        ItemEventChangeRepository.prototype,
+        'findByItemPositions',
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      ).mockResolvedValue([] as any),
+    );
+    add(
+      spyOn(
+        ItemRepository.prototype,
+        'findByIdsWithFullDetailsRaw',
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      ).mockResolvedValue([TRACKING_ITEM] as any),
+    );
+    add(
+      spyOn(
+        ItemRepository.prototype,
+        'findScheduleAmountsByItemIds',
+      ).mockResolvedValue(new Map([[ITEM_ID, 20000]])),
+    );
+    add(
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      spyOn(ItemRepository.prototype, 'findById').mockResolvedValue(
+        null as any,
+      ),
+    );
+    add(
+      spyOn(
+        TransactionRepository.prototype,
+        'findExistingHashes',
+      ).mockResolvedValue(new Set<string>()),
+    );
+    add(
+      spyOn(TransactionRepository.prototype, 'bulkInsert').mockImplementation(
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        async (_u: string, _b: string, rows: any) => {
+          lastBulkInsertRows = rows;
+          return rows.map(
+            (r: { itemId: string; amount: number }, i: number) => ({
+              id: `tx-${i}`,
+              itemId: r.itemId,
+              amount: r.amount,
+            }),
+          );
+        },
+      ),
+    );
+    add(
+      spyOn(
+        TransactionRepository.prototype,
+        'bulkInsertHashes',
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      ).mockResolvedValue(undefined as any),
+    );
+    add(
+      spyOn(
+        TransactionRepository.prototype,
+        'getSumsByItemPositions',
+      ).mockResolvedValue(new Map<string, number>()),
+    );
+    add(
+      spyOn(
+        AccountRepository.prototype,
+        'applyTransactionBalanceImpact',
+      ).mockResolvedValue({ affectedAccountIds: [], balanceChanges: [] }),
+    );
+  });
+
+  afterEach(() => {
+    for (const s of spies.splice(0)) s.mockRestore();
+  });
+
+  const receiptMatch = (overrides?: {
+    hash?: string;
+    receiptId?: string | null;
+  }) => ({
+    itemId: ITEM_ID,
+    scheduleId: SCHEDULE_ID,
+    eventPos: 5,
+    eventDueDate: '2026-06-10',
+    isTracking: true,
+    transaction: {
+      amount: 760,
+      date: '2026-06-10',
+      description: 'Walmart',
+      hash: overrides?.hash ?? 'recptbalflag0001',
+      source: 'manual',
+      receiptId:
+        overrides && 'receiptId' in overrides
+          ? overrides.receiptId
+          : RECEIPT_ID,
+    },
+    matchReason: 'receipt-itemized',
+    confidence: 1,
+  });
+
+  test('a cash receipt posting is stamped balance_applied=true (skipBalanceImpact off)', async () => {
+    const result = await new AtomicOperations().bulkResolveTransactions(
+      PG_USER_ID,
+      BUDGET_ID,
+      [receiptMatch()],
+      CORRELATION_ID,
+      FIREBASE_UID,
+      // no options -> balance impact applied
+    );
+    expect(result.success).toBe(true);
+    expect(result.transactionsAddedCount).toBe(1);
+    expect(lastBulkInsertRows).toHaveLength(1);
+    expect(lastBulkInsertRows[0].receiptId).toBe(RECEIPT_ID);
+    expect(lastBulkInsertRows[0].balanceApplied).toBe(true);
+  });
+
+  test('a bank-matched receipt posting is stamped balance_applied=false (skipBalanceImpact on)', async () => {
+    const result = await new AtomicOperations().bulkResolveTransactions(
+      PG_USER_ID,
+      BUDGET_ID,
+      [receiptMatch({ hash: 'recptbalflag0002' })],
+      CORRELATION_ID,
+      FIREBASE_UID,
+      { skipBalanceImpact: true },
+    );
+    expect(result.success).toBe(true);
+    expect(lastBulkInsertRows[0].balanceApplied).toBe(false);
+  });
+
+  test('a non-receipt posting leaves balance_applied null', async () => {
+    const result = await new AtomicOperations().bulkResolveTransactions(
+      PG_USER_ID,
+      BUDGET_ID,
+      [receiptMatch({ hash: 'recptbalflag0003', receiptId: null })],
+      CORRELATION_ID,
+      FIREBASE_UID,
+    );
+    expect(result.success).toBe(true);
+    expect(lastBulkInsertRows[0].receiptId).toBeNull();
+    expect(lastBulkInsertRows[0].balanceApplied).toBeNull();
+  });
+});
+
+/**
+ * Slice 7b / D9: bulkResolveTransactions surfaces the server-authoritative
+ * per-account before/after on the composite SSE payload (`data.balanceChanges`)
+ * plus the `data.source` tag, so the mobile balance-toast hook shows the true net
+ * (never a client prediction) and can attribute the change. This drives the real
+ * engine over the same mocked repositories; the item is tracking-but-below-budget
+ * so a transaction is added (composite published) without resolving the event.
+ */
+describe('AtomicOperations.bulkResolveTransactions balance-change signal', () => {
+  const SCHEDULE_ID = '55555555-5555-4555-8555-555555555555';
+  const ACCOUNT_ID = '77777777-7777-4777-8777-777777777777';
+  const TRACKING_ITEM = {
+    id: ITEM_ID,
+    name: 'Groceries',
+    account_id: ACCOUNT_ID,
+    category_id: '88888888-8888-4888-8888-888888888888',
+    transfer_to_account_id: null,
+    track_actuals: true, // tracking; below budget below -> not resolved
+    account_name: 'Checking',
+    category_name: 'Groceries',
+    category_type: 'expense',
+    icon_name: null,
+    description: null,
+  };
+
+  const spies: Array<{ mockRestore: () => void }> = [];
+
+  beforeEach(() => {
+    const add = <T extends { mockRestore: () => void }>(s: T): T => {
+      spies.push(s);
+      return s;
+    };
+    add(
+      spyOn(
+        ItemEventChangeRepository.prototype,
+        'findChangesWithFullDetailsRaw',
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      ).mockResolvedValue([] as any),
+    );
+    add(
+      spyOn(
+        ItemEventChangeRepository.prototype,
+        'bulkCreateMinimal',
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      ).mockResolvedValue(undefined as any),
+    );
+    add(
+      spyOn(
+        ItemEventChangeRepository.prototype,
+        'findByItemPositions',
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      ).mockResolvedValue([] as any),
+    );
+    add(
+      spyOn(
+        ItemRepository.prototype,
+        'findByIdsWithFullDetailsRaw',
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      ).mockResolvedValue([TRACKING_ITEM] as any),
+    );
+    add(
+      spyOn(
+        ItemRepository.prototype,
+        'findScheduleAmountsByItemIds',
+      ).mockResolvedValue(new Map([[ITEM_ID, 20000]])),
+    );
+    add(
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      spyOn(ItemRepository.prototype, 'findById').mockResolvedValue(
+        null as any,
+      ),
+    );
+    add(
+      spyOn(
+        TransactionRepository.prototype,
+        'findExistingHashes',
+      ).mockResolvedValue(new Set<string>()),
+    );
+    add(
+      spyOn(TransactionRepository.prototype, 'bulkInsert').mockImplementation(
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        async (_u: string, _b: string, rows: any) =>
+          rows.map((r: { itemId: string; amount: number }, i: number) => ({
+            id: `tx-${i}`,
+            itemId: r.itemId,
+            amount: r.amount,
+          })),
+      ),
+    );
+    add(
+      spyOn(
+        TransactionRepository.prototype,
+        'bulkInsertHashes',
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      ).mockResolvedValue(undefined as any),
+    );
+    add(
+      spyOn(
+        TransactionRepository.prototype,
+        'getSumsByItemPositions',
+      ).mockResolvedValue(new Map<string, number>()),
+    );
+    add(
+      spyOn(
+        AccountRepository.prototype,
+        'applyTransactionBalanceImpact',
+      ).mockResolvedValue({
+        affectedAccountIds: [ACCOUNT_ID],
+        balanceChanges: [
+          { accountId: ACCOUNT_ID, before: 100000, after: 99240 },
+        ],
+      }),
+    );
+  });
+
+  afterEach(() => {
+    for (const s of spies.splice(0)) s.mockRestore();
+  });
+
+  const match = () => ({
+    itemId: ITEM_ID,
+    scheduleId: SCHEDULE_ID,
+    eventPos: 5,
+    eventDueDate: '2026-06-10',
+    isTracking: true,
+    transaction: {
+      amount: 760,
+      date: '2026-06-10',
+      description: 'Walmart',
+      hash: 'd9balancesig0001',
+      source: 'manual',
+      receiptId: null,
+    },
+    matchReason: 'receipt-itemized',
+    confidence: 1,
+  });
+
+  const compositeEvent = () => {
+    const found = publishedEvents.find(
+      (p) =>
+        p.channel === 'data-changes' &&
+        (p.event as { eventType?: string }).eventType === 'composite',
+    );
+    return found?.event as unknown as {
+      correlationId?: string;
+      data: {
+        balanceChanges?: Array<{
+          accountId: string;
+          before: number;
+          after: number;
+        }>;
+        source?: string;
+      };
+    };
+  };
+
+  test('the composite event carries per-account before/after and the source tag', async () => {
+    const result = await new AtomicOperations().bulkResolveTransactions(
+      PG_USER_ID,
+      BUDGET_ID,
+      [match()],
+      CORRELATION_ID,
+      FIREBASE_UID,
+      { balanceSource: 'receipt' },
+    );
+    expect(result.success).toBe(true);
+
+    const event = compositeEvent();
+    expect(event).toBeDefined();
+    expect(event.data.balanceChanges).toEqual([
+      { accountId: ACCOUNT_ID, before: 100000, after: 99240 },
+    ]);
+    expect(event.data.source).toBe('receipt');
+    // Own-action filter: correlationId rides on the event itself.
+    expect(event.correlationId).toBe(CORRELATION_ID);
+  });
+
+  test('source defaults to "transaction" when no balanceSource is passed', async () => {
+    await new AtomicOperations().bulkResolveTransactions(
+      PG_USER_ID,
+      BUDGET_ID,
+      [match()],
+      CORRELATION_ID,
+      FIREBASE_UID,
+    );
+    expect(compositeEvent().data.source).toBe('transaction');
   });
 });

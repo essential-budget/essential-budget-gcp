@@ -21,6 +21,7 @@ import { PRODUCT_TAXONOMY_VERSION } from '@my-eb-app/shared';
 import type {
   ProductBudgetMapping,
   SetProductMapping,
+  BulkSetProductMappingsResult,
 } from '@my-eb-app/shared/schemas/budget-tracker';
 
 interface ProductMappingRow {
@@ -107,46 +108,82 @@ export class ProductMappingRepository extends BaseRepository<ProductBudgetMappin
     budgetId: string,
     input: SetProductMapping,
   ): Promise<ProductBudgetMapping | null> {
-    const taxonomyVer = input.taxonomyVer ?? PRODUCT_TAXONOMY_VERSION;
+    return this.executeInTransaction(() =>
+      this.upsertMappingRow(pgUserId, budgetId, input),
+    );
+  }
+
+  /**
+   * Bulk upsert many mappings in ONE atomic transaction - the receipt "Needs
+   * mapping" map-many path (free bulk-manual-map + premium accept-all). Reuses
+   * the SAME per-row upsert (atomic RLS + item-in-budget in the WHERE) so a row
+   * whose target Item is not in this budget yields no row and is reported as
+   * SKIPPED rather than failing the batch. Each saved row fires one
+   * create/update SSE (queued and flushed after commit by executeInTransaction).
+   * Either the whole burst commits or it all rolls back.
+   */
+  async upsertMany(
+    pgUserId: string,
+    budgetId: string,
+    inputs: SetProductMapping[],
+  ): Promise<BulkSetProductMappingsResult> {
     return this.executeInTransaction(async () => {
-      // toctou-ignore: atomic upsert; RLS + item-in-budget embedded in the WHERE
-      const [row] = await this.sqlClient<
-        Array<ProductMappingRow & { inserted: boolean }>
-      >`
-        INSERT INTO product_budget_mappings
-          (budget_id, product_canonical, taxonomy_version, item_id, created_by_user_id, source)
-        SELECT ${budgetId}::uuid, ${input.prod}, ${taxonomyVer}, ${input.itemId}::uuid,
-               ${pgUserId}::uuid, ${input.src}
-        WHERE EXISTS (
-            SELECT 1 FROM budget_access ba
-            WHERE ba.budget_id = ${budgetId}::uuid
-              AND ba.shared_with_user_id = ${pgUserId}::uuid
-              AND ba.accepted_at IS NOT NULL
-              AND ba.permission IN ('edit', 'owner')
-          )
-          AND EXISTS (
-            SELECT 1 FROM items it
-            WHERE it.id = ${input.itemId}::uuid AND it.budget_id = ${budgetId}::uuid
-          )
-        ON CONFLICT (budget_id, product_canonical, taxonomy_version)
-        DO UPDATE SET
-          item_id = EXCLUDED.item_id,
-          source = EXCLUDED.source,
-          created_by_user_id = EXCLUDED.created_by_user_id,
-          version = product_budget_mappings.version + 1,
-          updated_at = now()
-        RETURNING *, (xmax = 0) AS inserted
-      `;
-      if (!row) return null; // no access, or target Item not in this budget
-      const mapping = rowToMapping(row);
-      await this.publishMappingEvent(
-        row.inserted ? 'create' : 'update',
-        pgUserId,
-        budgetId,
-        row,
-      );
-      return mapping;
+      const mappings: ProductBudgetMapping[] = [];
+      const skipped: string[] = [];
+      for (const input of inputs) {
+        const mapping = await this.upsertMappingRow(pgUserId, budgetId, input);
+        if (mapping) mappings.push(mapping);
+        else skipped.push(input.prod); // no access (whole batch rolls back) or Item not in budget
+      }
+      return { mappings, skipped };
     });
+  }
+
+  /**
+   * One INSERT ... ON CONFLICT upsert with the atomic RLS + target-Item-in-budget
+   * guard embedded in the WHERE, plus its create/update SSE. MUST run inside an
+   * executeInTransaction context (its event is queued, not flushed here); both
+   * upsertMapping (single) and upsertMany (bulk) wrap it so the SQL lives once.
+   * Returns null when access fails or the Item is not in this budget (no row).
+   */
+  private async upsertMappingRow(
+    pgUserId: string,
+    budgetId: string,
+    input: SetProductMapping,
+  ): Promise<ProductBudgetMapping | null> {
+    const taxonomyVer = input.taxonomyVer ?? PRODUCT_TAXONOMY_VERSION;
+    // toctou-ignore: atomic upsert; RLS + item-in-budget embedded in the WHERE
+    const [row] = await this.sqlClient<
+      Array<ProductMappingRow & { inserted: boolean }>
+    >`
+      INSERT INTO product_budget_mappings
+        (budget_id, product_canonical, taxonomy_version, item_id, created_by_user_id, source)
+      SELECT ${budgetId}::uuid, ${input.prod}, ${taxonomyVer}, ${input.itemId}::uuid,
+             ${pgUserId}::uuid, ${input.src}
+      WHERE EXISTS (
+          SELECT 1 FROM budget_access ba
+          WHERE ba.budget_id = ${budgetId}::uuid
+            AND ba.shared_with_user_id = ${pgUserId}::uuid
+            AND ba.accepted_at IS NOT NULL
+            AND ba.permission IN ('edit', 'owner')
+        )
+        AND EXISTS (
+          SELECT 1 FROM items it
+          WHERE it.id = ${input.itemId}::uuid AND it.budget_id = ${budgetId}::uuid
+        )
+      ON CONFLICT (budget_id, product_canonical, taxonomy_version)
+      DO UPDATE SET
+        item_id = EXCLUDED.item_id,
+        source = EXCLUDED.source,
+        created_by_user_id = EXCLUDED.created_by_user_id,
+        version = product_budget_mappings.version + 1,
+        updated_at = now()
+      RETURNING *, (xmax = 0) AS inserted
+    `;
+    if (!row) return null; // no access, or target Item not in this budget
+    const action = row.inserted ? 'create' : 'update';
+    await this.publishMappingEvent(action, pgUserId, budgetId, row);
+    return rowToMapping(row);
   }
 
   /** Delete (unmap) one mapping by id. Idempotent: a second delete is a no-op. */

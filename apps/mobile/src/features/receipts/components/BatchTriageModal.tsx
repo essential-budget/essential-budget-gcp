@@ -44,7 +44,7 @@ import {
   groupBatchReceipts,
 } from '../utils/batchTriage';
 import { formatCents } from './ItemizeReceiptDialog';
-import ReceiptReviewModal from './ReceiptReviewModal';
+import { useOpenReceiptDetail } from '../hooks/useOpenReceiptDetail';
 import '../receipts.scss';
 
 interface BatchTriageModalProps {
@@ -72,10 +72,11 @@ const BatchTriageModal: React.FC<BatchTriageModalProps> = ({
 }) => {
   const { request } = useApiRequest();
   const [status, setStatus] = useState<ReceiptBatchState | null>(null);
-  // Snapshot of needs-review ids captured when "Review" is tapped, stepped
-  // through one modal at a time.
-  const [reviewQueue, setReviewQueue] = useState<string[]>([]);
-  const [reviewIdx, setReviewIdx] = useState(0);
+  // Reviewing a needs-review receipt opens the full-page receipt detail (D7 /
+  // slice 5d-3). The page is a route, so it cannot render under this modal:
+  // dismiss the triage modal first, then navigate (the shared host helper).
+  // Triage is read-only, so its plain onClose always allows the dismissal.
+  const openReceiptDetail = useOpenReceiptDetail(budgetId, onClose);
 
   const refetch = useCallback(async () => {
     try {
@@ -259,209 +260,177 @@ const BatchTriageModal: React.FC<BatchTriageModalProps> = ({
     [budgetId, request, refetch],
   );
 
-  const startReview = useCallback(() => {
-    setReviewQueue(groups.needsReview.map((r) => r.id));
-    setReviewIdx(0);
-  }, [groups.needsReview]);
-
-  const advanceReview = useCallback(() => {
-    setReviewIdx((idx) => {
-      const next = idx + 1;
-      if (next >= reviewQueue.length) {
-        setReviewQueue([]);
-        void refetch();
-        return 0;
-      }
-      return next;
-    });
-  }, [reviewQueue.length, refetch]);
-
-  const reviewingId =
-    reviewQueue.length > 0 && reviewIdx < reviewQueue.length
-      ? reviewQueue[reviewIdx]
-      : null;
+  // Open the first needs-review receipt's detail page (D7 / slice 5d-3). After
+  // the user corrects it and navigates back, the receipts list's review chip
+  // points at the next needs-review receipt - the same "open the first one that
+  // needs review" pattern the receipts page itself uses - so the batch's review
+  // worklist stays reachable without an in-modal queue.
+  const reviewFirst = useCallback(() => {
+    const first = groups.needsReview[0];
+    if (first) void openReceiptDetail(first.id);
+  }, [groups.needsReview, openReceiptDetail]);
 
   const counts = status?.counts;
 
   return (
-    <>
-      <StandardModalLayout
-        isOpen={isOpen && !reviewingId}
-        onClose={onClose}
-        title="Backfill"
-        hideSave
-      >
-        {!status ? (
-          <div className="receipt-review-loading">
-            <IonSpinner />
-          </div>
-        ) : (
-          <IonList data-testid="batch-triage-groups">
-            {counts && counts.pending > 0 && (
-              <IonItem lines="full" data-testid="triage-pending">
-                <IonSpinner slot="start" />
-                <IonLabel>
-                  <IonNote color="medium">
-                    Reading {counts.pending} more…
-                  </IonNote>
-                </IonLabel>
-              </IonItem>
-            )}
-
-            <IonItem lines="full" data-testid="triage-saved">
+    <StandardModalLayout
+      isOpen={isOpen}
+      onClose={onClose}
+      title="Backfill"
+      hideSave
+    >
+      {!status ? (
+        <div className="receipt-review-loading">
+          <IonSpinner />
+        </div>
+      ) : (
+        <IonList data-testid="batch-triage-groups">
+          {counts && counts.pending > 0 && (
+            <IonItem lines="full" data-testid="triage-pending">
+              <IonSpinner slot="start" />
               <IonLabel>
-                <h2>Saved</h2>
-                <p>Parsed and filed automatically.</p>
+                <IonNote color="medium">Reading {counts.pending} more…</IonNote>
               </IonLabel>
-              <IonNote slot="end">{savedCount}</IonNote>
             </IonItem>
+          )}
 
-            <IonItem lines="full" data-testid="triage-needs-review">
-              <IonLabel>
-                <h2>Needs review</h2>
-                <p>Low-confidence fields or totals that don&apos;t add up.</p>
-              </IonLabel>
-              <IonNote slot="end">{groups.needsReview.length}</IonNote>
-              {groups.needsReview.length > 0 && (
-                <IonButton
-                  slot="end"
-                  fill="outline"
-                  size="small"
-                  onClick={startReview}
-                  data-testid="triage-review-button"
-                >
-                  Review
-                </IonButton>
-              )}
-            </IonItem>
+          <IonItem lines="full" data-testid="triage-saved">
+            <IonLabel>
+              <h2>Saved</h2>
+              <p>Parsed and filed automatically.</p>
+            </IonLabel>
+            <IonNote slot="end">{savedCount}</IonNote>
+          </IonItem>
 
-            <IonItem lines="full" data-testid="triage-duplicates">
-              <IonLabel>
-                <h2>Possible duplicates</h2>
-                <p>Two real purchases can look alike. You decide.</p>
-              </IonLabel>
-              <IonNote slot="end">{groups.duplicates.length}</IonNote>
-              {groups.duplicates.length > 0 && (
-                <IonButton
-                  slot="end"
-                  fill="outline"
-                  size="small"
-                  color="danger"
-                  onClick={discardDuplicates}
-                  data-testid="triage-discard-duplicates"
-                >
-                  Discard all
-                </IonButton>
-              )}
-            </IonItem>
-            {groups.duplicates.map((r) => (
-              <IonItem
-                key={r.id}
-                lines="inset"
-                className="triage-duplicate-row"
+          <IonItem lines="full" data-testid="triage-needs-review">
+            <IonLabel>
+              <h2>Needs review</h2>
+              <p>Low-confidence fields or totals that don&apos;t add up.</p>
+            </IonLabel>
+            <IonNote slot="end">{groups.needsReview.length}</IonNote>
+            {groups.needsReview.length > 0 && (
+              <IonButton
+                slot="end"
+                fill="outline"
+                size="small"
+                onClick={reviewFirst}
+                data-testid="triage-review-button"
               >
-                <IonLabel className="ion-text-wrap">{receiptLabel(r)}</IonLabel>
-                <IonButton
-                  slot="end"
-                  fill="clear"
-                  size="small"
-                  onClick={() => keep(r.id)}
-                  data-testid="triage-keep"
-                >
-                  Keep
-                </IonButton>
-                <IonButton
-                  slot="end"
-                  fill="clear"
-                  size="small"
-                  color="danger"
-                  onClick={() => discardOne(r.id)}
-                  data-testid="triage-discard-one"
-                >
-                  Discard
-                </IonButton>
-              </IonItem>
-            ))}
+                Review
+              </IonButton>
+            )}
+          </IonItem>
 
-            <IonItem lines="full" data-testid="triage-failed">
-              <IonLabel>
-                <h2>Failed</h2>
-                <p>Kept; retry without re-uploading.</p>
-              </IonLabel>
-              <IonNote slot="end">{groups.failed.length}</IonNote>
-              {groups.failed.length > 0 && (
+          <IonItem lines="full" data-testid="triage-duplicates">
+            <IonLabel>
+              <h2>Possible duplicates</h2>
+              <p>Two real purchases can look alike. You decide.</p>
+            </IonLabel>
+            <IonNote slot="end">{groups.duplicates.length}</IonNote>
+            {groups.duplicates.length > 0 && (
+              <IonButton
+                slot="end"
+                fill="outline"
+                size="small"
+                color="danger"
+                onClick={discardDuplicates}
+                data-testid="triage-discard-duplicates"
+              >
+                Discard all
+              </IonButton>
+            )}
+          </IonItem>
+          {groups.duplicates.map((r) => (
+            <IonItem key={r.id} lines="inset" className="triage-duplicate-row">
+              <IonLabel className="ion-text-wrap">{receiptLabel(r)}</IonLabel>
+              <IonButton
+                slot="end"
+                fill="clear"
+                size="small"
+                onClick={() => keep(r.id)}
+                data-testid="triage-keep"
+              >
+                Keep
+              </IonButton>
+              <IonButton
+                slot="end"
+                fill="clear"
+                size="small"
+                color="danger"
+                onClick={() => discardOne(r.id)}
+                data-testid="triage-discard-one"
+              >
+                Discard
+              </IonButton>
+            </IonItem>
+          ))}
+
+          <IonItem lines="full" data-testid="triage-failed">
+            <IonLabel>
+              <h2>Failed</h2>
+              <p>Kept; retry without re-uploading.</p>
+            </IonLabel>
+            <IonNote slot="end">{groups.failed.length}</IonNote>
+            {groups.failed.length > 0 && (
+              <IonButton
+                slot="end"
+                fill="outline"
+                size="small"
+                onClick={retryFailed}
+                data-testid="triage-retry-failed"
+              >
+                Retry all
+              </IonButton>
+            )}
+          </IonItem>
+
+          {candidates && candidates.length > 0 && (
+            <>
+              <IonItem lines="full" data-testid="triage-matched">
+                <IonLabel>
+                  <h2>Matched events</h2>
+                  <p>Receipts we can link to an event. You confirm.</p>
+                </IonLabel>
+                <IonNote slot="end">{candidates.length}</IonNote>
                 <IonButton
                   slot="end"
                   fill="outline"
                   size="small"
-                  onClick={retryFailed}
-                  data-testid="triage-retry-failed"
+                  disabled={selectedMatchCount === 0}
+                  onClick={linkMatched}
+                  data-testid="triage-link-matched"
                 >
-                  Retry all
+                  Link {selectedMatchCount}
                 </IonButton>
-              )}
-            </IonItem>
-
-            {candidates && candidates.length > 0 && (
-              <>
-                <IonItem lines="full" data-testid="triage-matched">
-                  <IonLabel>
-                    <h2>Matched events</h2>
-                    <p>Receipts we can link to an event. You confirm.</p>
+              </IonItem>
+              {candidates.map((c) => (
+                <IonItem
+                  key={c.receiptId}
+                  lines="inset"
+                  className="triage-match-row"
+                >
+                  <IonCheckbox
+                    slot="start"
+                    checked={selectedMatchIds.has(c.receiptId)}
+                    onIonChange={() => toggleMatch(c.receiptId)}
+                    data-testid="triage-match-checkbox"
+                    aria-label={`Link ${c.merchant ?? 'receipt'} to ${c.suggestion.itemName}`}
+                  />
+                  <IonLabel className="ion-text-wrap">
+                    {c.merchant ?? 'Unknown merchant'}
+                    {c.total !== null ? ` · ${formatCents(c.total)}` : ''}
+                    <p>
+                      → {c.suggestion.itemName}
+                      {c.suggestion.confidence === 'medium' && ' (review)'}
+                    </p>
                   </IonLabel>
-                  <IonNote slot="end">{candidates.length}</IonNote>
-                  <IonButton
-                    slot="end"
-                    fill="outline"
-                    size="small"
-                    disabled={selectedMatchCount === 0}
-                    onClick={linkMatched}
-                    data-testid="triage-link-matched"
-                  >
-                    Link {selectedMatchCount}
-                  </IonButton>
                 </IonItem>
-                {candidates.map((c) => (
-                  <IonItem
-                    key={c.receiptId}
-                    lines="inset"
-                    className="triage-match-row"
-                  >
-                    <IonCheckbox
-                      slot="start"
-                      checked={selectedMatchIds.has(c.receiptId)}
-                      onIonChange={() => toggleMatch(c.receiptId)}
-                      data-testid="triage-match-checkbox"
-                      aria-label={`Link ${c.merchant ?? 'receipt'} to ${c.suggestion.itemName}`}
-                    />
-                    <IonLabel className="ion-text-wrap">
-                      {c.merchant ?? 'Unknown merchant'}
-                      {c.total !== null ? ` · ${formatCents(c.total)}` : ''}
-                      <p>
-                        → {c.suggestion.itemName}
-                        {c.suggestion.confidence === 'medium' && ' (review)'}
-                      </p>
-                    </IonLabel>
-                  </IonItem>
-                ))}
-              </>
-            )}
-          </IonList>
-        )}
-      </StandardModalLayout>
-
-      {reviewingId && (
-        <ReceiptReviewModal
-          // Remount per receipt so no prior receipt's fields/version can be
-          // saved against the next one while its detail is still loading.
-          key={reviewingId}
-          isOpen={!!reviewingId}
-          onClose={advanceReview}
-          budgetId={budgetId}
-          receiptId={reviewingId}
-        />
+              ))}
+            </>
+          )}
+        </IonList>
       )}
-    </>
+    </StandardModalLayout>
   );
 };
 

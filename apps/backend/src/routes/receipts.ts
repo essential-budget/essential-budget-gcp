@@ -55,12 +55,17 @@ import {
 } from '../services/receipt-batch.coordinator';
 import { scheduleReceiptImageCleanup } from '../services/receipt-storage.service';
 import { recordReceiptMatchEvent } from '../services/compare-budget.telemetry';
+import {
+  computeProposedAssociation,
+  confirmAssociation,
+} from '../services/receipt/receipt-association.service';
 import { checkRateLimit, RATE_LIMITS } from '../utils/rate-limiter';
 import { createAIUsageRepository } from '../repositories/ai-usage.repository';
 import { MONTHLY_AI_BUDGET_CENTS } from '../lib/config/ai-pricing.config';
 import {
   RECEIPT_PRECHECK_MAX_HASHES,
   RECEIPT_BULK_EVENT_MAX_IDS,
+  ConfirmAssociationRequestSchema,
   type CommunityGeoLevel,
 } from '@my-eb-app/shared/schemas/budget-tracker';
 import type { DecodedIdToken } from 'firebase-admin/auth';
@@ -904,6 +909,68 @@ receiptsApp.get(
   },
 );
 
+// GET /api/budgets/:budgetId/receipts/:receiptId/proposed-association - the
+// itemized split PREVIEW (slice 3a). Read-only: groups the receipt's product
+// lines by their mapped Item, defaults each to its open event for the receipt
+// date, allocates tax/fees proportionally, and flags any unmapped real product
+// line. Commits NOTHING (plan D1: scanning + previewing post no transactions);
+// the confirm/commit is a separate step. 404 when the receipt is not accessible.
+receiptsApp.get(
+  '/budgets/:budgetId/receipts/:receiptId{[0-9a-fA-F-]{36}}/proposed-association',
+  requireBudgetAccess('view'),
+  async (c) => {
+    const budgetId = c.req.param('budgetId');
+    const receiptId = c.req.param('receiptId');
+    const pgUserId = c.get('pgUserId') as string;
+    const options = getRepositoryOptions(c);
+    const proposal = await computeProposedAssociation(
+      { pgUserId, budgetId, receiptId },
+      options,
+    );
+    if (!proposal) return c.json({ error: 'Receipt not found' }, 404);
+    return c.json({ proposal });
+  },
+);
+
+// POST /api/budgets/:budgetId/receipts/:receiptId/confirm-association - COMMIT the
+// itemized split (slice 3b). Posts one transaction per mapped Item toward its
+// chosen event, turns tracking ON for every involved Item (D4), and is rejected
+// (400) until every real product line is mapped. The server recomputes the
+// proposal authoritatively; the body carries only the user's per-bucket event
+// overrides. Re-confirming reverses then reposts (idempotent). 404 when the
+// receipt is not accessible. Balance movement is slice 3c.
+receiptsApp.post(
+  '/budgets/:budgetId/receipts/:receiptId{[0-9a-fA-F-]{36}}/confirm-association',
+  requireBudgetAccess('edit'),
+  async (c) => {
+    const budgetId = c.req.param('budgetId');
+    const receiptId = c.req.param('receiptId');
+    const pgUserId = c.get('pgUserId') as string;
+    const options = getRepositoryOptions(c);
+
+    const parsed = ConfirmAssociationRequestSchema.safeParse(
+      await c.req.json().catch(() => ({})),
+    );
+    if (!parsed.success) return c.json({ error: 'Invalid request body' }, 400);
+
+    const result = await confirmAssociation(
+      { pgUserId, budgetId, receiptId, overrides: parsed.data.events },
+      options,
+    );
+    if (!result) return c.json({ error: 'Receipt not found' }, 404);
+    if (result.status === 'rejected') {
+      return c.json(
+        {
+          error: 'This receipt cannot be confirmed yet',
+          reason: result.reason,
+        },
+        400,
+      );
+    }
+    return c.json(result.response);
+  },
+);
+
 // GET image/thumbnail - streamed through the backend (auth + RLS; no CSP
 // change, no signed URLs). Cacheable: the object content is immutable.
 function makeImageStreamHandler(variant: 'image' | 'thumbnail') {
@@ -1323,7 +1390,7 @@ const AttachReceiptSchema = z.object({
   schId: z.string().uuid(),
   pos: z.number().int(),
   // Annotation only. Record-mode posting ('R') retired in Step 3b: actuals now
-  // post the itemized way (receipt-itemized-posting.service).
+  // post the itemized way, on user confirm (receipt-association.service).
   mode: z.literal('A'),
   histId: z.string().uuid().optional(),
   txHash: z.string().max(16).optional(),

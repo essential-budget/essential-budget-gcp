@@ -70,6 +70,10 @@ import {
   type ApiResult,
   type ApiCallOptions,
 } from './useApiRequest';
+import {
+  isOwnAction,
+  _resetOwnActionsForTesting,
+} from '@/services/sse/ownActionCorrelations';
 
 describe('useApiRequest - Version Conflict Handling', () => {
   beforeEach(() => {
@@ -840,5 +844,52 @@ describe('useApiRequest - Unmount Protection', () => {
     // Callbacks fire regardless of mount state (for cleanup)
     expect(onSuccess).toHaveBeenCalled();
     expect(onSettled).toHaveBeenCalled();
+  });
+});
+
+describe('useApiRequest - own-action correlation recording (D9)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    _resetOwnActionsForTesting();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('records the generated correlationId so the balance toast can recognize its own action', async () => {
+    const { result } = renderHook(() => useApiRequest());
+    let captured: string | undefined;
+
+    await act(async () => {
+      await result.current.request(
+        (opts) => {
+          captured = opts.correlationId;
+          return Promise.resolve({ id: 'x' });
+        },
+        { context: 'confirm', optimistic: true },
+      );
+    });
+
+    expect(captured).toBeDefined();
+    expect(isOwnAction(captured)).toBe(true);
+  });
+
+  it('records nothing when no correlationId is minted', async () => {
+    const { result } = renderHook(() => useApiRequest());
+    let captured: string | undefined = 'sentinel';
+
+    await act(async () => {
+      await result.current.request(
+        (opts) => {
+          captured = opts.correlationId;
+          return Promise.resolve({ id: 'x' });
+        },
+        { context: 'plain read' }, // no awaitSSEConfirmation / optimistic
+      );
+    });
+
+    expect(captured).toBeUndefined();
+    expect(isOwnAction('sentinel')).toBe(false);
   });
 });

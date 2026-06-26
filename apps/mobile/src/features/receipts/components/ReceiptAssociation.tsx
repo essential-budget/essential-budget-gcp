@@ -1,0 +1,539 @@
+/**
+ * Receipt itemized-association panel (association plan, D7 / slice 5b).
+ *
+ * The association workspace on the receipt detail page: a pinned "Needs mapping"
+ * section (single-product map), one event-grouped card per budget Item (its
+ * product lines + the synthetic "Receipt taxes/fees" line + a card total), and a
+ * sticky footer with the running itemized total, the Q-c "tracking will turn on"
+ * note, and the Confirm action (disabled with a visible reason until every real
+ * product line is mapped, D4). Confirm commits the split into event transactions.
+ *
+ * Mapping reuses the canonical `useProductMappings` hook (the same remembered
+ * rule the shopping list edits), so a product mapped here auto-resolves on every
+ * future receipt; after a map the recomputed split is refetched via `reload`.
+ * Each card's event can be re-targeted to another of the Item's open events via
+ * the "Change" picker (D3 / slice 5c); the chosen overrides ride the Confirm.
+ * Slice 6 adds multi-select bulk map. Slice 7 adds a one-tap "Suggest with AI"
+ * that (premium) asks the model where every unmapped product belongs and saves
+ * the confident matches via the same atomic bulk path; free users tap into the
+ * upgrade paywall instead. Slice 8 (D5): an optional `targetEvent` (set when the
+ * receipt was scanned/opened from inside an event) pre-selects that event as the
+ * owning Item's bucket default. An un-itemized receipt (no product lines)
+ * renders nothing.
+ */
+
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  IonButton,
+  IonCheckbox,
+  IonItem,
+  IonLabel,
+  IonList,
+  IonNote,
+  IonSelect,
+  IonSelectOption,
+  IonSpinner,
+} from '@ionic/react';
+import type {
+  AssociationEventChoice,
+  ProposedBucket,
+  ProposedEvent,
+  ProposedLine,
+  SetProductMapping,
+} from '@my-eb-app/shared/schemas/budget-tracker';
+import { useProductMappings } from '@/features/shopping/hooks/useProductMappings';
+import { subscriptionService } from '@/core/features/subscription/services/SubscriptionService';
+import { SubscribeToPremiumModal } from '@/core/features/subscription/components/SubscribeToPremiumModal';
+import { useReceiptAssociation } from '../hooks/useReceiptAssociation';
+import { formatCents } from './ItemizeReceiptDialog';
+import ReceiptEventPickerDialog from './ReceiptEventPickerDialog';
+import '../receipts.scss';
+
+interface ReceiptAssociationProps {
+  budgetId: string;
+  receiptId: string;
+  /**
+   * Slice 8 (D5): the event this receipt was opened from (scanned / tapped
+   * inside an event-edit). The bucket whose Item owns this event pre-selects it
+   * as its target, so a scan from an event lands one tap from a confirm toward
+   * that exact event. The user can still re-target via the picker.
+   */
+  targetEvent?: { schId: string; pos: number };
+}
+
+const ReceiptAssociation: React.FC<ReceiptAssociationProps> = ({
+  budgetId,
+  receiptId,
+  targetEvent,
+}) => {
+  const { proposal, loading, error, reload, confirm } = useReceiptAssociation(
+    budgetId,
+    receiptId,
+  );
+  const mapping = useProductMappings(budgetId);
+  // The "Map to" pickers list only EXPENSE Items (a receipt line is a purchase,
+  // so income/transfer Items are never valid targets), sorted A-Z so a long list
+  // is scannable. The full `mapping.items` stays intact for resolving any existing
+  // mapping; only the picker is narrowed.
+  const pickerItems = useMemo(
+    () =>
+      mapping.items
+        .filter(
+          (it) => mapping.categories.find((c) => c.id === it.cat)?.typ === 'E',
+        )
+        .sort((a, b) => a.nm.localeCompare(b.nm)),
+    [mapping.items, mapping.categories],
+  );
+  // Premium status is session-stable (mirrors RecipesPage's AI gate), so the
+  // client check is a fast pre-check; the suggest route also enforces premium.
+  const isPremium = subscriptionService.isPremium();
+  const [confirming, setConfirming] = useState(false);
+  // Slice 7: the AI accept-all is in flight (disables the button, shows a label).
+  const [suggesting, setSuggesting] = useState(false);
+  // Slice 7: free users who tap "Suggest with AI" open the upgrade paywall.
+  const [showUpgrade, setShowUpgrade] = useState(false);
+  // D3: per-Item event re-targets the user picked, keyed by itemId. Kept across a
+  // reload (mapping another product must not reset an event choice); the page
+  // re-keys this component per receipt, so it resets when the receipt changes.
+  const [overrides, setOverrides] = useState<
+    Record<string, AssociationEventChoice>
+  >({});
+  // The bucket whose event picker is open (null = closed).
+  const [pickerItemId, setPickerItemId] = useState<string | null>(null);
+  // Slice 6: receipt-line ids the user has multi-selected for a bulk map. Reset
+  // per receipt by the page `key`; stale ids (a line already mapped away) are
+  // ignored because every read intersects with the current Needs-mapping lines.
+  const [selectedLineIds, setSelectedLineIds] = useState<Set<string>>(
+    () => new Set(),
+  );
+
+  // Persist the product's rule (the "always" mapping), then refetch the split so
+  // the line moves out of Needs-mapping into its Item's card.
+  const handleMap = useCallback(
+    (prod: string, taxonomyVer: number, itemId: string) => {
+      void mapping.setAlways(prod, taxonomyVer, itemId).then(() => reload());
+    },
+    [mapping, reload],
+  );
+
+  const toggleLine = useCallback((id: string) => {
+    setSelectedLineIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }, []);
+
+  // Map every selected product to ONE Item in a single atomic request (D7 free
+  // bulk-manual-map), clear the selection, then refetch the recomputed split.
+  const handleBulkMap = useCallback(
+    (itemId: string, lines: ProposedLine[]) => {
+      const inputs: SetProductMapping[] = lines
+        .filter((l): l is ProposedLine & { prod: string } => !!l.prod)
+        .map((l) => ({
+          prod: l.prod,
+          taxonomyVer: l.taxonomyVer,
+          itemId,
+          src: 'M',
+        }));
+      if (inputs.length === 0) return;
+      setSelectedLineIds(new Set());
+      void mapping.setMany(inputs).then(() => reload());
+    },
+    [mapping, reload],
+  );
+
+  // Slice 7 (premium): ask the model where every unmapped product belongs, then
+  // persist only the confident matches (the model returns itemId=null when it is
+  // unsure, so a non-null id IS the confidence signal) in ONE atomic bulk call,
+  // tagged src 'A' (AI-confirmed). A read failure (offline / 403 / 429) is
+  // already toasted by the request seam; nothing maps and the user falls back to
+  // the manual bulk path. No confident matches -> a no-op (no bulk call).
+  const handleAcceptAllAI = useCallback(
+    async (lines: ProposedLine[]) => {
+      const mappable = lines.filter(
+        (l): l is ProposedLine & { prod: string } => !!l.prod,
+      );
+      if (mappable.length === 0) return;
+      setSuggesting(true);
+      try {
+        const products = mappable.map((l) => ({
+          prod: l.prod,
+          nm: l.nm ?? l.prod,
+        }));
+        const res = await mapping.suggest(products);
+        if (!res.ok || !res.data) return;
+        const byProd = new Map(res.data.map((s) => [s.prod, s]));
+        const inputs: SetProductMapping[] = mappable.flatMap((l) => {
+          const s = byProd.get(l.prod);
+          return s && s.itemId
+            ? [
+                {
+                  prod: l.prod,
+                  taxonomyVer: l.taxonomyVer,
+                  itemId: s.itemId,
+                  src: 'A' as const,
+                },
+              ]
+            : [];
+        });
+        if (inputs.length === 0) return;
+        setSelectedLineIds(new Set());
+        await mapping.setMany(inputs);
+        reload();
+      } finally {
+        setSuggesting(false);
+      }
+    },
+    [mapping, reload],
+  );
+
+  // Free users tap into the upgrade paywall; premium users run the accept-all.
+  const handleAiTap = useCallback(
+    (lines: ProposedLine[]) => {
+      if (!isPremium) {
+        setShowUpgrade(true);
+        return;
+      }
+      void handleAcceptAllAI(lines);
+    },
+    [isPremium, handleAcceptAllAI],
+  );
+
+  const handleConfirm = useCallback(async () => {
+    setConfirming(true);
+    try {
+      const choices = Object.values(overrides);
+      await confirm(choices.length > 0 ? choices : undefined);
+    } finally {
+      setConfirming(false);
+    }
+  }, [confirm, overrides]);
+
+  // The event a bucket will actually post toward: the user's override (resolved
+  // against the Item's candidate events) when present, else the server default.
+  const effectiveEvent = useCallback(
+    (b: ProposedBucket): ProposedEvent | null => {
+      const o = overrides[b.itemId];
+      if (!o) return b.event;
+      return (
+        b.events.find((e) => e.schId === o.schId && e.pos === o.pos) ?? null
+      );
+    },
+    [overrides],
+  );
+
+  // Slice 8 (D5): seed the pre-targeted event as the override for whichever
+  // bucket's Item owns it, so the scan/open context's event becomes that
+  // bucket's default (even when no date-derived event covered the receipt). A
+  // freshly scanned receipt usually has no buckets yet, so this re-runs as the
+  // user maps products and the owning bucket appears. Only buckets without an
+  // existing pick are seeded, so a user re-target (or a prior seed) is never
+  // clobbered; returns `prev` unchanged when there is nothing to add (no loop).
+  useEffect(() => {
+    if (!targetEvent || !proposal) return;
+    setOverrides((prev) => {
+      let changed = false;
+      const next = { ...prev };
+      for (const b of proposal.buckets) {
+        if (next[b.itemId]) continue;
+        const match = b.events.find(
+          (e) => e.schId === targetEvent.schId && e.pos === targetEvent.pos,
+        );
+        if (match) {
+          next[b.itemId] = {
+            itemId: b.itemId,
+            schId: targetEvent.schId,
+            pos: targetEvent.pos,
+          };
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, [targetEvent, proposal]);
+
+  if (loading && !proposal) {
+    return (
+      <div
+        className="receipt-association__loading"
+        data-testid="association-loading"
+      >
+        <IonSpinner />
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="receipt-association" data-testid="association-error">
+        <IonNote color="danger">{error}</IonNote>
+        <IonButton fill="outline" size="small" onClick={() => void reload()}>
+          Try again
+        </IonButton>
+      </div>
+    );
+  }
+
+  if (!proposal) return null;
+  const { buckets, needsMapping, totals } = proposal;
+
+  // No itemizable products (un-itemized receipt): nothing to associate.
+  if (buckets.length === 0 && needsMapping.length === 0) return null;
+
+  // Confirm is enabled when nothing is unmapped AND every bucket has an effective
+  // event (its server default OR a user override). The server's own canConfirm is
+  // override-unaware, so we recompute it here to honor a pick that fills a bucket
+  // that had no date-matched default.
+  const canConfirm =
+    needsMapping.length === 0 &&
+    buckets.length > 0 &&
+    buckets.every((b) => effectiveEvent(b) !== null);
+
+  const untrackedNames = buckets.filter((b) => !b.trk).map((b) => b.itemNm);
+  const confirmReason = !canConfirm
+    ? needsMapping.length > 0
+      ? 'Map every product to confirm.'
+      : 'Pick an event for every group.'
+    : null;
+
+  const pickerBucket = buckets.find((b) => b.itemId === pickerItemId) ?? null;
+
+  // Slice 6 bulk multi-select: the mappable Needs-mapping lines and the subset the
+  // user has selected (intersected with the current lines so a stale id is a no-op).
+  const mappableLines = needsMapping.filter((l) => !!l.prod);
+  const mappableLineIds = mappableLines.map((l) => l.id);
+  const selectedLines = mappableLines.filter((l) => selectedLineIds.has(l.id));
+  const allSelected =
+    mappableLineIds.length > 0 &&
+    mappableLineIds.every((id) => selectedLineIds.has(id));
+
+  return (
+    <div className="receipt-association" data-testid="receipt-association">
+      {needsMapping.length > 0 && (
+        <div className="receipt-association__needs" data-testid="needs-mapping">
+          <div className="receipt-association__needs-head">
+            <span className="receipt-association__needs-title">
+              Needs mapping ({needsMapping.length})
+            </span>
+            {mappableLineIds.length > 1 && (
+              <IonButton
+                fill="clear"
+                size="small"
+                data-testid="needs-select-all"
+                onClick={() =>
+                  setSelectedLineIds(
+                    allSelected ? new Set() : new Set(mappableLineIds),
+                  )
+                }
+              >
+                {allSelected ? 'Clear' : 'Select all'}
+              </IonButton>
+            )}
+          </div>
+          {mappableLineIds.length > 0 && (
+            <div
+              className="receipt-association__ai"
+              data-testid="ai-suggest-banner"
+            >
+              <IonButton
+                fill="outline"
+                size="small"
+                disabled={suggesting}
+                onClick={() => handleAiTap(mappableLines)}
+                data-testid="ai-suggest"
+              >
+                {suggesting ? 'Suggesting...' : 'Suggest with AI'}
+              </IonButton>
+              {!isPremium && (
+                <IonNote
+                  className="receipt-association__ai-note"
+                  data-testid="ai-premium-note"
+                >
+                  Premium maps every product in one tap.
+                </IonNote>
+              )}
+            </div>
+          )}
+          {selectedLines.length > 0 && (
+            <div
+              className="receipt-association__bulk"
+              data-testid="bulk-map-bar"
+            >
+              <IonSelect
+                aria-label={`Map ${selectedLines.length} selected products`}
+                placeholder={`Map ${selectedLines.length} to...`}
+                data-testid="bulk-map-select"
+                onIonChange={(e) => {
+                  const itemId = e.detail.value as string;
+                  if (itemId) handleBulkMap(itemId, selectedLines);
+                }}
+              >
+                {pickerItems.map((it) => (
+                  <IonSelectOption key={it.id} value={it.id}>
+                    {it.nm}
+                  </IonSelectOption>
+                ))}
+              </IonSelect>
+            </div>
+          )}
+          <IonList>
+            {needsMapping.map((line) => (
+              <IonItem key={line.id} lines="none">
+                {line.prod && (
+                  <IonCheckbox
+                    slot="start"
+                    aria-label={`Select ${line.nm ?? line.prod}`}
+                    checked={selectedLineIds.has(line.id)}
+                    onIonChange={() => toggleLine(line.id)}
+                  />
+                )}
+                <IonLabel>
+                  {line.nm ?? line.prod ?? 'Item'}
+                  <IonNote className="receipt-association__line-amt">
+                    {formatCents(line.tot)}
+                  </IonNote>
+                </IonLabel>
+                {line.prod && (
+                  <IonSelect
+                    slot="end"
+                    aria-label={`Map ${line.nm ?? line.prod}`}
+                    placeholder="Map to..."
+                    onIonChange={(e) => {
+                      const itemId = e.detail.value as string;
+                      if (itemId && line.prod) {
+                        handleMap(line.prod, line.taxonomyVer, itemId);
+                      }
+                    }}
+                  >
+                    {pickerItems.map((it) => (
+                      <IonSelectOption key={it.id} value={it.id}>
+                        {it.nm}
+                      </IonSelectOption>
+                    ))}
+                  </IonSelect>
+                )}
+              </IonItem>
+            ))}
+          </IonList>
+        </div>
+      )}
+
+      {buckets.map((b) => {
+        const ev = effectiveEvent(b);
+        return (
+          <div
+            key={b.itemId}
+            className="receipt-association__card"
+            data-testid={`bucket-${b.itemId}`}
+          >
+            <div className="receipt-association__card-head">
+              <span className="receipt-association__card-item">{b.itemNm}</span>
+              <div className="receipt-association__card-event">
+                <span data-testid={`bucket-event-${b.itemId}`}>
+                  {ev ? ev.label || ev.dueOn : 'No open event for this date'}
+                </span>
+                {b.events.length > 0 && (
+                  <IonButton
+                    fill="clear"
+                    size="small"
+                    onClick={() => setPickerItemId(b.itemId)}
+                    data-testid={`change-event-${b.itemId}`}
+                  >
+                    Change
+                  </IonButton>
+                )}
+              </div>
+            </div>
+            {b.lines.map((l) => (
+              <div key={l.id} className="receipt-association__line">
+                <span>{l.nm ?? l.prod ?? 'Item'}</span>
+                <span>{formatCents(l.tot)}</span>
+              </div>
+            ))}
+            <div className="receipt-association__fee">
+              <span>{b.fee.label}</span>
+              <span>{formatCents(b.fee.amt)}</span>
+            </div>
+            <div className="receipt-association__card-total">
+              <span>Total</span>
+              <span data-testid={`bucket-total-${b.itemId}`}>
+                {formatCents(b.amt)}
+              </span>
+            </div>
+          </div>
+        );
+      })}
+
+      <div
+        className="receipt-association__footer"
+        data-testid="association-footer"
+      >
+        <div className="receipt-association__total-row">
+          <span>Itemized</span>
+          <span data-testid="attributed-total">
+            {formatCents(totals.attributed)}
+          </span>
+        </div>
+        {untrackedNames.length > 0 && (
+          <div
+            className="receipt-association__track-note"
+            data-testid="tracking-note"
+          >
+            Confirming will turn on tracking for {untrackedNames.join(', ')}.
+          </div>
+        )}
+        <IonButton
+          expand="block"
+          disabled={!canConfirm || confirming}
+          onClick={() => void handleConfirm()}
+          data-testid="confirm-association"
+        >
+          {confirming
+            ? 'Confirming...'
+            : buckets.length > 1
+              ? 'Confirm split'
+              : 'Add to budget'}
+        </IonButton>
+        {confirmReason && (
+          <IonNote
+            className="receipt-association__track-note"
+            data-testid="confirm-reason"
+          >
+            {confirmReason}
+          </IonNote>
+        )}
+      </div>
+
+      {pickerBucket && (
+        <ReceiptEventPickerDialog
+          isOpen={pickerItemId !== null}
+          onClose={() => setPickerItemId(null)}
+          itemNm={pickerBucket.itemNm}
+          candidates={pickerBucket.events}
+          selected={effectiveEvent(pickerBucket)}
+          defaultEvent={pickerBucket.event}
+          onSelect={(schId, pos) => {
+            setOverrides((prev) => ({
+              ...prev,
+              [pickerBucket.itemId]: {
+                itemId: pickerBucket.itemId,
+                schId,
+                pos,
+              },
+            }));
+            setPickerItemId(null);
+          }}
+        />
+      )}
+
+      <SubscribeToPremiumModal
+        isOpen={showUpgrade}
+        onClose={() => setShowUpgrade(false)}
+      />
+    </div>
+  );
+};
+
+export default ReceiptAssociation;

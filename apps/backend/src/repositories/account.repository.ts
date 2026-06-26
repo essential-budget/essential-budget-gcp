@@ -3,6 +3,7 @@ import { BaseRepository, RepositoryOptions } from './base.repository';
 import { Account, AccountType } from '@my-eb-app/shared/types/budget-tracker';
 import { ACCESS_TYPE } from '@my-eb-app/shared/schemas';
 import { createAccountEvent } from '../types/events';
+import type { BalanceChangeSource } from '../types/events';
 import type { AccountRow } from '../db/types.generated';
 import { ItemRepository } from './item.repository';
 import { VersionConflictError } from '../errors/version-conflict.error';
@@ -18,6 +19,17 @@ const ACCOUNT_TYPE_FROM_INT: Record<number, AccountType> = {
   1: 'checking',
   2: 'savings',
 };
+
+/**
+ * Slice 7b / D9: a server-authoritative balance change for one account, in cents.
+ * `before`/`after` are captured at the same UPDATE that moves the balance, so the
+ * before/after balance toast shows the true net, never a client-side prediction.
+ */
+export interface AccountBalanceChange {
+  accountId: string;
+  before: number;
+  after: number;
+}
 
 /**
  * AccountRepository - Backend repository for account operations
@@ -138,14 +150,24 @@ export class AccountRepository extends BaseRepository<Account> {
    * balance changes when the event has transactions — the impact is
    * applied here at insert time instead.
    *
+   * Slice 7b / D9: each UPDATE returns the post-change balance so the caller
+   * gets the server-authoritative per-account `{ before, after }` for the
+   * before/after balance toast (`balanceChanges`). `before` is derived from the
+   * returned `after` and the applied `delta` (both integer cents), so it is the
+   * true pre-change balance, never a client prediction (the D9 invariant).
+   *
    * Defense-in-depth: RLS via WHERE EXISTS budget_access check.
    */
   async applyTransactionBalanceImpact(
     pgUserId: string,
     budgetId: string,
     items: Array<{ itemId: string; amount: number }>,
-  ): Promise<{ affectedAccountIds: string[] }> {
-    if (items.length === 0) return { affectedAccountIds: [] };
+  ): Promise<{
+    affectedAccountIds: string[];
+    balanceChanges: AccountBalanceChange[];
+  }> {
+    if (items.length === 0)
+      return { affectedAccountIds: [], balanceChanges: [] };
 
     const uniqueItemIds = [...new Set(items.map((i) => i.itemId))];
     const itemRows = await this.sqlClient<
@@ -203,9 +225,12 @@ export class AccountRepository extends BaseRepository<Account> {
     }
 
     const affectedAccountIds: string[] = [];
+    const balanceChanges: AccountBalanceChange[] = [];
     for (const [accountId, delta] of accountDeltas) {
       if (delta === 0) continue;
-      await this.sqlClient`
+      const [updated] = await this.sqlClient<
+        Array<{ balance: number | string }>
+      >`
         UPDATE accounts a
         SET balance = a.balance + ${delta}
         WHERE a.id = ${accountId}
@@ -217,10 +242,70 @@ export class AccountRepository extends BaseRepository<Account> {
               AND ba.accepted_at IS NOT NULL
               AND ba.permission IN ('edit', 'owner')
           )
+        RETURNING a.balance
       `;
+      // No row => RLS denied / account gone (the itemRows pre-filter above shares
+      // the same budget_access guard, so in practice a row always returns); skip
+      // reporting a change that did not happen.
+      if (!updated) continue;
+      const after = Number(updated.balance);
       affectedAccountIds.push(accountId);
+      balanceChanges.push({ accountId, before: after - delta, after });
     }
-    return { affectedAccountIds };
+    return { affectedAccountIds, balanceChanges };
+  }
+
+  /**
+   * Slice 7b-3 / D9: broadcast an account-update SSE for each account whose
+   * balance moved, carrying the server-authoritative `{ before, after }` + the
+   * change `source`, so the mobile before/after balance toast can show it.
+   *
+   * This is the SINGLE place that turns a set of `AccountBalanceChange`s (from
+   * `applyTransactionBalanceImpact`) into SSE: the manual single-transaction
+   * account-event path (`ItemEventChangeRepository.applyBalanceImpactAndBroadcast`)
+   * and the receipt-reversal path (`reverseReceiptPostings`, on delete / detach /
+   * re-confirm) both call it, so the account event always carries the signal the
+   * same way. The published account also keeps `currentAccounts` fresh for the
+   * planner's running-balance projection (the original reason this path emits SSE).
+   *
+   * `correlationId` (set on the repo) flows onto the event so the mobile hook's
+   * own-action filter fires the toast only for the user's own change. Each event
+   * is queued (in a transaction) and flushed after commit via `publishEvent`, so a
+   * rolled-back mutation publishes nothing.
+   */
+  async broadcastBalanceChanges(
+    pgUserId: string,
+    budgetId: string,
+    changes: AccountBalanceChange[],
+    source: BalanceChangeSource,
+  ): Promise<void> {
+    if (changes.length === 0) return;
+    if (!this.firebaseUid) {
+      // SSE routing requires the Firebase UID. Without it the balance moved in the
+      // DB but the UI cannot be told; surface it rather than fail silently.
+      console.error(
+        '[AccountRepository.broadcastBalanceChanges] missing firebaseUid; account balances updated in DB but no SSE published',
+      );
+      return;
+    }
+    const sharedUsers = await this.getBudgetUserIds(pgUserId, budgetId);
+    for (const change of changes) {
+      const account = await this.findById(pgUserId, change.accountId);
+      if (!account) continue;
+      await this.publishEvent(
+        createAccountEvent(
+          'update',
+          this.firebaseUid,
+          budgetId,
+          change.accountId,
+          account,
+          this.correlationId,
+          sharedUsers,
+          { before: change.before, after: change.after },
+          source,
+        ),
+      );
+    }
   }
 
   /**
