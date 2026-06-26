@@ -154,20 +154,26 @@ test.describe('Receipt refund auto-detect (Plan 5 Phase 2)', () => {
       await expect(rows).toHaveCount(2, { timeout: 15000 });
       await rows.first().click();
 
-      const modal = authedPage.locator('ion-modal.show-modal').last();
-      await expect(modal).toBeVisible();
-      const banner = modal.locator('[data-testid="refund-suggestion-banner"]');
+      // The refund opens on its full-page review route (slice 5a), not a modal.
+      const detailToolbar = authedPage.locator(
+        '[data-testid="receipt-detail-toolbar"]:visible',
+      );
+      await expect(detailToolbar).toBeVisible();
+      const banner = authedPage.locator(
+        '[data-testid="refund-suggestion-banner"]:visible',
+      );
       await expect(banner).toBeVisible({ timeout: 10000 });
       await expect(banner).toContainText(tag);
 
       // R5: applying is the user's confirmed link, not an auto-decision.
-      await modal.locator('[data-testid="refund-suggestion-apply"]').click();
-      await expect(
-        modal.locator('[data-testid="refund-for-label"]'),
-      ).toBeVisible({ timeout: 10000 });
-      await expect(
-        modal.locator('[data-testid="refund-for-label"]'),
-      ).toContainText(tag);
+      await authedPage
+        .locator('[data-testid="refund-suggestion-apply"]:visible')
+        .click();
+      const refundForLabel = authedPage.locator(
+        '[data-testid="refund-for-label"]:visible',
+      );
+      await expect(refundForLabel).toBeVisible({ timeout: 10000 });
+      await expect(refundForLabel).toContainText(tag);
 
       // The confirmed link clears the report's "not accounted for" surface.
       await expect

@@ -66,16 +66,27 @@ test.describe('Publishing', () => {
     await publishResp;
 
     // The result step shows the public link (the sheet stays open).
-    await expect(sheet.getByRole('textbox', { name: 'Public link' })).toBeVisible(
-      { timeout: 10000 },
-    );
+    await expect(
+      sheet.getByRole('textbox', { name: 'Public link' }),
+    ).toBeVisible({ timeout: 10000 });
     const link = await sheet
       .getByRole('textbox', { name: 'Public link' })
       .inputValue();
     expect(link).toContain('/published/');
 
-    // --- The Published management surface lists it ---
-    await page.goto(`/tracker/budget/${TEST_BUDGET_ID}/published`);
+    // --- The owner's published-management surface lives on their profile's
+    // "Published" (lists) tab (MyPublishedList, reading the owner-scoped
+    // /api/published-by-me), not a budget-scoped route. It requires a profile
+    // username, so ensure one, then open the lists tab via the own-profile
+    // redirect. Reading the username from the redirect (rather than hardcoding
+    // it) keeps this robust if a parallel spec rewrites this shared user's
+    // handle; the surface is owner-scoped, so any of our handles shows it. ---
+    await client.api.put('/api/users/username', {
+      data: { username: 'e2e-publisher' },
+    });
+    await page.goto('/user/profile');
+    await page.waitForURL(/\/profiles\/[^/]+$/, { timeout: 15000 });
+    await page.goto(`${new URL(page.url()).pathname}/lists`);
     await waitForAppReady(page);
     await expect(page.getByText(listName)).toBeVisible({ timeout: 10000 });
 
@@ -94,7 +105,7 @@ test.describe('Publishing', () => {
     await page.waitForTimeout(400); // let the options slide in
     const unpublishResp = page.waitForResponse(
       (r) =>
-        /\/publish\/[\w-]+$/.test(new URL(r.url()).pathname) &&
+        /\/published-by-me\/[\w-]+$/.test(new URL(r.url()).pathname) &&
         r.request().method() === 'DELETE' &&
         r.ok(),
     );
@@ -168,7 +179,9 @@ test.describe('Publishing', () => {
       { timeout: 10000 },
     );
     // The cloned list shows the same item, priced locally afterward (D8).
-    await expect(page.getByText('shared-bread')).toBeVisible({ timeout: 10000 });
+    await expect(page.getByText('shared-bread')).toBeVisible({
+      timeout: 10000,
+    });
 
     await client.dispose();
   });

@@ -68,16 +68,21 @@ test.describe('Receipt capture (stubbed parse)', () => {
     );
     await expect(row.locator('[data-testid="badge-review"]')).toHaveCount(0);
 
-    // --- Review modal opens with parsed fields + effective tax rate ---
+    // --- The review detail PAGE opens with parsed fields + effective tax rate.
+    // Slice 5a turned the cramped review dialog into a full-page route, so a row
+    // click navigates to /receipts/:id rather than presenting an ion-modal. ---
     await row.click();
-    const modal = authedPage.locator('ion-modal.show-modal').last();
-    await expect(modal).toBeVisible();
-    await expect(modal).toContainText('Review Receipt');
+    const detailToolbar = authedPage.locator(
+      '[data-testid="receipt-detail-toolbar"]:visible',
+    );
+    await expect(detailToolbar).toBeVisible();
     await expect(
-      modal.locator('[data-testid="effective-tax-rate"]'),
+      authedPage.locator('[data-testid="effective-tax-rate"]:visible'),
     ).toContainText('%');
-    await modal.getByRole('button', { name: 'Close' }).click();
-    await expect(modal).not.toBeVisible();
+    // Back to the list. The page's Back button calls goBack(); browser-back is
+    // the canonical e2e equivalent (see shopping-lists.spec.ts).
+    await authedPage.goBack();
+    await expect(detailToolbar).not.toBeVisible();
 
     // --- Re-upload the same file: duplicate -> review queue ---
     const secondUploadPromise = authedPage.waitForResponse(

@@ -32,7 +32,9 @@ test.describe('Receipt parse failure (stubbed)', () => {
     const budget = await createBudget(client, 'Receipt Failure Sandbox');
 
     await authedPage.goto(`/tracker/budget/${budget.id}/receipts`);
-    await expect(authedPage.locator('[data-testid="scan-fab"]:visible')).toBeVisible({
+    await expect(
+      authedPage.locator('[data-testid="scan-fab"]:visible'),
+    ).toBeVisible({
       timeout: 10000,
     });
 
@@ -56,13 +58,17 @@ test.describe('Receipt parse failure (stubbed)', () => {
     await expect(failedBadge).toBeVisible({ timeout: 15000 });
     await expect(failedBadge).toHaveText('Scan failed');
 
-    // --- Retry Scan from the review modal: F -> P -> F again (the
-    // fixture is keyed by sha, so the retry deterministically fails) ---
+    // --- Retry Scan from the review detail PAGE: F -> P -> F again (the
+    // fixture is keyed by sha, so the retry deterministically fails). On a
+    // successful retry the page navigates back to the list (onDone -> goBack),
+    // where the processing card takes over. ---
     await authedPage.locator('[data-testid="receipt-row"]:visible').click();
-    const modal = authedPage.locator('ion-modal.show-modal').last();
-    await expect(modal).toBeVisible();
+    const detailToolbar = authedPage.locator(
+      '[data-testid="receipt-detail-toolbar"]:visible',
+    );
+    await expect(detailToolbar).toBeVisible();
     await expect(
-      modal.locator('[data-testid="parse-failed-note"]'),
+      authedPage.locator('[data-testid="parse-failed-note"]:visible'),
     ).toContainText('Simulated model failure');
 
     const retryResponsePromise = authedPage.waitForResponse(
@@ -70,9 +76,11 @@ test.describe('Receipt parse failure (stubbed)', () => {
         response.url().endsWith('/retry-parse') &&
         response.request().method() === 'POST',
     );
-    await modal.locator('[data-testid="retry-parse-button"]').click();
+    await authedPage
+      .locator('[data-testid="retry-parse-button"]:visible')
+      .click();
     expect((await retryResponsePromise).status()).toBe(200);
-    await expect(modal).not.toBeVisible({ timeout: 10000 });
+    await expect(detailToolbar).not.toBeVisible({ timeout: 10000 });
 
     // The worker runs again and fails again; the badge persists via SSE
     await expect(

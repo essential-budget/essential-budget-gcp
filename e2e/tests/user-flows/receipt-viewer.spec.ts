@@ -78,18 +78,19 @@ test.describe('Receipts as a read-only collaborator', () => {
       0,
     );
 
-    // Detail opens read-only; the computed tax rate proves the viewer's
-    // detail + lines fetch succeeded (field values live in inputs, not
-    // text content)
+    // Detail opens read-only on its full-page route; the computed tax rate
+    // proves the viewer's detail + lines fetch succeeded (field values live in
+    // inputs, not text content).
     await row.click();
-    const modal = strangerPage.locator('ion-modal.show-modal').last();
-    await expect(modal).toBeVisible();
-    await expect(modal).toContainText('Review Receipt');
+    const detailToolbar = strangerPage.locator(
+      '[data-testid="receipt-detail-toolbar"]:visible',
+    );
+    await expect(detailToolbar).toBeVisible();
     await expect(
-      modal.locator('[data-testid="effective-tax-rate"]'),
+      strangerPage.locator('[data-testid="effective-tax-rate"]:visible'),
     ).toContainText('%');
-    await modal.getByRole('button', { name: 'Close' }).click();
-    await expect(modal).not.toBeVisible();
+    await strangerPage.goBack();
+    await expect(detailToolbar).not.toBeVisible();
 
     // --- Server-side: every viewer mutation is denied by RLS ---
     const editAttempt = await viewer.api.put(

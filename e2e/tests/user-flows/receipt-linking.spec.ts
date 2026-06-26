@@ -44,7 +44,9 @@ test.describe('Receipt linking (stubbed parse)', () => {
     authedPage,
   }) => {
     await authedPage.goto(`/tracker/budget/${RECEIPTS_BUDGET_ID}/receipts`);
-    await expect(authedPage.locator('[data-testid="scan-fab"]:visible')).toBeVisible({
+    await expect(
+      authedPage.locator('[data-testid="scan-fab"]:visible'),
+    ).toBeVisible({
       timeout: 10000,
     });
 
@@ -58,26 +60,26 @@ test.describe('Receipt linking (stubbed parse)', () => {
       firstRow.locator('[data-testid="badge-attachment"]'),
     ).toContainText('Not linked');
 
-    // Unattached -> Link flow: open detail, accept the matcher suggestion
+    // Unattached -> Link flow: open the detail page, accept the matcher
+    // suggestion. Slice 5a made the detail a full-page route, not a modal.
     await firstRow.click();
-    const modal = authedPage.locator('ion-modal.show-modal').last();
-    await expect(modal).toBeVisible();
-    await expect(modal.locator('[data-testid="suggestion-card"]')).toBeVisible({
-      timeout: 10000,
-    });
+    const detailToolbar = authedPage.locator(
+      '[data-testid="receipt-detail-toolbar"]:visible',
+    );
+    await expect(detailToolbar).toBeVisible();
+    const suggestionCard = authedPage.locator(
+      '[data-testid="suggestion-card"]:visible',
+    );
+    await expect(suggestionCard).toBeVisible({ timeout: 10000 });
+    await expect(suggestionCard).toContainText('Walmart Run');
+    await authedPage
+      .locator('[data-testid="accept-suggestion"]:visible')
+      .click();
     await expect(
-      modal.locator('[data-testid="suggestion-card"]'),
-    ).toContainText('Walmart Run');
-    // Matcher (non-transaction) suggestions expose the attach-mode choice
-    await expect(
-      modal.locator('[data-testid="attach-mode-choice"]'),
-    ).toBeVisible();
-    await modal.locator('[data-testid="accept-suggestion"]').click();
-    await expect(
-      modal.locator('[data-testid="link-section-linked"]'),
+      authedPage.locator('[data-testid="link-section-linked"]:visible'),
     ).toBeVisible({ timeout: 10000 });
-    await modal.getByRole('button', { name: 'Close' }).click();
-    await expect(modal).not.toBeVisible();
+    await authedPage.goBack();
+    await expect(detailToolbar).not.toBeVisible();
     await expect(
       authedPage
         .locator('[data-testid="receipt-row"]:visible')
@@ -102,27 +104,34 @@ test.describe('Receipt linking (stubbed parse)', () => {
       secondRow.locator('[data-testid="badge-attachment"]'),
     ).toContainText('Not linked', { timeout: 10000 });
 
-    // --- Relink later from receipt detail (the toast is not a deadline) ---
+    // --- Relink later from the receipt detail page (the toast is not a deadline) ---
     await secondRow.click();
-    const detailModal = authedPage.locator('ion-modal.show-modal').last();
+    const relinkToolbar = authedPage.locator(
+      '[data-testid="receipt-detail-toolbar"]:visible',
+    );
+    await expect(relinkToolbar).toBeVisible();
     await expect(
-      detailModal.locator('[data-testid="suggestion-card"]'),
+      authedPage.locator('[data-testid="suggestion-card"]:visible'),
     ).toBeVisible({ timeout: 10000 });
-    await detailModal.locator('[data-testid="accept-suggestion"]').click();
+    await authedPage
+      .locator('[data-testid="accept-suggestion"]:visible')
+      .click();
     await expect(
-      detailModal.locator('[data-testid="link-section-linked"]'),
+      authedPage.locator('[data-testid="link-section-linked"]:visible'),
     ).toBeVisible({ timeout: 10000 });
-    await detailModal.locator('[data-testid="unlink-button"]').click();
+    await authedPage.locator('[data-testid="unlink-button"]:visible').click();
     await expect(
-      detailModal.locator('[data-testid="link-section-unattached"]'),
+      authedPage.locator('[data-testid="link-section-unattached"]:visible'),
     ).toBeVisible({ timeout: 10000 });
     // Relink so the lifecycle scenario below has an attached receipt
-    await detailModal.locator('[data-testid="accept-suggestion"]').click();
+    await authedPage
+      .locator('[data-testid="accept-suggestion"]:visible')
+      .click();
     await expect(
-      detailModal.locator('[data-testid="link-section-linked"]'),
+      authedPage.locator('[data-testid="link-section-linked"]:visible'),
     ).toBeVisible({ timeout: 10000 });
-    await detailModal.getByRole('button', { name: 'Close' }).click();
-    await expect(detailModal).not.toBeVisible();
+    await authedPage.goBack();
+    await expect(relinkToolbar).not.toBeVisible();
 
     // --- Lifecycle detach (plan section 6 / 10.1): editing the schedule's
     // timing cascades a detach in the same transaction; the receipt
@@ -172,16 +181,21 @@ test.describe('Receipt linking (stubbed parse)', () => {
     // live (SSE), and the receipt shows in the History detail's strip ---
     const relinkRow = rows.first();
     await relinkRow.click();
-    const resolveModal = authedPage.locator('ion-modal.show-modal').last();
+    const resolveToolbar = authedPage.locator(
+      '[data-testid="receipt-detail-toolbar"]:visible',
+    );
+    await expect(resolveToolbar).toBeVisible();
     await expect(
-      resolveModal.locator('[data-testid="suggestion-card"]'),
+      authedPage.locator('[data-testid="suggestion-card"]:visible'),
     ).toBeVisible({ timeout: 10000 });
-    await resolveModal.locator('[data-testid="accept-suggestion"]').click();
+    await authedPage
+      .locator('[data-testid="accept-suggestion"]:visible')
+      .click();
     await expect(
-      resolveModal.locator('[data-testid="link-section-linked"]'),
+      authedPage.locator('[data-testid="link-section-linked"]:visible'),
     ).toBeVisible({ timeout: 10000 });
-    await resolveModal.getByRole('button', { name: 'Close' }).click();
-    await expect(resolveModal).not.toBeVisible();
+    await authedPage.goBack();
+    await expect(resolveToolbar).not.toBeVisible();
 
     // Read back which occurrence it linked to, then resolve that event
     const listResponse = await authedPage.request.get(
