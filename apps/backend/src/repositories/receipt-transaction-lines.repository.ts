@@ -131,6 +131,33 @@ export class ReceiptTransactionLinesRepository extends BaseRepository<ReceiptIte
   }
 
   /**
+   * Whether this receipt currently has ANY posted transaction (its split was
+   * confirmed and not since reversed). One composition row exists per posted
+   * transaction - written at confirm, dropped by the reversal for un-posted items -
+   * so an existing row is the "this receipt is in the budget" signal the detail
+   * view uses to show a settled state instead of re-inviting a confirm. Read-level
+   * RLS via budget_access (any accepted access).
+   */
+  async hasForReceipt(
+    pgUserId: string,
+    budgetId: string,
+    receiptId: string,
+  ): Promise<boolean> {
+    const rows = await this.sqlClient<Array<{ exists: boolean }>>`
+      SELECT EXISTS (
+        SELECT 1
+        FROM receipt_transaction_lines rtl
+        INNER JOIN budget_access ba ON ba.budget_id = rtl.budget_id
+        WHERE rtl.budget_id = ${budgetId}::uuid
+          AND rtl.receipt_id = ${receiptId}::uuid
+          AND ba.shared_with_user_id = ${pgUserId}::uuid
+          AND ba.accepted_at IS NOT NULL
+      ) AS exists
+    `;
+    return rows[0]?.exists ?? false;
+  }
+
+  /**
    * The persisted compositions for a receipt's posted transactions (the durable
    * "which products composed each event's spend" record). Read-level RLS via
    * budget_access; ordered by amount for a stable display.

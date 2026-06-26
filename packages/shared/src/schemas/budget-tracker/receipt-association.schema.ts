@@ -90,6 +90,15 @@ export const ProposedAssociationSchema = z.object({
   totals: ProposedTotalsSchema,
   /** True only when every real product line is mapped AND every bucket has an event. */
   canConfirm: z.boolean(),
+  /**
+   * True when this receipt ALREADY has posted event transactions (its split was
+   * confirmed and not since reversed). The UI shows a settled "Added to budget"
+   * state instead of re-inviting a confirm, while still letting the user re-confirm
+   * (reverse + repost) after they change the split. Defaults to false so an older
+   * payload (or the pure preview builder, which has no posting knowledge) reads as
+   * not-yet-associated; the orchestrator sets the real value from the DB.
+   */
+  associated: z.boolean().default(false),
 });
 export type ProposedAssociation = z.infer<typeof ProposedAssociationSchema>;
 

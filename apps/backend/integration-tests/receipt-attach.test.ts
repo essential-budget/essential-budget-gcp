@@ -163,6 +163,34 @@ describe('suggestion engine stages (7.3)', () => {
     await sql`DELETE FROM receipts WHERE id = ${receipt.id}`;
   });
 
+  test('D8: a bank-match (txHash) suggestion is suppressed once the receipt has itemized postings', async () => {
+    const receipt = await seedParsedReceipt();
+    // A bank transaction this receipt matches (amount + merchant + date) -> a
+    // stage-1 "transaction" suggestion carrying its hash.
+    const txHash = 'sugtxhash0000d8x';
+    await sql`
+      INSERT INTO transactions (budget_id, item_id, schedule_id, position, amount, date, description, source, hash, in_history)
+      VALUES (${budgetId}, ${itemId}, ${scheduleId}, 8, 5000, ${TODAY}, 'WAL-MART #2392', 'bank-reconciled', ${txHash}, false)
+    `;
+
+    // Before any itemized posting, the bank-match suggestion is offered.
+    const before = await computeReceiptSuggestions(userId, budgetId, receipt);
+    expect(before.suggestions.some((s) => s.txHash === txHash)).toBe(true);
+
+    // Simulate "Added to budget": a receipt_id-tagged itemized posting now
+    // exists, so a bank-match attach would violate D8 and the suggestion must
+    // disappear (the attach guard would otherwise reject the Link).
+    await sql`
+      INSERT INTO transactions (budget_id, item_id, schedule_id, "position", amount, date, description, source, receipt_id, in_history)
+      VALUES (${budgetId}, ${itemId}, ${scheduleId}, 9, 1399, ${TODAY}, 'Primo Water Pump', 'manual', ${receipt.id}, false)
+    `;
+    const after = await computeReceiptSuggestions(userId, budgetId, receipt);
+    expect(after.suggestions.some((s) => s.txHash)).toBe(false);
+
+    await sql`DELETE FROM transactions WHERE hash = ${txHash} OR receipt_id = ${receipt.id}::uuid`;
+    await sql`DELETE FROM receipts WHERE id = ${receipt.id}`;
+  });
+
   test('stage 2: merchant learning suggests the learned item; bnk offer after 2 confirmations', async () => {
     // Two prior attachments of this merchant to the schedule
     const prior1 = await seedParsedReceipt({

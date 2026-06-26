@@ -104,6 +104,25 @@ it('confirm passes the overrides + opts through request, then refetches', async 
   });
 });
 
+it('builds the success toast from the number of events posted', async () => {
+  const { result } = renderHook(() => useReceiptAssociation('b-1', 'r-1'));
+  await waitFor(() => expect(result.current.loading).toBe(false));
+  await act(async () => {
+    await result.current.confirm();
+  });
+  const opts = mockRequest.mock.calls[0][1] as {
+    successMessage: (r: { posted: number }) => string;
+  };
+  // Singular: a one-event receipt reads as a plain add, not "1 events".
+  expect(opts.successMessage({ posted: 1 })).toBe(
+    'Receipt added to your budget',
+  );
+  // Plural: a fan-out across events reads as a split with the count.
+  expect(opts.successMessage({ posted: 3 })).toBe(
+    'Receipt split across 3 events',
+  );
+});
+
 it('confirm reports false when the request fails', async () => {
   mockConfirm.mockRejectedValueOnce(new Error('server no'));
   const { result } = renderHook(() => useReceiptAssociation('b-1', 'r-1'));

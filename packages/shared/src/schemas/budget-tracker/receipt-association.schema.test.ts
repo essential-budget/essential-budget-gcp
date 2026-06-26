@@ -63,6 +63,15 @@ describe('receipt-association schemas', () => {
     expect(parsed.canConfirm).toBe(true);
   });
 
+  it('defaults `associated` to false when absent, and round-trips an explicit value', () => {
+    // The fixture omits `associated` (an older payload / the pure builder) -> false.
+    expect(ProposedAssociationSchema.parse(proposal).associated).toBe(false);
+    expect(
+      ProposedAssociationSchema.parse({ ...proposal, associated: true })
+        .associated,
+    ).toBe(true);
+  });
+
   it('accepts a bucket with no chosen event (null) and an unmapped line', () => {
     const parsed = ProposedAssociationSchema.parse({
       ...proposal,

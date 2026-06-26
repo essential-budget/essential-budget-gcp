@@ -210,11 +210,32 @@ export async function computeReceiptSuggestions(
     return { suggestions: [] };
   }
 
+  // D8 mutual-exclusivity (itemized-association slice 3c): once a receipt has
+  // itemized postings (it was "Added to budget"), it can no longer ALSO be
+  // bank-matched, or the bank balance double-counts - `attachReceipt` refuses a
+  // txHash attach in that state. So never OFFER a bank-match (txHash-bearing)
+  // suggestion the commit would only reject. Mirrors the guard's exact condition:
+  // ANY receipt_id-tagged transaction (open OR resolved into history).
+  const [posted] = await deps.sql<Array<{ exists: boolean }>>`
+    SELECT EXISTS (
+      SELECT 1 FROM transactions t
+      INNER JOIN budget_access ba ON ba.budget_id = t.budget_id
+      WHERE t.budget_id = ${budgetId}::uuid
+        AND t.receipt_id = ${receipt.id}::uuid
+        AND ba.shared_with_user_id = ${pgUserId}::uuid
+        AND ba.accepted_at IS NOT NULL
+    ) AS exists
+  `;
+  const hasItemizedPostings = posted?.exists ?? false;
+
   const receiptDate = toNoonUtc(new Date(receipt.dt));
   const merchant = receipt.merN ?? '';
   const suggestions: ReceiptSuggestion[] = [];
   const seen = new Set<string>();
   const push = (s: ReceiptSuggestion) => {
+    // A bank-match link (txHash) is invalid once itemized postings exist (D8);
+    // drop it here so the UI never shows a Link the attach guard must reject.
+    if (hasItemizedPostings && s.txHash) return;
     const key = `${s.schId}:${s.pos}`;
     if (seen.has(key)) return;
     seen.add(key);

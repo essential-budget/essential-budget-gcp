@@ -263,6 +263,10 @@ export function buildProposedAssociation(
       unmappedSub,
     },
     canConfirm,
+    // The pure preview has no DB/posting knowledge, so it is always "not yet
+    // associated"; the orchestrator (computeProposedAssociation) overwrites this
+    // with the real value read from receipt_transaction_lines.
+    associated: false,
   };
 }
 

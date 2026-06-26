@@ -79,11 +79,19 @@ export function useReceiptAssociation(
           ),
         {
           context: 'confirm receipt split',
-          successMessage: 'Receipt split into your events',
+          // The toast mirrors what actually posted: one event reads as a plain add,
+          // many as a split (the receipt detail showed "1 events" before this).
+          successMessage: (res) =>
+            res.posted > 1
+              ? `Receipt split across ${res.posted} events`
+              : 'Receipt added to your budget',
           awaitSSEConfirmation: true,
-          onSuccess: () => void reload(),
         },
       );
+      // Refetch the recomputed split (Items now read trk:true and the proposal
+      // reads associated:true) BEFORE resolving, so the caller's in-flight state
+      // covers the refetch and the button never flashes back to enabled mid-reload.
+      if (result.ok) await reload();
       return result.ok;
     },
     [budgetId, receiptId, request, reload],

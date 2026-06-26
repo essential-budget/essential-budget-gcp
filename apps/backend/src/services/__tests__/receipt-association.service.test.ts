@@ -106,6 +106,7 @@ function deps(over: Partial<ProposalDeps> = {}): ProposalDeps {
     loadLines: async () => [line()],
     resolveMappings: async () => [mapping()],
     loadEvents: async () => events,
+    hasPostings: async () => false,
     ...over,
   };
 }
@@ -200,6 +201,24 @@ describe('computeProposedAssociation', () => {
     );
     // Only the real product canonical 'milk' is looked up (deduped, no discount).
     expect(resolveMappings.mock.calls[0]?.[1]).toEqual(['milk']);
+  });
+
+  it('stamps `associated` from hasPostings (the settled-state signal)', async () => {
+    // No prior postings -> the preview reads as not-yet-associated.
+    const fresh = await computeProposedAssociation(
+      OPTS,
+      undefined,
+      deps({ hasPostings: async () => false }),
+    );
+    expect(fresh!.associated).toBe(false);
+
+    // Already posted -> associated, so the UI shows a settled "Added to budget".
+    const posted = await computeProposedAssociation(
+      OPTS,
+      undefined,
+      deps({ hasPostings: async () => true }),
+    );
+    expect(posted!.associated).toBe(true);
   });
 });
 

@@ -1518,6 +1518,19 @@ receiptsApp.post(
     } catch (error) {
       if (isVersionConflictError(error)) throw error;
       const message = error instanceof Error ? error.message : '';
+      // D8 exclusivity: the receipt is already in the budget via itemized
+      // postings, so it cannot ALSO be bank-matched. A business-rule conflict, not
+      // a server fault - return a clear 409 the UI can show (this is the state a
+      // stale suggestion can race into; a fresh load no longer offers the Link).
+      if (message.includes('cannot also be bank-matched')) {
+        return c.json(
+          {
+            error:
+              "This receipt is already in your budget, so it can't also be matched to a bank transaction.",
+          },
+          409,
+        );
+      }
       if (
         message.includes('no longer exists') ||
         message.includes('already linked') ||

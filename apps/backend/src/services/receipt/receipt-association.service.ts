@@ -110,6 +110,12 @@ export interface ProposalDeps {
     opts: { forecastMonths: number },
     repoOptions?: RepositoryOptions,
   ) => Promise<BudgetItemEvents>;
+  /** Whether this receipt already has posted transactions (its split was confirmed
+   * and not since reversed) - drives the UI's settled "Added to budget" state. */
+  hasPostings: (
+    opts: ComputeProposalOpts,
+    repoOptions?: RepositoryOptions,
+  ) => Promise<boolean>;
 }
 
 const DEFAULT_DEPS: ProposalDeps = {
@@ -128,6 +134,12 @@ const DEFAULT_DEPS: ProposalDeps = {
       canonicals,
     ),
   loadEvents: loadBudgetItemEvents,
+  hasPostings: (o, ro) =>
+    createReceiptTransactionLinesRepository(ro).hasForReceipt(
+      o.pgUserId,
+      o.budgetId,
+      o.receiptId,
+    ),
 };
 
 /** The pure builder's input plus the header values the commit also needs. */
@@ -226,7 +238,10 @@ export async function computeProposedAssociation(
 ): Promise<ProposedAssociation | null> {
   const loaded = await loadProposalInput(opts, deps, repoOptions);
   if (!loaded) return null;
-  return buildProposedAssociation(loaded.input);
+  // The builder is a pure preview (associated:false); the DB knows whether this
+  // receipt's split has already posted, so stamp the real value here.
+  const associated = await deps.hasPostings(opts, repoOptions);
+  return { ...buildProposedAssociation(loaded.input), associated };
 }
 
 // ---------------------------------------------------------------------------

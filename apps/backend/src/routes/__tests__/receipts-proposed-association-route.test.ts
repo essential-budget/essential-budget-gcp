@@ -48,6 +48,18 @@ const reverseDeleted = {
     balance_applied: boolean | null;
   }>,
 };
+// Toggle for the attach-route D8 test: the receipt FOR UPDATE read returns this
+// unlinked row so `attachReceipt` proceeds to the guarded UPDATE (blocked below)
+// and the disambiguation (which reports a posting), throwing the bank-match
+// exclusivity error the route maps to 409. Null otherwise so no other path sees a
+// receipt row over the transaction client.
+const attachReceiptRow = {
+  value: null as null | {
+    version: number;
+    schedule_id: null;
+    history_id: null;
+  },
+};
 
 // A real product line carrying a canonical, with no mapping rule -> unmapped.
 function lineRow() {
@@ -151,6 +163,16 @@ const txClient = (strings: TemplateStringsArray) => {
   const q = strings.join(' ');
   if (/DELETE FROM transactions t/.test(q))
     return Promise.resolve(reverseDeleted.value);
+  // Attach-route D8 path: the guarded UPDATE matches no row and the
+  // disambiguation finds an existing posting, so attachReceipt throws the
+  // bank-match exclusivity error. None of these queries run in the confirm tests.
+  if (/UPDATE receipts r/.test(q)) return Promise.resolve([]);
+  if (/SELECT 1 AS one FROM transactions/.test(q))
+    return Promise.resolve([{ one: 1 }]);
+  if (/FROM receipts r/.test(q))
+    return Promise.resolve(
+      attachReceiptRow.value ? [attachReceiptRow.value] : [],
+    );
   return Promise.resolve([]);
 };
 mock.module('../../db/config', () => ({
@@ -207,8 +229,12 @@ describe('GET receipts/:receiptId/proposed-association (in-process)', () => {
     receiptsResult.value = [receiptRow()];
     const res = await receiptsApp.request(url);
     expect(res.status).toBe(200);
-    const body = (await res.json()) as { proposal: { receiptId: string } };
+    const body = (await res.json()) as {
+      proposal: { receiptId: string; associated: boolean };
+    };
     expect(body.proposal.receiptId).toBe(RECEIPT_ID);
+    // No receipt_transaction_lines rows over the stub -> not yet associated.
+    expect(body.proposal.associated).toBe(false);
   });
 
   it('returns 404 when the receipt is not accessible (no row)', async () => {
@@ -346,5 +372,41 @@ describe('confirmAssociation real commit path (over the stub)', () => {
       { loadInput: loadValid(true) },
     );
     expect(result?.status).toBe('ok');
+  });
+});
+
+// The attach route maps the D8 bank-match-vs-itemized conflict (a business-rule
+// rejection) to 409, not the generic 500 that produced the user-facing
+// "Server error. Please try again later." toast.
+describe('POST receipts/:receiptId/attach D8 exclusivity (in-process)', () => {
+  beforeEach(() => {
+    // An unlinked receipt at version 1, so the bank-match attach reaches the
+    // guard rather than the version / already-linked / not-found short-circuits.
+    attachReceiptRow.value = {
+      version: 1,
+      schedule_id: null,
+      history_id: null,
+    };
+  });
+
+  it('maps the already-in-budget bank-match conflict to 409, not 500', async () => {
+    const res = await receiptsApp.request(
+      `/budgets/b1/receipts/${RECEIPT_ID}/attach`,
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          schId: '44444444-4444-4444-8444-444444444444',
+          pos: 1,
+          mode: 'A',
+          txHash: 'banktxhash000001',
+          ver: 1,
+        }),
+      },
+    );
+    expect(res.status).toBe(409);
+    expect(((await res.json()) as { error: string }).error).toContain(
+      'already in your budget',
+    );
   });
 });

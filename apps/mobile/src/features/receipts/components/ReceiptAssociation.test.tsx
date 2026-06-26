@@ -431,6 +431,89 @@ it('labels the button "Confirm split" when the receipt fans out to multiple even
   );
 });
 
+it('shows a settled, disabled "Added to budget" for an already-posted receipt', () => {
+  setProposal({
+    receiptId: 'r-1',
+    buckets: [
+      {
+        itemId: 'i-9',
+        itemNm: 'Groceries',
+        trk: true,
+        event: juneEvent,
+        events: [juneEvent],
+        lines: [
+          { id: 'l-1', nm: 'MILK', prod: 'milk', taxonomyVer: 4, tot: 399 },
+        ],
+        prodSub: 399,
+        fee: { label: 'Receipt taxes/fees', amt: 30 },
+        amt: 429,
+      },
+    ],
+    needsMapping: [],
+    totals: { attributed: 429 },
+    canConfirm: true,
+    associated: true, // already posted -> settled state
+  });
+  render(<ReceiptAssociation budgetId="b-1" receiptId="r-1" />);
+  const btn = screen.getByTestId('confirm-association');
+  expect(btn.textContent).toContain('Added to budget');
+  expect(btn.hasAttribute('disabled')).toBe(true);
+  expect(screen.getByTestId('settled-note').textContent).toContain(
+    'in your budget',
+  );
+});
+
+it('re-opens an already-posted split as "Update budget" when the user changes it, then settles back', async () => {
+  setProposal({
+    receiptId: 'r-1',
+    buckets: [
+      {
+        itemId: 'i-9',
+        itemNm: 'Groceries',
+        trk: true,
+        event: juneEvent,
+        events: [juneEvent, julyEvent],
+        lines: [
+          { id: 'l-1', nm: 'MILK', prod: 'milk', taxonomyVer: 4, tot: 399 },
+        ],
+        prodSub: 399,
+        fee: { label: 'Receipt taxes/fees', amt: 30 },
+        amt: 429,
+      },
+    ],
+    needsMapping: [],
+    totals: { attributed: 429 },
+    canConfirm: true,
+    associated: true,
+  });
+  render(<ReceiptAssociation budgetId="b-1" receiptId="r-1" />);
+  // Starts settled (already in the budget, nothing changed).
+  expect(screen.getByTestId('confirm-association').textContent).toContain(
+    'Added to budget',
+  );
+
+  // Re-target the card to July -> the change re-opens the button for a re-confirm.
+  fireEvent.click(screen.getByTestId('change-event-i-9'));
+  fireEvent.click(screen.getByTestId('pick-s-1-2'));
+  const btn = screen.getByTestId('confirm-association');
+  expect(btn.textContent).toContain('Update budget');
+  expect(btn.hasAttribute('disabled')).toBe(false);
+  expect(screen.queryByTestId('settled-note')).toBeNull();
+
+  // Confirming sends the override and settles back to "Added to budget".
+  await act(async () => {
+    fireEvent.click(btn);
+  });
+  expect(mockConfirm).toHaveBeenCalledWith([
+    { itemId: 'i-9', schId: 's-1', pos: 2 },
+  ]);
+  await waitFor(() =>
+    expect(screen.getByTestId('confirm-association').textContent).toContain(
+      'Added to budget',
+    ),
+  );
+});
+
 it('re-targets a card to a chosen event and sends the override on Confirm (5c)', async () => {
   setProposal({
     receiptId: 'r-1',

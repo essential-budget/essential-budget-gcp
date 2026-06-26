@@ -88,6 +88,12 @@ const ReceiptAssociation: React.FC<ReceiptAssociationProps> = ({
   // client check is a fast pre-check; the suggest route also enforces premium.
   const isPremium = subscriptionService.isPremium();
   const [confirming, setConfirming] = useState(false);
+  // True once the user changes the split (maps a product, re-targets an event)
+  // after this receipt was already posted (`proposal.associated`). It re-enables
+  // the button as "Update budget" for a re-confirm, then clears on a successful
+  // confirm so the button settles back to a disabled "Added to budget". Reset per
+  // receipt by the page `key`.
+  const [dirty, setDirty] = useState(false);
   // Slice 7: the AI accept-all is in flight (disables the button, shows a label).
   const [suggesting, setSuggesting] = useState(false);
   // Slice 7: free users who tap "Suggest with AI" open the upgrade paywall.
@@ -111,6 +117,7 @@ const ReceiptAssociation: React.FC<ReceiptAssociationProps> = ({
   // the line moves out of Needs-mapping into its Item's card.
   const handleMap = useCallback(
     (prod: string, taxonomyVer: number, itemId: string) => {
+      setDirty(true);
       void mapping.setAlways(prod, taxonomyVer, itemId).then(() => reload());
     },
     [mapping, reload],
@@ -138,6 +145,7 @@ const ReceiptAssociation: React.FC<ReceiptAssociationProps> = ({
           src: 'M',
         }));
       if (inputs.length === 0) return;
+      setDirty(true);
       setSelectedLineIds(new Set());
       void mapping.setMany(inputs).then(() => reload());
     },
@@ -179,6 +187,7 @@ const ReceiptAssociation: React.FC<ReceiptAssociationProps> = ({
             : [];
         });
         if (inputs.length === 0) return;
+        setDirty(true);
         setSelectedLineIds(new Set());
         await mapping.setMany(inputs);
         reload();
@@ -205,7 +214,12 @@ const ReceiptAssociation: React.FC<ReceiptAssociationProps> = ({
     setConfirming(true);
     try {
       const choices = Object.values(overrides);
-      await confirm(choices.length > 0 ? choices : undefined);
+      const ok = await confirm(choices.length > 0 ? choices : undefined);
+      // The displayed split is now committed: clear the pending-change flag so the
+      // button settles to a disabled "Added to budget" (the post-confirm reload has
+      // already set proposal.associated). A failed confirm keeps dirty so the user
+      // can retry.
+      if (ok) setDirty(false);
     } finally {
       setConfirming(false);
     }
@@ -290,6 +304,13 @@ const ReceiptAssociation: React.FC<ReceiptAssociationProps> = ({
     needsMapping.length === 0 &&
     buckets.length > 0 &&
     buckets.every((b) => effectiveEvent(b) !== null);
+
+  // The receipt's split is already posted (server `associated`, so it survives
+  // leaving and reopening the page) AND unchanged since: show a settled, disabled
+  // "Added to budget" rather than re-inviting a confirm. The confirm is idempotent,
+  // but a redundant re-post needlessly churns the balance + SSE. A user edit
+  // (`dirty`) re-opens it as "Update budget"; a successful confirm clears `dirty`.
+  const settled = proposal.associated && canConfirm && !dirty;
 
   const untrackedNames = buckets.filter((b) => !b.trk).map((b) => b.itemNm);
   const confirmReason = !canConfirm
@@ -486,16 +507,28 @@ const ReceiptAssociation: React.FC<ReceiptAssociationProps> = ({
         )}
         <IonButton
           expand="block"
-          disabled={!canConfirm || confirming}
+          disabled={!canConfirm || confirming || settled}
           onClick={() => void handleConfirm()}
           data-testid="confirm-association"
         >
           {confirming
             ? 'Confirming...'
-            : buckets.length > 1
-              ? 'Confirm split'
-              : 'Add to budget'}
+            : settled
+              ? 'Added to budget'
+              : proposal.associated
+                ? 'Update budget'
+                : buckets.length > 1
+                  ? 'Confirm split'
+                  : 'Add to budget'}
         </IonButton>
+        {settled && (
+          <IonNote
+            className="receipt-association__track-note"
+            data-testid="settled-note"
+          >
+            This receipt is in your budget. Change a group to update it.
+          </IonNote>
+        )}
         {confirmReason && (
           <IonNote
             className="receipt-association__track-note"
@@ -515,6 +548,7 @@ const ReceiptAssociation: React.FC<ReceiptAssociationProps> = ({
           selected={effectiveEvent(pickerBucket)}
           defaultEvent={pickerBucket.event}
           onSelect={(schId, pos) => {
+            setDirty(true);
             setOverrides((prev) => ({
               ...prev,
               [pickerBucket.itemId]: {
