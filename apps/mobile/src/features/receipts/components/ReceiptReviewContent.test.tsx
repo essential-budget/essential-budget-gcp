@@ -23,6 +23,7 @@ const {
   mockRetryParse,
   mockRequest,
   mockRequestOrThrow,
+  mockShowFullscreen,
   allocationRef,
   itemizeUpdatedRef,
 } = vi.hoisted(() => ({
@@ -32,6 +33,7 @@ const {
   mockRetryParse: vi.fn(),
   mockRequest: vi.fn(),
   mockRequestOrThrow: vi.fn(),
+  mockShowFullscreen: vi.fn(),
   allocationRef: {
     current: {
       vatInclusive: false,
@@ -87,6 +89,23 @@ vi.mock('./ItemizeReceiptDialog', () => ({
 }));
 vi.mock('./ReceiptLinkSection', () => ({ default: () => null }));
 vi.mock('./RefundLinkSection', () => ({ default: () => null }));
+vi.mock('@/core/contexts/FullscreenOverlayContext', () => ({
+  useFullscreenOverlay: () => ({
+    showFullscreen: mockShowFullscreen,
+    hideFullscreen: vi.fn(),
+    isVisible: false,
+  }),
+}));
+vi.mock('@/core/components/IconButton', () => ({
+  IconButton: ({ onClick, ariaLabel, testId }: any) => (
+    <button onClick={onClick} aria-label={ariaLabel} data-testid={testId}>
+      {ariaLabel}
+    </button>
+  ),
+}));
+vi.mock('@/core/components/FieldLabel', () => ({
+  default: ({ label }: any) => <span>{label}</span>,
+}));
 vi.mock('@ionic/react', () => ({
   IonButton: ({ children, onClick, ...p }: any) => (
     <button onClick={onClick} data-testid={p['data-testid']}>
@@ -95,7 +114,7 @@ vi.mock('@ionic/react', () => ({
   ),
   IonInput: (p: any) => (
     <input
-      aria-label={p.label}
+      aria-label={p['aria-label'] ?? p.label}
       value={p.value ?? ''}
       data-testid={p['data-testid']}
       onChange={(e) => p.onIonInput?.({ detail: { value: e.target.value } })}
@@ -140,6 +159,7 @@ beforeEach(() => {
   mockGetImageUrl.mockReset().mockResolvedValue(null);
   mockUpdateFields.mockReset().mockResolvedValue(updatedReceipt);
   mockRetryParse.mockReset().mockResolvedValue(cleanReceipt);
+  mockShowFullscreen.mockReset();
   mockRequest
     .mockReset()
     .mockImplementation(
@@ -196,9 +216,18 @@ it('renders the editable fields once loaded and reports loaded', async () => {
   expect((merchant as HTMLInputElement).value).toBe('Store');
   await waitFor(() => expect(onLoadedChange).toHaveBeenCalledWith(true));
   expect(screen.getByTestId('image-placeholder')).toBeTruthy();
+  // No image means no maximize affordance.
+  expect(screen.queryByTestId('receipt-image-expand')).toBeNull();
 
   // Drive each field handler (covers the setX onIonInput bodies).
-  for (const label of ['Merchant', 'Date', 'Subtotal', 'Tax', 'Tip', 'Total']) {
+  for (const label of [
+    'Merchant',
+    'Date',
+    'Subtotal',
+    'Sales Tax',
+    'Tip',
+    'Total',
+  ]) {
     fireEvent.change(screen.getByLabelText(label), {
       target: { value: '5.00' },
     });
@@ -220,6 +249,28 @@ it('renders the receipt image when a URL is available', async () => {
   );
   const img = (await screen.findByAltText('Receipt')) as HTMLImageElement;
   expect(img.src).toContain('r1.jpg');
+});
+
+it('maximizes the receipt image to fullscreen via the expand button', async () => {
+  mockGetImageUrl.mockResolvedValue('https://example.test/r1.jpg');
+  render(
+    <ReceiptReviewContent
+      budgetId="b1"
+      receiptId="r1"
+      onDone={vi.fn()}
+      onLoadedChange={vi.fn()}
+    />,
+  );
+  const expand = await screen.findByTestId('receipt-image-expand');
+  fireEvent.click(expand);
+  expect(mockShowFullscreen).toHaveBeenCalledTimes(1);
+  // The overlay content is the receipt image, sized to fit the viewport box.
+  const content = mockShowFullscreen.mock.calls[0][0] as React.ReactElement<{
+    src: string;
+    className: string;
+  }>;
+  expect(content.props.src).toContain('r1.jpg');
+  expect(content.props.className).toBe('receipt-fullscreen-image');
 });
 
 it('shows the needs-review note for a flagged scan', async () => {

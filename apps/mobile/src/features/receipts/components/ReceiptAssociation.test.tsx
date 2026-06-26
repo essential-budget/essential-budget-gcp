@@ -76,6 +76,9 @@ vi.mock(
 vi.mock('./ItemizeReceiptDialog', () => ({
   formatCents: (c: number) => `$${(c / 100).toFixed(2)}`,
 }));
+vi.mock('@/core/components/InfoPopover', () => ({
+  default: () => null,
+}));
 vi.mock('@ionic/react', () => ({
   IonSpinner: () => <div data-testid="spinner" />,
   IonButton: ({ children, disabled, onClick, ...rest }: any) => (

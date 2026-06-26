@@ -36,6 +36,12 @@ vi.mock('@/core/components/StandardModalLayout', () => ({
     ) : null,
 }));
 
+// The field info popovers render an Ionicon under @ionic/react, which this
+// suite mocks; stub the popover so FieldLabel renders just its label here.
+vi.mock('@/core/components/InfoPopover', () => ({
+  default: () => null,
+}));
+
 vi.mock('@ionic/react', () => ({
   IonInput: ({ onIonInput, value, ...rest }: any) => (
     <input

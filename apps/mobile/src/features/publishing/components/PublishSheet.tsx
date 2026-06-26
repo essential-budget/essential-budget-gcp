@@ -34,6 +34,7 @@ import type {
   PublishHeadline,
 } from '@my-eb-app/shared/schemas/budget-tracker';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
+import InfoPopover from '@/core/components/InfoPopover';
 import '../publishing.scss';
 
 interface PublishSheetProps {
@@ -145,6 +146,12 @@ const PublishSheet: React.FC<PublishSheetProps> = ({
             >
               Show a rough total on the public copy
             </IonToggle>
+            <span slot="end">
+              <InfoPopover
+                content="Shows a rounded, approximate total on the public copy so viewers get a sense of the cost. Your exact prices and the stores you shopped at are never shared."
+                iconSize={18}
+              />
+            </span>
           </IonItem>
           {discloseTotal && (
             <IonItem>

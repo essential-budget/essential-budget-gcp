@@ -141,9 +141,10 @@ describe('ReceiptShareSettings', () => {
     // The area lives in its own labeled section, separate from the toggle.
     expect(screen.getByTestId('share-area-section')).toBeTruthy();
     expect(screen.getByText(/your area for comparison/i)).toBeTruthy();
-    // Two info popovers now: one for contributing, one for the area.
+    // Info popovers now: contributing, the area section, and one on each of
+    // the three area fields (State, City, ZIP) for crystal-clear guidance.
     const infos = screen.getAllByTestId('info-popover');
-    expect(infos).toHaveLength(2);
+    expect(infos).toHaveLength(5);
     // The area popover explains it only affects comparison, never contribution.
     const areaInfo = infos.find((n) =>
       /counted under the store location/i.test(n.textContent ?? ''),

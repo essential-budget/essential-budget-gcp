@@ -67,7 +67,7 @@ vi.mock('@ionic/react', () => ({
     ) : null,
 }));
 vi.mock('ionicons/icons', () => ({
-  checkmarkOutline: 'checkmark',
+  saveOutline: 'save',
   chevronBackOutline: 'chevron-back',
 }));
 vi.mock('../components/ReceiptAssociation', () => ({

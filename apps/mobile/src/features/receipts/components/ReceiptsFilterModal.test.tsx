@@ -39,6 +39,10 @@ vi.mock('@/core/features/app/contexts/AppContext', () => ({
   useApp: () => ({ budgetTrackerService: mockBudgetTrackerService }),
 }));
 
+vi.mock('@/core/components/InfoPopover', () => ({
+  default: () => null,
+}));
+
 vi.mock('@ionic/react', () => ({
   IonButton: ({ children, onClick, ...p }: any) => (
     <button onClick={onClick} data-testid={p['data-testid']}>

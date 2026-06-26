@@ -10,7 +10,13 @@
 
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import {
+  render,
+  screen,
+  fireEvent,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import type {
   Receipt,
   ReceiptLineItem,
@@ -32,6 +38,16 @@ vi.mock('@/core/components/StandardModalLayout', () => ({
         <div data-testid="footer">{footer}</div>
       </div>
     ) : null,
+}));
+
+vi.mock('@/core/components/InfoPopover', () => ({
+  default: ({ content }: any) => (
+    <span
+      role="note"
+      data-testid="info-popover"
+      data-content={typeof content === 'string' ? content : ''}
+    />
+  ),
 }));
 
 vi.mock('@/core/hooks/useApiRequest', () => ({
@@ -87,7 +103,12 @@ vi.mock('@ionic/react', () => ({
     <div data-testid={p['data-testid']}>{children}</div>
   ),
   IonNote: ({ children, ...p }: any) => (
-    <span data-testid={p['data-testid']} className={p.className}>
+    <span
+      data-testid={p['data-testid']}
+      className={p.className}
+      aria-label={p['aria-label']}
+      title={p.title}
+    >
       {children}
     </span>
   ),
@@ -296,5 +317,54 @@ describe('ItemizeReceiptDialog - refund receipt labeling (Plan 5 Phase 1)', () =
         }) as HTMLInputElement
       ).disabled,
     ).toBe(false);
+  });
+});
+
+describe('ItemizeReceiptDialog - field clarity (info popovers)', () => {
+  it('names the three per-line markers once and the Tax popover explains the letters', () => {
+    render(
+      <ItemizeReceiptDialog
+        isOpen
+        onClose={noop}
+        receipt={receipt}
+        lines={[line({ line: 1, taxable: true })]}
+      />,
+    );
+
+    // The legend labels each marker once, above the lines (no per-row clutter).
+    const legend = screen.getByTestId('itemize-legend');
+    expect(legend.textContent).toContain('Sales tax');
+    expect(legend.textContent).toContain('Credit');
+    expect(legend.textContent).toContain('Deductible');
+
+    // The Tax info popover spells out what T / F / - mean, so the marker is
+    // never a mystery (the bug report that started this).
+    const taxInfo = within(legend).getAllByTestId('info-popover')[0];
+    expect(taxInfo.getAttribute('data-content')).toMatch(/taxable/i);
+    expect(taxInfo.getAttribute('data-content')).toMatch(/tax-free/i);
+  });
+
+  it('gives each per-line tax marker an accessible label, not a bare letter', () => {
+    render(
+      <ItemizeReceiptDialog
+        isOpen
+        onClose={noop}
+        receipt={receipt}
+        lines={[
+          line({ line: 1, taxable: true }),
+          line({ line: 2, taxable: false }),
+          line({ line: 3, taxable: null }),
+        ]}
+      />,
+    );
+    const taxable = screen.getByTestId('tax-code-1');
+    expect(taxable.textContent).toBe('T');
+    expect(taxable.getAttribute('aria-label')).toBe('Tax status: taxable');
+    expect(screen.getByTestId('tax-code-2').getAttribute('aria-label')).toBe(
+      'Tax status: tax-free',
+    );
+    expect(screen.getByTestId('tax-code-3').getAttribute('aria-label')).toBe(
+      'Tax status: unknown',
+    );
   });
 });

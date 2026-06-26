@@ -15,6 +15,7 @@ import {
   IonNote,
 } from '@ionic/react';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
+import InfoPopover from '@/core/components/InfoPopover';
 import { useApiRequest } from '@/core/hooks/useApiRequest';
 import type {
   Receipt,
@@ -214,6 +215,35 @@ const ItemizeReceiptDialog: React.FC<ItemizeReceiptDialogProps> = ({
         </div>
       }
     >
+      {editableLines.length > 0 && (
+        <div className="receipt-itemize-legend" data-testid="itemize-legend">
+          <span className="receipt-itemize-legend__item">
+            <span>Sales tax</span>
+            <InfoPopover
+              content="Whether the store charged sales tax on this line. T is taxable, F is tax-free, and a dash means it could not be determined. We use this to split the receipt's total sales tax across the taxable items."
+              iconSize={18}
+            />
+          </span>
+          <span className="receipt-itemize-legend__item">
+            <span>Credit</span>
+            <InfoPopover
+              content="Turn this on for a discount, coupon, return, or rebate. A credit is subtracted from the total and is never tax-deductible."
+              iconSize={18}
+            />
+          </span>
+          <span className="receipt-itemize-legend__item">
+            <span>{deductibleLabel}</span>
+            <InfoPopover
+              content={
+                isRefund
+                  ? 'Turn this on for a line that reduces an earlier deduction. The amount is subtracted from the purchase this refund is linked to in your year-end tax report.'
+                  : 'Turn this on to count the line as a tax-deductible expense. It is included, with its share of sales tax, in your year-end tax report.'
+              }
+              iconSize={18}
+            />
+          </span>
+        </div>
+      )}
       <IonList data-testid="itemize-lines">
         {editableLines.map((line) => {
           // A reduction line (the parser tags discounts, coupons, credits,
@@ -260,7 +290,24 @@ const ItemizeReceiptDialog: React.FC<ItemizeReceiptDialogProps> = ({
                   </div>
                 </div>
                 <div className="receipt-itemize-line__meta">
-                  <IonNote data-testid={`tax-code-${line.line}`}>
+                  <IonNote
+                    data-testid={`tax-code-${line.line}`}
+                    className="receipt-itemize-taxcode"
+                    title={
+                      line.taxable === true
+                        ? 'Taxable'
+                        : line.taxable === false
+                          ? 'Tax-free'
+                          : 'Tax status unknown'
+                    }
+                    aria-label={
+                      line.taxable === true
+                        ? 'Tax status: taxable'
+                        : line.taxable === false
+                          ? 'Tax status: tax-free'
+                          : 'Tax status: unknown'
+                    }
+                  >
                     {line.taxable === true
                       ? 'T'
                       : line.taxable === false

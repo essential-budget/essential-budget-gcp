@@ -92,7 +92,10 @@ const AreaForm: React.FC<{
     <div className="share-settings__area" data-testid="shared-area-form">
       <IonItem lines="none">
         <div style={{ width: '100%' }}>
-          <FieldLabel label="State" />
+          <FieldLabel
+            label="State"
+            info="The state we use to compare your prices against nearby shoppers. This is your area, not the store printed on a receipt."
+          />
           <IonSelect
             aria-label="State"
             placeholder="Select a state"
@@ -111,7 +114,10 @@ const AreaForm: React.FC<{
       </IonItem>
       <IonItem lines="none">
         <div style={{ width: '100%' }}>
-          <FieldLabel label="City" />
+          <FieldLabel
+            label="City"
+            info="The city we use to find local price comparisons. Leave it blank to compare by state only."
+          />
           <IonInput
             className="no-underline"
             aria-label="City"
@@ -124,7 +130,10 @@ const AreaForm: React.FC<{
       </IonItem>
       <IonItem lines="none">
         <div style={{ width: '100%' }}>
-          <FieldLabel label="ZIP code" />
+          <FieldLabel
+            label="ZIP code"
+            info="Your ZIP code, for the most local price comparisons we can show. Optional."
+          />
           <IonInput
             className="no-underline"
             aria-label="ZIP code"

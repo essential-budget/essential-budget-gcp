@@ -17,6 +17,9 @@ vi.mock('@/core/components/StandardModalLayout', () => ({
       </div>
     ) : null,
 }));
+vi.mock('@/core/components/InfoPopover', () => ({
+  default: () => null,
+}));
 vi.mock('@ionic/react', () => ({
   IonList: ({ children, ...rest }: any) => (
     <div data-testid={rest['data-testid']}>{children}</div>

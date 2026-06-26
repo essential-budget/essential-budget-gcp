@@ -31,6 +31,10 @@ vi.mock('@/core/components/StandardModalLayout', () => ({
     ) : null,
 }));
 
+vi.mock('@/core/components/InfoPopover', () => ({
+  default: () => null,
+}));
+
 vi.mock('@ionic/react', () => ({
   IonItem: ({ children }: any) => <div>{children}</div>,
   IonNote: ({ children }: any) => <span>{children}</span>,

@@ -16,6 +16,7 @@ import {
   IonRadioGroup,
 } from '@ionic/react';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
+import InfoPopover from '@/core/components/InfoPopover';
 import type {
   CommunityArea,
   CommunityGeoLevel,
@@ -77,7 +78,13 @@ const CommunitySettingsModal: React.FC<CommunitySettingsModalProps> = ({
       )}
 
       <IonListHeader style={{ marginTop: products ? '8px' : undefined }}>
-        Area level
+        <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+          Area level
+          <InfoPopover
+            content="Choose how local the comparison is. National compares across the whole country; the others compare against the state, city, or ZIP you saved. Levels marked still building do not have enough nearby data yet."
+            iconSize={18}
+          />
+        </span>
       </IonListHeader>
       <IonRadioGroup
         value={geo}

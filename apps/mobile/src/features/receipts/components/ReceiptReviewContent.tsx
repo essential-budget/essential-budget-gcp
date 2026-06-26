@@ -26,17 +26,14 @@ import React, {
   useEffect,
   useImperativeHandle,
   useMemo,
+  useRef,
   useState,
 } from 'react';
-import {
-  IonButton,
-  IonInput,
-  IonItem,
-  IonLabel,
-  IonList,
-  IonNote,
-  IonSpinner,
-} from '@ionic/react';
+import { IonButton, IonInput, IonNote, IonSpinner } from '@ionic/react';
+import { expandOutline } from 'ionicons/icons';
+import { IconButton } from '@/core/components/IconButton';
+import FieldLabel from '@/core/components/FieldLabel';
+import { useFullscreenOverlay } from '@/core/contexts/FullscreenOverlayContext';
 import { useApiRequest } from '@/core/hooks/useApiRequest';
 import type {
   Receipt,
@@ -82,6 +79,8 @@ const ReceiptReviewContent = forwardRef<
   ReceiptReviewContentProps
 >(({ budgetId, receiptId, onDone, onLoadedChange }, ref) => {
   const { request, requestOrThrow } = useApiRequest();
+  const { showFullscreen } = useFullscreenOverlay();
+  const imageWrapRef = useRef<HTMLDivElement>(null);
   const [receipt, setReceipt] = useState<Receipt | null>(null);
   const [lines, setLines] = useState<ReceiptLineItem[]>([]);
   const [imageUrl, setImageUrl] = useState<string | null>(null);
@@ -222,108 +221,178 @@ const ReceiptReviewContent = forwardRef<
           Check the highlighted details; this scan needs a quick look.
         </IonNote>
       )}
-      {imageUrl ? (
-        <img src={imageUrl} alt="Receipt" className="receipt-review-image" />
-      ) : (
-        <div
-          className="receipt-review-image-placeholder"
-          data-testid="image-placeholder"
-        >
-          Image unavailable
+      <div className="receipt-review__body">
+        <div className="receipt-review__media">
+          {imageUrl ? (
+            <div className="receipt-review-image-wrap" ref={imageWrapRef}>
+              <img
+                src={imageUrl}
+                alt="Receipt"
+                className="receipt-review-image"
+              />
+              <IconButton
+                ionIcon={expandOutline}
+                onClick={() =>
+                  showFullscreen(
+                    <img
+                      src={imageUrl}
+                      alt="Receipt"
+                      className="receipt-fullscreen-image"
+                    />,
+                    imageWrapRef.current,
+                  )
+                }
+                ariaLabel="View receipt fullscreen"
+                className="receipt-review-image-expand"
+                testId="receipt-image-expand"
+              />
+            </div>
+          ) : (
+            <div
+              className="receipt-review-image-placeholder"
+              data-testid="image-placeholder"
+            >
+              Image unavailable
+            </div>
+          )}
         </div>
-      )}
-      <IonList lines="none">
-        <IonItem>
-          <IonInput
-            label="Merchant"
-            value={merchant}
-            onIonInput={(e) => setMerchant(e.detail.value ?? '')}
-          />
-        </IonItem>
-        <IonItem>
-          <IonInput
-            label="Date"
-            type="date"
-            value={date}
-            onIonInput={(e) => setDate(e.detail.value ?? '')}
-          />
-        </IonItem>
-        <IonItem>
-          <IonInput
-            label="Subtotal"
-            inputmode="decimal"
-            placeholder="0.00"
-            value={subtotal}
-            onIonInput={(e) => setSubtotal(e.detail.value ?? '')}
-          />
-        </IonItem>
-        <IonItem>
-          <IonInput
-            label="Tax"
-            inputmode="decimal"
-            placeholder="0.00"
-            value={tax}
-            onIonInput={(e) => setTax(e.detail.value ?? '')}
-          />
-          <IonNote slot="end" data-testid="effective-tax-rate">
-            {allocation.vatInclusive
-              ? 'incl.'
-              : formatRate(allocation.effectiveRate)}
-            {allocation.isEstimate && allocation.effectiveRate !== null
-              ? ' (est.)'
-              : ''}
-          </IonNote>
-        </IonItem>
-        <IonItem>
-          <IonInput
-            label="Tip"
-            inputmode="decimal"
-            placeholder="0.00"
-            value={tip}
-            onIonInput={(e) => setTip(e.detail.value ?? '')}
-          />
-        </IonItem>
-        <IonItem>
-          <IonInput
-            label="Total"
-            inputmode="decimal"
-            placeholder="0.00"
-            value={total}
-            onIonInput={(e) => setTotal(e.detail.value ?? '')}
-          />
-        </IonItem>
-        <IonItem lines="none">
-          <IonLabel>
-            {receipt.lineCount > 0
-              ? `${receipt.lineCount} items`
-              : 'Not itemized'}
-          </IonLabel>
-          <IonButton
-            slot="end"
-            fill="outline"
-            onClick={() => setShowItemize(true)}
-            data-testid="open-itemize"
-          >
-            Itemize
-          </IonButton>
-        </IonItem>
-        {deductibleCount > 0 && (
-          <IonItem lines="none" data-testid="deductible-summary-line">
-            <IonNote>
+        <div className="receipt-review__form">
+          <div className="receipt-fields">
+            <div className="receipt-field receipt-field--full">
+              <FieldLabel
+                label="Merchant"
+                info="The store or business where you made this purchase. We use it to match the receipt to your transactions."
+                stacked
+              />
+              <IonInput
+                className="no-underline receipt-field__input"
+                aria-label="Merchant"
+                value={merchant}
+                onIonInput={(e) => setMerchant(e.detail.value ?? '')}
+              />
+            </div>
+            <div className="receipt-field receipt-field--full">
+              <FieldLabel
+                label="Date"
+                info="The date printed on the receipt. We use it to file the receipt in the right period and match it to a transaction."
+                stacked
+              />
+              <IonInput
+                className="no-underline receipt-field__input"
+                type="date"
+                aria-label="Date"
+                value={date}
+                onIonInput={(e) => setDate(e.detail.value ?? '')}
+              />
+            </div>
+            <div className="receipt-field">
+              <FieldLabel
+                label="Subtotal"
+                info="The total of the items before sales tax and any tip."
+                stacked
+              />
+              <IonInput
+                className="no-underline receipt-field__input"
+                inputmode="decimal"
+                placeholder="0.00"
+                aria-label="Subtotal"
+                value={subtotal}
+                onIonInput={(e) => setSubtotal(e.detail.value ?? '')}
+              />
+            </div>
+            <div className="receipt-field">
+              <FieldLabel
+                label="Sales Tax"
+                info="The sales tax charged on this receipt. The rate shown next to the amount is what we calculated from the subtotal, so a misread is easy to spot."
+                stacked
+              />
+              <div className="receipt-field__inputrow">
+                <IonInput
+                  className="no-underline receipt-field__input"
+                  inputmode="decimal"
+                  placeholder="0.00"
+                  aria-label="Sales Tax"
+                  value={tax}
+                  onIonInput={(e) => setTax(e.detail.value ?? '')}
+                />
+                <IonNote
+                  className="receipt-field__hint"
+                  data-testid="effective-tax-rate"
+                >
+                  {allocation.vatInclusive
+                    ? 'incl.'
+                    : formatRate(allocation.effectiveRate)}
+                  {allocation.isEstimate && allocation.effectiveRate !== null
+                    ? ' (est.)'
+                    : ''}
+                </IonNote>
+              </div>
+            </div>
+            <div className="receipt-field">
+              <FieldLabel
+                label="Tip"
+                info="Any tip or gratuity added to the bill."
+                stacked
+              />
+              <IonInput
+                className="no-underline receipt-field__input"
+                inputmode="decimal"
+                placeholder="0.00"
+                aria-label="Tip"
+                value={tip}
+                onIonInput={(e) => setTip(e.detail.value ?? '')}
+              />
+            </div>
+            <div className="receipt-field">
+              <FieldLabel
+                label="Total"
+                info="The final amount you paid, including sales tax and tip."
+                stacked
+              />
+              <IonInput
+                className="no-underline receipt-field__input"
+                inputmode="decimal"
+                placeholder="0.00"
+                aria-label="Total"
+                value={total}
+                onIonInput={(e) => setTotal(e.detail.value ?? '')}
+              />
+            </div>
+          </div>
+          <div className="receipt-review__row">
+            <span>
+              {receipt.lineCount > 0
+                ? `${receipt.lineCount} items`
+                : 'Not itemized'}
+            </span>
+            <IonButton
+              size="small"
+              fill="outline"
+              onClick={() => setShowItemize(true)}
+              data-testid="open-itemize"
+            >
+              Itemize
+            </IonButton>
+          </div>
+          {deductibleCount > 0 && (
+            <IonNote
+              className="receipt-review__deductible"
+              data-testid="deductible-summary-line"
+            >
               Deductible:{' '}
               {formatCents(allocation.deductibleSubtotal, receipt.cur)}
               {allocation.deductibleTax > 0 &&
                 ` (incl. ${formatCents(allocation.deductibleTax, receipt.cur)}${allocation.isEstimate ? ' est.' : ''} tax)`}
             </IonNote>
-          </IonItem>
-        )}
-      </IonList>
-      <ReceiptLinkSection receipt={receipt} onChanged={setReceipt} />
-      <RefundLinkSection
-        receipt={receipt}
-        budgetId={budgetId}
-        onChanged={setReceipt}
-      />
+          )}
+          <ReceiptLinkSection receipt={receipt} onChanged={setReceipt} />
+          <RefundLinkSection
+            receipt={receipt}
+            budgetId={budgetId}
+            onChanged={setReceipt}
+          />
+        </div>
+      </div>
       <ItemizeReceiptDialog
         isOpen={showItemize}
         onClose={() => setShowItemize(false)}

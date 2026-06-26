@@ -33,6 +33,10 @@ vi.mock('./ItemizeReceiptDialog', () => ({
   formatCents: (n: number) => `$${(n / 100).toFixed(2)}`,
 }));
 
+vi.mock('@/core/components/InfoPopover', () => ({
+  default: () => null,
+}));
+
 vi.mock('@ionic/react', () => ({
   IonButton: ({ children, onClick }: any) => (
     <button onClick={onClick}>{children}</button>

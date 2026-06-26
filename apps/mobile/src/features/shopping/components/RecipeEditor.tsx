@@ -32,6 +32,7 @@ import {
 import { addOutline, closeOutline } from 'ionicons/icons';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import FieldLabel from '@/core/components/FieldLabel';
+import InfoPopover from '@/core/components/InfoPopover';
 import type {
   Recipe,
   RecipeDetail,
@@ -166,7 +167,10 @@ const RecipeEditor: React.FC<RecipeEditorProps> = ({
       <IonList inset={true}>
         <IonItem lines="none">
           <div style={{ width: '100%' }}>
-            <FieldLabel label="Title" />
+            <FieldLabel
+              label="Title"
+              info="The name of the recipe. It shows in your recipe list and on the shopping list when you add this recipe."
+            />
             <IonInput
               className="no-underline"
               value={title}
@@ -178,7 +182,10 @@ const RecipeEditor: React.FC<RecipeEditorProps> = ({
         </IonItem>
         <IonItem lines="none">
           <div style={{ width: '100%' }}>
-            <FieldLabel label="Servings" />
+            <FieldLabel
+              label="Servings"
+              info="How many servings the recipe makes. When you add it to a list, we scale the ingredient amounts to the servings you want."
+            />
             <IonInput
               className="no-underline"
               type="number"
@@ -192,7 +199,10 @@ const RecipeEditor: React.FC<RecipeEditorProps> = ({
         </IonItem>
         <IonItem lines="none">
           <div style={{ width: '100%' }}>
-            <FieldLabel label="Prep minutes" />
+            <FieldLabel
+              label="Prep minutes"
+              info="Hands-on time to prepare the recipe, in minutes. Optional."
+            />
             <IonInput
               className="no-underline"
               type="number"
@@ -206,7 +216,10 @@ const RecipeEditor: React.FC<RecipeEditorProps> = ({
         </IonItem>
         <IonItem lines="none">
           <div style={{ width: '100%' }}>
-            <FieldLabel label="Cook minutes" />
+            <FieldLabel
+              label="Cook minutes"
+              info="Time the recipe spends cooking, in minutes. Optional."
+            />
             <IonInput
               className="no-underline"
               type="number"
@@ -222,7 +235,13 @@ const RecipeEditor: React.FC<RecipeEditorProps> = ({
 
       <IonItem lines="none">
         <IonLabel>
-          <h2>Ingredients</h2>
+          <h2 style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+            Ingredients
+            <InfoPopover
+              content="List one ingredient per line, such as 2 cups flour. We read the amount, unit, and item so we can add them to your shopping list and total their cost."
+              iconSize={18}
+            />
+          </h2>
           <IonNote>One per line, e.g. "2 cups flour"</IonNote>
         </IonLabel>
       </IonItem>
@@ -259,7 +278,10 @@ const RecipeEditor: React.FC<RecipeEditorProps> = ({
       <IonList inset={true}>
         <IonItem lines="none">
           <div style={{ width: '100%' }}>
-            <FieldLabel label="Instructions" />
+            <FieldLabel
+              label="Instructions"
+              info="The cooking steps. They are saved with the recipe and shown when you open it. Optional."
+            />
             <IonTextarea
               className="no-underline"
               autoGrow

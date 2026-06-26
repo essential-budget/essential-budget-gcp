@@ -25,6 +25,7 @@ import {
   IonSelectOption,
 } from '@ionic/react';
 import { useApiRequest } from '@/core/hooks/useApiRequest';
+import FieldLabel from '@/core/components/FieldLabel';
 import { EntityStateStore } from '@/services/api/EntityStateStore';
 import type { Receipt } from '@my-eb-app/shared/schemas/budget-tracker';
 import {
@@ -222,9 +223,18 @@ const ReceiptLinkSection: React.FC<ReceiptLinkSectionProps> = ({
         </IonItem>
       ) : (
         // No match (7.3 stage 4): explicit "Paid from" step
-        <IonItem lines="none" data-testid="paid-from-step">
-          <IonSelect
+        <div
+          className="receipt-field receipt-field--full"
+          data-testid="paid-from-step"
+        >
+          <FieldLabel
             label="Paid from"
+            info="The account this receipt was paid from. We use it to match the receipt to the right transaction on that account."
+            stacked
+          />
+          <IonSelect
+            className="no-underline receipt-field__input"
+            aria-label="Paid from"
             value={receipt.paidFrom ?? paidFrom}
             onIonChange={(e) => void handlePaidFrom(e.detail.value)}
             interface="popover"
@@ -236,7 +246,7 @@ const ReceiptLinkSection: React.FC<ReceiptLinkSectionProps> = ({
               </IonSelectOption>
             ))}
           </IonSelect>
-        </IonItem>
+        </div>
       )}
       {bnkOffer && (
         <IonChip onClick={handleBnkOffer} data-testid="bnk-offer-chip">

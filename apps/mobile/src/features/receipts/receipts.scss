@@ -96,6 +96,12 @@
   display: flex;
   flex-direction: column;
   gap: $r-space-4;
+
+  // Once the image sits beside the form (wide screens), give the column a bit
+  // more room so both halves breathe.
+  @media (min-width: 900px) {
+    max-width: 860px;
+  }
 }
 
 // The receipt itself (image + editable header fields + link/refund) as ONE card.
@@ -123,14 +129,149 @@
   }
 }
 
+// Receipt detail: image and the editable fields sit side by side on wide screens
+// (the form fills its width instead of one tall, sparse column); stacked on
+// phones.
+.receipt-review__body {
+  display: flex;
+  flex-direction: column;
+  gap: $r-space-4;
+
+  @media (min-width: 760px) {
+    flex-direction: row;
+    align-items: flex-start;
+  }
+}
+
+.receipt-review__media {
+  @media (min-width: 760px) {
+    flex: 0 0 38%;
+    max-width: 300px;
+    // Keep the receipt in view while the user edits the fields beside it.
+    position: sticky;
+    top: $r-space-3;
+  }
+}
+
+.receipt-review__form {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: $r-space-3;
+}
+
+// Field grid: one column on phones, two on wider screens, so each label pairs
+// tightly with its value and the desktop fills its width.
+.receipt-fields {
+  display: grid;
+  grid-template-columns: 1fr;
+  column-gap: $r-space-5;
+  row-gap: $r-space-3;
+
+  @media (min-width: 540px) {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+// Long values (merchant, date) span the full width even in two-column mode.
+.receipt-field--full {
+  @media (min-width: 540px) {
+    grid-column: 1 / -1;
+  }
+}
+
+// Label sits directly above its value with a tight gap, so the two always read
+// as a pair instead of floating apart (the old layout's big dead space).
+.receipt-field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+// The Sales Tax value with its computed effective rate beside it.
+.receipt-field__inputrow {
+  display: flex;
+  align-items: center;
+  gap: $r-space-2;
+
+  .receipt-field__input {
+    flex: 1 1 auto;
+  }
+}
+
+.receipt-field__hint {
+  flex-shrink: 0;
+  font-size: $r-text-sub;
+  color: var(--ion-color-medium);
+  white-space: nowrap;
+}
+
+// The value cell: a quiet filled input so each value reads as an editable field,
+// not text floating in open space. Themed (medium tint, no hex) so it adapts to
+// light, dark, and custom themes.
+.receipt-field__input {
+  --background: rgba(var(--ion-color-medium-rgb), 0.1);
+  --padding-start: #{$r-space-2};
+  --padding-end: #{$r-space-2};
+  --padding-top: #{$r-space-2};
+  --padding-bottom: #{$r-space-2};
+  --min-height: 38px;
+  border-radius: $r-radius-sm;
+}
+
+// Itemize row and deductible note below the field grid.
+.receipt-review__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: $r-space-2;
+}
+
+.receipt-review__deductible {
+  font-size: $r-text-sub;
+}
+
+.receipt-review-image-wrap {
+  position: relative;
+}
+
 .receipt-review-image {
   display: block;
   width: 100%;
   max-height: 260px;
   object-fit: contain;
   border-radius: $r-radius-sm;
-  margin-bottom: $r-space-2;
   background: var(--ion-color-light, #f4f5f8);
+}
+
+// Maximize affordance, overlaid on the image's top-right corner. Same mechanism
+// as the icon-set fullscreen (expand icon + useFullscreenOverlay animated
+// transition); only the placement differs, since a receipt photo has no label
+// row to host the button the way an icon preview does. The solid chip keeps the
+// icon legible over any receipt; the compound selector beats IconButton's own
+// base/hover background without an !important.
+.eb-icon-button.receipt-review-image-expand {
+  position: absolute;
+  top: $r-space-1;
+  right: $r-space-1;
+  background: var(--ion-background-color, #fff);
+  border-radius: $r-radius-sm;
+  box-shadow: $r-card-shadow;
+
+  &:hover:not(.disabled) {
+    background: var(--ion-background-color, #fff);
+  }
+}
+
+// The receipt image inside the fullscreen overlay: fit the viewport box the
+// overlay provides, preserving aspect ratio.
+.receipt-fullscreen-image {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  border-radius: $r-radius-sm;
 }
 
 // Unavailable image: a quiet, intentional placeholder, not a heavy dark band.
@@ -145,6 +286,33 @@
   background: transparent;
   color: var(--ion-color-medium, #92949c);
   font-size: $r-text-sub;
+}
+
+// Column legend for the itemize lines: names the three per-line markers (tax
+// status, credit, deductible) once, each with an info popover, so the compact
+// per-line controls never need a help button repeated on every row.
+.receipt-itemize-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $r-space-1 $r-space-4;
+  padding: 0 $r-space-1 $r-space-2;
+  color: var(--ion-color-medium);
+  font-size: $r-text-sub;
+}
+
+.receipt-itemize-legend__item {
+  display: inline-flex;
+  align-items: center;
+  gap: $r-space-1;
+}
+
+// The per-line tax marker (T / F / -). Tabular and centered so it reads as a
+// status badge, not an input; the legend above explains the letters.
+.receipt-itemize-taxcode {
+  font-variant-numeric: tabular-nums;
+  min-width: 1.25em;
+  text-align: center;
 }
 
 .receipt-itemize-line {

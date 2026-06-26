@@ -60,7 +60,10 @@ const ImportRecipeUrlSheet: React.FC<ImportRecipeUrlSheetProps> = ({
       <IonList inset={true}>
         <IonItem lines="none">
           <div style={{ width: '100%' }}>
-            <FieldLabel label="Recipe URL" />
+            <FieldLabel
+              label="Recipe URL"
+              info="Paste a link to a recipe page on the web. We read the page's recipe data to import the ingredients automatically. This works on most popular recipe sites."
+            />
             <IonInput
               className="no-underline"
               type="url"

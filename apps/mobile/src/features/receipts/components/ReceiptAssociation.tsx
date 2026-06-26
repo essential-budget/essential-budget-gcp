@@ -42,6 +42,7 @@ import type {
   SetProductMapping,
 } from '@my-eb-app/shared/schemas/budget-tracker';
 import { useProductMappings } from '@/features/shopping/hooks/useProductMappings';
+import InfoPopover from '@/core/components/InfoPopover';
 import { subscriptionService } from '@/core/features/subscription/services/SubscriptionService';
 import { SubscribeToPremiumModal } from '@/core/features/subscription/components/SubscribeToPremiumModal';
 import { useReceiptAssociation } from '../hooks/useReceiptAssociation';
@@ -337,6 +338,10 @@ const ReceiptAssociation: React.FC<ReceiptAssociationProps> = ({
           <div className="receipt-association__needs-head">
             <span className="receipt-association__needs-title">
               Needs mapping ({needsMapping.length})
+              <InfoPopover
+                content="Match each scanned item to a budget item so its cost is added to your budget. Use Suggest with AI to fill these in, or pick from the list, then confirm to post them."
+                iconSize={18}
+              />
             </span>
             {mappableLineIds.length > 1 && (
               <IonButton

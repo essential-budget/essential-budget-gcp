@@ -53,7 +53,10 @@ const ListNameModal: React.FC<ListNameModalProps> = ({
       <IonList inset={true}>
         <IonItem lines="none">
           <div style={{ width: '100%' }}>
-            <FieldLabel label="List name" />
+            <FieldLabel
+              label="List name"
+              info="A name for this shopping list, such as Groceries or Costco run. You can rename it later."
+            />
             <IonInput
               className="no-underline"
               value={name}

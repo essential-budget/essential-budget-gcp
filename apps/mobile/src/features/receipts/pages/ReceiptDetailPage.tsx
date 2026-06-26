@@ -24,7 +24,7 @@ import React, {
 } from 'react';
 import { useLocation, useParams } from 'react-router';
 import { IonContent, IonPage, IonToast } from '@ionic/react';
-import { checkmarkOutline, chevronBackOutline } from 'ionicons/icons';
+import { chevronBackOutline, saveOutline } from 'ionicons/icons';
 import { EBToolbar, type EBToolbarItem } from '@/core/components/EBToolbar';
 import { IconButton } from '@/core/components/IconButton';
 import { useNavigation } from '@/core/hooks/useNavigation';
@@ -90,7 +90,7 @@ const ReceiptDetailPage: React.FC = () => {
         ? [
             {
               id: 'save',
-              icon: checkmarkOutline,
+              icon: saveOutline,
               label: 'Save',
               testId: 'receipt-detail-save',
               disabled: saving,

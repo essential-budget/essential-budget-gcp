@@ -20,6 +20,7 @@ import {
 } from '@ionic/react';
 import { saveAs } from 'file-saver';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
+import InfoPopover from '@/core/components/InfoPopover';
 import { ApiClient } from '@/services/api/ApiClient';
 import { fetchWithAuth } from '@/services/api/fetchWithAuth';
 import { formatCents } from './ItemizeReceiptDialog';
@@ -359,6 +360,12 @@ const TaxReportModal: React.FC<TaxReportModalProps> = ({
               >
                 Include receipt images in PDF
               </IonCheckbox>
+              <span slot="end">
+                <InfoPopover
+                  content="Adds a copy of each receipt image into the PDF. The CSV file and the images download already include them, so this only changes the PDF."
+                  iconSize={18}
+                />
+              </span>
             </IonItem>
 
             <div

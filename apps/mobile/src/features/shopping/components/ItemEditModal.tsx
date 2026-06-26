@@ -113,7 +113,10 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
       <IonList inset={true}>
         <IonItem lines="none">
           <div style={{ width: '100%' }}>
-            <FieldLabel label="Name" />
+            <FieldLabel
+              label="Name"
+              info="The product name. We use it to match prices from your scanned receipts and to autocomplete as you type."
+            />
             <IonInput
               className="no-underline"
               value={name}
@@ -124,7 +127,10 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
         </IonItem>
         <IonItem lines="none">
           <div style={{ width: '100%' }}>
-            <FieldLabel label="Quantity" />
+            <FieldLabel
+              label="Quantity"
+              info="How many you plan to buy. The list total multiplies the price by this number."
+            />
             <IonInput
               className="no-underline"
               type="number"
@@ -138,7 +144,10 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
         </IonItem>
         <IonItem lines="none">
           <div style={{ width: '100%' }}>
-            <FieldLabel label="Set a price (optional)" />
+            <FieldLabel
+              label="Set a price (optional)"
+              info="Enter a price by hand so the list can total before you have a scanned receipt. Once a receipt has a price for this item, that one takes over."
+            />
             <IonInput
               className="no-underline"
               type="number"
@@ -153,7 +162,10 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
         </IonItem>
         <IonItem lines="none">
           <div style={{ width: '100%' }}>
-            <FieldLabel label="Note" />
+            <FieldLabel
+              label="Note"
+              info="A note to yourself about this item, like a brand or size. It does not affect the total."
+            />
             <IonTextarea
               className="no-underline"
               autoGrow
@@ -169,7 +181,10 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
         {item?.prod && budgetItems && budgetItems.length > 0 && (
           <IonItem lines="none">
             <div style={{ width: '100%' }}>
-              <FieldLabel label="Budget item" />
+              <FieldLabel
+                label="Budget item"
+                info="Link this product to a budget item so its spending feeds your budget forecast. Only offered for recognized products."
+              />
               <IonSelect
                 className="no-underline"
                 aria-label="Budget item"

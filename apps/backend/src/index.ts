@@ -84,6 +84,7 @@ import {
 } from './services/process-telemetry';
 import { sseManager } from './services/sse-manager';
 import { redisService } from './services/redis';
+import { createGracefulShutdown } from './lib/shutdown';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import type { AuthenticatedUser } from './middleware/auth';
 
@@ -325,40 +326,20 @@ console.log(`🚀 Server starting on port ${port}`);
 console.log(`📝 Environment: ${process.env.NODE_ENV}`);
 console.log(`🔗 ALLOWED_ORIGINS: ${process.env.ALLOWED_ORIGINS}`);
 
-// Graceful shutdown handler - notify SSE clients and flush audit buffer
-// before exit. Each step is isolated so one failure cannot block the rest.
-async function gracefulShutdown(signal: string): Promise<void> {
-  console.log(`\n${signal} received. Starting graceful shutdown...`);
-
-  // Notify connected SSE clients (sends a 'shutdown' event so they
-  // reconnect promptly to the next revision instead of waiting out a
-  // hard socket drop) and close their streams.
-  try {
-    await sseManager.shutdown();
-    console.log('[Shutdown] SSE connections closed');
-  } catch (error) {
-    console.error('[Shutdown] SSE shutdown failed:', error);
-  }
-
-  // Stop the worker from processing new batches
-  stopAuditFlushWorker();
-
-  // Flush any remaining events in the buffer
-  const flushed = await forceFlushAuditBuffer();
-  console.log(`[Shutdown] Flushed ${flushed} remaining audit events`);
-
-  // Quit Redis last: the SSE shutdown above still uses the event bus to
-  // unregister connections.
-  try {
-    await redisService.shutdown();
-    console.log('[Shutdown] Redis connections closed');
-  } catch (error) {
-    console.error('[Shutdown] Redis shutdown failed:', error);
-  }
-
-  console.log('[Shutdown] Graceful shutdown complete');
-  process.exit(0);
-}
+// Graceful shutdown - notify SSE clients and flush the audit buffer before
+// exit. The ordered, idempotent teardown lives in ./lib/shutdown so it can be
+// unit-tested in isolation (this file boots the whole server on import). Here we
+// just wire the real singletons and register the OS signal handlers. The guard
+// inside matters in local dev, where `concurrently --kill-others` makes each
+// backend receive the terminal's SIGINT *and* a follow-up SIGTERM - firing the
+// handler twice and, before the guard, tearing down over already-closed Redis.
+const gracefulShutdown = createGracefulShutdown({
+  shutdownSse: () => sseManager.shutdown(),
+  stopAuditWorker: stopAuditFlushWorker,
+  flushAuditBuffer: forceFlushAuditBuffer,
+  shutdownRedis: () => redisService.shutdown(),
+  exit: (code) => process.exit(code),
+});
 
 process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
 process.on('SIGINT', () => gracefulShutdown('SIGINT'));

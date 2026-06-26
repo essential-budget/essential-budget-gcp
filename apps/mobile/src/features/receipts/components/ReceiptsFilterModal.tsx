@@ -17,6 +17,7 @@ import {
   IonToggle,
 } from '@ionic/react';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
+import InfoPopover from '@/core/components/InfoPopover';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import type { Account } from '@my-eb-app/shared/types/budget-tracker';
 import type { ReceiptListQuery } from '../services/ReceiptApiService';
@@ -124,6 +125,12 @@ const ReceiptsFilterModal: React.FC<ReceiptsFilterModalProps> = ({
             <IonSelectOption value="resolved">Filed to history</IonSelectOption>
             <IonSelectOption value="unattached">Not linked</IonSelectOption>
           </IonSelect>
+          <span slot="end">
+            <InfoPopover
+              content="Filters receipts by how each one is attached. Linked to an event means it is tied to a planned transaction. Filed to history means it is attached and posted to your history. Not linked means it has no attachment yet."
+              iconSize={18}
+            />
+          </span>
         </IonItem>
         <IonItem>
           <IonInput
