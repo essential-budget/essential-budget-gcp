@@ -116,8 +116,10 @@ export async function fetchEligibleFacts(
   return rows.map(toFact);
 }
 
-/** The Insights dashboard payload. `tier` gates the premium cards. `limit`
- * is injectable for tests; production uses the MAX_FACT_ROWS cap. */
+/** The Insights dashboard payload. Decision 10: personal analytics are FREE for
+ * everyone, so `tier` does NOT gate any card - it is passed through to the
+ * payload only as a conversion-telemetry signal (who is viewing). `limit` is
+ * injectable for tests; production uses the MAX_FACT_ROWS cap. */
 export async function buildReceiptInsights(
   pgUserId: string,
   budgetId: string,
@@ -138,9 +140,10 @@ export async function buildReceiptInsights(
 /**
  * A Year/Month in Receipts recap (Plan 2, Phase 2.0c), computed ON DEMAND from
  * the same RLS-scoped eligible facts the dashboard uses (newest-first, capped).
- * `tier` gates the rich stats: free viewers get the headline counters only (the
- * deck renders the rest as a locked preview). No new tables; the client caches
- * the result (a closed past period never changes).
+ * Decision 10: recaps are FREE for everyone (they are the shareable, viral
+ * acquisition artifact), so the full payload is always computed; `tier` is
+ * passed through only as a telemetry signal, not as a gate. No new tables; the
+ * client caches the result (a closed past period never changes).
  */
 export async function buildReceiptRecap(
   pgUserId: string,

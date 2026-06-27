@@ -15,12 +15,15 @@ import {
  * product feed a recap. No new tables: the recap derives at query time and the
  * client caches the rendered result (a closed past period never changes).
  *
- * Premium gating mirrors the dashboard: the headline counters are returned for
- * EVERYONE (the free teaser), and the rich stats are null for free viewers (the
- * mobile recap deck renders a locked "unlock your full recap" slide + paywall
- * CTA). Corrected/user-entered data IS included (it is the user's own); only a
- * future community pool (Plan 2.5) excludes it. All amounts are integer cents,
- * unsigned.
+ * Tiering mirrors the dashboard: Plan 2 decision 10 makes recaps FREE for
+ * everyone (they are the shareable, viral acquisition artifact), so the full
+ * payload is always computed; `tier` rides along only as a telemetry signal,
+ * never as a gate. The rich-stat fields stay nullable for sparse-data /
+ * backward-compat reasons (a too-thin period yields null), NOT because a free
+ * viewer is locked out. The "scan more" nudge in the deck is a sparse-data
+ * prompt, not a paywall. Corrected/user-entered data IS included (it is the
+ * user's own); only a future community pool (Plan 2.5) excludes it. All amounts
+ * are integer cents, unsigned.
  */
 
 export const RecapPeriodSchema = z.enum(['year', 'month']);
@@ -85,7 +88,8 @@ export const ReceiptRecapSchema = z.object({
   totalSpend: z.number().int(), // cents, sum of identified line totals
   storesVisited: z.number().int(), // distinct merchants in the period
 
-  // Rich stats: null for free viewers (locked preview in the deck).
+  // Rich stats (FREE for all tiers); nullable only when the period is too
+  // sparse to compute them, never nulled by tier.
   topStore: RecapTopStoreSchema.nullable(),
   topProducts: z.array(TopProductSchema).nullable(),
   savings: SavingsInsightSchema.nullable(),

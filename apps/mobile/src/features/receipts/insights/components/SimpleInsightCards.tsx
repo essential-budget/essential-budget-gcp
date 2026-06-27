@@ -1,5 +1,5 @@
 /**
- * The remaining premium insight cards (Plan 2 section 3.1, cards 3-6):
+ * The remaining insight cards (Plan 2 section 3.1, cards 3-6):
  * Shrinkflation, Store Showdown, Savings Found, and Top Products. Each is
  * presentational over its slice of the dashboard payload and routes drill-
  * throughs back up via `onOpenProduct`.

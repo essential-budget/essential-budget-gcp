@@ -3,7 +3,7 @@
  * recap to a branded PNG via the Canvas 2D API, NOT a DOM screenshot: the
  * shared artifact is a static, purpose-built card (Wrapped-style), deterministic
  * across devices/themes/DPI, with no web-font or CORS pitfalls and no extra
- * dependency. Only the headline counters + premium highlights present in the
+ * dependency. Only the headline counters + highlights present in the
  * payload are drawn, so nothing is fabricated and no live data leaves the app
  * beyond what the user chose to share.
  *
@@ -146,7 +146,7 @@ export function drawRecapCard(
     ctx.fillText(stat.label, x, y + 46);
   });
 
-  // Premium highlights (only what the payload actually carries).
+  // Highlights (only what the payload actually carries).
   let hy = gridTop + 2 * rowGap + 20;
   ctx.fillStyle = PALETTE.text;
   ctx.font = `600 38px ${FONT}`;

@@ -14,9 +14,12 @@ import { z } from 'zod';
  * (B-3 hard rule); shrinkflation additionally excludes user-corrected rows
  * (accuracy beats coverage). All amounts are integer cents, unsigned.
  *
- * Premium gating: the inflation hero is computed for everyone (Plan 2
- * decision 3); the premium cards are null for free viewers, which the
- * dashboard renders as locked previews.
+ * Tiering: Plan 2 decision 10 makes personal analytics FREE for everyone, so
+ * every card (the inflation hero and the rest) is computed regardless of
+ * `tier` - `tier` rides along only as a conversion-telemetry signal, never as
+ * a gate. The card fields stay nullable for sparse-data / backward-compat
+ * reasons (an empty or too-thin basket yields null), NOT because a free viewer
+ * is locked out.
  */
 
 /** Shared "how solid is this number" footer for cards that need one. */
@@ -156,7 +159,8 @@ export const ReceiptInsightsDashboardSchema = z.object({
   cur: z.string().length(3),
   /** Hero: always present, even for free (may be in 'empty'/'sparse' state). */
   inflation: InflationInsightSchema,
-  /** Premium-only cards: null for free viewers (rendered as locked previews). */
+  /** Analytics cards (FREE for all tiers); nullable only when the basket is too
+   * sparse to compute one, never nulled by tier. */
   priceWatch: z.array(PriceWatchItemSchema).nullable(),
   shrinkflation: z.array(ShrinkflationAlertSchema).nullable(),
   storeShowdown: StoreShowdownSchema.nullable(),

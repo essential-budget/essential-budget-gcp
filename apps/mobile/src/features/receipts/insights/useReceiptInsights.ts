@@ -1,14 +1,15 @@
 /**
  * Insights dashboard data hook (Plan 2, Phase 2.0b).
  *
- * Fetches the premium-gated dashboard payload on mount (and on demand), and
+ * Fetches the dashboard payload on mount (and on demand), and
  * LIVE-REFRESHES when receipts for this budget change: it subscribes to
  * `receiptApiService.receiptsChanged$` (which fires on every receipt SSE event
  * for the budget, plus null on reconnect), filters to this budget, and
  * debounces so a burst of events (e.g. a backfill settling) refetches once.
- * The backend decides the viewer's tier and nulls the premium cards for free
- * viewers, so this hook is tier-agnostic. A request counter guards against an
- * out-of-order response after a reload.
+ * Decision 10: analytics are FREE for everyone, so the backend computes every
+ * card regardless of tier (`tier` is telemetry only) and this hook is
+ * tier-agnostic. A request counter guards against an out-of-order response
+ * after a reload.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';

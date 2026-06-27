@@ -465,9 +465,10 @@ export class ReceiptApiService {
   }
 
   /**
-   * Insights dashboard (Plan 2, Phase 2.0b). The backend gates the premium
-   * cards by the viewer's subscription, so a free viewer gets the hero plus
-   * null premium cards (rendered as locked previews). Read-only.
+   * Insights dashboard (Plan 2, Phase 2.0b). Decision 10: personal analytics
+   * are FREE for everyone, so the backend computes every card regardless of
+   * tier (cards are nullable only for sparse data, never nulled by tier).
+   * Read-only.
    */
   async getInsights(budgetId: string): Promise<ReceiptInsightsDashboard> {
     return this.apiClient.request<ReceiptInsightsDashboard>(
@@ -476,7 +477,8 @@ export class ReceiptApiService {
     );
   }
 
-  /** Per-product detail (Plan 2 section 3.2). Premium-gated server-side. */
+  /** Per-product detail (Plan 2 section 3.2). FREE for everyone; RLS-scoped
+   * server-side via requireBudgetAccess('view'), not premium-gated. */
   async getProductDetail(
     budgetId: string,
     product: string,
@@ -488,9 +490,10 @@ export class ReceiptApiService {
   }
 
   /**
-   * Year in Receipts recap (Plan 2, Phase 2.0c), computed on demand. The
-   * backend returns the headline counters for everyone and nulls the rich
-   * stats for free viewers (the deck renders those as a locked preview).
+   * Year in Receipts recap (Plan 2, Phase 2.0c), computed on demand. Decision
+   * 10: recaps are FREE for everyone, so the backend computes the full payload
+   * regardless of tier (rich stats are nullable only for a sparse period, never
+   * nulled by tier).
    */
   async getRecapYear(budgetId: string, year: string): Promise<ReceiptRecap> {
     return this.apiClient.request<ReceiptRecap>(

@@ -2,8 +2,9 @@
  * Recap data hook (Plan 2, Phase 2.0c). Fetches a Year/Month in Receipts recap
  * on demand when `enabled` (so a closed deck or an unmounted card never loads).
  * A request counter guards against an out-of-order response when the period
- * changes. The backend caps the fetch and nulls premium stats for free viewers,
- * so this hook is tier-agnostic.
+ * changes. Decision 10: recaps are FREE for everyone, so the backend computes
+ * the full payload regardless of tier (`tier` is telemetry only) and this hook
+ * is tier-agnostic.
  */
 
 import { useEffect, useRef, useState } from 'react';

@@ -208,7 +208,7 @@ const RecapDeckModal: React.FC<RecapDeckModalProps> = ({
       return slides;
     }
 
-    // Ready premium: the rich slides.
+    // Ready: the rich slides.
     if (recap.topProducts && recap.topProducts.length > 0) {
       slides.push(
         <Slide key="top" testId="recap-slide-top">

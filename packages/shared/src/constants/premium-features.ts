@@ -112,7 +112,7 @@ export const PREMIUM_FEATURES: PremiumFeature[] = [
     name: 'More Receipt Scanning',
     title: 'More Receipt Scanning',
     description:
-      'Scan many more receipts a month, well beyond the free plan, with full grocery insights, price tracking, and your shareable Year in Receipts. With a linked bank, every receipt also matches to the right transaction automatically.',
+      'Scan many more receipts a month, well beyond the free 5. With a linked bank, every receipt also matches to the right transaction automatically. Grocery insights, price tracking, and your shareable Year in Receipts are free for everyone, and more scans make them richer.',
     icon: 'receipt-outline',
     isPremium: true,
   },

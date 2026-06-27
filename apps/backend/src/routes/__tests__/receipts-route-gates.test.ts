@@ -53,9 +53,15 @@ mock.module('../../utils/rate-limiter', () => ({
     { get: () => ({ windowMs: 1000, max: 1 }) },
   ) as Record<string, unknown>,
 }));
+// Controllable so a test can simulate a FREE (non-premium) viewer. Defaults to
+// premium so the taxReportGate test still exercises "premium passes, the rate
+// limit denies"; the outer beforeEach resets it between tests.
+const subscriptionPremium = { value: true };
 mock.module('../../lib/services/subscription.service', () => ({
   createSubscriptionService: () => ({
-    getSubscriptionStatus: async () => ({ isPremium: true }),
+    getSubscriptionStatus: async () => ({
+      isPremium: subscriptionPremium.value,
+    }),
   }),
 }));
 
@@ -74,6 +80,7 @@ const { default: receiptsApp } = await import('../receipts');
 describe('receipts route gates (in-process)', () => {
   beforeEach(() => {
     rateLimitAllowed.value = true;
+    subscriptionPremium.value = true;
   });
 
   it('returns 400 (not 500) for a malformed :product escape', async () => {
@@ -87,6 +94,42 @@ describe('receipts route gates (in-process)', () => {
     rateLimitAllowed.value = false; // premium passes, the rate limit denies
     const res = await receiptsApp.request('/budgets/b1/receipts/tax-report');
     expect(res.status).toBe(429);
+  });
+
+  // The read-only insight surfaces (dashboard, recap, per-product drill-down)
+  // are FREE for everyone (Plan 2 decision 10): each carries only
+  // requireBudgetAccess('view') and NO requirePremium gate. A free viewer must
+  // reach them - the response carries tier 'free' as telemetry, never a 403.
+  // This locks the truth of the corrected "analytics are free" comments at the
+  // route layer (the compute layer is covered by the *.compute tests).
+  describe('insight read routes are free for everyone (no premium gate)', () => {
+    beforeEach(() => {
+      subscriptionPremium.value = false; // a free (non-premium) viewer
+    });
+
+    it('serves the insights dashboard to a free viewer (200, tier free)', async () => {
+      const res = await receiptsApp.request('/budgets/b1/receipts/insights');
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as { tier: string };
+      expect(body.tier).toBe('free');
+    });
+
+    it('serves a Year in Receipts recap to a free viewer (200, tier free)', async () => {
+      const res = await receiptsApp.request(
+        '/budgets/b1/receipts/insights/recap/year/2025',
+      );
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as { tier: string };
+      expect(body.tier).toBe('free');
+    });
+
+    it('reaches per-product detail as a free viewer: 404 on no data, never a 403 premium gate', async () => {
+      const res = await receiptsApp.request(
+        '/budgets/b1/receipts/insights/products/milk',
+      );
+      // A data-driven 404 (no eligible purchases), NOT a premium 403.
+      expect(res.status).toBe(404);
+    });
   });
 
   // The edit-access gate (requireBudgetAccess('edit')) is shared middleware,
