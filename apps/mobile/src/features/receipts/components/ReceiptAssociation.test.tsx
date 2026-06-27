@@ -125,6 +125,7 @@ vi.mock('@ionic/react', () => ({
   IonSelect: ({ children, onIonChange, ...rest }: any) => (
     <select
       aria-label={rest['aria-label']}
+      data-testid={rest['data-testid']}
       onChange={(e) => onIonChange?.({ detail: { value: e.target.value } })}
     >
       <option value="" />
@@ -378,10 +379,58 @@ it('renders an event-grouped card with lines, fee, total, and the missing-event 
   expect(screen.getByTestId('confirm-reason').textContent).toContain(
     'Pick an event',
   );
-  // Tracking note lists only the untracked involved Item (Groceries, not Gifts).
-  const note = screen.getByTestId('tracking-note').textContent ?? '';
-  expect(note).toContain('Groceries');
-  expect(note).not.toContain('Gifts');
+  // The tracking note sits on the untracked Item's own card (Groceries i-9),
+  // never on the tracked one (Gifts i-8), and is gone from the footer.
+  expect(screen.getByTestId('track-note-i-9')).toBeTruthy();
+  expect(screen.queryByTestId('track-note-i-8')).toBeNull();
+  expect(screen.queryByTestId('tracking-note')).toBeNull();
+});
+
+it('orders products alphabetically in the needs-mapping list and the cards', () => {
+  setProposal({
+    receiptId: 'r-1',
+    buckets: [
+      {
+        itemId: 'i-9',
+        itemNm: 'Groceries',
+        trk: true,
+        event: juneEvent,
+        events: [juneEvent],
+        lines: [
+          {
+            id: 'l-3',
+            nm: 'Zucchini',
+            prod: 'zucchini',
+            taxonomyVer: 4,
+            tot: 300,
+          },
+          { id: 'l-1', nm: 'Apple', prod: 'apple', taxonomyVer: 4, tot: 100 },
+          { id: 'l-2', nm: 'Mango', prod: 'mango', taxonomyVer: 4, tot: 200 },
+        ],
+        prodSub: 600,
+        fee: { label: 'Receipt taxes/fees', amt: 0 },
+        amt: 600,
+      },
+    ],
+    needsMapping: [
+      { id: 'n-3', nm: 'Yogurt', prod: 'yogurt', taxonomyVer: 4, tot: 300 },
+      { id: 'n-1', nm: 'Bread', prod: 'bread', taxonomyVer: 4, tot: 100 },
+      { id: 'n-2', nm: 'Eggs', prod: 'eggs', taxonomyVer: 4, tot: 200 },
+    ],
+    totals: { attributed: 600 },
+    canConfirm: false,
+  });
+  render(<ReceiptAssociation budgetId="b-1" receiptId="r-1" />);
+  // Needs-mapping checklist is alphabetical regardless of receipt order.
+  const checks = screen
+    .getAllByLabelText(/^Select /)
+    .map((el) => el.getAttribute('aria-label'))
+    .filter((l) => l !== 'Select all products');
+  expect(checks).toEqual(['Select Bread', 'Select Eggs', 'Select Yogurt']);
+  // The card's mapped lines are alphabetical too.
+  const card = screen.getByTestId('bucket-i-9').textContent ?? '';
+  expect(card.indexOf('Apple')).toBeLessThan(card.indexOf('Mango'));
+  expect(card.indexOf('Mango')).toBeLessThan(card.indexOf('Zucchini'));
 });
 
 it('reports a fully-mapped split as committable, and commit() posts it', async () => {
@@ -411,7 +460,7 @@ it('reports a fully-mapped split as committable, and commit() posts it', async (
   // No confirm button here; the split is ready and free of blocking notes.
   expect(screen.queryByTestId('confirm-association')).toBeNull();
   expect(screen.queryByTestId('confirm-reason')).toBeNull();
-  expect(screen.queryByTestId('tracking-note')).toBeNull();
+  expect(screen.queryByTestId('track-note-i-9')).toBeNull();
   expect(getState()?.canCommit).toBe(true);
   expect(getState()?.unmappedCount).toBe(0);
 
@@ -934,4 +983,151 @@ it('lets a bucket with no default event become confirmable via the picker (5c)',
   expect(mockConfirm).toHaveBeenCalledWith([
     { itemId: 'i-9', schId: 's-1', pos: 1 },
   ]);
+});
+
+// ---------------------------------------------------------------------------
+// Collapse duplicate lines (same product + same price) into one row carrying a
+// quantity, both in the event card and the needs-mapping checklist.
+// ---------------------------------------------------------------------------
+
+function withDuplicates(lines: any[]) {
+  return [
+    {
+      id: 'a1',
+      nm: 'Organic Avocado',
+      prod: 'avocado',
+      taxonomyVer: 4,
+      tot: 436,
+    },
+    {
+      id: 'a2',
+      nm: 'Organic Avocado',
+      prod: 'avocado',
+      taxonomyVer: 4,
+      tot: 436,
+    },
+    {
+      id: 'c1',
+      nm: 'Organic Carrots',
+      prod: 'carrots',
+      taxonomyVer: 4,
+      tot: 262,
+    },
+    ...lines,
+  ];
+}
+
+it('collapses duplicate card lines into one row with a quantity and the summed total', () => {
+  setProposal({
+    receiptId: 'r-1',
+    buckets: [
+      {
+        itemId: 'i-9',
+        itemNm: 'Groceries',
+        trk: true,
+        event: juneEvent,
+        events: [juneEvent],
+        lines: withDuplicates([]),
+        prodSub: 1134,
+        fee: { label: 'Receipt taxes/fees', amt: 0 },
+        amt: 1134,
+      },
+    ],
+    needsMapping: [],
+    totals: { attributed: 1134 },
+    canConfirm: true,
+  });
+  render(<ReceiptAssociation budgetId="b-1" receiptId="r-1" />);
+  const text = screen.getByTestId('bucket-i-9').textContent ?? '';
+  // The two identical avocado lines collapse to ONE row...
+  expect((text.match(/Organic Avocado/g) ?? []).length).toBe(1);
+  // ...annotated with "qty x unit price" and showing the combined total.
+  expect(text).toContain('2 × $4.36');
+  expect(text).toContain('$8.72');
+  // A non-duplicated line stays a plain single row (no quantity annotation).
+  expect(text).toContain('Organic Carrots');
+  expect(text).not.toContain('1 × ');
+  // Collapsing is display-only: the card total is unchanged.
+  expect(screen.getByTestId('bucket-total-i-9').textContent).toBe('$11.34');
+});
+
+it('collapses duplicate products in the needs-mapping checklist and maps the group once', async () => {
+  setProposal({
+    receiptId: 'r-1',
+    buckets: [],
+    needsMapping: withDuplicates([]),
+    totals: { attributed: 0 },
+    canConfirm: false,
+  });
+  render(<ReceiptAssociation budgetId="b-1" receiptId="r-1" />);
+  // One checklist row per product, not per copy: 2 checkboxes for 3 lines.
+  const checks = screen
+    .getAllByLabelText(/^Select /)
+    .map((el) => el.getAttribute('aria-label'))
+    .filter((l) => l !== 'Select all products');
+  expect(checks).toEqual(['Select Organic Avocado', 'Select Organic Carrots']);
+  // Mapping the collapsed avocado row sets that product's rule a single time.
+  fireEvent.change(screen.getByLabelText('Map Organic Avocado'), {
+    target: { value: 'i-9' },
+  });
+  expect(mockSetAlways).toHaveBeenCalledWith('avocado', 4, 'i-9');
+  expect(mockSetAlways).toHaveBeenCalledTimes(1);
+  await waitFor(() => expect(mockReload).toHaveBeenCalled());
+});
+
+it('counts and bulk-maps collapsed duplicates by group, deduping the product rule', async () => {
+  setProposal({
+    receiptId: 'r-1',
+    buckets: [],
+    needsMapping: withDuplicates([]),
+    totals: { attributed: 0 },
+    canConfirm: false,
+  });
+  render(<ReceiptAssociation budgetId="b-1" receiptId="r-1" />);
+  // Select-all then the count reflects DISTINCT rows (2 groups), not 3 copies.
+  fireEvent.click(screen.getByTestId('select-all-checkbox'));
+  expect(screen.getByLabelText('Map 2 selected products')).toBeTruthy();
+  // Bulk map both groups -> one rule per product (the avocado copies dedupe).
+  fireEvent.change(screen.getByTestId('bulk-map-bar'), {
+    target: { value: 'i-9' },
+  });
+  expect(mockSetMany).toHaveBeenCalledWith([
+    { prod: 'avocado', taxonomyVer: 4, itemId: 'i-9', src: 'M' },
+    { prod: 'carrots', taxonomyVer: 4, itemId: 'i-9', src: 'M' },
+  ]);
+  await waitFor(() => expect(mockReload).toHaveBeenCalled());
+});
+
+it('toggling one collapsed duplicate row selects all of its copies together', () => {
+  setProposal({
+    receiptId: 'r-1',
+    buckets: [],
+    needsMapping: [
+      {
+        id: 'a1',
+        nm: 'Organic Avocado',
+        prod: 'avocado',
+        taxonomyVer: 4,
+        tot: 436,
+      },
+      {
+        id: 'a2',
+        nm: 'Organic Avocado',
+        prod: 'avocado',
+        taxonomyVer: 4,
+        tot: 436,
+      },
+    ],
+    totals: { attributed: 0 },
+    canConfirm: false,
+  });
+  render(<ReceiptAssociation budgetId="b-1" receiptId="r-1" />);
+  // One click on the single avocado row stands for both copies: the bulk bar
+  // counts it as one selected group AND the master checkbox reads fully selected
+  // (which is only true when BOTH underlying copies are in the selection).
+  fireEvent.click(screen.getByLabelText('Select Organic Avocado'));
+  expect(screen.getByLabelText('Map 1 selected products')).toBeTruthy();
+  expect(
+    (screen.getByTestId('select-all-checkbox') as HTMLInputElement).checked,
+  ).toBe(true);
 });

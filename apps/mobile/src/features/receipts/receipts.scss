@@ -301,12 +301,14 @@
   gap: $r-space-1;
 }
 
-// The per-line tax marker (T / F / -). Tabular and centered so it reads as a
-// status badge, not an input; the legend above explains the letters.
-.receipt-itemize-taxcode {
-  font-variant-numeric: tabular-nums;
-  min-width: 1.25em;
-  text-align: center;
+// Each line's allocated share of the receipt's sales tax: a muted secondary
+// column to the right of the editable price. Right-aligned with a floor width
+// so the amounts stack into a clean column down the list.
+.receipt-itemize-linetax {
+  min-width: 4em;
+  text-align: right;
+  color: $r-muted;
+  font-size: $r-text-sub;
 }
 
 .receipt-itemize-line {
@@ -321,6 +323,12 @@
   display: flex;
   align-items: center;
   gap: $r-space-2;
+
+  // The name input grows so the price + tax cells settle into right-aligned
+  // columns; the amount/tax cells stay content-sized.
+  > ion-input {
+    flex: 1;
+  }
 }
 
 // The amount column. A credit shows a leading "-" and the success color
@@ -480,9 +488,12 @@ ion-chip.receipts-review-chip {
   padding: 0 $r-space-2 0 $r-space-4;
 }
 
-// The bulk map-many bar (slice 6): shown only while products are multi-selected.
-.receipt-association__bulk {
-  padding: $r-space-1 $r-space-4 $r-space-2;
+// The bulk map-many dropdown (slice 6): sits in the select-all row's end slot,
+// to the right of "Select all", shown only while products are multi-selected.
+.receipt-association__bulk-select {
+  max-width: 60%;
+  font-size: $r-text-sub;
+  color: $r-muted;
 }
 
 // The "Suggest with AI" accept-all banner (slice 7): premium one-tap mapping;
@@ -514,6 +525,19 @@ ion-chip.receipts-review-chip {
 
 .receipt-association__line-amt {
   display: block;
+  font-size: $r-text-sub;
+  color: $r-muted;
+}
+
+// Collapsed-duplicate rows stack the product name over a muted "2 x $4.36"
+// quantity line; the combined price sits on the row's right via the flex parent.
+.receipt-association__line-name {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.receipt-association__line-qty {
   font-size: $r-text-sub;
   color: $r-muted;
 }
@@ -569,6 +593,7 @@ ion-chip.receipts-review-chip {
 .receipt-association__card-total {
   display: flex;
   justify-content: space-between;
+  align-items: baseline;
   gap: $r-space-2;
   padding: $r-space-1 0;
 }

@@ -25,6 +25,7 @@ import { EBToolbar, type EBToolbarItem } from '@/core/components/EBToolbar';
 import { DataSharingConsent } from '../components/DataSharingConsent';
 import { GroceryListOptimizer } from '../components/GroceryListOptimizer';
 import { OptimizedRoute, PrivacySettings } from '../types';
+import { NumberUtils } from '@/core/utils/NumberUtils';
 
 export const PriceInsightsPage: React.FC = () => {
   const [segment, setSegment] = useState<'list' | 'trends' | 'savings'>('list');
@@ -107,7 +108,13 @@ export const PriceInsightsPage: React.FC = () => {
             <h2>Your Savings</h2>
             {optimizedRoute ? (
               <div>
-                <p>Total Savings: ${optimizedRoute.totalSavings.toFixed(2)}</p>
+                <p>
+                  Total Savings:{' '}
+                  {NumberUtils.formatCurrency(
+                    optimizedRoute.totalSavings,
+                    'USD',
+                  )}
+                </p>
                 <p>
                   Savings Percentage: {optimizedRoute.savingsPercent.toFixed(1)}
                   %

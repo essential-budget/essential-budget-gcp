@@ -331,7 +331,10 @@ export class OptimizationService {
       const storePrices = new Map<string, number>();
 
       items.forEach((item) => {
-        let basePrice = item.userHistoricalPrice || item.communityAvgPrice || 5;
+        // Integer cents throughout (CLAUDE.md money rule): $5.00 default,
+        // +/-25c jitter, floored at 50c, rounded to whole cents.
+        let basePrice =
+          item.userHistoricalPrice || item.communityAvgPrice || 500;
 
         switch (store.priceLevel) {
           case 'low':
@@ -344,9 +347,12 @@ export class OptimizationService {
             basePrice *= 1.0;
         }
 
-        basePrice += (Math.random() - 0.5) * 0.5;
+        basePrice += (Math.random() - 0.5) * 50;
 
-        storePrices.set(item.productNormalized, Math.max(0.5, basePrice));
+        storePrices.set(
+          item.productNormalized,
+          Math.max(50, Math.round(basePrice)),
+        );
       });
 
       matrix.set(store.id, storePrices);
@@ -405,8 +411,10 @@ export class OptimizationService {
   }
 
   private estimateTravelCost(distance: number): number {
-    const costPerMile = 0.65;
-    return distance * costPerMile;
+    // Cents per mile, so travel cost stays integer cents and sums cleanly with
+    // item prices into the route total (CLAUDE.md money rule).
+    const centsPerMile = 65;
+    return Math.round(distance * centsPerMile);
   }
 
   private calculateUrgency(pattern: PurchasePattern): number {

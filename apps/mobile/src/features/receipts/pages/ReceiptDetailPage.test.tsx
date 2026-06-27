@@ -320,6 +320,22 @@ it('Back prompts to discard unsaved changes and leaves on confirm', async () => 
   expect(mockGoBack).toHaveBeenCalled();
 });
 
+it('Back prompts when a postable split was never saved (auto-mapped, dirty=false)', async () => {
+  // A freshly scanned receipt whose products auto-map: canCommit is true but the
+  // user never edited anything (dirty=false). Leaving without saving must still
+  // warn - the regression that shipped no prompt at all.
+  setState({ assoc: { itemized: true, unmappedCount: 0, canCommit: true } });
+  render(<ReceiptDetailPage />);
+  await screen.findByTestId('receipt-detail-save');
+  await act(async () => {
+    fireEvent.click(screen.getByLabelText('Back to receipts'));
+  });
+  expect(mockPresentAlert).toHaveBeenCalledWith(
+    expect.objectContaining({ header: 'Discard Changes?' }),
+  );
+  expect(mockGoBack).toHaveBeenCalled();
+});
+
 it('Back stays put when the user cancels the discard prompt', async () => {
   setState({ assoc: { itemized: true, dirty: true, unmappedCount: 1 } });
   mockPresentAlert.mockImplementation((opts: any) => {

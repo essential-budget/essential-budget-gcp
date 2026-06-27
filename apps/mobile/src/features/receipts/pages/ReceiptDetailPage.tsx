@@ -120,9 +120,12 @@ const ReceiptDetailPage: React.FC = () => {
   const canSave =
     !saving && assoc.unmappedCount === 0 && (fieldsDirty || assoc.canCommit);
 
-  // Anything the user would lose by leaving now (edited fields OR an uncommitted /
-  // changed split). Gates the discard confirm on Back.
-  const hasUnsavedChanges = fieldsDirty || assoc.dirty;
+  // Anything the user would lose by leaving now (edited fields OR a postable split
+  // that has not been saved yet OR a changed-since-posted split). Mirrors `canSave`
+  // so that whenever Save is offered, Back warns - a freshly scanned receipt whose
+  // products auto-map has canCommit=true / dirty=false, which the old dirty-only
+  // guard let slip past with no prompt. Gates the discard confirm on Back.
+  const hasUnsavedChanges = fieldsDirty || assoc.dirty || assoc.canCommit;
 
   const handleBack = useCallback(async () => {
     if (saving) return;

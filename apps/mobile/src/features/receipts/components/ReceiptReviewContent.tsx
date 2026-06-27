@@ -46,6 +46,7 @@ import { computeTaxAllocation, formatRate } from '../utils/taxAllocation';
 import ItemizeReceiptDialog, { formatCents } from './ItemizeReceiptDialog';
 import ReceiptLinkSection from './ReceiptLinkSection';
 import RefundLinkSection from './RefundLinkSection';
+import { NumberUtils } from '@/core/utils/NumberUtils';
 import '../receipts.scss';
 
 export interface ReceiptReviewContentHandle {
@@ -72,13 +73,20 @@ interface ReceiptReviewContentProps {
 }
 
 function centsToDollars(cents: number | undefined): string {
-  return cents === undefined ? '' : (cents / 100).toFixed(2);
+  return cents === undefined
+    ? ''
+    : NumberUtils.currencyToMajorUnits(cents, 'USD').toFixed(
+        NumberUtils.getDecimalPlaces('USD'),
+      );
 }
 
 function dollarsToCentsOrNull(value: string): number | null {
   if (!value.trim()) return null;
-  const parsed = Math.round(parseFloat(value) * 100);
-  return Number.isFinite(parsed) ? Math.abs(parsed) : null;
+  try {
+    return Math.abs(NumberUtils.currencyToMinorUnits(value, 'USD'));
+  } catch {
+    return null;
+  }
 }
 
 const ReceiptReviewContent = forwardRef<

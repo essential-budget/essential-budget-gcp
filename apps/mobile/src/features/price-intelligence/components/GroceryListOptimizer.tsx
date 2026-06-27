@@ -47,6 +47,7 @@ import {
 } from '../types';
 import { optimizationService } from '../services/OptimizationService';
 import { useApp } from '@/core/features/app/contexts/AppContext';
+import { NumberUtils } from '@/core/utils/NumberUtils';
 
 interface GroceryListOptimizerProps {
   onOptimizationComplete?: (route: OptimizedRoute) => void;
@@ -202,7 +203,7 @@ export const GroceryListOptimizer: React.FC<GroceryListOptimizerProps> = ({
       }
 
       setToastMessage(
-        `Optimized! Save $${optimizedRoute.totalSavings.toFixed(2)}`,
+        `Optimized! Save ${NumberUtils.formatCurrency(optimizedRoute.totalSavings, 'USD')}`,
       );
       setShowToast(true);
     } catch (error) {
@@ -272,7 +273,11 @@ export const GroceryListOptimizer: React.FC<GroceryListOptimizerProps> = ({
                       {suggestion.lastPrice && (
                         <p>
                           <IonText color="primary">
-                            Last price: ${suggestion.lastPrice.toFixed(2)}
+                            Last price:{' '}
+                            {NumberUtils.formatCurrency(
+                              suggestion.lastPrice,
+                              'USD',
+                            )}
                           </IonText>
                         </p>
                       )}
@@ -319,16 +324,17 @@ export const GroceryListOptimizer: React.FC<GroceryListOptimizerProps> = ({
             <Icon ionIcon={cartOutline} /> Shopping List
           </IonCardTitle>
           <IonCardSubtitle>
-            {list.items.length} items · Est. $
-            {list.items
-              .reduce(
+            {list.items.length} items · Est.{' '}
+            {NumberUtils.formatCurrency(
+              list.items.reduce(
                 (sum, item) =>
                   sum +
                   (item.currentBestPrice || item.userHistoricalPrice || 0) *
                     item.quantity,
                 0,
-              )
-              .toFixed(2)}
+              ),
+              'USD',
+            )}
           </IonCardSubtitle>
         </IonCardHeader>
         <IonCardContent>
@@ -354,15 +360,22 @@ export const GroceryListOptimizer: React.FC<GroceryListOptimizerProps> = ({
                           {item.userHistoricalPrice && (
                             <IonCol size="6">
                               <IonText color="medium">
-                                Your usual: $
-                                {item.userHistoricalPrice.toFixed(2)}
+                                Your usual:{' '}
+                                {NumberUtils.formatCurrency(
+                                  item.userHistoricalPrice,
+                                  'USD',
+                                )}
                               </IonText>
                             </IonCol>
                           )}
                           {item.currentBestPrice && (
                             <IonCol size="6">
                               <IonText color="success">
-                                Best: ${item.currentBestPrice.toFixed(2)}
+                                Best:{' '}
+                                {NumberUtils.formatCurrency(
+                                  item.currentBestPrice,
+                                  'USD',
+                                )}
                                 {item.recommendedStore &&
                                   ` @ ${item.recommendedStore}`}
                               </IonText>
@@ -389,7 +402,8 @@ export const GroceryListOptimizer: React.FC<GroceryListOptimizerProps> = ({
 
                   {item.potentialSavings && item.potentialSavings > 0 && (
                     <IonBadge slot="end" color="success">
-                      Save ${item.potentialSavings.toFixed(2)}
+                      Save{' '}
+                      {NumberUtils.formatCurrency(item.potentialSavings, 'USD')}
                     </IonBadge>
                   )}
                 </IonItem>

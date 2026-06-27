@@ -20,6 +20,7 @@ import {
 } from '@ionic/react';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import FieldLabel from '@/core/components/FieldLabel';
+import { NumberUtils } from '@/core/utils/NumberUtils';
 import type {
   EnrichedShoppingListItem,
   UpdateShoppingListItem,
@@ -44,7 +45,11 @@ interface ItemEditModalProps {
 }
 
 function centsToDollars(cents: number | undefined): string {
-  return cents === undefined ? '' : (cents / 100).toFixed(2);
+  return cents === undefined
+    ? ''
+    : NumberUtils.currencyToMajorUnits(cents, 'USD').toFixed(
+        NumberUtils.getDecimalPlaces('USD'),
+      );
 }
 
 const ItemEditModal: React.FC<ItemEditModalProps> = ({
@@ -83,8 +88,15 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
     }
 
     const trimmedPrice = price.trim();
-    const nextCents =
-      trimmedPrice === '' ? null : Math.round(Number(trimmedPrice) * 100);
+    // Empty clears the price (null); an invalid entry yields NaN so the guard
+    // below leaves manPrice untouched. The dollars->cents math goes through
+    // NumberUtils, never an ad-hoc `* 100`.
+    let nextCents: number | null = null;
+    if (trimmedPrice !== '') {
+      nextCents = NumberUtils.validateCurrency(trimmedPrice, 'USD')
+        ? NaN
+        : Math.abs(NumberUtils.currencyToMinorUnits(trimmedPrice, 'USD'));
+    }
     const curCents = item.manPrice ?? null;
     if (
       (nextCents === null || (Number.isFinite(nextCents) && nextCents >= 0)) &&

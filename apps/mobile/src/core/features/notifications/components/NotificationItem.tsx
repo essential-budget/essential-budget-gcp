@@ -52,6 +52,7 @@ import type {
 import { useNotifications } from '../contexts/NotificationContext';
 import { useNavigation } from '@/core/hooks/useNavigation';
 import LegalText from '@/core/components/LegalText';
+import { NumberUtils } from '@/core/utils/NumberUtils';
 
 /**
  * Get icon for notification type
@@ -260,10 +261,7 @@ export function getNotificationDescription(notification: Notification): string {
       const name = low.productName || 'A grocery item';
       const price =
         typeof low.priceCents === 'number'
-          ? (low.priceCents / 100).toLocaleString('en-US', {
-              style: 'currency',
-              currency: low.currency || 'USD',
-            })
+          ? NumberUtils.formatCurrency(low.priceCents, low.currency || 'USD')
           : null;
       return price
         ? `${name} just hit the lowest price you've seen (${price}).`
@@ -285,10 +283,7 @@ export function getNotificationDescription(notification: Notification): string {
 
 /** Format cents for display (digest amounts are stored in cents). */
 function formatCents(cents: number): string {
-  return (cents / 100).toLocaleString('en-US', {
-    style: 'currency',
-    currency: 'USD',
-  });
+  return NumberUtils.formatCurrency(cents, 'USD');
 }
 
 /**

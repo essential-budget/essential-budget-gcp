@@ -100,6 +100,7 @@ export interface GroceryItem {
   addedBy: 'manual' | 'auto' | 'suggested';
   reason?: string;
   confidence?: number;
+  // Money fields are integer cents (minor units), per the CLAUDE.md money rule.
   userHistoricalPrice?: number;
   communityAvgPrice?: number;
   currentBestPrice?: number;
@@ -114,6 +115,7 @@ export interface SuggestedItem {
   product: string;
   reason: string;
   confidence: number;
+  /** Integer cents (minor units). */
   lastPrice?: number;
   typicalQuantity?: number;
   preferredBrand?: string;
@@ -126,6 +128,7 @@ export interface SuggestedItem {
 export interface AlternativeProduct {
   productName: string;
   brand?: string;
+  /** Integer cents (minor units). */
   price: number;
   savingsPercent: number;
   popularity?: number;
@@ -143,7 +146,9 @@ export interface OptimizationSettings {
 
 export interface OptimizedRoute {
   stores: StoreVisit[];
+  /** Integer cents (minor units). */
   totalCost: number;
+  /** Integer cents (minor units). */
   totalSavings: number;
   totalDistance: number;
   totalTime: number;
@@ -153,6 +158,7 @@ export interface OptimizedRoute {
 export interface StoreVisit {
   store: Store;
   items: GroceryItem[];
+  /** Integer cents (minor units). */
   subtotal: number;
   distance: number;
   estimatedTime: number;

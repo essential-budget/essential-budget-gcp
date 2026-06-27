@@ -55,6 +55,7 @@ import { useAppToast } from '@/core/hooks/useAppToast';
 import { subscriptionService } from '@/core/features/subscription/services/SubscriptionService';
 import { SubscribeToPremiumModal } from '@/core/features/subscription/components/SubscribeToPremiumModal';
 import { useReceiptAssociation } from '../hooks/useReceiptAssociation';
+import { collapseReceiptLines } from '../utils/collapseReceiptLines';
 import { formatCents } from './ItemizeReceiptDialog';
 import ReceiptEventPickerDialog from './ReceiptEventPickerDialog';
 import '../receipts.scss';
@@ -165,27 +166,39 @@ const ReceiptAssociation = forwardRef<
     [mapping, reload],
   );
 
-  const toggleLine = useCallback((id: string) => {
+  // Duplicate products now render as one collapsed row, so selection is
+  // group-level: toggling a row flips ALL of that group's underlying line ids
+  // together (checked only when every copy is already selected).
+  const toggleGroup = useCallback((ids: string[]) => {
     setSelectedLineIds((prev) => {
       const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
+      const allOn = ids.every((id) => next.has(id));
+      for (const id of ids) {
+        if (allOn) next.delete(id);
+        else next.add(id);
+      }
       return next;
     });
   }, []);
 
   // Map every selected product to ONE Item in a single atomic request (D7 free
   // bulk-manual-map), clear the selection, then refetch the recomputed split.
+  // Selecting a collapsed duplicate row contributes several same-`prod` lines,
+  // so dedupe by product key - one rule per product, no redundant upserts.
   const handleBulkMap = useCallback(
     (itemId: string, lines: ProposedLine[]) => {
-      const inputs: SetProductMapping[] = lines
-        .filter((l): l is ProposedLine & { prod: string } => !!l.prod)
-        .map((l) => ({
+      const seen = new Set<string>();
+      const inputs: SetProductMapping[] = [];
+      for (const l of lines) {
+        if (!l.prod || seen.has(l.prod)) continue;
+        seen.add(l.prod);
+        inputs.push({
           prod: l.prod,
           taxonomyVer: l.taxonomyVer,
           itemId,
           src: 'M',
-        }));
+        });
+      }
       if (inputs.length === 0) return;
       setDirty(true);
       setSelectedLineIds(new Set());
@@ -425,7 +438,12 @@ const ReceiptAssociation = forwardRef<
   // reads). The in-component confirm button is gone - the page's toolbar Save
   // commits - so the footer only needs `settled` and the not-ready `reason`.
   const { settled, reason: confirmReason } = derived;
-  const untrackedNames = buckets.filter((b) => !b.trk).map((b) => b.itemNm);
+
+  // Alphabetical-by-name ordering, applied to every product list so the
+  // needs-mapping checklist and each card's mapped lines read in a predictable,
+  // scannable order regardless of the receipt's printed line order.
+  const byLineName = (a: ProposedLine, b: ProposedLine) =>
+    (a.nm ?? a.prod ?? '').localeCompare(b.nm ?? b.prod ?? '');
 
   const pickerBucket = buckets.find((b) => b.itemId === pickerItemId) ?? null;
 
@@ -437,6 +455,15 @@ const ReceiptAssociation = forwardRef<
   const allSelected =
     mappableLineIds.length > 0 &&
     mappableLineIds.every((id) => selectedLineIds.has(id));
+
+  // Collapse duplicate products (same item + same price) into one row each, so
+  // a receipt that rang the same thing up twice shows "x2" instead of two
+  // identical rows. Selection + bulk map still ride the underlying line ids; the
+  // count shown to the user is the number of distinct rows (groups) selected.
+  const needsGroups = collapseReceiptLines([...needsMapping].sort(byLineName));
+  const selectedGroupCount = needsGroups.filter(
+    (g) => g.prod && g.ids.every((id) => selectedLineIds.has(id)),
+  ).length;
 
   return (
     <div className="receipt-association" data-testid="receipt-association">
@@ -494,56 +521,58 @@ const ReceiptAssociation = forwardRef<
                 data-testid="select-all-checkbox"
               />
               <IonLabel>Select all</IonLabel>
+              {selectedGroupCount > 0 && (
+                <IonSelect
+                  slot="end"
+                  className="receipt-association__bulk-select"
+                  aria-label={`Map ${selectedGroupCount} selected products`}
+                  placeholder={`Map ${selectedGroupCount} to...`}
+                  data-testid="bulk-map-bar"
+                  onIonChange={(e) => {
+                    const itemId = e.detail.value as string;
+                    if (itemId) handleBulkMap(itemId, selectedLines);
+                  }}
+                >
+                  {pickerItems.map((it) => (
+                    <IonSelectOption key={it.id} value={it.id}>
+                      {it.nm}
+                    </IonSelectOption>
+                  ))}
+                </IonSelect>
+              )}
             </IonItem>
           )}
-          {selectedLines.length > 0 && (
-            <div
-              className="receipt-association__bulk"
-              data-testid="bulk-map-bar"
-            >
-              <IonSelect
-                aria-label={`Map ${selectedLines.length} selected products`}
-                placeholder={`Map ${selectedLines.length} to...`}
-                data-testid="bulk-map-select"
-                onIonChange={(e) => {
-                  const itemId = e.detail.value as string;
-                  if (itemId) handleBulkMap(itemId, selectedLines);
-                }}
-              >
-                {pickerItems.map((it) => (
-                  <IonSelectOption key={it.id} value={it.id}>
-                    {it.nm}
-                  </IonSelectOption>
-                ))}
-              </IonSelect>
-            </div>
-          )}
           <IonList>
-            {needsMapping.map((line) => (
-              <IonItem key={line.id} lines="none">
-                {line.prod && (
+            {needsGroups.map((g) => (
+              <IonItem key={g.key} lines="none">
+                {g.prod && (
                   <IonCheckbox
                     slot="start"
-                    aria-label={`Select ${line.nm ?? line.prod}`}
-                    checked={selectedLineIds.has(line.id)}
-                    onIonChange={() => toggleLine(line.id)}
+                    aria-label={`Select ${g.nm ?? g.prod}`}
+                    checked={g.ids.every((id) => selectedLineIds.has(id))}
+                    onIonChange={() => toggleGroup(g.ids)}
                   />
                 )}
                 <IonLabel>
-                  {line.nm ?? line.prod ?? 'Item'}
+                  {g.nm ?? g.prod ?? 'Item'}
+                  {g.count > 1 && (
+                    <span className="receipt-association__line-qty">
+                      {`${g.count} × ${formatCents(g.unit)}`}
+                    </span>
+                  )}
                   <IonNote className="receipt-association__line-amt">
-                    {formatCents(line.tot)}
+                    {formatCents(g.total)}
                   </IonNote>
                 </IonLabel>
-                {line.prod && (
+                {g.prod && (
                   <IonSelect
                     slot="end"
-                    aria-label={`Map ${line.nm ?? line.prod}`}
+                    aria-label={`Map ${g.nm ?? g.prod}`}
                     placeholder="Map to..."
                     onIonChange={(e) => {
                       const itemId = e.detail.value as string;
-                      if (itemId && line.prod) {
-                        handleMap(line.prod, line.taxonomyVer, itemId);
+                      if (itemId && g.prod) {
+                        handleMap(g.prod, g.taxonomyVer, itemId);
                       }
                     }}
                   >
@@ -586,10 +615,17 @@ const ReceiptAssociation = forwardRef<
                 )}
               </div>
             </div>
-            {b.lines.map((l) => (
-              <div key={l.id} className="receipt-association__line">
-                <span>{l.nm ?? l.prod ?? 'Item'}</span>
-                <span>{formatCents(l.tot)}</span>
+            {collapseReceiptLines([...b.lines].sort(byLineName)).map((g) => (
+              <div key={g.key} className="receipt-association__line">
+                <span className="receipt-association__line-name">
+                  {g.nm ?? g.prod ?? 'Item'}
+                  {g.count > 1 && (
+                    <span className="receipt-association__line-qty">
+                      {`${g.count} × ${formatCents(g.unit)}`}
+                    </span>
+                  )}
+                </span>
+                <span>{formatCents(g.total)}</span>
               </div>
             ))}
             <div className="receipt-association__fee">
@@ -602,6 +638,14 @@ const ReceiptAssociation = forwardRef<
                 {formatCents(b.amt)}
               </span>
             </div>
+            {!b.trk && (
+              <IonNote
+                className="receipt-association__track-note"
+                data-testid={`track-note-${b.itemId}`}
+              >
+                Adding to your budget will turn on tracking for this item.
+              </IonNote>
+            )}
           </div>
         );
       })}
@@ -611,20 +655,11 @@ const ReceiptAssociation = forwardRef<
         data-testid="association-footer"
       >
         <div className="receipt-association__total-row">
-          <span>Itemized</span>
+          <span>Added to Budget</span>
           <span data-testid="attributed-total">
             {formatCents(totals.attributed)}
           </span>
         </div>
-        {untrackedNames.length > 0 && (
-          <div
-            className="receipt-association__track-note"
-            data-testid="tracking-note"
-          >
-            Adding to your budget will turn on tracking for{' '}
-            {untrackedNames.join(', ')}.
-          </div>
-        )}
         {settled && (
           <IonNote
             className="receipt-association__track-note"

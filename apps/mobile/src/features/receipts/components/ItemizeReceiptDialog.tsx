@@ -30,6 +30,7 @@ import type {
 } from '@my-eb-app/shared/schemas/budget-tracker';
 import { receiptApiService } from '../services/ReceiptApiService';
 import { computeTaxAllocation, formatRate } from '../utils/taxAllocation';
+import { NumberUtils } from '@/core/utils/NumberUtils';
 import '../receipts.scss';
 
 interface ItemizeReceiptDialogProps {
@@ -59,13 +60,23 @@ interface EditableLine {
   taxonomyVer?: number;
 }
 
+// Seed an editable price field from cents. Conversion goes through NumberUtils
+// (no ad-hoc /100); toFixed pins the currency's decimal places so the field
+// shows trailing zeros (e.g. "4.30").
 function centsToDollars(cents: number): string {
-  return (cents / 100).toFixed(2);
+  return NumberUtils.currencyToMajorUnits(cents, 'USD').toFixed(
+    NumberUtils.getDecimalPlaces('USD'),
+  );
 }
 
+// Parse an edited price back to cents. Tolerant (empty/garbage -> 0, unsigned)
+// like before, but the dollars->cents math runs through NumberUtils.
 function dollarsToCents(value: string): number {
-  const parsed = Math.round(parseFloat(value || '0') * 100);
-  return Number.isFinite(parsed) ? Math.abs(parsed) : 0;
+  try {
+    return Math.abs(NumberUtils.currencyToMinorUnits(value || '0', 'USD'));
+  } catch {
+    return 0;
+  }
 }
 
 export function formatCents(
@@ -73,10 +84,7 @@ export function formatCents(
   currency = 'USD',
 ): string {
   if (cents === undefined) return '-';
-  return new Intl.NumberFormat(undefined, {
-    style: 'currency',
-    currency,
-  }).format(cents / 100);
+  return NumberUtils.formatCurrency(cents, currency);
 }
 
 const ItemizeReceiptDialog: React.FC<ItemizeReceiptDialogProps> = ({
@@ -99,8 +107,15 @@ const ItemizeReceiptDialog: React.FC<ItemizeReceiptDialogProps> = ({
 
   useEffect(() => {
     if (!isOpen) return;
+    // Sort alphabetically by name once, at open. Sorting the loaded source (not
+    // the live editable state) fixes the display order so editing a line's name
+    // never reshuffles the rows out from under the user. Each row keeps its own
+    // `line` number, so save order is unaffected.
+    const sorted = [...lines].sort(
+      (a, b) => (a.nm ?? a.raw).localeCompare(b.nm ?? b.raw) || a.line - b.line,
+    );
     setEditableLines(
-      lines.map((line) => ({
+      sorted.map((line) => ({
         id: line.id,
         line: line.line,
         raw: line.raw,
@@ -278,9 +293,9 @@ const ItemizeReceiptDialog: React.FC<ItemizeReceiptDialogProps> = ({
       {editableLines.length > 0 && (
         <div className="receipt-itemize-legend" data-testid="itemize-legend">
           <span className="receipt-itemize-legend__item">
-            <span>Sales tax</span>
+            <span>Tax</span>
             <InfoPopover
-              content="Whether the store charged sales tax on this line. T is taxable, F is tax-free, and a dash means it could not be determined. We use this to split the receipt's total sales tax across the taxable items."
+              content="Each item's share of the receipt's sales tax, split across the taxable items in proportion to price. Items the receipt marked tax-free show $0.00. When the receipt doesn't print per-item tax codes, the whole tax is spread across every item as an estimate."
               iconSize={18}
             />
           </span>
@@ -348,35 +363,20 @@ const ItemizeReceiptDialog: React.FC<ItemizeReceiptDialogProps> = ({
                       }
                     />
                   </div>
+                  <span
+                    className="receipt-itemize-linetax"
+                    data-testid={`tax-amt-${line.line}`}
+                    title="Share of the receipt's sales tax allocated to this item"
+                  >
+                    {isCredit
+                      ? '-'
+                      : formatCents(
+                          allocation.taxByLineId.get(line.id) ?? 0,
+                          receipt.cur,
+                        )}
+                  </span>
                 </div>
                 <div className="receipt-itemize-line__meta">
-                  <span className="receipt-line-flag">
-                    <span className="receipt-line-flag__label">Sales tax</span>
-                    <IonNote
-                      data-testid={`tax-code-${line.line}`}
-                      className="receipt-itemize-taxcode"
-                      title={
-                        line.taxable === true
-                          ? 'Taxable'
-                          : line.taxable === false
-                            ? 'Tax-free'
-                            : 'Tax status unknown'
-                      }
-                      aria-label={
-                        line.taxable === true
-                          ? 'Tax status: taxable'
-                          : line.taxable === false
-                            ? 'Tax status: tax-free'
-                            : 'Tax status: unknown'
-                      }
-                    >
-                      {line.taxable === true
-                        ? 'T'
-                        : line.taxable === false
-                          ? 'F'
-                          : '-'}
-                    </IonNote>
-                  </span>
                   <span
                     className={`receipt-line-flag${isCredit ? ' receipt-line-flag--credit' : ''}`}
                     data-testid={`credit-flag-${line.line}`}
