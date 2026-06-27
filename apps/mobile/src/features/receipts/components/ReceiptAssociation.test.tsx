@@ -28,6 +28,8 @@ const {
   mockReload,
   mockConfirm,
   mockIsPremium,
+  mockPresentInfo,
+  mockPresentSuccess,
 } = vi.hoisted(() => ({
   mockUseAssoc: vi.fn(),
   mockSetAlways: vi.fn(),
@@ -36,6 +38,8 @@ const {
   mockReload: vi.fn(),
   mockConfirm: vi.fn(),
   mockIsPremium: vi.fn(),
+  mockPresentInfo: vi.fn(),
+  mockPresentSuccess: vi.fn(),
 }));
 
 vi.mock('../hooks/useReceiptAssociation', () => ({
@@ -79,6 +83,17 @@ vi.mock('./ItemizeReceiptDialog', () => ({
 vi.mock('@/core/components/InfoPopover', () => ({
   default: () => null,
 }));
+vi.mock('@/core/components/AiPigLoader', () => ({
+  default: ({ message, testId }: any) => (
+    <div data-testid={testId}>{message}</div>
+  ),
+}));
+vi.mock('@/core/hooks/useAppToast', () => ({
+  useAppToast: () => ({
+    presentInfo: mockPresentInfo,
+    presentSuccess: mockPresentSuccess,
+  }),
+}));
 vi.mock('@ionic/react', () => ({
   IonSpinner: () => <div data-testid="spinner" />,
   IonButton: ({ children, disabled, onClick, ...rest }: any) => (
@@ -102,8 +117,9 @@ vi.mock('@ionic/react', () => ({
     <input
       type="checkbox"
       aria-label={rest['aria-label']}
+      data-testid={rest['data-testid']}
       checked={!!checked}
-      onChange={() => onIonChange?.({})}
+      onChange={(e) => onIonChange?.({ detail: { checked: e.target.checked } })}
     />
   ),
   IonSelect: ({ children, onIonChange, ...rest }: any) => (
@@ -157,7 +173,32 @@ vi.mock('./ReceiptEventPickerDialog', () => ({
     ) : null,
 }));
 
-import ReceiptAssociation from './ReceiptAssociation';
+import ReceiptAssociation, {
+  type ReceiptAssociationHandle,
+  type AssociationCommitState,
+} from './ReceiptAssociation';
+
+// The confirm button moved to the host page's toolbar Save; the component now
+// exposes commit() via a ref and reports its commit-readiness via onStateChange.
+// This helper captures both so the confirm-flow tests can drive + assert them.
+function renderWithHandle(
+  props: { targetEvent?: { schId: string; pos: number } } = {},
+) {
+  const ref = React.createRef<ReceiptAssociationHandle>();
+  let state: AssociationCommitState | undefined;
+  render(
+    <ReceiptAssociation
+      ref={ref}
+      budgetId="b-1"
+      receiptId="r-1"
+      onStateChange={(s) => {
+        state = s;
+      }}
+      {...props}
+    />,
+  );
+  return { ref, getState: () => state };
+}
 
 const juneEvent = {
   schId: 's-1',
@@ -187,7 +228,11 @@ function setProposal(proposal: any) {
 beforeEach(() => {
   vi.clearAllMocks();
   mockSetAlways.mockResolvedValue(undefined);
-  mockSetMany.mockResolvedValue(undefined);
+  mockSetMany.mockResolvedValue({
+    ok: true,
+    error: null,
+    data: { mappings: [], skipped: [] },
+  });
   mockConfirm.mockResolvedValue(true);
   mockIsPremium.mockReturnValue(true); // premium by default; free tests override
   mockSuggest.mockResolvedValue({ ok: true, data: [], error: null });
@@ -266,12 +311,11 @@ it('lists unmapped products and maps one, then refetches the split', async () =>
   });
   render(<ReceiptAssociation budgetId="b-1" receiptId="r-1" />);
   expect(screen.getByTestId('needs-mapping').textContent).toContain(
-    'Needs mapping (1)',
+    'Transaction mapping',
   );
-  // Confirm is blocked with the unmapped reason.
-  expect(
-    screen.getByTestId('confirm-association').hasAttribute('disabled'),
-  ).toBe(true);
+  // No confirm button lives here now; the split reports as not-yet-committable
+  // and shows the unmapped reason (the page's toolbar Save reads this).
+  expect(screen.queryByTestId('confirm-association')).toBeNull();
   expect(screen.getByTestId('confirm-reason').textContent).toContain(
     'Map every product',
   );
@@ -340,13 +384,8 @@ it('renders an event-grouped card with lines, fee, total, and the missing-event 
   expect(note).not.toContain('Gifts');
 });
 
-it('confirms when fully mapped and shows the in-flight label', async () => {
-  let resolveConfirm!: (v: boolean) => void;
-  mockConfirm.mockReturnValue(
-    new Promise<boolean>((res) => {
-      resolveConfirm = res;
-    }),
-  );
+it('reports a fully-mapped split as committable, and commit() posts it', async () => {
+  mockConfirm.mockResolvedValue(true);
   setProposal({
     receiptId: 'r-1',
     buckets: [
@@ -368,32 +407,23 @@ it('confirms when fully mapped and shows the in-flight label', async () => {
     totals: { attributed: 429 },
     canConfirm: true,
   });
-  render(<ReceiptAssociation budgetId="b-1" receiptId="r-1" />);
-  const btn = screen.getByTestId('confirm-association');
-  expect(btn.hasAttribute('disabled')).toBe(false);
-  // No blocking reason and no tracking note when fully mapped + already tracked.
+  const { ref, getState } = renderWithHandle();
+  // No confirm button here; the split is ready and free of blocking notes.
+  expect(screen.queryByTestId('confirm-association')).toBeNull();
   expect(screen.queryByTestId('confirm-reason')).toBeNull();
   expect(screen.queryByTestId('tracking-note')).toBeNull();
+  expect(getState()?.canCommit).toBe(true);
+  expect(getState()?.unmappedCount).toBe(0);
 
+  let posted: boolean | undefined;
   await act(async () => {
-    fireEvent.click(btn);
+    posted = await ref.current!.commit();
   });
   expect(mockConfirm).toHaveBeenCalled();
-  expect(screen.getByTestId('confirm-association').textContent).toContain(
-    'Confirming',
-  );
-  await act(async () => {
-    resolveConfirm(true);
-  });
-  // One bucket = no split, so the button reads "Add to budget".
-  await waitFor(() =>
-    expect(screen.getByTestId('confirm-association').textContent).toContain(
-      'Add to budget',
-    ),
-  );
+  expect(posted).toBe(true);
 });
 
-it('labels the button "Confirm split" when the receipt fans out to multiple events', () => {
+it('reports a multi-bucket split as committable (fanned out to multiple events)', () => {
   setProposal({
     receiptId: 'r-1',
     buckets: [
@@ -428,13 +458,13 @@ it('labels the button "Confirm split" when the receipt fans out to multiple even
     totals: { attributed: 599 },
     canConfirm: true,
   });
-  render(<ReceiptAssociation budgetId="b-1" receiptId="r-1" />);
-  expect(screen.getByTestId('confirm-association').textContent).toContain(
-    'Confirm split',
-  );
+  const { getState } = renderWithHandle();
+  expect(getState()?.itemized).toBe(true);
+  expect(getState()?.canCommit).toBe(true);
+  expect(getState()?.unmappedCount).toBe(0);
 });
 
-it('shows a settled, disabled "Added to budget" for an already-posted receipt', () => {
+it('reports a settled split (already posted, unchanged) as not committable', () => {
   setProposal({
     receiptId: 'r-1',
     buckets: [
@@ -457,16 +487,16 @@ it('shows a settled, disabled "Added to budget" for an already-posted receipt', 
     canConfirm: true,
     associated: true, // already posted -> settled state
   });
-  render(<ReceiptAssociation budgetId="b-1" receiptId="r-1" />);
-  const btn = screen.getByTestId('confirm-association');
-  expect(btn.textContent).toContain('Added to budget');
-  expect(btn.hasAttribute('disabled')).toBe(true);
+  const { getState } = renderWithHandle();
+  expect(screen.queryByTestId('confirm-association')).toBeNull();
+  expect(getState()?.canCommit).toBe(false);
+  expect(getState()?.dirty).toBe(false);
   expect(screen.getByTestId('settled-note').textContent).toContain(
     'in your budget',
   );
 });
 
-it('re-opens an already-posted split as "Update budget" when the user changes it, then settles back', async () => {
+it('re-opens a posted split for re-commit when the user changes it, then settles back', async () => {
   setProposal({
     receiptId: 'r-1',
     buckets: [
@@ -489,32 +519,26 @@ it('re-opens an already-posted split as "Update budget" when the user changes it
     canConfirm: true,
     associated: true,
   });
-  render(<ReceiptAssociation budgetId="b-1" receiptId="r-1" />);
+  const { ref, getState } = renderWithHandle();
   // Starts settled (already in the budget, nothing changed).
-  expect(screen.getByTestId('confirm-association').textContent).toContain(
-    'Added to budget',
-  );
+  expect(getState()?.canCommit).toBe(false);
+  expect(screen.getByTestId('settled-note')).toBeTruthy();
 
-  // Re-target the card to July -> the change re-opens the button for a re-confirm.
+  // Re-target the card to July -> the change re-opens it for a re-commit.
   fireEvent.click(screen.getByTestId('change-event-i-9'));
   fireEvent.click(screen.getByTestId('pick-s-1-2'));
-  const btn = screen.getByTestId('confirm-association');
-  expect(btn.textContent).toContain('Update budget');
-  expect(btn.hasAttribute('disabled')).toBe(false);
+  expect(getState()?.dirty).toBe(true);
+  expect(getState()?.canCommit).toBe(true);
   expect(screen.queryByTestId('settled-note')).toBeNull();
 
-  // Confirming sends the override and settles back to "Added to budget".
+  // Committing sends the override and settles back to a posted state.
   await act(async () => {
-    fireEvent.click(btn);
+    await ref.current!.commit();
   });
   expect(mockConfirm).toHaveBeenCalledWith([
     { itemId: 'i-9', schId: 's-1', pos: 2 },
   ]);
-  await waitFor(() =>
-    expect(screen.getByTestId('confirm-association').textContent).toContain(
-      'Added to budget',
-    ),
-  );
+  await waitFor(() => expect(getState()?.canCommit).toBe(false));
 });
 
 it('re-targets a card to a chosen event and sends the override on Confirm (5c)', async () => {
@@ -539,7 +563,7 @@ it('re-targets a card to a chosen event and sends the override on Confirm (5c)',
     totals: { attributed: 429 },
     canConfirm: true,
   });
-  render(<ReceiptAssociation budgetId="b-1" receiptId="r-1" />);
+  const { ref } = renderWithHandle();
 
   // The card shows its default event; open the picker from the card header.
   expect(screen.getByTestId('bucket-event-i-9').textContent).toContain(
@@ -558,9 +582,9 @@ it('re-targets a card to a chosen event and sends the override on Confirm (5c)',
     'July groceries',
   );
 
-  // Confirm carries the chosen override.
+  // Commit carries the chosen override.
   await act(async () => {
-    fireEvent.click(screen.getByTestId('confirm-association'));
+    await ref.current!.commit();
   });
   expect(mockConfirm).toHaveBeenCalledWith([
     { itemId: 'i-9', schId: 's-1', pos: 2 },
@@ -622,18 +646,12 @@ it('pre-selects the target event on the owning bucket and confirms toward it (sl
     canConfirm: true,
   });
   // ...but the scan came from the July event, so that is pre-targeted.
-  render(
-    <ReceiptAssociation
-      budgetId="b-1"
-      receiptId="r-1"
-      targetEvent={{ schId: 's-1', pos: 2 }}
-    />,
-  );
+  const { ref } = renderWithHandle({ targetEvent: { schId: 's-1', pos: 2 } });
   expect(screen.getByTestId('bucket-event-i-9').textContent).toContain(
     'July groceries',
   );
   await act(async () => {
-    fireEvent.click(screen.getByTestId('confirm-association'));
+    await ref.current!.commit();
   });
   expect(mockConfirm).toHaveBeenCalledWith([
     { itemId: 'i-9', schId: 's-1', pos: 2 },
@@ -662,20 +680,14 @@ it('makes a no-default bucket confirmable when the target fills it (slice 8)', a
     totals: { attributed: 429 },
     canConfirm: false, // server default has no event -> server says not confirmable
   });
-  render(
-    <ReceiptAssociation
-      budgetId="b-1"
-      receiptId="r-1"
-      targetEvent={{ schId: 's-1', pos: 2 }}
-    />,
-  );
-  // The pre-target fills the bucket, so the card shows it and Confirm enables.
+  const { getState } = renderWithHandle({
+    targetEvent: { schId: 's-1', pos: 2 },
+  });
+  // The pre-target fills the bucket, so the card shows it and the split commits.
   expect(screen.getByTestId('bucket-event-i-9').textContent).toContain(
     'July groceries',
   );
-  expect(
-    screen.getByTestId('confirm-association').hasAttribute('disabled'),
-  ).toBe(false);
+  expect(getState()?.canCommit).toBe(true);
   expect(screen.queryByTestId('confirm-reason')).toBeNull();
 });
 
@@ -727,22 +739,19 @@ function twoUnmapped() {
   };
 }
 
-it('bulk multi-select: select-all reveals a Map-N bar, Clear hides it (slice 6)', () => {
+it('bulk multi-select: the master checkbox selects all, then clears (slice 6)', () => {
   setProposal(twoUnmapped());
   render(<ReceiptAssociation budgetId="b-1" receiptId="r-1" />);
   // No bulk bar until something is selected.
   expect(screen.queryByTestId('bulk-map-bar')).toBeNull();
-  // Select all -> the bar appears showing the selected count.
-  fireEvent.click(screen.getByTestId('needs-select-all'));
+  const master = screen.getByTestId('select-all-checkbox');
+  // Check the master -> all selected, the Map-N bar appears.
+  fireEvent.click(master);
   expect(screen.getByTestId('bulk-map-bar')).toBeTruthy();
   expect(screen.getByLabelText('Map 2 selected products')).toBeTruthy();
-  expect(screen.getByTestId('needs-select-all').textContent).toContain('Clear');
-  // Clear -> the selection drops and the bar is gone.
-  fireEvent.click(screen.getByTestId('needs-select-all'));
+  // Uncheck the master -> the selection drops and the bar is gone.
+  fireEvent.click(master);
   expect(screen.queryByTestId('bulk-map-bar')).toBeNull();
-  expect(screen.getByTestId('needs-select-all').textContent).toContain(
-    'Select all',
-  );
 });
 
 it('bulk multi-select: maps every checked product to one Item, then refetches (slice 6)', async () => {
@@ -765,7 +774,7 @@ it('bulk multi-select: maps every checked product to one Item, then refetches (s
   expect(screen.queryByTestId('bulk-map-bar')).toBeNull();
 });
 
-it('bulk multi-select: a single unmapped product shows no select-all control (slice 6)', () => {
+it('bulk multi-select: the master checkbox shows even for a single product (not hidden)', () => {
   setProposal({
     receiptId: 'r-1',
     buckets: [],
@@ -776,8 +785,8 @@ it('bulk multi-select: a single unmapped product shows no select-all control (sl
     canConfirm: false,
   });
   render(<ReceiptAssociation budgetId="b-1" receiptId="r-1" />);
-  expect(screen.queryByTestId('needs-select-all')).toBeNull();
-  // But the lone product can still be checked, which opens the bulk bar.
+  expect(screen.getByTestId('select-all-checkbox')).toBeTruthy();
+  // The lone product can still be checked, which opens the bulk bar.
   fireEvent.click(screen.getByLabelText('Select MILK 2%'));
   expect(screen.getByLabelText('Map 1 selected products')).toBeTruthy();
 });
@@ -795,8 +804,8 @@ it('premium AI accept-all: suggests for unmapped products, saves only confident 
   setProposal(twoUnmapped());
   render(<ReceiptAssociation budgetId="b-1" receiptId="r-1" />);
 
-  // The banner shows for premium with no upsell note.
-  expect(screen.getByTestId('ai-suggest-banner')).toBeTruthy();
+  // The Suggest button shows for premium with no upsell note.
+  expect(screen.getByTestId('ai-suggest')).toBeTruthy();
   expect(screen.queryByTestId('ai-premium-note')).toBeNull();
 
   await act(async () => {
@@ -812,6 +821,11 @@ it('premium AI accept-all: suggests for unmapped products, saves only confident 
     { prod: 'milk', taxonomyVer: 4, itemId: 'i-9', src: 'A' },
   ]);
   await waitFor(() => expect(mockReload).toHaveBeenCalled());
+  // One of the two products mapped -> a success toast that points the user at
+  // the remaining row (so the action never appears to do nothing).
+  expect(mockPresentSuccess).toHaveBeenCalledWith(
+    'Mapped 1 of 2 with AI. Map the rest from the list.',
+  );
   expect(screen.queryByTestId('upgrade-modal')).toBeNull();
 });
 
@@ -832,6 +846,12 @@ it('premium AI accept-all: no confident matches -> no bulk save, no refetch (sli
   expect(mockSuggest).toHaveBeenCalled();
   expect(mockSetMany).not.toHaveBeenCalled();
   expect(mockReload).not.toHaveBeenCalled();
+  // Nothing mapped, but the user is told why (this is the "it just does nothing"
+  // case) and pointed at the manual pickers.
+  expect(mockPresentInfo).toHaveBeenCalledWith(
+    "AI couldn't confidently match these. Map them from the list.",
+  );
+  expect(mockPresentSuccess).not.toHaveBeenCalled();
 });
 
 it('premium AI accept-all: a suggest failure maps nothing (slice 7)', async () => {
@@ -890,12 +910,10 @@ it('lets a bucket with no default event become confirmable via the picker (5c)',
     canConfirm: false,
     totals: { attributed: 399 },
   });
-  render(<ReceiptAssociation budgetId="b-1" receiptId="r-1" />);
+  const { ref, getState } = renderWithHandle();
 
   // Blocked: no event yet, with the pick-an-event reason.
-  expect(
-    screen.getByTestId('confirm-association').hasAttribute('disabled'),
-  ).toBe(true);
+  expect(getState()?.canCommit).toBe(false);
   expect(screen.getByTestId('confirm-reason').textContent).toContain(
     'Pick an event',
   );
@@ -905,15 +923,13 @@ it('lets a bucket with no default event become confirmable via the picker (5c)',
   expect(screen.getByTestId('picker-default').textContent).toBe('none');
   fireEvent.click(screen.getByTestId('pick-s-1-1'));
 
-  // The bucket now has an event -> Confirm is enabled and sends the override.
+  // The bucket now has an event -> the split is committable and sends the override.
   expect(screen.getByTestId('bucket-event-i-9').textContent).toContain(
     'June groceries',
   );
-  expect(
-    screen.getByTestId('confirm-association').hasAttribute('disabled'),
-  ).toBe(false);
+  expect(getState()?.canCommit).toBe(true);
   await act(async () => {
-    fireEvent.click(screen.getByTestId('confirm-association'));
+    await ref.current!.commit();
   });
   expect(mockConfirm).toHaveBeenCalledWith([
     { itemId: 'i-9', schId: 's-1', pos: 1 },

@@ -17,6 +17,7 @@
 import { useCallback } from 'react';
 import { Camera, CameraResultType, CameraSource } from '@capacitor/camera';
 import { Capacitor } from '@capacitor/core';
+import { useReceiptCamera } from '../components/ReceiptCameraProvider';
 
 export interface CapturedReceiptImage {
   base64: string;
@@ -194,10 +195,20 @@ export async function prepareReceiptForUpload(
 }
 
 export function useReceiptCapture() {
-  /** Native camera (or browser camera UI on web). */
+  // Web/PWA: the custom camera (sharp ImageCapture still + tap-to-focus + a
+  // pinch-zoom verify step). Null on native or without the provider.
+  const camera = useReceiptCamera();
+  const useWebCamera = !Capacitor.isNativePlatform() && camera !== null;
+
+  /** Custom camera on the web, the system camera (sharp, own focus UI) on native. */
   const captureFromCamera = useCallback(async (): Promise<
     CapturedReceiptImage[]
   > => {
+    if (useWebCamera && camera) {
+      const still = await camera.openCamera();
+      if (!still) return [];
+      return [await preprocessReceiptImage(still.base64, still.mimeType)];
+    }
     const photo = await Camera.getPhoto({
       source: CameraSource.Camera,
       resultType: CameraResultType.Base64,
@@ -211,7 +222,7 @@ export function useReceiptCapture() {
         `image/${photo.format === 'png' ? 'png' : 'jpeg'}`,
       ),
     ];
-  }, []);
+  }, [useWebCamera, camera]);
 
   /**
    * File picker (web/desktop; screenshots, saved photos, and emailed PDFs).
@@ -277,22 +288,30 @@ export function useReceiptCapture() {
     ): Promise<CapturedReceiptImage[]> => {
       const segments: CapturedReceiptImage[] = [];
       for (let part = 1; part <= MAX_LONG_RECEIPT_PARTS; part++) {
-        try {
-          const photo = await Camera.getPhoto({
-            source: CameraSource.Camera,
-            resultType: CameraResultType.Base64,
-            quality: 80,
-            correctOrientation: true,
-          });
-          if (!photo.base64String) break;
+        if (useWebCamera && camera) {
+          const still = await camera.openCamera();
+          if (!still) break; // user cancelled; keep what we have
           segments.push(
-            await preprocessReceiptImage(
-              photo.base64String,
-              `image/${photo.format === 'png' ? 'png' : 'jpeg'}`,
-            ),
+            await preprocessReceiptImage(still.base64, still.mimeType),
           );
-        } catch {
-          break; // user cancelled the camera; keep what we have
+        } else {
+          try {
+            const photo = await Camera.getPhoto({
+              source: CameraSource.Camera,
+              resultType: CameraResultType.Base64,
+              quality: 80,
+              correctOrientation: true,
+            });
+            if (!photo.base64String) break;
+            segments.push(
+              await preprocessReceiptImage(
+                photo.base64String,
+                `image/${photo.format === 'png' ? 'png' : 'jpeg'}`,
+              ),
+            );
+          } catch {
+            break; // user cancelled the camera; keep what we have
+          }
         }
         if (part < MAX_LONG_RECEIPT_PARTS && !(await confirmAnotherPart())) {
           break;
@@ -300,7 +319,7 @@ export function useReceiptCapture() {
       }
       return segments;
     },
-    [],
+    [useWebCamera, camera],
   );
 
   return { captureFromCamera, pickFromLibrary, pickFiles, captureLongReceipt };

@@ -106,6 +106,7 @@
 
 // The receipt itself (image + editable header fields + link/refund) as ONE card.
 .receipt-review {
+  position: relative; // Anchors the AI re-scan pig overlay.
   background: var(--ion-card-background, var(--ion-item-background, #fff));
   border-radius: $r-radius;
   box-shadow: $r-card-shadow;
@@ -265,15 +266,6 @@
   }
 }
 
-// The receipt image inside the fullscreen overlay: fit the viewport box the
-// overlay provides, preserving aspect ratio.
-.receipt-fullscreen-image {
-  max-width: 100%;
-  max-height: 100%;
-  object-fit: contain;
-  border-radius: $r-radius-sm;
-}
-
 // Unavailable image: a quiet, intentional placeholder, not a heavy dark band.
 .receipt-review-image-placeholder {
   display: flex;
@@ -296,7 +288,9 @@
   flex-wrap: wrap;
   align-items: center;
   gap: $r-space-1 $r-space-4;
-  padding: 0 $r-space-1 $r-space-2;
+  // Top + left padding so the legend (the first row in the modal body) clears the
+  // header and the content edge instead of sitting flush in the corner.
+  padding: $r-space-3 $r-space-4 $r-space-2;
   color: var(--ion-color-medium);
   font-size: $r-text-sub;
 }
@@ -373,6 +367,11 @@
 }
 
 .receipt-itemize-footer {
+  // Stack the summary lines (tax rate, deductible total, hints) with breathing
+  // room instead of running them together on one row.
+  display: flex;
+  flex-direction: column;
+  gap: $r-space-1;
   padding: $r-space-2 $r-space-4;
 }
 
@@ -380,6 +379,27 @@
   display: block;
   margin-top: $r-space-1;
   font-size: $r-text-sub;
+}
+
+// The link/refund action buttons (Unlink, Link, Mark as refund, Apply). A shared
+// min-width makes them a uniform size; slot="end" keeps them right-aligned.
+.receipt-link-action {
+  min-width: 140px;
+}
+
+// Receipt delete dialog: the two keep-or-delete options, each with a hint line.
+.receipt-delete-options {
+  display: flex;
+  flex-direction: column;
+  gap: $r-space-1;
+  margin: $r-space-3 0;
+}
+
+.receipt-delete-hint {
+  display: block;
+  margin: 0 0 $r-space-2;
+  font-size: $r-text-sub;
+  color: $r-muted;
 }
 
 // Refund/credit link section + tax-report notes (Plan 5).
@@ -430,6 +450,7 @@ ion-chip.receipts-review-chip {
 // The itemized split: the needs-mapping card, one card per event bucket, and a
 // sticky Confirm footer, stacked with the same rhythm as the rest of the column.
 .receipt-association {
+  position: relative; // Anchors the "Suggest with AI" pig overlay.
   display: flex;
   flex-direction: column;
   gap: $r-space-4;
@@ -454,12 +475,9 @@ ion-chip.receipts-review-chip {
   justify-content: space-between;
   align-items: center;
   gap: $r-space-2;
-  padding-right: $r-space-2;
-}
-
-.receipt-association__needs-title {
-  padding: $r-space-2 $r-space-4 0;
-  font-weight: $r-weight-medium;
+  // FieldLabel carries its own typography + top spacing; the card has no
+  // horizontal padding, so align the head with the rows below it ($r-space-4).
+  padding: 0 $r-space-2 0 $r-space-4;
 }
 
 // The bulk map-many bar (slice 6): shown only while products are multi-selected.
@@ -480,6 +498,18 @@ ion-chip.receipts-review-chip {
 .receipt-association__ai-note {
   font-size: $r-text-sub;
   color: $r-muted;
+}
+
+// The master "select all" checkbox row, sitting above the per-line checkboxes
+// and aligned with them via the shared IonItem start slot.
+.receipt-association__select-all {
+  --min-height: 36px;
+  --background: transparent;
+
+  ion-label {
+    font-size: $r-text-sub;
+    color: $r-muted;
+  }
 }
 
 .receipt-association__line-amt {

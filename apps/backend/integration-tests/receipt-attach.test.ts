@@ -51,7 +51,6 @@ async function seedParsedReceipt(
     tot?: number;
     dt?: string;
     cur?: string;
-    paidFrom?: string;
   } = {},
 ) {
   const receipt = await repo().create(userId, budgetId, {
@@ -62,7 +61,6 @@ async function seedParsedReceipt(
     tot: overrides.tot ?? 5000,
     cur: overrides.cur ?? 'USD',
     fp: 'fp-' + randomUUID().slice(0, 12),
-    paidFrom: overrides.paidFrom,
     createdBy: userId,
   });
   expect(receipt).not.toBeNull();

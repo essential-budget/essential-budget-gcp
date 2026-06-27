@@ -33,6 +33,8 @@ import { IonButton, IonInput, IonNote, IonSpinner } from '@ionic/react';
 import { expandOutline } from 'ionicons/icons';
 import { IconButton } from '@/core/components/IconButton';
 import FieldLabel from '@/core/components/FieldLabel';
+import AiPigLoader from '@/core/components/AiPigLoader';
+import ZoomableImage from '@/core/components/ZoomableImage';
 import { useFullscreenOverlay } from '@/core/contexts/FullscreenOverlayContext';
 import { useApiRequest } from '@/core/hooks/useApiRequest';
 import type {
@@ -48,9 +50,9 @@ import '../receipts.scss';
 
 export interface ReceiptReviewContentHandle {
   /**
-   * Persist the edited fields. Resolves once the change is confirmed (then fires
-   * onDone), throws on failure so the host can surface the error (the modal lets
-   * StandardModalLayout toast it; the page shows its own toast).
+   * Persist the edited fields. Resolves once the change is confirmed, throws on
+   * failure so the host can surface the error. Navigation is the host's call: the
+   * page now commits in place (Save stays on the page) rather than leaving here.
    */
   save: () => Promise<void>;
 }
@@ -58,10 +60,15 @@ export interface ReceiptReviewContentHandle {
 interface ReceiptReviewContentProps {
   budgetId: string;
   receiptId: string;
-  /** The host's "leave" action after a successful save or retry-scan. */
+  /** The host's "leave" action after a retry-scan (back to the processing list). */
   onDone: () => void;
   /** Reports load state so the host can gate (disable) its Save affordance. */
   onLoadedChange?: (loaded: boolean) => void;
+  /**
+   * Reports whether the editable fields differ from the saved receipt, so the
+   * host can enable Save and warn before discarding on navigate-away.
+   */
+  onDirtyChange?: (dirty: boolean) => void;
 }
 
 function centsToDollars(cents: number | undefined): string {
@@ -77,7 +84,7 @@ function dollarsToCentsOrNull(value: string): number | null {
 const ReceiptReviewContent = forwardRef<
   ReceiptReviewContentHandle,
   ReceiptReviewContentProps
->(({ budgetId, receiptId, onDone, onLoadedChange }, ref) => {
+>(({ budgetId, receiptId, onDone, onLoadedChange, onDirtyChange }, ref) => {
   const { request, requestOrThrow } = useApiRequest();
   const { showFullscreen } = useFullscreenOverlay();
   const imageWrapRef = useRef<HTMLDivElement>(null);
@@ -85,6 +92,8 @@ const ReceiptReviewContent = forwardRef<
   const [lines, setLines] = useState<ReceiptLineItem[]>([]);
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [showItemize, setShowItemize] = useState(false);
+  // True while an AI re-scan is in flight (shows the pig overlay).
+  const [retrying, setRetrying] = useState(false);
 
   const [merchant, setMerchant] = useState('');
   const [date, setDate] = useState('');
@@ -136,6 +145,29 @@ const ReceiptReviewContent = forwardRef<
     onLoadedChange?.(receipt !== null);
   }, [receipt, onLoadedChange]);
 
+  // Whether any editable field diverges from the saved receipt. Compared against
+  // the loaded receipt the same way the load seeds each field, so a freshly
+  // loaded (or freshly saved, since save swaps in the server row) form reads
+  // clean. Drives the host's Save enablement and its discard-on-leave warning.
+  const isDirty = useMemo(() => {
+    if (!receipt) return false;
+    const loadedDate = receipt.dt
+      ? new Date(receipt.dt).toISOString().split('T')[0]
+      : '';
+    return (
+      merchant !== (receipt.mer ?? '') ||
+      date !== loadedDate ||
+      subtotal !== centsToDollars(receipt.sub) ||
+      tax !== centsToDollars(receipt.tax) ||
+      tip !== centsToDollars(receipt.tip) ||
+      total !== centsToDollars(receipt.tot)
+    );
+  }, [receipt, merchant, date, subtotal, tax, tip, total]);
+
+  useEffect(() => {
+    onDirtyChange?.(isDirty);
+  }, [isDirty, onDirtyChange]);
+
   const allocation = useMemo(
     () =>
       computeTaxAllocation({
@@ -148,16 +180,21 @@ const ReceiptReviewContent = forwardRef<
   const deductibleCount = lines.filter((l) => l.ded && !l.disc).length;
 
   const handleRetry = async () => {
-    await request(
-      (opts) => receiptApiService.retryParse(budgetId, receiptId, opts),
-      {
-        context: 'retry scan',
-        successMessage: 'Scanning again',
-        awaitSSEConfirmation: true,
-        // Leave back to the list, where the processing card takes over.
-        onSuccess: () => onDone(),
-      },
-    );
+    setRetrying(true);
+    try {
+      await request(
+        (opts) => receiptApiService.retryParse(budgetId, receiptId, opts),
+        {
+          context: 'retry scan',
+          successMessage: 'Scanning again',
+          awaitSSEConfirmation: true,
+          // Leave back to the list, where the processing card takes over.
+          onSuccess: () => onDone(),
+        },
+      );
+    } finally {
+      setRetrying(false);
+    }
   };
 
   useImperativeHandle(ref, () => ({
@@ -186,7 +223,6 @@ const ReceiptReviewContent = forwardRef<
         },
       );
       if (updated) setReceipt(updated);
-      onDone();
     },
   }));
 
@@ -200,6 +236,12 @@ const ReceiptReviewContent = forwardRef<
 
   return (
     <div className="receipt-review">
+      {retrying && (
+        <AiPigLoader
+          message="Scanning your receipt again..."
+          testId="receipt-retry-loading"
+        />
+      )}
       {receipt.pst === 'F' && (
         <>
           <IonNote color="danger" data-testid="parse-failed-note">
@@ -234,10 +276,10 @@ const ReceiptReviewContent = forwardRef<
                 ionIcon={expandOutline}
                 onClick={() =>
                   showFullscreen(
-                    <img
+                    <ZoomableImage
                       src={imageUrl}
                       alt="Receipt"
-                      className="receipt-fullscreen-image"
+                      testId="receipt-fullscreen-zoom"
                     />,
                     imageWrapRef.current,
                   )

@@ -9,24 +9,14 @@
  * Renders by attachment state:
  * - Linked: who it's linked to + a one-tap Unlink.
  * - Unlinked with a suggestion: one-tap Link accept.
- * - No match: the "Paid from" selector becomes an explicit step (user
- *   decision: an account or None), stored as suggestion-scoping metadata.
+ * - No match: nothing to act on here (the user itemizes / adds to budget).
  * - bnk offer (D10): "Always match {merchant} to {item}?" one tap,
  *   declinable.
  */
 
 import React, { useEffect, useState } from 'react';
-import {
-  IonButton,
-  IonChip,
-  IonItem,
-  IonLabel,
-  IonSelect,
-  IonSelectOption,
-} from '@ionic/react';
+import { IonButton, IonChip, IonItem, IonLabel } from '@ionic/react';
 import { useApiRequest } from '@/core/hooks/useApiRequest';
-import FieldLabel from '@/core/components/FieldLabel';
-import { EntityStateStore } from '@/services/api/EntityStateStore';
 import type { Receipt } from '@my-eb-app/shared/schemas/budget-tracker';
 import {
   receiptApiService,
@@ -50,11 +40,9 @@ const ReceiptLinkSection: React.FC<ReceiptLinkSectionProps> = ({
     itemName: string;
     merchant: string;
   } | null>(null);
-  const [paidFrom, setPaidFrom] = useState<string>('none');
   const [busy, setBusy] = useState(false);
 
   const state = attachmentState(receipt);
-  const accounts = EntityStateStore.getInstance().currentAccounts ?? [];
 
   useEffect(() => {
     if (state !== 'unattached' || receipt.pst !== 'C') return;
@@ -131,32 +119,6 @@ const ReceiptLinkSection: React.FC<ReceiptLinkSectionProps> = ({
     );
   };
 
-  const handlePaidFrom = async (accountId: string) => {
-    // Optimistic: reflect the choice immediately, but remember the prior value
-    // so a failed persist reverts the selector (never show a value the server
-    // did not actually store).
-    const previous = receipt.paidFrom ?? paidFrom;
-    setPaidFrom(accountId);
-    await request(
-      (opts) =>
-        receiptApiService.updateFields(
-          receipt.bgt,
-          receipt.id,
-          {
-            paidFrom: accountId === 'none' ? null : accountId,
-            ver: receipt.ver,
-          },
-          opts,
-        ),
-      {
-        context: 'set paid-from account',
-        awaitSSEConfirmation: true,
-        onSuccess: (updated) => updated && onChanged(updated as Receipt),
-        onError: () => setPaidFrom(previous),
-      },
-    );
-  };
-
   const handleBnkOffer = async () => {
     if (!bnkOffer) return;
     await request(
@@ -183,6 +145,7 @@ const ReceiptLinkSection: React.FC<ReceiptLinkSectionProps> = ({
         <IonButton
           slot="end"
           fill="outline"
+          className="receipt-link-action"
           disabled={busy || state === 'resolved'}
           data-testid="unlink-button"
           onClick={() => void handleUnlink()}
@@ -195,7 +158,7 @@ const ReceiptLinkSection: React.FC<ReceiptLinkSectionProps> = ({
 
   return (
     <div data-testid="link-section-unattached">
-      {top ? (
+      {top && (
         <IonItem lines="none" data-testid="suggestion-card">
           <IonLabel>
             <h3>
@@ -214,6 +177,7 @@ const ReceiptLinkSection: React.FC<ReceiptLinkSectionProps> = ({
           </IonLabel>
           <IonButton
             slot="end"
+            className="receipt-link-action"
             disabled={busy}
             onClick={handleAccept}
             data-testid="accept-suggestion"
@@ -221,32 +185,6 @@ const ReceiptLinkSection: React.FC<ReceiptLinkSectionProps> = ({
             Link
           </IonButton>
         </IonItem>
-      ) : (
-        // No match (7.3 stage 4): explicit "Paid from" step
-        <div
-          className="receipt-field receipt-field--full"
-          data-testid="paid-from-step"
-        >
-          <FieldLabel
-            label="Paid from"
-            info="The account this receipt was paid from. We use it to match the receipt to the right transaction on that account."
-            stacked
-          />
-          <IonSelect
-            className="no-underline receipt-field__input"
-            aria-label="Paid from"
-            value={receipt.paidFrom ?? paidFrom}
-            onIonChange={(e) => void handlePaidFrom(e.detail.value)}
-            interface="popover"
-          >
-            <IonSelectOption value="none">None</IonSelectOption>
-            {accounts.map((account) => (
-              <IonSelectOption key={account.id} value={account.id}>
-                {account.nm}
-              </IonSelectOption>
-            ))}
-          </IonSelect>
-        </div>
       )}
       {bnkOffer && (
         <IonChip onClick={handleBnkOffer} data-testid="bnk-offer-chip">

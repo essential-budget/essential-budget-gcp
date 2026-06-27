@@ -31,7 +31,6 @@ export const ReceiptBaseSchema = z.object({
   histId: z.string().optional(), // history_id, stamped at resolve
   mode: ReceiptAttachModeSchema.optional(), // attach_mode
   txHash: z.string().max(16).optional(), // matched_transaction_hash
-  paidFrom: z.string().optional(), // paid_from_account_id (user-set metadata)
   dismissed: z.array(z.string().max(16)).default([]), // dismissed_reconciliation_hashes
   // Parse state machine (D8)
   pst: ReceiptParseStatusSchema.default('P'),

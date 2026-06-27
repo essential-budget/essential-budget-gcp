@@ -120,7 +120,6 @@ export interface CreateReceiptData {
   histId?: string;
   mode?: ReceiptAttachMode;
   txHash?: string;
-  paidFrom?: string;
   pst?: ReceiptParseStatus;
   perr?: string;
   mer?: string;
@@ -269,7 +268,7 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
       this.sqlClient<ReceiptRow[]>`
       INSERT INTO receipts (
         budget_id, schedule_id, "position", history_id, attach_mode,
-        matched_transaction_hash, paid_from_account_id,
+        matched_transaction_hash,
         parse_status, parse_error,
         merchant_raw, merchant_normalized, store_address_raw, store_city,
         store_state, store_postal, store_country, receipt_date,
@@ -283,7 +282,7 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
       SELECT
         ${budgetId}::uuid, ${data.schId ?? null}, ${data.pos ?? null},
         ${data.histId ?? null},
-        ${data.mode ?? null}, ${data.txHash ?? null}, ${data.paidFrom ?? null},
+        ${data.mode ?? null}, ${data.txHash ?? null},
         ${data.pst ?? 'P'}, ${data.perr ?? null},
         ${data.mer ?? null}, ${data.merN ?? null}, ${data.addr ?? null},
         ${data.city ?? null}, ${data.state ?? null}, ${data.postal ?? null},
@@ -500,7 +499,6 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
       review?: boolean;
       notItemized?: boolean;
       merchant?: string;
-      paidFrom?: string;
       attachment?: 'attached' | 'resolved' | 'unattached';
       sort?: 'date' | 'amount' | 'merchant';
       dir?: 'asc' | 'desc';
@@ -550,7 +548,6 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
         ${opts?.review !== undefined ? sql`AND r.needs_review = ${opts.review}` : sql``}
         ${opts?.notItemized === true ? sql`AND r.line_item_count = 0` : sql``}
         ${opts?.merchant ? sql`AND r.merchant_raw ILIKE ${'%' + opts.merchant + '%'}` : sql``}
-        ${opts?.paidFrom ? sql`AND r.paid_from_account_id = ${opts.paidFrom}::uuid` : sql``}
         ${attachmentClause}
       ORDER BY ${sortColumn} ${dir} NULLS LAST, r.created_at DESC
       LIMIT ${limit} OFFSET ${offset}
@@ -1189,7 +1186,6 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
       tip?: number | null;
       tot?: number | null;
       cur?: string;
-      paidFrom?: string | null;
       fp?: string | null;
     },
     expectedVersion?: number,
@@ -1235,7 +1231,6 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
             tip_amount = ${patch.tip !== undefined ? patch.tip : current.tip_amount},
             total_amount = ${patch.tot !== undefined ? patch.tot : current.total_amount},
             currency = ${patch.cur ?? current.currency},
-            paid_from_account_id = ${patch.paidFrom !== undefined ? patch.paidFrom : current.paid_from_account_id},
             fingerprint = ${patch.fp !== undefined ? patch.fp : current.fingerprint},
             user_corrected = true,
             needs_review = false,
@@ -2180,7 +2175,12 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
     budgetId: string,
     receiptId: string,
     expectedVersion?: number,
+    opts?: { keepTransactions?: boolean },
   ): Promise<{ imagePaths: string[] } | null> {
+    // keepTransactions (receipt-delete UX): when true, the receipt's posted
+    // budget transactions survive as standalone records (balance untouched);
+    // when false (default) they are reversed and the balance is restored.
+    const keepTransactions = opts?.keepTransactions === true;
     return this.executeInTransaction(async () => {
       const [receipt] = await this.sqlClient<ReceiptRow[]>`
         SELECT r.* FROM receipts r
@@ -2210,14 +2210,21 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
         );
       }
 
-      if (isRecordMode && receipt.matched_transaction_hash) {
-        // Remove the receipt-generated transaction (active partition only)
-        // and its dedup hash so the slot is clean for future matching.
-        // toctou-ignore: DELETE with atomic EXISTS check; receipt locked above
-        const deletedTxs = await this.sqlClient<Array<{ item_id: string }>>`
-          DELETE FROM transactions t
-          WHERE t.budget_id = ${budgetId}
-            AND t.hash = ${receipt.matched_transaction_hash}
+      if (keepTransactions) {
+        // Keep the receipt's transactions as standalone budget records: detach
+        // the OPEN ones (null their receipt_id - transactions.receipt_id has no
+        // FK, so this is explicit) so they do not dangle on a deleted receipt, and
+        // leave the bank balance and dedup hashes untouched. Scoped to
+        // in_history = false so this never writes to a resolved (history) row -
+        // those keep a dangling receipt_id exactly as the reverse path leaves
+        // them, so neither delete path mutates history. The per-line composition
+        // snapshots (receipt_transaction_lines) cascade with the receipt below.
+        // toctou-ignore: UPDATE with atomic RLS EXISTS; receipt locked above.
+        await this.sqlClient`
+          UPDATE transactions t
+          SET receipt_id = NULL
+          WHERE t.budget_id = ${budgetId}::uuid
+            AND t.receipt_id = ${receiptId}::uuid
             AND t.in_history = false
             AND EXISTS (
               SELECT 1 FROM budget_access ba
@@ -2226,35 +2233,54 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
                 AND ba.accepted_at IS NOT NULL
                 AND ba.permission IN ('edit', 'owner')
             )
-          RETURNING t.item_id
         `;
-        if (deletedTxs.length > 0) {
-          const itemIds = [...new Set(deletedTxs.map((t) => t.item_id))];
-          // row-security-ignore: item ids come from rows deleted under the RLS check above
-          await this.sqlClient`
-            DELETE FROM transaction_hashes th
-            WHERE th.item_id = ANY(${itemIds}::uuid[])
-              AND th.hash = ${receipt.matched_transaction_hash}
+      } else {
+        if (isRecordMode && receipt.matched_transaction_hash) {
+          // Remove the receipt-generated transaction (active partition only)
+          // and its dedup hash so the slot is clean for future matching.
+          // toctou-ignore: DELETE with atomic EXISTS check; receipt locked above
+          const deletedTxs = await this.sqlClient<Array<{ item_id: string }>>`
+            DELETE FROM transactions t
+            WHERE t.budget_id = ${budgetId}
+              AND t.hash = ${receipt.matched_transaction_hash}
+              AND t.in_history = false
+              AND EXISTS (
+                SELECT 1 FROM budget_access ba
+                WHERE ba.budget_id = t.budget_id
+                  AND ba.shared_with_user_id = ${pgUserId}::uuid
+                  AND ba.accepted_at IS NOT NULL
+                  AND ba.permission IN ('edit', 'owner')
+              )
+            RETURNING t.item_id
           `;
+          if (deletedTxs.length > 0) {
+            const itemIds = [...new Set(deletedTxs.map((t) => t.item_id))];
+            // row-security-ignore: item ids come from rows deleted under the RLS check above
+            await this.sqlClient`
+              DELETE FROM transaction_hashes th
+              WHERE th.item_id = ANY(${itemIds}::uuid[])
+                AND th.hash = ${receipt.matched_transaction_hash}
+            `;
+          }
         }
-      }
 
-      // Reverse any itemized receipt postings (Step 3): this receipt's
-      // open-event transactions + hash guards (resolved ones are immutable).
-      // reverseReceiptPostings also reverses the bank-balance impact (D8) unless
-      // the receipt is bank-matched, reading each posting's balance_applied flag.
-      // receipt_id has no FK, so this must be explicit, not a cascade.
-      await reverseReceiptPostings({
-        pgUserId,
-        budgetId,
-        receiptId,
-        sql: this.sqlClient,
-        // Slice 7b-3 / D9: broadcast the restored balance so the before/after toast
-        // fires on delete; queued into this transaction, own-action only.
-        firebaseUid: this.firebaseUid,
-        correlationId: this.correlationId,
-        eventQueue: this.eventQueue,
-      });
+        // Reverse any itemized receipt postings (Step 3): this receipt's
+        // open-event transactions + hash guards (resolved ones are immutable).
+        // reverseReceiptPostings also reverses the bank-balance impact (D8) unless
+        // the receipt is bank-matched, reading each posting's balance_applied flag.
+        // receipt_id has no FK, so this must be explicit, not a cascade.
+        await reverseReceiptPostings({
+          pgUserId,
+          budgetId,
+          receiptId,
+          sql: this.sqlClient,
+          // Slice 7b-3 / D9: broadcast the restored balance so the before/after toast
+          // fires on delete; queued into this transaction, own-action only.
+          firebaseUid: this.firebaseUid,
+          correlationId: this.correlationId,
+          eventQueue: this.eventQueue,
+        });
+      }
 
       // Line items go via ON DELETE CASCADE.
       // toctou-ignore: DELETE after FOR UPDATE lock with RLS in the same transaction

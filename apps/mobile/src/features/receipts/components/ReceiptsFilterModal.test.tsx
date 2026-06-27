@@ -1,7 +1,7 @@
 /**
  * ReceiptsFilterModal - the list filter + sort sheet (Plan 1 7.4).
  * Draft is built locally and committed on Apply; Clear applies an empty query;
- * the draft seeds from the incoming query; Paid-from lists the budget accounts.
+ * the draft seeds from the incoming query.
  */
 
 import React from 'react';
@@ -16,27 +16,6 @@ vi.mock('@/core/components/StandardModalLayout', () => ({
         {children}
       </div>
     ) : null,
-}));
-
-// Stable service reference: useReceipts' modal subscribes to accounts$ in an
-// effect keyed on budgetTrackerService identity, so a fresh object per call
-// would loop. Hoist a single instance (the real one is memoized in context).
-const { mockBudgetTrackerService } = vi.hoisted(() => ({
-  mockBudgetTrackerService: {
-    accounts$: {
-      subscribe: (cb: (a: unknown) => void) => {
-        cb([
-          { id: 'a1', nm: 'Checking', sort: 0 },
-          { id: 'a2', nm: 'Savings', sort: 1 },
-        ]);
-        return { unsubscribe: () => {} };
-      },
-    },
-  },
-}));
-
-vi.mock('@/core/features/app/contexts/AppContext', () => ({
-  useApp: () => ({ budgetTrackerService: mockBudgetTrackerService }),
 }));
 
 vi.mock('@/core/components/InfoPopover', () => ({
@@ -90,20 +69,6 @@ import ReceiptsFilterModal from './ReceiptsFilterModal';
 beforeEach(() => vi.clearAllMocks());
 
 describe('ReceiptsFilterModal', () => {
-  it('lists the budget accounts in the Paid-from select', () => {
-    render(
-      <ReceiptsFilterModal
-        isOpen
-        onClose={vi.fn()}
-        query={{}}
-        onApply={vi.fn()}
-      />,
-    );
-    const account = screen.getByTestId('filter-account') as HTMLSelectElement;
-    expect(account.textContent).toContain('Checking');
-    expect(account.textContent).toContain('Savings');
-  });
-
   it('Apply commits the edited draft (sort + merchant + a filter)', () => {
     const onApply = vi.fn();
     const onClose = vi.fn();

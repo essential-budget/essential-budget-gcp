@@ -29,7 +29,6 @@ const RUN_ID = randomUUID().slice(0, 8);
 let userId: string;
 let outsiderId: string;
 let budgetId: string;
-const ACCT = randomUUID(); // a Paid-from account id (no FK, so any uuid is fine)
 let publishSpy: ReturnType<typeof spyOn>;
 
 const repo = (uid: string) =>
@@ -90,8 +89,8 @@ beforeAll(async () => {
 
   // alpha: oldest, mid price, itemized, unattached.
   await make('alpha', 'Alpha Store', '2026-01-10', 5000, 1);
-  // bravo: not itemized, has a Paid-from account, unattached, cheapest.
-  await make('bravo', 'Bravo Mart', '2026-03-15', 1000, 0, { paidFrom: ACCT });
+  // bravo: not itemized, unattached, cheapest.
+  await make('bravo', 'Bravo Mart', '2026-03-15', 1000, 0);
   // charlie: priciest, attached to an open event (schedule_id + position).
   await make('charlie', 'Charlie Co', '2026-02-20', 9000, 1);
   await sql`UPDATE receipts SET schedule_id = ${randomUUID()}::uuid, "position" = 1 WHERE id = ${ids.charlie}::uuid`;
@@ -165,10 +164,6 @@ describe('receipts list filters', () => {
 
   test('merchant substring (case-insensitive)', async () => {
     expect(await merchantsFrom({ merchant: 'brav' })).toEqual(['Bravo Mart']);
-  });
-
-  test('Paid-from account', async () => {
-    expect(await merchantsFrom({ paidFrom: ACCT })).toEqual(['Bravo Mart']);
   });
 
   test('attachment state', async () => {

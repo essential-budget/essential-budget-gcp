@@ -1,0 +1,160 @@
+// Full-screen custom receipt camera (web/PWA). Sits above everything; the video
+// covers the screen, with a shutter, a tap-to-focus reticle, and a review step.
+.receipt-camera {
+  position: fixed;
+  inset: 0;
+  z-index: 100000;
+  background: #000;
+  display: flex;
+  flex-direction: column;
+  // Clear the status bar / notch.
+  padding-top: env(safe-area-inset-top, 0);
+  padding-bottom: env(safe-area-inset-bottom, 0);
+}
+
+.receipt-camera__close {
+  position: absolute;
+  top: calc(env(safe-area-inset-top, 0) + 8px);
+  right: 8px;
+  z-index: 2;
+  width: 44px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.45);
+  color: #fff;
+  font-size: 24px;
+  cursor: pointer;
+}
+
+.receipt-camera__preview {
+  position: relative;
+  flex: 1;
+  overflow: hidden;
+  touch-action: none;
+}
+
+.receipt-camera__video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  background: #000;
+}
+
+.receipt-camera__starting {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+
+  ion-spinner {
+    width: 44px;
+    height: 44px;
+    --color: #fff;
+  }
+}
+
+// Tap-to-focus reticle: a brief square that pulses where the user tapped.
+.receipt-camera__reticle {
+  position: absolute;
+  width: 72px;
+  height: 72px;
+  margin: -36px 0 0 -36px;
+  border: 2px solid #fff;
+  border-radius: 8px;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.4);
+  pointer-events: none;
+  animation: receipt-camera-focus 0.9s ease-out forwards;
+}
+
+@keyframes receipt-camera-focus {
+  0% {
+    transform: scale(1.4);
+    opacity: 0;
+  }
+  30% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.receipt-camera__hint {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 104px;
+  text-align: center;
+  color: #fff;
+  font-size: 0.85rem;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7);
+  pointer-events: none;
+  padding: 0 16px;
+}
+
+.receipt-camera__shutter {
+  position: absolute;
+  left: 50%;
+  bottom: 28px;
+  transform: translateX(-50%);
+  width: 72px;
+  height: 72px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 4px solid rgba(255, 255, 255, 0.85);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.95);
+  color: #000;
+  font-size: 30px;
+  cursor: pointer;
+
+  &:disabled {
+    opacity: 0.5;
+  }
+}
+
+.receipt-camera__review {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+
+  .zoomable-image {
+    flex: 1;
+    min-height: 0;
+  }
+}
+
+.receipt-camera__review .receipt-camera__hint {
+  position: static;
+  bottom: auto;
+  margin: 8px 0;
+}
+
+.receipt-camera__actions {
+  display: flex;
+  justify-content: center;
+  gap: 16px;
+  padding: 8px 16px calc(env(safe-area-inset-bottom, 0) + 16px);
+}
+
+.receipt-camera__error {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 24px;
+  text-align: center;
+  color: #fff;
+}

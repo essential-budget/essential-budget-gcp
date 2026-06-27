@@ -16,23 +16,45 @@ import {
   fireEvent,
   waitFor,
   within,
+  act,
 } from '@testing-library/react';
 import type {
   Receipt,
   ReceiptLineItem,
 } from '@my-eb-app/shared/schemas/budget-tracker';
 
-const { mockReplaceLines } = vi.hoisted(() => ({
+const { mockReplaceLines, mockPresentAlert } = vi.hoisted(() => ({
   mockReplaceLines: vi.fn(),
+  mockPresentAlert: vi.fn(),
 }));
 
 vi.mock('@/core/components/StandardModalLayout', () => ({
-  default: ({ isOpen, children, footer, onSave, title }: any) =>
+  default: ({
+    isOpen,
+    children,
+    footer,
+    onSave,
+    onClose,
+    canDismiss,
+    title,
+  }: any) =>
     isOpen ? (
       <div data-testid="modal">
         <h1>{title}</h1>
         <button data-testid="save-btn" onClick={onSave}>
           Save
+        </button>
+        <button
+          data-testid="close-btn"
+          onClick={async () => {
+            const ok =
+              typeof canDismiss === 'function'
+                ? await canDismiss()
+                : canDismiss !== false;
+            if (ok) onClose?.();
+          }}
+        >
+          Close
         </button>
         {children}
         <div data-testid="footer">{footer}</div>
@@ -112,6 +134,7 @@ vi.mock('@ionic/react', () => ({
       {children}
     </span>
   ),
+  useIonAlert: () => [mockPresentAlert],
 }));
 
 import ItemizeReceiptDialog from './ItemizeReceiptDialog';
@@ -147,6 +170,7 @@ const noop = () => {};
 beforeEach(() => {
   mockReplaceLines.mockReset();
   mockReplaceLines.mockResolvedValue(receipt);
+  mockPresentAlert.mockReset();
 });
 
 describe('ItemizeReceiptDialog - credit surfacing (Plan 5 Phase 0 step 2)', () => {
@@ -366,5 +390,70 @@ describe('ItemizeReceiptDialog - field clarity (info popovers)', () => {
     expect(screen.getByTestId('tax-code-3').getAttribute('aria-label')).toBe(
       'Tax status: unknown',
     );
+  });
+
+  it('warns before discarding unsaved line edits, and closes on Discard', async () => {
+    mockPresentAlert.mockImplementation((opts: any) =>
+      opts.buttons.find((b: any) => b.text === 'Discard')?.handler?.(),
+    );
+    const onClose = vi.fn();
+    render(
+      <ItemizeReceiptDialog
+        isOpen
+        onClose={onClose}
+        receipt={receipt}
+        lines={[line({ line: 1 })]}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText('Item name line 1'), {
+      target: { value: 'Edited' },
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('close-btn'));
+    });
+    expect(mockPresentAlert).toHaveBeenCalledWith(
+      expect.objectContaining({ header: 'Discard Changes?' }),
+    );
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it('keeps the dialog open when the discard prompt is cancelled', async () => {
+    mockPresentAlert.mockImplementation((opts: any) =>
+      opts.buttons.find((b: any) => b.text === 'Cancel')?.handler?.(),
+    );
+    const onClose = vi.fn();
+    render(
+      <ItemizeReceiptDialog
+        isOpen
+        onClose={onClose}
+        receipt={receipt}
+        lines={[line({ line: 1 })]}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText('Item name line 1'), {
+      target: { value: 'Edited' },
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('close-btn'));
+    });
+    expect(mockPresentAlert).toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('closes without a prompt when there are no unsaved edits', async () => {
+    const onClose = vi.fn();
+    render(
+      <ItemizeReceiptDialog
+        isOpen
+        onClose={onClose}
+        receipt={receipt}
+        lines={[line({ line: 1 })]}
+      />,
+    );
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('close-btn'));
+    });
+    expect(mockPresentAlert).not.toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalled();
   });
 });

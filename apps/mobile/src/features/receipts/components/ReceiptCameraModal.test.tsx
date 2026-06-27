@@ -1,0 +1,128 @@
+import React from 'react';
+import { it, expect, vi, beforeEach } from 'vitest';
+import {
+  render,
+  screen,
+  fireEvent,
+  waitFor,
+  act,
+} from '@testing-library/react';
+
+const { mockCaptureStill, mockBlobToBase64, mockFocusAt, mockGetUserMedia } =
+  vi.hoisted(() => ({
+    mockCaptureStill: vi.fn(),
+    mockBlobToBase64: vi.fn(),
+    mockFocusAt: vi.fn(),
+    mockGetUserMedia: vi.fn(),
+  }));
+
+vi.mock('../utils/cameraCapture', () => ({
+  captureStill: mockCaptureStill,
+  blobToBase64: mockBlobToBase64,
+  focusAt: mockFocusAt,
+  enableContinuousFocus: vi.fn(),
+}));
+vi.mock('@/core/components/ZoomableImage', () => ({
+  default: ({ src, testId }: any) => <img data-testid={testId} src={src} />,
+}));
+vi.mock('@ionic/react', () => ({
+  IonButton: ({ children, onClick, disabled, ...p }: any) => (
+    <button
+      data-testid={p['data-testid']}
+      disabled={disabled}
+      onClick={onClick}
+    >
+      {children}
+    </button>
+  ),
+  IonIcon: () => <span />,
+  IonSpinner: () => <span data-testid="spinner" />,
+}));
+vi.mock('ionicons/icons', () => ({
+  closeOutline: 'close',
+  cameraOutline: 'camera',
+}));
+
+import ReceiptCameraModal from './ReceiptCameraModal';
+
+function fakeStream() {
+  const track = {
+    stop: vi.fn(),
+    getCapabilities: () => ({}),
+    applyConstraints: vi.fn(),
+  };
+  return {
+    getTracks: () => [track],
+    getVideoTracks: () => [track],
+  } as unknown as MediaStream;
+}
+
+beforeEach(() => {
+  mockCaptureStill.mockReset().mockResolvedValue(new Blob(['x']));
+  mockBlobToBase64
+    .mockReset()
+    .mockResolvedValue({ base64: 'AAAA', mimeType: 'image/jpeg' });
+  mockFocusAt.mockReset().mockResolvedValue(true);
+  mockGetUserMedia.mockReset().mockResolvedValue(fakeStream());
+  Object.defineProperty(navigator, 'mediaDevices', {
+    configurable: true,
+    value: { getUserMedia: mockGetUserMedia },
+  });
+  // jsdom: object URLs + media playback aren't implemented.
+  global.URL.createObjectURL = vi.fn(() => 'blob:fake');
+  global.URL.revokeObjectURL = vi.fn();
+  HTMLMediaElement.prototype.play = vi.fn().mockResolvedValue(undefined);
+});
+
+it('opens the stream and reaches the live preview with a shutter', async () => {
+  render(<ReceiptCameraModal isOpen onResult={vi.fn()} />);
+  await waitFor(() => expect(mockGetUserMedia).toHaveBeenCalled());
+  expect(await screen.findByTestId('camera-shutter')).toBeTruthy();
+});
+
+it('capture -> review (zoomable) -> Use returns the still', async () => {
+  const onResult = vi.fn();
+  render(<ReceiptCameraModal isOpen onResult={onResult} />);
+  const shutter = await screen.findByTestId('camera-shutter');
+  await act(async () => {
+    fireEvent.click(shutter);
+  });
+  // Review step shows the captured photo in the zoom viewer.
+  expect(await screen.findByTestId('camera-review-image')).toBeTruthy();
+  await act(async () => {
+    fireEvent.click(screen.getByTestId('camera-use'));
+  });
+  expect(mockBlobToBase64).toHaveBeenCalled();
+  expect(onResult).toHaveBeenCalledWith({
+    base64: 'AAAA',
+    mimeType: 'image/jpeg',
+  });
+});
+
+it('Retake returns to the live preview', async () => {
+  render(<ReceiptCameraModal isOpen onResult={vi.fn()} />);
+  const shutter = await screen.findByTestId('camera-shutter');
+  await act(async () => {
+    fireEvent.click(shutter);
+  });
+  await screen.findByTestId('camera-review');
+  await act(async () => {
+    fireEvent.click(screen.getByTestId('camera-retake'));
+  });
+  expect(await screen.findByTestId('camera-shutter')).toBeTruthy();
+  expect(screen.queryByTestId('camera-review')).toBeNull();
+});
+
+it('Close cancels with a null result', async () => {
+  const onResult = vi.fn();
+  render(<ReceiptCameraModal isOpen onResult={onResult} />);
+  await screen.findByTestId('camera-shutter');
+  fireEvent.click(screen.getByTestId('camera-close'));
+  expect(onResult).toHaveBeenCalledWith(null);
+});
+
+it('shows an error when the camera cannot be opened', async () => {
+  mockGetUserMedia.mockRejectedValue(new Error('denied'));
+  render(<ReceiptCameraModal isOpen onResult={vi.fn()} />);
+  expect(await screen.findByTestId('camera-error')).toBeTruthy();
+});

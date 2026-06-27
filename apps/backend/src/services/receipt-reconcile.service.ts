@@ -167,7 +167,10 @@ export async function detectSettlementCandidates(
   >`
     SELECT r.id, r.merchant_normalized, r.merchant_raw, r.receipt_date,
            r.total_amount, r.tip_amount, r.dismissed_reconciliation_hashes,
-           r.thumbnail_path, r.paid_from_account_id AS account_id
+           r.thumbnail_path,
+           -- "Paid from" was removed; receipts no longer carry an account, so the
+           -- account guard below is inert (a receipt ghost matches on any account).
+           NULL::uuid AS account_id
     FROM receipts r
     INNER JOIN budget_access ba ON ba.budget_id = r.budget_id
     WHERE r.budget_id = ${budgetId}::uuid

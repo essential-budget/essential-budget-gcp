@@ -159,7 +159,6 @@ const UpdateReceiptSchema = z.object({
   tip: z.number().int().nullable().optional(),
   tot: z.number().int().nullable().optional(),
   cur: z.string().length(3).optional(),
-  paidFrom: z.string().uuid().nullable().optional(),
   ver: z.number().int().positive().optional(),
 });
 
@@ -531,14 +530,8 @@ receiptsApp.get(
     const reviewParam = c.req.query('review');
     const notItemizedParam = c.req.query('notItemized');
     // Filters + sort (plan 7.4). Enums are allowlisted (unknown -> default);
-    // account is uuid-guarded so a bad value never reaches a ::uuid cast;
     // merchant is capped to keep the ILIKE bounded.
     const merchant = c.req.query('merchant')?.trim().slice(0, 100) || undefined;
-    const accountParam = c.req.query('account')?.trim();
-    const paidFrom =
-      accountParam && /^[0-9a-fA-F-]{36}$/.test(accountParam)
-        ? accountParam
-        : undefined;
     const attachmentParam = c.req.query('attachment');
     const attachment =
       attachmentParam === 'attached' ||
@@ -561,7 +554,6 @@ receiptsApp.get(
       ...(reviewParam !== undefined && { review: reviewParam === 'true' }),
       ...(notItemizedParam === 'true' && { notItemized: true }),
       ...(merchant && { merchant }),
-      ...(paidFrom && { paidFrom }),
       ...(attachment && { attachment }),
       ...(sort && { sort }),
       ...(dir && { dir }),
@@ -1354,6 +1346,9 @@ receiptsApp.delete(
     const receiptId = c.req.param('receiptId');
     const pgUserId = c.get('pgUserId') as string;
     const verParam = c.req.query('ver');
+    // keepTransactions=true keeps the receipt's posted budget transactions as
+    // standalone records (balance untouched); default reverses them.
+    const keepTransactions = c.req.query('keepTransactions') === 'true';
     const options = getRepositoryOptions(c);
     const receiptRepository = createReceiptRepository(options);
 
@@ -1363,6 +1358,7 @@ receiptsApp.delete(
         budgetId,
         receiptId,
         verParam ? Number(verParam) : undefined,
+        { keepTransactions },
       );
       if (!result) return c.json({ error: 'Receipt not found' }, 404);
       // Post-commit, best-effort; orphan sweep is the backstop

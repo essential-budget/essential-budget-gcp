@@ -3,7 +3,7 @@
  * tab's filter pattern: a draft built locally, applied on demand; the list then
  * fetches server-side (see useReceipts + ReceiptApiService.queryList). Sort:
  * date (default) / amount / merchant, direction-toggleable. Filters: linking
- * (attachment) state, merchant, Paid-from account, not-itemized, needs-review.
+ * (attachment) state, merchant, not-itemized, needs-review.
  */
 
 import React, { useEffect, useState } from 'react';
@@ -18,8 +18,6 @@ import {
 } from '@ionic/react';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import InfoPopover from '@/core/components/InfoPopover';
-import { useApp } from '@/core/features/app/contexts/AppContext';
-import type { Account } from '@my-eb-app/shared/types/budget-tracker';
 import type { ReceiptListQuery } from '../services/ReceiptApiService';
 import '../receipts.scss';
 
@@ -44,8 +42,6 @@ const ReceiptsFilterModal: React.FC<ReceiptsFilterModalProps> = ({
   query,
   onApply,
 }) => {
-  const { budgetTrackerService } = useApp();
-  const [accounts, setAccounts] = useState<Account[]>([]);
   const [draft, setDraft] = useState<ReceiptListQuery>(query);
 
   // Re-seed the draft whenever the sheet opens, so an edit the user backed out
@@ -54,19 +50,8 @@ const ReceiptsFilterModal: React.FC<ReceiptsFilterModalProps> = ({
     if (isOpen) setDraft(query);
   }, [isOpen, query]);
 
-  useEffect(() => {
-    const sub = budgetTrackerService.accounts$.subscribe(
-      (next: Account[] | null) => setAccounts(next ?? []),
-    );
-    return () => sub.unsubscribe();
-  }, [budgetTrackerService]);
-
   const set = (patch: Partial<ReceiptListQuery>) =>
     setDraft((d) => ({ ...d, ...patch }));
-
-  const sortedAccounts = [...accounts].sort(
-    (a, b) => (a.sort ?? 0) - (b.sort ?? 0),
-  );
 
   return (
     <StandardModalLayout
@@ -143,26 +128,6 @@ const ReceiptsFilterModal: React.FC<ReceiptsFilterModalProps> = ({
             }
             data-testid="filter-merchant"
           />
-        </IonItem>
-        <IonItem>
-          <IonSelect
-            label="Paid from"
-            interface="popover"
-            value={draft.account ?? 'any'}
-            onIonChange={(e) =>
-              set({
-                account: e.detail.value === 'any' ? undefined : e.detail.value,
-              })
-            }
-            data-testid="filter-account"
-          >
-            <IonSelectOption value="any">Any account</IonSelectOption>
-            {sortedAccounts.map((a) => (
-              <IonSelectOption key={a.id} value={a.id}>
-                {a.nm}
-              </IonSelectOption>
-            ))}
-          </IonSelect>
         </IonItem>
         <IonItem>
           <IonToggle

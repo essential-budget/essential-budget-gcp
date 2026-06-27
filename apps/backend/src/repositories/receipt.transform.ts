@@ -33,7 +33,6 @@ export function receiptRowToFrontend(row: ReceiptRow): Receipt {
     ...(row.matched_transaction_hash && {
       txHash: row.matched_transaction_hash,
     }),
-    ...(row.paid_from_account_id && { paidFrom: row.paid_from_account_id }),
     dismissed: row.dismissed_reconciliation_hashes ?? [],
     pst: row.parse_status.trim() as ReceiptParseStatus,
     ...(row.parse_error && { perr: row.parse_error }),

@@ -116,7 +116,6 @@ export interface ReceiptListQuery {
   dir?: 'asc' | 'desc';
   attachment?: 'attached' | 'resolved' | 'unattached';
   merchant?: string;
-  account?: string;
   notItemized?: boolean;
   review?: boolean;
 }
@@ -128,7 +127,6 @@ export function isActiveReceiptQuery(q: ReceiptListQuery): boolean {
   return Boolean(
     q.attachment ||
       q.merchant ||
-      q.account ||
       q.notItemized ||
       q.review ||
       (q.sort && q.sort !== 'date') ||
@@ -428,7 +426,6 @@ export class ReceiptApiService {
     if (query.dir) params.set('dir', query.dir);
     if (query.attachment) params.set('attachment', query.attachment);
     if (query.merchant) params.set('merchant', query.merchant);
-    if (query.account) params.set('account', query.account);
     if (query.notItemized) params.set('notItemized', 'true');
     if (query.review) params.set('review', 'true');
     params.set('limit', String(limit));
@@ -915,11 +912,14 @@ export class ReceiptApiService {
   async delete(
     budgetId: string,
     receiptId: string,
-    opts?: ApiCallOptions,
+    opts?: ApiCallOptions & { keepTransactions?: boolean },
   ): Promise<void> {
+    // keepTransactions=true keeps the receipt's posted budget transactions as
+    // standalone records (balance untouched); default reverses them + restores it.
+    const query = opts?.keepTransactions ? '?keepTransactions=true' : '';
     await this.apiClient.request(
       'DELETE',
-      `/api/budgets/${budgetId}/receipts/${receiptId}`,
+      `/api/budgets/${budgetId}/receipts/${receiptId}${query}`,
       undefined,
       { correlationId: opts?.correlationId },
     );

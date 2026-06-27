@@ -5,7 +5,13 @@
  * footer. Tax allocation is computed at render time and never persisted.
  */
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   IonCheckbox,
   IonInput,
@@ -13,6 +19,7 @@ import {
   IonLabel,
   IonList,
   IonNote,
+  useIonAlert,
 } from '@ionic/react';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import InfoPopover from '@/core/components/InfoPopover';
@@ -80,7 +87,15 @@ const ItemizeReceiptDialog: React.FC<ItemizeReceiptDialogProps> = ({
   onSaved,
 }) => {
   const { requestOrThrow } = useApiRequest();
+  const [presentAlert] = useIonAlert();
   const [editableLines, setEditableLines] = useState<EditableLine[]>([]);
+  // True while a save-triggered close is in flight, so the discard guard does not
+  // prompt on the programmatic close that follows a successful save.
+  const isClosingRef = useRef(false);
+
+  useEffect(() => {
+    if (isOpen) isClosingRef.current = false;
+  }, [isOpen]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -135,39 +150,83 @@ const ItemizeReceiptDialog: React.FC<ItemizeReceiptDialogProps> = ({
     );
   };
 
+  // Any per-line edit (name, price, credit, or deductible) vs the loaded lines.
+  // The tax marker is read-only, so it is not part of the comparison.
+  const isDirty = useMemo(
+    () =>
+      editableLines.some((el) => {
+        const orig = lines.find((l) => l.id === el.id);
+        if (!orig) return true;
+        return (
+          el.nm !== (orig.nm ?? orig.raw) ||
+          el.totDollars !== centsToDollars(orig.tot) ||
+          el.disc !== orig.disc ||
+          el.ded !== orig.ded
+        );
+      }),
+    [editableLines, lines],
+  );
+
+  // Warn before discarding unsaved edits (matches the app's modal discard flow).
+  const confirmDiscard = useCallback(async (): Promise<boolean> => {
+    if (isClosingRef.current || !isDirty) return true;
+    return new Promise((resolve) => {
+      presentAlert({
+        header: 'Discard Changes?',
+        message:
+          'You have unsaved changes. Are you sure you want to discard them?',
+        buttons: [
+          { text: 'Cancel', role: 'cancel', handler: () => resolve(false) },
+          {
+            text: 'Discard',
+            role: 'destructive',
+            handler: () => resolve(true),
+          },
+        ],
+      });
+    });
+  }, [isDirty, presentAlert]);
+
   const handleSave = async () => {
-    const updated = await requestOrThrow(
-      (opts) =>
-        receiptApiService.replaceLines(
-          receipt.bgt,
-          receipt.id,
-          editableLines.map((l) => ({
-            line: l.line,
-            raw: l.raw,
-            nm: l.nm || undefined,
-            brand: l.brand,
-            prod: l.prod,
-            qty: l.qty,
-            unit: l.unit,
-            unitPrice: l.unitPrice,
-            tot: dollarsToCents(l.totDollars),
-            disc: l.disc,
-            catHint: l.catHint,
-            taxable: l.taxable,
-            ded: l.ded,
-            taxonomyVer: l.taxonomyVer,
-          })),
-          receipt.ver,
-          opts,
-        ),
-      {
-        context: 'save receipt line items',
-        awaitSSEConfirmation: true,
-        showErrorToast: false,
-      },
-    );
-    if (updated) onSaved?.(updated);
-    onClose();
+    isClosingRef.current = true;
+    try {
+      const updated = await requestOrThrow(
+        (opts) =>
+          receiptApiService.replaceLines(
+            receipt.bgt,
+            receipt.id,
+            editableLines.map((l) => ({
+              line: l.line,
+              raw: l.raw,
+              nm: l.nm || undefined,
+              brand: l.brand,
+              prod: l.prod,
+              qty: l.qty,
+              unit: l.unit,
+              unitPrice: l.unitPrice,
+              tot: dollarsToCents(l.totDollars),
+              disc: l.disc,
+              catHint: l.catHint,
+              taxable: l.taxable,
+              ded: l.ded,
+              taxonomyVer: l.taxonomyVer,
+            })),
+            receipt.ver,
+            opts,
+          ),
+        {
+          context: 'save receipt line items',
+          awaitSSEConfirmation: true,
+          showErrorToast: false,
+        },
+      );
+      if (updated) onSaved?.(updated);
+      onClose();
+    } catch (e) {
+      // Save failed: re-arm the discard guard so a later close still prompts.
+      isClosingRef.current = false;
+      throw e;
+    }
   };
 
   return (
@@ -176,6 +235,7 @@ const ItemizeReceiptDialog: React.FC<ItemizeReceiptDialogProps> = ({
       onClose={onClose}
       title="Itemize Receipt"
       onSave={handleSave}
+      canDismiss={confirmDiscard}
       footer={
         <div
           className="receipt-itemize-footer"
@@ -290,30 +350,33 @@ const ItemizeReceiptDialog: React.FC<ItemizeReceiptDialogProps> = ({
                   </div>
                 </div>
                 <div className="receipt-itemize-line__meta">
-                  <IonNote
-                    data-testid={`tax-code-${line.line}`}
-                    className="receipt-itemize-taxcode"
-                    title={
-                      line.taxable === true
-                        ? 'Taxable'
+                  <span className="receipt-line-flag">
+                    <span className="receipt-line-flag__label">Sales tax</span>
+                    <IonNote
+                      data-testid={`tax-code-${line.line}`}
+                      className="receipt-itemize-taxcode"
+                      title={
+                        line.taxable === true
+                          ? 'Taxable'
+                          : line.taxable === false
+                            ? 'Tax-free'
+                            : 'Tax status unknown'
+                      }
+                      aria-label={
+                        line.taxable === true
+                          ? 'Tax status: taxable'
+                          : line.taxable === false
+                            ? 'Tax status: tax-free'
+                            : 'Tax status: unknown'
+                      }
+                    >
+                      {line.taxable === true
+                        ? 'T'
                         : line.taxable === false
-                          ? 'Tax-free'
-                          : 'Tax status unknown'
-                    }
-                    aria-label={
-                      line.taxable === true
-                        ? 'Tax status: taxable'
-                        : line.taxable === false
-                          ? 'Tax status: tax-free'
-                          : 'Tax status: unknown'
-                    }
-                  >
-                    {line.taxable === true
-                      ? 'T'
-                      : line.taxable === false
-                        ? 'F'
-                        : '-'}
-                  </IonNote>
+                          ? 'F'
+                          : '-'}
+                    </IonNote>
+                  </span>
                   <span
                     className={`receipt-line-flag${isCredit ? ' receipt-line-flag--credit' : ''}`}
                     data-testid={`credit-flag-${line.line}`}

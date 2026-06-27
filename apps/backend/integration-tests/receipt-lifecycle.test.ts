@@ -673,7 +673,6 @@ describe('backup: receipts, line items, and aliases roundtrip', () => {
       tax: 160,
       fp: 'fp-backup-1',
       img: `receipts/${seed.budgetId}/backup.jpg`,
-      paidFrom: seed.accountId,
       schId: seed.scheduleId,
       pos: 1,
     });
@@ -700,7 +699,6 @@ describe('backup: receipts, line items, and aliases roundtrip', () => {
     expect(exported.mer).toBe('Walmart');
     expect(exported.dt).toBe('2026-06-08');
     expect(exported.tot).toBe(2159);
-    expect(exported.paidFromAccount).toBe('Checking');
     expect(exported.lines).toHaveLength(2);
     expect(exported.lines![0].ded).toBe(true);
     expect(backup!.merchantAliases).toEqual([
@@ -727,12 +725,6 @@ describe('backup: receipts, line items, and aliases roundtrip', () => {
     expect(restored.lineCount).toBe(2);
     expect(restored.schId).toBeUndefined(); // restores unattached
     expect(restored.histId).toBeUndefined();
-    // paidFrom remapped to the RESTORED budget's Checking account
-    const [restoredAccount] = await sql<Array<{ id: string }>>`
-      SELECT id FROM accounts
-      WHERE budget_id = ${result.budgetId} AND name = 'Checking'
-    `;
-    expect(restored.paidFrom).toBe(restoredAccount.id);
 
     const aliases = await sql<Array<{ confirmed_count: number }>>`
       SELECT confirmed_count FROM merchant_aliases

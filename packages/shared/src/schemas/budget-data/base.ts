@@ -246,7 +246,6 @@ export const baseReceiptLineItemBackupSchema = z
  * survive restore), so event attachments (schedule/position/history) and
  * transaction hashes are intentionally NOT included - receipts restore
  * unattached with full parsed data, line items, and image references.
- * `paidFromAccount` carries the account NAME and is remapped on restore.
  * Images are not embedded; `img`/`thumb` restore by Storage reference.
  */
 export const baseReceiptBackupSchema = z
@@ -273,7 +272,6 @@ export const baseReceiptBackupSchema = z
     conf: z.number().optional(),
     corrected: z.boolean().optional(),
     fp: z.string().optional(),
-    paidFromAccount: z.string().optional(),
     lines: z.array(baseReceiptLineItemBackupSchema).optional(),
   })
   .strip();

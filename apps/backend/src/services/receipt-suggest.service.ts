@@ -275,7 +275,6 @@ export async function computeReceiptSuggestions(
       AND t.date BETWEEN ${windowStart} AND ${windowEnd}
       AND ba.shared_with_user_id = ${pgUserId}::uuid
       AND ba.accepted_at IS NOT NULL
-      ${receipt.paidFrom ? deps.sql`AND i.account_id = ${receipt.paidFrom}::uuid` : deps.sql``}
   `;
 
   // Learned aliases for this merchant (7.7 feeds 7.3 stage 1)
@@ -443,9 +442,8 @@ export async function computeReceiptSuggestions(
       description: receipt.mer ?? merchant,
       amount: receipt.tot,
     };
-    const matcherAccounts: AutoResolveAccount[] = data.accounts
-      .filter((account) => !receipt.paidFrom || account.id === receipt.paidFrom)
-      .map((account) => {
+    const matcherAccounts: AutoResolveAccount[] = data.accounts.map(
+      (account) => {
         const accountEvents: AutoResolveEvent[] = openEvents
           .filter((event) => event.item!.act === account.id)
           .map((event) => {
@@ -477,7 +475,8 @@ export async function computeReceiptSuggestions(
           transactions: [receiptTx],
           events: accountEvents,
         };
-      });
+      },
+    );
 
     const matchResult = computeAutoResolveMatches({
       accounts: matcherAccounts,

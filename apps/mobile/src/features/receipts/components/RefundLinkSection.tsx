@@ -195,6 +195,7 @@ const RefundLinkSection: React.FC<RefundLinkSectionProps> = ({
               </IonLabel>
               <IonButton
                 slot="end"
+                className="receipt-link-action"
                 onClick={() => void link(suggestion.originalId)}
                 data-testid="refund-suggestion-apply"
               >
@@ -217,6 +218,7 @@ const RefundLinkSection: React.FC<RefundLinkSectionProps> = ({
             <IonButton
               slot="end"
               fill="outline"
+              className="receipt-link-action"
               onClick={() => setPickerOpen(true)}
               data-testid="refund-link-open"
             >

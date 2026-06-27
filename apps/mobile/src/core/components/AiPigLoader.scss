@@ -1,0 +1,71 @@
+// The animated "eb pig" AI loading indicator. Extracted from StandardModalLayout
+// so modals and full pages share one waiting state for AI work.
+
+// Full-cover, semi-transparent overlay that centers the pig card over content.
+.ai-pig-loader__overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(var(--ion-background-color-rgb, 0, 0, 0), 0.4);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 10;
+
+  // On tall screens (desktop), sit in the upper third instead of dead center.
+  @media (min-height: 600px) {
+    align-items: flex-start;
+    padding-top: 20vh;
+  }
+}
+
+.ai-pig-loader__card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  background: var(--ion-card-background, var(--ion-background-color));
+  padding: 2rem 2rem 1rem 2rem;
+  gap: 2rem;
+  border-radius: 16px;
+  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.3);
+  min-width: 320px;
+}
+
+.ai-pig-loader__pig-container {
+  position: relative;
+  overflow: visible;
+  padding: 10px; // Account for the spinner's negative offset.
+  margin-top: 1rem;
+}
+
+.ai-pig-loader__spinner {
+  position: absolute;
+  top: -10px;
+  left: -10px;
+  right: -10px;
+  bottom: -10px;
+  border-radius: 50%;
+  animation: ai-pig-loader-spin 1s linear infinite;
+}
+
+.ai-pig-loader__message {
+  font-size: 1rem;
+  color: var(--ion-text-color);
+  max-width: 280px;
+}
+
+.ai-pig-loader__subtext {
+  font-size: 0.85rem;
+  color: var(--ion-color-medium);
+  max-width: 280px;
+  margin-top: -1rem;
+}
+
+@keyframes ai-pig-loader-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

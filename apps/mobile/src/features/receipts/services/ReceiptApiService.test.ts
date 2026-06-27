@@ -617,7 +617,6 @@ describe('community read endpoints (URL construction)', () => {
         dir: 'asc',
         attachment: 'unattached',
         merchant: 'walmart',
-        account: 'a1',
         notItemized: true,
         review: true,
       },
@@ -631,7 +630,6 @@ describe('community read endpoints (URL construction)', () => {
       'dir=asc',
       'attachment=unattached',
       'merchant=walmart',
-      'account=a1',
       'notItemized=true',
       'review=true',
       'limit=200',
@@ -680,7 +678,6 @@ describe('isActiveReceiptQuery', () => {
     expect(isActiveReceiptQuery({ sort: 'amount' })).toBe(true);
     expect(isActiveReceiptQuery({ dir: 'asc' })).toBe(true);
     expect(isActiveReceiptQuery({ merchant: 'x' })).toBe(true);
-    expect(isActiveReceiptQuery({ account: 'a1' })).toBe(true);
     expect(isActiveReceiptQuery({ attachment: 'unattached' })).toBe(true);
     expect(isActiveReceiptQuery({ notItemized: true })).toBe(true);
     expect(isActiveReceiptQuery({ review: true })).toBe(true);
@@ -772,5 +769,33 @@ describe('synthetic SSE-created placeholder priority', () => {
     const row = service.currentList?.receipts.find((r) => r.id === 'r-1');
     expect(row?.cur).toBe('CAD');
     expect(row?.mer).toBe('Real Store');
+  });
+});
+
+describe('delete (keepTransactions query)', () => {
+  let service: ReceiptApiService;
+  beforeEach(() => {
+    service = ReceiptApiService.getInstance();
+    mockApiClient.request.mockReset().mockResolvedValue(undefined);
+  });
+
+  it('omits the query by default (transactions are reversed server-side)', async () => {
+    await service.delete('b-1', 'r-1');
+    expect(mockApiClient.request).toHaveBeenCalledWith(
+      'DELETE',
+      '/api/budgets/b-1/receipts/r-1',
+      undefined,
+      expect.anything(),
+    );
+  });
+
+  it('appends keepTransactions=true when keeping the transactions', async () => {
+    await service.delete('b-1', 'r-2', { keepTransactions: true });
+    expect(mockApiClient.request).toHaveBeenCalledWith(
+      'DELETE',
+      '/api/budgets/b-1/receipts/r-2?keepTransactions=true',
+      undefined,
+      expect.anything(),
+    );
   });
 });

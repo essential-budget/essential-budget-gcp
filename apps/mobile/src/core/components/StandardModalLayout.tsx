@@ -5,7 +5,7 @@ import React, {
   useEffect,
   useRef,
 } from 'react';
-import { IonContent, IonModal, IonSpinner, IonIcon } from '@ionic/react';
+import { IonContent, IonModal, IonSpinner } from '@ionic/react';
 import {
   closeOutline,
   saveOutline,
@@ -14,7 +14,7 @@ import {
   expandOutline,
 } from 'ionicons/icons';
 import { EBToolbar, type EBToolbarItem } from '@/core/components/EBToolbar';
-import { useTheme } from '@/core/contexts/ThemeContext';
+import AiPigLoader from '@/core/components/AiPigLoader';
 import { useAppToast } from '@/core/hooks/useAppToast';
 import './StandardModalLayout.scss';
 
@@ -94,8 +94,6 @@ export default function StandardModalLayout({
 }: StandardModalLayoutProps) {
   const { present: presentToast } = useAppToast();
   const [internalIsLoading, setInternalIsLoading] = useState(false);
-  const { palette } = useTheme();
-  const primaryColor = palette.pal[0];
 
   // Combined loading state: external prop OR internal async operation
   const isLoading = externalIsLoading || internalIsLoading;
@@ -314,44 +312,14 @@ export default function StandardModalLayout({
       />
       <IonContent>
         {children}
-        {isLoading && (
-          <div className="standard-modal-layout__loading-overlay">
-            {loadingIndicator === 'ai-pig' ? (
-              <div className="standard-modal-layout__ai-loading">
-                <div className="standard-modal-layout__ai-pig-container">
-                  <IonIcon
-                    src="/eb-pig-animated.svg?v=1"
-                    style={{
-                      width: '120px',
-                      height: '105px',
-                      margin: '22px',
-                      color: primaryColor,
-                    }}
-                  />
-                  <div
-                    className="standard-modal-layout__ai-spinner"
-                    style={{
-                      border: `5px solid ${primaryColor}30`,
-                      borderTopColor: primaryColor,
-                    }}
-                  />
-                </div>
-                {loadingMessage && (
-                  <p className="standard-modal-layout__ai-message">
-                    {loadingMessage}
-                  </p>
-                )}
-                {loadingSubtext && (
-                  <p className="standard-modal-layout__ai-subtext">
-                    {loadingSubtext}
-                  </p>
-                )}
-              </div>
-            ) : (
+        {isLoading &&
+          (loadingIndicator === 'ai-pig' ? (
+            <AiPigLoader message={loadingMessage} subtext={loadingSubtext} />
+          ) : (
+            <div className="standard-modal-layout__loading-overlay">
               <IonSpinner name="crescent" />
-            )}
-          </div>
-        )}
+            </div>
+          ))}
       </IonContent>
       {footer}
     </IonModal>

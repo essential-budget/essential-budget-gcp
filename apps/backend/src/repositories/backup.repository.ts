@@ -43,7 +43,6 @@ interface ImportResult {
 // regenerate with db:generate-types after migration 074 and swap these out)
 interface ReceiptBackupRow {
   id: string;
-  paid_from_account_id: string | null;
   parse_status: string;
   merchant_raw: string | null;
   merchant_normalized: string | null;
@@ -359,13 +358,9 @@ export class BackupRepository extends BaseRepository<unknown> {
       }),
       // Receipts (receipt plan 1 section 6): parsed data, line items, and
       // image references. The backup format is name-based, so event
-      // attachments cannot survive restore and are not exported; paidFrom
-      // is exported as the account NAME and remapped on restore.
+      // attachments cannot survive restore and are not exported.
       ...(receiptRows.length > 0 && {
         receipts: receiptRows.map((r) => {
-          const paidFromAccount = r.paid_from_account_id
-            ? accounts.find((a) => a.id === r.paid_from_account_id)?.name
-            : undefined;
           const receiptDate = r.receipt_date
             ? this.normalizeDateToNoonUTC(r.receipt_date)
             : null;
@@ -419,7 +414,6 @@ export class BackupRepository extends BaseRepository<unknown> {
                 : undefined,
             corrected: r.user_corrected,
             fp: r.fingerprint ?? undefined,
-            paidFromAccount,
             ...(lines.length > 0 && { lines }),
           };
         }),
@@ -838,7 +832,7 @@ export class BackupRepository extends BaseRepository<unknown> {
       // section 6). Receipts restore UNATTACHED: the name-based backup
       // format cannot preserve schedule/history identity. Images restore
       // by Storage reference; a missing object renders as the "image
-      // unavailable" placeholder. paidFrom is remapped by account name.
+      // unavailable" placeholder.
       if (
         validatedData.receipts?.length ||
         validatedData.merchantAliases?.length
@@ -846,9 +840,6 @@ export class BackupRepository extends BaseRepository<unknown> {
         const receiptRepo = createReceiptRepository(suppressedOptions);
 
         for (const receiptData of validatedData.receipts ?? []) {
-          const paidFrom = receiptData.paidFromAccount
-            ? accountIdMap[receiptData.paidFromAccount]
-            : undefined;
           const created = await receiptRepo.create(userId, budgetId, {
             pst: receiptData.pst,
             mer: receiptData.mer,
@@ -878,7 +869,6 @@ export class BackupRepository extends BaseRepository<unknown> {
             conf: receiptData.conf,
             corrected: receiptData.corrected,
             fp: receiptData.fp,
-            paidFrom,
             // Fix C (migration 091): a restored/imported receipt is a recovered
             // RECORD, not an original capture, so it must never feed the shared
             // community price pool. Re-ingesting the same real purchase would

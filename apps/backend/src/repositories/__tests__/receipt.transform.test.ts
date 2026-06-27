@@ -105,7 +105,6 @@ describe('receiptRowToFrontend', () => {
     expect(receipt.pos).toBe(3);
     expect(receipt.mode).toBe('A');
     expect(receipt.txHash).toBe('abcdef0123456789');
-    expect(receipt.paidFrom).toBe('a-1');
     expect(receipt.pst).toBe('C');
     expect(receipt.mer).toBe('Walmart');
     expect(receipt.merN).toBe('WALMART');

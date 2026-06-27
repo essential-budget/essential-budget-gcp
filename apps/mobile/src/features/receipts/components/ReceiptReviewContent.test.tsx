@@ -106,6 +106,11 @@ vi.mock('@/core/components/IconButton', () => ({
 vi.mock('@/core/components/FieldLabel', () => ({
   default: ({ label }: any) => <span>{label}</span>,
 }));
+vi.mock('@/core/components/AiPigLoader', () => ({
+  default: ({ message, testId }: any) => (
+    <div data-testid={testId}>{message}</div>
+  ),
+}));
 vi.mock('@ionic/react', () => ({
   IonButton: ({ children, onClick, ...p }: any) => (
     <button onClick={onClick} data-testid={p['data-testid']}>
@@ -264,13 +269,13 @@ it('maximizes the receipt image to fullscreen via the expand button', async () =
   const expand = await screen.findByTestId('receipt-image-expand');
   fireEvent.click(expand);
   expect(mockShowFullscreen).toHaveBeenCalledTimes(1);
-  // The overlay content is the receipt image, sized to fit the viewport box.
+  // The overlay content is the zoomable receipt image.
   const content = mockShowFullscreen.mock.calls[0][0] as React.ReactElement<{
     src: string;
-    className: string;
+    testId: string;
   }>;
   expect(content.props.src).toContain('r1.jpg');
-  expect(content.props.className).toBe('receipt-fullscreen-image');
+  expect(content.props.testId).toBe('receipt-fullscreen-zoom');
 });
 
 it('shows the needs-review note for a flagged scan', async () => {
@@ -336,7 +341,7 @@ it('shows the deductible summary when lines are flagged', async () => {
   expect(line.textContent).toContain('Deductible');
 });
 
-it('save() persists the edited fields with the current version and then leaves', async () => {
+it('save() persists the edited fields with the current version and stays (no navigation)', async () => {
   const ref = React.createRef<ReceiptReviewContentHandle>();
   const onDone = vi.fn();
   render(
@@ -358,7 +363,37 @@ it('save() persists the edited fields with the current version and then leaves',
     expect.objectContaining({ ver: 2, mer: 'Store', sub: 900, tot: 1000 }),
     expect.anything(),
   );
-  expect(onDone).toHaveBeenCalled();
+  // Navigation is the page's call now (Save stays in place to commit the split).
+  expect(onDone).not.toHaveBeenCalled();
+});
+
+it('reports dirty when a field changes and clean again after save', async () => {
+  const ref = React.createRef<ReceiptReviewContentHandle>();
+  const onDirtyChange = vi.fn();
+  render(
+    <ReceiptReviewContent
+      ref={ref}
+      budgetId="b1"
+      receiptId="r1"
+      onDone={vi.fn()}
+      onDirtyChange={onDirtyChange}
+    />,
+  );
+  const merchant = await screen.findByLabelText('Merchant');
+  // Freshly loaded -> clean.
+  await waitFor(() => expect(onDirtyChange).toHaveBeenLastCalledWith(false));
+
+  // Editing a field reports dirty.
+  fireEvent.change(merchant, { target: { value: 'Edited' } });
+  await waitFor(() => expect(onDirtyChange).toHaveBeenLastCalledWith(true));
+
+  // Saving swaps in the server row (updatedReceipt has mer 'Store Renamed'); the
+  // edited field still differs from it, so it stays dirty until the value matches.
+  fireEvent.change(merchant, { target: { value: 'Store Renamed' } });
+  await act(async () => {
+    await ref.current!.save();
+  });
+  await waitFor(() => expect(onDirtyChange).toHaveBeenLastCalledWith(false));
 });
 
 it('save() is a no-op before the detail has loaded', async () => {

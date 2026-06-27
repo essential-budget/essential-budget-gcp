@@ -173,3 +173,42 @@ describe('ReceiptRepository balance-reversal broadcast (D9 / slice 7b-3)', () =>
     expect(accts[0].balanceSource).toBe('receipt');
   });
 });
+
+describe('ReceiptRepository.delete keepTransactions branch', () => {
+  it('detaches the postings (nulls receipt_id) and reverses no balance', async () => {
+    const queries: string[] = [];
+    const sql = ((strings: TemplateStringsArray) => {
+      const q = strings.join(' ');
+      queries.push(q);
+      if (/FROM receipts r/.test(q)) return Promise.resolve([receiptRow]);
+      return Promise.resolve([]);
+    }) as unknown as postgres.TransactionSql;
+    const queue: DataChangeEvent[] = [];
+    const r = createReceiptRepository({
+      transactionClient: sql,
+      firebaseUid: 'fb-uid',
+      correlationId: 'cid',
+      eventQueue: queue,
+    });
+
+    const out = await r.delete(PG_USER, BUDGET, RECEIPT, undefined, {
+      keepTransactions: true,
+    });
+
+    expect(out).toEqual({ imagePaths: [] });
+    // Detached the OPEN transactions (null receipt_id, scoped to in_history =
+    // false) instead of reversing them; a resolved/history row is never written.
+    expect(
+      queries.some((q) =>
+        /UPDATE transactions t[\s\S]*SET receipt_id = NULL[\s\S]*in_history = false/.test(
+          q,
+        ),
+      ),
+    ).toBe(true);
+    expect(queries.some((q) => /DELETE FROM transactions t/.test(q))).toBe(
+      false,
+    );
+    // No balance moved -> no account-update broadcast.
+    expect(accountEvents(queue)).toHaveLength(0);
+  });
+});

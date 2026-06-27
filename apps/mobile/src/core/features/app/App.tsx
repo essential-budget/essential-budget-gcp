@@ -144,6 +144,7 @@ import { ConnectionToast } from '../../components/ConnectionToast';
 import { StaleDataIndicator } from '../../components/StaleDataIndicator';
 import { dataSyncSSE } from '@/services/DataSyncSSEService';
 import { FullscreenOverlayProvider } from '@/core/contexts/FullscreenOverlayContext';
+import { ReceiptCameraProvider } from '@/features/receipts/components/ReceiptCameraProvider';
 
 // Preconnect to Google Fonts for faster font loading when themes are applied
 preconnectGoogleFonts();
@@ -882,8 +883,10 @@ const App: React.FC = () => {
                     <IonReactRouter>
                       <NavigationBridge />
                       <FullscreenOverlayProvider>
-                        <AppContent />
-                        <BalanceChangeToastMount />
+                        <ReceiptCameraProvider>
+                          <AppContent />
+                          <BalanceChangeToastMount />
+                        </ReceiptCameraProvider>
                       </FullscreenOverlayProvider>
                       <div id="portal-root" className={darkClasses.join(' ')} />
                     </IonReactRouter>

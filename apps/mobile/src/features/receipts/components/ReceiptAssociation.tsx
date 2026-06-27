@@ -22,7 +22,14 @@
  * renders nothing.
  */
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, {
+  forwardRef,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useState,
+} from 'react';
 import {
   IonButton,
   IonCheckbox,
@@ -42,7 +49,9 @@ import type {
   SetProductMapping,
 } from '@my-eb-app/shared/schemas/budget-tracker';
 import { useProductMappings } from '@/features/shopping/hooks/useProductMappings';
-import InfoPopover from '@/core/components/InfoPopover';
+import FieldLabel from '@/core/components/FieldLabel';
+import AiPigLoader from '@/core/components/AiPigLoader';
+import { useAppToast } from '@/core/hooks/useAppToast';
 import { subscriptionService } from '@/core/features/subscription/services/SubscriptionService';
 import { SubscribeToPremiumModal } from '@/core/features/subscription/components/SubscribeToPremiumModal';
 import { useReceiptAssociation } from '../hooks/useReceiptAssociation';
@@ -60,13 +69,45 @@ interface ReceiptAssociationProps {
    * that exact event. The user can still re-target via the picker.
    */
   targetEvent?: { schId: string; pos: number };
+  /**
+   * Reports the split's commit-readiness to the host page so the single toolbar
+   * Save can drive (and gate) the "add to budget" action - there is no longer a
+   * confirm button down here. Fires on every change to the proposal / mapping.
+   */
+  onStateChange?: (state: AssociationCommitState) => void;
 }
 
-const ReceiptAssociation: React.FC<ReceiptAssociationProps> = ({
-  budgetId,
-  receiptId,
-  targetEvent,
-}) => {
+/** The split's commit-readiness, surfaced to the host page's toolbar Save. */
+export interface AssociationCommitState {
+  /** The receipt has product lines to associate at all. */
+  itemized: boolean;
+  /** Lines still missing a budget Item target (Save stays disabled while > 0). */
+  unmappedCount: number;
+  /** Ready to post (or re-post) the split to the budget right now. */
+  canCommit: boolean;
+  /** The user changed the split since it loaded / since it was last posted. */
+  dirty: boolean;
+  /**
+   * The split is already posted to the budget (transactions exist). Drives the
+   * delete dialog's keep-or-delete-transactions choice on the host page.
+   */
+  posted: boolean;
+  /** Why the split is not yet committable, for inline guidance (else null). */
+  reason: string | null;
+}
+
+export interface ReceiptAssociationHandle {
+  /**
+   * Post (or re-post) the itemized split if it is ready. Resolves to whether it
+   * actually committed to the budget. A no-op (returns false) when not ready.
+   */
+  commit: () => Promise<boolean>;
+}
+
+const ReceiptAssociation = forwardRef<
+  ReceiptAssociationHandle,
+  ReceiptAssociationProps
+>(({ budgetId, receiptId, targetEvent, onStateChange }, ref) => {
   const { proposal, loading, error, reload, confirm } = useReceiptAssociation(
     budgetId,
     receiptId,
@@ -88,7 +129,7 @@ const ReceiptAssociation: React.FC<ReceiptAssociationProps> = ({
   // Premium status is session-stable (mirrors RecipesPage's AI gate), so the
   // client check is a fast pre-check; the suggest route also enforces premium.
   const isPremium = subscriptionService.isPremium();
-  const [confirming, setConfirming] = useState(false);
+  const { presentInfo, presentSuccess } = useAppToast();
   // True once the user changes the split (maps a product, re-targets an event)
   // after this receipt was already posted (`proposal.associated`). It re-enables
   // the button as "Update budget" for a re-confirm, then clears on a successful
@@ -158,7 +199,9 @@ const ReceiptAssociation: React.FC<ReceiptAssociationProps> = ({
   // unsure, so a non-null id IS the confidence signal) in ONE atomic bulk call,
   // tagged src 'A' (AI-confirmed). A read failure (offline / 403 / 429) is
   // already toasted by the request seam; nothing maps and the user falls back to
-  // the manual bulk path. No confident matches -> a no-op (no bulk call).
+  // the manual bulk path. Every outcome gives feedback so the action never
+  // appears to do nothing: a success toast when rows map, and an info toast
+  // ("couldn't confidently match") when the model returns no confident id.
   const handleAcceptAllAI = useCallback(
     async (lines: ProposedLine[]) => {
       const mappable = lines.filter(
@@ -172,6 +215,8 @@ const ReceiptAssociation: React.FC<ReceiptAssociationProps> = ({
           nm: l.nm ?? l.prod,
         }));
         const res = await mapping.suggest(products);
+        // A read failure (offline / 403 / 429) is already toasted by the request
+        // seam; stop here so we don't also claim success.
         if (!res.ok || !res.data) return;
         const byProd = new Map(res.data.map((s) => [s.prod, s]));
         const inputs: SetProductMapping[] = mappable.flatMap((l) => {
@@ -187,16 +232,35 @@ const ReceiptAssociation: React.FC<ReceiptAssociationProps> = ({
               ]
             : [];
         });
-        if (inputs.length === 0) return;
+        // The model deliberately returns null when it is not confident, so an
+        // empty result is the common "nothing was confident enough" case - tell
+        // the user instead of silently doing nothing, and leave the rows for the
+        // manual pickers.
+        if (inputs.length === 0) {
+          presentInfo(
+            "AI couldn't confidently match these. Map them from the list.",
+          );
+          return;
+        }
         setDirty(true);
         setSelectedLineIds(new Set());
-        await mapping.setMany(inputs);
+        const result = await mapping.setMany(inputs);
         reload();
+        // Only claim success when the save actually landed (a failed setMany is
+        // already toasted by the request seam).
+        if (result.ok) {
+          const n = inputs.length;
+          presentSuccess(
+            n < mappable.length
+              ? `Mapped ${n} of ${mappable.length} with AI. Map the rest from the list.`
+              : `Mapped ${n} ${n === 1 ? 'product' : 'products'} with AI.`,
+          );
+        }
       } finally {
         setSuggesting(false);
       }
     },
-    [mapping, reload],
+    [mapping, reload, presentInfo, presentSuccess],
   );
 
   // Free users tap into the upgrade paywall; premium users run the accept-all.
@@ -211,19 +275,15 @@ const ReceiptAssociation: React.FC<ReceiptAssociationProps> = ({
     [isPremium, handleAcceptAllAI],
   );
 
-  const handleConfirm = useCallback(async () => {
-    setConfirming(true);
-    try {
-      const choices = Object.values(overrides);
-      const ok = await confirm(choices.length > 0 ? choices : undefined);
-      // The displayed split is now committed: clear the pending-change flag so the
-      // button settles to a disabled "Added to budget" (the post-confirm reload has
-      // already set proposal.associated). A failed confirm keeps dirty so the user
-      // can retry.
-      if (ok) setDirty(false);
-    } finally {
-      setConfirming(false);
-    }
+  const handleConfirm = useCallback(async (): Promise<boolean> => {
+    const choices = Object.values(overrides);
+    const ok = await confirm(choices.length > 0 ? choices : undefined);
+    // The displayed split is now committed: clear the pending-change flag so the
+    // footer settles to "Added to budget" (the post-confirm reload has already
+    // set proposal.associated). A failed confirm keeps dirty so the user can
+    // retry. The boolean flows back to the page's Save for its toast.
+    if (ok) setDirty(false);
+    return ok;
   }, [confirm, overrides]);
 
   // The event a bucket will actually post toward: the user's override (resolved
@@ -238,6 +298,70 @@ const ReceiptAssociation: React.FC<ReceiptAssociationProps> = ({
     },
     [overrides],
   );
+
+  // Single source of truth for the split's status, computed null-safely so it is
+  // available above the loading / empty early returns (the host page subscribes
+  // to it on every render, including before the proposal resolves). Drives the
+  // page's Save enablement + discard warning AND this component's footer notes.
+  const derived = useMemo(() => {
+    if (!proposal) {
+      return {
+        itemized: false,
+        unmappedCount: 0,
+        canConfirm: false,
+        settled: false,
+        canCommit: false,
+        posted: false,
+        reason: null as string | null,
+      };
+    }
+    const { buckets, needsMapping } = proposal;
+    // Confirm is ready when nothing is unmapped AND every bucket has an effective
+    // event (server default OR a user override). The server's canConfirm is
+    // override-unaware, so we recompute it to honor a pick that fills a bucket.
+    const canConfirm =
+      needsMapping.length === 0 &&
+      buckets.length > 0 &&
+      buckets.every((b) => effectiveEvent(b) !== null);
+    // Already posted (survives leaving + reopening) and unchanged since: a settled
+    // state, not a re-invite to post. A user edit re-opens it via `dirty`.
+    const settled = proposal.associated && canConfirm && !dirty;
+    const reason = !canConfirm
+      ? needsMapping.length > 0
+        ? 'Map every product to add to your budget.'
+        : 'Pick an event for every group.'
+      : null;
+    return {
+      itemized: buckets.length > 0 || needsMapping.length > 0,
+      unmappedCount: needsMapping.length,
+      canConfirm,
+      settled,
+      canCommit: canConfirm && !settled,
+      posted: !!proposal.associated,
+      reason,
+    };
+  }, [proposal, dirty, effectiveEvent]);
+
+  // Post (or re-post) the split if it is ready - invoked by the page's toolbar
+  // Save (the in-component confirm button is gone). No-op when not committable.
+  const commit = useCallback(async (): Promise<boolean> => {
+    if (!derived.canCommit) return false;
+    return handleConfirm();
+  }, [derived.canCommit, handleConfirm]);
+
+  useImperativeHandle(ref, () => ({ commit }), [commit]);
+
+  // Publish the split status to the host page (Save gating + discard warning).
+  useEffect(() => {
+    onStateChange?.({
+      itemized: derived.itemized,
+      unmappedCount: derived.unmappedCount,
+      canCommit: derived.canCommit,
+      dirty,
+      posted: derived.posted,
+      reason: derived.reason,
+    });
+  }, [derived, dirty, onStateChange]);
 
   // Slice 8 (D5): seed the pre-targeted event as the override for whichever
   // bucket's Item owns it, so the scan/open context's event becomes that
@@ -297,28 +421,11 @@ const ReceiptAssociation: React.FC<ReceiptAssociationProps> = ({
   // No itemizable products (un-itemized receipt): nothing to associate.
   if (buckets.length === 0 && needsMapping.length === 0) return null;
 
-  // Confirm is enabled when nothing is unmapped AND every bucket has an effective
-  // event (its server default OR a user override). The server's own canConfirm is
-  // override-unaware, so we recompute it here to honor a pick that fills a bucket
-  // that had no date-matched default.
-  const canConfirm =
-    needsMapping.length === 0 &&
-    buckets.length > 0 &&
-    buckets.every((b) => effectiveEvent(b) !== null);
-
-  // The receipt's split is already posted (server `associated`, so it survives
-  // leaving and reopening the page) AND unchanged since: show a settled, disabled
-  // "Added to budget" rather than re-inviting a confirm. The confirm is idempotent,
-  // but a redundant re-post needlessly churns the balance + SSE. A user edit
-  // (`dirty`) re-opens it as "Update budget"; a successful confirm clears `dirty`.
-  const settled = proposal.associated && canConfirm && !dirty;
-
+  // Split status comes from `derived` (the single source the host page also
+  // reads). The in-component confirm button is gone - the page's toolbar Save
+  // commits - so the footer only needs `settled` and the not-ready `reason`.
+  const { settled, reason: confirmReason } = derived;
   const untrackedNames = buckets.filter((b) => !b.trk).map((b) => b.itemNm);
-  const confirmReason = !canConfirm
-    ? needsMapping.length > 0
-      ? 'Map every product to confirm.'
-      : 'Pick an event for every group.'
-    : null;
 
   const pickerBucket = buckets.find((b) => b.itemId === pickerItemId) ?? null;
 
@@ -333,36 +440,20 @@ const ReceiptAssociation: React.FC<ReceiptAssociationProps> = ({
 
   return (
     <div className="receipt-association" data-testid="receipt-association">
+      {suggesting && (
+        <AiPigLoader
+          message="Matching products with AI..."
+          testId="ai-suggest-loading"
+        />
+      )}
       {needsMapping.length > 0 && (
         <div className="receipt-association__needs" data-testid="needs-mapping">
           <div className="receipt-association__needs-head">
-            <span className="receipt-association__needs-title">
-              Needs mapping ({needsMapping.length})
-              <InfoPopover
-                content="Match each scanned item to a budget item so its cost is added to your budget. Use Suggest with AI to fill these in, or pick from the list, then confirm to post them."
-                iconSize={18}
-              />
-            </span>
-            {mappableLineIds.length > 1 && (
-              <IonButton
-                fill="clear"
-                size="small"
-                data-testid="needs-select-all"
-                onClick={() =>
-                  setSelectedLineIds(
-                    allSelected ? new Set() : new Set(mappableLineIds),
-                  )
-                }
-              >
-                {allSelected ? 'Clear' : 'Select all'}
-              </IonButton>
-            )}
-          </div>
-          {mappableLineIds.length > 0 && (
-            <div
-              className="receipt-association__ai"
-              data-testid="ai-suggest-banner"
-            >
+            <FieldLabel
+              label="Transaction mapping"
+              info="Match each scanned item to a budget item so its cost is added to your budget. Use Suggest with AI to fill these in, or pick from the list, then confirm to post them."
+            />
+            {mappableLineIds.length > 0 && (
               <IonButton
                 fill="outline"
                 size="small"
@@ -370,17 +461,40 @@ const ReceiptAssociation: React.FC<ReceiptAssociationProps> = ({
                 onClick={() => handleAiTap(mappableLines)}
                 data-testid="ai-suggest"
               >
-                {suggesting ? 'Suggesting...' : 'Suggest with AI'}
+                Suggest with AI
               </IonButton>
-              {!isPremium && (
-                <IonNote
-                  className="receipt-association__ai-note"
-                  data-testid="ai-premium-note"
-                >
-                  Premium maps every product in one tap.
-                </IonNote>
-              )}
+            )}
+          </div>
+          {!isPremium && mappableLineIds.length > 0 && (
+            <div className="receipt-association__ai">
+              <IonNote
+                className="receipt-association__ai-note"
+                data-testid="ai-premium-note"
+              >
+                Premium maps every product in one tap.
+              </IonNote>
             </div>
+          )}
+          {mappableLineIds.length > 0 && (
+            <IonItem
+              lines="none"
+              className="receipt-association__select-all"
+              data-testid="select-all-row"
+            >
+              <IonCheckbox
+                slot="start"
+                aria-label="Select all products"
+                checked={allSelected}
+                indeterminate={selectedLines.length > 0 && !allSelected}
+                onIonChange={(e) =>
+                  setSelectedLineIds(
+                    e.detail.checked ? new Set(mappableLineIds) : new Set(),
+                  )
+                }
+                data-testid="select-all-checkbox"
+              />
+              <IonLabel>Select all</IonLabel>
+            </IonItem>
           )}
           {selectedLines.length > 0 && (
             <div
@@ -507,25 +621,10 @@ const ReceiptAssociation: React.FC<ReceiptAssociationProps> = ({
             className="receipt-association__track-note"
             data-testid="tracking-note"
           >
-            Confirming will turn on tracking for {untrackedNames.join(', ')}.
+            Adding to your budget will turn on tracking for{' '}
+            {untrackedNames.join(', ')}.
           </div>
         )}
-        <IonButton
-          expand="block"
-          disabled={!canConfirm || confirming || settled}
-          onClick={() => void handleConfirm()}
-          data-testid="confirm-association"
-        >
-          {confirming
-            ? 'Confirming...'
-            : settled
-              ? 'Added to budget'
-              : proposal.associated
-                ? 'Update budget'
-                : buckets.length > 1
-                  ? 'Confirm split'
-                  : 'Add to budget'}
-        </IonButton>
         {settled && (
           <IonNote
             className="receipt-association__track-note"
@@ -573,6 +672,8 @@ const ReceiptAssociation: React.FC<ReceiptAssociationProps> = ({
       />
     </div>
   );
-};
+});
+
+ReceiptAssociation.displayName = 'ReceiptAssociation';
 
 export default ReceiptAssociation;
