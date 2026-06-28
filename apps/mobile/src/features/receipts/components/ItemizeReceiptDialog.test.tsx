@@ -1,11 +1,9 @@
 /**
- * ItemizeReceiptDialog - Plan 5 Phase 0 step 2: display-only credit surfacing.
- *
- * A reduction line (the parser tags discounts/coupons/credits/prorations/
- * returns/rebates as `disc`) must read distinctly: a "Credit" tag, the amount
- * shown as a credit, and the deductible control disabled (the shared allocation
- * already excludes `disc` lines, so this only makes that visible). The "Credit"
- * checkbox is the quiet correction for a rare misread, in both directions.
+ * ItemizeReceiptDialog tests: the table layout (Item / Price / Tax headers and
+ * the Price/Tax column totals), the read-only display of a scan-detected
+ * reduction (a leading minus, kept out of the totals, deductible disabled; the
+ * per-line Credit toggle was removed), the refund relabel, and the discard
+ * guard.
  */
 
 import React from 'react';
@@ -15,7 +13,6 @@ import {
   screen,
   fireEvent,
   waitFor,
-  within,
   act,
 } from '@testing-library/react';
 import type {
@@ -179,8 +176,8 @@ beforeEach(() => {
   mockPresentAlert.mockReset();
 });
 
-describe('ItemizeReceiptDialog - credit surfacing (Plan 5 Phase 0 step 2)', () => {
-  it('renders a credit line distinctly and disables its deductible control', () => {
+describe('ItemizeReceiptDialog - reduction lines (scan-detected, read-only)', () => {
+  it('renders a reduction line distinctly and disables its deductible control', () => {
     render(
       <ItemizeReceiptDialog
         isOpen
@@ -193,30 +190,17 @@ describe('ItemizeReceiptDialog - credit surfacing (Plan 5 Phase 0 step 2)', () =
       />,
     );
 
-    // Credit line (2): minus sign, active credit tag, checkbox checked.
+    // Reduction line (2): a leading minus, and its deductible control disabled
+    // (a reduction is never deductible).
     expect(screen.getByTestId('credit-sign-2')).toBeTruthy();
-    expect(screen.getByTestId('credit-flag-2').className).toContain(
-      'receipt-line-flag--credit',
-    );
-    expect(
-      (
-        screen.getByRole('checkbox', {
-          name: 'Credit line 2',
-        }) as HTMLInputElement
-      ).checked,
-    ).toBe(true);
-    // ...and its deductible control is disabled (a credit is never deductible).
     const dedCredit = screen.getByRole('checkbox', {
       name: 'Deductible line 2',
     }) as HTMLInputElement;
     expect(dedCredit.disabled).toBe(true);
     expect(dedCredit.checked).toBe(false);
 
-    // Normal line (1): no minus sign, no credit tag, deductible enabled.
+    // Normal line (1): no minus sign, deductible enabled.
     expect(screen.queryByTestId('credit-sign-1')).toBeNull();
-    expect(screen.getByTestId('credit-flag-1').className).not.toContain(
-      'receipt-line-flag--credit',
-    );
     expect(
       (
         screen.getByRole('checkbox', {
@@ -224,10 +208,15 @@ describe('ItemizeReceiptDialog - credit surfacing (Plan 5 Phase 0 step 2)', () =
         }) as HTMLInputElement
       ).disabled,
     ).toBe(false);
+
+    // The per-line Credit toggle was removed: no Credit checkbox renders.
+    expect(
+      screen.queryByRole('checkbox', { name: 'Credit line 2' }),
+    ).toBeNull();
   });
 
-  it('shows the credit hint and excludes credits from the deductible count', () => {
-    // A credit flagged ded=true must STILL not count (allocation excludes disc).
+  it('excludes a scan-detected reduction from the deductible total', () => {
+    // A reduction flagged ded=true must STILL not count (allocation excludes disc).
     render(
       <ItemizeReceiptDialog
         isOpen
@@ -240,90 +229,34 @@ describe('ItemizeReceiptDialog - credit surfacing (Plan 5 Phase 0 step 2)', () =
       />,
     );
 
-    expect(screen.getByTestId('credit-hint')).toBeTruthy();
-    // Only line 1 counts: 1 deductible item, not 2.
-    expect(screen.getByText(/Deductible:\s*1\s*item\b/)).toBeTruthy();
+    // The Deductible total in the Total row counts line 1 only ($200.00).
+    expect(screen.getByTestId('itemize-total-ded').textContent).toBe('$200.00');
   });
 
-  it('omits the credit hint when there are no credit lines', () => {
+  it('passes a scan-detected reduction through replaceLines on save (read-only)', async () => {
     render(
       <ItemizeReceiptDialog
         isOpen
         onClose={noop}
         receipt={receipt}
-        lines={[line({ line: 1 }), line({ line: 2 })]}
-      />,
-    );
-    expect(screen.queryByTestId('credit-hint')).toBeNull();
-  });
-
-  it('the Credit checkbox is the quiet correction: toggles disc both ways', () => {
-    render(
-      <ItemizeReceiptDialog
-        isOpen
-        onClose={noop}
-        receipt={receipt}
-        lines={[line({ line: 1, tot: 20000 })]}
+        lines={[line({ line: 1, tot: 20000, disc: true })]}
       />,
     );
 
-    // Starts as a normal line.
-    expect(screen.queryByTestId('credit-sign-1')).toBeNull();
-    expect(
-      (
-        screen.getByRole('checkbox', {
-          name: 'Deductible line 1',
-        }) as HTMLInputElement
-      ).disabled,
-    ).toBe(false);
-
-    // Mark as a credit (the rare misread correction).
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Credit line 1' }));
-    expect(screen.getByTestId('credit-sign-1')).toBeTruthy();
-    expect(
-      (
-        screen.getByRole('checkbox', {
-          name: 'Deductible line 1',
-        }) as HTMLInputElement
-      ).disabled,
-    ).toBe(true);
-
-    // Toggle back off: the line is normal again.
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Credit line 1' }));
-    expect(screen.queryByTestId('credit-sign-1')).toBeNull();
-    expect(
-      (
-        screen.getByRole('checkbox', {
-          name: 'Deductible line 1',
-        }) as HTMLInputElement
-      ).disabled,
-    ).toBe(false);
-  });
-
-  it('persists a credit correction through replaceLines on save', async () => {
-    render(
-      <ItemizeReceiptDialog
-        isOpen
-        onClose={noop}
-        receipt={receipt}
-        lines={[line({ line: 1, tot: 20000 })]}
-      />,
-    );
-
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Credit line 1' }));
     fireEvent.click(screen.getByTestId('save-btn'));
 
     await waitFor(() => expect(mockReplaceLines).toHaveBeenCalledTimes(1));
-    const [budgetId, receiptId, lines, ver] = mockReplaceLines.mock.calls[0];
+    const [budgetId, receiptId, savedLines, ver] =
+      mockReplaceLines.mock.calls[0];
     expect(budgetId).toBe('bud');
     expect(receiptId).toBe('r1');
     expect(ver).toBe(3);
-    expect(lines[0].disc).toBe(true);
+    expect(savedLines[0].disc).toBe(true);
   });
 });
 
 describe('ItemizeReceiptDialog - refund receipt labeling (Plan 5 Phase 1)', () => {
-  it('relabels the deductible control as "Reduces deduction" on a refund receipt', () => {
+  it('labels the Deductible column "Reduces deduction" on a refund receipt', () => {
     const refundReceipt = { ...receipt, adj: 'orig-1' } as unknown as Receipt;
     render(
       <ItemizeReceiptDialog
@@ -333,13 +266,10 @@ describe('ItemizeReceiptDialog - refund receipt labeling (Plan 5 Phase 1)', () =
         lines={[line({ line: 1, tot: 3000, ded: true })]}
       />,
     );
-    // The direction is unmistakable: a refund line "Reduces deduction", and
-    // the refund hint replaces the credit hint.
+    // On a refund the column header reads "Reduces deduction", never "Deductible".
     expect(screen.getAllByText('Reduces deduction').length).toBeGreaterThan(0);
     expect(screen.queryByText('Deductible')).toBeNull();
-    expect(screen.getByTestId('refund-itemize-hint')).toBeTruthy();
-    expect(screen.queryByTestId('credit-hint')).toBeNull();
-    // The deductible checkbox is still markable (aria-label is stable).
+    // The checkbox is still markable (aria-label is stable).
     expect(
       (
         screen.getByRole('checkbox', {
@@ -350,32 +280,59 @@ describe('ItemizeReceiptDialog - refund receipt labeling (Plan 5 Phase 1)', () =
   });
 });
 
-describe('ItemizeReceiptDialog - field clarity (info popovers)', () => {
-  it('names the columns once and the Tax popover explains the allocation', () => {
+describe('ItemizeReceiptDialog - field clarity and editing', () => {
+  it('shows Item, Price, Tax, and Ded column headers', () => {
     render(
       <ItemizeReceiptDialog
         isOpen
         onClose={noop}
         receipt={receipt}
-        lines={[line({ line: 1, taxable: true })]}
+        lines={[line({ line: 1, nm: 'Apple', taxable: true })]}
       />,
     );
-
-    // The legend labels each column once, above the lines (no per-row clutter).
-    const legend = screen.getByTestId('itemize-legend');
-    expect(legend.textContent).toContain('Tax');
-    expect(legend.textContent).toContain('Credit');
-    expect(legend.textContent).toContain('Deductible');
-
-    // The Tax popover explains the per-item allocation, including the estimate
-    // fallback, so the number is never a mystery.
-    const taxInfo = within(legend).getAllByTestId('info-popover')[0];
-    expect(taxInfo.getAttribute('data-content')).toMatch(/taxable/i);
-    expect(taxInfo.getAttribute('data-content')).toMatch(/tax-free/i);
-    expect(taxInfo.getAttribute('data-content')).toMatch(/estimate/i);
+    // The Deductible column header is abbreviated to "Ded" so it fits the column.
+    const head = screen.getByTestId('itemize-head');
+    expect(head.textContent).toContain('Item');
+    expect(head.textContent).toContain('Price');
+    expect(head.textContent).toContain('Tax');
+    expect(head.textContent).toContain('Ded');
   });
 
-  it("shows each line's allocated tax amount, and a dash for credit lines", () => {
+  it('explains the Ded column in a hint above the table', () => {
+    render(
+      <ItemizeReceiptDialog
+        isOpen
+        onClose={noop}
+        receipt={receipt}
+        lines={[line({ line: 1, nm: 'Apple', taxable: true })]}
+      />,
+    );
+    const hint = screen.getByTestId('itemize-hint');
+    expect(hint.textContent).toContain('Ded');
+    expect(hint.textContent).toMatch(/deductible/i);
+  });
+
+  it('puts the Deductible checkbox in each row, not on a second row', () => {
+    render(
+      <ItemizeReceiptDialog
+        isOpen
+        onClose={noop}
+        receipt={receipt}
+        lines={[line({ line: 1, nm: 'Apple', taxable: true })]}
+      />,
+    );
+    // The checkbox lives in the line's single row alongside the name/price/tax,
+    // not in a separate meta row below it.
+    const row = screen
+      .getByTestId('itemize-lines')
+      .querySelector('.receipt-itemize-line') as HTMLElement;
+    expect(row.querySelector('.receipt-itemize-line__meta')).toBeNull();
+    expect(
+      row.querySelector('input[aria-label="Deductible line 1"]'),
+    ).not.toBeNull();
+  });
+
+  it("shows each line's allocated tax under the Tax column ($0.00 when none)", () => {
     render(
       <ItemizeReceiptDialog
         isOpen
@@ -388,11 +345,61 @@ describe('ItemizeReceiptDialog - field clarity (info popovers)', () => {
         ]}
       />,
     );
-    // Taxable line shows its share; a tax-free line shows $0.00; a credit shows
-    // a dash (tax never applies to a reduction).
+    // A taxable line shows its share; a tax-free line and a reduction read $0.00.
     expect(screen.getByTestId('tax-amt-1').textContent).toBe('$0.70');
     expect(screen.getByTestId('tax-amt-2').textContent).toBe('$0.00');
-    expect(screen.getByTestId('tax-amt-3').textContent).toBe('-');
+    expect(screen.getByTestId('tax-amt-3').textContent).toBe('$0.00');
+  });
+
+  it('totals the Price and Tax columns under the list', () => {
+    render(
+      <ItemizeReceiptDialog
+        isOpen
+        onClose={noop}
+        receipt={receipt}
+        lines={[
+          line({ line: 1, nm: 'Apple', tot: 1000, taxable: true }),
+          line({ line: 2, nm: 'Bread', tot: 500, taxable: false }),
+        ]}
+      />,
+    );
+    // Price total = $10.00 + $5.00; tax total = 7% of the taxable line only.
+    expect(screen.getByTestId('itemize-total-price').textContent).toBe(
+      '$15.00',
+    );
+    expect(screen.getByTestId('itemize-total-tax').textContent).toBe('$0.70');
+    expect(screen.getByTestId('itemize-total-ded').textContent).toBe('$0.00');
+  });
+
+  it('nets a reduction out of the price total', () => {
+    render(
+      <ItemizeReceiptDialog
+        isOpen
+        onClose={noop}
+        receipt={receipt}
+        lines={[
+          line({ line: 1, nm: 'Item', tot: 2000 }),
+          line({ line: 2, nm: 'Coupon', tot: 500, disc: true }),
+        ]}
+      />,
+    );
+    // $20.00 minus the $5.00 reduction.
+    expect(screen.getByTestId('itemize-total-price').textContent).toBe(
+      '$15.00',
+    );
+  });
+
+  it('has no separate footer summary; the totals live in the Total row', () => {
+    render(
+      <ItemizeReceiptDialog
+        isOpen
+        onClose={noop}
+        receipt={receipt}
+        lines={[line({ line: 1, nm: 'Apple', taxable: true })]}
+      />,
+    );
+    expect(screen.queryByTestId('deductible-summary')).toBeNull();
+    expect(screen.getByTestId('itemize-totals')).toBeTruthy();
   });
 
   it('renders the line items alphabetically by name, not in receipt order', () => {

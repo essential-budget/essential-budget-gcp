@@ -38,6 +38,7 @@ import {
   normalizeCanonicalProduct,
 } from '@my-eb-app/shared';
 import { downloadReceiptImage } from './receipt-image.service';
+import { scheduleReceiptImageCleanup } from './receipt-storage.service';
 import { isParseStubEnabled, getStubParseResult } from './receipt-parse.stub';
 import { recordBatchProgress } from './receipt-batch.coordinator';
 import type { AIMessage } from '../lib/ai-providers';
@@ -229,18 +230,27 @@ async function callParseModel(
   source: ParseSource,
   strict: boolean,
   options: RepositoryOptions,
-): Promise<{ result: ReceiptParseResult; model: string } | { error: string }> {
+): Promise<
+  | { result: ReceiptParseResult; model: string }
+  | { error: string; retryable: boolean }
+> {
   if (isParseStubEnabled()) {
     const stub = await getStubParseResult(job.imageSha256);
-    // Failure sentinel flows through the same { error } contract as a
-    // real model failure, so the F-state path is exercised end to end.
-    if ('fail' in stub) return { error: stub.fail };
+    // Failure sentinel flows through the same { error } contract as a real model
+    // failure, so the F-state path is exercised end to end. Deterministic
+    // fixtures never retry.
+    if ('fail' in stub) return { error: stub.fail, retryable: false };
     return { result: stub, model: 'stub-parse' };
   }
 
   const trackedProvider = createTrackedAIProvider(options);
+
+  // Separate the AI call from output handling so we know whether we were BILLED.
+  // A throw here is a network / service failure that billed nothing - the ONLY
+  // failure worth a second (paid) attempt.
+  let response: Awaited<ReturnType<typeof trackedProvider.getCompletion>>;
   try {
-    const response = await trackedProvider.getCompletion(
+    response = await trackedProvider.getCompletion(
       job.pgUserId,
       RECEIPT_SCAN_AI_ENDPOINT,
       buildParseMessages(strict, source),
@@ -253,6 +263,17 @@ async function callParseModel(
       { firebaseUid: job.firebaseUid, limitCents: MONTHLY_AI_BUDGET_CENTS },
       RECEIPT_PARSE_THINKING_BUDGET,
     );
+  } catch (error) {
+    return {
+      error: error instanceof Error ? error.message : 'AI call failed',
+      retryable: true,
+    };
+  }
+
+  // The call was BILLED. A failure reading its output will not improve on a
+  // second PAID attempt (the model read the receipt and simply could not produce
+  // a usable result), so it is not retryable.
+  try {
     const parsed = receiptParseResultSchema.safeParse(
       JSON.parse(response.content),
     );
@@ -261,13 +282,15 @@ async function callParseModel(
         response.requestId,
         `Parse output failed validation: ${parsed.error.issues[0]?.message}`,
       );
-      return { error: 'Model output failed validation' };
+      return { error: 'Model output failed validation', retryable: false };
     }
     return { result: parsed.data, model: response.model };
-  } catch (error) {
-    return {
-      error: error instanceof Error ? error.message : 'AI call failed',
-    };
+  } catch {
+    await trackedProvider.updateUsageError(
+      response.requestId,
+      'Model output was not valid JSON',
+    );
+    return { error: 'Model output was not valid JSON', retryable: false };
   }
 }
 
@@ -312,69 +335,57 @@ export async function runReceiptParse(job: ReceiptParseJob): Promise<void> {
       ? { kind: 'image', imageBase64: '' }
       : await resolveParseSource(job, downloadReceiptImage);
 
-    // Attempt 1
-    let attempt = await callParseModel(job, source, false, options);
-    let validation =
-      'result' in attempt ? validateParseResult(attempt.result) : null;
-
-    // Same-model retry with stricter prompt when the first read is
-    // unusable or fails the arithmetic contract (7.1 step 3). The stub
-    // never retries (fixtures are deterministic).
-    const needsRetry =
-      !isParseStubEnabled() &&
-      ('error' in attempt || (validation && !validation.autoFileEligible));
-    if (needsRetry) {
-      const second = await callParseModel(job, source, true, options);
-      if ('result' in second) {
-        const secondValidation = validateParseResult(second.result);
-        const firstUsable = 'result' in attempt;
-        // Keep the better read: validity first, confidence as tiebreak
-        if (
-          !firstUsable ||
-          (secondValidation.autoFileEligible &&
-            !validation!.autoFileEligible) ||
-          (firstUsable &&
-            secondValidation.autoFileEligible ===
-              validation!.autoFileEligible &&
-            second.result.confidence >
-              (attempt as { result: ReceiptParseResult }).result.confidence)
-        ) {
-          attempt = second;
-          validation = secondValidation;
-        }
-      }
-    }
-
-    if ('error' in attempt) {
-      await receiptRepo.failParse(
+    // Discard a failed scan: a scan the user cannot use is never saved - the
+    // receipt + image are removed and the quota slot released. One helper so
+    // every failure exit behaves identically.
+    const discard = async (reason: string): Promise<void> => {
+      const removed = await receiptRepo.discardFailedScan(
         job.pgUserId,
         job.budgetId,
         job.receiptId,
-        attempt.error,
+        reason,
       );
+      if (removed) scheduleReceiptImageCleanup(removed.imagePaths);
       await emitBatchProgress();
+    };
+
+    // Attempt 1.
+    let attempt = await callParseModel(job, source, false, options);
+
+    // Retry ONCE, and ONLY when attempt 1 was a zero-cost infrastructure failure
+    // (a network / service error that billed nothing). A billed failure - a
+    // usable parse that fails validation, or unreadable output - will not improve
+    // on a second PAID attempt, so we never pay for two parses of one receipt:
+    // cost stays at a single attempt's ceiling (~10 cents). The stub is
+    // deterministic and never retries.
+    if (!isParseStubEnabled() && 'error' in attempt && attempt.retryable) {
+      attempt = await callParseModel(job, source, false, options);
+    }
+
+    if ('error' in attempt) {
+      await discard(attempt.error);
       return;
     }
 
     const parse = attempt.result;
 
     // "No receipt here" (blank page, non-receipt photo): the model extracted
-    // nothing usable. Fail it with a friendly reason instead of parking an
-    // empty row in the review queue. F releases the scan-usage ledger, so the
-    // upload does not count against the user's quota; the stored image stays
-    // attached to the failed row (no orphan), dismissible in one tap.
+    // nothing usable.
     if (isUnreadableParse(parse)) {
-      await receiptRepo.failParse(
-        job.pgUserId,
-        job.budgetId,
-        job.receiptId,
-        UNREADABLE_RECEIPT_MESSAGE,
-      );
-      await emitBatchProgress();
+      await discard(UNREADABLE_RECEIPT_MESSAGE);
       return;
     }
 
-    const finalValidation = validation ?? validateParseResult(parse);
+    // A Completed receipt MUST carry a date + total (receipts_parsed_fields_check).
+    // When the photo cut those off, the model returns a usable line-item read with
+    // no date/total - it can never be filed, so discard it here instead of letting
+    // the DB reject the write with a cryptic check-constraint error.
+    if (parse.receiptDate == null || parse.totalCents == null) {
+      await discard('Could not read the date or total from this receipt.');
+      return;
+    }
+
+    const finalValidation = validateParseResult(parse);
 
     const merchantNormalized = parse.merchant
       ? normalizeMerchantString(parse.merchant)

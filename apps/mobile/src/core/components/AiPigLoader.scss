@@ -21,6 +21,13 @@
   }
 }
 
+// Cover the viewport, not the nearest positioned ancestor. Used on full pages
+// (e.g. the receipt detail page) so the pig centers on the screen rather than on
+// a card that may be partly off-screen. Declared after the base so it wins.
+.ai-pig-loader__overlay--fixed {
+  position: fixed;
+}
+
 .ai-pig-loader__card {
   display: flex;
   flex-direction: column;

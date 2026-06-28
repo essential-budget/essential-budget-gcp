@@ -165,6 +165,7 @@ const RefundLinkSection: React.FC<RefundLinkSectionProps> = ({
           </IonLabel>
           <IonButton
             slot="end"
+            size="small"
             fill="clear"
             onClick={() => void link(null)}
             data-testid="refund-unlink"
@@ -195,6 +196,7 @@ const RefundLinkSection: React.FC<RefundLinkSectionProps> = ({
               </IonLabel>
               <IonButton
                 slot="end"
+                size="small"
                 className="receipt-link-action"
                 onClick={() => void link(suggestion.originalId)}
                 data-testid="refund-suggestion-apply"
@@ -203,6 +205,7 @@ const RefundLinkSection: React.FC<RefundLinkSectionProps> = ({
               </IonButton>
               <IonButton
                 slot="end"
+                size="small"
                 fill="clear"
                 onClick={() => setSuggestionDismissed(true)}
                 data-testid="refund-suggestion-dismiss"
@@ -211,20 +214,24 @@ const RefundLinkSection: React.FC<RefundLinkSectionProps> = ({
               </IonButton>
             </IonItem>
           )}
-          <IonItem lines="none">
-            <IonLabel className="ion-text-wrap">
+          {/* Identical markup + button props to the Itemize row in the card
+              above (a plain flex row, size="small" fill="outline", no width
+              class), so the two actions read as one consistent set: same size,
+              font, and right edge. An IonItem slot here rendered the button at a
+              different height/width and broke that match. */}
+          <div className="receipt-review__row">
+            <span>
               Is this a refund, return, or credit for an earlier purchase?
-            </IonLabel>
+            </span>
             <IonButton
-              slot="end"
+              size="small"
               fill="outline"
-              className="receipt-link-action"
               onClick={() => setPickerOpen(true)}
               data-testid="refund-link-open"
             >
               Mark as refund
             </IonButton>
-          </IonItem>
+          </div>
         </>
       )}
 

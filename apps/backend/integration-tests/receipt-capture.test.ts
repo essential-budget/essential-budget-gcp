@@ -149,6 +149,35 @@ describe('D8 state machine', () => {
     const again = await repo().resetForRetry(userId, budgetId, receipt.id);
     expect(again).toBeNull();
   });
+
+  test('discardFailedScan: P -> removed; ledger severed at F (quota released)', async () => {
+    const receipt = await createPending();
+    const result = await repo().discardFailedScan(
+      userId,
+      budgetId,
+      receipt.id,
+      'Could not read the receipt',
+    );
+    expect(result).not.toBeNull();
+
+    // A failed scan is never saved: the receipt row is gone.
+    const rows = await sql<
+      Array<{ id: string }>
+    >`SELECT id FROM receipts WHERE id = ${receipt.id}`;
+    expect(rows.length).toBe(0);
+
+    // The durable scan-usage ledger row survives, severed (receipt_id NULL) at
+    // 'F' (released), so the discarded scan never counts against the allowance.
+    const ledger = await sql<
+      Array<{ status: string; receipt_id: string | null }>
+    >`SELECT status, receipt_id FROM receipt_scan_usage
+        WHERE user_id = ${userId} AND status = 'F' AND receipt_id IS NULL`;
+    expect(ledger.length).toBeGreaterThan(0);
+
+    // No-op once the row is gone (the reaper / a double-fire cannot double-act).
+    const again = await repo().discardFailedScan(userId, budgetId, receipt.id, 'x');
+    expect(again).toBeNull();
+  });
 });
 
 describe('quota accounting (atomic, 7.11 no-overspend)', () => {

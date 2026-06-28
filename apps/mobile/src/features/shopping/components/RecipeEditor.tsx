@@ -21,7 +21,6 @@ import {
   IonIcon,
   IonInput,
   IonItem,
-  IonLabel,
   IonList,
   IonNote,
   IonReorder,
@@ -32,7 +31,6 @@ import {
 import { addOutline, closeOutline } from 'ionicons/icons';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import FieldLabel from '@/core/components/FieldLabel';
-import InfoPopover from '@/core/components/InfoPopover';
 import type {
   Recipe,
   RecipeDetail,
@@ -160,7 +158,7 @@ const RecipeEditor: React.FC<RecipeEditorProps> = ({
     <StandardModalLayout
       isOpen={isOpen}
       onClose={onClose}
-      title={recipe ? 'Edit recipe' : 'New recipe'}
+      title={recipe ? 'Edit Recipe' : 'New Recipe'}
       onSave={handleSave}
       saveDisabled={title.trim().length === 0}
     >
@@ -234,21 +232,21 @@ const RecipeEditor: React.FC<RecipeEditorProps> = ({
       </IonList>
 
       <IonItem lines="none">
-        <IonLabel>
-          <h2 style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-            Ingredients
-            <InfoPopover
-              content="List one ingredient per line, such as 2 cups flour. We read the amount, unit, and item so we can add them to your shopping list and total their cost."
-              iconSize={18}
-            />
-          </h2>
+        <div style={{ width: '100%' }}>
+          <FieldLabel
+            label="Ingredients"
+            info="List one ingredient per line, such as 2 cups flour. We read the amount, unit, and item so we can add them to your shopping list and total their cost."
+          />
           <IonNote>One per line, e.g. "2 cups flour"</IonNote>
-        </IonLabel>
+        </div>
       </IonItem>
       <IonList>
         <IonReorderGroup disabled={false} onIonItemReorder={handleReorder}>
           {lines.map((line, idx) => (
             <IonItem key={line.key} lines="none">
+              {/* Drag handle on the left (start), so it reads as "grab here to
+                  reorder" ahead of the line, with the remove control on the right. */}
+              <IonReorder slot="start" />
               <IonInput
                 className="no-underline"
                 value={line.text}
@@ -265,7 +263,6 @@ const RecipeEditor: React.FC<RecipeEditorProps> = ({
               >
                 <IonIcon slot="icon-only" icon={closeOutline} />
               </IonButton>
-              <IonReorder slot="end" />
             </IonItem>
           ))}
         </IonReorderGroup>

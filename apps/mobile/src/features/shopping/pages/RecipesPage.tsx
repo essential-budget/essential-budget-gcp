@@ -15,7 +15,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useParams } from 'react-router';
 import {
-  IonActionSheet,
   IonButton,
   IonContent,
   IonIcon,
@@ -35,6 +34,7 @@ import {
 import {
   addOutline,
   cameraOutline,
+  chevronForwardOutline,
   documentOutline,
   imagesOutline,
   linkOutline,
@@ -42,10 +42,12 @@ import {
   scanOutline,
 } from 'ionicons/icons';
 import { EBToolbar } from '@/core/components/EBToolbar';
+import { IconButton } from '@/core/components/IconButton';
 import { useSetAppHeaderConfig } from '@/core/components/AppHeader/AppHeaderContext';
 import { useNavigation } from '@/core/hooks/useNavigation';
 import { ROUTES } from '@/core/features/app/Routes';
 import DelayedSpinner from '@/core/components/DelayedSpinner';
+import StandardModalLayout from '@/core/components/StandardModalLayout';
 import { subscriptionService } from '@/core/features/subscription/services/SubscriptionService';
 import { SubscribeToPremiumModal } from '@/core/features/subscription/components/SubscribeToPremiumModal';
 import {
@@ -235,12 +237,23 @@ const RecipesPage: React.FC = () => {
 
   const recipeRow = (recipe: Recipe, isActive: boolean) => (
     <IonItemSliding key={recipe.id}>
-      <IonItem button detail lines="none" onClick={() => openRecipe(recipe.id)}>
+      {/* The row body does not navigate; opening is the explicit chevron tap (an
+          IconButton, matching the home card headers), so it never steals the
+          swipe-to-manage gesture. */}
+      <IonItem lines="none">
         <IonLabel>{recipe.title}</IonLabel>
         <IonNote slot="end">
           {recipe.ingredientCount}{' '}
           {recipe.ingredientCount === 1 ? 'ingredient' : 'ingredients'}
         </IonNote>
+        <span slot="end">
+          <IconButton
+            ionIcon={chevronForwardOutline}
+            ariaLabel={`Open ${recipe.title}`}
+            onClick={() => openRecipe(recipe.id)}
+            className="eb-list-row-chevron"
+          />
+        </span>
       </IonItem>
       <IonItemOptions side="end">
         <IonItemOption
@@ -396,27 +409,56 @@ const RecipesPage: React.FC = () => {
       />
 
       {/* Premium AI scan capture (section 8.5): a photo, a screenshot, or a
-          scanned PDF of a recipe with no machine-readable data. Only reached by
-          premium users (free taps open the paywall below). */}
-      <IonActionSheet
+          scanned PDF of a recipe with no machine-readable data. A standard
+          dialog (not a native action sheet) so it matches the app's other
+          pickers; each option closes the sheet and kicks off its capture within
+          the same tap so the native picker still opens. Only reached by premium
+          users (free taps open the paywall below). */}
+      <StandardModalLayout
         isOpen={scanSheet}
-        onDidDismiss={() => setScanSheet(false)}
-        header="Scan a recipe"
-        buttons={[
-          { text: 'Take Photo', icon: cameraOutline, handler: scanFromCamera },
-          {
-            text: 'Choose from Library',
-            icon: imagesOutline,
-            handler: scanFromLibrary,
-          },
-          {
-            text: 'Upload File or PDF',
-            icon: documentOutline,
-            handler: scanFromFile,
-          },
-          { text: 'Cancel', role: 'cancel' },
-        ]}
-      />
+        onClose={() => setScanSheet(false)}
+        title="Scan a recipe"
+        hideSave
+      >
+        <IonList inset>
+          <IonItem
+            button
+            detail={false}
+            data-testid="scan-source-camera"
+            onClick={() => {
+              setScanSheet(false);
+              scanFromCamera();
+            }}
+          >
+            <IonIcon slot="start" icon={cameraOutline} />
+            <IonLabel>Take Photo</IonLabel>
+          </IonItem>
+          <IonItem
+            button
+            detail={false}
+            data-testid="scan-source-library"
+            onClick={() => {
+              setScanSheet(false);
+              scanFromLibrary();
+            }}
+          >
+            <IonIcon slot="start" icon={imagesOutline} />
+            <IonLabel>Choose from Library</IonLabel>
+          </IonItem>
+          <IonItem
+            button
+            detail={false}
+            data-testid="scan-source-file"
+            onClick={() => {
+              setScanSheet(false);
+              scanFromFile();
+            }}
+          >
+            <IonIcon slot="start" icon={documentOutline} />
+            <IonLabel>Upload File or PDF</IonLabel>
+          </IonItem>
+        </IonList>
+      </StandardModalLayout>
 
       {/* Scan is the one premium piece of recipes (D4): free users get the
           upgrade paywall instead of the capture sheet (the conversion moment). */}

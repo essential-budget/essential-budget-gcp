@@ -39,7 +39,6 @@ import {
   IonNote,
   IonSelect,
   IonSelectOption,
-  IonSpinner,
 } from '@ionic/react';
 import type {
   AssociationEventChoice,
@@ -406,16 +405,10 @@ const ReceiptAssociation = forwardRef<
     });
   }, [targetEvent, proposal]);
 
-  if (loading && !proposal) {
-    return (
-      <div
-        className="receipt-association__loading"
-        data-testid="association-loading"
-      >
-        <IonSpinner />
-      </div>
-    );
-  }
+  // Render nothing while the split loads; the host page shows one centered
+  // spinner. The receipt review above is the primary load, so this secondary
+  // panel just appears once its proposal resolves (no stacked spinner).
+  if (loading && !proposal) return null;
 
   if (error) {
     return (
@@ -469,6 +462,7 @@ const ReceiptAssociation = forwardRef<
     <div className="receipt-association" data-testid="receipt-association">
       {suggesting && (
         <AiPigLoader
+          fixed
           message="Matching products with AI..."
           testId="ai-suggest-loading"
         />
@@ -625,7 +619,34 @@ const ReceiptAssociation = forwardRef<
                     </span>
                   )}
                 </span>
-                <span>{formatCents(g.total)}</span>
+                <span className="receipt-association__line-end">
+                  <span>{formatCents(g.total)}</span>
+                  {/* Re-map this product to a DIFFERENT budget item (not just a
+                      different event). Reuses the remembered-rule path, so the
+                      split refetches and the line moves to the chosen item's
+                      card. The current item is excluded from the choices. */}
+                  {g.prod && (
+                    <IonSelect
+                      className="receipt-association__move"
+                      aria-label={`Move ${g.nm ?? g.prod} to a different item`}
+                      placeholder="Move to..."
+                      onIonChange={(e) => {
+                        const itemId = e.detail.value as string;
+                        if (itemId && g.prod) {
+                          handleMap(g.prod, g.taxonomyVer, itemId);
+                        }
+                      }}
+                    >
+                      {pickerItems
+                        .filter((it) => it.id !== b.itemId)
+                        .map((it) => (
+                          <IonSelectOption key={it.id} value={it.id}>
+                            {it.nm}
+                          </IonSelectOption>
+                        ))}
+                    </IonSelect>
+                  )}
+                </span>
               </div>
             ))}
             <div className="receipt-association__fee">

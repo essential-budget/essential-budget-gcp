@@ -38,6 +38,14 @@ vi.mock('@ionic/react', () => ({
   IonSpinner: () => <span data-testid="spinner" />,
 }));
 
+vi.mock('@/core/components/IconButton', () => ({
+  IconButton: ({ ariaLabel, onClick }: any) => (
+    <button aria-label={ariaLabel} onClick={onClick}>
+      {ariaLabel}
+    </button>
+  ),
+}));
+
 import ReceiptListItem, { attachmentState } from './ReceiptListItem';
 
 function makeReceipt(overrides: Partial<Receipt> = {}): Receipt {
@@ -83,7 +91,7 @@ describe('attachmentState precedence (plan section 6)', () => {
 });
 
 describe('processing card (pst = P)', () => {
-  it('renders the spinner card instead of a row, still clickable', () => {
+  it('renders the spinner card instead of a row, opening via its chevron', () => {
     const onClick = vi.fn();
     render(
       <ReceiptListItem receipt={makeReceipt({ pst: 'P' })} onClick={onClick} />,
@@ -91,7 +99,7 @@ describe('processing card (pst = P)', () => {
     expect(screen.getByTestId('receipt-processing-card')).toBeInTheDocument();
     expect(screen.getByText('Reading receipt…')).toBeInTheDocument();
     expect(screen.queryByTestId('receipt-row')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('receipt-processing-card'));
+    fireEvent.click(screen.getByLabelText('Open receipt'));
     expect(onClick).toHaveBeenCalledTimes(1);
   });
 
@@ -103,6 +111,18 @@ describe('processing card (pst = P)', () => {
       />,
     );
     expect(mockGetThumbnailUrl).not.toHaveBeenCalled();
+  });
+});
+
+describe('row navigation', () => {
+  it('opens the receipt from its chevron, not a row-body tap', () => {
+    const onClick = vi.fn();
+    render(<ReceiptListItem receipt={makeReceipt()} onClick={onClick} />);
+    // Tapping the row body (merchant) must not navigate; the chevron does.
+    fireEvent.click(screen.getByText('Walmart'));
+    expect(onClick).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByLabelText('Open Walmart'));
+    expect(onClick).toHaveBeenCalledTimes(1);
   });
 });
 

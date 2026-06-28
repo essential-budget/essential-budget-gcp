@@ -89,6 +89,18 @@ vi.mock('../components/ImportRecipeUrlSheet', () => ({
       </div>
     ) : null,
 }));
+// StandardModalLayout: the scan capture sheet is the only one RecipesPage renders
+// directly (RecipeEditor / ImportRecipeUrlSheet are mocked above). Render its
+// children when open, plus a dismiss control standing in for the Close button.
+vi.mock('@/core/components/StandardModalLayout', () => ({
+  default: ({ isOpen, children, onClose }: any) =>
+    isOpen ? (
+      <div>
+        {children}
+        <button onClick={onClose}>scan-sheet-dismiss</button>
+      </div>
+    ) : null,
+}));
 vi.mock('@/core/features/subscription/services/SubscriptionService', () => ({
   subscriptionService: { isPremium: h.isPremium },
 }));
@@ -113,19 +125,6 @@ vi.mock('@/features/receipts/hooks/useReceiptCapture', () => ({
 }));
 
 vi.mock('@ionic/react', () => ({
-  // Render the action-sheet buttons so a test can click a capture source, plus
-  // a control that fires onDidDismiss (closes the sheet).
-  IonActionSheet: ({ isOpen, buttons = [], onDidDismiss }: any) =>
-    isOpen ? (
-      <div>
-        {buttons.map((b: any) => (
-          <button key={b.text} onClick={b.handler}>
-            {b.text}
-          </button>
-        ))}
-        <button onClick={onDidDismiss}>scan-sheet-dismiss</button>
-      </div>
-    ) : null,
   IonPage: ({ children }: any) => <div>{children}</div>,
   IonContent: ({ children }: any) => <div>{children}</div>,
   IonList: ({ children }: any) => <div>{children}</div>,
@@ -268,10 +267,13 @@ describe('RecipesPage', () => {
     expect(screen.queryByText('import-save')).not.toBeInTheDocument();
   });
 
-  it('renders active recipes and opens one on tap', () => {
+  it('opens a recipe from its chevron, not a row-body tap', () => {
     mockHook({ recipes: [recipe({ title: 'Tacos' })] });
     render(<RecipesPage />);
+    // Tapping the row body (the title) must not navigate; the chevron does.
     fireEvent.click(screen.getByText('Tacos'));
+    expect(h.navigate).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByLabelText('Open Tacos'));
     expect(h.navigate).toHaveBeenCalledWith('/tracker/budget/b1/recipes/r1');
   });
 

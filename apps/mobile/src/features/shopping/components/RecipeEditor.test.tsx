@@ -124,7 +124,7 @@ describe('RecipeEditor', () => {
     render(
       <RecipeEditor isOpen onClose={vi.fn()} onSave={vi.fn(async () => {})} />,
     );
-    expect(screen.getByText('New recipe')).toBeInTheDocument();
+    expect(screen.getByText('New Recipe')).toBeInTheDocument();
     expect(
       (screen.getByLabelText('Recipe title') as HTMLInputElement).value,
     ).toBe('');
@@ -143,7 +143,7 @@ describe('RecipeEditor', () => {
         onSave={vi.fn(async () => {})}
       />,
     );
-    expect(screen.getByText('Edit recipe')).toBeInTheDocument();
+    expect(screen.getByText('Edit Recipe')).toBeInTheDocument();
     expect(
       (screen.getByLabelText('Recipe title') as HTMLInputElement).value,
     ).toBe('Pasta');

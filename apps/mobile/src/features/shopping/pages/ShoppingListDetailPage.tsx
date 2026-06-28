@@ -193,7 +193,7 @@ const ShoppingListDetailPage: React.FC = () => {
 
   return (
     <IonPage>
-      <IonContent className="shopping-page">
+      <IonContent className="shopping-page eb-content-narrow">
         <EBToolbar
           testId="shopping-detail-toolbar"
           disableOverflow

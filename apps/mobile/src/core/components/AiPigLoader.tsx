@@ -13,6 +13,12 @@ interface AiPigLoaderProps {
    * Set false to render just the pig card inline.
    */
   overlay?: boolean;
+  /**
+   * Cover the whole viewport (position: fixed) instead of the nearest positioned
+   * ancestor. Use on full pages where the loader should center on the screen,
+   * not on a card that may be partly off-screen.
+   */
+  fixed?: boolean;
   className?: string;
   testId?: string;
 }
@@ -28,6 +34,7 @@ const AiPigLoader: React.FC<AiPigLoaderProps> = ({
   message,
   subtext,
   overlay = true,
+  fixed = false,
   className,
   testId,
 }) => {
@@ -61,11 +68,16 @@ const AiPigLoader: React.FC<AiPigLoaderProps> = ({
 
   if (!overlay) return card;
 
+  const overlayClass = [
+    'ai-pig-loader__overlay',
+    fixed && 'ai-pig-loader__overlay--fixed',
+    className,
+  ]
+    .filter(Boolean)
+    .join(' ');
+
   return (
-    <div
-      className={`ai-pig-loader__overlay ${className ?? ''}`.trim()}
-      data-testid={testId}
-    >
+    <div className={overlayClass} data-testid={testId}>
       {card}
     </div>
   );

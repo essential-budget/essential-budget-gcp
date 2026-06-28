@@ -33,8 +33,9 @@ import {
   IonText,
   type ItemReorderEventDetail,
 } from '@ionic/react';
-import { addOutline, cartOutline } from 'ionicons/icons';
+import { addOutline, cartOutline, chevronForwardOutline } from 'ionicons/icons';
 import { EBToolbar } from '@/core/components/EBToolbar';
+import { IconButton } from '@/core/components/IconButton';
 import { useSetAppHeaderConfig } from '@/core/components/AppHeader/AppHeaderContext';
 import { useNavigation } from '@/core/hooks/useNavigation';
 import { ROUTES } from '@/core/features/app/Routes';
@@ -104,12 +105,23 @@ const ShoppingListsPage: React.FC = () => {
 
   const listRow = (list: ShoppingList, isActive: boolean) => (
     <IonItemSliding key={list.id}>
-      <IonItem button detail lines="none" onClick={() => openList(list.id)}>
+      {/* The row itself does not navigate; opening is the explicit chevron tap
+          (an IconButton, matching the home card headers), so a tap on the row
+          body never steals the swipe-to-manage / reorder gestures. */}
+      <IonItem lines="none">
         {isActive && <IonReorder slot="start" />}
         <IonLabel>{list.nm}</IonLabel>
         <IonNote slot="end">
           {list.itemCount} {list.itemCount === 1 ? 'item' : 'items'}
         </IonNote>
+        <span slot="end">
+          <IconButton
+            ionIcon={chevronForwardOutline}
+            ariaLabel={`Open ${list.nm}`}
+            onClick={() => openList(list.id)}
+            className="eb-list-row-chevron"
+          />
+        </span>
       </IonItem>
       <IonItemOptions side="end">
         <IonItemOption
@@ -141,7 +153,7 @@ const ShoppingListsPage: React.FC = () => {
 
   return (
     <IonPage>
-      <IonContent className="shopping-page">
+      <IonContent className="shopping-page eb-content-narrow">
         <EBToolbar
           testId="shopping-lists-toolbar"
           disableOverflow

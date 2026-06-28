@@ -18,18 +18,16 @@ import {
   IonItem,
   IonLabel,
   IonList,
-  IonNote,
   useIonAlert,
 } from '@ionic/react';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
-import InfoPopover from '@/core/components/InfoPopover';
 import { useApiRequest } from '@/core/hooks/useApiRequest';
 import type {
   Receipt,
   ReceiptLineItem,
 } from '@my-eb-app/shared/schemas/budget-tracker';
 import { receiptApiService } from '../services/ReceiptApiService';
-import { computeTaxAllocation, formatRate } from '../utils/taxAllocation';
+import { computeTaxAllocation } from '../utils/taxAllocation';
 import { NumberUtils } from '@/core/utils/NumberUtils';
 import '../receipts.scss';
 
@@ -151,8 +149,18 @@ const ItemizeReceiptDialog: React.FC<ItemizeReceiptDialogProps> = ({
     [editableLines, receipt.tax, receipt.country],
   );
 
-  const deductibleCount = editableLines.filter((l) => l.ded && !l.disc).length;
-  const hasCredit = editableLines.some((l) => l.disc);
+  // Column totals shown under the Price, Tax, and Deductible columns. The price
+  // total nets reductions (a disc line subtracts, matching its leading "-"); the
+  // tax total sums the per-line shares; the deductible total is
+  // `allocation.deductibleSubtotal` (disc lines are already excluded there).
+  const priceTotalCents = editableLines.reduce((sum, l) => {
+    const cents = dollarsToCents(l.totDollars);
+    return sum + (l.disc ? -cents : cents);
+  }, 0);
+  const taxTotalCents = Array.from(allocation.taxByLineId.values()).reduce(
+    (sum, cents) => sum + cents,
+    0,
+  );
   // On a refund/credit receipt (adjusts_receipt_id set, Plan 5 R2) the
   // deductible flag means "this line REDUCES the linked purchase's deductible
   // base", so the direction is relabeled to be unmistakable.
@@ -251,164 +259,124 @@ const ItemizeReceiptDialog: React.FC<ItemizeReceiptDialogProps> = ({
       title="Itemize Receipt"
       onSave={handleSave}
       canDismiss={confirmDiscard}
-      footer={
-        <div
-          className="receipt-itemize-footer"
-          data-testid="deductible-summary"
-        >
-          <IonNote>
-            {allocation.vatInclusive
-              ? 'Prices include tax'
-              : `Tax rate on ${allocation.isEstimate ? 'all items (estimate)' : 'taxable items'}: ${formatRate(allocation.effectiveRate)}`}
-          </IonNote>
-          <IonLabel>
-            {deductibleLabel}: {deductibleCount} item
-            {deductibleCount === 1 ? '' : 's'}
-            {'  '}
-            {formatCents(allocation.deductibleSubtotal, receipt.cur)}
-            {allocation.deductibleTax > 0 &&
-              ` + ${formatCents(allocation.deductibleTax, receipt.cur)} tax`}
-            {allocation.isEstimate && allocation.deductibleTax > 0 && ' (est.)'}
-          </IonLabel>
-          {isRefund && (
-            <IonNote
-              className="receipt-itemize-credit-hint"
-              data-testid="refund-itemize-hint"
-            >
-              This is a refund. Marked items subtract from the linked purchase
-              in the tax report.
-            </IonNote>
-          )}
-          {!isRefund && hasCredit && (
-            <IonNote
-              className="receipt-itemize-credit-hint"
-              data-testid="credit-hint"
-            >
-              Credits reduce the total and aren&apos;t tax-deductible.
-            </IonNote>
-          )}
-        </div>
-      }
     >
-      {editableLines.length > 0 && (
-        <div className="receipt-itemize-legend" data-testid="itemize-legend">
-          <span className="receipt-itemize-legend__item">
-            <span>Tax</span>
-            <InfoPopover
-              content="Each item's share of the receipt's sales tax, split across the taxable items in proportion to price. Items the receipt marked tax-free show $0.00. When the receipt doesn't print per-item tax codes, the whole tax is spread across every item as an estimate."
-              iconSize={18}
-            />
-          </span>
-          <span className="receipt-itemize-legend__item">
-            <span>Credit</span>
-            <InfoPopover
-              content="Turn this on for a discount, coupon, return, or rebate. A credit is subtracted from the total and is never tax-deductible."
-              iconSize={18}
-            />
-          </span>
-          <span className="receipt-itemize-legend__item">
-            <span>{deductibleLabel}</span>
-            <InfoPopover
-              content={
-                isRefund
-                  ? 'Turn this on for a line that reduces an earlier deduction. The amount is subtracted from the purchase this refund is linked to in your year-end tax report.'
-                  : 'Turn this on to count the line as a tax-deductible expense. It is included, with its share of sales tax, in your year-end tax report.'
-              }
-              iconSize={18}
-            />
-          </span>
-        </div>
-      )}
       <IonList data-testid="itemize-lines">
-        {editableLines.map((line) => {
-          // A reduction line (the parser tags discounts, coupons, credits,
-          // prorations, returns, and rebates as disc). Surface it distinctly:
-          // a "Credit" tag, the amount shown as a credit, and the deductible
-          // control disabled (a credit is never a deduction; the shared
-          // allocation already excludes disc lines, so this only makes the
-          // math visible). The Credit checkbox doubles as the quiet
-          // correction for the rare misread - it is not the expected path.
-          const isCredit = line.disc;
-          return (
-            <IonItem key={line.id}>
-              <div
-                className={`receipt-itemize-line${isCredit ? ' receipt-itemize-line--credit' : ''}`}
-              >
-                <div className="receipt-itemize-line__main">
-                  <IonInput
-                    aria-label={`Item name line ${line.line}`}
-                    value={line.nm}
-                    onIonInput={(e) =>
-                      updateLine(line.id, { nm: e.detail.value ?? '' })
-                    }
-                  />
-                  <div className="receipt-itemize-amount">
-                    {isCredit && (
+        {editableLines.length > 0 ? (
+          <IonItem lines="none">
+            <div className="receipt-itemize-body">
+              <p className="receipt-itemize-hint" data-testid="itemize-hint">
+                {isRefund
+                  ? 'Check "Reduces deduction" to mark a returned item that lowers an earlier deduction.'
+                  : 'Check "Ded" to mark an item as tax-deductible for your year-end tax report.'}
+              </p>
+              {/* One grid for the whole table: the header, every line, and the
+                  Total row are `display: contents`, so all their cells are items
+                  of this single grid and the columns line up exactly. (Separate
+                  per-row grids drift because each ion-item sizes differently.) */}
+              <div className="receipt-itemize-table">
+                <div
+                  className="receipt-itemize-head"
+                  data-testid="itemize-head"
+                >
+                  <span className="receipt-itemize-head__name">Item</span>
+                  <span className="receipt-itemize-head__num">Price</span>
+                  <span className="receipt-itemize-head__num">Tax</span>
+                  <span className="receipt-itemize-head__ded">
+                    {isRefund ? deductibleLabel : 'Ded'}
+                  </span>
+                </div>
+                {editableLines.map((line) => {
+                  // A reduction line: the scan tags discounts, coupons, and
+                  // rebates as disc. It reads distinctly (a leading "-" on the
+                  // amount, and the deductible control disabled, since a reduction
+                  // is never a deduction; the shared allocation already excludes
+                  // disc lines). This is read-only - the per-line Credit toggle
+                  // was removed - so it reflects only what the scan detected.
+                  const isCredit = line.disc;
+                  return (
+                    <div
+                      key={line.id}
+                      className={`receipt-itemize-line${isCredit ? ' receipt-itemize-line--credit' : ''}`}
+                    >
+                      <IonInput
+                        aria-label={`Item name line ${line.line}`}
+                        value={line.nm}
+                        onIonInput={(e) =>
+                          updateLine(line.id, { nm: e.detail.value ?? '' })
+                        }
+                      />
+                      <div className="receipt-itemize-amount">
+                        {isCredit && (
+                          <span
+                            className="receipt-itemize-amount__sign"
+                            data-testid={`credit-sign-${line.line}`}
+                            aria-hidden="true"
+                          >
+                            -
+                          </span>
+                        )}
+                        <IonInput
+                          aria-label={`Price line ${line.line}`}
+                          inputmode="decimal"
+                          value={line.totDollars}
+                          onIonInput={(e) =>
+                            updateLine(line.id, {
+                              totDollars: e.detail.value ?? '0',
+                            })
+                          }
+                        />
+                      </div>
                       <span
-                        className="receipt-itemize-amount__sign"
-                        data-testid={`credit-sign-${line.line}`}
-                        aria-hidden="true"
+                        className="receipt-itemize-linetax"
+                        data-testid={`tax-amt-${line.line}`}
+                        title="This item's share of the receipt's sales tax"
                       >
-                        -
-                      </span>
-                    )}
-                    <IonInput
-                      aria-label={`Price line ${line.line}`}
-                      inputmode="decimal"
-                      value={line.totDollars}
-                      onIonInput={(e) =>
-                        updateLine(line.id, {
-                          totDollars: e.detail.value ?? '0',
-                        })
-                      }
-                    />
-                  </div>
-                  <span
-                    className="receipt-itemize-linetax"
-                    data-testid={`tax-amt-${line.line}`}
-                    title="Share of the receipt's sales tax allocated to this item"
-                  >
-                    {isCredit
-                      ? '-'
-                      : formatCents(
+                        {formatCents(
                           allocation.taxByLineId.get(line.id) ?? 0,
                           receipt.cur,
                         )}
-                  </span>
-                </div>
-                <div className="receipt-itemize-line__meta">
+                      </span>
+                      <span className="receipt-itemize-ded">
+                        <IonCheckbox
+                          aria-label={`Deductible line ${line.line}`}
+                          checked={line.ded && !isCredit}
+                          disabled={isCredit}
+                          onIonChange={(e) =>
+                            updateLine(line.id, { ded: e.detail.checked })
+                          }
+                        />
+                      </span>
+                    </div>
+                  );
+                })}
+                <div
+                  className="receipt-itemize-totals"
+                  data-testid="itemize-totals"
+                >
+                  <span className="receipt-itemize-totals__label">Total</span>
                   <span
-                    className={`receipt-line-flag${isCredit ? ' receipt-line-flag--credit' : ''}`}
-                    data-testid={`credit-flag-${line.line}`}
+                    className="receipt-itemize-totals__num"
+                    data-testid="itemize-total-price"
                   >
-                    <span className="receipt-line-flag__label">Credit</span>
-                    <IonCheckbox
-                      aria-label={`Credit line ${line.line}`}
-                      checked={isCredit}
-                      onIonChange={(e) =>
-                        updateLine(line.id, { disc: e.detail.checked })
-                      }
-                    />
+                    {formatCents(priceTotalCents, receipt.cur)}
                   </span>
-                  <span className="receipt-line-flag">
-                    <span className="receipt-line-flag__label">
-                      {deductibleLabel}
-                    </span>
-                    <IonCheckbox
-                      aria-label={`Deductible line ${line.line}`}
-                      checked={line.ded && !isCredit}
-                      disabled={isCredit}
-                      onIonChange={(e) =>
-                        updateLine(line.id, { ded: e.detail.checked })
-                      }
-                    />
+                  <span
+                    className="receipt-itemize-totals__num"
+                    data-testid="itemize-total-tax"
+                  >
+                    {formatCents(taxTotalCents, receipt.cur)}
+                  </span>
+                  <span
+                    className="receipt-itemize-totals__ded"
+                    data-testid="itemize-total-ded"
+                  >
+                    {formatCents(allocation.deductibleSubtotal, receipt.cur)}
                   </span>
                 </div>
               </div>
-            </IonItem>
-          );
-        })}
-        {editableLines.length === 0 && (
+            </div>
+          </IonItem>
+        ) : (
           <IonItem lines="none">
             <IonLabel>
               Not itemized. Line items appear here after a successful scan.

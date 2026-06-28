@@ -180,6 +180,10 @@ const ReceiptsPage: React.FC = () => {
   } | null>(null);
   // "new" marker: auto-filed receipts stay marked until actually seen
   const pendingUploads = useRef(new Set<string>());
+  // Pending uploads that have appeared in the list at least once. A later
+  // disappearance then reads as a discard (a failed scan we no longer save),
+  // not as the brief window before the receipt.created event lands.
+  const seenUploads = useRef(new Set<string>());
   const [newIds, setNewIds] = useState<Set<string>>(new Set());
 
   // Watch uploads complete: zero-touch toast for auto-linked receipts.
@@ -193,6 +197,7 @@ const ReceiptsPage: React.FC = () => {
     if (pendingUploads.current.size === 0) return;
     for (const receipt of receipts) {
       if (!pendingUploads.current.has(receipt.id)) continue;
+      seenUploads.current.add(receipt.id);
       if (receipt.pst === 'P') continue;
 
       if (receipt.pst === 'C' && receipt.schId && !receipt.review) {
@@ -230,6 +235,24 @@ const ReceiptsPage: React.FC = () => {
           }, 4000),
         );
       }
+    }
+
+    // A pending upload we saw in the list that has now vanished was discarded: a
+    // scan that failed to read, which we no longer save. Tell the user nothing
+    // was saved and stop tracking it.
+    const presentIds = new Set(receipts.map((r) => r.id));
+    for (const id of Array.from(pendingUploads.current)) {
+      if (!seenUploads.current.has(id) || presentIds.has(id)) continue;
+      pendingUploads.current.delete(id);
+      seenUploads.current.delete(id);
+      const graceTimer = autoLinkGraceTimers.current.get(id);
+      if (graceTimer) {
+        clearTimeout(graceTimer);
+        autoLinkGraceTimers.current.delete(id);
+      }
+      setToastMessage(
+        "We couldn't read this receipt, so nothing was saved. Try a clearer photo.",
+      );
     }
   }, [receipts]);
 
@@ -524,7 +547,7 @@ const ReceiptsPage: React.FC = () => {
 
   return (
     <IonPage>
-      <IonContent>
+      <IonContent className="eb-content-narrow">
         {/* Allowance line (centered between the left actions and the Scan "+"):
             free sees "X of N scans left"; premium sees nothing (its shared AI
             budget is in the main menu meter) unless that budget is too low to

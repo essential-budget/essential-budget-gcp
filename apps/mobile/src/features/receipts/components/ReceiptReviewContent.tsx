@@ -29,7 +29,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import { IonButton, IonInput, IonNote, IonSpinner } from '@ionic/react';
+import { IonButton, IonInput, IonNote } from '@ionic/react';
 import { expandOutline } from 'ionicons/icons';
 import { IconButton } from '@/core/components/IconButton';
 import FieldLabel from '@/core/components/FieldLabel';
@@ -234,13 +234,10 @@ const ReceiptReviewContent = forwardRef<
     },
   }));
 
-  if (!receipt) {
-    return (
-      <div className="receipt-review-loading" data-testid="review-loading">
-        <IonSpinner />
-      </div>
-    );
-  }
+  // Render nothing while the detail loads. The host page shows ONE centered
+  // spinner and gates Save off the not-loaded state this reports via
+  // onLoadedChange, so there is never a second spinner stacked under the page's.
+  if (!receipt) return null;
 
   return (
     <div className="receipt-review">

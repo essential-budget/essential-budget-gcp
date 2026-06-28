@@ -162,9 +162,10 @@ vi.mock('@ionic/react', () => ({
         ))}
       </div>
     ) : null,
-  IonToast: ({ isOpen, buttons, ...p }: any) =>
+  IonToast: ({ isOpen, message, buttons, ...p }: any) =>
     isOpen ? (
       <div data-testid={p['data-testid']}>
+        {message}
         {(buttons ?? []).map((b: any, i: number) => (
           <button
             key={i}
@@ -217,4 +218,29 @@ it('navigates to the receipt detail page from the auto-link toast "View"', async
 
   fireEvent.click(await screen.findByTestId('auto-link-toast-View'));
   expect(mockNavigate).toHaveBeenCalledWith('/tracker/budget/b1/receipts/r1');
+});
+
+it('toasts when a scan that failed to read is discarded (vanishes from the list)', async () => {
+  const { rerender } = render(<ReceiptsPage />);
+
+  // Scan one photo -> one upload -> the page records r1 as pending.
+  fireEvent.click(screen.getByTestId('scan-fab'));
+  fireEvent.click(await screen.findByTestId('as-Choose from Library'));
+  await waitFor(() => expect(mockUpload).toHaveBeenCalledTimes(1));
+
+  // The receipt appears as processing: the page records it as seen in the list.
+  receiptsState.current = {
+    receipts: [{ id: 'r1', pst: 'P', ver: 1 }],
+    reviewCount: 0,
+  };
+  rerender(<ReceiptsPage />);
+  expect(screen.queryByText(/couldn't read this receipt/i)).toBeNull();
+
+  // The parse fails: the backend discards the receipt, so it vanishes from the
+  // list. The page tells the user nothing was saved.
+  receiptsState.current = { receipts: [], reviewCount: 0 };
+  rerender(<ReceiptsPage />);
+  expect(
+    await screen.findByText(/couldn't read this receipt/i),
+  ).toBeInTheDocument();
 });

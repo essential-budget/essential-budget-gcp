@@ -8,6 +8,8 @@
 
 import React, { useEffect, useState } from 'react';
 import { IonBadge, IonItem, IonLabel, IonNote, IonSpinner } from '@ionic/react';
+import { chevronForwardOutline } from 'ionicons/icons';
+import { IconButton } from '@/core/components/IconButton';
 import type { Receipt } from '@my-eb-app/shared/schemas/budget-tracker';
 import { receiptApiService } from '../services/ReceiptApiService';
 import { formatCents } from './ItemizeReceiptDialog';
@@ -58,19 +60,27 @@ const ReceiptListItem: React.FC<ReceiptListItemProps> = ({
 
   if (receipt.pst === 'P') {
     return (
-      <IonItem onClick={onClick} button data-testid="receipt-processing-card">
+      <IonItem lines="none" data-testid="receipt-processing-card">
         <IonSpinner slot="start" />
         <IonLabel>
           <h2>Reading receipt…</h2>
           <p>This usually takes a few seconds</p>
         </IonLabel>
+        <span slot="end">
+          <IconButton
+            ionIcon={chevronForwardOutline}
+            ariaLabel="Open receipt"
+            onClick={onClick}
+            className="eb-list-row-chevron"
+          />
+        </span>
       </IonItem>
     );
   }
 
   const state = attachmentState(receipt);
   return (
-    <IonItem onClick={onClick} button data-testid="receipt-row">
+    <IonItem lines="none" data-testid="receipt-row">
       {thumbnailUrl ? (
         <img
           slot="start"
@@ -150,6 +160,14 @@ const ReceiptListItem: React.FC<ReceiptListItemProps> = ({
       <IonNote slot="end" className="receipt-row-amount">
         {formatCents(receipt.tot, receipt.cur)}
       </IonNote>
+      <span slot="end">
+        <IconButton
+          ionIcon={chevronForwardOutline}
+          ariaLabel={`Open ${receipt.mer ?? 'receipt'}`}
+          onClick={onClick}
+          className="eb-list-row-chevron"
+        />
+      </span>
     </IonItem>
   );
 };

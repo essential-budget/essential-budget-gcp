@@ -914,6 +914,86 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
     await this.publishReceiptUpdates(pgUserId, budgetId, rows);
   }
 
+  /**
+   * Discard a failed scan: a scan the user cannot use should never be saved.
+   * Transitions P -> F first so the durable scan-usage ledger releases the quota
+   * slot (trg_receipt_scan_usage_sync fires on the status change; a failed scan
+   * must not count against the allowance), then removes the receipt row in the
+   * SAME transaction. The ledger row survives because receipt_scan_usage.receipt_id
+   * is ON DELETE SET NULL, so it stays at 'F' (released). Publishes ONE receipt
+   * 'delete' event (no intermediate 'F' flash) and enqueues the image for Storage
+   * cleanup. Returns the image paths, or null if the row already settled / vanished
+   * (the stuck-parse reaper raced us).
+   */
+  async discardFailedScan(
+    pgUserId: string,
+    budgetId: string,
+    receiptId: string,
+    error: string,
+  ): Promise<{ imagePaths: string[] } | null> {
+    return this.executeInTransaction(async () => {
+      // toctou-ignore: UPDATE with atomic EXISTS + 'P' state-machine guard.
+      const [receipt] = await this.sqlClient<ReceiptRow[]>`
+        UPDATE receipts r
+        SET parse_status = 'F',
+            parse_error = ${error.slice(0, 500)},
+            version = r.version + 1
+        WHERE r.id = ${receiptId}::uuid
+          AND r.budget_id = ${budgetId}::uuid
+          AND r.parse_status = 'P'
+          AND EXISTS (
+            SELECT 1 FROM budget_access ba
+            WHERE ba.budget_id = r.budget_id
+              AND ba.shared_with_user_id = ${pgUserId}::uuid
+              AND ba.accepted_at IS NOT NULL
+              AND ba.permission IN ('edit', 'owner')
+          )
+        RETURNING r.*
+      `;
+      if (!receipt) return null;
+
+      // Remove the row; the ledger row stays at 'F' via ON DELETE SET NULL.
+      // toctou-ignore: DELETE scoped by id + budget; state fixed by the UPDATE above.
+      await this.sqlClient`
+        DELETE FROM receipts r
+        WHERE r.id = ${receiptId}::uuid
+          AND r.budget_id = ${budgetId}::uuid
+      `;
+
+      // One removal event, so the list drops the "Reading receipt…" card cleanly.
+      // Batch-backfill rows stay silent (the batch coordinator owns their progress).
+      if (this.firebaseUid && !receipt.upload_batch_id) {
+        const sharedUsers = await this.getBudgetUserIds(pgUserId, budgetId);
+        await this.publishEvent(
+          createReceiptEvent(
+            'delete',
+            this.firebaseUid,
+            budgetId,
+            receiptId,
+            this.toSummary(receipt),
+            this.correlationId,
+            sharedUsers,
+          ),
+        );
+      }
+
+      // Derive from the receipt's own (budget_id, receipt_id), never a stored path.
+      const imagePaths =
+        receipt.image_path || receipt.thumbnail_path
+          ? this.deriveReceiptObjectPaths([
+              {
+                id: receiptId,
+                budget_id: budgetId,
+                image_segment_count: receipt.image_segment_count,
+                is_pdf: receipt.is_pdf,
+              },
+            ])
+          : [];
+      await enqueueStorageDeletions(this.sqlClient, imagePaths);
+      return { imagePaths };
+    });
+  }
+
   /** Retry affordance: F -> P (image already in Storage; no re-upload). */
   async resetForRetry(
     pgUserId: string,

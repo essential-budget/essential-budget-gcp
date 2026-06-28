@@ -144,6 +144,7 @@ const ReceiptLinkSection: React.FC<ReceiptLinkSectionProps> = ({
         </IonLabel>
         <IonButton
           slot="end"
+          size="small"
           fill="outline"
           className="receipt-link-action"
           disabled={busy || state === 'resolved'}
@@ -177,6 +178,7 @@ const ReceiptLinkSection: React.FC<ReceiptLinkSectionProps> = ({
           </IonLabel>
           <IonButton
             slot="end"
+            size="small"
             className="receipt-link-action"
             disabled={busy}
             onClick={handleAccept}

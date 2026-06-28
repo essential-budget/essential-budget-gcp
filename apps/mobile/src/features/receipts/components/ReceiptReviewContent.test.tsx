@@ -192,10 +192,10 @@ beforeEach(() => {
   itemizeUpdatedRef.current = { ...cleanReceipt, lineCount: 3 };
 });
 
-it('shows the loading state and reports not-loaded until the detail resolves', async () => {
+it('renders nothing and reports not-loaded until the detail resolves', async () => {
   mockGetDetail.mockReturnValue(new Promise(() => {}));
   const onLoadedChange = vi.fn();
-  render(
+  const { container } = render(
     <ReceiptReviewContent
       budgetId="b1"
       receiptId="r1"
@@ -203,7 +203,9 @@ it('shows the loading state and reports not-loaded until the detail resolves', a
       onLoadedChange={onLoadedChange}
     />,
   );
-  expect(screen.getByTestId('review-loading')).toBeTruthy();
+  // The host page owns the single page-load spinner, so this body renders
+  // nothing until the detail resolves (no second spinner stacked under it).
+  expect(container.firstChild).toBeNull();
   await waitFor(() => expect(onLoadedChange).toHaveBeenCalledWith(false));
 });
 

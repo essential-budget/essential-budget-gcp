@@ -87,6 +87,14 @@
 .shopping-detail__footer {
   background: var(--ion-item-background, var(--ion-background-color));
   box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.12);
+
+  // Match the centered content column above: the bar's surface still spans the
+  // screen (its elevation reads as a full-width footer), but its contents are
+  // centered so the basket total and add bar line up with the list on desktop.
+  > * {
+    max-width: var(--eb-content-max-width);
+    margin-inline: auto;
+  }
 }
 
 .shopping-detail__list {

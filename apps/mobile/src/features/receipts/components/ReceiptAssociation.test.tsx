@@ -239,7 +239,7 @@ beforeEach(() => {
   mockSuggest.mockResolvedValue({ ok: true, data: [], error: null });
 });
 
-it('shows a spinner during the first load', () => {
+it('renders nothing during the first load (the host page shows the spinner)', () => {
   mockUseAssoc.mockReturnValue({
     proposal: null,
     loading: true,
@@ -247,8 +247,10 @@ it('shows a spinner during the first load', () => {
     reload: mockReload,
     confirm: mockConfirm,
   });
-  render(<ReceiptAssociation budgetId="b-1" receiptId="r-1" />);
-  expect(screen.getByTestId('association-loading')).toBeTruthy();
+  const { container } = render(
+    <ReceiptAssociation budgetId="b-1" receiptId="r-1" />,
+  );
+  expect(container.firstChild).toBeNull();
 });
 
 it('shows an error with a Try again that reloads', () => {
@@ -384,6 +386,38 @@ it('renders an event-grouped card with lines, fee, total, and the missing-event 
   expect(screen.getByTestId('track-note-i-9')).toBeTruthy();
   expect(screen.queryByTestId('track-note-i-8')).toBeNull();
   expect(screen.queryByTestId('tracking-note')).toBeNull();
+});
+
+it('re-maps a bucket product to a different budget item', async () => {
+  setProposal({
+    receiptId: 'r-1',
+    buckets: [
+      {
+        itemId: 'i-9',
+        itemNm: 'Groceries',
+        trk: false,
+        event: juneEvent,
+        events: [juneEvent, julyEvent],
+        lines: [
+          { id: 'l-1', nm: 'MILK', prod: 'milk', taxonomyVer: 4, tot: 399 },
+        ],
+        prodSub: 399,
+        fee: { label: 'Receipt taxes/fees', amt: 30 },
+        amt: 429,
+      },
+    ],
+    needsMapping: [],
+    totals: { attributed: 429 },
+    canConfirm: true,
+  });
+  render(<ReceiptAssociation budgetId="b-1" receiptId="r-1" />);
+  // The mapped MILK line offers a "Move to..." select that excludes its current
+  // item (Groceries) and re-maps it to another (Gifts), then refetches the split.
+  fireEvent.change(screen.getByLabelText('Move MILK to a different item'), {
+    target: { value: 'i-8' },
+  });
+  expect(mockSetAlways).toHaveBeenCalledWith('milk', 4, 'i-8');
+  await waitFor(() => expect(mockReload).toHaveBeenCalled());
 });
 
 it('orders products alphabetically in the needs-mapping list and the cards', () => {

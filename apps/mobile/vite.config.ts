@@ -338,6 +338,17 @@ export default defineConfig(({ mode }) => {
       globals: true,
       environment: 'jsdom',
       setupFiles: './src/setupTests.ts',
+      // Vitest's default scan can reach sibling git worktrees checked out under
+      // .claude/worktrees (each a full repo copy with duplicate test files),
+      // which pollutes the run with cross-checkout state. Keep the meaningful
+      // defaults and add .claude so worktrees are never scanned.
+      exclude: [
+        '**/node_modules/**',
+        '**/dist/**',
+        '**/cypress/**',
+        '**/.{idea,git,cache,output,temp}/**',
+        '**/.claude/**',
+      ],
     },
     resolve: {
       alias: {

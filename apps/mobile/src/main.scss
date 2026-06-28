@@ -354,6 +354,29 @@ ion-popover ion-item ion-icon[slot='start'] {
   }
 }
 
+// Centered content column for list / detail pages so they do not stretch edge to
+// edge on wide desktop windows. Mobile is unaffected: the cap only applies above
+// --eb-content-max-width; below it the content fills the viewport. Add the
+// `eb-content-narrow` class to an ion-content to opt in. Constraining the scroll
+// part centers the secondary toolbar AND the list together in one column, the
+// same reading-column treatment the receipt detail page already uses.
+:root {
+  --eb-content-max-width: 800px;
+}
+
+ion-content.eb-content-narrow::part(scroll) {
+  max-width: var(--eb-content-max-width);
+  margin-inline: auto;
+}
+
+// Open/navigate chevron on entity list rows (receipts, shopping lists, recipes):
+// an IconButton matching the home card header arrow, so opening a row is one
+// explicit tap and the row body stays free for swipe + reorder gestures.
+.eb-list-row-chevron {
+  color: var(--ion-color-primary);
+  --eb-icon-button-size: 2.5rem;
+}
+
 .grid-container {
   flex: 1 1 auto;
   width: 100%;

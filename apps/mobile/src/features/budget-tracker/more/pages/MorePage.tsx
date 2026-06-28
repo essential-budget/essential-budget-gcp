@@ -29,7 +29,7 @@ const MorePage: React.FC = () => {
   const go = (route: string) => navigate(route.replace(':budgetId', budgetId));
 
   return (
-    <IonContent>
+    <IonContent className="eb-content-narrow">
       <IonList>
         <IonItem
           button

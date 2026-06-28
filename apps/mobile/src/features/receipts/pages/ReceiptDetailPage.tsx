@@ -24,7 +24,7 @@ import React, {
 } from 'react';
 import { useLocation, useParams } from 'react-router';
 import { IonContent, IonPage, IonToast, useIonAlert } from '@ionic/react';
-import { chevronBackOutline, saveOutline, trashOutline } from 'ionicons/icons';
+import { chevronBackOutline, saveOutline } from 'ionicons/icons';
 import { EBToolbar, type EBToolbarItem } from '@/core/components/EBToolbar';
 import { IconButton } from '@/core/components/IconButton';
 import { useNavigation } from '@/core/hooks/useNavigation';
@@ -39,6 +39,7 @@ import ReceiptAssociation, {
   type AssociationCommitState,
 } from '../components/ReceiptAssociation';
 import ReceiptDeleteDialog from '../components/ReceiptDeleteDialog';
+import DelayedSpinner from '@/core/components/DelayedSpinner';
 import { receiptApiService } from '../services/ReceiptApiService';
 import '../receipts.scss';
 
@@ -179,7 +180,8 @@ const ReceiptDetailPage: React.FC = () => {
         ? [
             {
               id: 'delete',
-              icon: trashOutline,
+              icon: 'Trash',
+              isLucideIcon: true,
               label: 'Delete receipt',
               testId: 'receipt-detail-delete',
               disabled: saving,
@@ -232,6 +234,18 @@ const ReceiptDetailPage: React.FC = () => {
             onStateChange={setAssoc}
           />
         </div>
+        {/* One centered spinner for the whole page while the receipt loads (the
+            HistoryPage pattern). The two body sections render nothing until then,
+            so there is never a second spinner. Sits below the toolbar so Back
+            stays reachable during the load. */}
+        {!loaded && (
+          <div
+            className="receipt-detail__loading"
+            data-testid="receipt-detail-loading"
+          >
+            <DelayedSpinner delay={0} />
+          </div>
+        )}
         <IonToast
           isOpen={saveError !== null}
           message={saveError ?? ''}
