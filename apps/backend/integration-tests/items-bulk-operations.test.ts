@@ -480,6 +480,49 @@ describe('Items & Bulk Operations Tests', () => {
       expect(bulkResult[1].sort).toBe(20);
       expect(bulkResult[1].amt).toBe(11500);
     });
+
+    // Regression guard for the planner reorder (#469 -> fix branch): a REAL
+    // reorder always stamps payOn (and may stamp pdOn) on every change, so the
+    // bulk upsert binds a non-null date into ${...}::date[]. porsager cannot
+    // serialize a Date[] there, so the whole statement threw (SQLSTATE 42846)
+    // -> route 500 -> the client rolled the optimistic update back -> the
+    // dragged row snapped to its starting position. The drag-drop test above
+    // omits payOn (all-null date[], which serializes fine) and so never caught
+    // it. This test pins the date-carrying shape that production actually sends.
+    it('should bulk upsert changes that carry payOn/pdOn dates (reorder shape)', async () => {
+      const payOn = '2026-07-05';
+      const paidOn = '2026-07-06';
+
+      const response = await apiCall({
+        method: 'POST',
+        path: `/api/budgets/${budgetId}/items/events/changes/bulk`,
+        token: testUser.token,
+        body: {
+          changes: [
+            { itemId, schId: scheduleId, pos: 1, sort: 30, payOn },
+            { itemId, schId: scheduleId, pos: 2, sort: 40, payOn, pdOn: paidOn },
+          ],
+        },
+        // Must be 201, NOT 500. Before the fix this threw on the date[] cast.
+        expectedStatus: 201,
+      });
+
+      const bulkResult = response.data as Array<{
+        id: string;
+        pos: number;
+        sort: number;
+        payOn: string | null;
+        pdOn: string | null;
+      }>;
+      expect(bulkResult).toBeArray();
+      expect(bulkResult.length).toBe(2);
+      // The dates round-trip to the stored calendar date (noon UTC).
+      expect(bulkResult[0].pos).toBe(1);
+      expect(bulkResult[0].payOn).toContain(payOn);
+      expect(bulkResult[1].pos).toBe(2);
+      expect(bulkResult[1].payOn).toContain(payOn);
+      expect(bulkResult[1].pdOn).toContain(paidOn);
+    });
   });
 
   describe('Atomic Operations', () => {

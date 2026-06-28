@@ -1725,8 +1725,12 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
       const sortOrders = changes.map((ch) => ch.sort ?? null);
       const amounts = changes.map((ch) => ch.amt ?? null);
       const statuses = changes.map((ch) => ch.sts ?? null);
-      const payOnDates = changes.map((ch) => ch.payOn ?? null);
-      const paidDates = changes.map((ch) => ch.pdOn ?? null);
+      // Date columns must be bound as YYYY-MM-DD strings, NOT Date objects:
+      // porsager cannot serialize a Date[] into ${...}::date[] and the whole
+      // statement throws (see BaseRepository.toDateArrayParam). This is the
+      // single-statement equivalent of the per-row scalar date bind.
+      const payOnDates = changes.map((ch) => this.toDateArrayParam(ch.payOn));
+      const paidDates = changes.map((ch) => this.toDateArrayParam(ch.pdOn));
 
       // Defense-in-depth: RLS via WHERE EXISTS budget_access check (all rows
       // share budgetId, enforced above, so one EXISTS covers the batch)

@@ -694,6 +694,30 @@ export abstract class BaseRepository<T> extends EventEmitter {
   }
 
   /**
+   * Format a date for binding INSIDE a Postgres array parameter (e.g.
+   * `${dates}::date[]`).
+   *
+   * The `postgres` (porsager) client cannot serialize a JavaScript `Date[]`
+   * into a `::date[]` array: it binds the array as a single scalar timestamptz,
+   * which Postgres then refuses to cast to `date[]` (SQLSTATE 42846,
+   * "cannot cast type timestamp with time zone to date[]") and the whole
+   * statement throws. Scalar date binds (`${oneDate}`) are unaffected; only
+   * arrays hit this. So every date placed inside an array param MUST be a
+   * string, not a Date.
+   *
+   * Returns the UTC calendar date as `YYYY-MM-DD`. The pool runs with
+   * `timezone: 'UTC'`, so the UTC date is the stored date-only value and this
+   * matches both the app's noon-UTC convention and the pre-array scalar bind.
+   */
+  protected toDateArrayParam(
+    date: Date | string | null | undefined,
+  ): string | null {
+    if (!date) return null;
+    const d = typeof date === 'string' ? new Date(date) : date;
+    return d.toISOString().slice(0, 10);
+  }
+
+  /**
    * Clean up resources
    */
   public dispose(): void {
