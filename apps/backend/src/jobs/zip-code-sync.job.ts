@@ -826,17 +826,41 @@ async function parseZipArchive(buffer: Buffer): Promise<ParsedZipCodeDataset> {
     return parseXlsxArchive(zip);
   }
 
-  const csvFile = Object.values(zip.files)
-    .filter((file) => !file.dir && /\.(csv|txt)$/i.test(file.name))
-    .sort((a, b) => a.name.localeCompare(b.name))[0];
-  if (!csvFile) {
+  // GeoNames (and similar) archives bundle docs alongside the data file
+  // (e.g. readme.txt + US.txt). Drop documentation so it is never mistaken for
+  // the dataset, then try the remaining candidates largest-first: the data file
+  // dwarfs any stray text file, so this picks it regardless of name ordering.
+  const candidates = Object.values(zip.files).filter(
+    (file) =>
+      !file.dir &&
+      /\.(csv|txt)$/i.test(file.name) &&
+      !/(^|\/)(readme|license|licence|notice)\b/i.test(file.name),
+  );
+  if (candidates.length === 0) {
     throw new Error('ZIP dataset archive is missing a CSV or XLSX workbook');
   }
 
-  const text = await csvFile.async('text');
-  const geonames = parseGeonamesRows(parseTsvRows(text));
-  if (geonames) return geonames;
-  return parseTabularZipRows(parseCsvRows(text));
+  const decoded = await Promise.all(
+    candidates.map(async (file) => ({
+      name: file.name,
+      text: await file.async('text'),
+    })),
+  );
+  decoded.sort((a, b) => b.text.length - a.text.length);
+
+  let lastError: unknown;
+  for (const { text } of decoded) {
+    const geonames = parseGeonamesRows(parseTsvRows(text));
+    if (geonames) return geonames;
+    try {
+      return parseTabularZipRows(parseCsvRows(text));
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  throw (
+    lastError ?? new Error('ZIP dataset archive had no usable CSV or TXT data')
+  );
 }
 
 export async function parseZipCodeDataset(

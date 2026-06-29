@@ -42,6 +42,46 @@ describe('zip-code-sync job', () => {
     ]);
   });
 
+  it('reads the data file, not the readme, in a real GeoNames archive', async () => {
+    // The live GeoNames US.zip ships readme.txt alongside US.txt. readme.txt
+    // sorts before US.txt under locale-aware comparison, so naive
+    // first-after-sort selection picks the docs and the import fails.
+    const archive = new JSZip();
+    archive.file(
+      'readme.txt',
+      'GeoNames Postal Code data\nThis archive contains US.txt with the data.',
+    );
+    archive.file(
+      'US.txt',
+      [
+        'US\t95814\tSacramento\tCalifornia\tCA\tSacramento\t067\t\t38.5816\t-121.4944\t4',
+        'US\t83702\tBoise\tIdaho\tID\tAda\t001\t\t43.615\t-116.2023\t4',
+      ].join('\n'),
+    );
+
+    const buffer = await archive.generateAsync({ type: 'nodebuffer' });
+    const parsed = await parseZipCodeDataset(
+      buffer,
+      'https://download.geonames.org/export/zip/US.zip',
+      'application/zip',
+    );
+
+    expect(parsed.rows).toEqual([
+      {
+        postalCode: '83702',
+        preferredCity: 'Boise',
+        preferredState: 'ID',
+        ratio: 0,
+      },
+      {
+        postalCode: '95814',
+        preferredCity: 'Sacramento',
+        preferredState: 'CA',
+        ratio: 0,
+      },
+    ]);
+  });
+
   it('parses HUD ZIP-county CSV rows and derives state from county FIPS', async () => {
     const csv = [
       'ZIP,COUNTY,TOT_RATIO',
