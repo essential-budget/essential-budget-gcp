@@ -164,7 +164,7 @@ test.describe('Tab buffering (R-H2)', () => {
     await expect(async () => {
       for (const nm of itemNames) {
         await expect(
-          clientB.locator('.ag-row').filter({ hasText: nm })
+          clientB.locator('.ag-row').filter({ hasText: nm }),
         ).toHaveCount(0);
       }
     }).toPass({ timeout: 20000 });

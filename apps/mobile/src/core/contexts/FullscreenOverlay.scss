@@ -12,6 +12,12 @@
   right: 0;
   bottom: 0;
   z-index: 99999;
+  // This overlay shares #portal-root with the floating-ui Popover, and
+  // Popover.scss sets `#portal-root { pointer-events: none }` so that empty
+  // portal layer never eats clicks for the page beneath it. As an interactive
+  // full-screen layer we must opt back in, exactly like `.popover-container`
+  // does, or the close button and image scroll go dead (only Esc would work).
+  pointer-events: auto;
   background: var(--ion-background-color);
   display: flex;
   align-items: center;
@@ -147,7 +153,8 @@
 // Animated expansion from source position to center
 @keyframes fullscreenContentExpand {
   from {
-    transform: translate(var(--source-translate-x), var(--source-translate-y)) scale(var(--source-scale));
+    transform: translate(var(--source-translate-x), var(--source-translate-y))
+      scale(var(--source-scale));
     opacity: 0.5;
   }
   to {
@@ -163,7 +170,8 @@
     opacity: 1;
   }
   to {
-    transform: translate(var(--source-translate-x), var(--source-translate-y)) scale(var(--source-scale));
+    transform: translate(var(--source-translate-x), var(--source-translate-y))
+      scale(var(--source-scale));
     opacity: 0;
   }
 }

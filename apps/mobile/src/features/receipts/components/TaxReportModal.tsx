@@ -1,6 +1,7 @@
 /**
- * Year-end tax report (receipt plan 1, 7.10). Premium report over a
- * calendar-year selector: deductible line items with allocated tax
+ * Year-end tax report (receipt plan 1, 7.10). Free for everyone (no premium
+ * gate; runs no AI), over a calendar-year selector: deductible line items
+ * with allocated tax
  * shares grouped by category, a coverage note nudging completeness, and
  * PDF (primary), CSV, and images-ZIP exports - generated on demand and
  * streamed, never stored server-side.

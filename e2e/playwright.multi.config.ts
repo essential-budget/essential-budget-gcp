@@ -29,7 +29,7 @@ const PROJECT_ROOT = resolve(__dirname, '..');
 const primaryBackend = baseWebServers[0];
 const secondBackendCommand = (primaryBackend.command as string).replace(
   'PORT=3000',
-  'PORT=3001'
+  'PORT=3001',
 );
 
 export default defineConfig({
@@ -52,7 +52,7 @@ export default defineConfig({
   projects: (base.projects ?? [])
     .filter((p) => ['setup', 'teardown', 'chromium'].includes(p.name ?? ''))
     .map((p) =>
-      p.name === 'chromium' ? { ...p, testMatch: /multi\/.*\.spec\.ts/ } : p
+      p.name === 'chromium' ? { ...p, testMatch: /multi\/.*\.spec\.ts/ } : p,
     ),
 
   testIgnore: [],

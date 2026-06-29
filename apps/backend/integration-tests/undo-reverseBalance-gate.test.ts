@@ -16,14 +16,7 @@
  * actually moved balance, so undoing has to undo it.
  */
 
-import {
-  describe,
-  test,
-  expect,
-  beforeAll,
-  afterAll,
-  spyOn,
-} from 'bun:test';
+import { describe, test, expect, beforeAll, afterAll, spyOn } from 'bun:test';
 import { sql } from '../src/db/config';
 import { randomUUID } from 'crypto';
 import { atomicOperations } from '../src/services/AtomicOperations';
@@ -107,8 +100,8 @@ describe('undoHistoryItem ignores reverseBalance for resolved events with archiv
       UPDATE accounts SET balance = ${startingBalance} WHERE id = ${accountId}
     `;
 
-    const publishSpy = spyOn(redisService, 'publish').mockImplementation(
-      () => Promise.resolve(),
+    const publishSpy = spyOn(redisService, 'publish').mockImplementation(() =>
+      Promise.resolve(),
     );
 
     try {
@@ -170,7 +163,9 @@ describe('undoHistoryItem ignores reverseBalance for resolved events with archiv
       // it. Verify both: the orphan-tx state in the DB, and that
       // findById's fallback synthesizes chg.txs anyway so the dialog's
       // hasArchivedTxs gate engages and the toggle is suppressed.
-      const [historyRowChangeId] = await sql<Array<{ change_id: string | null }>>`
+      const [historyRowChangeId] = await sql<
+        Array<{ change_id: string | null }>
+      >`
         SELECT change_id FROM history WHERE id = ${historyRow.id}
       `;
       expect(historyRowChangeId.change_id).toBeNull();
@@ -210,7 +205,9 @@ describe('undoHistoryItem ignores reverseBalance for resolved events with archiv
       );
 
       // The archived transactions are restored to active.
-      const restoredTxs = await sql<Array<{ in_history: boolean; history_id: string | null }>>`
+      const restoredTxs = await sql<
+        Array<{ in_history: boolean; history_id: string | null }>
+      >`
         SELECT in_history, history_id FROM transactions
         WHERE budget_id = ${testBudgetId}
           AND item_id = ${itemId}

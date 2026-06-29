@@ -18,14 +18,22 @@ test.describe('Accounts - View', () => {
     await authedPage.goto(`/tracker/budget/${TEST_BUDGET_ID}/setup/accounts`);
 
     // Wait for the accounts grid to load
-    const accountsGrid = authedPage.locator('[data-testid="accounts-data-grid"]');
+    const accountsGrid = authedPage.locator(
+      '[data-testid="accounts-data-grid"]',
+    );
     await expect(accountsGrid).toBeVisible({ timeout: 10000 });
 
     // Should see seeded accounts in the grid (use first() since tests run in parallel and may create duplicates)
-    const checkingRow = accountsGrid.locator('.ag-row').filter({ hasText: 'Checking' }).first();
+    const checkingRow = accountsGrid
+      .locator('.ag-row')
+      .filter({ hasText: 'Checking' })
+      .first();
     await expect(checkingRow).toBeVisible();
 
-    const savingsRow = accountsGrid.locator('.ag-row').filter({ hasText: 'Savings' }).first();
+    const savingsRow = accountsGrid
+      .locator('.ag-row')
+      .filter({ hasText: 'Savings' })
+      .first();
     await expect(savingsRow).toBeVisible();
 
     // Should see balances (formatted with $ sign)
@@ -35,14 +43,18 @@ test.describe('Accounts - View', () => {
     await expect(savingsRow).toContainText(/\$[\d,]+/);
   });
 
-  test('should switch between account, category, and items segments', async ({ authedPage }) => {
+  test('should switch between account, category, and items segments', async ({
+    authedPage,
+  }) => {
     await authedPage.goto(`/tracker/budget/${TEST_BUDGET_ID}/setup/accounts`);
 
     // Wait for the page to load (use domcontentloaded instead of networkidle)
     await authedPage.waitForLoadState('domcontentloaded');
 
     // Wait for accounts grid to confirm page is loaded
-    await expect(authedPage.locator('[data-testid="accounts-data-grid"]')).toBeVisible({ timeout: 10000 });
+    await expect(
+      authedPage.locator('[data-testid="accounts-data-grid"]'),
+    ).toBeVisible({ timeout: 10000 });
 
     // Click Categories segment (use segment button value selector for specificity)
     await authedPage.locator('ion-segment-button[value="categories"]').click();
@@ -65,7 +77,9 @@ test.describe('Accounts - Create', () => {
     await authedPage.goto(`/tracker/budget/${TEST_BUDGET_ID}/setup/accounts`);
 
     // Wait for the accounts grid to load with data (confirms budget context is set)
-    const accountsGrid = authedPage.locator('[data-testid="accounts-data-grid"]');
+    const accountsGrid = authedPage.locator(
+      '[data-testid="accounts-data-grid"]',
+    );
     await expect(accountsGrid).toBeVisible({ timeout: 10000 });
     await waitForGridToLoad(accountsGrid);
 
@@ -81,17 +95,23 @@ test.describe('Accounts - Create', () => {
 
     // Fill in account details with unique timestamp to avoid duplicates
     const accountName = `E2E Test Account ${Date.now()}`;
-    const nameInput = modal.locator('ion-input[placeholder="Enter account name"] input');
+    const nameInput = modal.locator(
+      'ion-input[placeholder="Enter account name"] input',
+    );
     await nameInput.fill(accountName);
 
     // Fill in balance - target the native input inside ion-input
-    const balanceInput = modal.locator('ion-input input[placeholder*="$"]').first();
+    const balanceInput = modal
+      .locator('ion-input input[placeholder*="$"]')
+      .first();
     await balanceInput.click();
     await balanceInput.fill('1234.56');
 
     // Fill description if exists
-    const descInput = modal.locator('ion-input[placeholder="Enter account description"] input');
-    if (await descInput.count() > 0) {
+    const descInput = modal.locator(
+      'ion-input[placeholder="Enter account description"] input',
+    );
+    if ((await descInput.count()) > 0) {
       await descInput.fill('Created by E2E test');
     }
 
@@ -107,7 +127,10 @@ test.describe('Accounts - Create', () => {
     // Verify account appears in list (allow time for SSE update and grid
     // re-render; .first() because AG Grid's add animation briefly renders
     // a duplicate row element)
-    const newAccountRow = accountsGrid.locator('.ag-row').filter({ hasText: accountName }).first();
+    const newAccountRow = accountsGrid
+      .locator('.ag-row')
+      .filter({ hasText: accountName })
+      .first();
     await expect(newAccountRow).toBeVisible({ timeout: 15000 });
 
     // Verify row count increased
@@ -119,7 +142,9 @@ test.describe('Accounts - Create', () => {
     await authedPage.goto(`/tracker/budget/${TEST_BUDGET_ID}/setup/accounts`);
 
     // Wait for the accounts grid to load
-    const accountsGrid = authedPage.locator('[data-testid="accounts-data-grid"]');
+    const accountsGrid = authedPage.locator(
+      '[data-testid="accounts-data-grid"]',
+    );
     await expect(accountsGrid).toBeVisible({ timeout: 10000 });
 
     // Click add account button
@@ -140,24 +165,32 @@ test.describe('Accounts - Create', () => {
 });
 
 test.describe('Accounts - Edit', () => {
-  test('should edit account name via double-click', async ({ authedPage }, testInfo) => {
+  test('should edit account name via double-click', async ({
+    authedPage,
+  }, testInfo) => {
     // PLAYWRIGHT LIMITATION: Double-tap simulation doesn't work reliably on mobile browsers.
     // This is NOT a user-facing issue - mobile users use the toolbar edit button (tested separately).
     // The double-click UX pattern is primarily for desktop users anyway.
     test.skip(
-      testInfo.project.name === 'mobile-chrome' || testInfo.project.name === 'mobile-safari',
-      'Playwright limitation: double-tap simulation unreliable on mobile'
+      testInfo.project.name === 'mobile-chrome' ||
+        testInfo.project.name === 'mobile-safari',
+      'Playwright limitation: double-tap simulation unreliable on mobile',
     );
 
     await authedPage.goto(`/tracker/budget/${TEST_BUDGET_ID}/setup/accounts`);
 
     // Wait for the accounts grid to load
-    const accountsGrid = authedPage.locator('[data-testid="accounts-data-grid"]');
+    const accountsGrid = authedPage.locator(
+      '[data-testid="accounts-data-grid"]',
+    );
     await expect(accountsGrid).toBeVisible({ timeout: 15000 });
     await waitForGridToLoad(accountsGrid);
 
     // First click to select the row (use first Checking account found)
-    const checkingRow = accountsGrid.locator('.ag-row').filter({ hasText: /Checking/ }).first();
+    const checkingRow = accountsGrid
+      .locator('.ag-row')
+      .filter({ hasText: /Checking/ })
+      .first();
     await expect(checkingRow).toBeAttached({ timeout: 5000 });
     await clickGridRow(checkingRow);
 
@@ -184,7 +217,9 @@ test.describe('Accounts - Edit', () => {
     const renamedAccountName = `Checking ${Date.now()}`;
 
     // Change name (target native input inside ion-input)
-    const nameInput = modal.locator('ion-input[placeholder="Enter account name"] input').first();
+    const nameInput = modal
+      .locator('ion-input[placeholder="Enter account name"] input')
+      .first();
     await nameInput.clear();
     await nameInput.fill(renamedAccountName);
 
@@ -193,18 +228,30 @@ test.describe('Accounts - Edit', () => {
     await expect(modal).not.toBeVisible({ timeout: 10000 });
 
     // Verify name changed
-    await expect(accountsGrid.locator('.ag-row').filter({ hasText: renamedAccountName }).first()).toBeVisible({ timeout: 5000 });
+    await expect(
+      accountsGrid
+        .locator('.ag-row')
+        .filter({ hasText: renamedAccountName })
+        .first(),
+    ).toBeVisible({ timeout: 5000 });
   });
 
-  test('should edit account via toolbar edit button', async ({ authedPage }) => {
+  test('should edit account via toolbar edit button', async ({
+    authedPage,
+  }) => {
     await authedPage.goto(`/tracker/budget/${TEST_BUDGET_ID}/setup/accounts`);
 
     // Wait for the accounts grid to load
-    const accountsGrid = authedPage.locator('[data-testid="accounts-data-grid"]');
+    const accountsGrid = authedPage.locator(
+      '[data-testid="accounts-data-grid"]',
+    );
     await expect(accountsGrid).toBeVisible({ timeout: 10000 });
 
     // Click the Checking row to select it (use first() because "Checking" type may appear in multiple rows)
-    const checkingRow = accountsGrid.locator('.ag-row').filter({ hasText: 'Checking' }).first();
+    const checkingRow = accountsGrid
+      .locator('.ag-row')
+      .filter({ hasText: 'Checking' })
+      .first();
     await clickGridRow(checkingRow);
 
     // Wait for Edit button to be enabled (reliable signal that selection registered)
@@ -226,11 +273,15 @@ test.describe('Accounts - Edit', () => {
 
 test.describe('Accounts - Delete', () => {
   // SKIP: Depends on account creation which has the same budgetId bug as above
-  test.skip('should delete account with confirmation', async ({ authedPage }) => {
+  test.skip('should delete account with confirmation', async ({
+    authedPage,
+  }) => {
     await authedPage.goto(`/tracker/budget/${TEST_BUDGET_ID}/setup/accounts`);
 
     // Wait for the accounts grid to load with data
-    const accountsGrid = authedPage.locator('[data-testid="accounts-data-grid"]');
+    const accountsGrid = authedPage.locator(
+      '[data-testid="accounts-data-grid"]',
+    );
     await expect(accountsGrid).toBeVisible({ timeout: 10000 });
     await waitForGridToLoad(accountsGrid);
 
@@ -242,10 +293,14 @@ test.describe('Accounts - Delete', () => {
 
     // Fill account name with unique timestamp
     const accountToDeleteName = `Account To Delete ${Date.now()}`;
-    await createModal.locator('ion-input[placeholder="Enter account name"] input').fill(accountToDeleteName);
+    await createModal
+      .locator('ion-input[placeholder="Enter account name"] input')
+      .fill(accountToDeleteName);
 
     // Fill in balance
-    const balanceInput = createModal.locator('ion-input input[placeholder*="$"]').first();
+    const balanceInput = createModal
+      .locator('ion-input input[placeholder*="$"]')
+      .first();
     await balanceInput.click();
     await balanceInput.fill('100.00');
 
@@ -257,7 +312,9 @@ test.describe('Accounts - Delete', () => {
     await expect(createModal).not.toBeVisible({ timeout: 10000 });
 
     // Wait for account to appear (allow time for SSE update and grid re-render)
-    const accountToDeleteRow = accountsGrid.locator('.ag-row').filter({ hasText: accountToDeleteName });
+    const accountToDeleteRow = accountsGrid
+      .locator('.ag-row')
+      .filter({ hasText: accountToDeleteName });
     await expect(accountToDeleteRow).toBeVisible({ timeout: 15000 });
 
     // Select and delete
@@ -265,10 +322,14 @@ test.describe('Accounts - Delete', () => {
     await authedPage.getByRole('button', { name: 'Delete Account' }).click();
 
     // Confirm deletion in the dialog
-    const confirmDialog = authedPage.locator('ion-alert, ion-modal').filter({ hasText: /delete|confirm/i });
+    const confirmDialog = authedPage
+      .locator('ion-alert, ion-modal')
+      .filter({ hasText: /delete|confirm/i });
     await expect(confirmDialog).toBeVisible({ timeout: 5000 });
 
-    const confirmButton = confirmDialog.locator('ion-button, button').filter({ hasText: /delete|confirm|yes/i });
+    const confirmButton = confirmDialog
+      .locator('ion-button, button')
+      .filter({ hasText: /delete|confirm|yes/i });
 
     // Click confirm and wait for dialog to close
     await confirmButton.click();
@@ -280,16 +341,24 @@ test.describe('Accounts - Delete', () => {
 });
 
 test.describe('Accounts - Reorder', () => {
-  test('should reorder accounts via drag and drop', async ({ authedPage, browserName }) => {
+  test('should reorder accounts via drag and drop', async ({
+    authedPage,
+    browserName,
+  }) => {
     // PLAYWRIGHT LIMITATION: Playwright's drag simulation doesn't work reliably on webkit/firefox.
     // This is NOT a user-facing issue - real mouse/touch drag works in all browsers.
     // Users can reorder accounts via drag-and-drop normally across all browsers.
-    test.skip(browserName !== 'chromium', 'Playwright limitation: drag simulation only works on chromium');
+    test.skip(
+      browserName !== 'chromium',
+      'Playwright limitation: drag simulation only works on chromium',
+    );
 
     await authedPage.goto(`/tracker/budget/${TEST_BUDGET_ID}/setup/accounts`);
 
     // Wait for the accounts grid to load
-    const accountsGrid = authedPage.locator('[data-testid="accounts-data-grid"]');
+    const accountsGrid = authedPage.locator(
+      '[data-testid="accounts-data-grid"]',
+    );
     await expect(accountsGrid).toBeVisible({ timeout: 10000 });
 
     // Get the rows
@@ -312,10 +381,15 @@ test.describe('Accounts - Reorder', () => {
     expect(secondRowText).toBeTruthy();
 
     // AG Grid uses a drag handle - find it on the row
-    const dragHandle = secondRow.locator('.ag-drag-handle, [class*="drag"]').first();
+    const dragHandle = secondRow
+      .locator('.ag-drag-handle, [class*="drag"]')
+      .first();
 
     // If no specific drag handle, try dragging the row cell
-    const source = (await dragHandle.count()) > 0 ? dragHandle : secondRow.locator('.ag-cell').first();
+    const source =
+      (await dragHandle.count()) > 0
+        ? dragHandle
+        : secondRow.locator('.ag-cell').first();
     const target = firstRow;
 
     // Perform drag and drop
@@ -325,8 +399,10 @@ test.describe('Accounts - Reorder', () => {
     // If no reorder happens, this will timeout gracefully and continue
     try {
       await authedPage.waitForResponse(
-        (response) => response.url().includes('/api/') && response.request().method() === 'PUT',
-        { timeout: 2000 }
+        (response) =>
+          response.url().includes('/api/') &&
+          response.request().method() === 'PUT',
+        { timeout: 2000 },
       );
     } catch {
       // Reorder may not trigger an API call if not configured - that's okay

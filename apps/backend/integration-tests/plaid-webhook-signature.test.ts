@@ -42,7 +42,7 @@ describe('Plaid webhook body buffering', () => {
     });
 
     expect(res.status).toBe(401);
-    const body = await res.json() as { error: string };
+    const body = (await res.json()) as { error: string };
     expect(body.error).toBe('Missing verification header');
   }, 10000);
 
@@ -59,7 +59,7 @@ describe('Plaid webhook body buffering', () => {
     });
 
     expect(res.status).toBe(401);
-    const body = await res.json() as { error: string };
+    const body = (await res.json()) as { error: string };
     expect(body.error).toBe('Invalid signature');
   }, 10000);
 
@@ -80,19 +80,22 @@ describe('Plaid webhook body buffering', () => {
     req.write(samplePayload);
     req.end();
 
-    const headers = await new Promise<Record<string, string | string[] | undefined>>(
-      (resolve, reject) => {
-        const t = setTimeout(() => reject(new Error('h2c headers timeout')), 5000);
-        req.once('response', (h) => {
-          clearTimeout(t);
-          resolve(h);
-        });
-        req.once('error', (e) => {
-          clearTimeout(t);
-          reject(e);
-        });
-      },
-    );
+    const headers = await new Promise<
+      Record<string, string | string[] | undefined>
+    >((resolve, reject) => {
+      const t = setTimeout(
+        () => reject(new Error('h2c headers timeout')),
+        5000,
+      );
+      req.once('response', (h) => {
+        clearTimeout(t);
+        resolve(h);
+      });
+      req.once('error', (e) => {
+        clearTimeout(t);
+        reject(e);
+      });
+    });
 
     expect(Number(headers[':status'])).toBe(401);
 
@@ -126,19 +129,22 @@ describe('Plaid webhook body buffering', () => {
     req.write(samplePayload);
     req.end();
 
-    const headers = await new Promise<Record<string, string | string[] | undefined>>(
-      (resolve, reject) => {
-        const t = setTimeout(() => reject(new Error('h2c headers timeout')), 5000);
-        req.once('response', (h) => {
-          clearTimeout(t);
-          resolve(h);
-        });
-        req.once('error', (e) => {
-          clearTimeout(t);
-          reject(e);
-        });
-      },
-    );
+    const headers = await new Promise<
+      Record<string, string | string[] | undefined>
+    >((resolve, reject) => {
+      const t = setTimeout(
+        () => reject(new Error('h2c headers timeout')),
+        5000,
+      );
+      req.once('response', (h) => {
+        clearTimeout(t);
+        resolve(h);
+      });
+      req.once('error', (e) => {
+        clearTimeout(t);
+        reject(e);
+      });
+    });
 
     expect(Number(headers[':status'])).toBe(401);
 

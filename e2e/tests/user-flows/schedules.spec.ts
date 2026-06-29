@@ -37,7 +37,7 @@ import type { Locator, Page } from '@playwright/test';
  * Schedule Sandbox budget (serial + isolated; see the note below). */
 async function createScheduledItem(
   prefix: string,
-  schedules: FactorySchedule[]
+  schedules: FactorySchedule[],
 ): Promise<string> {
   const client = await createApiClient();
   const account = await createAccount(client, TEST_BUDGET_ID, {
@@ -64,7 +64,7 @@ async function createScheduledItem(
 /** Open the planner and search it down to the given query. */
 async function openPlannerAndSearch(
   page: Page,
-  query: string
+  query: string,
 ): Promise<Locator> {
   await page.goto(`/tracker/budget/${TEST_BUDGET_ID}/planner`);
   const grid = page.locator('.ag-root-wrapper').first();
@@ -231,7 +231,7 @@ test.describe('Schedules', () => {
     const frequencySelect = modal.locator('ion-accordion ion-select').first();
     const alertDialog = await clickIonSelectAndWaitForDialog(
       authedPage,
-      frequencySelect
+      frequencySelect,
     );
     await authedPage.waitForTimeout(300);
     const quarterly = alertDialog
@@ -251,11 +251,11 @@ test.describe('Schedules', () => {
     // Changing the frequency clears the day-of-month selection; re-pick
     // the 15th or the form stays invalid
     const dayOfMonthSelect = modal.locator(
-      'ion-select[aria-label="Date of the month selection"]'
+      'ion-select[aria-label="Date of the month selection"]',
     );
     const dayDialog = await clickIonSelectAndWaitForDialog(
       authedPage,
-      dayOfMonthSelect
+      dayOfMonthSelect,
     );
     await authedPage.waitForTimeout(300);
     const day15 = dayDialog

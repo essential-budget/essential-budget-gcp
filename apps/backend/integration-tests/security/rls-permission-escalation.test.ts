@@ -57,7 +57,10 @@ describe('Permission Escalation (ESC-01 to ESC-11)', () => {
       expect(response.status).toBe(403);
 
       // Verify permission unchanged
-      const access = await db.getBudgetAccess(fixture.budget.id, fixture.editor.uid);
+      const access = await db.getBudgetAccess(
+        fixture.budget.id,
+        fixture.editor.uid,
+      );
       expect(access?.permission).toBe('edit');
     });
 
@@ -73,7 +76,10 @@ describe('Permission Escalation (ESC-01 to ESC-11)', () => {
       expect(response.status).toBe(403);
 
       // Verify permission unchanged
-      const access = await db.getBudgetAccess(fixture.budget.id, fixture.viewer.uid);
+      const access = await db.getBudgetAccess(
+        fixture.budget.id,
+        fixture.viewer.uid,
+      );
       expect(access?.permission).toBe('view');
     });
 
@@ -83,7 +89,11 @@ describe('Permission Escalation (ESC-01 to ESC-11)', () => {
 
       // First, get pending invites
       const invitesRes = await apiRequest<{
-        invites: Array<{ inviteId: string; budgetId: string; permission: string }>;
+        invites: Array<{
+          inviteId: string;
+          budgetId: string;
+          permission: string;
+        }>;
       }>({
         method: 'GET',
         path: '/api/invites',
@@ -111,7 +121,10 @@ describe('Permission Escalation (ESC-01 to ESC-11)', () => {
 
         if (acceptRes.status === 200) {
           // If accepted, verify they got the invited permission, not higher
-          const access = await db.getBudgetAccess(fixture.budget.id, fixture.pending.uid);
+          const access = await db.getBudgetAccess(
+            fixture.budget.id,
+            fixture.pending.uid,
+          );
           expect(access?.permission).toBe('view');
 
           // Revoke access for cleanup (restore pending state for other tests)
@@ -148,7 +161,10 @@ describe('Permission Escalation (ESC-01 to ESC-11)', () => {
       expect(response.status).toBe(403);
 
       // Verify outsider still has no access
-      const access = await db.getBudgetAccess(fixture.budget.id, fixture.outsider.uid);
+      const access = await db.getBudgetAccess(
+        fixture.budget.id,
+        fixture.outsider.uid,
+      );
       expect(access).toBeNull();
     });
   });
@@ -171,7 +187,10 @@ describe('Permission Escalation (ESC-01 to ESC-11)', () => {
       expect(response.status).toBe(403);
 
       // Verify owner permission unchanged
-      const access = await db.getBudgetAccess(fixture.budget.id, fixture.owner.uid);
+      const access = await db.getBudgetAccess(
+        fixture.budget.id,
+        fixture.owner.uid,
+      );
       expect(access?.permission).toBe('owner');
     });
 
@@ -388,7 +407,9 @@ describe('Permission Escalation (ESC-01 to ESC-11)', () => {
       const tempBudgetId = budgetRes.data.id;
 
       // Create second owner
-      const owner2 = await createTestUser({ displayName: 'ESC Delete Owner 2' });
+      const owner2 = await createTestUser({
+        displayName: 'ESC Delete Owner 2',
+      });
       await setUsernameForTestUser(owner2);
       const owner2PgUserId = await db.getPostgresUserId(owner2.uid);
 

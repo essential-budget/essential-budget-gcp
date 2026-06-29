@@ -371,23 +371,21 @@ describe('isDeclarativeRouteShellLine', () => {
     expect(isDeclarativeRouteShellLine("app.route('/api', sub);")).toBe(false); // single-line w/ identifier arg -> not the opener form
     expect(isDeclarativeRouteShellLine('recipesApp.use(')).toBe(true);
     // The argument lines, each ending in a comma.
-    expect(
-      isDeclarativeRouteShellLine("  '/:id/assignable-members',"),
-    ).toBe(true);
+    expect(isDeclarativeRouteShellLine("  '/:id/assignable-members',")).toBe(
+      true,
+    );
     expect(isDeclarativeRouteShellLine('  requireAuth,')).toBe(true);
-    expect(
-      isDeclarativeRouteShellLine('  getAssignableMembersHandler,'),
-    ).toBe(true);
-    expect(
-      isDeclarativeRouteShellLine("  requireBudgetAccess('edit'),"),
-    ).toBe(true);
+    expect(isDeclarativeRouteShellLine('  getAssignableMembersHandler,')).toBe(
+      true,
+    );
+    expect(isDeclarativeRouteShellLine("  requireBudgetAccess('edit'),")).toBe(
+      true,
+    );
   });
 
   it('does NOT accept a route registration that hides logic (the safety guarantee)', () => {
     // An inline arrow handler on the registration line is real, untested logic.
-    expect(
-      isDeclarativeRouteShellLine("app.get('/x', (c) => {"),
-    ).toBe(false);
+    expect(isDeclarativeRouteShellLine("app.get('/x', (c) => {")).toBe(false);
     // A guard call whose arg is an IDENTIFIER (could be a computed permission),
     // not a bare literal, stays gated.
     expect(isDeclarativeRouteShellLine('  requireBudgetAccess(perm),')).toBe(

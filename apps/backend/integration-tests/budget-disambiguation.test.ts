@@ -18,7 +18,10 @@ import {
   cleanupRLSTestFixture,
   type RLSTestFixture,
 } from './utils/rls-test-fixture';
-import { closeTestDatabaseConnection, getTestDatabaseConnection } from './utils/rls-test-helpers';
+import {
+  closeTestDatabaseConnection,
+  getTestDatabaseConnection,
+} from './utils/rls-test-helpers';
 import { BudgetRepository } from '../src/repositories/budget.repository';
 
 describe('Budget Disambiguation (DIS-01 to DIS-08)', () => {
@@ -52,7 +55,10 @@ describe('Budget Disambiguation (DIS-01 to DIS-08)', () => {
       });
 
       it('should not include sharedBy for budget owner in findById', async () => {
-        const budget = await budgetRepo.findById(fixture.budget.id, fixture.owner.pgUserId);
+        const budget = await budgetRepo.findById(
+          fixture.budget.id,
+          fixture.owner.pgUserId,
+        );
 
         expect(budget).not.toBeNull();
         expect(budget?.sharedBy).toBeUndefined();
@@ -69,7 +75,10 @@ describe('Budget Disambiguation (DIS-01 to DIS-08)', () => {
       });
 
       it('should include owner email as sharedBy for editor in findById', async () => {
-        const budget = await budgetRepo.findById(fixture.budget.id, fixture.editor.pgUserId);
+        const budget = await budgetRepo.findById(
+          fixture.budget.id,
+          fixture.editor.pgUserId,
+        );
 
         expect(budget).not.toBeNull();
         expect(budget?.sharedBy).toBe(fixture.owner.email);
@@ -86,7 +95,10 @@ describe('Budget Disambiguation (DIS-01 to DIS-08)', () => {
       });
 
       it('should include owner email as sharedBy for viewer in findById', async () => {
-        const budget = await budgetRepo.findById(fixture.budget.id, fixture.viewer.pgUserId);
+        const budget = await budgetRepo.findById(
+          fixture.budget.id,
+          fixture.viewer.pgUserId,
+        );
 
         expect(budget).not.toBeNull();
         expect(budget?.sharedBy).toBe(fixture.owner.email);
@@ -97,11 +109,19 @@ describe('Budget Disambiguation (DIS-01 to DIS-08)', () => {
       it('should show the email of the user who shared, not necessarily the creator', async () => {
         // The editor and viewer both received shares from owner
         // So their sharedBy should be the owner's email
-        const editorBudgets = await budgetRepo.findByUserId(fixture.editor.pgUserId);
-        const viewerBudgets = await budgetRepo.findByUserId(fixture.viewer.pgUserId);
+        const editorBudgets = await budgetRepo.findByUserId(
+          fixture.editor.pgUserId,
+        );
+        const viewerBudgets = await budgetRepo.findByUserId(
+          fixture.viewer.pgUserId,
+        );
 
-        const editorBudget = editorBudgets.find((b) => b.id === fixture.budget.id);
-        const viewerBudget = viewerBudgets.find((b) => b.id === fixture.budget.id);
+        const editorBudget = editorBudgets.find(
+          (b) => b.id === fixture.budget.id,
+        );
+        const viewerBudget = viewerBudgets.find(
+          (b) => b.id === fixture.budget.id,
+        );
 
         // Both should show owner's email since owner shared with both
         expect(editorBudget?.sharedBy).toBe(fixture.owner.email);
@@ -127,14 +147,19 @@ describe('Budget Disambiguation (DIS-01 to DIS-08)', () => {
     describe('DIS-05: Public budget owner does NOT see sharedBy field', () => {
       it('should not include sharedBy for public budget owner in findByUserId', async () => {
         const budgets = await budgetRepo.findByUserId(fixture.owner.pgUserId);
-        const publicBudget = budgets.find((b) => b.id === fixture.publicBudget.id);
+        const publicBudget = budgets.find(
+          (b) => b.id === fixture.publicBudget.id,
+        );
 
         expect(publicBudget).toBeDefined();
         expect(publicBudget?.sharedBy).toBeUndefined();
       });
 
       it('should not include sharedBy for public budget owner in findById', async () => {
-        const budget = await budgetRepo.findById(fixture.publicBudget.id, fixture.owner.pgUserId);
+        const budget = await budgetRepo.findById(
+          fixture.publicBudget.id,
+          fixture.owner.pgUserId,
+        );
 
         expect(budget).not.toBeNull();
         expect(budget?.sharedBy).toBeUndefined();
@@ -146,8 +171,12 @@ describe('Budget Disambiguation (DIS-01 to DIS-08)', () => {
         const ownerUsername = await getOwnerUsername();
         expect(ownerUsername).not.toBeNull();
 
-        const budgets = await budgetRepo.findByUserId(fixture.publicViewer.pgUserId);
-        const publicBudget = budgets.find((b) => b.id === fixture.publicBudget.id);
+        const budgets = await budgetRepo.findByUserId(
+          fixture.publicViewer.pgUserId,
+        );
+        const publicBudget = budgets.find(
+          (b) => b.id === fixture.publicBudget.id,
+        );
 
         expect(publicBudget).toBeDefined();
         expect(publicBudget?.sharedBy).toBe(ownerUsername!);
@@ -157,7 +186,10 @@ describe('Budget Disambiguation (DIS-01 to DIS-08)', () => {
         const ownerUsername = await getOwnerUsername();
         expect(ownerUsername).not.toBeNull();
 
-        const budget = await budgetRepo.findById(fixture.publicBudget.id, fixture.publicViewer.pgUserId);
+        const budget = await budgetRepo.findById(
+          fixture.publicBudget.id,
+          fixture.publicViewer.pgUserId,
+        );
 
         expect(budget).not.toBeNull();
         expect(budget?.sharedBy).toBe(ownerUsername!);
@@ -169,8 +201,12 @@ describe('Budget Disambiguation (DIS-01 to DIS-08)', () => {
         const ownerUsername = await getOwnerUsername();
         expect(ownerUsername).not.toBeNull();
 
-        const budgets = await budgetRepo.findByUserId(fixture.publicViewer.pgUserId);
-        const publicBudget = budgets.find((b) => b.id === fixture.publicBudget.id);
+        const budgets = await budgetRepo.findByUserId(
+          fixture.publicViewer.pgUserId,
+        );
+        const publicBudget = budgets.find(
+          (b) => b.id === fixture.publicBudget.id,
+        );
 
         // Should be username, NOT email
         expect(publicBudget?.sharedBy).toBe(ownerUsername!);
@@ -203,14 +239,18 @@ describe('Budget Disambiguation (DIS-01 to DIS-08)', () => {
     describe('No sharedBy for users without access', () => {
       it('should not expose sharedBy when user has no access', async () => {
         // Outsider has no access to either budget
-        const budgets = await budgetRepo.findByUserId(fixture.outsider.pgUserId);
+        const budgets = await budgetRepo.findByUserId(
+          fixture.outsider.pgUserId,
+        );
 
         // Should not see the shared budget
         const sharedBudget = budgets.find((b) => b.id === fixture.budget.id);
         expect(sharedBudget).toBeUndefined();
 
         // Should not see the public budget (not subscribed)
-        const publicBudget = budgets.find((b) => b.id === fixture.publicBudget.id);
+        const publicBudget = budgets.find(
+          (b) => b.id === fixture.publicBudget.id,
+        );
         expect(publicBudget).toBeUndefined();
       });
     });

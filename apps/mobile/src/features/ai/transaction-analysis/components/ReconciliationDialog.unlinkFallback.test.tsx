@@ -22,7 +22,9 @@ vi.mock('./CompareBudgetTab', () => ({
   CompareBudgetTab: () => <div data-testid="compare-budget-tab" />,
 }));
 
-vi.mock('./HelpAccordion', () => ({ HelpAccordion: () => null }));
+vi.mock('@/core/components/HelpAccordion', () => ({
+  HelpAccordion: () => null,
+}));
 vi.mock('./ActionButtons', () => ({ ActionButtons: () => null }));
 
 vi.mock('./PlaidAccountList', () => ({

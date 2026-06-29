@@ -1,5 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { VersionConflictError, isVersionConflictError } from '../src/core/VersionConflictError.js';
+import {
+  VersionConflictError,
+  isVersionConflictError,
+} from '../src/core/VersionConflictError.js';
 
 describe('VersionConflictError', () => {
   describe('constructor', () => {

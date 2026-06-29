@@ -1771,16 +1771,14 @@ async function loadTaxReport(c: {
   };
 }
 
-/** Premium gate + rate limit shared by the report endpoints. Returns the error
- * message AND the HTTP status to use: 403 for a permission denial, 429 for the
- * daily rate limit, so clients can distinguish them and back off correctly. */
+/** Daily rate limit shared by the report endpoints. The tax report is FREE for
+ * everyone (no premium gate): it runs no AI, it just aggregates the deductible
+ * line items the user already flagged. The rate limit only protects the
+ * on-demand PDF/ZIP generation from abuse. Returns the 429 error to use, or
+ * null to pass. */
 async function taxReportGate(
   pgUserId: string,
-): Promise<{ error: string; status: 403 | 429 } | null> {
-  const subscriptionService = createSubscriptionService();
-  const status = await subscriptionService.getSubscriptionStatus(pgUserId);
-  if (!status.isPremium)
-    return { error: 'Tax reports are a premium feature', status: 403 };
+): Promise<{ error: string; status: 429 } | null> {
   const limit = await checkRateLimit(
     `receipt-tax-report:${pgUserId}`,
     RATE_LIMITS.RECEIPT_TAX_REPORT,

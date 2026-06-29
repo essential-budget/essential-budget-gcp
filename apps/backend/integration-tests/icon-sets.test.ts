@@ -16,7 +16,6 @@ import { apiRequest, setUsernameForTestUser, db } from './utils/test-helpers';
 import type { TestUser } from './utils/test-auth';
 
 describe('Icon Sets (/api/icon-sets)', () => {
-
   let owner: TestUser;
   let otherUser: TestUser;
   let iconSetId: string;
@@ -76,7 +75,9 @@ describe('Icon Sets (/api/icon-sets)', () => {
     });
 
     it('should create an icon set', async () => {
-      const response = await apiRequest<{ iconSet: { id: string; nm: string } }>({
+      const response = await apiRequest<{
+        iconSet: { id: string; nm: string };
+      }>({
         method: 'POST',
         path: '/api/icon-sets',
         user: owner,
@@ -343,7 +344,9 @@ describe('Icon Sets (/api/icon-sets)', () => {
       expect([400, 403]).toContain(response.status);
       if (response.status === 400) {
         // Either NO_PUBLISHABLE_ICONS or INSUFFICIENT_ICONS
-        expect(['NO_PUBLISHABLE_ICONS', 'INSUFFICIENT_ICONS']).toContain(response.data.code);
+        expect(['NO_PUBLISHABLE_ICONS', 'INSUFFICIENT_ICONS']).toContain(
+          response.data.code,
+        );
       }
     });
 
@@ -355,7 +358,12 @@ describe('Icon Sets (/api/icon-sets)', () => {
 
       // Note: This test may return NO_PUBLISHABLE_ICONS (0 icons) or INSUFFICIENT_ICONS (<20)
       // depending on how many icons exist. The key is that it should NOT succeed with < 20 icons.
-      const response = await apiRequest<{ error: string; code: string; iconCount?: number; required?: number }>({
+      const response = await apiRequest<{
+        error: string;
+        code: string;
+        iconCount?: number;
+        required?: number;
+      }>({
         method: 'POST',
         path: `/api/icon-sets/${emptyIconSetId}/publish`,
         user: owner,
@@ -365,7 +373,10 @@ describe('Icon Sets (/api/icon-sets)', () => {
 
       // Should fail - either no premium, no icons, or insufficient icons
       expect([400, 403]).toContain(response.status);
-      if (response.status === 400 && response.data.code === 'INSUFFICIENT_ICONS') {
+      if (
+        response.status === 400 &&
+        response.data.code === 'INSUFFICIENT_ICONS'
+      ) {
         expect(response.data.iconCount).toBeDefined();
         expect(response.data.required).toBe(20);
         expect(response.data.iconCount).toBeLessThan(20);
@@ -407,7 +418,12 @@ describe('Icon Sets (/api/icon-sets)', () => {
         return;
       }
 
-      const response = await apiRequest<{ isLiked?: boolean; likeCount?: number; liked?: boolean; success?: boolean }>({
+      const response = await apiRequest<{
+        isLiked?: boolean;
+        likeCount?: number;
+        liked?: boolean;
+        success?: boolean;
+      }>({
         method: 'POST',
         path: `/api/icon-sets/${publishedIconSetId}/like`,
         user: otherUser,

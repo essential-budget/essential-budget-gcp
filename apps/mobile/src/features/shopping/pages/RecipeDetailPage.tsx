@@ -17,6 +17,7 @@ import { useParams } from 'react-router';
 import {
   IonButton,
   IonContent,
+  IonHeader,
   IonItem,
   IonLabel,
   IonList,
@@ -152,7 +153,7 @@ const RecipeDetailPage: React.FC = () => {
 
   return (
     <IonPage>
-      <IonContent className="shopping-page">
+      <IonHeader className="ion-no-border">
         <EBToolbar
           testId="recipe-detail-toolbar"
           disableOverflow
@@ -165,7 +166,8 @@ const RecipeDetailPage: React.FC = () => {
           }
           rightItems={toolbarActions}
         />
-
+      </IonHeader>
+      <IonContent className="shopping-page">
         {isLoading && detail === null ? (
           <DelayedSpinner delay={0} />
         ) : error ? (
@@ -187,7 +189,7 @@ const RecipeDetailPage: React.FC = () => {
             </IonButton>
           </div>
         ) : (
-          <>
+          <div className="recipe-detail">
             {(recipe.serv !== undefined ||
               recipe.prep !== undefined ||
               recipe.cook !== undefined) && (
@@ -224,34 +226,41 @@ const RecipeDetailPage: React.FC = () => {
                 </IonButton>
               </div>
             ) : (
-              <IonList className="shopping-detail__list">
-                {ingredients.map((ing) => (
-                  <IonItem key={ing.id} lines="none">
-                    <IonLabel>
-                      {ing.nm}
-                      {(ing.qty !== 1 || ing.unit) && (
-                        <IonNote className="recipe-ingredient__qty">
-                          {' '}
-                          {ing.qty !== 1 ? ing.qty : ''}
-                          {ing.unit ? ` ${ing.unit}` : ''}
-                        </IonNote>
-                      )}
-                    </IonLabel>
-                    {priceCell(ing)}
-                  </IonItem>
-                ))}
-              </IonList>
+              <section className="recipe-section">
+                <h2 className="recipe-section__title">Ingredients</h2>
+                <IonList className="shopping-detail__list">
+                  {ingredients.map((ing) => (
+                    <IonItem
+                      key={ing.id}
+                      className="recipe-ingredient"
+                      lines="none"
+                    >
+                      <IonLabel>
+                        {ing.nm}
+                        {(ing.qty !== 1 || ing.unit) && (
+                          <IonNote className="recipe-ingredient__qty">
+                            {' '}
+                            {ing.qty !== 1 ? ing.qty : ''}
+                            {ing.unit ? ` ${ing.unit}` : ''}
+                          </IonNote>
+                        )}
+                      </IonLabel>
+                      {priceCell(ing)}
+                    </IonItem>
+                  ))}
+                </IonList>
+              </section>
             )}
 
             {recipe.instr && (
-              <div className="recipe-instructions">
-                <h2>Instructions</h2>
+              <section className="recipe-section">
+                <h2 className="recipe-section__title">Instructions</h2>
                 <IonText>
-                  <p>{recipe.instr}</p>
+                  <p className="recipe-section__body">{recipe.instr}</p>
                 </IonText>
-              </div>
+              </section>
             )}
-          </>
+          </div>
         )}
       </IonContent>
 

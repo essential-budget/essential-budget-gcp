@@ -76,7 +76,5 @@
     "ignored": 1
   },
   "confidence": 0.89,
-  "warnings": [
-    "One transaction amount differs from budgeted by more than 10%"
-  ]
+  "warnings": ["One transaction amount differs from budgeted by more than 10%"]
 }

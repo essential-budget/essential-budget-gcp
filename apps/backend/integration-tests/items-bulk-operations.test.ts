@@ -500,7 +500,14 @@ describe('Items & Bulk Operations Tests', () => {
         body: {
           changes: [
             { itemId, schId: scheduleId, pos: 1, sort: 30, payOn },
-            { itemId, schId: scheduleId, pos: 2, sort: 40, payOn, pdOn: paidOn },
+            {
+              itemId,
+              schId: scheduleId,
+              pos: 2,
+              sort: 40,
+              payOn,
+              pdOn: paidOn,
+            },
           ],
         },
         // Must be 201, NOT 500. Before the fix this threw on the date[] cast.

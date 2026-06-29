@@ -15,13 +15,17 @@ async function main() {
   const apiKey = process.env.GOOGLE_FONTS_API_KEY;
 
   if (!apiKey) {
-    console.error('Error: GOOGLE_FONTS_API_KEY environment variable is required');
+    console.error(
+      'Error: GOOGLE_FONTS_API_KEY environment variable is required',
+    );
     console.error('');
     console.error('Get a free API key from:');
     console.error('  https://developers.google.com/fonts/docs/developer_api');
     console.error('');
     console.error('Then run:');
-    console.error('  GOOGLE_FONTS_API_KEY=your_key bun run scripts/sync-google-fonts.ts');
+    console.error(
+      '  GOOGLE_FONTS_API_KEY=your_key bun run scripts/sync-google-fonts.ts',
+    );
     process.exit(1);
   }
 
@@ -39,7 +43,13 @@ async function main() {
   console.log(`Successfully synced ${fontCount} fonts from Google Fonts API`);
 
   // Verify some popular fonts exist
-  const testFonts = ['Roboto', 'Open Sans', 'Pirata One', 'IM Fell English', 'MedievalSharp'];
+  const testFonts = [
+    'Roboto',
+    'Open Sans',
+    'Pirata One',
+    'IM Fell English',
+    'MedievalSharp',
+  ];
   const validation = await googleFontsRepo.validateFonts(testFonts);
 
   console.log('');

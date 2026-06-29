@@ -16,7 +16,12 @@
 
 import { describe, it, expect, beforeAll, afterAll } from 'bun:test';
 import { createTestUser, cleanupTestUsers } from './utils/test-auth';
-import { apiRequest, setUsernameForTestUser, acceptBudgetInvite, db } from './utils/test-helpers';
+import {
+  apiRequest,
+  setUsernameForTestUser,
+  acceptBudgetInvite,
+  db,
+} from './utils/test-helpers';
 import type { TestUser } from './utils/test-auth';
 import postgres from 'postgres';
 
@@ -119,7 +124,8 @@ describe('RLS Defense-in-Depth Tests', () => {
     await acceptBudgetInvite(viewer, budgetId);
 
     // Direct database connection
-    const databaseUrl = process.env.DATABASE_URL || 'postgresql://localhost:5432/my_eb_app_dev';
+    const databaseUrl =
+      process.env.DATABASE_URL || 'postgresql://localhost:5432/my_eb_app_dev';
     sql = postgres(databaseUrl);
   });
 
@@ -180,14 +186,20 @@ describe('RLS Defense-in-Depth Tests', () => {
   describe('Layer 1.5: Access Check Functions', () => {
     it('should return owner permission for budget owner', async () => {
       const budgetRepo = createBudgetRepository({});
-      const permission = await budgetRepo.getUserPermission(ownerPgUserId, budgetId);
+      const permission = await budgetRepo.getUserPermission(
+        ownerPgUserId,
+        budgetId,
+      );
 
       expect(permission).toBe('owner');
     });
 
     it('should return view permission for viewer', async () => {
       const budgetRepo = createBudgetRepository({});
-      const permission = await budgetRepo.getUserPermission(viewerPgUserId, budgetId);
+      const permission = await budgetRepo.getUserPermission(
+        viewerPgUserId,
+        budgetId,
+      );
 
       expect(permission).toBe('view');
     });
@@ -195,9 +207,21 @@ describe('RLS Defense-in-Depth Tests', () => {
     it('should return view for outsider (default fallback)', async () => {
       const budgetRepo = createBudgetRepository({});
       // getUserPermission returns 'view' as lowest level, use canAccess for true check
-      const hasOwnerAccess = await budgetRepo.canAccess(outsiderPgUserId, budgetId, 'owner');
-      const hasEditAccess = await budgetRepo.canAccess(outsiderPgUserId, budgetId, 'edit');
-      const hasViewAccess = await budgetRepo.canAccess(outsiderPgUserId, budgetId, 'view');
+      const hasOwnerAccess = await budgetRepo.canAccess(
+        outsiderPgUserId,
+        budgetId,
+        'owner',
+      );
+      const hasEditAccess = await budgetRepo.canAccess(
+        outsiderPgUserId,
+        budgetId,
+        'edit',
+      );
+      const hasViewAccess = await budgetRepo.canAccess(
+        outsiderPgUserId,
+        budgetId,
+        'view',
+      );
 
       // Outsider should have NO access at any level
       expect(hasOwnerAccess).toBe(false);
@@ -208,7 +232,11 @@ describe('RLS Defense-in-Depth Tests', () => {
     it('should return false for random budgetId', async () => {
       const budgetRepo = createBudgetRepository({});
       const randomBudgetId = '00000000-0000-0000-0000-000000000000';
-      const hasAccess = await budgetRepo.canAccess(ownerPgUserId, randomBudgetId, 'view');
+      const hasAccess = await budgetRepo.canAccess(
+        ownerPgUserId,
+        randomBudgetId,
+        'view',
+      );
 
       expect(hasAccess).toBe(false);
     });
@@ -274,7 +302,10 @@ describe('RLS Defense-in-Depth Tests', () => {
       it('should return empty when outsider queries categories directly', async () => {
         const categoryRepo = createCategoryRepository({});
 
-        const categories = await categoryRepo.findByBudgetId(outsiderPgUserId, budgetId);
+        const categories = await categoryRepo.findByBudgetId(
+          outsiderPgUserId,
+          budgetId,
+        );
 
         expect(categories).toHaveLength(0);
       });
@@ -282,7 +313,10 @@ describe('RLS Defense-in-Depth Tests', () => {
       it('should return categories when viewer queries directly', async () => {
         const categoryRepo = createCategoryRepository({});
 
-        const categories = await categoryRepo.findByBudgetId(viewerPgUserId, budgetId);
+        const categories = await categoryRepo.findByBudgetId(
+          viewerPgUserId,
+          budgetId,
+        );
 
         expect(categories.length).toBeGreaterThan(0);
       });
@@ -292,7 +326,10 @@ describe('RLS Defense-in-Depth Tests', () => {
       it('should return empty when outsider queries accounts directly', async () => {
         const accountRepo = createAccountRepository({});
 
-        const accounts = await accountRepo.findByBudgetId(outsiderPgUserId, budgetId);
+        const accounts = await accountRepo.findByBudgetId(
+          outsiderPgUserId,
+          budgetId,
+        );
 
         expect(accounts).toHaveLength(0);
       });
@@ -326,7 +363,7 @@ describe('RLS Defense-in-Depth Tests', () => {
       // Should return null or throw - item should NOT be created
       // Check that no item with this name exists
       const items = await itemRepo.findByBudgetId(ownerPgUserId, budgetId);
-      const maliciousItem = items.find(i => i?.nm === 'Malicious Item');
+      const maliciousItem = items.find((i) => i?.nm === 'Malicious Item');
 
       expect(maliciousItem).toBeUndefined();
     });
@@ -335,8 +372,11 @@ describe('RLS Defense-in-Depth Tests', () => {
       const itemRepo = createItemRepository({});
 
       // Get original item state
-      const originalItems = await itemRepo.findByBudgetId(ownerPgUserId, budgetId);
-      const originalItem = originalItems.find(i => i?.id === itemId);
+      const originalItems = await itemRepo.findByBudgetId(
+        ownerPgUserId,
+        budgetId,
+      );
+      const originalItem = originalItems.find((i) => i?.id === itemId);
       const originalName = originalItem?.nm;
 
       // Attempt to update as viewer (view-only permission)
@@ -349,8 +389,11 @@ describe('RLS Defense-in-Depth Tests', () => {
       }
 
       // Verify item was NOT modified
-      const updatedItems = await itemRepo.findByBudgetId(ownerPgUserId, budgetId);
-      const updatedItem = updatedItems.find(i => i?.id === itemId);
+      const updatedItems = await itemRepo.findByBudgetId(
+        ownerPgUserId,
+        budgetId,
+      );
+      const updatedItem = updatedItems.find((i) => i?.id === itemId);
 
       expect(updatedItem?.nm).toBe(originalName);
     });
@@ -404,8 +447,13 @@ describe('RLS Defense-in-Depth Tests', () => {
       }
 
       // Verify no such item exists in victim's budget
-      const victimItems = await itemRepo.findByBudgetId(ownerPgUserId, budgetId);
-      const injectedItem = victimItems.find(i => i?.nm === 'Cross-Budget Injection');
+      const victimItems = await itemRepo.findByBudgetId(
+        ownerPgUserId,
+        budgetId,
+      );
+      const injectedItem = victimItems.find(
+        (i) => i?.nm === 'Cross-Budget Injection',
+      );
 
       expect(injectedItem).toBeUndefined();
     });
@@ -480,7 +528,8 @@ describe('RLS Defense-in-Depth Tests', () => {
       expect(result.count).toBe(0);
 
       // Verify item unchanged
-      const [item] = await sql`SELECT name FROM items WHERE id = ${itemId}::uuid`;
+      const [item] =
+        await sql`SELECT name FROM items WHERE id = ${itemId}::uuid`;
       expect(item.name).not.toBe('SQL Injection Attempt');
     });
   });
@@ -516,8 +565,10 @@ describe('RLS Defense-in-Depth Tests', () => {
         invalidTimes.push(Date.now() - start2);
       }
 
-      const avgValid = validTimes.reduce((a, b) => a + b, 0) / validTimes.length;
-      const avgInvalid = invalidTimes.reduce((a, b) => a + b, 0) / invalidTimes.length;
+      const avgValid =
+        validTimes.reduce((a, b) => a + b, 0) / validTimes.length;
+      const avgInvalid =
+        invalidTimes.reduce((a, b) => a + b, 0) / invalidTimes.length;
 
       // Response times should be within 100ms of each other
       // Large differences could indicate timing attacks are possible

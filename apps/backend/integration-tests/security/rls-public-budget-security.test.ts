@@ -21,7 +21,10 @@ import {
   cleanupRLSTestFixture,
   type RLSTestFixture,
 } from '../utils/rls-test-fixture';
-import { closeTestDatabaseConnection, getTestSqlClient } from '../utils/rls-test-helpers';
+import {
+  closeTestDatabaseConnection,
+  getTestSqlClient,
+} from '../utils/rls-test-helpers';
 import { BudgetRepository } from '../../src/repositories/budget.repository';
 import { AccountRepository } from '../../src/repositories/account.repository';
 import { ItemRepository } from '../../src/repositories/item.repository';
@@ -41,7 +44,9 @@ describe('Public Budget Security (PUB-01 to PUB-09)', () => {
     // Clean up any public budget we created
     if (publicBudgetId) {
       try {
-        const repoWithUid = new BudgetRepository({ firebaseUid: fixture.owner.firebaseUid });
+        const repoWithUid = new BudgetRepository({
+          firebaseUid: fixture.owner.firebaseUid,
+        });
         await repoWithUid.delete(fixture.owner.pgUserId, publicBudgetId);
       } catch {
         // Ignore cleanup errors
@@ -58,7 +63,9 @@ describe('Public Budget Security (PUB-01 to PUB-09)', () => {
   describe('PUB-01: Public budget data exposure', () => {
     it('getPublicBudgetDetails returns null for non-public budget', async () => {
       // Test budget is private by default
-      const details = await budgetRepo.getPublicBudgetDetails(fixture.budget.id);
+      const details = await budgetRepo.getPublicBudgetDetails(
+        fixture.budget.id,
+      );
       expect(details).toBeNull();
     });
 
@@ -98,7 +105,10 @@ describe('Public Budget Security (PUB-01 to PUB-09)', () => {
 
     it('outsider cannot make budget public', async () => {
       await expect(
-        budgetRepo.makeBudgetPublic(fixture.outsider.pgUserId, fixture.budget.id),
+        budgetRepo.makeBudgetPublic(
+          fixture.outsider.pgUserId,
+          fixture.budget.id,
+        ),
       ).rejects.toThrow();
     });
   });
@@ -110,19 +120,28 @@ describe('Public Budget Security (PUB-01 to PUB-09)', () => {
   describe('PUB-03: Make budget private authorization', () => {
     it('editor cannot make budget private', async () => {
       await expect(
-        budgetRepo.makeBudgetPrivate(fixture.editor.pgUserId, fixture.budget.id),
+        budgetRepo.makeBudgetPrivate(
+          fixture.editor.pgUserId,
+          fixture.budget.id,
+        ),
       ).rejects.toThrow();
     });
 
     it('viewer cannot make budget private', async () => {
       await expect(
-        budgetRepo.makeBudgetPrivate(fixture.viewer.pgUserId, fixture.budget.id),
+        budgetRepo.makeBudgetPrivate(
+          fixture.viewer.pgUserId,
+          fixture.budget.id,
+        ),
       ).rejects.toThrow();
     });
 
     it('outsider cannot make budget private', async () => {
       await expect(
-        budgetRepo.makeBudgetPrivate(fixture.outsider.pgUserId, fixture.budget.id),
+        budgetRepo.makeBudgetPrivate(
+          fixture.outsider.pgUserId,
+          fixture.budget.id,
+        ),
       ).rejects.toThrow();
     });
   });
@@ -142,7 +161,10 @@ describe('Public Budget Security (PUB-01 to PUB-09)', () => {
 
     it('addPublicBudget fails for non-public budget', async () => {
       await expect(
-        budgetRepo.addPublicBudget(fixture.outsider.pgUserId, fixture.budget.id),
+        budgetRepo.addPublicBudget(
+          fixture.outsider.pgUserId,
+          fixture.budget.id,
+        ),
       ).rejects.toThrow();
     });
   });

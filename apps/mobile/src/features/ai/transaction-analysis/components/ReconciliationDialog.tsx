@@ -23,7 +23,7 @@ import type { TransactionInputPanelProps } from './TransactionInputPanel';
 import { TransactionInputPanel } from './TransactionInputPanel';
 import { ReconciliationModeSelector } from './ReconciliationModeSelector';
 import { CompareBudgetTab } from './CompareBudgetTab';
-import { HelpAccordion } from './HelpAccordion';
+import { HelpAccordion } from '@/core/components/HelpAccordion';
 import { ActionButtons } from './ActionButtons';
 import { PlaidAccountList } from './PlaidAccountList';
 import { FileUploadArea } from './FileUploadArea';

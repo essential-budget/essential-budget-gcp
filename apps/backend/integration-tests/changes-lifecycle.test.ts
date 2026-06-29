@@ -16,7 +16,14 @@
  * - POST /api/budgets/:budgetId/items/events/changes/bulk - Bulk upsert
  */
 
-import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'bun:test';
+import {
+  describe,
+  it,
+  expect,
+  beforeAll,
+  afterAll,
+  beforeEach,
+} from 'bun:test';
 import { createTestUser, cleanupTestUsers } from './utils/test-auth';
 import { apiRequest, setUsernameForTestUser } from './utils/test-helpers';
 import type { TestUser } from './utils/test-auth';
@@ -42,7 +49,6 @@ interface ItemResponse {
 }
 
 describe('Item Event Changes Lifecycle', () => {
-
   let testUser: TestUser;
   let testUser2: TestUser;
   let budgetId: string;
@@ -110,13 +116,15 @@ describe('Item Event Changes Lifecycle', () => {
         act: accountId,
         auto: false,
         sort: 1,
-        sch: [{
-          amt: 5000, // $50
-          rep: true,
-          weekly: false,
-          evy: 1,
-          dts: [1, 15], // 1st and 15th of each month
-        }],
+        sch: [
+          {
+            amt: 5000, // $50
+            rep: true,
+            weekly: false,
+            evy: 1,
+            dts: [1, 15], // 1st and 15th of each month
+          },
+        ],
       },
     });
     itemId = itemRes.data.id;
@@ -668,7 +676,7 @@ describe('Item Event Changes Lifecycle', () => {
         user: testUser,
       });
 
-      const deleted = getResponse.data.find(c => c.id === changeId);
+      const deleted = getResponse.data.find((c) => c.id === changeId);
       expect(deleted).toBeUndefined();
     });
 
@@ -898,8 +906,12 @@ describe('Item Event Changes Lifecycle', () => {
       expect(response.data.length).toBeGreaterThanOrEqual(2);
 
       // Find changes for each schedule
-      const schedule1Changes = response.data.filter(c => c.schId === schedule1Id);
-      const schedule2Changes = response.data.filter(c => c.schId === schedule2Id);
+      const schedule1Changes = response.data.filter(
+        (c) => c.schId === schedule1Id,
+      );
+      const schedule2Changes = response.data.filter(
+        (c) => c.schId === schedule2Id,
+      );
 
       // Both schedules should have changes
       expect(schedule1Changes.length).toBeGreaterThanOrEqual(1);
@@ -914,8 +926,12 @@ describe('Item Event Changes Lifecycle', () => {
         user: testUser,
       });
 
-      const schedule1Change = getRes.data.find(c => c.schId === schedule1Id && c.pos === 1);
-      const schedule2Change = getRes.data.find(c => c.schId === schedule2Id && c.pos === 1);
+      const schedule1Change = getRes.data.find(
+        (c) => c.schId === schedule1Id && c.pos === 1,
+      );
+      const schedule2Change = getRes.data.find(
+        (c) => c.schId === schedule2Id && c.pos === 1,
+      );
 
       expect(schedule1Change).toBeDefined();
       expect(schedule2Change).toBeDefined();
@@ -938,7 +954,9 @@ describe('Item Event Changes Lifecycle', () => {
         user: testUser,
       });
 
-      const schedule2ChangeAfter = verifyRes.data.find(c => c.schId === schedule2Id && c.pos === 1);
+      const schedule2ChangeAfter = verifyRes.data.find(
+        (c) => c.schId === schedule2Id && c.pos === 1,
+      );
       expect(schedule2ChangeAfter!.amt).toBe(12000); // Original amount
     });
   });
@@ -997,7 +1015,6 @@ describe('Item Event Changes Lifecycle', () => {
 
       expect(deleteRes.status).toBe(200);
       expect(deleteRes.data.success).toBe(true);
-
     });
   });
 
@@ -1120,16 +1137,20 @@ describe('Item Event Changes Lifecycle', () => {
       expect(response.data.length).toBeGreaterThanOrEqual(5);
 
       // Filter by schedule 1
-      const schedule1Changes = response.data.filter(c => c.schId === deleteSchedule1Id);
+      const schedule1Changes = response.data.filter(
+        (c) => c.schId === deleteSchedule1Id,
+      );
       expect(schedule1Changes.length).toBe(3);
 
       // Filter by schedule 2
-      const schedule2Changes = response.data.filter(c => c.schId === deleteSchedule2Id);
+      const schedule2Changes = response.data.filter(
+        (c) => c.schId === deleteSchedule2Id,
+      );
       expect(schedule2Changes.length).toBe(2);
 
       // Verify no overlap
-      const schedule1Ids = new Set(schedule1Changes.map(c => c.id));
-      const schedule2Ids = new Set(schedule2Changes.map(c => c.id));
+      const schedule1Ids = new Set(schedule1Changes.map((c) => c.id));
+      const schedule2Ids = new Set(schedule2Changes.map((c) => c.id));
       for (const id of schedule2Ids) {
         expect(schedule1Ids.has(id)).toBe(false);
       }
@@ -1143,8 +1164,12 @@ describe('Item Event Changes Lifecycle', () => {
         user: testUser,
       });
 
-      const schedule1ChangesBefore = beforeRes.data.filter(c => c.schId === deleteSchedule1Id);
-      const schedule2ChangesBefore = beforeRes.data.filter(c => c.schId === deleteSchedule2Id);
+      const schedule1ChangesBefore = beforeRes.data.filter(
+        (c) => c.schId === deleteSchedule1Id,
+      );
+      const schedule2ChangesBefore = beforeRes.data.filter(
+        (c) => c.schId === deleteSchedule2Id,
+      );
 
       expect(schedule1ChangesBefore.length).toBe(3);
       expect(schedule2ChangesBefore.length).toBe(2);
@@ -1167,12 +1192,15 @@ describe('Item Event Changes Lifecycle', () => {
         user: testUser,
       });
 
-      const schedule1ChangesAfter = afterRes.data.filter(c => c.schId === deleteSchedule1Id);
-      const schedule2ChangesAfter = afterRes.data.filter(c => c.schId === deleteSchedule2Id);
+      const schedule1ChangesAfter = afterRes.data.filter(
+        (c) => c.schId === deleteSchedule1Id,
+      );
+      const schedule2ChangesAfter = afterRes.data.filter(
+        (c) => c.schId === deleteSchedule2Id,
+      );
 
       expect(schedule1ChangesAfter.length).toBe(0);
       expect(schedule2ChangesAfter.length).toBe(2); // Schedule 2 unchanged
-
     });
 
     it('should handle deleting schedule with transactions', async () => {
@@ -1222,9 +1250,8 @@ describe('Item Event Changes Lifecycle', () => {
         user: testUser,
       });
 
-      const deletedChange = afterRes.data.find(c => c.id === changeId);
+      const deletedChange = afterRes.data.find((c) => c.id === changeId);
       expect(deletedChange).toBeUndefined();
-
     });
   });
 
@@ -1264,7 +1291,7 @@ describe('Item Event Changes Lifecycle', () => {
       changeScheduleId = itemRes.data.sch[0].id;
 
       // Create multiple changes in parallel to avoid timeout under load
-      const changePromises = [1, 2, 3, 4, 5].map(i =>
+      const changePromises = [1, 2, 3, 4, 5].map((i) =>
         apiRequest<ItemEventChange>({
           method: 'POST',
           path: `/api/budgets/${budgetId}/changes`,
@@ -1273,9 +1300,9 @@ describe('Item Event Changes Lifecycle', () => {
             itemId: changeTestItemId,
             schId: changeScheduleId,
             pos: i, // Positions 1-5
-            amt: 2000 + (i * 100), // Varying amounts
+            amt: 2000 + i * 100, // Varying amounts
           },
-        })
+        }),
       );
       const results = await Promise.all(changePromises);
       for (const res of results) {
@@ -1292,7 +1319,9 @@ describe('Item Event Changes Lifecycle', () => {
       });
 
       expect(response.status).toBe(200);
-      const scheduleChanges = response.data.filter(c => c.schId === changeScheduleId);
+      const scheduleChanges = response.data.filter(
+        (c) => c.schId === changeScheduleId,
+      );
       expect(scheduleChanges.length).toBe(5);
     });
 
@@ -1308,19 +1337,21 @@ describe('Item Event Changes Lifecycle', () => {
         user: testUser,
       });
 
-      const scheduleChanges = getRes.data.filter(c => c.schId === changeScheduleId);
+      const scheduleChanges = getRes.data.filter(
+        (c) => c.schId === changeScheduleId,
+      );
       expect(scheduleChanges.length).toBe(5);
 
       // Step 2: Delete all changes for this schedule in parallel (simulating timing change clearing)
       // Using Promise.all to avoid potential HTTP connection pooling issues with sequential requests
       const deleteResults = await Promise.all(
-        scheduleChanges.map(change =>
+        scheduleChanges.map((change) =>
           apiRequest<{ success: boolean }>({
             method: 'DELETE',
             path: `/api/budgets/${budgetId}/changes/${change.id}`,
             user: testUser,
-          })
-        )
+          }),
+        ),
       );
       for (const deleteRes of deleteResults) {
         expect(deleteRes.status).toBe(200);
@@ -1333,9 +1364,10 @@ describe('Item Event Changes Lifecycle', () => {
         user: testUser,
       });
 
-      const remainingChanges = afterRes.data.filter(c => c.schId === changeScheduleId);
+      const remainingChanges = afterRes.data.filter(
+        (c) => c.schId === changeScheduleId,
+      );
       expect(remainingChanges.length).toBe(0);
-
     });
 
     it('should allow recreating changes after schedule timing change', async () => {
@@ -1358,8 +1390,6 @@ describe('Item Event Changes Lifecycle', () => {
       expect(createRes.data.schId).toBe(changeScheduleId);
       expect(createRes.data.pos).toBe(1);
       expect(createRes.data.amt).toBe(2500);
-
     });
   });
-
 });

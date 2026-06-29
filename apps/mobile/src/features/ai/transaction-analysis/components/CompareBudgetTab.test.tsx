@@ -20,7 +20,7 @@ vi.mock('./CompareBudgetResults', () => ({
 vi.mock('./TransactionInputPanel', () => ({
   TransactionInputPanel: () => <div data-testid="transaction-input-panel" />,
 }));
-vi.mock('./HelpAccordion', () => ({
+vi.mock('@/core/components/HelpAccordion', () => ({
   HelpAccordion: ({ children }: { children: React.ReactNode }) => (
     <div>{children}</div>
   ),

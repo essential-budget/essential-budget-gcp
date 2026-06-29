@@ -19,7 +19,6 @@ import { apiRequest, setUsernameForTestUser, db } from './utils/test-helpers';
 import type { TestUser } from './utils/test-auth';
 
 describe('Public Budgets Extended Tests', () => {
-
   let publicBudgetOwner: TestUser;
   let publicBudgetViewer: TestUser;
   let publicBudgetId: string;
@@ -27,8 +26,12 @@ describe('Public Budgets Extended Tests', () => {
   beforeAll(async () => {
     await db.cleanupTestUsers();
 
-    publicBudgetOwner = await createTestUser({ displayName: 'Public Budget Owner' });
-    publicBudgetViewer = await createTestUser({ displayName: 'Public Budget Viewer' });
+    publicBudgetOwner = await createTestUser({
+      displayName: 'Public Budget Owner',
+    });
+    publicBudgetViewer = await createTestUser({
+      displayName: 'Public Budget Viewer',
+    });
 
     await setUsernameForTestUser(publicBudgetOwner);
     await setUsernameForTestUser(publicBudgetViewer);
@@ -444,7 +447,9 @@ describe('Public Budgets Extended Tests', () => {
       // Legal compliance: shared budgets cannot be made public
       // (data entered by shared users could be published without their consent)
       expect(makePublicRes.status).toBe(400);
-      expect(makePublicRes.data.error).toContain('Shared budgets cannot be made public');
+      expect(makePublicRes.data.error).toContain(
+        'Shared budgets cannot be made public',
+      );
     });
 
     it('should allow making budget public after removing all shares', async () => {

@@ -152,7 +152,10 @@ test.describe('Receipt refund auto-detect (Plan 5 Phase 2)', () => {
       await authedPage.goto(`/tracker/budget/${budgetId}/receipts`);
       const rows = authedPage.locator('[data-testid="receipt-row"]:visible');
       await expect(rows).toHaveCount(2, { timeout: 15000 });
-      await rows.first().click();
+      await rows
+        .first()
+        .getByRole('button', { name: /^Open / })
+        .click();
 
       // The refund opens on its full-page review route (slice 5a), not a modal.
       const detailToolbar = authedPage.locator(

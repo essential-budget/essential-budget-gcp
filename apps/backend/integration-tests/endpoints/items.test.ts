@@ -5,14 +5,8 @@
  */
 
 import { createTestUser, cleanupTestUsers, TestUser } from '../utils/test-auth';
-import {
-  apiRequest,
-  assert,
-  TestReporter
-} from '../utils/test-helpers';
-import type {
-  Item
-} from '@my-eb-app/shared';
+import { apiRequest, assert, TestReporter } from '../utils/test-helpers';
+import type { Item } from '@my-eb-app/shared';
 
 const reporter = new TestReporter();
 
@@ -24,7 +18,6 @@ function getErrorMessage(error: unknown): string {
 }
 
 export async function testItemEndpoints(): Promise<void> {
-
   const user = await createTestUser();
 
   try {
@@ -60,7 +53,6 @@ export async function testItemEndpoints(): Promise<void> {
 
     // Test 10: Cross-user isolation
     await testItemIsolation();
-
   } catch (error) {
     console.error('Item test suite failed:', error);
     throw error;
@@ -139,14 +131,16 @@ async function testCreateItem(user: TestUser, setup: TestSetup): Promise<void> {
       bgt: setup.budget.id,
       cat: setup.categories[1].id, // Expense category
       act: setup.accounts[0].id,
-      sch: [{
-        amt: 1500,
-        rep: true,
-        weekly: false,
-        evy: 1,
-        beg: new Date().toISOString(),
-        dts: [1], // First of each month
-      }],
+      sch: [
+        {
+          amt: 1500,
+          rep: true,
+          weekly: false,
+          evy: 1,
+          beg: new Date().toISOString(),
+          dts: [1], // First of each month
+        },
+      ],
       auto: true,
       trk: true,
     };
@@ -159,8 +153,14 @@ async function testCreateItem(user: TestUser, setup: TestSetup): Promise<void> {
     });
 
     assert.status(response.status, 201);
-    assert.hasProperties(response.data as Record<string, unknown>, ['id', 'nm', 'bgt']);
-    assert.contains(response.data as Record<string, unknown>, { nm: 'Monthly Rent' });
+    assert.hasProperties(response.data as Record<string, unknown>, [
+      'id',
+      'nm',
+      'bgt',
+    ]);
+    assert.contains(response.data as Record<string, unknown>, {
+      nm: 'Monthly Rent',
+    });
 
     // Verify schedule was created
     if (response.data.sch && Array.isArray(response.data.sch)) {
@@ -173,7 +173,10 @@ async function testCreateItem(user: TestUser, setup: TestSetup): Promise<void> {
 
     done();
   } catch (error: unknown) {
-    reporter.recordFailure('Create item', error instanceof Error ? error : new Error(getErrorMessage(error)));
+    reporter.recordFailure(
+      'Create item',
+      error instanceof Error ? error : new Error(getErrorMessage(error)),
+    );
     throw error;
   }
 }
@@ -219,7 +222,10 @@ async function testGetItems(user: TestUser, setup: TestSetup): Promise<void> {
 
     done();
   } catch (error: unknown) {
-    reporter.recordFailure('Get items', error instanceof Error ? error : new Error(getErrorMessage(error)));
+    reporter.recordFailure(
+      'Get items',
+      error instanceof Error ? error : new Error(getErrorMessage(error)),
+    );
     throw error;
   }
 }
@@ -261,7 +267,10 @@ async function testUpdateItem(user: TestUser, setup: TestSetup): Promise<void> {
 
     done();
   } catch (error: unknown) {
-    reporter.recordFailure('Update item', error instanceof Error ? error : new Error(getErrorMessage(error)));
+    reporter.recordFailure(
+      'Update item',
+      error instanceof Error ? error : new Error(getErrorMessage(error)),
+    );
     throw error;
   }
 }
@@ -301,16 +310,25 @@ async function testDeleteItem(user: TestUser, setup: TestSetup): Promise<void> {
       user,
     });
 
-    assert.notFound(getResponse.status, getResponse.data as Record<string, unknown>);
+    assert.notFound(
+      getResponse.status,
+      getResponse.data as Record<string, unknown>,
+    );
 
     done();
   } catch (error: unknown) {
-    reporter.recordFailure('Delete item', error instanceof Error ? error : new Error(getErrorMessage(error)));
+    reporter.recordFailure(
+      'Delete item',
+      error instanceof Error ? error : new Error(getErrorMessage(error)),
+    );
     throw error;
   }
 }
 
-async function testMultipleSchedules(user: TestUser, setup: TestSetup): Promise<void> {
+async function testMultipleSchedules(
+  user: TestUser,
+  setup: TestSetup,
+): Promise<void> {
   const done = reporter.startTest('Multiple schedules per item');
 
   try {
@@ -350,18 +368,26 @@ async function testMultipleSchedules(user: TestUser, setup: TestSetup): Promise<
 
     if (response.data.sch && Array.isArray(response.data.sch)) {
       if (response.data.sch.length !== 2) {
-        throw new Error(`Expected 2 schedules, got ${response.data.sch.length}`);
+        throw new Error(
+          `Expected 2 schedules, got ${response.data.sch.length}`,
+        );
       }
     }
 
     done();
   } catch (error: unknown) {
-    reporter.recordFailure('Multiple schedules', error instanceof Error ? error : new Error(getErrorMessage(error)));
+    reporter.recordFailure(
+      'Multiple schedules',
+      error instanceof Error ? error : new Error(getErrorMessage(error)),
+    );
     throw error;
   }
 }
 
-async function testItemPositions(user: TestUser, setup: TestSetup): Promise<void> {
+async function testItemPositions(
+  user: TestUser,
+  setup: TestSetup,
+): Promise<void> {
   const done = reporter.startTest('Item positions and tracking');
 
   try {
@@ -376,14 +402,16 @@ async function testItemPositions(user: TestUser, setup: TestSetup): Promise<void
         cat: setup.categories[0].id,
         act: setup.accounts[0].id,
         trk: true,
-        sch: [{
-          amt: 100,
-          rep: true,
-          weekly: false,
-          evy: 1,
-          beg: new Date().toISOString(),
-          dts: [1, 15, 30],
-        }],
+        sch: [
+          {
+            amt: 100,
+            rep: true,
+            weekly: false,
+            evy: 1,
+            beg: new Date().toISOString(),
+            dts: [1, 15, 30],
+          },
+        ],
       },
     });
 
@@ -407,12 +435,18 @@ async function testItemPositions(user: TestUser, setup: TestSetup): Promise<void
 
     done();
   } catch (error: unknown) {
-    reporter.recordFailure('Item positions', error instanceof Error ? error : new Error(getErrorMessage(error)));
+    reporter.recordFailure(
+      'Item positions',
+      error instanceof Error ? error : new Error(getErrorMessage(error)),
+    );
     throw error;
   }
 }
 
-async function testTransactionHashes(user: TestUser, setup: TestSetup): Promise<void> {
+async function testTransactionHashes(
+  user: TestUser,
+  setup: TestSetup,
+): Promise<void> {
   const done = reporter.startTest('Transaction hash deduplication');
 
   try {
@@ -456,12 +490,18 @@ async function testTransactionHashes(user: TestUser, setup: TestSetup): Promise<
 
     done();
   } catch (error: unknown) {
-    reporter.recordFailure('Transaction hashes', error instanceof Error ? error : new Error(getErrorMessage(error)));
+    reporter.recordFailure(
+      'Transaction hashes',
+      error instanceof Error ? error : new Error(getErrorMessage(error)),
+    );
     throw error;
   }
 }
 
-async function testBulkOperations(user: TestUser, setup: TestSetup): Promise<void> {
+async function testBulkOperations(
+  user: TestUser,
+  setup: TestSetup,
+): Promise<void> {
   const done = reporter.startTest('Bulk item operations');
 
   try {
@@ -506,12 +546,18 @@ async function testBulkOperations(user: TestUser, setup: TestSetup): Promise<voi
 
     done();
   } catch (error: unknown) {
-    reporter.recordFailure('Bulk operations', error instanceof Error ? error : new Error(getErrorMessage(error)));
+    reporter.recordFailure(
+      'Bulk operations',
+      error instanceof Error ? error : new Error(getErrorMessage(error)),
+    );
     throw error;
   }
 }
 
-async function testDateRangeQueries(user: TestUser, setup: TestSetup): Promise<void> {
+async function testDateRangeQueries(
+  user: TestUser,
+  setup: TestSetup,
+): Promise<void> {
   const done = reporter.startTest('Date range queries');
 
   try {
@@ -559,7 +605,10 @@ async function testDateRangeQueries(user: TestUser, setup: TestSetup): Promise<v
 
     done();
   } catch (error: unknown) {
-    reporter.recordFailure('Date range queries', error instanceof Error ? error : new Error(getErrorMessage(error)));
+    reporter.recordFailure(
+      'Date range queries',
+      error instanceof Error ? error : new Error(getErrorMessage(error)),
+    );
     throw error;
   }
 }
@@ -598,7 +647,10 @@ async function testItemIsolation(): Promise<void> {
       user: user2,
     });
 
-    assert.notFound(user2AccessResponse.status, user2AccessResponse.data as Record<string, unknown>);
+    assert.notFound(
+      user2AccessResponse.status,
+      user2AccessResponse.data as Record<string, unknown>,
+    );
 
     // User 2 should not be able to update user 1's item
     const user2UpdateResponse = await apiRequest<Record<string, unknown>>({
@@ -609,14 +661,17 @@ async function testItemIsolation(): Promise<void> {
     });
 
     if (user2UpdateResponse.status === 200) {
-      throw new Error('User 2 can update User 1\'s item!');
+      throw new Error("User 2 can update User 1's item!");
     }
 
     done();
 
     await cleanupTestUsers([user1, user2]);
   } catch (error: unknown) {
-    reporter.recordFailure('Item isolation', error instanceof Error ? error : new Error(getErrorMessage(error)));
+    reporter.recordFailure(
+      'Item isolation',
+      error instanceof Error ? error : new Error(getErrorMessage(error)),
+    );
     throw error;
   }
 }

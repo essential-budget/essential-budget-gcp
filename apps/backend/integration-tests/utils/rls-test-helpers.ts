@@ -8,7 +8,11 @@
  */
 
 import postgres from 'postgres';
-import type { RLSTestFixture, TestUserWithPgId, PermissionLevel } from './rls-test-fixture';
+import type {
+  RLSTestFixture,
+  TestUserWithPgId,
+  PermissionLevel,
+} from './rls-test-fixture';
 import { PERMISSION_MATRIX } from './rls-test-fixture';
 import { expect } from 'bun:test';
 
@@ -22,7 +26,8 @@ let sqlClient: ReturnType<typeof postgres> | null = null;
 
 export function getTestDatabaseConnection(): ReturnType<typeof postgres> {
   if (!sqlClient) {
-    const databaseUrl = process.env.DATABASE_URL || 'postgresql://localhost:5432/my_eb_app_dev';
+    const databaseUrl =
+      process.env.DATABASE_URL || 'postgresql://localhost:5432/my_eb_app_dev';
     sqlClient = postgres(databaseUrl);
   }
   return sqlClient;
@@ -165,7 +170,10 @@ export function verifyRouteAccess(
 /**
  * Verify HTTP route blocks with 403 (access denied)
  */
-export function verifyAccessDenied(response: { status: number }, _description: string): void {
+export function verifyAccessDenied(
+  response: { status: number },
+  _description: string,
+): void {
   expect(response.status).toBe(403);
 }
 
@@ -182,7 +190,9 @@ export function shouldHaveAccess(
     case 'read':
       return PERMISSION_MATRIX.readAllowed.some(([p]) => p === permissionLevel);
     case 'write':
-      return PERMISSION_MATRIX.writeAllowed.some(([p]) => p === permissionLevel);
+      return PERMISSION_MATRIX.writeAllowed.some(
+        ([p]) => p === permissionLevel,
+      );
     case 'owner':
       return PERMISSION_MATRIX.ownerOnly.some(([p]) => p === permissionLevel);
   }
@@ -212,7 +222,10 @@ export async function testReadForAllPermissions<T>(
   fixture: RLSTestFixture,
   testId: string,
   operation: () => Promise<T[]>,
-  getUser: (fixture: RLSTestFixture, permission: PermissionLevel) => TestUserWithPgId,
+  getUser: (
+    fixture: RLSTestFixture,
+    permission: PermissionLevel,
+  ) => TestUserWithPgId,
 ): Promise<void> {
   for (const [permission] of PERMISSION_MATRIX.all) {
     const _user = getUser(fixture, permission);

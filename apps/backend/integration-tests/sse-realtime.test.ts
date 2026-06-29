@@ -15,10 +15,13 @@ import { createTestUser, cleanupTestUsers } from './utils/test-auth';
 import { setUsernameForTestUser, db } from './utils/test-helpers';
 import type { TestUser } from './utils/test-auth';
 
-const BASE_URL = process.env.API_URL || (process.env.TEST_PORT ? `http://localhost:${process.env.TEST_PORT}` : 'http://localhost:3456');
+const BASE_URL =
+  process.env.API_URL ||
+  (process.env.TEST_PORT
+    ? `http://localhost:${process.env.TEST_PORT}`
+    : 'http://localhost:3456');
 
 describe('SSE Realtime (/api/sse/stream)', () => {
-
   let testUser: TestUser;
 
   beforeAll(async () => {
@@ -38,7 +41,7 @@ describe('SSE Realtime (/api/sse/stream)', () => {
       try {
         const response = await fetch(`${BASE_URL}/api/sse/stream`, {
           headers: {
-            'Accept': 'text/event-stream',
+            Accept: 'text/event-stream',
             'X-Correlation-Id': `sse-no-auth-${Date.now()}`,
           },
         });
@@ -57,8 +60,8 @@ describe('SSE Realtime (/api/sse/stream)', () => {
       try {
         const response = await fetch(`${BASE_URL}/api/sse/stream`, {
           headers: {
-            'Accept': 'text/event-stream',
-            'Authorization': `Bearer ${testUser.token}`,
+            Accept: 'text/event-stream',
+            Authorization: `Bearer ${testUser.token}`,
             'X-Correlation-Id': `sse-auth-${Date.now()}`,
           },
           signal: controller.signal,
@@ -70,7 +73,9 @@ describe('SSE Realtime (/api/sse/stream)', () => {
         expect([200, 401]).toContain(response.status);
 
         if (response.status === 200) {
-          expect(response.headers.get('content-type')).toContain('text/event-stream');
+          expect(response.headers.get('content-type')).toContain(
+            'text/event-stream',
+          );
         }
       } catch (error) {
         clearTimeout(timeout);
@@ -88,8 +93,8 @@ describe('SSE Realtime (/api/sse/stream)', () => {
       try {
         const response = await fetch(`${BASE_URL}/api/sse/stream`, {
           headers: {
-            'Accept': 'text/event-stream',
-            'Authorization': `Bearer ${testUser.token}`,
+            Accept: 'text/event-stream',
+            Authorization: `Bearer ${testUser.token}`,
             'X-Correlation-Id': `sse-heartbeat-${Date.now()}`,
           },
           signal: controller.signal,
@@ -98,7 +103,9 @@ describe('SSE Realtime (/api/sse/stream)', () => {
         clearTimeout(timeout);
 
         if (response.status !== 200) {
-          throw new Error(`SSE connection failed with status ${response.status}`);
+          throw new Error(
+            `SSE connection failed with status ${response.status}`,
+          );
         }
 
         const reader = response.body?.getReader();
@@ -124,7 +131,10 @@ describe('SSE Realtime (/api/sse/stream)', () => {
             receivedData += decoder.decode(value, { stream: true });
 
             // Check if we received a heartbeat
-            if (receivedData.includes(':heartbeat') || receivedData.includes('event:')) {
+            if (
+              receivedData.includes(':heartbeat') ||
+              receivedData.includes('event:')
+            ) {
               clearTimeout(readTimeout);
               break;
             }
@@ -138,7 +148,6 @@ describe('SSE Realtime (/api/sse/stream)', () => {
 
         // Should have received some SSE data
         expect(receivedData.length).toBeGreaterThan(0);
-
       } catch (error) {
         clearTimeout(timeout);
         if ((error as Error).name !== 'AbortError') {
@@ -186,8 +195,8 @@ describe('SSE Realtime (/api/sse/stream)', () => {
       try {
         const response = await fetch(`${BASE_URL}/api/sse/stream`, {
           headers: {
-            'Accept': 'text/event-stream',
-            'Authorization': `Bearer ${testUser.token}`,
+            Accept: 'text/event-stream',
+            Authorization: `Bearer ${testUser.token}`,
             'X-Correlation-Id': `sse-reconnect-${Date.now()}`,
           },
           signal: controller.signal,
@@ -198,16 +207,19 @@ describe('SSE Realtime (/api/sse/stream)', () => {
           controller.abort();
 
           // Wait a moment
-          await new Promise(resolve => setTimeout(resolve, 100));
+          await new Promise((resolve) => setTimeout(resolve, 100));
 
           // Try to reconnect
           const reconnectController = new AbortController();
-          const reconnectTimeout = setTimeout(() => reconnectController.abort(), 2000);
+          const reconnectTimeout = setTimeout(
+            () => reconnectController.abort(),
+            2000,
+          );
 
           const reconnectResponse = await fetch(`${BASE_URL}/api/sse/stream`, {
             headers: {
-              'Accept': 'text/event-stream',
-              'Authorization': `Bearer ${testUser.token}`,
+              Accept: 'text/event-stream',
+              Authorization: `Bearer ${testUser.token}`,
               'X-Correlation-Id': `sse-reconnect-2-${Date.now()}`,
             },
             signal: reconnectController.signal,
@@ -237,8 +249,8 @@ describe('SSE Realtime (/api/sse/stream)', () => {
       try {
         const response = await fetch(`${BASE_URL}/api/sse/stream`, {
           headers: {
-            'Accept': 'text/event-stream',
-            'Authorization': `Bearer ${testUser.token}`,
+            Accept: 'text/event-stream',
+            Authorization: `Bearer ${testUser.token}`,
             'X-Correlation-Id': `sse-headers-${Date.now()}`,
           },
           signal: controller.signal,

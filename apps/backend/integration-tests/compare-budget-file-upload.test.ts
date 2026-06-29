@@ -17,19 +17,39 @@
  * - Frequency detection
  */
 
-import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'bun:test';
-import { createTestUser, cleanupTestUsers, type TestUser } from './utils/test-auth';
+import {
+  describe,
+  it,
+  expect,
+  beforeAll,
+  afterAll,
+  beforeEach,
+} from 'bun:test';
+import {
+  createTestUser,
+  cleanupTestUsers,
+  type TestUser,
+} from './utils/test-auth';
 import { setUsernameForTestUser, db, redis } from './utils/test-helpers';
 import postgres from 'postgres';
 
-const BASE_URL = process.env.API_URL || (process.env.TEST_PORT ? `http://localhost:${process.env.TEST_PORT}` : 'http://localhost:3456');
+const BASE_URL =
+  process.env.API_URL ||
+  (process.env.TEST_PORT
+    ? `http://localhost:${process.env.TEST_PORT}`
+    : 'http://localhost:3456');
 
 let sql: ReturnType<typeof postgres>;
 
 function getTestDb(): ReturnType<typeof postgres> {
   if (!sql) {
-    const databaseUrl = process.env.DATABASE_URL || 'postgresql://localhost:5432/my_eb_app_test';
-    sql = postgres(databaseUrl, { max: 3, idle_timeout: 10, connect_timeout: 10 });
+    const databaseUrl =
+      process.env.DATABASE_URL || 'postgresql://localhost:5432/my_eb_app_test';
+    sql = postgres(databaseUrl, {
+      max: 3,
+      idle_timeout: 10,
+      connect_timeout: 10,
+    });
   }
   return sql;
 }
@@ -58,9 +78,16 @@ async function apiCall(options: {
     data = await response.text();
   }
 
-  if (options.expectedStatus !== undefined && response.status !== options.expectedStatus) {
-    const detail = typeof data === 'object' ? JSON.stringify(data, null, 2) : data;
-    console.log(`Expected ${options.expectedStatus}, got ${response.status}:`, detail);
+  if (
+    options.expectedStatus !== undefined &&
+    response.status !== options.expectedStatus
+  ) {
+    const detail =
+      typeof data === 'object' ? JSON.stringify(data, null, 2) : data;
+    console.log(
+      `Expected ${options.expectedStatus}, got ${response.status}:`,
+      detail,
+    );
     expect(response.status).toBe(options.expectedStatus);
   }
 
@@ -77,8 +104,18 @@ function buildMonthlyTransactions(
   description: string,
   amount: number,
   months: number = 3,
-): Array<{ accountName: string; date: string; description: string; amount: number }> {
-  const txs: Array<{ accountName: string; date: string; description: string; amount: number }> = [];
+): Array<{
+  accountName: string;
+  date: string;
+  description: string;
+  amount: number;
+}> {
+  const txs: Array<{
+    accountName: string;
+    date: string;
+    description: string;
+    amount: number;
+  }> = [];
   for (let m = 1; m <= months; m++) {
     const month = String(m).padStart(2, '0');
     txs.push({ accountName, date: `2026-${month}-15`, description, amount });
@@ -87,7 +124,12 @@ function buildMonthlyTransactions(
 }
 
 /** A typical household budget's file transactions */
-function buildBaselineTransactions(): Array<{ accountName: string; date: string; description: string; amount: number }> {
+function buildBaselineTransactions(): Array<{
+  accountName: string;
+  date: string;
+  description: string;
+  amount: number;
+}> {
   return [
     // Payroll (biweekly)
     ...['01', '01', '02', '02', '03', '03'].map((m, i) => ({
@@ -107,15 +149,60 @@ function buildBaselineTransactions(): Array<{ accountName: string; date: string;
     // AT&T (monthly)
     ...buildMonthlyTransactions('Checking', 'AT&T WIRELESS', -8500),
     // Groceries (weekly-ish, variable amounts)
-    { accountName: 'Checking', date: '2026-01-08', description: 'KROGER GROCERY', amount: -9215 },
-    { accountName: 'Checking', date: '2026-01-15', description: 'KROGER GROCERY', amount: -7842 },
-    { accountName: 'Checking', date: '2026-01-22', description: 'KROGER GROCERY', amount: -10523 },
-    { accountName: 'Checking', date: '2026-02-08', description: 'KROGER GROCERY', amount: -9630 },
-    { accountName: 'Checking', date: '2026-02-15', description: 'KROGER GROCERY', amount: -8219 },
-    { accountName: 'Checking', date: '2026-02-22', description: 'KROGER GROCERY', amount: -11045 },
-    { accountName: 'Checking', date: '2026-03-08', description: 'KROGER GROCERY', amount: -8955 },
-    { accountName: 'Checking', date: '2026-03-15', description: 'KROGER GROCERY', amount: -9410 },
-    { accountName: 'Checking', date: '2026-03-22', description: 'KROGER GROCERY', amount: -10133 },
+    {
+      accountName: 'Checking',
+      date: '2026-01-08',
+      description: 'KROGER GROCERY',
+      amount: -9215,
+    },
+    {
+      accountName: 'Checking',
+      date: '2026-01-15',
+      description: 'KROGER GROCERY',
+      amount: -7842,
+    },
+    {
+      accountName: 'Checking',
+      date: '2026-01-22',
+      description: 'KROGER GROCERY',
+      amount: -10523,
+    },
+    {
+      accountName: 'Checking',
+      date: '2026-02-08',
+      description: 'KROGER GROCERY',
+      amount: -9630,
+    },
+    {
+      accountName: 'Checking',
+      date: '2026-02-15',
+      description: 'KROGER GROCERY',
+      amount: -8219,
+    },
+    {
+      accountName: 'Checking',
+      date: '2026-02-22',
+      description: 'KROGER GROCERY',
+      amount: -11045,
+    },
+    {
+      accountName: 'Checking',
+      date: '2026-03-08',
+      description: 'KROGER GROCERY',
+      amount: -8955,
+    },
+    {
+      accountName: 'Checking',
+      date: '2026-03-15',
+      description: 'KROGER GROCERY',
+      amount: -9410,
+    },
+    {
+      accountName: 'Checking',
+      date: '2026-03-22',
+      description: 'KROGER GROCERY',
+      amount: -10133,
+    },
   ];
 }
 
@@ -124,7 +211,16 @@ async function createBudgetWithItems(
   token: string,
   budgetName: string,
   accounts: Array<{ nm: string; bal: number }>,
-  items?: Array<{ nm: string; accountIndex: number; bnk?: string; amt?: number; rep?: boolean; dts?: number[]; weekly?: boolean; evy?: number }>,
+  items?: Array<{
+    nm: string;
+    accountIndex: number;
+    bnk?: string;
+    amt?: number;
+    rep?: boolean;
+    dts?: number[];
+    weekly?: boolean;
+    evy?: number;
+  }>,
 ): Promise<{ budgetId: string; accountIds: string[]; itemIds: string[] }> {
   const budgetResp = await apiCall({
     method: 'POST',
@@ -163,14 +259,16 @@ async function createBudgetWithItems(
   const itemIds: string[] = [];
   if (items) {
     for (const item of items) {
-      const sch = [{
-        amt: item.amt || 0,
-        rep: item.rep !== false,
-        weekly: item.weekly || false,
-        dts: item.dts || [15],
-        beg: '2026-01-01',
-        ...(item.evy ? { evy: item.evy } : {}),
-      }];
+      const sch = [
+        {
+          amt: item.amt || 0,
+          rep: item.rep !== false,
+          weekly: item.weekly || false,
+          dts: item.dts || [15],
+          beg: '2026-01-01',
+          ...(item.evy ? { evy: item.evy } : {}),
+        },
+      ];
       const body: any = {
         nm: item.nm,
         act: accountIds[item.accountIndex],
@@ -243,7 +341,11 @@ describe('Compare Budget - File Upload Analysis', () => {
       path: `/api/budgets/${budgetId}/analyze?promptOnly=true`,
       token: testUser.token,
       body: {
-        transactions: buildMonthlyTransactions('Checking', 'SOME CHARGE', -5000),
+        transactions: buildMonthlyTransactions(
+          'Checking',
+          'SOME CHARGE',
+          -5000,
+        ),
       },
     });
 
@@ -269,8 +371,18 @@ describe('Compare Budget - File Upload Analysis', () => {
     );
 
     const transactions = [
-      { accountName: 'Checking', date: '2026-01-15', description: 'AMAZON.COM', amount: -3450 },
-      { accountName: 'Checking', date: '2026-02-10', description: 'TARGET STORE', amount: -6720 },
+      {
+        accountName: 'Checking',
+        date: '2026-01-15',
+        description: 'AMAZON.COM',
+        amount: -3450,
+      },
+      {
+        accountName: 'Checking',
+        date: '2026-02-10',
+        description: 'TARGET STORE',
+        amount: -6720,
+      },
     ];
 
     const response = await apiCall({
@@ -305,10 +417,30 @@ describe('Compare Budget - File Upload Analysis', () => {
     );
 
     const transactions = [
-      { accountName: 'Checking', date: '2026-01-05', description: 'RENT PAYMENT', amount: -120000 },
-      { accountName: 'Checking', date: '2026-01-10', description: 'GROCERY STORE', amount: -8500 },
-      { accountName: 'Savings', date: '2026-01-02', description: 'INTEREST PAYMENT', amount: 1250 },
-      { accountName: 'Savings', date: '2026-02-02', description: 'INTEREST PAYMENT', amount: 1300 },
+      {
+        accountName: 'Checking',
+        date: '2026-01-05',
+        description: 'RENT PAYMENT',
+        amount: -120000,
+      },
+      {
+        accountName: 'Checking',
+        date: '2026-01-10',
+        description: 'GROCERY STORE',
+        amount: -8500,
+      },
+      {
+        accountName: 'Savings',
+        date: '2026-01-02',
+        description: 'INTEREST PAYMENT',
+        amount: 1250,
+      },
+      {
+        accountName: 'Savings',
+        date: '2026-02-02',
+        description: 'INTEREST PAYMENT',
+        amount: 1300,
+      },
     ];
 
     const response = await apiCall({
@@ -337,7 +469,13 @@ describe('Compare Budget - File Upload Analysis', () => {
       [{ nm: 'Checking', bal: 100000 }],
       [
         { nm: 'Weekly Sub', accountIndex: 0, amt: 500, weekly: true },
-        { nm: 'Biweekly Pay', accountIndex: 0, amt: 300000, weekly: true, evy: 2 },
+        {
+          nm: 'Biweekly Pay',
+          accountIndex: 0,
+          amt: 300000,
+          weekly: true,
+          evy: 2,
+        },
         { nm: 'Monthly Rent', accountIndex: 0, amt: 120000, dts: [1] },
         { nm: 'Quarterly Insurance', accountIndex: 0, amt: 30000, evy: 3 },
       ],
@@ -348,7 +486,14 @@ describe('Compare Budget - File Upload Analysis', () => {
       path: `/api/budgets/${budgetId}/analyze?promptOnly=true`,
       token: testUser.token,
       body: {
-        transactions: [{ accountName: 'Checking', date: '2026-01-01', description: 'TEST', amount: -100 }],
+        transactions: [
+          {
+            accountName: 'Checking',
+            date: '2026-01-01',
+            description: 'TEST',
+            amount: -100,
+          },
+        ],
       },
     });
 
@@ -377,7 +522,11 @@ describe('Compare Budget - File Upload Analysis', () => {
       path: `/api/budgets/${budgetId}/analyze?promptOnly=true`,
       token: testUser.token,
       body: {
-        transactions: buildMonthlyTransactions('Checking', 'NETFLIX.COM', -1599),
+        transactions: buildMonthlyTransactions(
+          'Checking',
+          'NETFLIX.COM',
+          -1599,
+        ),
       },
     });
 
@@ -398,7 +547,12 @@ describe('Compare Budget - File Upload Analysis', () => {
     );
 
     const baseTransactions = [
-      { accountName: 'Checking', date: '2026-01-15', description: 'NETFLIX.COM', amount: -1599 },
+      {
+        accountName: 'Checking',
+        date: '2026-01-15',
+        description: 'NETFLIX.COM',
+        amount: -1599,
+      },
     ];
 
     const response1 = await apiCall({
@@ -410,7 +564,12 @@ describe('Compare Budget - File Upload Analysis', () => {
 
     const modifiedTransactions = [
       ...baseTransactions,
-      { accountName: 'Checking', date: '2026-02-15', description: 'SPOTIFY', amount: -999 },
+      {
+        accountName: 'Checking',
+        date: '2026-02-15',
+        description: 'SPOTIFY',
+        amount: -999,
+      },
     ];
 
     const response2 = await apiCall({
@@ -437,8 +596,18 @@ describe('Compare Budget - File Upload Analysis', () => {
     );
 
     const transactions = [
-      { accountName: 'Checking', date: '2026-01-15', description: 'RENT', amount: -120000 },
-      { accountName: 'Checking', date: '2026-02-15', description: 'RENT', amount: -120000 },
+      {
+        accountName: 'Checking',
+        date: '2026-01-15',
+        description: 'RENT',
+        amount: -120000,
+      },
+      {
+        accountName: 'Checking',
+        date: '2026-02-15',
+        description: 'RENT',
+        amount: -120000,
+      },
     ];
 
     const response1 = await apiCall({
@@ -467,9 +636,7 @@ describe('Compare Budget - File Upload Analysis', () => {
       testUser.token,
       'Full Analysis Test',
       [{ nm: 'Checking', bal: 500000 }],
-      [
-        { nm: 'Rent', accountIndex: 0, amt: 120000, bnk: 'LANDLORD LLC' },
-      ],
+      [{ nm: 'Rent', accountIndex: 0, amt: 120000, bnk: 'LANDLORD LLC' }],
     );
 
     const response = await apiCall({
@@ -563,7 +730,14 @@ describe('Compare Budget - File Upload Analysis', () => {
     expect(typeof newItem.nm).toBe('string');
     expect(typeof newItem.amt).toBe('number');
     expect(['I', 'E']).toContain(newItem.typ);
-    expect(['weekly', 'biweekly', 'semi_monthly', 'monthly', 'quarterly', 'annually']).toContain(newItem.freq);
+    expect([
+      'weekly',
+      'biweekly',
+      'semi_monthly',
+      'monthly',
+      'quarterly',
+      'annually',
+    ]).toContain(newItem.freq);
   });
 
   // =========================================================================
@@ -583,7 +757,12 @@ describe('Compare Budget - File Upload Analysis', () => {
       token: testUser.token,
       body: {
         transactions: [
-          { accountName: '', date: '2026-01-15', description: 'NETFLIX', amount: -1599 },
+          {
+            accountName: '',
+            date: '2026-01-15',
+            description: 'NETFLIX',
+            amount: -1599,
+          },
         ],
       },
     });
@@ -609,7 +788,12 @@ describe('Compare Budget - File Upload Analysis', () => {
       token: testUser.token,
       body: {
         transactions: [
-          { accountName: 'Checking', date: '2026-01-15', description: '', amount: -1599 },
+          {
+            accountName: 'Checking',
+            date: '2026-01-15',
+            description: '',
+            amount: -1599,
+          },
         ],
       },
     });
@@ -635,7 +819,12 @@ describe('Compare Budget - File Upload Analysis', () => {
       token: testUser.token,
       body: {
         transactions: [
-          { accountName: 'Checking', date: '2026-01-15', description: 'NETFLIX', amount: 'not-a-number' },
+          {
+            accountName: 'Checking',
+            date: '2026-01-15',
+            description: 'NETFLIX',
+            amount: 'not-a-number',
+          },
         ],
       },
     });
@@ -656,7 +845,12 @@ describe('Compare Budget - File Upload Analysis', () => {
     );
 
     // Build 200 transactions
-    const transactions: Array<{ accountName: string; date: string; description: string; amount: number }> = [];
+    const transactions: Array<{
+      accountName: string;
+      date: string;
+      description: string;
+      amount: number;
+    }> = [];
     for (let i = 0; i < 200; i++) {
       const month = String((i % 3) + 1).padStart(2, '0');
       const day = String((i % 28) + 1).padStart(2, '0');
@@ -664,7 +858,7 @@ describe('Compare Budget - File Upload Analysis', () => {
         accountName: 'Checking',
         date: `2026-${month}-${day}`,
         description: `MERCHANT ${i % 20}`,
-        amount: -(1000 + (i * 100)),
+        amount: -(1000 + i * 100),
       });
     }
 
@@ -689,9 +883,7 @@ describe('Compare Budget - File Upload Analysis', () => {
       testUser.token,
       'Bnk Tracking Prompt',
       [{ nm: 'Checking', bal: 100000 }],
-      [
-        { nm: 'Groceries', accountIndex: 0, amt: 40000, bnk: 'KROGER' },
-      ],
+      [{ nm: 'Groceries', accountIndex: 0, amt: 40000, bnk: 'KROGER' }],
     );
 
     const response = await apiCall({
@@ -704,8 +896,18 @@ describe('Compare Budget - File Upload Analysis', () => {
           // account, so the deterministic pre-filter suppresses it before the
           // prompt is built. Include one unmatched tx so a prompt is still
           // produced and we can assert the item's bnk renders into it.
-          { accountName: 'Checking', date: '2026-01-10', description: 'KROGER', amount: -8500 },
-          { accountName: 'Checking', date: '2026-01-11', description: 'UNKNOWN SHOP', amount: -2000 },
+          {
+            accountName: 'Checking',
+            date: '2026-01-10',
+            description: 'KROGER',
+            amount: -8500,
+          },
+          {
+            accountName: 'Checking',
+            date: '2026-01-11',
+            description: 'UNKNOWN SHOP',
+            amount: -2000,
+          },
         ],
       },
     });
@@ -766,7 +968,14 @@ describe('Compare Budget - File Upload Analysis', () => {
       path: '/api/budgets/00000000-0000-0000-0000-000000000000/analyze',
       token: testUser.token,
       body: {
-        transactions: [{ accountName: 'Checking', date: '2026-01-15', description: 'TEST', amount: -100 }],
+        transactions: [
+          {
+            accountName: 'Checking',
+            date: '2026-01-15',
+            description: 'TEST',
+            amount: -100,
+          },
+        ],
       },
     });
     expect(response.status).toBe(404);
@@ -788,7 +997,14 @@ describe('Compare Budget - File Upload Analysis', () => {
       path: `/api/budgets/${budgetId}/analyze?promptOnly=true`,
       token: testUser.token,
       body: {
-        transactions: [{ accountName: 'Checking', date: '2026-01-10', description: 'TEST', amount: -500 }],
+        transactions: [
+          {
+            accountName: 'Checking',
+            date: '2026-01-10',
+            description: 'TEST',
+            amount: -500,
+          },
+        ],
       },
     });
 
@@ -807,8 +1023,18 @@ describe('Compare Budget - File Upload Analysis', () => {
       'Realistic Household',
       [{ nm: 'Checking', bal: 1000000 }],
       [
-        { nm: 'Rent', accountIndex: 0, amt: 120000, bnk: 'LANDLORD RENT PAYMENT' },
-        { nm: 'Auto Insurance', accountIndex: 0, amt: 14500, bnk: 'GEICO AUTO INSURANCE' },
+        {
+          nm: 'Rent',
+          accountIndex: 0,
+          amt: 120000,
+          bnk: 'LANDLORD RENT PAYMENT',
+        },
+        {
+          nm: 'Auto Insurance',
+          accountIndex: 0,
+          amt: 14500,
+          bnk: 'GEICO AUTO INSURANCE',
+        },
         { nm: 'Netflix', accountIndex: 0, amt: 1599, bnk: 'NETFLIX.COM' },
         { nm: 'Spotify', accountIndex: 0, amt: 1199, bnk: 'SPOTIFY PREMIUM' },
         { nm: 'Cell Phone', accountIndex: 0, amt: 8500, bnk: 'AT&T WIRELESS' },
@@ -858,7 +1084,14 @@ describe('Compare Budget - File Upload Analysis', () => {
       path: '/api/budgets/not-a-uuid/analyze',
       token: testUser.token,
       body: {
-        transactions: [{ accountName: 'Checking', date: '2026-01-15', description: 'TEST', amount: -100 }],
+        transactions: [
+          {
+            accountName: 'Checking',
+            date: '2026-01-15',
+            description: 'TEST',
+            amount: -100,
+          },
+        ],
       },
     });
     expect(response.status).toBe(400);

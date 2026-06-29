@@ -2,8 +2,9 @@
  * Recipes screen (shopping-list + recipes plan, sections 7.3, 11; reached from
  * the budget More screen, next to Shopping Lists). Lists the budget's recipes,
  * opens one, and manages them: create, rename, archive/restore, delete. An
- * Active/Archived segment filters the same fetched set; a search box filters by
- * title or ingredient over the server's own-recipe search.
+ * Active/Archived segment filters the same fetched set; the shared app header's
+ * search (the search icon, like PlannerPage) filters by title or ingredient over
+ * the server's own-recipe search.
  *
  * It is the recipe analog of `ShoppingListsPage`: it renders from the reconciled
  * `useRecipes` store state (so optimistic create/delete/rename survive refetches,
@@ -12,11 +13,12 @@
  * mutation code.
  */
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useParams } from 'react-router';
 import {
   IonButton,
   IonContent,
+  IonHeader,
   IonIcon,
   IonItem,
   IonItemOption,
@@ -26,7 +28,6 @@ import {
   IonList,
   IonNote,
   IonPage,
-  IonSearchbar,
   IonSegment,
   IonSegmentButton,
   IonText,
@@ -83,7 +84,6 @@ interface RouteParams {
   budgetId: string;
 }
 
-const SEARCH_DEBOUNCE_MS = 200;
 const bySort = (a: Recipe, b: Recipe) => a.sort - b.sort;
 
 const RecipesPage: React.FC = () => {
@@ -121,41 +121,66 @@ const RecipesPage: React.FC = () => {
   // Block re-entry while a scan is uploading + parsing (one AI call at a time).
   const [scanning, setScanning] = useState(false);
 
-  useEffect(() => {
-    setConfig({ featureName: 'Recipes' });
-    return () => setConfig({});
-  }, [setConfig]);
-
-  // Debounced server search; matched ids filter the rendered set (so optimistic
-  // edits + archive state still apply on top of the cached headers).
-  const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Server search over the budget's own recipes (title + ingredient FTS). The
+  // shared AppHeader debounces keystrokes before calling onSearch, so we fire on
+  // each committed query; a `cancelled` flag drops stale responses so the latest
+  // query always wins. Matched ids filter the rendered set, so optimistic edits
+  // + archive state still apply on top of the cached headers.
   useEffect(() => {
     const q = query.trim();
-    if (searchTimer.current) clearTimeout(searchTimer.current);
     if (q === '') {
       setSearchHits(null);
       return;
     }
-    searchTimer.current = setTimeout(() => {
-      searchTimer.current = null;
-      void recipeApiService
-        .searchRecipes(budgetId, q)
-        .then((hits) => setSearchHits(new Set(hits.map((r) => r.id))))
-        .catch(() => setSearchHits(new Set()));
-    }, SEARCH_DEBOUNCE_MS);
+    let cancelled = false;
+    void recipeApiService
+      .searchRecipes(budgetId, q)
+      .then((hits) => {
+        if (!cancelled) setSearchHits(new Set(hits.map((r) => r.id)));
+      })
+      .catch(() => {
+        if (!cancelled) setSearchHits(new Set());
+      });
     return () => {
-      if (searchTimer.current) clearTimeout(searchTimer.current);
+      cancelled = true;
     };
   }, [query, budgetId]);
 
-  const { active, archived } = useMemo(() => {
-    let all = recipes ?? [];
-    if (searchHits) all = all.filter((r) => searchHits.has(r.id));
+  const { active, archived, matchCount } = useMemo(() => {
+    const source = recipes ?? [];
+    const all = searchHits
+      ? source.filter((r) => searchHits.has(r.id))
+      : source;
     return {
       active: all.filter((r) => !r.arch).sort(bySort),
       archived: all.filter((r) => r.arch).sort(bySort),
+      matchCount: searchHits ? all.length : 0,
     };
   }, [recipes, searchHits]);
+
+  // Publish search to the shared AppHeader: the search icon + bar live there (the
+  // PlannerPage pattern), not in the page body. Only offer search once there are
+  // recipes to search; `filteredCount` drives the header's result badge.
+  const hasRecipes = (recipes?.length ?? 0) > 0;
+  const handleSearch = useCallback((q: string) => setQuery(q), []);
+  useEffect(() => {
+    setConfig(
+      hasRecipes
+        ? {
+            featureName: 'Recipes',
+            onSearch: handleSearch,
+            searchQuery: query,
+            filteredCount: matchCount,
+          }
+        : { featureName: 'Recipes' },
+    );
+  }, [setConfig, hasRecipes, handleSearch, query, matchCount]);
+
+  // Clear the header config on unmount. Kept separate so it does not fire on
+  // every keystroke (which would briefly drop the search icon from the header).
+  useEffect(() => {
+    return () => setConfig({});
+  }, [setConfig]);
 
   const openRecipe = (recipeId: string) =>
     navigate(
@@ -287,13 +312,13 @@ const RecipesPage: React.FC = () => {
 
   return (
     <IonPage>
-      <IonContent className="shopping-page">
-        {/* Secondary toolbar: create "+" first, then import and scan, all
-            right-aligned via the shared EBToolbar/IconButton (search is a
-            full-width row below). */}
+      {/* Secondary toolbar: create "+" first, then import and scan, all
+          right-aligned via the shared EBToolbar/IconButton (search lives in
+          the app header's search icon). Pinned in the header so it never
+          scrolls with the recipe list. */}
+      <IonHeader className="ion-no-border">
         <EBToolbar
           testId="recipes-toolbar"
-          disableOverflow
           rightItems={[
             {
               id: 'create',
@@ -319,6 +344,8 @@ const RecipesPage: React.FC = () => {
             },
           ]}
         />
+      </IonHeader>
+      <IonContent className="shopping-page">
         {isLoading && recipes === null ? (
           <DelayedSpinner delay={0} />
         ) : error ? (
@@ -332,15 +359,6 @@ const RecipesPage: React.FC = () => {
           </div>
         ) : (
           <>
-            {(recipes?.length ?? 0) > 0 && (
-              <IonSearchbar
-                value={query}
-                debounce={0}
-                placeholder="Search recipes"
-                aria-label="Search recipes"
-                onIonInput={(e) => setQuery(e.detail.value ?? '')}
-              />
-            )}
             {archived.length > 0 && (
               <IonSegment
                 value={segment}

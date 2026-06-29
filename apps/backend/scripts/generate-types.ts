@@ -23,7 +23,11 @@ function toSingular(plural: string): string {
     return plural.slice(0, -2);
   }
   // Words ending in 'es' after certain patterns (Matches → Match, Boxes → Box)
-  if (plural.endsWith('ches') || plural.endsWith('shes') || plural.endsWith('xes')) {
+  if (
+    plural.endsWith('ches') ||
+    plural.endsWith('shes') ||
+    plural.endsWith('xes')
+  ) {
     return plural.slice(0, -2);
   }
   // Regular plurals ending in 's' (Accounts → Account, Budgets → Budget)
@@ -246,7 +250,7 @@ async function main() {
 
 // Run if called directly
 if (import.meta.main) {
-  main().catch(error => {
+  main().catch((error) => {
     console.error('Fatal error:', error);
     process.exit(1);
   });

@@ -27,10 +27,15 @@ test.describe('Transfer Items - Category Creation', () => {
     await authedPage.waitForLoadState('domcontentloaded');
 
     // Wait for the tree container to be visible (ensures page is ready)
-    await expect(authedPage.locator('.tree-container')).toBeVisible({ timeout: 10000 });
+    await expect(authedPage.locator('.tree-container')).toBeVisible({
+      timeout: 10000,
+    });
 
     // Click add category button - wait for it to be enabled first
-    const addCategoryBtn = authedPage.getByRole('button', { name: 'Add Category', exact: true });
+    const addCategoryBtn = authedPage.getByRole('button', {
+      name: 'Add Category',
+      exact: true,
+    });
     await expect(addCategoryBtn).toBeEnabled({ timeout: 5000 });
     await addCategoryBtn.click();
 
@@ -40,13 +45,23 @@ test.describe('Transfer Items - Category Creation', () => {
 
     // Fill in category name with unique suffix (target native input)
     const transferCategoryName = `E2E Transfers ${Date.now()}`;
-    await modal.locator('ion-input[placeholder="Enter category name"] input').first().fill(transferCategoryName);
+    await modal
+      .locator('ion-input[placeholder="Enter category name"] input')
+      .first()
+      .fill(transferCategoryName);
 
     // Select Transfer type
     const typeSelect = modal.locator('ion-select').first();
     if (await typeSelect.isVisible()) {
-      const alertDialog = await clickIonSelectAndWaitForDialog(authedPage, typeSelect);
-      await alertDialog.locator('ion-radio, button').filter({ hasText: /Transfer/i }).first().click();
+      const alertDialog = await clickIonSelectAndWaitForDialog(
+        authedPage,
+        typeSelect,
+      );
+      await alertDialog
+        .locator('ion-radio, button')
+        .filter({ hasText: /Transfer/i })
+        .first()
+        .click();
       // Click OK to confirm selection
       await alertDialog.locator('button').filter({ hasText: 'OK' }).click();
     }
@@ -56,7 +71,11 @@ test.describe('Transfer Items - Category Creation', () => {
     await expect(modal).not.toBeVisible({ timeout: 10000 });
 
     // Verify category appears
-    await expect(authedPage.locator('.tree-container').filter({ hasText: transferCategoryName })).toBeVisible({ timeout: 10000 });
+    await expect(
+      authedPage
+        .locator('.tree-container')
+        .filter({ hasText: transferCategoryName }),
+    ).toBeVisible({ timeout: 10000 });
   });
 });
 
@@ -71,22 +90,34 @@ test.describe('Transfer Items - Item UI', () => {
     await expect(itemsGrid).toBeVisible({ timeout: 10000 });
 
     // Click add item button
-    await authedPage.getByRole('button', { name: 'Add Item', exact: true }).click();
+    await authedPage
+      .getByRole('button', { name: 'Add Item', exact: true })
+      .click();
 
     // Wait for modal
     const modal = authedPage.locator('ion-modal.show-modal').last();
     await expect(modal).toBeVisible({ timeout: 5000 });
 
     // Fill name (target native input)
-    await modal.locator('ion-input[placeholder="Enter item name"] input').fill('Test Transfer');
+    await modal
+      .locator('ion-input[placeholder="Enter item name"] input')
+      .fill('Test Transfer');
 
     // Select Transfer category (e.g., "Transfers")
-    const categorySelect = modal.locator('ion-select[placeholder="Select category"]').first();
+    const categorySelect = modal
+      .locator('ion-select[placeholder="Select category"]')
+      .first();
     if (await categorySelect.isVisible()) {
-      const alertDialog = await clickIonSelectAndWaitForDialog(authedPage, categorySelect);
+      const alertDialog = await clickIonSelectAndWaitForDialog(
+        authedPage,
+        categorySelect,
+      );
 
       // Look for Transfers category option
-      const transferOption = alertDialog.locator('ion-radio, button').filter({ hasText: /Transfers/i }).first();
+      const transferOption = alertDialog
+        .locator('ion-radio, button')
+        .filter({ hasText: /Transfers/i })
+        .first();
 
       if (await transferOption.isVisible({ timeout: 2000 })) {
         await transferOption.click();
@@ -96,11 +127,17 @@ test.describe('Transfer Items - Item UI', () => {
 
         // After selecting a Transfer category, we should see an account field
         // The account select may have different selectors depending on state
-        const accountLabel = modal.locator('ion-item, ion-list-header').filter({ hasText: /Account/i }).first();
+        const accountLabel = modal
+          .locator('ion-item, ion-list-header')
+          .filter({ hasText: /Account/i })
+          .first();
         await expect(accountLabel).toBeVisible({ timeout: 2000 });
       } else {
         // Close dialog if no Transfer option found
-        await alertDialog.locator('button').filter({ hasText: 'Cancel' }).click();
+        await alertDialog
+          .locator('button')
+          .filter({ hasText: 'Cancel' })
+          .click();
       }
     }
 
@@ -108,7 +145,9 @@ test.describe('Transfer Items - Item UI', () => {
     await authedPage.getByRole('button', { name: 'Close' }).click();
   });
 
-  test('should display existing transfer item in grid', async ({ authedPage }) => {
+  test('should display existing transfer item in grid', async ({
+    authedPage,
+  }) => {
     await authedPage.goto(`/tracker/budget/${TEST_BUDGET_ID}/setup/items`);
 
     // Wait for items grid
@@ -116,7 +155,9 @@ test.describe('Transfer Items - Item UI', () => {
     await expect(itemsGrid).toBeVisible({ timeout: 10000 });
 
     // If there's a Monthly Savings transfer item seeded, check it shows both accounts
-    const savingsRow = itemsGrid.locator('.ag-row').filter({ hasText: 'Monthly Savings' });
+    const savingsRow = itemsGrid
+      .locator('.ag-row')
+      .filter({ hasText: 'Monthly Savings' });
     if (await savingsRow.isVisible({ timeout: 3000 })) {
       // Transfer items should show both source and destination accounts
       // The exact format may vary - could be "Checking → Savings" or shown in separate cells
@@ -132,13 +173,17 @@ test.describe('Transfer Items - Resolution', () => {
     await authedPage.waitForLoadState('domcontentloaded');
 
     // Check for AG Grid content (ion-content has visibility issues with Ionic's shadow DOM)
-    await expect(authedPage.locator('.ag-root-wrapper')).toBeVisible({ timeout: 10000 });
+    await expect(authedPage.locator('.ag-root-wrapper')).toBeVisible({
+      timeout: 10000,
+    });
 
     // If Monthly Savings transfer exists, it should show in planner
     // Transfer events show both source and destination
   });
 
-  test('should open transfer event details on double-click', async ({ authedPage }) => {
+  test('should open transfer event details on double-click', async ({
+    authedPage,
+  }) => {
     await authedPage.goto(`/tracker/budget/${TEST_BUDGET_ID}/planner`);
 
     // Wait for page to load
@@ -162,22 +207,30 @@ test.describe('Transfer Items - Resolution', () => {
 });
 
 test.describe('Transfer Items - History', () => {
-  test('should display history page with transfer entries', async ({ authedPage }) => {
+  test('should display history page with transfer entries', async ({
+    authedPage,
+  }) => {
     await authedPage.goto(`/tracker/budget/${TEST_BUDGET_ID}/history`);
 
     // Wait for page to load
     await authedPage.waitForLoadState('domcontentloaded');
 
     // Content should be visible (use role="main" to avoid popover match)
-    await expect(authedPage.locator('ion-content[role="main"]').first()).toBeVisible({ timeout: 10000 });
+    await expect(
+      authedPage.locator('ion-content[role="main"]').first(),
+    ).toBeVisible({ timeout: 10000 });
 
     // History tab should be active
-    await expect(authedPage.locator('ion-tab-button[tab="history"]')).toHaveClass(/tab-selected/, { timeout: 5000 });
+    await expect(
+      authedPage.locator('ion-tab-button[tab="history"]'),
+    ).toHaveClass(/tab-selected/, { timeout: 5000 });
   });
 });
 
 test.describe('Transfer Items - Navigation', () => {
-  test('should navigate between tabs with transfer data', async ({ authedPage }) => {
+  test('should navigate between tabs with transfer data', async ({
+    authedPage,
+  }) => {
     await authedPage.goto(`/tracker/budget/${TEST_BUDGET_ID}/setup/items`);
 
     // Wait for items page
@@ -194,7 +247,9 @@ test.describe('Transfer Items - Navigation', () => {
 
     // Navigate back to Setup (Items)
     await authedPage.locator('ion-tab-button[tab="setup"]').click();
-    await expect(authedPage).toHaveURL(/.*\/(accounts|categories|items)/, { timeout: 5000 });
+    await expect(authedPage).toHaveURL(/.*\/(accounts|categories|items)/, {
+      timeout: 5000,
+    });
   });
 });
 
@@ -208,15 +263,24 @@ test.describe('Transfer Items - Backup & Restore', () => {
     await waitForGridToLoad(budgetsGrid);
 
     // Select the test budget (use first match to avoid ambiguity)
-    const testBudgetRow = budgetsGrid.locator('.ag-row').filter({ hasText: 'Test Budget' }).first();
+    const testBudgetRow = budgetsGrid
+      .locator('.ag-row')
+      .filter({ hasText: 'Test Budget' })
+      .first();
     await clickGridRow(testBudgetRow);
 
     // Wait for Edit button to be enabled (reliable signal that selection registered)
-    const editButton = authedPage.getByRole('button', { name: 'Edit Budget', exact: true });
+    const editButton = authedPage.getByRole('button', {
+      name: 'Edit Budget',
+      exact: true,
+    });
     await expect(editButton).toBeEnabled({ timeout: 5000 });
 
     // Click Create Backup button
-    const backupButton = authedPage.getByRole('button', { name: 'Create Backup', exact: true });
+    const backupButton = authedPage.getByRole('button', {
+      name: 'Create Backup',
+      exact: true,
+    });
 
     if (await backupButton.isVisible({ timeout: 3000 })) {
       await backupButton.click();
@@ -227,11 +291,20 @@ test.describe('Transfer Items - Backup & Restore', () => {
 
       // Verify the modal has the expected content (StandardModalLayout
       // renders the title in the EBToolbar, not ion-title)
-      await expect(backupModal.getByText(/Backup/i).first()).toBeVisible({ timeout: 5000 });
+      await expect(backupModal.getByText(/Backup/i).first()).toBeVisible({
+        timeout: 5000,
+      });
 
       // Close modal without downloading to keep test fast and reliable
       // The close button (X) is in the modal header - try multiple selectors
-      const closeButton = backupModal.locator('ion-button').filter({ has: authedPage.locator('ion-icon[name="close-outline"], ion-icon[name="close"]') }).first()
+      const closeButton = backupModal
+        .locator('ion-button')
+        .filter({
+          has: authedPage.locator(
+            'ion-icon[name="close-outline"], ion-icon[name="close"]',
+          ),
+        })
+        .first()
         .or(backupModal.locator('[aria-label="Close"]'))
         .or(authedPage.getByRole('button', { name: 'Close' }));
       await closeButton.first().click();

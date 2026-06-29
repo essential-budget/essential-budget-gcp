@@ -17,7 +17,14 @@
  * depend on the Firebase Auth emulator.
  */
 
-import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'bun:test';
+import {
+  describe,
+  it,
+  expect,
+  beforeAll,
+  afterAll,
+  beforeEach,
+} from 'bun:test';
 import postgres from 'postgres';
 import { createNotificationRepository } from '../src/repositories/notification.repository';
 import type { BillDueDigestData } from '@my-eb-app/shared/schemas';
@@ -127,7 +134,10 @@ describe('Bill due digest idempotency', () => {
 
   it('allows a digest for a different day while yesterday remains unread', async () => {
     const repo = createNotificationRepository();
-    await repo.createBillDueDigestNotification(pgUserId, makeDigestData('2026-06-09'));
+    await repo.createBillDueDigestNotification(
+      pgUserId,
+      makeDigestData('2026-06-09'),
+    );
     const created = await repo.createBillDueDigestNotification(
       pgUserId,
       makeDigestData('2026-06-10'),
@@ -140,7 +150,10 @@ describe('Bill due digest idempotency', () => {
 
   it('allows a new digest for the same day once the previous one was read', async () => {
     const repo = createNotificationRepository();
-    await repo.createBillDueDigestNotification(pgUserId, makeDigestData('2026-06-09'));
+    await repo.createBillDueDigestNotification(
+      pgUserId,
+      makeDigestData('2026-06-09'),
+    );
 
     const testDb = getTestDb();
     await testDb`
@@ -163,10 +176,9 @@ describe('Bill due digest idempotency', () => {
   it('rejects data without a digestDate (idempotency key required)', async () => {
     const repo = createNotificationRepository();
     await expect(
-      repo.createBillDueDigestNotification(
-        pgUserId,
-        { digestDate: '' } as BillDueDigestData & { digestDate: string },
-      ),
+      repo.createBillDueDigestNotification(pgUserId, {
+        digestDate: '',
+      } as BillDueDigestData & { digestDate: string }),
     ).rejects.toThrow(/digestDate/);
   });
 });

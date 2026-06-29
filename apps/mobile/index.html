@@ -1,162 +1,198 @@
 <!doctype html>
 <html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Essential Budget App</title>
 
-<head>
-  <meta charset="utf-8" />
-  <title>Essential Budget App</title>
+    <base href="/" />
 
-  <base href="/" />
+    <meta name="color-scheme" content="light dark" />
+    <meta
+      name="viewport"
+      content="viewport-fit=cover, width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no"
+    />
+    <meta name="format-detection" content="telephone=no" />
+    <meta name="msapplication-tap-highlight" content="no" />
 
-  <meta name="color-scheme" content="light dark" />
-  <meta name="viewport"
-    content="viewport-fit=cover, width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <meta name="format-detection" content="telephone=no" />
-  <meta name="msapplication-tap-highlight" content="no" />
-
-  <!-- Content Security Policy (CSP) - Restricts resources the app can load/connect to -->
-  <!-- This helps prevent XSS attacks by limiting what external resources can be accessed -->
-  <!-- connect-src specifically limits which URLs can be accessed via fetch/XMLHttpRequest -->
-  <!-- Using wildcards to avoid hardcoding environment-specific URLs -->
-  <!-- public.profitwell.com: Paddle Retain analytics, loaded automatically by Paddle.js in production -->
-  <!-- fcmregistrations.googleapis.com: FCM push token registration (getToken in usePushToken) -->
-  <meta http-equiv="Content-Security-Policy"
-    content="default-src 'self';
+    <!-- Content Security Policy (CSP) - Restricts resources the app can load/connect to -->
+    <!-- This helps prevent XSS attacks by limiting what external resources can be accessed -->
+    <!-- connect-src specifically limits which URLs can be accessed via fetch/XMLHttpRequest -->
+    <!-- Using wildcards to avoid hardcoding environment-specific URLs -->
+    <!-- public.profitwell.com: Paddle Retain analytics, loaded automatically by Paddle.js in production -->
+    <!-- fcmregistrations.googleapis.com: FCM push token registration (getToken in usePushToken) -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self';
              script-src 'self' 'unsafe-inline' 'unsafe-eval' https://apis.google.com https://FIREBASE_PROJECT_ID_PLACEHOLDER.firebaseapp.com https://www.gstatic.com https://www.googleapis.com https://cdn.paddle.com https://sandbox-cdn.paddle.com https://public.profitwell.com https://cdn.plaid.com;
              style-src 'self' 'unsafe-inline' https://cdn.paddle.com https://sandbox-cdn.paddle.com https://fonts.googleapis.com;
              img-src 'self' data: blob: https://firebasestorage.googleapis.com https://lh3.googleusercontent.com;
              font-src 'self' data: https://fonts.gstatic.com;
              connect-src 'self' http://localhost:* BACKEND_URL_PLACEHOLDER https://FIREBASE_PROJECT_ID_PLACEHOLDER.firebaseapp.com https://firebaseinstallations.googleapis.com https://fcmregistrations.googleapis.com https://FIREBASE_PROJECT_ID_PLACEHOLDER-default-rtdb.firebaseio.com wss://FIREBASE_PROJECT_ID_PLACEHOLDER-default-rtdb.firebaseio.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://sandbox-api.paddle.com https://api.paddle.com https://cdn.paddle.com https://sandbox-cdn.paddle.com https://sandbox-checkout-service.paddle.com https://checkout-service.paddle.com https://production.plaid.com https://sandbox.plaid.com https://cdn.plaid.com;
-             frame-src 'self' http://localhost:9099 https://FIREBASE_PROJECT_ID_PLACEHOLDER.firebaseapp.com https://sandbox-buy.paddle.com https://buy.paddle.com https://cdn.plaid.com;" />
-  <meta name="referrer" content="strict-origin-when-cross-origin" />
+             frame-src 'self' http://localhost:9099 https://FIREBASE_PROJECT_ID_PLACEHOLDER.firebaseapp.com https://sandbox-buy.paddle.com https://buy.paddle.com https://cdn.plaid.com;"
+    />
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
 
-  <!-- Favicon -->
-  <!-- Preconnects for the boot-path origins (F-M2): the first network
+    <!-- Favicon -->
+    <!-- Preconnects for the boot-path origins (F-M2): the first network
        actions after JS parse are Firebase auth token work and API calls;
        static hints save a cold DNS+TCP+TLS handshake per origin. Origins
        are already in connect-src above; BACKEND_URL_PLACEHOLDER is
        substituted at deploy time like the CSP entry. -->
-  <link rel="preconnect" href="BACKEND_URL_PLACEHOLDER" crossorigin />
-  <link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossorigin />
-  <link rel="preconnect" href="https://securetoken.googleapis.com" crossorigin />
-  <link rel="icon" type="image/x-icon" href="/favicon.ico" />
-  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
-  <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
+    <link rel="preconnect" href="BACKEND_URL_PLACEHOLDER" crossorigin />
+    <link
+      rel="preconnect"
+      href="https://identitytoolkit.googleapis.com"
+      crossorigin
+    />
+    <link
+      rel="preconnect"
+      href="https://securetoken.googleapis.com"
+      crossorigin
+    />
+    <link rel="icon" type="image/x-icon" href="/favicon.ico" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
+    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
 
-  <!-- PWA manifest - REQUIRED for Android Chrome PWA installation -->
-  <link rel="manifest" href="/manifest.json" />
+    <!-- PWA manifest - REQUIRED for Android Chrome PWA installation -->
+    <link rel="manifest" href="/manifest.json" />
 
-  <!-- iOS specific -->
-  <meta name="mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-title" content="Essential Budget" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=7" />
+    <!-- iOS specific -->
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Essential Budget" />
+    <meta
+      name="apple-mobile-web-app-status-bar-style"
+      content="black-translucent"
+    />
+    <link
+      rel="apple-touch-icon"
+      sizes="180x180"
+      href="/apple-touch-icon.png?v=7"
+    />
 
-  <!-- Theme color for browser -->
-  <meta name="theme-color" content="#ffffff" />
+    <!-- Theme color for browser -->
+    <meta name="theme-color" content="#ffffff" />
 
-  <!-- Description for better SEO -->
-  <meta name="description" content="The easiest way to manage your budget" />
+    <!-- Description for better SEO -->
+    <meta name="description" content="The easiest way to manage your budget" />
 
-  <!-- Theme background styles -->
-  <style>
-    body {
-      background-color: var(--ion-background-color, #ffffff);
-      transition: background-color 0.15s ease-in-out;
-    }
-  </style>
-</head>
+    <!-- Theme background styles -->
+    <style>
+      body {
+        background-color: var(--ion-background-color, #ffffff);
+        transition: background-color 0.15s ease-in-out;
+      }
+    </style>
+  </head>
 
-<body>
-  <div id="root"></div>
+  <body>
+    <div id="root"></div>
 
-  <!--
+    <!--
     Chunk Load Error Handler - handles stale deployments gracefully.
     When a new version is deployed, users with cached bundles may try to load
     chunks that no longer exist. This handler auto-refreshes to load the latest version.
     Must be inline and BEFORE main script to catch all dynamic import failures.
   -->
-  <script>
-    (function() {
-      var REFRESH_KEY = 'chunk_refresh_timestamp';
-      var COOLDOWN_MS = 30000; // 30 second cooldown to prevent infinite loops
+    <script>
+      (function () {
+        var REFRESH_KEY = 'chunk_refresh_timestamp';
+        var COOLDOWN_MS = 30000; // 30 second cooldown to prevent infinite loops
 
-      function shouldRefresh() {
-        try {
-          var lastRefresh = sessionStorage.getItem(REFRESH_KEY);
-          if (lastRefresh) {
-            var elapsed = Date.now() - parseInt(lastRefresh, 10);
-            if (elapsed < COOLDOWN_MS) {
-              console.warn('[ChunkErrorHandler] Skipping refresh - within cooldown period');
-              return false;
+        function shouldRefresh() {
+          try {
+            var lastRefresh = sessionStorage.getItem(REFRESH_KEY);
+            if (lastRefresh) {
+              var elapsed = Date.now() - parseInt(lastRefresh, 10);
+              if (elapsed < COOLDOWN_MS) {
+                console.warn(
+                  '[ChunkErrorHandler] Skipping refresh - within cooldown period',
+                );
+                return false;
+              }
             }
+            return true;
+          } catch (e) {
+            return true; // If sessionStorage fails, allow refresh
           }
-          return true;
-        } catch (e) {
-          return true; // If sessionStorage fails, allow refresh
         }
-      }
 
-      function performRefresh() {
-        try {
-          sessionStorage.setItem(REFRESH_KEY, Date.now().toString());
-        } catch (e) {
-          // Ignore sessionStorage errors
+        function performRefresh() {
+          try {
+            sessionStorage.setItem(REFRESH_KEY, Date.now().toString());
+          } catch (e) {
+            // Ignore sessionStorage errors
+          }
+          console.log(
+            '[ChunkErrorHandler] Refreshing page to load latest version...',
+          );
+          window.location.reload();
         }
-        console.log('[ChunkErrorHandler] Refreshing page to load latest version...');
-        window.location.reload();
-      }
 
-      function isChunkLoadError(error) {
-        var msg = (error && (error.message || error.reason?.message || String(error))) || '';
-        msg = msg.toLowerCase();
-        return msg.includes('failed to fetch dynamically imported module') ||
-               msg.includes('importing a module script failed') ||
-               msg.includes('error loading dynamically imported module') ||
-               msg.includes('loading chunk') ||
-               msg.includes('chunkloaderror') ||
-               (msg.includes('mime') && msg.includes('text/html'));
-      }
-
-      // Vite-specific: fires when preloaded chunks fail (most reliable)
-      window.addEventListener('vite:preloadError', function(event) {
-        console.warn('[ChunkErrorHandler] vite:preloadError detected:', event);
-        event.preventDefault();
-        if (shouldRefresh()) {
-          performRefresh();
+        function isChunkLoadError(error) {
+          var msg =
+            (error &&
+              (error.message || error.reason?.message || String(error))) ||
+            '';
+          msg = msg.toLowerCase();
+          return (
+            msg.includes('failed to fetch dynamically imported module') ||
+            msg.includes('importing a module script failed') ||
+            msg.includes('error loading dynamically imported module') ||
+            msg.includes('loading chunk') ||
+            msg.includes('chunkloaderror') ||
+            (msg.includes('mime') && msg.includes('text/html'))
+          );
         }
-      });
 
-      // Fallback: catch unhandled promise rejections from dynamic imports
-      window.addEventListener('unhandledrejection', function(event) {
-        if (isChunkLoadError(event.reason)) {
-          console.warn('[ChunkErrorHandler] Chunk load error in promise:', event.reason);
+        // Vite-specific: fires when preloaded chunks fail (most reliable)
+        window.addEventListener('vite:preloadError', function (event) {
+          console.warn(
+            '[ChunkErrorHandler] vite:preloadError detected:',
+            event,
+          );
           event.preventDefault();
           if (shouldRefresh()) {
             performRefresh();
           }
-        }
-      });
+        });
 
-      // Fallback: catch script load errors (for module scripts)
-      // Only refresh for same-origin scripts (actual app chunks), not third-party
-      // scripts blocked by CSP (e.g., Paddle loading ProfitWell)
-      window.addEventListener('error', function(event) {
-        if (event.target && event.target.tagName === 'SCRIPT') {
-          var src = event.target.src || '';
-          var isOwnScript = !src || src.startsWith(window.location.origin);
-          if (isOwnScript) {
-            console.warn('[ChunkErrorHandler] Script load error:', event);
+        // Fallback: catch unhandled promise rejections from dynamic imports
+        window.addEventListener('unhandledrejection', function (event) {
+          if (isChunkLoadError(event.reason)) {
+            console.warn(
+              '[ChunkErrorHandler] Chunk load error in promise:',
+              event.reason,
+            );
+            event.preventDefault();
             if (shouldRefresh()) {
               performRefresh();
             }
           }
-        }
-      }, true); // Use capture phase for script errors
-    })();
-  </script>
+        });
 
-  <script type="module" src="/src/main.tsx"></script>
-</body>
+        // Fallback: catch script load errors (for module scripts)
+        // Only refresh for same-origin scripts (actual app chunks), not third-party
+        // scripts blocked by CSP (e.g., Paddle loading ProfitWell)
+        window.addEventListener(
+          'error',
+          function (event) {
+            if (event.target && event.target.tagName === 'SCRIPT') {
+              var src = event.target.src || '';
+              var isOwnScript = !src || src.startsWith(window.location.origin);
+              if (isOwnScript) {
+                console.warn('[ChunkErrorHandler] Script load error:', event);
+                if (shouldRefresh()) {
+                  performRefresh();
+                }
+              }
+            }
+          },
+          true,
+        ); // Use capture phase for script errors
+      })();
+    </script>
 
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
 </html>

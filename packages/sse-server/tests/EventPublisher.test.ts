@@ -221,7 +221,9 @@ describe('EventPublisher', () => {
   });
 
   it('flushQueue propagates errors from eventBus.publish', async () => {
-    vi.mocked(mockEventBus.publish).mockRejectedValueOnce(new Error('Bus failure'));
+    vi.mocked(mockEventBus.publish).mockRejectedValueOnce(
+      new Error('Bus failure'),
+    );
 
     const publisher = new EventPublisher(mockEventBus);
     const queue = publisher.createQueue();

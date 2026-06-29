@@ -16,7 +16,6 @@ import { apiRequest, setUsernameForTestUser, db } from './utils/test-helpers';
 import type { TestUser } from './utils/test-auth';
 
 describe('Notification Management (/api/notifications)', () => {
-
   let user1: TestUser;
   let user2: TestUser;
 
@@ -102,7 +101,7 @@ describe('Notification Management (/api/notifications)', () => {
 
       // Should have a budget_invite notification
       const inviteNotification = response.data.notifications.find(
-        n => n.type === 'budget_invite'
+        (n) => n.type === 'budget_invite',
       );
       expect(inviteNotification).toBeDefined();
     });
@@ -172,7 +171,9 @@ describe('Notification Management (/api/notifications)', () => {
       });
 
       if (listResponse.data.notifications.length > 0) {
-        const notificationIds = listResponse.data.notifications.map(n => n.id);
+        const notificationIds = listResponse.data.notifications.map(
+          (n) => n.id,
+        );
 
         const response = await apiRequest<{
           success: boolean;
@@ -306,7 +307,11 @@ describe('Notification Management (/api/notifications)', () => {
 
       // Get the invite ID from notifications
       const notifRes = await apiRequest<{
-        notifications: Array<{ id: string; type: string; data: { inviteId: string; budgetId: string } }>;
+        notifications: Array<{
+          id: string;
+          type: string;
+          data: { inviteId: string; budgetId: string };
+        }>;
       }>({
         method: 'GET',
         path: '/api/notifications',
@@ -315,7 +320,8 @@ describe('Notification Management (/api/notifications)', () => {
       });
 
       const inviteNotification = notifRes.data.notifications.find(
-        n => n.type === 'budget_invite' && n.data.budgetId === staleTestBudgetId
+        (n) =>
+          n.type === 'budget_invite' && n.data.budgetId === staleTestBudgetId,
       );
       expect(inviteNotification).toBeDefined();
       const staleTestInviteId = inviteNotification!.data.inviteId;
@@ -325,7 +331,12 @@ describe('Notification Management (/api/notifications)', () => {
 
       // 3. Fetch notifications again - stale notification should be auto-cleaned
       const afterCleanupRes = await apiRequest<{
-        notifications: Array<{ id: string; type: string; actionedAt: string | null; data: { budgetId: string } }>;
+        notifications: Array<{
+          id: string;
+          type: string;
+          actionedAt: string | null;
+          data: { budgetId: string };
+        }>;
       }>({
         method: 'GET',
         path: '/api/notifications',
@@ -335,7 +346,7 @@ describe('Notification Management (/api/notifications)', () => {
 
       // The stale notification should now be actioned
       const cleanedNotification = afterCleanupRes.data.notifications.find(
-        n => n.id === inviteNotification!.id
+        (n) => n.id === inviteNotification!.id,
       );
       expect(cleanedNotification).toBeDefined();
       expect(cleanedNotification!.actionedAt).not.toBeNull();
@@ -357,7 +368,7 @@ describe('Notification Management (/api/notifications)', () => {
           inviterUserId: '00000000-0000-4000-a000-000000000003',
           inviterUsername: 'fakeuser',
           permission: 'view',
-        }
+        },
       );
 
       // 2. Try to accept the invite via bulk-respond
@@ -411,7 +422,7 @@ describe('Notification Management (/api/notifications)', () => {
           inviterUserId: '00000000-0000-4000-a000-000000000006',
           inviterUsername: 'anotherfakeuser',
           permission: 'edit',
-        }
+        },
       );
 
       // 2. Try to accept the single invite
@@ -465,10 +476,12 @@ describe('Notification Management (/api/notifications)', () => {
       expect(user2Response.status).toBe(200);
 
       // No notification IDs should overlap
-      const user1Ids = new Set(user1Response.data.notifications.map(n => n.id));
-      const user2Ids = user2Response.data.notifications.map(n => n.id);
+      const user1Ids = new Set(
+        user1Response.data.notifications.map((n) => n.id),
+      );
+      const user2Ids = user2Response.data.notifications.map((n) => n.id);
 
-      const overlap = user2Ids.filter(id => user1Ids.has(id));
+      const overlap = user2Ids.filter((id) => user1Ids.has(id));
       expect(overlap.length).toBe(0);
     });
 
@@ -493,7 +506,9 @@ describe('Notification Management (/api/notifications)', () => {
           path: '/api/notifications/read',
           user: user1,
           body: {
-            notificationIds: user2Notifications.data.notifications.map(n => n.id),
+            notificationIds: user2Notifications.data.notifications.map(
+              (n) => n.id,
+            ),
           },
           testName: 'mark-other-user-read',
         });

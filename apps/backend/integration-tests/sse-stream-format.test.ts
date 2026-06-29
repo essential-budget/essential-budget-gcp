@@ -133,22 +133,23 @@ describe('SSE stream format', () => {
       accept: 'text/event-stream',
     });
 
-    const headers = await new Promise<Record<string, string | string[] | undefined>>(
-      (resolve, reject) => {
-        const t = setTimeout(
-          () => reject(new Error('Timed out waiting for h2c SSE response headers')),
-          5000,
-        );
-        req.once('response', (h) => {
-          clearTimeout(t);
-          resolve(h);
-        });
-        req.once('error', (e) => {
-          clearTimeout(t);
-          reject(e);
-        });
-      },
-    );
+    const headers = await new Promise<
+      Record<string, string | string[] | undefined>
+    >((resolve, reject) => {
+      const t = setTimeout(
+        () =>
+          reject(new Error('Timed out waiting for h2c SSE response headers')),
+        5000,
+      );
+      req.once('response', (h) => {
+        clearTimeout(t);
+        resolve(h);
+      });
+      req.once('error', (e) => {
+        clearTimeout(t);
+        reject(e);
+      });
+    });
 
     expect(Number(headers[':status'])).toBe(200);
     const ct = headers['content-type'];

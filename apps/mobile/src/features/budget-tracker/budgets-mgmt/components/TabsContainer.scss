@@ -13,6 +13,15 @@
   }
 }
 
+// Desktop "More" popover (floating-ui Popover; its width comes from the `width`
+// prop). Restore the standard inset padding on the menu rows.
+.more-tab-popover {
+  ion-item {
+    --padding-start: 16px;
+    --inner-padding-end: 16px;
+  }
+}
+
 // Main styles for IonRouterOutlet to set size constraints
 :host(.ion-page) {
   display: flex;

@@ -46,7 +46,9 @@ test.describe('Receipt parse failure (stubbed)', () => {
     );
     await authedPage.locator('[data-testid="scan-fab"]:visible').click();
     const chooser = authedPage.waitForEvent('filechooser');
-    await authedPage.getByRole('button', { name: 'Upload File' }).click();
+    await authedPage
+      .locator('[data-testid="scan-upload-dropzone"]:visible')
+      .click();
     await (await chooser).setFiles(FAIL_IMAGE);
     const uploadResponse = await uploadResponsePromise;
     expect(uploadResponse.status()).toBe(201);
@@ -62,7 +64,10 @@ test.describe('Receipt parse failure (stubbed)', () => {
     // fixture is keyed by sha, so the retry deterministically fails). On a
     // successful retry the page navigates back to the list (onDone -> goBack),
     // where the processing card takes over. ---
-    await authedPage.locator('[data-testid="receipt-row"]:visible').click();
+    await authedPage
+      .locator('[data-testid="receipt-row"]:visible')
+      .getByRole('button', { name: /^Open / })
+      .click();
     const detailToolbar = authedPage.locator(
       '[data-testid="receipt-detail-toolbar"]:visible',
     );

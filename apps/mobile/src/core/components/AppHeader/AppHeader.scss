@@ -117,6 +117,31 @@ ion-header.app-header {
     }
   }
 
+  // Beta badge - marks features still in beta. Sits next to the title
+  // (featureName) or next to the context chip (contextName). SCALES with font
+  // preference like the surrounding text.
+  .beta-badge {
+    flex: 0 0 auto;
+    display: inline-block;
+    vertical-align: middle;
+    font-size: 0.625rem; // 10px at base, scales with user preference
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    line-height: 1;
+    color: var(--ion-color-warning-contrast);
+    background: var(--ion-color-warning);
+    padding: 0.125rem 0.375rem; // 2px 6px at base
+    border-radius: 0.3125rem; // 5px at base
+    white-space: nowrap;
+  }
+
+  // Spacing when the badge trails the context chip (budget-name is block on
+  // desktop, so a margin rather than flex gap controls the spacing).
+  .budget-name .beta-badge {
+    margin-left: 0.375rem; // 6px at base
+  }
+
   // App title - SCALES with font preference for readability
   .app-title {
     font-family: var(
@@ -159,6 +184,7 @@ ion-header.app-header {
     // Budget chip - SCALES with font preference for readability
     .budget-chip {
       display: inline-block; // inline-block so width = text content, not parent width
+      vertical-align: middle; // align with a trailing beta badge (block container)
       max-width: 100%; // constrained by parent, enables ellipsis when tight
       font-size: 0.875rem; // 14px at base, scales with user preference
       font-weight: 500;

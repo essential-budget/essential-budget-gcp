@@ -53,7 +53,7 @@ describe('SSE Event Verification', () => {
     if (!ownerConnected || !sharedConnected) {
       throw new Error(
         `SSE connection required for tests. Owner: ${ownerConnected}, Shared: ${sharedConnected}. ` +
-          'Ensure the backend server is running with SSE routes mounted.'
+          'Ensure the backend server is running with SSE routes mounted.',
       );
     }
 
@@ -297,7 +297,9 @@ describe('SSE Event Verification', () => {
       // Category should be a complete object, not just an ID
       expect(itemData.category).toBeDefined();
       expect(typeof itemData.category).toBe('object');
-      expect((itemData.category as Record<string, unknown>).id).toBe(categoryId);
+      expect((itemData.category as Record<string, unknown>).id).toBe(
+        categoryId,
+      );
       expect((itemData.category as Record<string, unknown>).nm).toBeDefined();
 
       // Account should be a complete object, not just an ID
@@ -517,7 +519,9 @@ describe('SSE Event Verification', () => {
 
       if (!connected) {
         await cleanupTestUsers([invitee]);
-        throw new Error('Invitee SSE connection required for notification test');
+        throw new Error(
+          'Invitee SSE connection required for notification test',
+        );
       }
 
       await new Promise((resolve) => setTimeout(resolve, 300));

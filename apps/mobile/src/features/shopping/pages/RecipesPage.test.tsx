@@ -19,6 +19,7 @@ import type { Recipe } from '@my-eb-app/shared/schemas/budget-tracker';
 const h = vi.hoisted(() => ({
   navigate: vi.fn(),
   useRecipes: vi.fn(),
+  setAppHeaderConfig: vi.fn(),
   searchRecipes: vi.fn(),
   replaceIngredients: vi.fn(),
   isPremium: vi.fn(() => true),
@@ -42,7 +43,7 @@ vi.mock('@/core/hooks/useNavigation', () => ({
   useNavigation: () => ({ navigate: h.navigate }),
 }));
 vi.mock('@/core/components/AppHeader/AppHeaderContext', () => ({
-  useSetAppHeaderConfig: () => vi.fn(),
+  useSetAppHeaderConfig: () => h.setAppHeaderConfig,
 }));
 vi.mock('@/core/components/DelayedSpinner', () => ({
   default: () => <div>loading</div>,
@@ -126,6 +127,7 @@ vi.mock('@/features/receipts/hooks/useReceiptCapture', () => ({
 
 vi.mock('@ionic/react', () => ({
   IonPage: ({ children }: any) => <div>{children}</div>,
+  IonHeader: ({ children }: any) => <div>{children}</div>,
   IonContent: ({ children }: any) => <div>{children}</div>,
   IonList: ({ children }: any) => <div>{children}</div>,
   IonItem: ({ children, onClick }: any) => (
@@ -150,12 +152,6 @@ vi.mock('@ionic/react', () => ({
     <button aria-label={rest['aria-label']} onClick={onClick}>
       {children}
     </button>
-  ),
-  IonSearchbar: ({ onIonInput, ...rest }: any) => (
-    <input
-      aria-label={rest['aria-label']}
-      onChange={(e) => onIonInput?.({ detail: { value: e.target.value } })}
-    />
   ),
   IonSegment: ({ children, onIonChange }: any) => (
     <div
@@ -212,6 +208,19 @@ function mockHook(over: Partial<HookShape> = {}): HookShape {
   };
   h.useRecipes.mockReturnValue(base);
   return base;
+}
+
+/** The most recent config the page published to the shared AppHeader. Search
+ * lives in the header now (the PlannerPage pattern), so tests drive it from the
+ * published `onSearch` rather than an in-page searchbar. */
+function lastHeaderConfig(): {
+  featureName?: string;
+  onSearch?: (q: string) => void;
+  searchQuery?: string;
+  filteredCount?: number;
+} {
+  const calls = h.setAppHeaderConfig.mock.calls;
+  return calls.length ? calls[calls.length - 1][0] : {};
 }
 
 describe('RecipesPage', () => {
@@ -419,25 +428,35 @@ describe('RecipesPage', () => {
     expect(screen.queryByText('editor-save')).not.toBeInTheDocument();
   });
 
+  it('publishes recipe search to the shared app header once recipes exist', () => {
+    mockHook({ recipes: [recipe()] });
+    render(<RecipesPage />);
+    const config = lastHeaderConfig();
+    expect(config.featureName).toBe('Recipes');
+    expect(typeof config.onSearch).toBe('function');
+  });
+
+  it('does not offer header search until there are recipes', () => {
+    mockHook({ recipes: [] });
+    render(<RecipesPage />);
+    const config = lastHeaderConfig();
+    expect(config.featureName).toBe('Recipes');
+    expect(config.onSearch).toBeUndefined();
+  });
+
   it('shows no results gracefully when a search fails', async () => {
-    vi.useFakeTimers();
-    try {
-      mockHook({ recipes: [recipe({ title: 'Pasta' })] });
-      h.searchRecipes.mockRejectedValue(new Error('search down'));
-      render(<RecipesPage />);
-      fireEvent.change(screen.getByLabelText('Search recipes'), {
-        target: { value: 'x' },
-      });
-      await act(async () => {
-        await vi.runAllTimersAsync();
-      });
-      // A failed search yields an empty hit set, not a crash.
+    mockHook({ recipes: [recipe({ title: 'Pasta' })] });
+    h.searchRecipes.mockRejectedValue(new Error('search down'));
+    render(<RecipesPage />);
+    await act(async () => {
+      lastHeaderConfig().onSearch?.('x');
+    });
+    // A failed search yields an empty hit set, not a crash.
+    await waitFor(() =>
       expect(
         screen.getByText('No recipes match your search.'),
-      ).toBeInTheDocument();
-    } finally {
-      vi.useRealTimers();
-    }
+      ).toBeInTheDocument(),
+    );
   });
 
   it('archives a recipe via the row action', () => {
@@ -454,29 +473,22 @@ describe('RecipesPage', () => {
     expect(hook.deleteRecipe).toHaveBeenCalledWith('r1');
   });
 
-  it('filters by the server search after debounce', async () => {
-    vi.useFakeTimers();
-    try {
-      mockHook({
-        recipes: [
-          recipe({ id: 'r1', title: 'Pasta' }),
-          recipe({ id: 'r2', title: 'Tacos' }),
-        ],
-      });
-      h.searchRecipes.mockResolvedValue([{ id: 'r2' }]);
-      render(<RecipesPage />);
-      fireEvent.change(screen.getByLabelText('Search recipes'), {
-        target: { value: 'tac' },
-      });
-      // Advance the debounce, then flush the search promise + the re-render.
-      await act(async () => {
-        await vi.runAllTimersAsync();
-      });
+  it('filters by the server search driven from the app header', async () => {
+    mockHook({
+      recipes: [
+        recipe({ id: 'r1', title: 'Pasta' }),
+        recipe({ id: 'r2', title: 'Tacos' }),
+      ],
+    });
+    h.searchRecipes.mockResolvedValue([{ id: 'r2' }]);
+    render(<RecipesPage />);
+    await act(async () => {
+      lastHeaderConfig().onSearch?.('tac');
+    });
+    await waitFor(() => {
       expect(h.searchRecipes).toHaveBeenCalledWith('b1', 'tac');
       expect(screen.queryByText('Pasta')).not.toBeInTheDocument();
       expect(screen.getByText('Tacos')).toBeInTheDocument();
-    } finally {
-      vi.useRealTimers();
-    }
+    });
   });
 });

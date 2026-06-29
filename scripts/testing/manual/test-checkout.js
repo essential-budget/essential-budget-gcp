@@ -17,7 +17,7 @@ const path = require('path');
 const envPath = path.join(__dirname, '..', '.env.test');
 if (fs.existsSync(envPath)) {
   const envContent = fs.readFileSync(envPath, 'utf8');
-  envContent.split('\n').forEach(line => {
+  envContent.split('\n').forEach((line) => {
     // Skip comments and empty lines
     if (line.startsWith('#') || !line.trim()) return;
 
@@ -27,8 +27,10 @@ if (fs.existsSync(envPath)) {
       let value = match[2].trim();
 
       // Remove surrounding quotes if present
-      if ((value.startsWith('"') && value.endsWith('"')) ||
-          (value.startsWith("'") && value.endsWith("'"))) {
+      if (
+        (value.startsWith('"') && value.endsWith('"')) ||
+        (value.startsWith("'") && value.endsWith("'"))
+      ) {
         value = value.slice(1, -1);
       }
 
@@ -39,13 +41,15 @@ if (fs.existsSync(envPath)) {
   });
 }
 
-const FIREBASE_API_KEY = process.env.VITE_FIREBASE_API_KEY || 'REMOVED_API_KEY';
+const FIREBASE_API_KEY =
+  process.env.VITE_FIREBASE_API_KEY ||
+  'REMOVED_API_KEY';
 
 async function getFirebaseToken(email, password) {
   const data = JSON.stringify({
     email,
     password,
-    returnSecureToken: true
+    returnSecureToken: true,
   });
 
   const options = {
@@ -54,8 +58,8 @@ async function getFirebaseToken(email, password) {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      'Content-Length': data.length
-    }
+      'Content-Length': data.length,
+    },
   };
 
   return new Promise((resolve, reject) => {
@@ -90,7 +94,7 @@ async function testCheckout(token) {
   const data = JSON.stringify({
     priceId: 'price_1234567890', // Replace with actual price ID if needed
     successUrl: 'https://my.eb.app/success',
-    cancelUrl: 'https://my.eb.app/cancel'
+    cancelUrl: 'https://my.eb.app/cancel',
   });
 
   const options = {
@@ -98,10 +102,10 @@ async function testCheckout(token) {
     path: '/api/subscription/checkout',
     method: 'POST',
     headers: {
-      'Authorization': `Bearer ${token}`,
+      Authorization: `Bearer ${token}`,
       'Content-Type': 'application/json',
-      'Content-Length': data.length
-    }
+      'Content-Length': data.length,
+    },
   };
 
   return new Promise((resolve, reject) => {
@@ -133,7 +137,9 @@ async function main() {
   const password = process.env.TEST_PASSWORD;
 
   if (!email || !password) {
-    console.error('Error: TEST_EMAIL and TEST_PASSWORD must be set in .env.test');
+    console.error(
+      'Error: TEST_EMAIL and TEST_PASSWORD must be set in .env.test',
+    );
     process.exit(1);
   }
 

@@ -15,10 +15,13 @@ import { createTestUser, cleanupTestUsers } from './utils/test-auth';
 import { apiRequest, setUsernameForTestUser, db } from './utils/test-helpers';
 import type { TestUser } from './utils/test-auth';
 
-const BASE_URL = process.env.API_URL || (process.env.TEST_PORT ? `http://localhost:${process.env.TEST_PORT}` : 'http://localhost:3456');
+const BASE_URL =
+  process.env.API_URL ||
+  (process.env.TEST_PORT
+    ? `http://localhost:${process.env.TEST_PORT}`
+    : 'http://localhost:3456');
 
 describe('Subscription & Premium Features (/api/subscription)', () => {
-
   let freeUser: TestUser;
   let premiumUser: TestUser;
 
@@ -294,7 +297,9 @@ describe('Subscription & Premium Features (/api/subscription)', () => {
       // Otherwise, revoked user shows as free
       if (response.data.isPremium) {
         // DEV_BYPASS_SUBSCRIPTION is likely true - can't test revocation
-        console.log('Note: DEV_BYPASS_SUBSCRIPTION appears to be enabled, skipping revocation assertion');
+        console.log(
+          'Note: DEV_BYPASS_SUBSCRIPTION appears to be enabled, skipping revocation assertion',
+        );
       } else {
         expect(response.data.subscriptionTier).toBe('free');
       }

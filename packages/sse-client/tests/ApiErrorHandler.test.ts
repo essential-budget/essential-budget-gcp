@@ -20,7 +20,9 @@ describe('ApiErrorHandler', () => {
     });
 
     it('400 with user message extracts it', () => {
-      const result = handler.sanitize(makeHttpError(400, { message: 'Name is required' }));
+      const result = handler.sanitize(
+        makeHttpError(400, { message: 'Name is required' }),
+      );
       expect(result.code).toBe('BAD_REQUEST');
       expect(result.message).toBe('Name is required');
     });
@@ -38,7 +40,12 @@ describe('ApiErrorHandler', () => {
     });
 
     it('403 with custom code uses it', () => {
-      const result = handler.sanitize(makeHttpError(403, { code: 'BUDGET_LIMIT', message: 'Upgrade to premium' }));
+      const result = handler.sanitize(
+        makeHttpError(403, {
+          code: 'BUDGET_LIMIT',
+          message: 'Upgrade to premium',
+        }),
+      );
       expect(result.code).toBe('BUDGET_LIMIT');
       expect(result.message).toBe('Upgrade to premium');
     });
@@ -73,7 +80,9 @@ describe('ApiErrorHandler', () => {
     });
 
     it('409 with user message extracts it', () => {
-      const result = handler.sanitize(makeHttpError(409, { message: 'Duplicate entry' }));
+      const result = handler.sanitize(
+        makeHttpError(409, { message: 'Duplicate entry' }),
+      );
       expect(result.code).toBe('CONFLICT');
       expect(result.message).toBe('Duplicate entry');
     });
@@ -145,7 +154,9 @@ describe('ApiErrorHandler', () => {
     });
 
     it('detects ECONNABORTED code', () => {
-      const err = Object.assign(new Error('connection aborted'), { code: 'ECONNABORTED' });
+      const err = Object.assign(new Error('connection aborted'), {
+        code: 'ECONNABORTED',
+      });
       const result = handler.sanitize(err);
       expect(result.code).toBe('TIMEOUT');
     });
@@ -183,12 +194,16 @@ describe('ApiErrorHandler', () => {
     });
 
     it('replaces messages containing "Error:"', () => {
-      const result = handler.sanitize(new Error('TypeError: cannot read property'));
+      const result = handler.sanitize(
+        new Error('TypeError: cannot read property'),
+      );
       expect(result.message).toBe('An error occurred. Please try again.');
     });
 
     it('replaces messages containing "Exception"', () => {
-      const result = handler.sanitize(new Error('NullPointerException occurred'));
+      const result = handler.sanitize(
+        new Error('NullPointerException occurred'),
+      );
       expect(result.message).toBe('An error occurred. Please try again.');
     });
 
@@ -205,42 +220,58 @@ describe('ApiErrorHandler', () => {
     }
 
     it('extracts message from response data', () => {
-      const result = handler.sanitize(makeHttpError(400, { message: 'Name is too long' }));
+      const result = handler.sanitize(
+        makeHttpError(400, { message: 'Name is too long' }),
+      );
       expect(result.message).toBe('Name is too long');
     });
 
     it('extracts error field from response data', () => {
-      const result = handler.sanitize(makeHttpError(400, { error: 'Invalid format' }));
+      const result = handler.sanitize(
+        makeHttpError(400, { error: 'Invalid format' }),
+      );
       expect(result.message).toBe('Invalid format');
     });
 
     it('extracts msg field from response data', () => {
-      const result = handler.sanitize(makeHttpError(400, { msg: 'Missing field' }));
+      const result = handler.sanitize(
+        makeHttpError(400, { msg: 'Missing field' }),
+      );
       expect(result.message).toBe('Missing field');
     });
 
     it('rejects messages containing "stack"', () => {
-      const result = handler.sanitize(makeHttpError(400, { message: 'Error stack trace follows' }));
+      const result = handler.sanitize(
+        makeHttpError(400, { message: 'Error stack trace follows' }),
+      );
       expect(result.message).toBe('Invalid request. Please check your input.');
     });
 
     it('rejects messages containing "trace"', () => {
-      const result = handler.sanitize(makeHttpError(400, { message: 'Full trace available' }));
+      const result = handler.sanitize(
+        makeHttpError(400, { message: 'Full trace available' }),
+      );
       expect(result.message).toBe('Invalid request. Please check your input.');
     });
 
     it('rejects messages containing "path"', () => {
-      const result = handler.sanitize(makeHttpError(400, { message: 'Error at path /api/users' }));
+      const result = handler.sanitize(
+        makeHttpError(400, { message: 'Error at path /api/users' }),
+      );
       expect(result.message).toBe('Invalid request. Please check your input.');
     });
 
     it('rejects messages containing "file:"', () => {
-      const result = handler.sanitize(makeHttpError(400, { message: 'Error in file: query.ts' }));
+      const result = handler.sanitize(
+        makeHttpError(400, { message: 'Error in file: query.ts' }),
+      );
       expect(result.message).toBe('Invalid request. Please check your input.');
     });
 
     it('rejects messages containing "at " (stack frame marker)', () => {
-      const result = handler.sanitize(makeHttpError(400, { message: 'Error at Object.execute' }));
+      const result = handler.sanitize(
+        makeHttpError(400, { message: 'Error at Object.execute' }),
+      );
       expect(result.message).toBe('Invalid request. Please check your input.');
     });
 

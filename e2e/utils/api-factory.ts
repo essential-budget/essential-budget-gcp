@@ -35,7 +35,7 @@ export interface ApiClient {
 export async function createApiClient(
   email: string = TEST_USER.EMAIL,
   password: string = TEST_USER.PASSWORD,
-  baseURL: string = BACKEND_URL
+  baseURL: string = BACKEND_URL,
 ): Promise<ApiClient> {
   const signInUrl = `http://${FIREBASE_AUTH_EMULATOR_HOST}/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=fake-api-key`;
   const response = await fetch(signInUrl, {
@@ -44,7 +44,9 @@ export async function createApiClient(
     body: JSON.stringify({ email, password, returnSecureToken: true }),
   });
   if (!response.ok) {
-    throw new Error(`Emulator sign-in failed for ${email}: ${await response.text()}`);
+    throw new Error(
+      `Emulator sign-in failed for ${email}: ${await response.text()}`,
+    );
   }
   const { idToken, localId } = await response.json();
 
@@ -67,10 +69,12 @@ export async function createApiClient(
 /** Assert a factory response succeeded and return its JSON body. */
 async function jsonOrThrow<T = Record<string, unknown>>(
   res: Awaited<ReturnType<APIRequestContext['post']>>,
-  what: string
+  what: string,
 ): Promise<T> {
   if (!res.ok()) {
-    throw new Error(`Factory ${what} failed (${res.status()}): ${await res.text()}`);
+    throw new Error(
+      `Factory ${what} failed (${res.status()}): ${await res.text()}`,
+    );
   }
   return res.json() as Promise<T>;
 }
@@ -86,7 +90,7 @@ export interface CreatedEntity {
 
 export async function createBudget(
   client: ApiClient,
-  name: string
+  name: string,
 ): Promise<CreatedEntity> {
   const res = await client.api.post('/api/budgets', { data: { nm: name } });
   return jsonOrThrow(res, `createBudget(${name})`);
@@ -95,7 +99,13 @@ export async function createBudget(
 export async function createAccount(
   client: ApiClient,
   budgetId: string,
-  account: { nm: string; bal?: number; sort?: number; typ?: 'checking' | 'savings'; des?: string }
+  account: {
+    nm: string;
+    bal?: number;
+    sort?: number;
+    typ?: 'checking' | 'savings';
+    des?: string;
+  },
 ): Promise<CreatedEntity> {
   const res = await client.api.post(`/api/budgets/${budgetId}/accounts`, {
     data: { bal: 0, sort: 100, ...account },
@@ -106,7 +116,13 @@ export async function createAccount(
 export async function createCategory(
   client: ApiClient,
   budgetId: string,
-  category: { nm: string; typ: 'I' | 'E' | 'T'; par?: string; sort?: number; des?: string }
+  category: {
+    nm: string;
+    typ: 'I' | 'E' | 'T';
+    par?: string;
+    sort?: number;
+    des?: string;
+  },
 ): Promise<CreatedEntity> {
   const res = await client.api.post(`/api/budgets/${budgetId}/categories`, {
     data: category,
@@ -140,7 +156,7 @@ export async function createItem(
     auto?: boolean;
     sort?: number;
     des?: string;
-  }
+  },
 ): Promise<CreatedEntity> {
   const res = await client.api.post(`/api/budgets/${budgetId}/items`, {
     data: item,
@@ -155,7 +171,11 @@ export async function createItem(
 export interface BudgetWithData {
   budget: CreatedEntity;
   accounts: { checking: CreatedEntity; savings: CreatedEntity };
-  categories: { income: CreatedEntity; expense: CreatedEntity; transfer: CreatedEntity };
+  categories: {
+    income: CreatedEntity;
+    expense: CreatedEntity;
+    transfer: CreatedEntity;
+  };
   items: CreatedEntity[];
 }
 
@@ -177,7 +197,7 @@ export async function createBudgetWithData(
     category?: 'income' | 'expense' | 'transfer';
     xfrAccount?: 'checking' | 'savings';
     sch?: FactorySchedule[];
-  }> = []
+  }> = [],
 ): Promise<BudgetWithData> {
   const budget = await createBudget(client, `${prefix} Budget`);
   const budgetId = budget.id;
@@ -245,7 +265,7 @@ export async function resolveEventViaApi(
   client: ApiClient,
   budgetId: string,
   item: CreatedEntity,
-  status: 'R' | 'D' = 'R'
+  status: 'R' | 'D' = 'R',
 ): Promise<void> {
   const sch = (item.sch as Array<{ id: string; amt: number; on: string }>)[0];
   const endpoint = status === 'R' ? 'resolve-event' : 'delete-event';
@@ -269,7 +289,7 @@ export async function resolveEventViaApi(
         },
         ...(status === 'R' ? { status } : {}),
       },
-    }
+    },
   );
   await jsonOrThrow(res, `resolveEventViaApi(${item.nm}, ${status})`);
 }
@@ -280,7 +300,7 @@ export async function resolveEventViaApi(
  */
 export async function deleteBudget(
   client: ApiClient,
-  budgetId: string
+  budgetId: string,
 ): Promise<void> {
   const res = await client.api.delete(`/api/budgets/${budgetId}`);
   expect(res.ok(), `deleteBudget(${budgetId}) -> ${res.status()}`).toBe(true);

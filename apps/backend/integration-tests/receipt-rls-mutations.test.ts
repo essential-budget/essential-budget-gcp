@@ -282,7 +282,9 @@ describe('receipt mutation RLS (non-member + read-only member denied)', () => {
     // keeps this deterministic regardless of the seeded receipt's posting state.
     await expect(
       repo(ownerId).applySettlement(ownerId, budgetId, id, bank),
-    ).rejects.toThrow(/not a recorded transaction|not posted any tracked items/i);
+    ).rejects.toThrow(
+      /not a recorded transaction|not posted any tracked items/i,
+    );
   });
 
   test('dismissSettlement: viewer/outsider cannot modify the dismissed list; owner can', async () => {

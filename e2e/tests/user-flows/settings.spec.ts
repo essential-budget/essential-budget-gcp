@@ -9,12 +9,15 @@ import { createApiClient } from '../../utils/api-factory';
 import { waitForAppReady } from '../../utils/test-helpers';
 
 test.describe('Settings - User Interface', () => {
-  test('should display dark mode toggle in header', async ({ authedPage }, testInfo) => {
+  test('should display dark mode toggle in header', async ({
+    authedPage,
+  }, testInfo) => {
     // INTENTIONAL DESIGN: Dark mode toggle has desktop-only CSS visibility.
     // Mobile users access theme settings through the settings menu instead.
     test.skip(
-      testInfo.project.name === 'mobile-chrome' || testInfo.project.name === 'mobile-safari',
-      'Expected behavior: dark mode toggle hidden on mobile viewports by design'
+      testInfo.project.name === 'mobile-chrome' ||
+        testInfo.project.name === 'mobile-safari',
+      'Expected behavior: dark mode toggle hidden on mobile viewports by design',
     );
 
     await authedPage.goto('/tracker/budgets');
@@ -24,9 +27,11 @@ test.describe('Settings - User Interface', () => {
 
     // Look for dark mode toggle button in header using aria-label (the
     // header uses EBToolbar with native buttons, not ion-button)
-    const darkModeButton = authedPage.locator(
-      'button[aria-label="Switch to Dark Mode"], button[aria-label="Switch to Light Mode"]'
-    ).first();
+    const darkModeButton = authedPage
+      .locator(
+        'button[aria-label="Switch to Dark Mode"], button[aria-label="Switch to Light Mode"]',
+      )
+      .first();
 
     await expect(darkModeButton).toBeVisible({ timeout: 10000 });
   });
@@ -35,8 +40,9 @@ test.describe('Settings - User Interface', () => {
     // INTENTIONAL DESIGN: Dark mode toggle has desktop-only CSS visibility.
     // Mobile users access theme settings through the settings menu instead.
     test.skip(
-      testInfo.project.name === 'mobile-chrome' || testInfo.project.name === 'mobile-safari',
-      'Expected behavior: dark mode toggle hidden on mobile viewports by design'
+      testInfo.project.name === 'mobile-chrome' ||
+        testInfo.project.name === 'mobile-safari',
+      'Expected behavior: dark mode toggle hidden on mobile viewports by design',
     );
 
     await authedPage.goto('/tracker/budgets');
@@ -45,17 +51,19 @@ test.describe('Settings - User Interface', () => {
     await waitForAppReady(authedPage);
 
     // Find and click dark mode toggle
-    const darkModeButton = authedPage.getByRole('button', { name: 'Switch to Dark Mode', exact: true }).or(
-      authedPage.locator('ion-button').filter({ hasText: /dark/i })
-    ).first();
+    const darkModeButton = authedPage
+      .getByRole('button', { name: 'Switch to Dark Mode', exact: true })
+      .or(authedPage.locator('ion-button').filter({ hasText: /dark/i }))
+      .first();
 
     if (await darkModeButton.isVisible({ timeout: 5000 })) {
       await darkModeButton.click();
 
       // Wait for theme toggle button to change (indicates theme applied)
-      const lightModeButton = authedPage.getByRole('button', { name: 'Switch to Light Mode', exact: true }).or(
-        authedPage.locator('ion-button').filter({ hasText: /light/i })
-      ).first();
+      const lightModeButton = authedPage
+        .getByRole('button', { name: 'Switch to Light Mode', exact: true })
+        .or(authedPage.locator('ion-button').filter({ hasText: /light/i }))
+        .first();
 
       if (await lightModeButton.isVisible({ timeout: 5000 })) {
         // Toggle back
@@ -73,12 +81,16 @@ test.describe('Settings - User Interface', () => {
     await waitForAppReady(authedPage);
 
     // Look for home button (logo image with aria-label)
-    const homeButton = authedPage.locator('img[aria-label="Go to home"]').first();
+    const homeButton = authedPage
+      .locator('img[aria-label="Go to home"]')
+      .first();
 
     await expect(homeButton).toBeVisible({ timeout: 10000 });
   });
 
-  test('should navigate to home when clicking home button', async ({ authedPage }) => {
+  test('should navigate to home when clicking home button', async ({
+    authedPage,
+  }) => {
     // First navigate into a budget
     await authedPage.goto('/tracker/budgets');
 
@@ -101,8 +113,9 @@ test.describe('Settings - User Interface', () => {
     // This is expected behavior - the mobile UI intentionally hides this text to save space.
     // Mobile users see the app logo instead, which is the intended mobile experience.
     test.skip(
-      testInfo.project.name === 'mobile-chrome' || testInfo.project.name === 'mobile-safari',
-      'Expected behavior: app title hidden on mobile viewports by design'
+      testInfo.project.name === 'mobile-chrome' ||
+        testInfo.project.name === 'mobile-safari',
+      'Expected behavior: app title hidden on mobile viewports by design',
     );
 
     await authedPage.goto('/tracker/budgets');
@@ -144,7 +157,10 @@ test.describe('Settings - Preferences and profile', () => {
     const alert = authedPage.locator('ion-alert:not(.overlay-hidden)').last();
     await expect(alert).toBeVisible({ timeout: 5000 });
     await authedPage.waitForTimeout(300);
-    const longOption = alert.locator('button').filter({ hasText: /Long/ }).first();
+    const longOption = alert
+      .locator('button')
+      .filter({ hasText: /Long/ })
+      .first();
     const longChecked = alert
       .locator('[aria-checked="true"]')
       .filter({ hasText: /Long/ });
@@ -165,7 +181,7 @@ test.describe('Settings - Preferences and profile', () => {
       .first();
     await expect(reloadedCard.locator('ion-select').first()).toContainText(
       /Long/i,
-      { timeout: 15000 }
+      { timeout: 15000 },
     );
 
     // Revert to the default so other specs see stable date rendering
@@ -176,7 +192,10 @@ test.describe('Settings - Preferences and profile', () => {
     const alert2 = authedPage.locator('ion-alert:not(.overlay-hidden)').last();
     await expect(alert2).toBeVisible({ timeout: 5000 });
     await authedPage.waitForTimeout(300);
-    const shortOption = alert2.locator('button').filter({ hasText: /Short/ }).first();
+    const shortOption = alert2
+      .locator('button')
+      .filter({ hasText: /Short/ })
+      .first();
     const shortChecked = alert2
       .locator('[aria-checked="true"]')
       .filter({ hasText: /Short/ });

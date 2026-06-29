@@ -9,7 +9,14 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { useParams } from 'react-router';
-import { IonButton, IonContent, IonList, IonPage, IonText } from '@ionic/react';
+import {
+  IonButton,
+  IonContent,
+  IonHeader,
+  IonList,
+  IonPage,
+  IonText,
+} from '@ionic/react';
 import {
   addOutline,
   chevronBackOutline,
@@ -193,10 +200,9 @@ const ShoppingListDetailPage: React.FC = () => {
 
   return (
     <IonPage>
-      <IonContent className="shopping-page eb-content-narrow">
+      <IonHeader className="ion-no-border">
         <EBToolbar
           testId="shopping-detail-toolbar"
-          disableOverflow
           leftContent={
             <IconButton
               ionIcon={chevronBackOutline}
@@ -206,7 +212,8 @@ const ShoppingListDetailPage: React.FC = () => {
           }
           rightItems={toolbarActions}
         />
-
+      </IonHeader>
+      <IonContent className="shopping-page">
         {detail?.closeout && (
           <CloseoutSummaryBanner listId={listId} closeout={detail.closeout} />
         )}

@@ -20,7 +20,10 @@ import { expect, Locator, Page } from '@playwright/test';
  * This function waits for the IonApp to be visible, indicating React has
  * fully hydrated and the app is ready.
  */
-export async function waitForAppReady(page: Page, timeout = 30000): Promise<void> {
+export async function waitForAppReady(
+  page: Page,
+  timeout = 30000,
+): Promise<void> {
   // Wait for Ionic app shell to be visible (React has rendered)
   await expect(page.locator('ion-app')).toBeVisible({ timeout });
 
@@ -62,7 +65,7 @@ export async function parkCursor(page: Page): Promise<void> {
  */
 export async function clickSaveButton(
   modal: Locator,
-  timeout = 5000
+  timeout = 5000,
 ): Promise<void> {
   // StandardModalLayout renders Save via EBToolbar as a native <button>
   // with aria-label/title "Save" (the old ion-button[title="Save"] is gone)
@@ -98,7 +101,10 @@ export async function clickSaveButton(
  * AG Grid uses ag-opacity-zero class during row transitions.
  * Includes stabilization wait for reliable selection.
  */
-export async function clickGridRow(row: Locator, timeout = 5000): Promise<void> {
+export async function clickGridRow(
+  row: Locator,
+  timeout = 5000,
+): Promise<void> {
   // Wait for animation to complete (row exits ag-opacity-zero state)
   await expect(row).not.toHaveClass(/ag-opacity-zero/, { timeout });
   await row.scrollIntoViewIfNeeded();
@@ -136,13 +142,13 @@ export async function clickGridRow(row: Locator, timeout = 5000): Promise<void> 
 export async function performDeleteAndWait(
   page: Page,
   clickAction: () => Promise<void>,
-  timeout = 10000
+  timeout = 10000,
 ): Promise<void> {
   const deletePromise = page.waitForResponse(
     (response) =>
       response.url().includes('/api/') &&
       response.request().method() === 'DELETE',
-    { timeout }
+    { timeout },
   );
   await clickAction();
   await deletePromise;
@@ -161,7 +167,7 @@ export async function performDeleteAndWaitForRefetch(
   page: Page,
   clickAction: () => Promise<void>,
   _entityType: 'budget' | 'account' | 'categor' | 'item' | 'histor',
-  timeout = 10000
+  timeout = 10000,
 ): Promise<void> {
   // Set up listener BEFORE clicking to ensure we catch the response
   const deletePromise = page.waitForResponse(
@@ -170,7 +176,7 @@ export async function performDeleteAndWaitForRefetch(
       response.request().method() === 'DELETE' &&
       response.status() >= 200 &&
       response.status() < 300,
-    { timeout }
+    { timeout },
   );
 
   await clickAction();
@@ -191,7 +197,7 @@ export async function performDeleteAndWaitForRefetch(
 export async function clickIonSelectAndWaitForDialog(
   page: Page,
   select: Locator,
-  timeout = 5000
+  timeout = 5000,
 ): Promise<Locator> {
   // Wait for select to be visible
   await expect(select).toBeVisible({ timeout });
@@ -226,7 +232,7 @@ export async function clickIonSelectAndWaitForDialog(
  */
 export async function clickIonSegmentButton(
   segmentButton: Locator,
-  timeout = 5000
+  timeout = 5000,
 ): Promise<void> {
   // Wait for segment button to be visible
   await expect(segmentButton).toBeVisible({ timeout });
@@ -267,7 +273,7 @@ export async function clickIonSegmentButton(
  */
 export async function waitForGridToLoad(
   grid: Locator,
-  timeout = 10000
+  timeout = 10000,
 ): Promise<void> {
   // Wait for any loading overlay to disappear
   const loadingOverlay = grid.locator('.ag-overlay-loading-wrapper');
@@ -285,7 +291,7 @@ export async function waitForGridToLoad(
  */
 export async function waitForModalInteractive(
   modal: Locator,
-  timeout = 5000
+  timeout = 5000,
 ): Promise<void> {
   // Wait for modal to be visible
   await expect(modal).toBeVisible({ timeout });
@@ -307,7 +313,7 @@ export async function selectFromSelectionModal(
   page: Page,
   triggerText: string,
   optionPattern: RegExp,
-  parentModal?: Locator
+  parentModal?: Locator,
 ): Promise<void> {
   const container = parentModal || page;
 
@@ -340,7 +346,6 @@ export async function selectFromSelectionModal(
   await expect(selectionModal).not.toBeVisible({ timeout: 5000 });
 }
 
-
 /**
  * Scroll a virtualized AG Grid until a row matching the text is rendered,
  * starting from the top. AG Grid only mounts rows near the viewport, so
@@ -350,7 +355,7 @@ export async function selectFromSelectionModal(
 export async function scrollGridUntilRowVisible(
   grid: Locator,
   rowText: string | RegExp,
-  timeout = 20000
+  timeout = 20000,
 ): Promise<Locator> {
   const viewport = grid.locator('.ag-body-viewport').first();
   const row = grid.locator('.ag-row').filter({ hasText: rowText }).first();
@@ -361,9 +366,11 @@ export async function scrollGridUntilRowVisible(
   // Best-effort reset to top; the grid can re-render and detach the
   // viewport between calls (notably on mobile WebKit), so never let a
   // transient stale-element error abort the scroll.
-  await viewport.evaluate((el) => {
-    el.scrollTop = 0;
-  }).catch(() => {});
+  await viewport
+    .evaluate((el) => {
+      el.scrollTop = 0;
+    })
+    .catch(() => {});
   // Half-viewport steps: full-viewport jumps can outpace AG Grid's row
   // mounting and skip past the target between visibility checks
   const wheelStep =
@@ -393,7 +400,7 @@ export async function scrollGridUntilRowVisible(
     await viewport.evaluate((el, step) => {
       el.scrollTop += step;
       el.dispatchEvent(
-        new WheelEvent('wheel', { deltaY: step, bubbles: true })
+        new WheelEvent('wheel', { deltaY: step, bubbles: true }),
       );
       el.dispatchEvent(new Event('scroll', { bubbles: true }));
     }, wheelStep);
@@ -430,18 +437,20 @@ export async function scrollGridUntilRowVisible(
         const grewLate = await viewport
           .evaluate(
             (el, initialHeight) => el.scrollHeight > initialHeight,
-            before.height
+            before.height,
           )
           .catch(() => false);
         if (!grewLate) {
           throw new Error(
-            `Row matching ${rowText} not found in grid after scrolling to bottom`
+            `Row matching ${rowText} not found in grid after scrolling to bottom`,
           );
         }
       }
     }
   }
-  throw new Error(`Row matching ${rowText} not found in grid within ${timeout}ms`);
+  throw new Error(
+    `Row matching ${rowText} not found in grid within ${timeout}ms`,
+  );
 }
 
 /**
@@ -451,7 +460,7 @@ export async function scrollGridUntilRowVisible(
 export async function expectGridRowAbsent(
   grid: Locator,
   rowText: string | RegExp,
-  timeout = 15000
+  timeout = 15000,
 ): Promise<void> {
   let found = false;
   try {
@@ -471,7 +480,7 @@ export async function expectGridRowAbsent(
 export async function selectPlannerEventRow(
   page: Page,
   eventName: string | RegExp,
-  timeout = 20000
+  timeout = 20000,
 ): Promise<Locator> {
   const grid = page.locator('.ag-root-wrapper').first();
   const row = await scrollGridUntilRowVisible(grid, eventName, timeout);
@@ -489,7 +498,7 @@ export async function selectPlannerEventRow(
 export async function clickToolbarAction(
   page: Page,
   name: string,
-  timeout = 10000
+  timeout = 10000,
 ): Promise<void> {
   const directButton = page
     .getByRole('button', { name, exact: true })
@@ -524,15 +533,17 @@ export async function clickToolbarAction(
  */
 export async function resolveSelectedEvent(
   page: Page,
-  timeout = 15000
+  timeout = 15000,
 ): Promise<void> {
   const resolvePromise = page.waitForResponse(
     (response) =>
-      /\/api\/budgets\/[^/]+\/items\/[^/]+\/resolve-event/.test(response.url()) &&
+      /\/api\/budgets\/[^/]+\/items\/[^/]+\/resolve-event/.test(
+        response.url(),
+      ) &&
       response.request().method() === 'POST' &&
       response.status() >= 200 &&
       response.status() < 300,
-    { timeout }
+    { timeout },
   );
 
   await clickToolbarAction(page, 'Resolve Event');
@@ -554,7 +565,7 @@ export async function resolveSelectedEvent(
  */
 export async function resolveEvent(
   page: Page,
-  eventName: string
+  eventName: string,
 ): Promise<void> {
   await selectPlannerEventRow(page, eventName);
   await resolveSelectedEvent(page);
@@ -572,7 +583,7 @@ export async function undoHistoryItem(
   page: Page,
   historyName: string,
   reverseBalance = true,
-  timeout = 15000
+  timeout = 15000,
 ): Promise<void> {
   const grid = page.locator('.ag-root-wrapper').first();
   const row = await scrollGridUntilRowVisible(grid, historyName, timeout);
@@ -595,7 +606,7 @@ export async function undoHistoryItem(
       /\/api\/budgets\/[^/]+\/history\/[^/]+\/undo/.test(response.url()) &&
       response.status() >= 200 &&
       response.status() < 300,
-    { timeout }
+    { timeout },
   );
   await dialog.getByRole('button', { name: 'Undo', exact: true }).click();
   await undoPromise;
@@ -614,7 +625,7 @@ export async function clickSaveAndWaitForResponse(
   page: Page,
   modal: Locator,
   entityType: 'budget' | 'account' | 'categor' | 'item',
-  timeout = 10000
+  timeout = 10000,
 ): Promise<void> {
   const saveButton = modal.getByRole('button', { name: 'Save', exact: true });
 
@@ -636,7 +647,7 @@ export async function clickSaveAndWaitForResponse(
       (response.request().method() === 'POST' ||
         response.request().method() === 'PUT' ||
         response.request().method() === 'PATCH'),
-    { timeout }
+    { timeout },
   );
 
   // Try multiple click strategies for cross-browser compatibility
@@ -653,10 +664,12 @@ export async function clickSaveAndWaitForResponse(
 
   // If response is an error, throw with details for debugging
   if (response.status() >= 400) {
-    const body = await response.text().catch(() => 'Unable to read response body');
+    const body = await response
+      .text()
+      .catch(() => 'Unable to read response body');
     throw new Error(
       `API request failed with status ${response.status()}: ${response.url()}\n` +
-        `Response: ${body.substring(0, 500)}`
+        `Response: ${body.substring(0, 500)}`,
     );
   }
 }

@@ -7,10 +7,7 @@
 
 import { test, expect } from '../../fixtures/auth.fixture';
 import { TEST_BUDGET_ID, SSE_BUDGET_ID } from '../../fixtures/test-users';
-import {
-  createApiClient,
-  createAccount,
-} from '../../utils/api-factory';
+import { createApiClient, createAccount } from '../../utils/api-factory';
 import { monitorRequests } from '../../utils/network-capture';
 import {
   scrollGridUntilRowVisible,
@@ -32,7 +29,9 @@ test.describe('SSE - Cross-Window Synchronization', () => {
     await authedPage.waitForLoadState('domcontentloaded');
 
     // Check for grid content - SSE should be connected (use role="main" to avoid popover match)
-    const gridContent = authedPage.locator('.ag-body-viewport, ion-content[role="main"]');
+    const gridContent = authedPage.locator(
+      '.ag-body-viewport, ion-content[role="main"]',
+    );
     await expect(gridContent.first()).toBeVisible({ timeout: 10000 });
   });
 
@@ -44,7 +43,7 @@ test.describe('SSE - Cross-Window Synchronization', () => {
     // Users will experience proper reconnection behavior across all browsers.
     test.skip(
       testInfo.project.name !== 'chromium',
-      'Playwright limitation: setOffline() only works reliably on chromium'
+      'Playwright limitation: setOffline() only works reliably on chromium',
     );
 
     await authedPage.goto(`/tracker/budget/${TEST_BUDGET_ID}/planner`);
@@ -88,7 +87,7 @@ test.describe('SSE - Pipeline (#469)', () => {
   }, testInfo) => {
     test.skip(
       testInfo.project.name !== 'chromium',
-      'Playwright limitation: setOffline() only works reliably on chromium'
+      'Playwright limitation: setOffline() only works reliably on chromium',
     );
 
     const prefix = `SseReplay${Date.now()}`;
@@ -103,7 +102,7 @@ test.describe('SSE - Pipeline (#469)', () => {
 
     await authedPage.goto(`/tracker/budget/${SSE_BUDGET_ID}/setup/accounts`);
     const accountsGrid = authedPage.locator(
-      '[data-testid="accounts-data-grid"]'
+      '[data-testid="accounts-data-grid"]',
     );
     await expect(accountsGrid).toBeVisible({ timeout: 10000 });
     await waitForGridToLoad(accountsGrid);
@@ -123,7 +122,7 @@ test.describe('SSE - Pipeline (#469)', () => {
     const renamed = `${prefix} Renamed Offline`;
     const putRes = await client.api.put(
       `/api/budgets/${SSE_BUDGET_ID}/accounts/${account.id}`,
-      { data: { nm: renamed } }
+      { data: { nm: renamed } },
     );
     expect(putRes.ok()).toBe(true);
     await client.dispose();
@@ -152,7 +151,7 @@ test.describe('SSE - Pipeline (#469)', () => {
     const bootstraps = monitor.count(/\/api\/budgets\/[^/]+\/bootstrap/);
     expect(
       bootstraps,
-      `reconnect recovery did ${bootstraps} bootstrap refetches; must be at most 1`
+      `reconnect recovery did ${bootstraps} bootstrap refetches; must be at most 1`,
     ).toBeLessThanOrEqual(1);
     monitor.dispose();
   });
@@ -171,7 +170,7 @@ test.describe('SSE - Pipeline (#469)', () => {
 
     await authedPage.goto(`/tracker/budget/${SSE_BUDGET_ID}/setup/accounts`);
     const accountsGrid = authedPage.locator(
-      '[data-testid="accounts-data-grid"]'
+      '[data-testid="accounts-data-grid"]',
     );
     await expect(accountsGrid).toBeVisible({ timeout: 10000 });
     await waitForGridToLoad(accountsGrid);
@@ -182,7 +181,7 @@ test.describe('SSE - Pipeline (#469)', () => {
     for (let v = 1; v <= 5; v++) {
       const res = await client.api.put(
         `/api/budgets/${SSE_BUDGET_ID}/accounts/${account.id}`,
-        { data: { nm: `${prefix} Acct V${v}` } }
+        { data: { nm: `${prefix} Acct V${v}` } },
       );
       expect(res.ok()).toBe(true);
     }
@@ -195,13 +194,13 @@ test.describe('SSE - Pipeline (#469)', () => {
     // overwrite it back within the settling window)
     await authedPage.waitForTimeout(2000);
     await expect(
-      accountsGrid.locator('.ag-row').filter({ hasText: `${prefix} Acct V5` })
+      accountsGrid.locator('.ag-row').filter({ hasText: `${prefix} Acct V5` }),
     ).toBeVisible();
     for (let v = 0; v < 5; v++) {
       await expect(
         accountsGrid
           .locator('.ag-row')
-          .filter({ hasText: `${prefix} Acct V${v}` })
+          .filter({ hasText: `${prefix} Acct V${v}` }),
       ).not.toBeVisible();
     }
   });

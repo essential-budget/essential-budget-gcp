@@ -51,16 +51,37 @@ export interface RLSTestFixture {
   /** Test data created by owner in shared budget */
   accounts: Array<{ id: string; nm: string }>;
   categories: Array<{ id: string; nm: string }>;
-  items: Array<{ id: string; nm: string; cat: string; act: string; scheduleId?: string }>;
+  items: Array<{
+    id: string;
+    nm: string;
+    cat: string;
+    act: string;
+    scheduleId?: string;
+  }>;
 
   /** Test data created by owner in public budget */
   publicAccounts: Array<{ id: string; nm: string }>;
   publicCategories: Array<{ id: string; nm: string }>;
-  publicItems: Array<{ id: string; nm: string; cat: string; act: string; scheduleId?: string }>;
+  publicItems: Array<{
+    id: string;
+    nm: string;
+    cat: string;
+    act: string;
+    scheduleId?: string;
+  }>;
 }
 
 /** All permission levels for shared budgets (via budget_access) */
-export const ALL_PERMISSIONS = ['owner', 'editor', 'viewer', 'pending', 'rejected', 'revoked', 'outsider', 'publicViewer'] as const;
+export const ALL_PERMISSIONS = [
+  'owner',
+  'editor',
+  'viewer',
+  'pending',
+  'rejected',
+  'revoked',
+  'outsider',
+  'publicViewer',
+] as const;
 
 export type PermissionLevel = (typeof ALL_PERMISSIONS)[number];
 
@@ -80,22 +101,52 @@ export const PERMISSION_MATRIX = {
   readAllowed: [['owner'], ['editor'], ['viewer']] as [PermissionLevel][],
 
   /** Users who should NOT have read access to SHARED budgets */
-  readDenied: [['pending'], ['rejected'], ['revoked'], ['outsider'], ['publicViewer']] as [PermissionLevel][],
+  readDenied: [
+    ['pending'],
+    ['rejected'],
+    ['revoked'],
+    ['outsider'],
+    ['publicViewer'],
+  ] as [PermissionLevel][],
 
   /** Users who should have write access (edit or owner permission) */
   writeAllowed: [['owner'], ['editor']] as [PermissionLevel][],
 
   /** Users who should NOT have write access */
-  writeDenied: [['viewer'], ['pending'], ['rejected'], ['revoked'], ['outsider'], ['publicViewer']] as [PermissionLevel][],
+  writeDenied: [
+    ['viewer'],
+    ['pending'],
+    ['rejected'],
+    ['revoked'],
+    ['outsider'],
+    ['publicViewer'],
+  ] as [PermissionLevel][],
 
   /** Users with owner-only access */
   ownerOnly: [['owner']] as [PermissionLevel][],
 
   /** Users denied owner-only operations */
-  ownerDenied: [['editor'], ['viewer'], ['pending'], ['rejected'], ['revoked'], ['outsider'], ['publicViewer']] as [PermissionLevel][],
+  ownerDenied: [
+    ['editor'],
+    ['viewer'],
+    ['pending'],
+    ['rejected'],
+    ['revoked'],
+    ['outsider'],
+    ['publicViewer'],
+  ] as [PermissionLevel][],
 
   /** All permission levels for comprehensive testing */
-  all: [['owner'], ['editor'], ['viewer'], ['pending'], ['rejected'], ['revoked'], ['outsider'], ['publicViewer']] as [PermissionLevel][],
+  all: [
+    ['owner'],
+    ['editor'],
+    ['viewer'],
+    ['pending'],
+    ['rejected'],
+    ['revoked'],
+    ['outsider'],
+    ['publicViewer'],
+  ] as [PermissionLevel][],
 
   // =========================================================================
   // PUBLIC BUDGET PERMISSION MATRIX
@@ -127,7 +178,9 @@ export const PERMISSION_MATRIX = {
  * @param testName - Prefix for user display names (for debugging)
  * @returns A complete test fixture ready for RLS testing
  */
-export async function createRLSTestFixture(testName: string): Promise<RLSTestFixture> {
+export async function createRLSTestFixture(
+  testName: string,
+): Promise<RLSTestFixture> {
   await db.cleanupTestUsers();
 
   // Create all test users
@@ -135,10 +188,16 @@ export async function createRLSTestFixture(testName: string): Promise<RLSTestFix
   const editor = await createTestUser({ displayName: `${testName} Editor` });
   const viewer = await createTestUser({ displayName: `${testName} Viewer` });
   const pending = await createTestUser({ displayName: `${testName} Pending` });
-  const rejected = await createTestUser({ displayName: `${testName} Rejected` });
+  const rejected = await createTestUser({
+    displayName: `${testName} Rejected`,
+  });
   const revoked = await createTestUser({ displayName: `${testName} Revoked` });
-  const outsider = await createTestUser({ displayName: `${testName} Outsider` });
-  const publicViewer = await createTestUser({ displayName: `${testName} PublicViewer` });
+  const outsider = await createTestUser({
+    displayName: `${testName} Outsider`,
+  });
+  const publicViewer = await createTestUser({
+    displayName: `${testName} PublicViewer`,
+  });
 
   // Set usernames (required for sharing)
   await Promise.all([
@@ -228,7 +287,13 @@ export async function createRLSTestFixture(testName: string): Promise<RLSTestFix
   // Create test data: items
   // Item response includes sch (schedules) array, each with id
   type ItemResponse = { id: string; sch?: Array<{ id: string }> };
-  const items: Array<{ id: string; nm: string; cat: string; act: string; scheduleId?: string }> = [];
+  const items: Array<{
+    id: string;
+    nm: string;
+    cat: string;
+    act: string;
+    scheduleId?: string;
+  }> = [];
   for (let i = 1; i <= 3; i++) {
     const catIdx = (i - 1) % categories.length;
     const actIdx = (i - 1) % accounts.length;
@@ -311,7 +376,9 @@ export async function createRLSTestFixture(testName: string): Promise<RLSTestFix
     testName: `${testName}-share-rejected`,
   });
   if (shareRejectedRes.status !== 201) {
-    throw new Error(`Failed to share with rejected: ${shareRejectedRes.status}`);
+    throw new Error(
+      `Failed to share with rejected: ${shareRejectedRes.status}`,
+    );
   }
   const rejectedResult = await rejectBudgetInvite(rejected, budgetId);
   if (!rejectedResult) {
@@ -362,7 +429,9 @@ export async function createRLSTestFixture(testName: string): Promise<RLSTestFix
   });
 
   if (publicBudgetRes.status !== 201) {
-    throw new Error(`Failed to create public budget: ${publicBudgetRes.status}`);
+    throw new Error(
+      `Failed to create public budget: ${publicBudgetRes.status}`,
+    );
   }
   const publicBudgetId = publicBudgetRes.data.id;
 
@@ -399,7 +468,13 @@ export async function createRLSTestFixture(testName: string): Promise<RLSTestFix
   }
 
   // Create test data in public budget: items
-  const publicItems: Array<{ id: string; nm: string; cat: string; act: string; scheduleId?: string }> = [];
+  const publicItems: Array<{
+    id: string;
+    nm: string;
+    cat: string;
+    act: string;
+    scheduleId?: string;
+  }> = [];
   for (let i = 1; i <= 3; i++) {
     const catIdx = (i - 1) % publicCategories.length;
     const actIdx = (i - 1) % publicAccounts.length;
@@ -448,7 +523,9 @@ export async function createRLSTestFixture(testName: string): Promise<RLSTestFix
     testName: `${testName}-subscribe-public-budget`,
   });
   if (subscribeRes.status !== 200 && subscribeRes.status !== 201) {
-    throw new Error(`Failed to subscribe to public budget: ${subscribeRes.status}`);
+    throw new Error(
+      `Failed to subscribe to public budget: ${subscribeRes.status}`,
+    );
   }
 
   return {
@@ -457,11 +534,31 @@ export async function createRLSTestFixture(testName: string): Promise<RLSTestFix
     owner: { ...owner, pgUserId: ownerPgUserId, firebaseUid: owner.uid },
     editor: { ...editor, pgUserId: editorPgUserId, firebaseUid: editor.uid },
     viewer: { ...viewer, pgUserId: viewerPgUserId, firebaseUid: viewer.uid },
-    pending: { ...pending, pgUserId: pendingPgUserId, firebaseUid: pending.uid },
-    rejected: { ...rejected, pgUserId: rejectedPgUserId, firebaseUid: rejected.uid },
-    revoked: { ...revoked, pgUserId: revokedPgUserId, firebaseUid: revoked.uid },
-    outsider: { ...outsider, pgUserId: outsiderPgUserId, firebaseUid: outsider.uid },
-    publicViewer: { ...publicViewer, pgUserId: publicViewerPgUserId, firebaseUid: publicViewer.uid },
+    pending: {
+      ...pending,
+      pgUserId: pendingPgUserId,
+      firebaseUid: pending.uid,
+    },
+    rejected: {
+      ...rejected,
+      pgUserId: rejectedPgUserId,
+      firebaseUid: rejected.uid,
+    },
+    revoked: {
+      ...revoked,
+      pgUserId: revokedPgUserId,
+      firebaseUid: revoked.uid,
+    },
+    outsider: {
+      ...outsider,
+      pgUserId: outsiderPgUserId,
+      firebaseUid: outsider.uid,
+    },
+    publicViewer: {
+      ...publicViewer,
+      pgUserId: publicViewerPgUserId,
+      firebaseUid: publicViewer.uid,
+    },
     accounts,
     categories,
     items,
@@ -478,13 +575,23 @@ export async function createRLSTestFixture(testName: string): Promise<RLSTestFix
  */
 export async function createMinimalRLSFixture(
   testName: string,
-): Promise<Pick<RLSTestFixture, 'budget' | 'owner' | 'outsider' | 'accounts' | 'categories' | 'items'>> {
+): Promise<
+  Pick<
+    RLSTestFixture,
+    'budget' | 'owner' | 'outsider' | 'accounts' | 'categories' | 'items'
+  >
+> {
   await db.cleanupTestUsers();
 
   const owner = await createTestUser({ displayName: `${testName} Owner` });
-  const outsider = await createTestUser({ displayName: `${testName} Outsider` });
+  const outsider = await createTestUser({
+    displayName: `${testName} Outsider`,
+  });
 
-  await Promise.all([setUsernameForTestUser(owner), setUsernameForTestUser(outsider)]);
+  await Promise.all([
+    setUsernameForTestUser(owner),
+    setUsernameForTestUser(outsider),
+  ]);
 
   const ownerPgUserId = await db.getPostgresUserId(owner.uid);
   const outsiderPgUserId = await db.getPostgresUserId(outsider.uid);
@@ -541,10 +648,21 @@ export async function createMinimalRLSFixture(
   return {
     budget: { id: budgetId, name: `${testName} Test Budget` },
     owner: { ...owner, pgUserId: ownerPgUserId, firebaseUid: owner.uid },
-    outsider: { ...outsider, pgUserId: outsiderPgUserId, firebaseUid: outsider.uid },
+    outsider: {
+      ...outsider,
+      pgUserId: outsiderPgUserId,
+      firebaseUid: outsider.uid,
+    },
     accounts: [{ id: accountRes.data.id, nm: 'Test Account' }],
     categories: [{ id: categoryRes.data.id, nm: 'Test Category' }],
-    items: [{ id: itemRes.data.id, nm: 'Test Item', cat: categoryRes.data.id, act: accountRes.data.id }],
+    items: [
+      {
+        id: itemRes.data.id,
+        nm: 'Test Item',
+        cat: categoryRes.data.id,
+        act: accountRes.data.id,
+      },
+    ],
   };
 }
 
@@ -554,7 +672,9 @@ export async function createMinimalRLSFixture(
  * Note: Budgets and related data are automatically cleaned up
  * due to CASCADE constraints when users are deleted.
  */
-export async function cleanupRLSTestFixture(fixture: RLSTestFixture): Promise<void> {
+export async function cleanupRLSTestFixture(
+  fixture: RLSTestFixture,
+): Promise<void> {
   await cleanupTestUsers([
     fixture.owner,
     fixture.editor,

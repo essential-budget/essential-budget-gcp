@@ -19,9 +19,21 @@
  *    - Budget with no shares (should process without errors)
  */
 
-import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'bun:test';
+import {
+  describe,
+  it,
+  expect,
+  beforeAll,
+  afterAll,
+  beforeEach,
+} from 'bun:test';
 import { createTestUser, cleanupTestUsers } from './utils/test-auth';
-import { apiRequest, setUsernameForTestUser, acceptBudgetInvite, db } from './utils/test-helpers';
+import {
+  apiRequest,
+  setUsernameForTestUser,
+  acceptBudgetInvite,
+  db,
+} from './utils/test-helpers';
 import type { TestUser } from './utils/test-auth';
 
 describe('Premium Expiration Tests', () => {
@@ -127,7 +139,10 @@ describe('Premium Expiration Tests', () => {
       expect(access!.permission).toBe('edit');
 
       // Verify other owner still has owner permission
-      const owner2Access = await db.getBudgetAccess(budgetId, premiumOwner2.uid);
+      const owner2Access = await db.getBudgetAccess(
+        budgetId,
+        premiumOwner2.uid,
+      );
       expect(owner2Access).not.toBeNull();
       expect(owner2Access!.permission).toBe('owner');
 
@@ -143,7 +158,10 @@ describe('Premium Expiration Tests', () => {
       await db.triggerPremiumExpiration(premiumOwner.uid);
 
       // Check for notification
-      const notifications = await db.getNotificationsByType(premiumOwner.uid, 'owner_demoted');
+      const notifications = await db.getNotificationsByType(
+        premiumOwner.uid,
+        'owner_demoted',
+      );
       expect(notifications.length).toBeGreaterThanOrEqual(1);
 
       const notification = notifications[0];
@@ -229,12 +247,20 @@ describe('Premium Expiration Tests', () => {
       await db.triggerPremiumExpiration(premiumOwner.uid);
 
       // Check for notifications
-      const editorNotifications = await db.getNotificationsByType(editor.uid, 'access_revoked');
+      const editorNotifications = await db.getNotificationsByType(
+        editor.uid,
+        'access_revoked',
+      );
       expect(editorNotifications.length).toBeGreaterThanOrEqual(1);
       expect(editorNotifications[0].data.budgetId).toBe(budgetId);
-      expect(editorNotifications[0].data.revokedByUsername).toContain('subscription expired');
+      expect(editorNotifications[0].data.revokedByUsername).toContain(
+        'subscription expired',
+      );
 
-      const viewerNotifications = await db.getNotificationsByType(viewer.uid, 'access_revoked');
+      const viewerNotifications = await db.getNotificationsByType(
+        viewer.uid,
+        'access_revoked',
+      );
       expect(viewerNotifications.length).toBeGreaterThanOrEqual(1);
       expect(viewerNotifications[0].data.budgetId).toBe(budgetId);
     });
@@ -367,7 +393,10 @@ describe('Premium Expiration Tests', () => {
       expect(result.sharesRevoked).toBeGreaterThanOrEqual(1);
 
       // Verify budget1: premiumOwner demoted to edit
-      const budget1Access = await db.getBudgetAccess(budget1Id, premiumOwner.uid);
+      const budget1Access = await db.getBudgetAccess(
+        budget1Id,
+        premiumOwner.uid,
+      );
       expect(budget1Access!.permission).toBe('edit');
 
       // Verify budget2: editor's access was revoked
@@ -409,8 +438,14 @@ describe('Premium Expiration Tests', () => {
       // FOR UPDATE serialization, exactly one ends up demoted to editor and
       // the other remains owner; without it, both could be demoted, leaving
       // a budget with zero owners.
-      const access1 = await db.getBudgetAccess(sharedBudgetId, premiumOwner.uid);
-      const access2 = await db.getBudgetAccess(sharedBudgetId, premiumOwner2.uid);
+      const access1 = await db.getBudgetAccess(
+        sharedBudgetId,
+        premiumOwner.uid,
+      );
+      const access2 = await db.getBudgetAccess(
+        sharedBudgetId,
+        premiumOwner2.uid,
+      );
       expect(access1).not.toBeNull();
       expect(access2).not.toBeNull();
       const ownerCount =

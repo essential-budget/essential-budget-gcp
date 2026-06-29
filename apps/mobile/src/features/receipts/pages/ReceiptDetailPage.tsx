@@ -23,7 +23,7 @@ import React, {
   useState,
 } from 'react';
 import { useLocation, useParams } from 'react-router';
-import { IonContent, IonPage, IonToast, useIonAlert } from '@ionic/react';
+import { IonContent, IonHeader, IonPage, useIonAlert } from '@ionic/react';
 import { chevronBackOutline, saveOutline } from 'ionicons/icons';
 import { EBToolbar, type EBToolbarItem } from '@/core/components/EBToolbar';
 import { IconButton } from '@/core/components/IconButton';
@@ -62,7 +62,7 @@ const ReceiptDetailPage: React.FC = () => {
   const { search } = useLocation();
   const { goBack } = useNavigation();
   const setConfig = useSetAppHeaderConfig();
-  const { presentSuccess } = useAppToast();
+  const { presentSuccess, presentError } = useAppToast();
   const { requestOrThrow } = useApiRequest();
   const [presentAlert] = useIonAlert();
 
@@ -84,7 +84,6 @@ const ReceiptDetailPage: React.FC = () => {
   const assocRef = useRef<ReceiptAssociationHandle>(null);
   const [loaded, setLoaded] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState<string | null>(null);
   // Uncommitted work, reported up by the two children: edited fields and the
   // split's commit-readiness. Together they drive Save enablement + the guard.
   const [fieldsDirty, setFieldsDirty] = useState(false);
@@ -107,13 +106,13 @@ const ReceiptDetailPage: React.FC = () => {
         posted ? 'Receipt added to your budget.' : 'Receipt saved.',
       );
     } catch (e) {
-      setSaveError(
+      presentError(
         e instanceof Error ? e.message : 'Could not save the receipt',
       );
     } finally {
       setSaving(false);
     }
-  }, [fieldsDirty, presentSuccess]);
+  }, [fieldsDirty, presentSuccess, presentError]);
 
   // Save is offered once loaded and enabled only when there is something to
   // commit AND the split is ready: every product mapped (D-choice: disabled until
@@ -202,7 +201,7 @@ const ReceiptDetailPage: React.FC = () => {
 
   return (
     <IonPage>
-      <IonContent>
+      <IonHeader className="ion-no-border">
         <EBToolbar
           testId="receipt-detail-toolbar"
           disableOverflow
@@ -215,6 +214,8 @@ const ReceiptDetailPage: React.FC = () => {
           }
           rightItems={toolbarActions}
         />
+      </IonHeader>
+      <IonContent>
         <div className="receipt-detail">
           <ReceiptReviewContent
             ref={contentRef}
@@ -246,13 +247,6 @@ const ReceiptDetailPage: React.FC = () => {
             <DelayedSpinner delay={0} />
           </div>
         )}
-        <IonToast
-          isOpen={saveError !== null}
-          message={saveError ?? ''}
-          duration={5000}
-          onDidDismiss={() => setSaveError(null)}
-          data-testid="receipt-detail-save-error"
-        />
       </IonContent>
       <ReceiptDeleteDialog
         isOpen={showDelete}

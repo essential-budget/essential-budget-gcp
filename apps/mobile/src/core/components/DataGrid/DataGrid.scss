@@ -356,7 +356,9 @@
     // Hover state - invert colors/borders (disabled while dragging and for header rows)
     // Only apply on devices with true hover (mouse/trackpad), not touch
     @media (hover: hover) {
-      &:hover:not(.ag-row-dragging):not(.header-row) .icon-cell .drag-handle.default-grip {
+      &:hover:not(.ag-row-dragging):not(.header-row)
+        .icon-cell
+        .drag-handle.default-grip {
         --current-icon-color: var(--icon-color-inverted);
 
         svg {
@@ -364,7 +366,9 @@
         }
       }
 
-      &:hover:not(.ag-row-dragging):not(.header-row) .icon-cell .drag-handle.custom-icon {
+      &:hover:not(.ag-row-dragging):not(.header-row)
+        .icon-cell
+        .drag-handle.custom-icon {
         --current-border-color: var(--border-color-inverted);
       }
     }
@@ -819,7 +823,10 @@
   // Disable hover effects on all rows while dragging (only on devices with true hover)
   // Excludes header rows which should never show hover
   @media (hover: hover) {
-    &.is-dragging .ag-row:hover:not(.ag-row-selected):not(.ag-row-dragging):not(.header-row) {
+    &.is-dragging
+      .ag-row:hover:not(.ag-row-selected):not(.ag-row-dragging):not(
+        .header-row
+      ) {
       background-color: var(--ion-background-color) !important;
       color: var(--ion-text-color) !important;
 

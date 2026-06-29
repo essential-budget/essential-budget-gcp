@@ -61,6 +61,15 @@ describe('CommunityGateBody', () => {
     expect(mockNavigate).toHaveBeenCalledWith('/user/settings');
   });
 
+  it('setarea asks only for an optional ZIP', () => {
+    render(<CommunityGateBody state="setarea" dashboard={dash({})} />);
+    const body = screen.getByTestId('community-gate-setarea').textContent ?? '';
+    expect(body).toMatch(/optional ZIP/i);
+    expect(body).not.toMatch(/city/i);
+    expect(body).not.toMatch(/state/i);
+    expect(screen.getByText('Add ZIP in Settings')).toBeTruthy();
+  });
+
   it('buildarea (area still filling) shows a coarse percentage, never an exact count', () => {
     render(
       <CommunityGateBody

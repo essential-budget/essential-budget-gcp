@@ -34,7 +34,7 @@ test.describe('Mutation pipeline smoke', () => {
     await authedPage.goto(`/tracker/budget/${TEST_BUDGET_ID}/setup/accounts`);
 
     const accountsGrid = authedPage.locator(
-      '[data-testid="accounts-data-grid"]'
+      '[data-testid="accounts-data-grid"]',
     );
     await expect(accountsGrid).toBeVisible({ timeout: 10000 });
     await waitForGridToLoad(accountsGrid);
@@ -47,7 +47,7 @@ test.describe('Mutation pipeline smoke', () => {
     await waitForModalInteractive(createModal);
 
     const nameInput = createModal.locator(
-      'ion-input[placeholder="Enter account name"] input'
+      'ion-input[placeholder="Enter account name"] input',
     );
     await nameInput.fill(accountName);
     await expect(nameInput).toHaveValue(accountName);
@@ -84,7 +84,7 @@ test.describe('Mutation pipeline smoke', () => {
     await waitForModalInteractive(editModal);
 
     const editNameInput = editModal.locator(
-      'ion-input[placeholder="Enter account name"] input'
+      'ion-input[placeholder="Enter account name"] input',
     );
     await editNameInput.clear();
     await editNameInput.fill(renamedName);
@@ -126,11 +126,11 @@ test.describe('Mutation pipeline smoke', () => {
         await confirmButton.click();
       },
       'account',
-      15000
+      15000,
     );
 
     await expect(
-      accountsGrid.locator('.ag-row').filter({ hasText: renamedName })
+      accountsGrid.locator('.ag-row').filter({ hasText: renamedName }),
     ).not.toBeVisible({ timeout: 15000 });
   });
 });

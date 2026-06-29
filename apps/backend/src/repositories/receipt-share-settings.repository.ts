@@ -1,10 +1,12 @@
 import { BaseRepository, RepositoryOptions } from './base.repository';
 import {
   DEFAULT_RECEIPT_SHARE_SETTINGS,
+  EMPTY_RECEIPT_SHARE_AREA,
   RECEIPT_SHARE_CONSENT_VERSION,
   type ReceiptShareSettings,
   type UpdateReceiptShareSettings,
 } from '@my-eb-app/shared/schemas';
+import { normalizeReceiptShareAreaForStorage } from '../services/zip-code-lookup.service';
 /**
  * Account-level receipt sharing settings (table: receipt_share_settings,
  * migrations 080 + 084). A single per-user "share my receipts" toggle, OFF by
@@ -74,12 +76,9 @@ export class ReceiptShareSettingsRepository extends BaseRepository<ReceiptShareS
     const enabledProvided = updates.enabled !== undefined;
     const enabled = updates.enabled ?? false;
     const areaProvided = updates.area !== undefined;
-    const area = updates.area ?? {
-      country: null,
-      state: null,
-      city: null,
-      postal: null,
-    };
+    const area = areaProvided
+      ? normalizeReceiptShareAreaForStorage(updates.area!)
+      : EMPTY_RECEIPT_SHARE_AREA;
 
     // Detect a false->true share transition so we can seed the user's existing
     // receipts into the contribution queue (aggregate-on-enable). A pre-read is

@@ -13,33 +13,36 @@
     --highlight-color-valid: transparent !important;
     --highlight-color-invalid: transparent !important;
     --transition: none !important;
-    
+
     // Force no hover effects
     &:hover {
-      --background: var(--ion-item-background, var(--ion-background-color, #fff)) !important;
+      --background: var(
+        --ion-item-background,
+        var(--ion-background-color, #fff)
+      ) !important;
       --background-hover: transparent !important;
       --background-hover-opacity: 0 !important;
       background: inherit !important;
       background-color: inherit !important;
     }
-    
+
     &::part(native) {
       --ripple-color: transparent !important;
       cursor: default !important;
       transition: none !important;
-      
+
       &:hover {
         background: inherit !important;
         background-color: inherit !important;
       }
     }
   }
-  
+
   // Extra specificity for button="false" items
-  ion-item[button="false"] {
+  ion-item[button='false'] {
     cursor: default !important;
     pointer-events: none;
-    
+
     // Re-enable pointer events on child elements
     * {
       pointer-events: auto;

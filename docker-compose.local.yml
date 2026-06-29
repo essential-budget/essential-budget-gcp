@@ -7,13 +7,13 @@ services:
     image: redis:7-alpine
     container_name: my-eb-app-redis
     ports:
-      - "6379:6379"
+      - '6379:6379'
     volumes:
       # Persist Redis data across container restarts
       - redis-data:/data
     command: redis-server --appendonly yes
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ['CMD', 'redis-cli', 'ping']
       interval: 5s
       timeout: 3s
       retries: 5
@@ -25,14 +25,14 @@ services:
     image: nginx:alpine
     container_name: my-eb-app-nginx
     ports:
-      - "8080:8080"
+      - '8080:8080'
     volumes:
       - ./nginx.generated.conf:/etc/nginx/nginx.conf:ro
     depends_on:
       - redis
     restart: unless-stopped
     profiles:
-      - multi-instance  # Only starts when --profile multi-instance is used
+      - multi-instance # Only starts when --profile multi-instance is used
 
 volumes:
   redis-data:

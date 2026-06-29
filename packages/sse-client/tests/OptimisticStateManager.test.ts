@@ -33,7 +33,11 @@ describe('OptimisticStateManager', () => {
       const result = manager.confirm('corr-1', realData, handler);
 
       expect(result).toBe(true);
-      expect(handler.confirmCreate).toHaveBeenCalledWith('account', 'temp-abc', realData);
+      expect(handler.confirmCreate).toHaveBeenCalledWith(
+        'account',
+        'temp-abc',
+        realData,
+      );
       expect(handler.confirmUpdate).not.toHaveBeenCalled();
       expect(handler.confirmDelete).not.toHaveBeenCalled();
     });
@@ -71,7 +75,11 @@ describe('OptimisticStateManager', () => {
       const result = manager.confirm('corr-2', realData, handler);
 
       expect(result).toBe(true);
-      expect(handler.confirmUpdate).toHaveBeenCalledWith('item', 'item-42', realData);
+      expect(handler.confirmUpdate).toHaveBeenCalledWith(
+        'item',
+        'item-42',
+        realData,
+      );
       expect(handler.confirmCreate).not.toHaveBeenCalled();
       expect(handler.confirmDelete).not.toHaveBeenCalled();
     });
@@ -282,10 +290,18 @@ describe('OptimisticStateManager', () => {
     it('size reflects actual count', () => {
       expect(manager.size).toBe(0);
 
-      manager.track('corr-1', { entityType: 'a', operation: 'create', rollback: vi.fn() });
+      manager.track('corr-1', {
+        entityType: 'a',
+        operation: 'create',
+        rollback: vi.fn(),
+      });
       expect(manager.size).toBe(1);
 
-      manager.track('corr-2', { entityType: 'b', operation: 'update', rollback: vi.fn() });
+      manager.track('corr-2', {
+        entityType: 'b',
+        operation: 'update',
+        rollback: vi.fn(),
+      });
       expect(manager.size).toBe(2);
 
       manager.rollback('corr-1');

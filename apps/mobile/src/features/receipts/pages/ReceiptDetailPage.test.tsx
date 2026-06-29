@@ -22,6 +22,7 @@ const {
   mockSave,
   mockCommit,
   mockPresentSuccess,
+  mockPresentError,
   mockPresentAlert,
   mockDelete,
   locationState,
@@ -33,6 +34,7 @@ const {
   mockSave: vi.fn(),
   mockCommit: vi.fn(),
   mockPresentSuccess: vi.fn(),
+  mockPresentError: vi.fn(),
   mockPresentAlert: vi.fn(),
   mockDelete: vi.fn(),
   locationState: { search: '' },
@@ -57,7 +59,10 @@ vi.mock('@/core/hooks/useNavigation', () => ({
   useNavigation: () => ({ goBack: mockGoBack }),
 }));
 vi.mock('@/core/hooks/useAppToast', () => ({
-  useAppToast: () => ({ presentSuccess: mockPresentSuccess }),
+  useAppToast: () => ({
+    presentSuccess: mockPresentSuccess,
+    presentError: mockPresentError,
+  }),
 }));
 vi.mock('@/core/components/AppHeader/AppHeaderContext', () => ({
   useSetAppHeaderConfig: () => mockSetConfig,
@@ -86,13 +91,8 @@ vi.mock('@/core/components/IconButton', () => ({
 }));
 vi.mock('@ionic/react', () => ({
   IonPage: ({ children }: any) => <div>{children}</div>,
+  IonHeader: ({ children }: any) => <div>{children}</div>,
   IonContent: ({ children }: any) => <div>{children}</div>,
-  IonToast: ({ isOpen, message, onDidDismiss }: any) =>
-    isOpen ? (
-      <div data-testid="save-error-toast" onClick={onDidDismiss}>
-        {message}
-      </div>
-    ) : null,
   useIonAlert: () => [mockPresentAlert],
 }));
 vi.mock('ionicons/icons', () => ({
@@ -196,6 +196,7 @@ beforeEach(() => {
   mockSave.mockReset().mockResolvedValue(undefined);
   mockCommit.mockReset().mockResolvedValue(false);
   mockPresentSuccess.mockReset();
+  mockPresentError.mockReset();
   mockDelete.mockReset().mockResolvedValue(undefined);
   // Default: the discard prompt resolves to "Discard".
   mockPresentAlert.mockReset().mockImplementation((opts: any) => {
@@ -276,11 +277,8 @@ it('surfaces an Error save failure as a toast with its message', async () => {
   await act(async () => {
     fireEvent.click(save);
   });
-  const toast = await screen.findByTestId('save-error-toast');
-  expect(toast.textContent).toContain('Server said no');
-  fireEvent.click(toast);
   await waitFor(() =>
-    expect(screen.queryByTestId('save-error-toast')).toBeNull(),
+    expect(mockPresentError).toHaveBeenCalledWith('Server said no'),
   );
 });
 
@@ -293,9 +291,7 @@ it('surfaces a non-Error save failure with a generic message', async () => {
     fireEvent.click(save);
   });
   await waitFor(() =>
-    expect(screen.getByTestId('save-error-toast').textContent).toContain(
-      'Could not save the receipt',
-    ),
+    expect(mockPresentError).toHaveBeenCalledWith('Could not save the receipt'),
   );
 });
 

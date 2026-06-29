@@ -10,7 +10,9 @@ import { test, expect } from '../../fixtures/auth.fixture';
 import { TEST_BUDGET_ID } from '../../fixtures/test-users';
 
 test.describe('Authorization - Budget Access', () => {
-  test('should redirect unauthenticated requests appropriately', async ({ authedPage }) => {
+  test('should redirect unauthenticated requests appropriately', async ({
+    authedPage,
+  }) => {
     // This test verifies that the auth system is working
     // The authedPage fixture handles authentication
 
@@ -25,7 +27,9 @@ test.describe('Authorization - Budget Access', () => {
     await expect(budgetsGrid).toBeVisible({ timeout: 10000 });
   });
 
-  test('should return proper error for invalid budget ID', async ({ authedPage }) => {
+  test('should return proper error for invalid budget ID', async ({
+    authedPage,
+  }) => {
     // Try to access a non-existent budget
     const fakeBudgetId = '00000000-0000-0000-0000-000000000000';
 
@@ -36,10 +40,14 @@ test.describe('Authorization - Budget Access', () => {
 
     // Should handle gracefully - either show error or redirect
     // Page should remain functional (main content visible)
-    await expect(authedPage.locator('ion-content[role="main"]').first()).toBeVisible({ timeout: 10000 });
+    await expect(
+      authedPage.locator('ion-content[role="main"]').first(),
+    ).toBeVisible({ timeout: 10000 });
   });
 
-  test('should protect API endpoints from unauthorized requests', async ({ authedPage }) => {
+  test('should protect API endpoints from unauthorized requests', async ({
+    authedPage,
+  }) => {
     // Navigate to a valid page first to establish session
     await authedPage.goto(`/tracker/budget/${TEST_BUDGET_ID}/setup/accounts`);
     await authedPage.waitForLoadState('domcontentloaded');
@@ -87,7 +95,7 @@ test.describe('Auth - Session lifecycle', () => {
     // Lands on login with the sign-in affordance rendered
     await expect(authedPage).toHaveURL(/.*\/login/, { timeout: 15000 });
     await expect(
-      authedPage.getByText(/Sign in|Continue with Google/i).first()
+      authedPage.getByText(/Sign in|Continue with Google/i).first(),
     ).toBeVisible({ timeout: 10000 });
 
     // NOTE: post-logout route guarding is asserted in the deep-link test
@@ -105,9 +113,7 @@ test.describe('Auth - Session lifecycle', () => {
       await page.goto(`/tracker/budget/${TEST_BUDGET_ID}/planner`);
       await expect(page).toHaveURL(/.*\/login/, { timeout: 20000 });
       // No budget content leaked
-      await expect(
-        page.locator('.ag-root-wrapper')
-      ).not.toBeVisible();
+      await expect(page.locator('.ag-root-wrapper')).not.toBeVisible();
     } finally {
       await context.close();
     }

@@ -1,10 +1,9 @@
 import React, { useEffect } from 'react';
 import { useParams } from 'react-router';
 import { IonContent, IonIcon, IonItem, IonLabel, IonList } from '@ionic/react';
-import { cartOutline, receiptOutline, restaurantOutline } from 'ionicons/icons';
 import { useSetAppHeaderConfig } from '@/core/components/AppHeader/AppHeaderContext';
 import { useNavigation } from '@/core/hooks/useNavigation';
-import { ROUTES } from '@/core/features/app/Routes';
+import { MORE_MENU_ITEMS } from '../moreMenuItems';
 import './MorePage.scss';
 
 interface RouteParams {
@@ -31,30 +30,12 @@ const MorePage: React.FC = () => {
   return (
     <IonContent className="eb-content-narrow">
       <IonList>
-        <IonItem
-          button
-          detail
-          onClick={() => go(ROUTES.BUDGET_TRACKER_RECEIPTS)}
-        >
-          <IonIcon slot="start" icon={receiptOutline} />
-          <IonLabel>Receipts</IonLabel>
-        </IonItem>
-        <IonItem
-          button
-          detail
-          onClick={() => go(ROUTES.BUDGET_TRACKER_SHOPPING_LISTS)}
-        >
-          <IonIcon slot="start" icon={cartOutline} />
-          <IonLabel>Shopping Lists</IonLabel>
-        </IonItem>
-        <IonItem
-          button
-          detail
-          onClick={() => go(ROUTES.BUDGET_TRACKER_RECIPES)}
-        >
-          <IonIcon slot="start" icon={restaurantOutline} />
-          <IonLabel>Recipes</IonLabel>
-        </IonItem>
+        {MORE_MENU_ITEMS.map((item) => (
+          <IonItem key={item.id} button detail onClick={() => go(item.route)}>
+            <IonIcon slot="start" icon={item.icon} />
+            <IonLabel>{item.label}</IonLabel>
+          </IonItem>
+        ))}
       </IonList>
     </IonContent>
   );

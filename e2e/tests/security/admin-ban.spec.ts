@@ -32,7 +32,7 @@ async function signIn(): Promise<string | null> {
         password: BAN_USER.PASSWORD,
         returnSecureToken: true,
       }),
-    }
+    },
   );
   if (!res.ok) return null;
   const data = await res.json();
@@ -41,7 +41,7 @@ async function signIn(): Promise<string | null> {
 
 async function adminCall(
   path: 'disable' | 'enable',
-  body: Record<string, string>
+  body: Record<string, string>,
 ): Promise<{ status: number; body: string }> {
   const api = await playwrightRequest.newContext({ baseURL: BACKEND_URL });
   const res = await api.post(`/api/admin/users/${path}`, {
@@ -75,12 +75,12 @@ test.describe('Admin ban flow (#468)', () => {
     const { page } = await authenticateAs(
       BAN_USER.EMAIL,
       BAN_USER.PASSWORD,
-      BAN_USER.DISPLAY_NAME
+      BAN_USER.DISPLAY_NAME,
     );
     // Register the SSE wait BEFORE navigating into the budget
     const sseOpen = page.waitForResponse(
       (r) => r.url().includes('/api/sse/stream') && r.ok(),
-      { timeout: 30000 }
+      { timeout: 30000 },
     );
     await page.goto(`/tracker/budget/${budget.id}/setup/accounts`);
     await expect(page.locator('ion-app')).toBeVisible({ timeout: 30000 });

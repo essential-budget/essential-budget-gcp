@@ -217,7 +217,11 @@ describe('re-publish in place + unpublish', () => {
       qty: 6,
       unit: 'ea',
     });
-    const second = await pubRepo(ownerId).publishList(ownerId, budgetId, listId);
+    const second = await pubRepo(ownerId).publishList(
+      ownerId,
+      budgetId,
+      listId,
+    );
     expect(second!.id).toBe(first!.id); // same row
     expect(second!.slug).toBe(first!.slug); // same public slug
     expect(second!.snapshot.items).toHaveLength(3); // reflects the new item
@@ -235,14 +239,18 @@ describe('re-publish in place + unpublish', () => {
       listId,
     );
     // A non-owner cannot unpublish it.
+    expect(await pubRepo(outsiderId).unpublish(outsiderId, published!.id)).toBe(
+      false,
+    );
     expect(
-      await pubRepo(outsiderId).unpublish(outsiderId, published!.id),
-    ).toBe(false);
-    expect(await pubRepo(ownerId).getPublicBySlug(published!.slug)).not.toBeNull();
+      await pubRepo(ownerId).getPublicBySlug(published!.slug),
+    ).not.toBeNull();
 
     // The owner can, and a second unpublish is a no-op.
     expect(await pubRepo(ownerId).unpublish(ownerId, published!.id)).toBe(true);
-    expect(await pubRepo(ownerId).unpublish(ownerId, published!.id)).toBe(false);
+    expect(await pubRepo(ownerId).unpublish(ownerId, published!.id)).toBe(
+      false,
+    );
     expect(await pubRepo(ownerId).getPublicBySlug(published!.slug)).toBeNull();
   });
 

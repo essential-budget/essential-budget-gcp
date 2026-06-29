@@ -175,7 +175,12 @@ describe('D8 state machine', () => {
     expect(ledger.length).toBeGreaterThan(0);
 
     // No-op once the row is gone (the reaper / a double-fire cannot double-act).
-    const again = await repo().discardFailedScan(userId, budgetId, receipt.id, 'x');
+    const again = await repo().discardFailedScan(
+      userId,
+      budgetId,
+      receipt.id,
+      'x',
+    );
     expect(again).toBeNull();
   });
 });

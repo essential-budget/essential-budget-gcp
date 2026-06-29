@@ -93,7 +93,8 @@ async function main(): Promise<void> {
     errors.push(`--amount cannot exceed ${CREDIT_CONSTANTS.MAX_BALANCE}`);
   }
   if (!reason) errors.push('--reason is required');
-  if (!process.env.DATABASE_URL) errors.push('DATABASE_URL environment variable is required');
+  if (!process.env.DATABASE_URL)
+    errors.push('DATABASE_URL environment variable is required');
 
   if (errors.length > 0) {
     console.error('❌ ' + errors.join('\n❌ '));
@@ -115,7 +116,9 @@ async function main(): Promise<void> {
 
   console.log('────────────────────────────────────────');
   console.log(`User:    ${user.email} (${user.id})`);
-  console.log(`Current: ${before.total} credit(s) across ${before.activePacks} active pack(s)`);
+  console.log(
+    `Current: ${before.total} credit(s) across ${before.activePacks} active pack(s)`,
+  );
   console.log(`Grant:   +${amount} credit(s)`);
   console.log(`Reason:  "${reason}"`);
   console.log(`By:      ${grantedBy}`);
@@ -124,14 +127,16 @@ async function main(): Promise<void> {
 
   if (before.total + amount > CREDIT_CONSTANTS.MAX_BALANCE) {
     console.error(
-      `❌ Grant would exceed the maximum balance of ${CREDIT_CONSTANTS.MAX_BALANCE.toLocaleString()}. Aborting.`
+      `❌ Grant would exceed the maximum balance of ${CREDIT_CONSTANTS.MAX_BALANCE.toLocaleString()}. Aborting.`,
     );
     await shutdown(1);
     return;
   }
 
   if (!execute) {
-    console.log('\n🔎 Dry run - nothing written. Re-run with --execute to apply.');
+    console.log(
+      '\n🔎 Dry run - nothing written. Re-run with --execute to apply.',
+    );
     await shutdown(0);
     return;
   }
@@ -147,7 +152,9 @@ async function main(): Promise<void> {
   });
 
   const after = await creditPackRepo.getBalance(user.id);
-  console.log(`\n✅ Granted ${amount} credit(s) to ${user.email}. New balance: ${after.total}`);
+  console.log(
+    `\n✅ Granted ${amount} credit(s) to ${user.email}. New balance: ${after.total}`,
+  );
   await shutdown(0);
 }
 

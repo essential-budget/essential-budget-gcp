@@ -41,11 +41,11 @@ export default defineConfig({
     } as never,
   ],
 
-  projects: (base.projects ?? []).filter((p) =>
-    ['setup', 'teardown', 'chromium'].includes(p.name ?? '')
-  ).map((p) =>
-    p.name === 'chromium'
-      ? { ...p, testMatch: /perf-prod\/.*\.spec\.ts/ }
-      : p
-  ),
+  projects: (base.projects ?? [])
+    .filter((p) => ['setup', 'teardown', 'chromium'].includes(p.name ?? ''))
+    .map((p) =>
+      p.name === 'chromium'
+        ? { ...p, testMatch: /perf-prod\/.*\.spec\.ts/ }
+        : p,
+    ),
 });

@@ -85,7 +85,12 @@ async function readAllBackendLogs(): Promise<string[]> {
     [1, 2, 3].map(async (n) => {
       try {
         return await readFile(
-          join(process.cwd(), '..', '..', `scripts/testing/logs/backend-${n}.log`),
+          join(
+            process.cwd(),
+            '..',
+            '..',
+            `scripts/testing/logs/backend-${n}.log`,
+          ),
           'utf-8',
         );
       } catch {
@@ -135,26 +140,28 @@ describe('SSE abort propagation (HTTP/2 viability gate)', () => {
     });
 
     // Wait for HTTP/2 response headers (proves stream is open server-side)
-    const headers = await new Promise<Record<string, string | string[] | undefined>>(
-      (resolve, reject) => {
-        const timeout = setTimeout(
-          () => reject(new Error('Timed out waiting for SSE response headers')),
-          5000,
-        );
-        req.once('response', (h) => {
-          clearTimeout(timeout);
-          resolve(h);
-        });
-        req.once('error', (err) => {
-          clearTimeout(timeout);
-          reject(err);
-        });
-      },
-    );
+    const headers = await new Promise<
+      Record<string, string | string[] | undefined>
+    >((resolve, reject) => {
+      const timeout = setTimeout(
+        () => reject(new Error('Timed out waiting for SSE response headers')),
+        5000,
+      );
+      req.once('response', (h) => {
+        clearTimeout(timeout);
+        resolve(h);
+      });
+      req.once('error', (err) => {
+        clearTimeout(timeout);
+        reject(err);
+      });
+    });
 
     expect(Number(headers[':status'])).toBe(200);
     const contentType = headers['content-type'];
-    const contentTypeStr = Array.isArray(contentType) ? contentType.join(',') : contentType;
+    const contentTypeStr = Array.isArray(contentType)
+      ? contentType.join(',')
+      : contentType;
     expect(contentTypeStr).toContain('text/event-stream');
 
     // Drain incoming data so the stream stays open
@@ -181,18 +188,25 @@ describe('SSE abort propagation (HTTP/2 viability gate)', () => {
       const anyForCorrelation = lines.filter((l) => l.includes(correlationId));
       const established = lines.filter(
         (l) =>
-          l.includes('[SSE] Connection established') && l.includes(correlationId),
+          l.includes('[SSE] Connection established') &&
+          l.includes(correlationId),
       );
       console.log('[h2-abort-test] correlationId:', correlationId);
       console.log('[h2-abort-test] established lines:', established.length);
-      console.log('[h2-abort-test] all lines for correlation:', anyForCorrelation.length);
+      console.log(
+        '[h2-abort-test] all lines for correlation:',
+        anyForCorrelation.length,
+      );
       if (anyForCorrelation.length > 0) {
         console.log(
           '[h2-abort-test] sample (last 3):',
           anyForCorrelation.slice(-3).join('\n'),
         );
       }
-      console.log('[h2-abort-test] session errors:', sessionErrors.map((e) => e.message));
+      console.log(
+        '[h2-abort-test] session errors:',
+        sessionErrors.map((e) => e.message),
+      );
     }
 
     expect(abortLines.length).toBeGreaterThan(0);

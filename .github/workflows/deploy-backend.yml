@@ -21,7 +21,7 @@ name: Deploy Backend to Cloud Run
 on:
   # Deploy after CI passes on main branch
   workflow_run:
-    workflows: ["CI"]
+    workflows: ['CI']
     types:
       - completed
     branches:
@@ -143,12 +143,12 @@ jobs:
           image-ref: '${{ env.REGION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/cloud-run-source-deploy/${{ env.SERVICE }}:${{ github.sha }}'
           format: 'sarif'
           output: 'trivy-results.sarif'
-          severity: 'CRITICAL'  # Only fail on CRITICAL, allow HIGH (can fix incrementally)
-          exit-code: '1'  # Fail build on CRITICAL vulnerabilities
-          scanners: 'vuln,secret'  # Check vulnerabilities and secrets only
-          vuln-type: 'os,library'  # Exclude gobinary (build-time dependencies)
-          ignore-unfixed: 'true'  # Only report vulnerabilities with available fixes
-          skip-dirs: 'app/node_modules'  # Exclude node_modules (build-time only, removed from production image)
+          severity: 'CRITICAL' # Only fail on CRITICAL, allow HIGH (can fix incrementally)
+          exit-code: '1' # Fail build on CRITICAL vulnerabilities
+          scanners: 'vuln,secret' # Check vulnerabilities and secrets only
+          vuln-type: 'os,library' # Exclude gobinary (build-time dependencies)
+          ignore-unfixed: 'true' # Only report vulnerabilities with available fixes
+          skip-dirs: 'app/node_modules' # Exclude node_modules (build-time only, removed from production image)
           trivy-config: 'apps/backend/trivy.yaml'
         # Fallback: if .trivyignore doesn't work for image scans, this step handles the ignored CVEs
         continue-on-error: true

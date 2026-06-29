@@ -40,7 +40,9 @@ vi.mock('@ionic/react', () => ({
     <span data-testid={rest['data-testid']}>{children}</span>
   ),
   IonSpinner: () => <span data-testid="spinner" />,
-  useIonToast: () => [vi.fn(), vi.fn()],
+}));
+vi.mock('@/core/hooks/useAppToast', () => ({
+  useAppToast: () => ({ present: vi.fn() }),
 }));
 
 import RecapDeckModal from './RecapDeckModal';

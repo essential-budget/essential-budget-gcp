@@ -20,7 +20,6 @@
     font-family: var(--eb-readable-font) !important;
   }
 
-
   // Status Card
   .status-card {
     margin: 0 0 16px 0; // Consistent spacing with other cards
@@ -141,7 +140,7 @@
         padding: 12px;
       }
     }
-    
+
     .actions-card {
       margin: 0; // Last card has no bottom margin
 
@@ -174,15 +173,15 @@
     .status-card,
     .purchase-card {
       margin: 0 0 8px 0; // Even more reduced spacing for small screens
-      
+
       ion-card-content {
         padding: 8px;
       }
     }
-    
+
     .actions-card {
       margin: 0; // Last card has no bottom margin
-      
+
       ion-card-content {
         padding: 8px;
       }
@@ -274,7 +273,7 @@ ion-split-pane .subscription-management {
       padding: 12px 16px;
     }
   }
-  
+
   .actions-card {
     // Remove min-width to allow consistent width with other cards
     // Width is controlled by parent .settings-page container

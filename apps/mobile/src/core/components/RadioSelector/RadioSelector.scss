@@ -61,7 +61,7 @@
       --padding-end: 0;
       position: relative;
     }
-    
+
     ion-radio {
       // Hide the radio button but keep it functional
       opacity: 0;
@@ -71,7 +71,7 @@
       height: 48px;
       z-index: 1;
     }
-    
+
     .radio-label,
     ion-label {
       // Give all labels a consistent left margin
@@ -80,7 +80,7 @@
       padding-left: 0 !important;
       width: 100%;
       position: relative;
-      
+
       // Add a custom radio indicator
       &::before {
         content: '';
@@ -96,7 +96,7 @@
         transition: all 0.2s ease;
       }
     }
-    
+
     // Show checked state
     ion-item:has(ion-radio.radio-checked) {
       .radio-label::before,
@@ -104,7 +104,7 @@
         background: var(--ion-color-primary);
         border-color: var(--ion-color-primary);
       }
-      
+
       .radio-label::after,
       ion-label::after {
         content: '';
@@ -126,11 +126,11 @@
     ion-item {
       justify-content: center;
     }
-    
+
     ion-radio {
       margin-right: 12px;
     }
-    
+
     .radio-label {
       text-align: center;
     }

@@ -1,9 +1,18 @@
 import { describe, it, expect, beforeAll, afterAll } from 'bun:test';
 import { createTestUser, cleanupTestUsers } from './utils/test-auth';
-import { apiRequest, setUsernameForTestUser, acceptBudgetInvite, db } from './utils/test-helpers';
+import {
+  apiRequest,
+  setUsernameForTestUser,
+  acceptBudgetInvite,
+  db,
+} from './utils/test-helpers';
 import type { TestUser } from './utils/test-auth';
 
-const BASE_URL = process.env.API_URL || (process.env.TEST_PORT ? `http://localhost:${process.env.TEST_PORT}` : 'http://localhost:3456');
+const BASE_URL =
+  process.env.API_URL ||
+  (process.env.TEST_PORT
+    ? `http://localhost:${process.env.TEST_PORT}`
+    : 'http://localhost:3456');
 
 interface TestBudget {
   id: string;
@@ -22,16 +31,16 @@ describe('Comprehensive Auth & Security Tests', () => {
 
     owner = await createTestUser({
       displayName: 'Budget Owner',
-      customClaims: { role: 'premium' }
+      customClaims: { role: 'premium' },
     });
 
     sharedUser = await createTestUser({
       displayName: 'Shared User',
-      customClaims: { role: 'free' }
+      customClaims: { role: 'free' },
     });
 
     unauthorizedUser = await createTestUser({
-      displayName: 'Unauthorized User'
+      displayName: 'Unauthorized User',
     });
 
     await setUsernameForTestUser(owner);
@@ -57,10 +66,10 @@ describe('Comprehensive Auth & Security Tests', () => {
     it('should reject invalid tokens', async () => {
       const response = await fetch(`${BASE_URL}/api/budgets`, {
         headers: {
-          'Authorization': 'Bearer invalid-token-12345',
+          Authorization: 'Bearer invalid-token-12345',
           'Content-Type': 'application/json',
-          'X-Correlation-Id': `test-invalid-token-${Date.now()}`
-        }
+          'X-Correlation-Id': `test-invalid-token-${Date.now()}`,
+        },
       });
       expect(response.status).toBe(401);
     });
@@ -69,7 +78,7 @@ describe('Comprehensive Auth & Security Tests', () => {
       const response = await apiRequest({
         method: 'GET',
         path: '/api/budgets',
-        user: owner
+        user: owner,
       });
       expect(response.status).toBe(200);
     });
@@ -81,7 +90,7 @@ describe('Comprehensive Auth & Security Tests', () => {
         method: 'POST',
         path: '/api/budgets',
         user: owner,
-        body: { nm: 'Owner Budget' }
+        body: { nm: 'Owner Budget' },
       });
       expect(response.status).toBe(201);
       budgetId = response.data.id;
@@ -92,25 +101,25 @@ describe('Comprehensive Auth & Security Tests', () => {
         method: 'POST',
         path: '/api/budgets',
         user: unauthorizedUser,
-        body: { nm: 'Unauthorized Budget' }
+        body: { nm: 'Unauthorized Budget' },
       });
       expect(unauthorizedBudget.status).toBe(201);
 
       const ownerBudgets = await apiRequest<{ budgets: TestBudget[] }>({
         method: 'GET',
         path: '/api/budgets',
-        user: owner
+        user: owner,
       });
 
       const unauthorizedBudgets = await apiRequest<{ budgets: TestBudget[] }>({
         method: 'GET',
         path: '/api/budgets',
-        user: unauthorizedUser
+        user: unauthorizedUser,
       });
 
-      const ownerIds = ownerBudgets.data.budgets.map(b => b.id);
-      const unauthorizedIds = unauthorizedBudgets.data.budgets.map(b => b.id);
-      const overlap = ownerIds.filter(id => unauthorizedIds.includes(id));
+      const ownerIds = ownerBudgets.data.budgets.map((b) => b.id);
+      const unauthorizedIds = unauthorizedBudgets.data.budgets.map((b) => b.id);
+      const overlap = ownerIds.filter((id) => unauthorizedIds.includes(id));
       expect(overlap.length).toBe(0);
     });
 
@@ -118,7 +127,7 @@ describe('Comprehensive Auth & Security Tests', () => {
       const response = await apiRequest({
         method: 'GET',
         path: `/api/budgets/${budgetId}`,
-        user: unauthorizedUser
+        user: unauthorizedUser,
       });
       expect(response.status).toBe(403);
     });
@@ -128,7 +137,7 @@ describe('Comprehensive Auth & Security Tests', () => {
         method: 'PATCH',
         path: `/api/budgets/${budgetId}`,
         user: unauthorizedUser,
-        body: { nm: 'Hacked Budget' }
+        body: { nm: 'Hacked Budget' },
       });
       expect(response.status).toBe(403);
     });
@@ -137,7 +146,7 @@ describe('Comprehensive Auth & Security Tests', () => {
       const response = await apiRequest({
         method: 'DELETE',
         path: `/api/budgets/${budgetId}`,
-        user: unauthorizedUser
+        user: unauthorizedUser,
       });
       expect(response.status).toBe(403);
     });
@@ -151,8 +160,8 @@ describe('Comprehensive Auth & Security Tests', () => {
         user: owner,
         body: {
           email: sharedUser.email,
-          permission: 'view'
-        }
+          permission: 'view',
+        },
       });
       expect(shareResponse.status).toBe(201);
 
@@ -164,7 +173,7 @@ describe('Comprehensive Auth & Security Tests', () => {
       const response = await apiRequest({
         method: 'GET',
         path: `/api/budgets/${budgetId}`,
-        user: sharedUser
+        user: sharedUser,
       });
       expect(response.status).toBe(200);
     });
@@ -174,7 +183,7 @@ describe('Comprehensive Auth & Security Tests', () => {
         method: 'PATCH',
         path: `/api/budgets/${budgetId}`,
         user: sharedUser,
-        body: { nm: 'Modified by Viewer' }
+        body: { nm: 'Modified by Viewer' },
       });
       expect(response.status).toBe(403);
     });
@@ -184,7 +193,7 @@ describe('Comprehensive Auth & Security Tests', () => {
         method: 'PATCH',
         path: `/api/budgets/${budgetId}/share/${sharedUser.uid}`,
         user: owner,
-        body: { permission: 'edit' }
+        body: { permission: 'edit' },
       });
       expect(updateResponse.status).toBe(200);
     });
@@ -196,7 +205,7 @@ describe('Comprehensive Auth & Security Tests', () => {
         method: 'PATCH',
         path: `/api/budgets/${budgetId}`,
         user: sharedUser,
-        body: { nm: 'Modified by Editor' }
+        body: { nm: 'Modified by Editor' },
       });
       expect(response.status).toBe(403);
     });
@@ -205,7 +214,7 @@ describe('Comprehensive Auth & Security Tests', () => {
       const response = await apiRequest({
         method: 'DELETE',
         path: `/api/budgets/${budgetId}`,
-        user: sharedUser
+        user: sharedUser,
       });
       expect(response.status).toBe(403);
     });
@@ -217,8 +226,8 @@ describe('Comprehensive Auth & Security Tests', () => {
         user: sharedUser,
         body: {
           email: 'another@example.com',
-          permission: 'view'
-        }
+          permission: 'view',
+        },
       });
       expect(response.status).toBe(403);
     });
@@ -227,14 +236,14 @@ describe('Comprehensive Auth & Security Tests', () => {
       const revokeResponse = await apiRequest({
         method: 'DELETE',
         path: `/api/budgets/${budgetId}/share/${sharedUser.uid}`,
-        user: owner
+        user: owner,
       });
       expect(revokeResponse.status).toBe(200);
 
       const accessResponse = await apiRequest({
         method: 'GET',
         path: `/api/budgets/${budgetId}`,
-        user: sharedUser
+        user: sharedUser,
       });
       expect(accessResponse.status).toBe(403);
     });
@@ -247,7 +256,7 @@ describe('Comprehensive Auth & Security Tests', () => {
         method: 'POST',
         path: '/api/budgets',
         user: owner,
-        body: { nm: maliciousName }
+        body: { nm: maliciousName },
       });
 
       expect([201, 400]).toContain(response.status);
@@ -255,7 +264,7 @@ describe('Comprehensive Auth & Security Tests', () => {
       const listResponse = await apiRequest({
         method: 'GET',
         path: '/api/budgets',
-        user: owner
+        user: owner,
       });
       expect(listResponse.status).toBe(200);
     });
@@ -264,11 +273,13 @@ describe('Comprehensive Auth & Security Tests', () => {
       const response = await apiRequest({
         method: 'GET',
         path: `/api/budgets?id=' OR '1'='1`,
-        user: owner
+        user: owner,
       });
 
       expect(response.status).toBe(200);
-      const responseData = response.data as { budgets?: Array<{ usr: string; perm: string }> };
+      const responseData = response.data as {
+        budgets?: Array<{ usr: string; perm: string }>;
+      };
       const budgets = responseData.budgets || [];
 
       expect(budgets.length).toBeGreaterThan(0);
@@ -281,16 +292,18 @@ describe('Comprehensive Auth & Security Tests', () => {
 
   describe('Rate Limiting Tests', () => {
     it('should handle concurrent requests', async () => {
-      const requests = Array(10).fill(null).map(() =>
-        apiRequest({
-          method: 'GET',
-          path: '/api/budgets',
-          user: owner
-        })
-      );
+      const requests = Array(10)
+        .fill(null)
+        .map(() =>
+          apiRequest({
+            method: 'GET',
+            path: '/api/budgets',
+            user: owner,
+          }),
+        );
 
       const responses = await Promise.all(requests);
-      responses.forEach(r => {
+      responses.forEach((r) => {
         expect(r.status).toBe(200);
       });
     });
@@ -304,8 +317,8 @@ describe('Comprehensive Auth & Security Tests', () => {
         user: owner,
         body: {
           nm: 'Test Item',
-          catId: 'fake-cat-id'
-        }
+          catId: 'fake-cat-id',
+        },
       });
       expect(response.status).toBeGreaterThanOrEqual(400);
     });
@@ -318,9 +331,9 @@ describe('Comprehensive Auth & Security Tests', () => {
         body: {
           operations: [
             { type: 'create', data: { nm: 'Valid Budget' } },
-            { type: 'create', data: { nm: null } }
-          ]
-        }
+            { type: 'create', data: { nm: null } },
+          ],
+        },
       });
 
       expect(response.status).toBeGreaterThanOrEqual(400);
@@ -328,11 +341,11 @@ describe('Comprehensive Auth & Security Tests', () => {
       const budgets = await apiRequest<{ budgets: Array<{ nm: string }> }>({
         method: 'GET',
         path: '/api/budgets',
-        user: owner
+        user: owner,
       });
 
       const hasValidBudget = budgets.data.budgets.some(
-        (b: { nm: string }) => b.nm === 'Valid Budget'
+        (b: { nm: string }) => b.nm === 'Valid Budget',
       );
       expect(hasValidBudget).toBe(false);
     });

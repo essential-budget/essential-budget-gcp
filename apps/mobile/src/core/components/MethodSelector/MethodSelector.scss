@@ -32,9 +32,15 @@
     height: 100%;
 
     // Desktop: Reorder cards - BYOAI, Integrated AI (center), Manual
-    &:nth-child(1) { order: 2; } // Integrated AI to center
-    &:nth-child(2) { order: 1; } // BYOAI to left
-    &:nth-child(3) { order: 3; } // Manual to right
+    &:nth-child(1) {
+      order: 2;
+    } // Integrated AI to center
+    &:nth-child(2) {
+      order: 1;
+    } // BYOAI to left
+    &:nth-child(3) {
+      order: 3;
+    } // Manual to right
 
     &:hover {
       transform: translateY(-8px);
@@ -255,9 +261,15 @@
 
     .method-card-wrapper {
       // Reset order for tablet/mobile - Integrated AI first
-      &:nth-child(1) { order: 1; }
-      &:nth-child(2) { order: 2; }
-      &:nth-child(3) { order: 3; }
+      &:nth-child(1) {
+        order: 1;
+      }
+      &:nth-child(2) {
+        order: 2;
+      }
+      &:nth-child(3) {
+        order: 3;
+      }
     }
 
     .method-card {

@@ -2,7 +2,8 @@
  * In-process route tests for two receipt route gates (no running server):
  *   - safe param decode: a malformed `:product` escape returns 400, not an
  *     unhandled 500 (the URIError fix).
- *   - taxReportGate: a daily rate-limit hit returns 429, not 403.
+ *   - taxReportGate: the report is free for everyone (a free viewer is never
+ *     403); a daily rate-limit hit returns 429.
  *
  * Auth + budget-access middleware, the DB layer, and the gate's service deps
  * are stubbed with bun:test's mock.module so the handlers run in isolation.
@@ -53,9 +54,10 @@ mock.module('../../utils/rate-limiter', () => ({
     { get: () => ({ windowMs: 1000, max: 1 }) },
   ) as Record<string, unknown>,
 }));
-// Controllable so a test can simulate a FREE (non-premium) viewer. Defaults to
-// premium so the taxReportGate test still exercises "premium passes, the rate
-// limit denies"; the outer beforeEach resets it between tests.
+// Controllable so a test can simulate a FREE (non-premium) viewer. It drives
+// the telemetry `tier` on the (free-for-everyone) insight routes and lets the
+// tax-report test confirm a free viewer is not gated; the outer beforeEach
+// resets it between tests.
 const subscriptionPremium = { value: true };
 mock.module('../../lib/services/subscription.service', () => ({
   createSubscriptionService: () => ({
@@ -90,8 +92,14 @@ describe('receipts route gates (in-process)', () => {
     expect(res.status).toBe(400);
   });
 
+  it('serves the tax report to a free viewer (free for everyone, no 403)', async () => {
+    subscriptionPremium.value = false; // a free (non-premium) viewer
+    const res = await receiptsApp.request('/budgets/b1/receipts/tax-report');
+    expect(res.status).toBe(200);
+  });
+
   it('taxReportGate returns 429 (not 403) when the daily rate limit is hit', async () => {
-    rateLimitAllowed.value = false; // premium passes, the rate limit denies
+    rateLimitAllowed.value = false; // free for everyone; the rate limit denies
     const res = await receiptsApp.request('/budgets/b1/receipts/tax-report');
     expect(res.status).toBe(429);
   });

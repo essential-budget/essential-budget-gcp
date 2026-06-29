@@ -4,7 +4,9 @@
  *
  * Proves the real full-text behavior the capturing-mock unit test cannot:
  *   - title/instructions match via the generated `search_vector`;
- *   - ingredient-name match via the recipe_ingredients join;
+ *   - partial words match via the `ILIKE '%q%'` substring fallback ("panc" ->
+ *     "Banana Pancakes"), which whole-word tsquery lexemes alone never catch;
+ *   - ingredient-name match via the recipe_ingredients join (whole word + substring);
  *   - archived recipes are excluded;
  *   - results are budget-scoped (RLS): a read member can search, a non-member
  *     gets nothing, and another budget's recipes never leak in.
@@ -115,9 +117,18 @@ afterEach(() => {
 
 describe('searchRecipes (full-text + RLS)', () => {
   test('matches by title, excluding archived, other budgets, and non-matches', async () => {
-    const titles = (await repo(ownerId).searchRecipes(ownerId, budgetId, 'pancake')).map(
-      (r) => r.title,
-    );
+    const titles = (
+      await repo(ownerId).searchRecipes(ownerId, budgetId, 'pancake')
+    ).map((r) => r.title);
+    expect(titles).toEqual(['Banana Pancakes']);
+  });
+
+  test('matches a partial word via the ILIKE fallback ("panc" -> Banana Pancakes)', async () => {
+    // "panc" is not a tsquery lexeme of "pancakes", so this only matches through
+    // the substring fallback - the exact case a user hits typing into the box.
+    const titles = (
+      await repo(ownerId).searchRecipes(ownerId, budgetId, 'panc')
+    ).map((r) => r.title);
     expect(titles).toEqual(['Banana Pancakes']);
   });
 
@@ -126,6 +137,22 @@ describe('searchRecipes (full-text + RLS)', () => {
       await repo(ownerId).searchRecipes(ownerId, budgetId, 'buttermilk')
     ).map((r) => r.title);
     expect(titles).toEqual(['Weekend Brunch']);
+  });
+
+  test('matches a partial ingredient name via the ILIKE fallback ("butter")', async () => {
+    const titles = (
+      await repo(ownerId).searchRecipes(ownerId, budgetId, 'butter')
+    ).map((r) => r.title);
+    expect(titles).toEqual(['Weekend Brunch']);
+  });
+
+  test('a partial word in another budget never leaks across the RLS boundary', async () => {
+    // "Outsider Pancakes" lives in otherBudgetId; the substring fallback must not
+    // surface it for this budget's caller (scoping happens before matching).
+    const titles = (
+      await repo(ownerId).searchRecipes(ownerId, budgetId, 'outsider')
+    ).map((r) => r.title);
+    expect(titles).toEqual([]);
   });
 
   test('a read member (viewer) can search the budget', async () => {

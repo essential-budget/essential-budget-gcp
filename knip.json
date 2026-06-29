@@ -6,9 +6,7 @@
         "test-scripts/**/*.{js,ts}",
         "*.{js,ts}"
       ],
-      "ignore": [
-        "**/*.d.ts"
-      ]
+      "ignore": ["**/*.d.ts"]
     },
     "apps/backend": {
       "entry": [
@@ -17,12 +15,8 @@
         "src/db/migrate.ts",
         "src/db/seed.ts"
       ],
-      "project": [
-        "src/**/*.{ts,tsx}!"
-      ],
-      "ignore": [
-        "src/db/types.generated.ts"
-      ]
+      "project": ["src/**/*.{ts,tsx}!"],
+      "ignore": ["src/db/types.generated.ts"]
     },
     "apps/mobile": {
       "entry": [
@@ -32,17 +26,11 @@
         "vite.config.ts",
         "cypress.config.ts"
       ],
-      "project": [
-        "src/**/*.{ts,tsx}!"
-      ]
+      "project": ["src/**/*.{ts,tsx}!"]
     },
     "packages/shared": {
-      "entry": [
-        "src/index.ts"
-      ],
-      "project": [
-        "src/**/*.{ts,tsx}!"
-      ]
+      "entry": ["src/index.ts"],
+      "project": ["src/**/*.{ts,tsx}!"]
     }
   },
   "ignore": [
@@ -53,12 +41,7 @@
     "apps/backend/dist/**",
     "apps/mobile/dist/**"
   ],
-  "ignoreBinaries": [
-    "docker",
-    "gcloud",
-    "firebase",
-    "bun"
-  ],
+  "ignoreBinaries": ["docker", "gcloud", "firebase", "bun"],
   "ignoreDependencies": [
     "bun-types",
     "eslint-config-prettier",

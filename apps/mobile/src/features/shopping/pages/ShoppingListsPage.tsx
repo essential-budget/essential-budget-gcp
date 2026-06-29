@@ -16,6 +16,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useParams } from 'react-router';
 import {
   IonContent,
+  IonHeader,
   IonIcon,
   IonItem,
   IonItemOption,
@@ -153,10 +154,9 @@ const ShoppingListsPage: React.FC = () => {
 
   return (
     <IonPage>
-      <IonContent className="shopping-page eb-content-narrow">
+      <IonHeader className="ion-no-border">
         <EBToolbar
           testId="shopping-lists-toolbar"
-          disableOverflow
           rightItems={[
             {
               id: 'create',
@@ -167,6 +167,8 @@ const ShoppingListsPage: React.FC = () => {
             },
           ]}
         />
+      </IonHeader>
+      <IonContent className="shopping-page">
         {isLoading && lists === null ? (
           <DelayedSpinner delay={0} />
         ) : error ? (

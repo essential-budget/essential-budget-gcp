@@ -81,7 +81,7 @@ test.describe('Receipts as a read-only collaborator', () => {
     // Detail opens read-only on its full-page route; the computed tax rate
     // proves the viewer's detail + lines fetch succeeded (field values live in
     // inputs, not text content).
-    await row.click();
+    await row.getByRole('button', { name: /^Open / }).click();
     const detailToolbar = strangerPage.locator(
       '[data-testid="receipt-detail-toolbar"]:visible',
     );

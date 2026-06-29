@@ -24,9 +24,23 @@
  *    - Only owners can manage sharing
  */
 
-import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'bun:test';
+import {
+  describe,
+  it,
+  expect,
+  beforeAll,
+  afterAll,
+  beforeEach,
+} from 'bun:test';
 import { createTestUser, cleanupTestUsers } from './utils/test-auth';
-import { apiRequest, setUsernameForTestUser, acceptBudgetInvite, declineAndBlockBudgetInvite, rejectBudgetInvite, db } from './utils/test-helpers';
+import {
+  apiRequest,
+  setUsernameForTestUser,
+  acceptBudgetInvite,
+  declineAndBlockBudgetInvite,
+  rejectBudgetInvite,
+  db,
+} from './utils/test-helpers';
 import type { TestUser } from './utils/test-auth';
 
 describe('Budget Sharing Security Tests', () => {
@@ -45,14 +59,15 @@ describe('Budget Sharing Security Tests', () => {
     await db.cleanupTestUsers();
 
     // Create test users in parallel to avoid timeout under load
-    [premiumOwner, premiumOwner2, freeUser, editor, viewer, outsider] = await Promise.all([
-      createTestUser({ displayName: 'Premium Owner 1' }),
-      createTestUser({ displayName: 'Premium Owner 2' }),
-      createTestUser({ displayName: 'Free User' }),
-      createTestUser({ displayName: 'Editor User' }),
-      createTestUser({ displayName: 'Viewer User' }),
-      createTestUser({ displayName: 'Outsider User' }),
-    ]);
+    [premiumOwner, premiumOwner2, freeUser, editor, viewer, outsider] =
+      await Promise.all([
+        createTestUser({ displayName: 'Premium Owner 1' }),
+        createTestUser({ displayName: 'Premium Owner 2' }),
+        createTestUser({ displayName: 'Free User' }),
+        createTestUser({ displayName: 'Editor User' }),
+        createTestUser({ displayName: 'Viewer User' }),
+        createTestUser({ displayName: 'Outsider User' }),
+      ]);
 
     // Set usernames (required for sharing) - this also creates PG users via login
     await Promise.all([
@@ -78,7 +93,14 @@ describe('Budget Sharing Security Tests', () => {
   });
 
   afterAll(async () => {
-    await cleanupTestUsers([premiumOwner, premiumOwner2, freeUser, editor, viewer, outsider]);
+    await cleanupTestUsers([
+      premiumOwner,
+      premiumOwner2,
+      freeUser,
+      editor,
+      viewer,
+      outsider,
+    ]);
     await db.close();
   });
 
@@ -138,7 +160,9 @@ describe('Budget Sharing Security Tests', () => {
         });
 
         expect(response.status).toBe(403);
-        expect((response.data as { code?: string }).code).toBe('PREMIUM_REQUIRED');
+        expect((response.data as { code?: string }).code).toBe(
+          'PREMIUM_REQUIRED',
+        );
       });
     });
 
@@ -162,7 +186,9 @@ describe('Budget Sharing Security Tests', () => {
         });
 
         expect(response.status).toBe(400);
-        expect((response.data as { code?: string }).code).toBe('NON_PREMIUM_OWNER');
+        expect((response.data as { code?: string }).code).toBe(
+          'NON_PREMIUM_OWNER',
+        );
       });
 
       it('should prevent inviting non-premium user as owner', async () => {
@@ -174,7 +200,9 @@ describe('Budget Sharing Security Tests', () => {
         });
 
         expect(response.status).toBe(400);
-        expect((response.data as { code?: string }).code).toBe('NON_PREMIUM_OWNER');
+        expect((response.data as { code?: string }).code).toBe(
+          'NON_PREMIUM_OWNER',
+        );
       });
 
       it('should allow inviting premium user as owner', async () => {
@@ -228,8 +256,12 @@ describe('Budget Sharing Security Tests', () => {
         });
 
         expect(response.status).toBe(403);
-        expect((response.data as { code?: string }).code).toBe('CANNOT_MODIFY_OWNER');
-        expect((response.data as { error?: string }).error).toContain('other owners');
+        expect((response.data as { code?: string }).code).toBe(
+          'CANNOT_MODIFY_OWNER',
+        );
+        expect((response.data as { error?: string }).error).toContain(
+          'other owners',
+        );
       });
 
       it('should prevent owner from changing another owner to viewer', async () => {
@@ -241,7 +273,9 @@ describe('Budget Sharing Security Tests', () => {
         });
 
         expect(response.status).toBe(403);
-        expect((response.data as { code?: string }).code).toBe('CANNOT_MODIFY_OWNER');
+        expect((response.data as { code?: string }).code).toBe(
+          'CANNOT_MODIFY_OWNER',
+        );
       });
     });
 
@@ -254,8 +288,12 @@ describe('Budget Sharing Security Tests', () => {
         });
 
         expect(response.status).toBe(403);
-        expect((response.data as { code?: string }).code).toBe('CANNOT_REMOVE_OWNER');
-        expect((response.data as { error?: string }).error).toContain('cannot remove other owners');
+        expect((response.data as { code?: string }).code).toBe(
+          'CANNOT_REMOVE_OWNER',
+        );
+        expect((response.data as { error?: string }).error).toContain(
+          'cannot remove other owners',
+        );
       });
     });
 
@@ -335,8 +373,12 @@ describe('Budget Sharing Security Tests', () => {
         });
 
         expect(response.status).toBe(400);
-        expect((response.data as { code?: string }).code).toBe('LAST_OWNER_DEMOTION');
-        expect((response.data as { error?: string }).error).toContain('only owner');
+        expect((response.data as { code?: string }).code).toBe(
+          'LAST_OWNER_DEMOTION',
+        );
+        expect((response.data as { error?: string }).error).toContain(
+          'only owner',
+        );
       });
 
       it('should prevent last owner from demoting themselves to viewer', async () => {
@@ -348,7 +390,9 @@ describe('Budget Sharing Security Tests', () => {
         });
 
         expect(response.status).toBe(400);
-        expect((response.data as { code?: string }).code).toBe('LAST_OWNER_DEMOTION');
+        expect((response.data as { code?: string }).code).toBe(
+          'LAST_OWNER_DEMOTION',
+        );
       });
     });
 
@@ -361,8 +405,12 @@ describe('Budget Sharing Security Tests', () => {
         });
 
         expect(response.status).toBe(400);
-        expect((response.data as { code?: string }).code).toBe('LAST_OWNER_LEAVE');
-        expect((response.data as { error?: string }).error).toContain('only owner');
+        expect((response.data as { code?: string }).code).toBe(
+          'LAST_OWNER_LEAVE',
+        );
+        expect((response.data as { error?: string }).error).toContain(
+          'only owner',
+        );
       });
     });
 
@@ -417,7 +465,9 @@ describe('Budget Sharing Security Tests', () => {
         body: { email: editor.email, permission: 'edit' },
       });
       if (editorShare.status !== 201) {
-        throw new Error(`Failed to share with editor: ${editorShare.status} ${JSON.stringify(editorShare.data)}`);
+        throw new Error(
+          `Failed to share with editor: ${editorShare.status} ${JSON.stringify(editorShare.data)}`,
+        );
       }
 
       const viewerShare = await apiRequest({
@@ -427,7 +477,9 @@ describe('Budget Sharing Security Tests', () => {
         body: { email: viewer.email, permission: 'view' },
       });
       if (viewerShare.status !== 201) {
-        throw new Error(`Failed to share with viewer: ${viewerShare.status} ${JSON.stringify(viewerShare.data)}`);
+        throw new Error(
+          `Failed to share with viewer: ${viewerShare.status} ${JSON.stringify(viewerShare.data)}`,
+        );
       }
 
       const editorAccepted = await acceptBudgetInvite(editor, budgetId);
@@ -615,7 +667,10 @@ describe('Budget Sharing Security Tests', () => {
           method: 'POST',
           path: `/api/budgets/${budgetId}/share`,
           user: premiumOwner,
-          body: { email: `sharelimit-test-${i}@example.com`, permission: 'view' },
+          body: {
+            email: `sharelimit-test-${i}@example.com`,
+            permission: 'view',
+          },
         });
         expect(response.status).toBe(201);
       }
@@ -625,11 +680,16 @@ describe('Budget Sharing Security Tests', () => {
         method: 'POST',
         path: `/api/budgets/${budgetId}/share`,
         user: premiumOwner,
-        body: { email: 'sharelimit-test-extra@example.com', permission: 'view' },
+        body: {
+          email: 'sharelimit-test-extra@example.com',
+          permission: 'view',
+        },
       });
 
       expect(response.status).toBe(400);
-      expect((response.data as { error?: string }).error).toContain('sharing limit');
+      expect((response.data as { error?: string }).error).toContain(
+        'sharing limit',
+      );
     });
 
     it('should reject re-invite of a rejected user when budget is at the share cap (KEEP 2)', async () => {
@@ -662,7 +722,10 @@ describe('Budget Sharing Security Tests', () => {
           method: 'POST',
           path: `/api/budgets/${budgetId}/share`,
           user: premiumOwner,
-          body: { email: `keep2-cap-filler-${i}-${Date.now()}@example.com`, permission: 'view' },
+          body: {
+            email: `keep2-cap-filler-${i}-${Date.now()}@example.com`,
+            permission: 'view',
+          },
         });
         expect(r.status).toBe(201);
       }
@@ -679,7 +742,9 @@ describe('Budget Sharing Security Tests', () => {
       });
 
       expect(reinvite.status).toBe(400);
-      expect((reinvite.data as { error?: string }).error).toContain('sharing limit');
+      expect((reinvite.data as { error?: string }).error).toContain(
+        'sharing limit',
+      );
 
       // 4. Editor's rejected_at must NOT have been cleared. Confirm by
       //    fetching pending invites for the editor: there should be no
@@ -740,13 +805,17 @@ describe('Budget Sharing Security Tests', () => {
       expect(newlyPending).toBeDefined();
 
       // 4. Active share count visible to the owner: owner + editor = 2.
-      const ownerShares = await apiRequest<Array<{ shared_with_email: string }>>({
+      const ownerShares = await apiRequest<
+        Array<{ shared_with_email: string }>
+      >({
         method: 'GET',
         path: `/api/budgets/${budgetId}/shares`,
         user: premiumOwner,
       });
       expect(ownerShares.status).toBe(200);
-      expect(ownerShares.data.find((s) => s.shared_with_email === editor.email)).toBeDefined();
+      expect(
+        ownerShares.data.find((s) => s.shared_with_email === editor.email),
+      ).toBeDefined();
     });
   });
 
@@ -827,7 +896,9 @@ describe('Budget Sharing Security Tests', () => {
       // Due to SELECT FOR UPDATE, exactly one should fail
       const failedResult = result1.status === 400 ? result1 : result2;
       if (failedResult.status === 400) {
-        expect((failedResult.data as { code?: string }).code).toBe('LAST_OWNER_LEAVE');
+        expect((failedResult.data as { code?: string }).code).toBe(
+          'LAST_OWNER_LEAVE',
+        );
       }
     });
   });
@@ -841,7 +912,7 @@ describe('Budget Sharing Security Tests', () => {
       budgetId = await createTestBudget(premiumOwner);
     });
 
-    it('should remove the invite from the inviter\'s share list and free up the slot', async () => {
+    it("should remove the invite from the inviter's share list and free up the slot", async () => {
       // The owner invites someone, the recipient picks "Decline & block user"
       // on the budget invite. The row must come off the inviter's share list
       // (otherwise it counts toward the 5-of-5 cap forever) but the recipient
@@ -854,22 +925,30 @@ describe('Budget Sharing Security Tests', () => {
         body: { email: editor.email, permission: 'edit' },
       });
 
-      const beforeShares = await apiRequest<Array<{ shared_with_email: string }>>({
+      const beforeShares = await apiRequest<
+        Array<{ shared_with_email: string }>
+      >({
         method: 'GET',
         path: `/api/budgets/${budgetId}/shares`,
         user: premiumOwner,
       });
-      expect(beforeShares.data.find((s) => s.shared_with_email === editor.email)).toBeDefined();
+      expect(
+        beforeShares.data.find((s) => s.shared_with_email === editor.email),
+      ).toBeDefined();
 
       const blocked = await declineAndBlockBudgetInvite(editor, budgetId);
       expect(blocked).toBe(true);
 
-      const afterShares = await apiRequest<Array<{ shared_with_email: string }>>({
+      const afterShares = await apiRequest<
+        Array<{ shared_with_email: string }>
+      >({
         method: 'GET',
         path: `/api/budgets/${budgetId}/shares`,
         user: premiumOwner,
       });
-      expect(afterShares.data.find((s) => s.shared_with_email === editor.email)).toBeUndefined();
+      expect(
+        afterShares.data.find((s) => s.shared_with_email === editor.email),
+      ).toBeUndefined();
     });
 
     it('should let the inviter fill the share list back up to 5 after a Decline & block', async () => {
@@ -907,7 +986,9 @@ describe('Budget Sharing Security Tests', () => {
       // Owner row + 4 fillers = 5 (matches UI "5 of 5" display).
       // The rejected editor row is filtered out by `rejected_at IS NULL`.
       expect(sharesNow.data.length).toBe(5);
-      expect(sharesNow.data.find((s) => s.shared_with_email === editor.email)).toBeUndefined();
+      expect(
+        sharesNow.data.find((s) => s.shared_with_email === editor.email),
+      ).toBeUndefined();
     });
   });
 
@@ -938,8 +1019,12 @@ describe('Budget Sharing Security Tests', () => {
       });
 
       expect(response.status).toBe(400);
-      expect((response.data as { code?: string }).code).toBe('SHARED_BUDGET_RESTRICTION');
-      expect((response.data as { error?: string }).error).toContain('Shared budgets cannot be made public');
+      expect((response.data as { code?: string }).code).toBe(
+        'SHARED_BUDGET_RESTRICTION',
+      );
+      expect((response.data as { error?: string }).error).toContain(
+        'Shared budgets cannot be made public',
+      );
     });
 
     it('should prevent making budget with multiple owners public', async () => {
@@ -960,7 +1045,9 @@ describe('Budget Sharing Security Tests', () => {
       });
 
       expect(response.status).toBe(400);
-      expect((response.data as { code?: string }).code).toBe('SHARED_BUDGET_RESTRICTION');
+      expect((response.data as { code?: string }).code).toBe(
+        'SHARED_BUDGET_RESTRICTION',
+      );
     });
 
     it('should prevent making budget with pending invites public', async () => {
@@ -980,7 +1067,9 @@ describe('Budget Sharing Security Tests', () => {
       });
 
       expect(response.status).toBe(400);
-      expect((response.data as { code?: string }).code).toBe('SHARED_BUDGET_RESTRICTION');
+      expect((response.data as { code?: string }).code).toBe(
+        'SHARED_BUDGET_RESTRICTION',
+      );
     });
 
     it('should allow making budget public when not shared', async () => {
@@ -1023,7 +1112,9 @@ describe('Budget Sharing Security Tests', () => {
       });
 
       // Check notifications
-      const notifResponse = await apiRequest<{ notifications: Array<{ type: string }> }>({
+      const notifResponse = await apiRequest<{
+        notifications: Array<{ type: string }>;
+      }>({
         method: 'GET',
         path: '/api/notifications',
         user: editor,
@@ -1054,7 +1145,9 @@ describe('Budget Sharing Security Tests', () => {
       });
 
       // Check notifications
-      const notifResponse = await apiRequest<{ notifications: Array<{ type: string }> }>({
+      const notifResponse = await apiRequest<{
+        notifications: Array<{ type: string }>;
+      }>({
         method: 'GET',
         path: '/api/notifications',
         user: editor,

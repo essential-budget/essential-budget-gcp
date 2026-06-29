@@ -12,19 +12,39 @@
  * - Link/unlink endpoint RLS
  */
 
-import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'bun:test';
-import { createTestUser, cleanupTestUsers, type TestUser } from './utils/test-auth';
+import {
+  describe,
+  it,
+  expect,
+  beforeAll,
+  afterAll,
+  beforeEach,
+} from 'bun:test';
+import {
+  createTestUser,
+  cleanupTestUsers,
+  type TestUser,
+} from './utils/test-auth';
 import { setUsernameForTestUser, db, redis } from './utils/test-helpers';
 import postgres from 'postgres';
 
-const BASE_URL = process.env.API_URL || (process.env.TEST_PORT ? `http://localhost:${process.env.TEST_PORT}` : 'http://localhost:3456');
+const BASE_URL =
+  process.env.API_URL ||
+  (process.env.TEST_PORT
+    ? `http://localhost:${process.env.TEST_PORT}`
+    : 'http://localhost:3456');
 
 let sql: ReturnType<typeof postgres>;
 
 function getTestDb(): ReturnType<typeof postgres> {
   if (!sql) {
-    const databaseUrl = process.env.DATABASE_URL || 'postgresql://localhost:5432/my_eb_app_test';
-    sql = postgres(databaseUrl, { max: 3, idle_timeout: 10, connect_timeout: 10 });
+    const databaseUrl =
+      process.env.DATABASE_URL || 'postgresql://localhost:5432/my_eb_app_test';
+    sql = postgres(databaseUrl, {
+      max: 3,
+      idle_timeout: 10,
+      connect_timeout: 10,
+    });
   }
   return sql;
 }
@@ -53,9 +73,16 @@ async function apiCall(options: {
     data = await response.text();
   }
 
-  if (options.expectedStatus !== undefined && response.status !== options.expectedStatus) {
-    const detail = typeof data === 'object' ? JSON.stringify(data, null, 2) : data;
-    console.log(`Expected ${options.expectedStatus}, got ${response.status}:`, detail);
+  if (
+    options.expectedStatus !== undefined &&
+    response.status !== options.expectedStatus
+  ) {
+    const detail =
+      typeof data === 'object' ? JSON.stringify(data, null, 2) : data;
+    console.log(
+      `Expected ${options.expectedStatus}, got ${response.status}:`,
+      detail,
+    );
     expect(response.status).toBe(options.expectedStatus);
   }
 
@@ -83,8 +110,22 @@ async function seedPlaidData(pgUserId: string): Promise<{
 
   // Recurring streams
   const streams = [
-    { streamId: 'stream-netflix', merchant: 'Netflix', freq: 'MONTHLY', amount: 1599, type: 'outflow', category: 'ENTERTAINMENT' },
-    { streamId: 'stream-salary', merchant: 'Employer Inc', freq: 'BIWEEKLY', amount: 300000, type: 'inflow', category: 'INCOME' },
+    {
+      streamId: 'stream-netflix',
+      merchant: 'Netflix',
+      freq: 'MONTHLY',
+      amount: 1599,
+      type: 'outflow',
+      category: 'ENTERTAINMENT',
+    },
+    {
+      streamId: 'stream-salary',
+      merchant: 'Employer Inc',
+      freq: 'BIWEEKLY',
+      amount: 300000,
+      type: 'inflow',
+      category: 'INCOME',
+    },
   ];
 
   for (const s of streams) {
@@ -176,7 +217,9 @@ async function cleanupPlaidData(pgUserId: string): Promise<void> {
 
 async function getPostgresUserId(firebaseUid: string): Promise<string> {
   const testDb = getTestDb();
-  const [user] = await testDb<Array<{ id: string }>>`SELECT id FROM users WHERE firebase_uid = ${firebaseUid}`;
+  const [user] = await testDb<
+    Array<{ id: string }>
+  >`SELECT id FROM users WHERE firebase_uid = ${firebaseUid}`;
   return user.id;
 }
 
@@ -186,7 +229,10 @@ describe('Plaid Budget Analysis', () => {
 
   beforeAll(async () => {
     await db.cleanupTestUsers();
-    testUser = await createTestUser({ email: 'test-plaid-analysis@test.com', displayName: 'Plaid Analysis Test User' });
+    testUser = await createTestUser({
+      email: 'test-plaid-analysis@test.com',
+      displayName: 'Plaid Analysis Test User',
+    });
     await setUsernameForTestUser(testUser);
     await db.grantPremiumByFirebaseUid(testUser.uid);
     pgUserId = await getPostgresUserId(testUser.uid);
@@ -214,7 +260,12 @@ describe('Plaid Budget Analysis', () => {
   describe('POST /api/budgets/:budgetId/analyze', () => {
     it('should return analysis with structured response', async () => {
       const { plaidAccountId } = await seedPlaidData(pgUserId);
-      const budgetId = await createPlaidLinkedBudget(pgUserId, testUser.token, plaidAccountId, 'Analysis Test');
+      const budgetId = await createPlaidLinkedBudget(
+        pgUserId,
+        testUser.token,
+        plaidAccountId,
+        'Analysis Test',
+      );
 
       const response = await apiCall({
         method: 'POST',
@@ -299,10 +350,30 @@ describe('Plaid Budget Analysis', () => {
         token: testUser.token,
         body: {
           transactions: [
-            { accountName: 'Checking', date: '2026-03-01', description: 'Netflix', amount: -1599 },
-            { accountName: 'Checking', date: '2026-03-08', description: 'Spotify', amount: -999 },
-            { accountName: 'Checking', date: '2026-03-15', description: 'Netflix', amount: -1599 },
-            { accountName: 'Checking', date: '2026-02-01', description: 'Netflix', amount: -1599 },
+            {
+              accountName: 'Checking',
+              date: '2026-03-01',
+              description: 'Netflix',
+              amount: -1599,
+            },
+            {
+              accountName: 'Checking',
+              date: '2026-03-08',
+              description: 'Spotify',
+              amount: -999,
+            },
+            {
+              accountName: 'Checking',
+              date: '2026-03-15',
+              description: 'Netflix',
+              amount: -1599,
+            },
+            {
+              accountName: 'Checking',
+              date: '2026-02-01',
+              description: 'Netflix',
+              amount: -1599,
+            },
           ],
         },
       });
@@ -353,7 +424,12 @@ describe('Plaid Budget Analysis', () => {
         token: testUser.token,
         body: {
           transactions: [
-            { accountName: '', date: '2026-03-01', description: 'Netflix', amount: -1599 }, // empty accountName
+            {
+              accountName: '',
+              date: '2026-03-01',
+              description: 'Netflix',
+              amount: -1599,
+            }, // empty accountName
           ],
         },
       });
@@ -368,7 +444,12 @@ describe('Plaid Budget Analysis', () => {
 
     it('rejects promptOnly=true on the deterministic Plaid path (no AI prompt generated)', async () => {
       const { plaidAccountId } = await seedPlaidData(pgUserId);
-      const budgetId = await createPlaidLinkedBudget(pgUserId, testUser.token, plaidAccountId, 'Prompt Only Test');
+      const budgetId = await createPlaidLinkedBudget(
+        pgUserId,
+        testUser.token,
+        plaidAccountId,
+        'Prompt Only Test',
+      );
 
       const response = await apiCall({
         method: 'POST',
@@ -408,7 +489,12 @@ describe('Plaid Budget Analysis', () => {
         token: testUser.token,
         body: {
           transactions: [
-            { accountName: 'Checking', date: '2026-03-01', description: 'Netflix', amount: -1599 },
+            {
+              accountName: 'Checking',
+              date: '2026-03-01',
+              description: 'Netflix',
+              amount: -1599,
+            },
           ],
         },
       });
@@ -443,7 +529,12 @@ describe('Plaid Budget Analysis', () => {
       });
 
       const transactions = [
-        { accountName: 'Savings', date: '2026-03-01', description: 'Test', amount: -500 },
+        {
+          accountName: 'Savings',
+          date: '2026-03-01',
+          description: 'Test',
+          amount: -500,
+        },
       ];
 
       const response1 = await apiCall({
@@ -473,15 +564,29 @@ describe('Plaid Budget Analysis', () => {
   describe('Budget deletion preserves Plaid items', () => {
     it('should keep plaid_items after budget deletion', async () => {
       const { plaidItemId, plaidAccountId } = await seedPlaidData(pgUserId);
-      const budgetId = await createPlaidLinkedBudget(pgUserId, testUser.token, plaidAccountId, 'Delete Test');
+      const budgetId = await createPlaidLinkedBudget(
+        pgUserId,
+        testUser.token,
+        plaidAccountId,
+        'Delete Test',
+      );
 
-      await apiCall({ method: 'DELETE', path: `/api/budgets/${budgetId}`, token: testUser.token, expectedStatus: 200 });
+      await apiCall({
+        method: 'DELETE',
+        path: `/api/budgets/${budgetId}`,
+        token: testUser.token,
+        expectedStatus: 200,
+      });
 
       const testDb = getTestDb();
-      const [plaidItem] = await testDb<Array<{ id: string }>>`SELECT id FROM plaid_items WHERE id = ${plaidItemId}::uuid`;
+      const [plaidItem] = await testDb<
+        Array<{ id: string }>
+      >`SELECT id FROM plaid_items WHERE id = ${plaidItemId}::uuid`;
       expect(plaidItem).toBeDefined();
 
-      const [plaidAccount] = await testDb<Array<{ budget_account_id: string | null }>>`
+      const [plaidAccount] = await testDb<
+        Array<{ budget_account_id: string | null }>
+      >`
         SELECT budget_account_id FROM plaid_accounts WHERE id = ${plaidAccountId}::uuid
       `;
       expect(plaidAccount).toBeDefined();
@@ -496,7 +601,12 @@ describe('Plaid Budget Analysis', () => {
   describe('plaid_data_present one-way flag', () => {
     it('should not allow setting plaid_data_present back to false', async () => {
       const { plaidAccountId } = await seedPlaidData(pgUserId);
-      const budgetId = await createPlaidLinkedBudget(pgUserId, testUser.token, plaidAccountId, 'Flag Test');
+      const budgetId = await createPlaidLinkedBudget(
+        pgUserId,
+        testUser.token,
+        plaidAccountId,
+        'Flag Test',
+      );
 
       const testDb = getTestDb();
       await testDb`UPDATE budgets SET plaid_data_present = false WHERE id = ${budgetId}::uuid`;
@@ -515,12 +625,19 @@ describe('Plaid Budget Analysis', () => {
   describe('Subscription cancellation Plaid cleanup', () => {
     it('should disconnect Plaid data when subscription is cancelled', async () => {
       const { plaidAccountId } = await seedPlaidData(pgUserId);
-      const budgetId = await createPlaidLinkedBudget(pgUserId, testUser.token, plaidAccountId, 'Cancel Test');
+      const budgetId = await createPlaidLinkedBudget(
+        pgUserId,
+        testUser.token,
+        plaidAccountId,
+        'Cancel Test',
+      );
 
       const testDb = getTestDb();
 
       // Verify link exists
-      const [accountBefore] = await testDb<Array<{ plaid_account_id: string | null }>>`
+      const [accountBefore] = await testDb<
+        Array<{ plaid_account_id: string | null }>
+      >`
         SELECT plaid_account_id FROM accounts WHERE budget_id = ${budgetId}::uuid AND plaid_account_id IS NOT NULL LIMIT 1
       `;
       expect(accountBefore.plaid_account_id).toBeTruthy();
@@ -534,12 +651,16 @@ describe('Plaid Budget Analysis', () => {
       await testDb`DELETE FROM plaid_items WHERE user_id = ${pgUserId}::uuid`;
 
       // Verify cleanup
-      const [accountAfter] = await testDb<Array<{ plaid_account_id: string | null }>>`
+      const [accountAfter] = await testDb<
+        Array<{ plaid_account_id: string | null }>
+      >`
         SELECT plaid_account_id FROM accounts WHERE budget_id = ${budgetId}::uuid LIMIT 1
       `;
       expect(accountAfter.plaid_account_id).toBeNull();
 
-      const plaidItems = await testDb<Array<{ id: string }>>`SELECT id FROM plaid_items WHERE user_id = ${pgUserId}::uuid`;
+      const plaidItems = await testDb<
+        Array<{ id: string }>
+      >`SELECT id FROM plaid_items WHERE user_id = ${pgUserId}::uuid`;
       expect(plaidItems).toHaveLength(0);
 
       // plaid_data_present stays true
@@ -549,7 +670,12 @@ describe('Plaid Budget Analysis', () => {
       expect(budget.plaid_data_present).toBe(true);
 
       // Budget still accessible
-      const budgetResponse = await apiCall({ method: 'GET', path: `/api/budgets/${budgetId}`, token: testUser.token, expectedStatus: 200 });
+      const budgetResponse = await apiCall({
+        method: 'GET',
+        path: `/api/budgets/${budgetId}`,
+        token: testUser.token,
+        expectedStatus: 200,
+      });
       expect(budgetResponse.data.id).toBe(budgetId);
     });
   });
@@ -562,12 +688,27 @@ describe('Plaid Budget Analysis', () => {
     it('should reject linking to another users budget account', async () => {
       const { plaidAccountId } = await seedPlaidData(pgUserId);
 
-      const testUser2 = await createTestUser({ email: 'test-plaid-rls@test.com', displayName: 'Plaid RLS Test User' });
+      const testUser2 = await createTestUser({
+        email: 'test-plaid-rls@test.com',
+        displayName: 'Plaid RLS Test User',
+      });
       await setUsernameForTestUser(testUser2);
       await db.grantPremiumByFirebaseUid(testUser2.uid);
 
-      const user2Budget = await apiCall({ method: 'POST', path: '/api/budgets', token: testUser2.token, body: { nm: 'User2 Budget', cur: 'USD' }, expectedStatus: 201 });
-      const user2Account = await apiCall({ method: 'POST', path: `/api/budgets/${user2Budget.data.id}/accounts`, token: testUser2.token, body: { nm: 'User2 Checking', bal: 0, sort: 100 }, expectedStatus: 201 });
+      const user2Budget = await apiCall({
+        method: 'POST',
+        path: '/api/budgets',
+        token: testUser2.token,
+        body: { nm: 'User2 Budget', cur: 'USD' },
+        expectedStatus: 201,
+      });
+      const user2Account = await apiCall({
+        method: 'POST',
+        path: `/api/budgets/${user2Budget.data.id}/accounts`,
+        token: testUser2.token,
+        body: { nm: 'User2 Checking', bal: 0, sort: 100 },
+        expectedStatus: 201,
+      });
 
       const linkResponse = await apiCall({
         method: 'PUT',
@@ -590,8 +731,20 @@ describe('Plaid Budget Analysis', () => {
       const { plaidAccountId } = await seedPlaidData(pgUserId);
 
       // Create budget + account
-      const budgetResp = await apiCall({ method: 'POST', path: '/api/budgets', token: testUser.token, body: { nm: 'Link Atom Test', cur: 'USD' }, expectedStatus: 201 });
-      const accountResp = await apiCall({ method: 'POST', path: `/api/budgets/${budgetResp.data.id}/accounts`, token: testUser.token, body: { nm: 'Checking', bal: 0, sort: 100 }, expectedStatus: 201 });
+      const budgetResp = await apiCall({
+        method: 'POST',
+        path: '/api/budgets',
+        token: testUser.token,
+        body: { nm: 'Link Atom Test', cur: 'USD' },
+        expectedStatus: 201,
+      });
+      const accountResp = await apiCall({
+        method: 'POST',
+        path: `/api/budgets/${budgetResp.data.id}/accounts`,
+        token: testUser.token,
+        body: { nm: 'Checking', bal: 0, sort: 100 },
+        expectedStatus: 201,
+      });
       const budgetAccountId = accountResp.data.id;
 
       // Link via API
@@ -605,12 +758,16 @@ describe('Plaid Budget Analysis', () => {
 
       // Verify both sides are linked
       const testDb = getTestDb();
-      const [budgetAccount] = await testDb<Array<{ plaid_account_id: string | null }>>`
+      const [budgetAccount] = await testDb<
+        Array<{ plaid_account_id: string | null }>
+      >`
         SELECT plaid_account_id FROM accounts WHERE id = ${budgetAccountId}::uuid
       `;
       expect(budgetAccount.plaid_account_id).toBe(plaidAccountId);
 
-      const [plaidAccount] = await testDb<Array<{ budget_account_id: string | null }>>`
+      const [plaidAccount] = await testDb<
+        Array<{ budget_account_id: string | null }>
+      >`
         SELECT budget_account_id FROM plaid_accounts WHERE id = ${plaidAccountId}::uuid
       `;
       expect(plaidAccount.budget_account_id).toBe(budgetAccountId);
@@ -620,12 +777,19 @@ describe('Plaid Budget Analysis', () => {
       const { plaidAccountId } = await seedPlaidData(pgUserId);
 
       // Create linked budget
-      const budgetId = await createPlaidLinkedBudget(pgUserId, testUser.token, plaidAccountId, 'Unlink Atom Test');
+      const budgetId = await createPlaidLinkedBudget(
+        pgUserId,
+        testUser.token,
+        plaidAccountId,
+        'Unlink Atom Test',
+      );
 
       const testDb = getTestDb();
 
       // Verify links exist before unlink
-      const [linkedAccount] = await testDb<Array<{ id: string; plaid_account_id: string }>>`
+      const [linkedAccount] = await testDb<
+        Array<{ id: string; plaid_account_id: string }>
+      >`
         SELECT id, plaid_account_id FROM accounts WHERE budget_id = ${budgetId}::uuid AND plaid_account_id IS NOT NULL LIMIT 1
       `;
       expect(linkedAccount.plaid_account_id).toBe(plaidAccountId);
@@ -639,12 +803,16 @@ describe('Plaid Budget Analysis', () => {
       expect(unlinkResp.status).toBe(200);
 
       // Verify both sides are cleared
-      const [budgetAccountAfter] = await testDb<Array<{ plaid_account_id: string | null }>>`
+      const [budgetAccountAfter] = await testDb<
+        Array<{ plaid_account_id: string | null }>
+      >`
         SELECT plaid_account_id FROM accounts WHERE id = ${linkedAccount.id}::uuid
       `;
       expect(budgetAccountAfter.plaid_account_id).toBeNull();
 
-      const [plaidAccountAfter] = await testDb<Array<{ budget_account_id: string | null }>>`
+      const [plaidAccountAfter] = await testDb<
+        Array<{ budget_account_id: string | null }>
+      >`
         SELECT budget_account_id FROM plaid_accounts WHERE id = ${plaidAccountId}::uuid
       `;
       expect(plaidAccountAfter.budget_account_id).toBeNull();
@@ -670,17 +838,40 @@ describe('Plaid Budget Analysis', () => {
       }
 
       // Create budget with an item
-      const budgetResp = await apiCall({ method: 'POST', path: '/api/budgets', token: testUser.token, body: { nm: 'History Preserve Test', cur: 'USD' }, expectedStatus: 201 });
+      const budgetResp = await apiCall({
+        method: 'POST',
+        path: '/api/budgets',
+        token: testUser.token,
+        body: { nm: 'History Preserve Test', cur: 'USD' },
+        expectedStatus: 201,
+      });
       const budgetId = budgetResp.data.id;
 
-      const catResp = await apiCall({ method: 'POST', path: `/api/budgets/${budgetId}/categories`, token: testUser.token, body: { nm: 'Bills', typ: 'E', icn: 'Receipt' }, expectedStatus: 201 });
-      const accountResp = await apiCall({ method: 'POST', path: `/api/budgets/${budgetId}/accounts`, token: testUser.token, body: { nm: 'Checking', bal: 5000, sort: 100 }, expectedStatus: 201 });
+      const catResp = await apiCall({
+        method: 'POST',
+        path: `/api/budgets/${budgetId}/categories`,
+        token: testUser.token,
+        body: { nm: 'Bills', typ: 'E', icn: 'Receipt' },
+        expectedStatus: 201,
+      });
+      const accountResp = await apiCall({
+        method: 'POST',
+        path: `/api/budgets/${budgetId}/accounts`,
+        token: testUser.token,
+        body: { nm: 'Checking', bal: 5000, sort: 100 },
+        expectedStatus: 201,
+      });
 
       const itemResp = await apiCall({
         method: 'POST',
         path: `/api/budgets/${budgetId}/items`,
         token: testUser.token,
-        body: { nm: 'Netflix', act: accountResp.data.id, cat: catResp.data.id, sch: [{ amt: 1599, rep: true, dts: [15] }] },
+        body: {
+          nm: 'Netflix',
+          act: accountResp.data.id,
+          cat: catResp.data.id,
+          sch: [{ amt: 1599, rep: true, dts: [15] }],
+        },
         expectedStatus: 201,
       });
       const itemId = itemResp.data.id;
@@ -698,10 +889,17 @@ describe('Plaid Budget Analysis', () => {
       expect(historyBefore.item_id).toBe(itemId);
 
       // Delete the item
-      await apiCall({ method: 'DELETE', path: `/api/budgets/${budgetId}/items/${itemId}`, token: testUser.token, expectedStatus: 200 });
+      await apiCall({
+        method: 'DELETE',
+        path: `/api/budgets/${budgetId}/items/${itemId}`,
+        token: testUser.token,
+        expectedStatus: 200,
+      });
 
       // Verify history is preserved with item_id set to NULL (not cascaded)
-      const historyAfter = await testDb<Array<{ item_id: string | null; name: string }>>`
+      const historyAfter = await testDb<
+        Array<{ item_id: string | null; name: string }>
+      >`
         SELECT item_id, name FROM history WHERE budget_id = ${budgetId}::uuid AND name = 'Netflix'
       `;
       expect(historyAfter.length).toBeGreaterThan(0);
@@ -805,13 +1003,17 @@ describe('Plaid Budget Analysis', () => {
 
   describe('plaidRepo.deleteAccountByPlaidAccountId', () => {
     it('removes a Plaid account scoped to (user, item, plaidAccountId) and cascades synced transactions', async () => {
-      const { createPlaidRepository } = await import('../src/repositories/plaid.repository');
+      const { createPlaidRepository } = await import(
+        '../src/repositories/plaid.repository'
+      );
       const repo = createPlaidRepository();
 
       const { plaidItemId, plaidAccountId } = await seedPlaidData(pgUserId);
       const testDb = getTestDb();
       // Look up the bank-side account_id (varchar) we seeded.
-      const [{ account_id: bankAccountId }] = await testDb<Array<{ account_id: string }>>`
+      const [{ account_id: bankAccountId }] = await testDb<
+        Array<{ account_id: string }>
+      >`
         SELECT account_id FROM plaid_accounts WHERE id = ${plaidAccountId}::uuid
       `;
 
@@ -842,7 +1044,9 @@ describe('Plaid Budget Analysis', () => {
     });
 
     it('returns deleted=false and does not touch other accounts when the plaidAccountId does not match', async () => {
-      const { createPlaidRepository } = await import('../src/repositories/plaid.repository');
+      const { createPlaidRepository } = await import(
+        '../src/repositories/plaid.repository'
+      );
       const repo = createPlaidRepository();
 
       const { plaidItemId, plaidAccountId } = await seedPlaidData(pgUserId);
@@ -862,12 +1066,16 @@ describe('Plaid Budget Analysis', () => {
     });
 
     it('refuses to delete when the item belongs to a different user', async () => {
-      const { createPlaidRepository } = await import('../src/repositories/plaid.repository');
+      const { createPlaidRepository } = await import(
+        '../src/repositories/plaid.repository'
+      );
       const repo = createPlaidRepository();
 
       const { plaidItemId, plaidAccountId } = await seedPlaidData(pgUserId);
       const testDb = getTestDb();
-      const [{ account_id: bankAccountId }] = await testDb<Array<{ account_id: string }>>`
+      const [{ account_id: bankAccountId }] = await testDb<
+        Array<{ account_id: string }>
+      >`
         SELECT account_id FROM plaid_accounts WHERE id = ${plaidAccountId}::uuid
       `;
 
@@ -888,7 +1096,9 @@ describe('Plaid Budget Analysis', () => {
 
   describe('plaidRepo.createAccounts', () => {
     it('is idempotent for duplicate newly authorized Plaid accounts', async () => {
-      const { createPlaidRepository } = await import('../src/repositories/plaid.repository');
+      const { createPlaidRepository } = await import(
+        '../src/repositories/plaid.repository'
+      );
       const repo = createPlaidRepository();
 
       const { plaidItemId } = await seedPlaidData(pgUserId);

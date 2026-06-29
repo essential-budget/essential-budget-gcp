@@ -13,13 +13,24 @@
  * - DELETE /api/users/account - Full account deletion cascade
  */
 
-import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'bun:test';
+import {
+  describe,
+  it,
+  expect,
+  beforeAll,
+  afterAll,
+  beforeEach,
+} from 'bun:test';
 import { createTestUser, cleanupTestUsers } from './utils/test-auth';
-import { apiRequest, setUsernameForTestUser, acceptBudgetInvite, db } from './utils/test-helpers';
+import {
+  apiRequest,
+  setUsernameForTestUser,
+  acceptBudgetInvite,
+  db,
+} from './utils/test-helpers';
 import type { TestUser } from './utils/test-auth';
 
 describe('User Account Management', () => {
-
   let testUser: TestUser;
   let testUser2: TestUser;
 
@@ -48,7 +59,9 @@ describe('User Account Management', () => {
   describe('POST /api/users/login', () => {
     it('should create new user on first login', async () => {
       // Create a fresh test user for this test
-      const freshUser = await createTestUser({ displayName: 'Fresh Login User' });
+      const freshUser = await createTestUser({
+        displayName: 'Fresh Login User',
+      });
 
       const response = await apiRequest<{ id: string; eml?: string }>({
         method: 'POST',
@@ -97,7 +110,9 @@ describe('User Account Management', () => {
 
     it('should set timezone from X-Timezone header on new user', async () => {
       const timezone = 'America/Los_Angeles';
-      const freshUser = await createTestUser({ displayName: 'Timezone Test User' });
+      const freshUser = await createTestUser({
+        displayName: 'Timezone Test User',
+      });
 
       await apiRequest({
         method: 'POST',
@@ -123,9 +138,14 @@ describe('User Account Management', () => {
     });
 
     it('should store signup_country from X-Client-Region header', async () => {
-      const freshUser = await createTestUser({ displayName: 'Region Test User' });
+      const freshUser = await createTestUser({
+        displayName: 'Region Test User',
+      });
 
-      const response = await apiRequest<{ id: string; signup_country?: string }>({
+      const response = await apiRequest<{
+        id: string;
+        signup_country?: string;
+      }>({
         method: 'POST',
         path: '/api/users/login',
         user: freshUser,
@@ -174,7 +194,11 @@ describe('User Account Management', () => {
     });
 
     it('should return user profile', async () => {
-      const response = await apiRequest<{ id: string; eml?: string; nm?: string }>({
+      const response = await apiRequest<{
+        id: string;
+        eml?: string;
+        nm?: string;
+      }>({
         method: 'GET',
         path: '/api/users/profile',
         user: testUser,
@@ -263,7 +287,9 @@ describe('User Account Management', () => {
     });
 
     it('should return default settings for new user', async () => {
-      const freshUser = await createTestUser({ displayName: 'Settings New User' });
+      const freshUser = await createTestUser({
+        displayName: 'Settings New User',
+      });
 
       // Login to create user
       await apiRequest({
@@ -358,7 +384,9 @@ describe('User Account Management', () => {
     });
 
     it('should return free-tier subscription data for a non-premium user', async () => {
-      const freeUser = await createTestUser({ displayName: 'Bootstrap Free User' });
+      const freeUser = await createTestUser({
+        displayName: 'Bootstrap Free User',
+      });
 
       await apiRequest({
         method: 'POST',
@@ -483,7 +511,10 @@ describe('User Account Management', () => {
       });
 
       // Verify the other setting is preserved
-      const response = await apiRequest<{ aiEnabled?: boolean; maxEvtDay?: number | null }>({
+      const response = await apiRequest<{
+        aiEnabled?: boolean;
+        maxEvtDay?: number | null;
+      }>({
         method: 'GET',
         path: '/api/users/settings',
         user: testUser,
@@ -557,7 +588,9 @@ describe('User Account Management', () => {
     it('should return empty array when no sole-owned budgets', async () => {
       // testUser2 doesn't have any sole-owned budgets at this point
       // (the shared budget has testUser as original owner too)
-      const freshUser = await createTestUser({ displayName: 'No Budgets User' });
+      const freshUser = await createTestUser({
+        displayName: 'No Budgets User',
+      });
 
       await apiRequest({
         method: 'POST',
@@ -579,7 +612,9 @@ describe('User Account Management', () => {
     });
 
     it('should return budgets where user is only owner', async () => {
-      const response = await apiRequest<{ budgets: Array<{ id: string; name: string }> }>({
+      const response = await apiRequest<{
+        budgets: Array<{ id: string; name: string }>;
+      }>({
         method: 'GET',
         path: '/api/users/sole-owned-budgets',
         user: testUser,
@@ -589,12 +624,14 @@ describe('User Account Management', () => {
       expect(response.data.budgets).toBeArray();
 
       // Should include the sole-owned budget
-      const soleOwned = response.data.budgets.find(b => b.id === soleOwnedBudgetId);
+      const soleOwned = response.data.budgets.find(
+        (b) => b.id === soleOwnedBudgetId,
+      );
       expect(soleOwned).toBeDefined();
       expect(soleOwned?.name).toBe('Sole Owned Budget');
 
       // Should NOT include the shared budget (has multiple owners)
-      const shared = response.data.budgets.find(b => b.id === sharedBudgetId);
+      const shared = response.data.budgets.find((b) => b.id === sharedBudgetId);
       expect(shared).toBeUndefined();
     });
 
@@ -622,7 +659,9 @@ describe('User Account Management', () => {
 
       expect(response.status).toBe(200);
       // Should not include the budget where testUser is only a viewer
-      const viewerOnlyBudget = response.data.budgets.find(b => b.id === viewerBudget.data.id);
+      const viewerOnlyBudget = response.data.budgets.find(
+        (b) => b.id === viewerBudget.data.id,
+      );
       expect(viewerOnlyBudget).toBeUndefined();
     });
 
@@ -637,93 +676,109 @@ describe('User Account Management', () => {
   });
 
   describe('DELETE /api/users/account', () => {
-    it('should delete all user data and account', async () => {
-      // Create a fresh user for deletion test
-      const deleteUser = await createTestUser({ displayName: 'Delete Test User' });
+    it(
+      'should delete all user data and account',
+      async () => {
+        // Create a fresh user for deletion test
+        const deleteUser = await createTestUser({
+          displayName: 'Delete Test User',
+        });
 
-      // Login to create PG record
-      await apiRequest({
-        method: 'POST',
-        path: '/api/users/login',
-        user: deleteUser,
-        headers: { 'X-Client-Region': 'US' },
-      });
+        // Login to create PG record
+        await apiRequest({
+          method: 'POST',
+          path: '/api/users/login',
+          user: deleteUser,
+          headers: { 'X-Client-Region': 'US' },
+        });
 
-      // Create some data
-      const budgetResponse = await apiRequest<{ id: string }>({
-        method: 'POST',
-        path: '/api/budgets',
-        user: deleteUser,
-        body: { nm: 'Budget To Delete' },
-      });
-      const budgetId = budgetResponse.data.id;
+        // Create some data
+        const budgetResponse = await apiRequest<{ id: string }>({
+          method: 'POST',
+          path: '/api/budgets',
+          user: deleteUser,
+          body: { nm: 'Budget To Delete' },
+        });
+        const budgetId = budgetResponse.data.id;
 
-      // Create account within budget
-      const accountResponse = await apiRequest<{ id: string }>({
-        method: 'POST',
-        path: `/api/budgets/${budgetId}/accounts`,
-        user: deleteUser,
-        body: { nm: 'Account To Delete', bal: 1000, sort: 1 },
-      });
-      const accountId = accountResponse.data.id;
+        // Create account within budget
+        const accountResponse = await apiRequest<{ id: string }>({
+          method: 'POST',
+          path: `/api/budgets/${budgetId}/accounts`,
+          user: deleteUser,
+          body: { nm: 'Account To Delete', bal: 1000, sort: 1 },
+        });
+        const accountId = accountResponse.data.id;
 
-      // Create category
-      const categoryResponse = await apiRequest<{ id: string }>({
-        method: 'POST',
-        path: `/api/budgets/${budgetId}/categories`,
-        user: deleteUser,
-        body: { nm: 'Category To Delete', typ: 'E', icn: 'Wallet', clr: '#FF5733' },
-      });
+        // Create category
+        const categoryResponse = await apiRequest<{ id: string }>({
+          method: 'POST',
+          path: `/api/budgets/${budgetId}/categories`,
+          user: deleteUser,
+          body: {
+            nm: 'Category To Delete',
+            typ: 'E',
+            icn: 'Wallet',
+            clr: '#FF5733',
+          },
+        });
 
-      // Create item (requires both act and cat)
-      await apiRequest({
-        method: 'POST',
-        path: `/api/budgets/${budgetId}/items`,
-        user: deleteUser,
-        body: {
-          nm: 'Item To Delete',
-          act: accountId,
-          cat: categoryResponse.data.id,
-          auto: false,
-          sort: 1,
-        },
-      });
+        // Create item (requires both act and cat)
+        await apiRequest({
+          method: 'POST',
+          path: `/api/budgets/${budgetId}/items`,
+          user: deleteUser,
+          body: {
+            nm: 'Item To Delete',
+            act: accountId,
+            cat: categoryResponse.data.id,
+            auto: false,
+            sort: 1,
+          },
+        });
 
-      // Delete the budget first (required before account deletion for sole-owned budgets)
-      // This is the expected user flow - users must handle sole-owned budgets before deleting account
-      await apiRequest({
-        method: 'DELETE',
-        path: `/api/budgets/${budgetId}`,
-        user: deleteUser,
-      });
+        // Delete the budget first (required before account deletion for sole-owned budgets)
+        // This is the expected user flow - users must handle sole-owned budgets before deleting account
+        await apiRequest({
+          method: 'DELETE',
+          path: `/api/budgets/${budgetId}`,
+          user: deleteUser,
+        });
 
-      // Delete account
-      const deleteResponse = await apiRequest<{ success: boolean; message: string }>({
-        method: 'DELETE',
-        path: '/api/users/account',
-        user: deleteUser,
-      });
+        // Delete account
+        const deleteResponse = await apiRequest<{
+          success: boolean;
+          message: string;
+        }>({
+          method: 'DELETE',
+          path: '/api/users/account',
+          user: deleteUser,
+        });
 
-      expect(deleteResponse.status).toBe(200);
-      expect(deleteResponse.data.success).toBe(true);
-      expect(deleteResponse.data.message).toContain('deleted');
+        expect(deleteResponse.status).toBe(200);
+        expect(deleteResponse.data.success).toBe(true);
+        expect(deleteResponse.data.message).toContain('deleted');
 
-      // Verify user cannot access budgets anymore
-      const budgetsResponse = await apiRequest({
-        method: 'GET',
-        path: '/api/budgets',
-        user: deleteUser,
-      });
+        // Verify user cannot access budgets anymore
+        const budgetsResponse = await apiRequest({
+          method: 'GET',
+          path: '/api/budgets',
+          user: deleteUser,
+        });
 
-      // Should get 401 or 404 since user record is deleted
-      expect([401, 404, 500]).toContain(budgetsResponse.status);
+        // Should get 401 or 404 since user record is deleted
+        expect([401, 404, 500]).toContain(budgetsResponse.status);
 
-      // Note: Firebase cleanup is handled by the test framework
-    }, { timeout: 120000 }); // Extended timeout: creates multiple resources then deletes
+        // Note: Firebase cleanup is handled by the test framework
+      },
+      { timeout: 120000 },
+    ); // Extended timeout: creates multiple resources then deletes
 
     it('should remove user from shared budgets', async () => {
       // Create a user to delete
-      const deleteUser = await createTestUser({ displayName: 'Shared Delete User' });
+      const deleteUser = await createTestUser({
+        displayName: 'Shared Delete User',
+      });
 
       // Login both users
       await apiRequest({
@@ -788,7 +843,9 @@ describe('User Account Management', () => {
         user: testUser2,
       });
       expect(sharesResponse.status).toBe(200);
-      const deletedUserShare = sharesResponse.data.find(s => s.email === deleteUser.email);
+      const deletedUserShare = sharesResponse.data.find(
+        (s) => s.email === deleteUser.email,
+      );
       expect(deletedUserShare).toBeUndefined();
     });
 
@@ -801,108 +858,147 @@ describe('User Account Management', () => {
       expect(response.status).toBe(401);
     });
 
-    it('should auto-clean a sole-owner budget when the owner deletes their account directly', async () => {
-      // Pins fn_cleanup_private_content_on_user_delete (migration 006): a
-      // sole-owner deleting their account triggers the BEFORE DELETE on
-      // users trigger, which deletes any budget where the user is the only
-      // owner before the user row is removed. The cascade then removes all
-      // child data (accounts, categories, items, history, budget_access,
-      // notifications). Without this trigger, the budget would be orphaned
-      // by the FK cascade leaving budget_access empty.
-      const soloOwner = await createTestUser({ displayName: 'Sole Owner Auto Cleanup' });
-      await setUsernameForTestUser(soloOwner);
-      await db.grantPremiumByFirebaseUid(soloOwner.uid);
+    it(
+      'should auto-clean a sole-owner budget when the owner deletes their account directly',
+      async () => {
+        // Pins fn_cleanup_private_content_on_user_delete (migration 006): a
+        // sole-owner deleting their account triggers the BEFORE DELETE on
+        // users trigger, which deletes any budget where the user is the only
+        // owner before the user row is removed. The cascade then removes all
+        // child data (accounts, categories, items, history, budget_access,
+        // notifications). Without this trigger, the budget would be orphaned
+        // by the FK cascade leaving budget_access empty.
+        const soloOwner = await createTestUser({
+          displayName: 'Sole Owner Auto Cleanup',
+        });
+        await setUsernameForTestUser(soloOwner);
+        await db.grantPremiumByFirebaseUid(soloOwner.uid);
 
-      await apiRequest({ method: 'POST', path: '/api/users/login', user: soloOwner, headers: { 'X-Client-Region': 'US' } });
+        await apiRequest({
+          method: 'POST',
+          path: '/api/users/login',
+          user: soloOwner,
+          headers: { 'X-Client-Region': 'US' },
+        });
 
-      const budgetResponse = await apiRequest<{ id: string }>({
-        method: 'POST',
-        path: '/api/budgets',
-        user: soloOwner,
-        body: { nm: 'Sole Owner Auto Cleanup Budget' },
-      });
-      const budgetId = budgetResponse.data.id;
+        const budgetResponse = await apiRequest<{ id: string }>({
+          method: 'POST',
+          path: '/api/budgets',
+          user: soloOwner,
+          body: { nm: 'Sole Owner Auto Cleanup Budget' },
+        });
+        const budgetId = budgetResponse.data.id;
 
-      expect(await db.budgetExists(budgetId)).toBe(true);
-      expect(await db.countBudgetOwners(budgetId)).toBe(1);
+        expect(await db.budgetExists(budgetId)).toBe(true);
+        expect(await db.countBudgetOwners(budgetId)).toBe(1);
 
-      // Delete the account WITHOUT first deleting the budget. The trigger
-      // must auto-clean the budget; otherwise the cascade would leave the
-      // budget row alive with zero owner_access rows.
-      const deleteResponse = await apiRequest({
-        method: 'DELETE',
-        path: '/api/users/account',
-        user: soloOwner,
-      });
-      expect(deleteResponse.status).toBe(200);
+        // Delete the account WITHOUT first deleting the budget. The trigger
+        // must auto-clean the budget; otherwise the cascade would leave the
+        // budget row alive with zero owner_access rows.
+        const deleteResponse = await apiRequest({
+          method: 'DELETE',
+          path: '/api/users/account',
+          user: soloOwner,
+        });
+        expect(deleteResponse.status).toBe(200);
 
-      expect(await db.budgetExists(budgetId)).toBe(false);
-      expect(await db.countBudgetOwners(budgetId)).toBe(0);
-    }, { timeout: 60000 });
+        expect(await db.budgetExists(budgetId)).toBe(false);
+        expect(await db.countBudgetOwners(budgetId)).toBe(0);
+      },
+      { timeout: 60000 },
+    );
 
-    it('should not orphan a multi-owner budget when both owners delete their accounts concurrently', async () => {
-      // Regression for migration 058: the AFTER DELETE trigger on budget_access
-      // (fn_delete_budget_when_last_owner_removed) had a NOT EXISTS check
-      // without FOR UPDATE, so two concurrent transactions could each see the
-      // other's owner row and both decline to delete the budget. The fix locks
-      // remaining owner rows during the check so the second transaction
-      // serializes behind the first and correctly identifies a zero-owner
-      // state.
-      const ownerA = await createTestUser({ displayName: 'Concurrent Owner A' });
-      const ownerB = await createTestUser({ displayName: 'Concurrent Owner B' });
-      await setUsernameForTestUser(ownerA);
-      await setUsernameForTestUser(ownerB);
-      await db.grantPremiumByFirebaseUid(ownerA.uid);
-      await db.grantPremiumByFirebaseUid(ownerB.uid);
+    it(
+      'should not orphan a multi-owner budget when both owners delete their accounts concurrently',
+      async () => {
+        // Regression for migration 058: the AFTER DELETE trigger on budget_access
+        // (fn_delete_budget_when_last_owner_removed) had a NOT EXISTS check
+        // without FOR UPDATE, so two concurrent transactions could each see the
+        // other's owner row and both decline to delete the budget. The fix locks
+        // remaining owner rows during the check so the second transaction
+        // serializes behind the first and correctly identifies a zero-owner
+        // state.
+        const ownerA = await createTestUser({
+          displayName: 'Concurrent Owner A',
+        });
+        const ownerB = await createTestUser({
+          displayName: 'Concurrent Owner B',
+        });
+        await setUsernameForTestUser(ownerA);
+        await setUsernameForTestUser(ownerB);
+        await db.grantPremiumByFirebaseUid(ownerA.uid);
+        await db.grantPremiumByFirebaseUid(ownerB.uid);
 
-      await apiRequest({ method: 'POST', path: '/api/users/login', user: ownerA, headers: { 'X-Client-Region': 'US' } });
-      await apiRequest({ method: 'POST', path: '/api/users/login', user: ownerB, headers: { 'X-Client-Region': 'US' } });
+        await apiRequest({
+          method: 'POST',
+          path: '/api/users/login',
+          user: ownerA,
+          headers: { 'X-Client-Region': 'US' },
+        });
+        await apiRequest({
+          method: 'POST',
+          path: '/api/users/login',
+          user: ownerB,
+          headers: { 'X-Client-Region': 'US' },
+        });
 
-      const budgetResponse = await apiRequest<{ id: string }>({
-        method: 'POST',
-        path: '/api/budgets',
-        user: ownerA,
-        body: { nm: 'Concurrent Co-Owner Budget' },
-      });
-      const budgetId = budgetResponse.data.id;
+        const budgetResponse = await apiRequest<{ id: string }>({
+          method: 'POST',
+          path: '/api/budgets',
+          user: ownerA,
+          body: { nm: 'Concurrent Co-Owner Budget' },
+        });
+        const budgetId = budgetResponse.data.id;
 
-      await apiRequest({
-        method: 'POST',
-        path: `/api/budgets/${budgetId}/share`,
-        user: ownerA,
-        body: { email: ownerB.email, permission: 'owner' },
-      });
-      await acceptBudgetInvite(ownerB, budgetId);
+        await apiRequest({
+          method: 'POST',
+          path: `/api/budgets/${budgetId}/share`,
+          user: ownerA,
+          body: { email: ownerB.email, permission: 'owner' },
+        });
+        await acceptBudgetInvite(ownerB, budgetId);
 
-      // Confirm setup: two accepted owners
-      expect(await db.countBudgetOwners(budgetId)).toBe(2);
-      expect(await db.budgetExists(budgetId)).toBe(true);
+        // Confirm setup: two accepted owners
+        expect(await db.countBudgetOwners(budgetId)).toBe(2);
+        expect(await db.budgetExists(budgetId)).toBe(true);
 
-      // Both owners delete their accounts concurrently. Either order is fine,
-      // but neither outcome may leave the budget row alive with zero owners.
-      const [resultA, resultB] = await Promise.all([
-        apiRequest({ method: 'DELETE', path: '/api/users/account', user: ownerA }),
-        apiRequest({ method: 'DELETE', path: '/api/users/account', user: ownerB }),
-      ]);
+        // Both owners delete their accounts concurrently. Either order is fine,
+        // but neither outcome may leave the budget row alive with zero owners.
+        const [resultA, resultB] = await Promise.all([
+          apiRequest({
+            method: 'DELETE',
+            path: '/api/users/account',
+            user: ownerA,
+          }),
+          apiRequest({
+            method: 'DELETE',
+            path: '/api/users/account',
+            user: ownerB,
+          }),
+        ]);
 
-      expect([200, 401]).toContain(resultA.status);
-      expect([200, 401]).toContain(resultB.status);
+        expect([200, 401]).toContain(resultA.status);
+        expect([200, 401]).toContain(resultB.status);
 
-      // Critical invariant: the budget must be deleted. With the FOR UPDATE
-      // fix, the second transaction's AFTER DELETE trigger sees zero
-      // remaining owners and removes the budget. Without the fix, both
-      // transactions miss each other and the budget rows would survive
-      // with no owner_access rows pointing at them.
-      expect(await db.budgetExists(budgetId)).toBe(false);
-      expect(await db.countBudgetOwners(budgetId)).toBe(0);
-    }, { timeout: 60000 });
+        // Critical invariant: the budget must be deleted. With the FOR UPDATE
+        // fix, the second transaction's AFTER DELETE trigger sees zero
+        // remaining owners and removes the budget. Without the fix, both
+        // transactions miss each other and the budget rows would survive
+        // with no owner_access rows pointing at them.
+        expect(await db.budgetExists(budgetId)).toBe(false);
+        expect(await db.countBudgetOwners(budgetId)).toBe(0);
+      },
+      { timeout: 60000 },
+    );
 
     it('should skip the Paddle cancel call when the subscription is already cancelled', async () => {
       // A user who cancelled Premium and then later deletes their account has
       // a subscription row with status='canceled'. The delete handler must
       // skip the Paddle cancel call (no point re-cancelling a cancelled
       // subscription) and complete deletion cleanly.
-      const deleteUser = await createTestUser({ displayName: 'Already Canceled Delete User' });
+      const deleteUser = await createTestUser({
+        displayName: 'Already Canceled Delete User',
+      });
 
       await apiRequest({
         method: 'POST',
@@ -941,7 +1037,9 @@ describe('User Account Management', () => {
       //
       // Required behavior: 503 + code PADDLE_CANCEL_FAILED, user row and
       // subscription row both still present so the user can retry.
-      const deleteUser = await createTestUser({ displayName: 'Paddle Cancel Delete User' });
+      const deleteUser = await createTestUser({
+        displayName: 'Paddle Cancel Delete User',
+      });
 
       await apiRequest({
         method: 'POST',
@@ -1048,5 +1146,4 @@ describe('User Account Management', () => {
       expect(user2Settings.data.aiEnabled).toBe(false);
     });
   });
-
 });

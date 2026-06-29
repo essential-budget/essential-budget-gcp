@@ -106,7 +106,11 @@ describe('Transfer Items', () => {
     });
 
     if (response.status !== 201) {
-      console.error('[TRANSFER TEST] Create failed:', response.status, JSON.stringify(response.data, null, 2));
+      console.error(
+        '[TRANSFER TEST] Create failed:',
+        response.status,
+        JSON.stringify(response.data, null, 2),
+      );
     }
     expect(response.status).toBe(201);
     expect(response.data.nm).toBe('Move to Savings');

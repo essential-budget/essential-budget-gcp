@@ -14,7 +14,10 @@ import {
   IonTabButton,
   IonTabs,
   IonButton,
+  IonList,
+  IonItem,
 } from '@ionic/react';
+import Popover from '@/core/components/Popover/Popover';
 import {
   constructOutline,
   calendarOutline,
@@ -22,6 +25,7 @@ import {
   barChartOutline,
   ellipsisHorizontal,
 } from 'ionicons/icons';
+import { Capacitor } from '@capacitor/core';
 import { Icon } from '@/core/components/Icon';
 import { combineLatest } from 'rxjs';
 import { ROUTES } from '@/core/features/app/Routes';
@@ -29,6 +33,7 @@ import AccountsPage from '@/features/budget-tracker/setup/pages/AccountsPage';
 import CategoriesPage from '@/features/budget-tracker/setup/pages/CategoriesPage';
 import ItemsPage from '@/features/budget-tracker/setup/pages/ItemsPage';
 import MorePage from '@/features/budget-tracker/more/pages/MorePage';
+import { MORE_MENU_ITEMS } from '@/features/budget-tracker/more/moreMenuItems';
 import HistoryPage from '@/features/budget-tracker/history/pages/HistoryPage';
 import DelayedSpinner from '@/core/components/DelayedSpinner';
 import OfflineMessage from '@/core/components/OfflineMessage';
@@ -71,6 +76,10 @@ type LoadingState = 'loading' | 'ready' | 'error';
 
 const TabsContainer: React.FC = () => {
   const { budgetTrackerService } = useApp();
+  // The fly-out "More" menu is for the web app (at any window width); only the
+  // installed native apps keep the full More page (the right pattern for a bottom
+  // tab on a phone). Gate on platform, never on screen width.
+  const isNative = Capacitor.isNativePlatform();
   const { budgetId } = useParams<RouteParams>();
   const history = useHistory();
   const location = useLocation();
@@ -91,6 +100,12 @@ const TabsContainer: React.FC = () => {
   // Use single state for tab enablement derived from combined observables
   // This ensures all three data sources are in sync before enabling tabs
   const [isDataTabsEnabled, setIsDataTabsEnabled] = useState(false);
+  // Web only: the "More" tab opens a popover instead of navigating to the full
+  // More page. We anchor it to the tab element with the floating-ui Popover,
+  // whose flip/shift keeps it above the tab and on-screen (Ionic's own popover
+  // anchoring placed it inconsistently, sometimes off-screen).
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+  const moreTabRef = useRef<HTMLElement | null>(null);
 
   // Load budget data ONCE when this layout mounts or budgetId changes
   useEffect(() => {
@@ -221,190 +236,237 @@ const TabsContainer: React.FC = () => {
   };
 
   return (
-    <IonTabs>
-      <IonRouterOutlet>
-        <Switch>
-          <Route
-            exact
-            path={ROUTES.BUDGET_TRACKER_ACCOUNTS}
-            component={AccountsPage}
-          />
-          <Route
-            exact
-            path={ROUTES.BUDGET_TRACKER_CATEGORIES}
-            component={CategoriesPage}
-          />
-          <Route
-            exact
-            path={ROUTES.BUDGET_TRACKER_ITEMS}
-            component={ItemsPage}
-          />
-          <Route
-            exact
-            path={ROUTES.BUDGET_TRACKER_PLANNER_VIEW}
-            render={() => (
-              <Suspense fallback={<DelayedSpinner delay={0} />}>
-                <PlannerPage />
-              </Suspense>
-            )}
-          />
-          <Route
-            exact
-            path={ROUTES.BUDGET_TRACKER_PLANNER}
-            render={() => (
-              <Suspense fallback={<DelayedSpinner delay={0} />}>
-                <PlannerPage />
-              </Suspense>
-            )}
-          />
-          <Route exact path={ROUTES.BUDGET_TRACKER_MORE} component={MorePage} />
-          <Route
-            exact
-            path={ROUTES.BUDGET_TRACKER_SHOPPING_LIST_DETAIL}
-            render={() => (
-              <Suspense fallback={<DelayedSpinner delay={0} />}>
-                <ShoppingListDetailPage />
-              </Suspense>
-            )}
-          />
-          <Route
-            exact
-            path={ROUTES.BUDGET_TRACKER_SHOPPING_LISTS}
-            render={() => (
-              <Suspense fallback={<DelayedSpinner delay={0} />}>
-                <ShoppingListsPage />
-              </Suspense>
-            )}
-          />
-          <Route
-            exact
-            path={ROUTES.BUDGET_TRACKER_RECIPE_DETAIL}
-            render={() => (
-              <Suspense fallback={<DelayedSpinner delay={0} />}>
-                <RecipeDetailPage />
-              </Suspense>
-            )}
-          />
-          <Route
-            exact
-            path={ROUTES.BUDGET_TRACKER_RECIPES}
-            render={() => (
-              <Suspense fallback={<DelayedSpinner delay={0} />}>
-                <RecipesPage />
-              </Suspense>
-            )}
-          />
-          <Route path={ROUTES.BUDGET_TRACKER_HISTORY} component={HistoryPage} />
-          <Route
-            exact
-            path={ROUTES.BUDGET_TRACKER_RECEIPT_DETAIL}
-            render={() => (
-              <Suspense fallback={<DelayedSpinner delay={0} />}>
-                <ReceiptDetailPage />
-              </Suspense>
-            )}
-          />
-          <Route
-            exact
-            path={ROUTES.BUDGET_TRACKER_RECEIPTS}
-            render={() => (
-              <Suspense fallback={<DelayedSpinner delay={0} />}>
-                <ReceiptsPage />
-              </Suspense>
-            )}
-          />
-          <Route
-            exact
-            path={ROUTES.BUDGET_TRACKER_REPORTS_SUBSCRIPTIONS}
-            render={() => (
-              <Suspense fallback={<DelayedSpinner delay={0} />}>
-                <ChartsPage />
-              </Suspense>
-            )}
-          />
-          <Route
-            exact
-            path={ROUTES.BUDGET_TRACKER_REPORTS_CHART}
-            render={() => (
-              <Suspense fallback={<DelayedSpinner delay={0} />}>
-                <ChartsPage />
-              </Suspense>
-            )}
-          />
-          <Route
-            exact
-            path={ROUTES.BUDGET_TRACKER_REPORTS}
-            render={() => (
-              <Suspense fallback={<DelayedSpinner delay={0} />}>
-                <ChartsPage />
-              </Suspense>
-            )}
-          />
-          <Redirect
-            from={ROUTES.BUDGET_TRACKER_SETUP}
-            to={ROUTES.BUDGET_TRACKER_ACCOUNTS.replace(':budgetId', budgetId)}
-          />
-          <Redirect
-            from={ROUTES.BUDGET_TRACKER_TABS}
-            to={ROUTES.BUDGET_TRACKER_ACCOUNTS.replace(':budgetId', budgetId)}
-          />
-        </Switch>
-      </IonRouterOutlet>
-      <IonTabBar slot="bottom" className="tabs-bar">
-        <IonTabButton
-          tab="setup"
-          selected={selectedTab === 'setup'}
-          onClick={() => handleTabClick(ROUTES.BUDGET_TRACKER_SETUP)}
-          disabled={!isSetupTabEnabled}
-          className={!isSetupTabEnabled ? 'tab-disabled' : ''}
+    <>
+      <IonTabs>
+        <IonRouterOutlet>
+          <Switch>
+            <Route
+              exact
+              path={ROUTES.BUDGET_TRACKER_ACCOUNTS}
+              component={AccountsPage}
+            />
+            <Route
+              exact
+              path={ROUTES.BUDGET_TRACKER_CATEGORIES}
+              component={CategoriesPage}
+            />
+            <Route
+              exact
+              path={ROUTES.BUDGET_TRACKER_ITEMS}
+              component={ItemsPage}
+            />
+            <Route
+              exact
+              path={ROUTES.BUDGET_TRACKER_PLANNER_VIEW}
+              render={() => (
+                <Suspense fallback={<DelayedSpinner delay={0} />}>
+                  <PlannerPage />
+                </Suspense>
+              )}
+            />
+            <Route
+              exact
+              path={ROUTES.BUDGET_TRACKER_PLANNER}
+              render={() => (
+                <Suspense fallback={<DelayedSpinner delay={0} />}>
+                  <PlannerPage />
+                </Suspense>
+              )}
+            />
+            <Route
+              exact
+              path={ROUTES.BUDGET_TRACKER_MORE}
+              component={MorePage}
+            />
+            <Route
+              exact
+              path={ROUTES.BUDGET_TRACKER_SHOPPING_LIST_DETAIL}
+              render={() => (
+                <Suspense fallback={<DelayedSpinner delay={0} />}>
+                  <ShoppingListDetailPage />
+                </Suspense>
+              )}
+            />
+            <Route
+              exact
+              path={ROUTES.BUDGET_TRACKER_SHOPPING_LISTS}
+              render={() => (
+                <Suspense fallback={<DelayedSpinner delay={0} />}>
+                  <ShoppingListsPage />
+                </Suspense>
+              )}
+            />
+            <Route
+              exact
+              path={ROUTES.BUDGET_TRACKER_RECIPE_DETAIL}
+              render={() => (
+                <Suspense fallback={<DelayedSpinner delay={0} />}>
+                  <RecipeDetailPage />
+                </Suspense>
+              )}
+            />
+            <Route
+              exact
+              path={ROUTES.BUDGET_TRACKER_RECIPES}
+              render={() => (
+                <Suspense fallback={<DelayedSpinner delay={0} />}>
+                  <RecipesPage />
+                </Suspense>
+              )}
+            />
+            <Route
+              path={ROUTES.BUDGET_TRACKER_HISTORY}
+              component={HistoryPage}
+            />
+            <Route
+              exact
+              path={ROUTES.BUDGET_TRACKER_RECEIPT_DETAIL}
+              render={() => (
+                <Suspense fallback={<DelayedSpinner delay={0} />}>
+                  <ReceiptDetailPage />
+                </Suspense>
+              )}
+            />
+            <Route
+              exact
+              path={ROUTES.BUDGET_TRACKER_RECEIPTS}
+              render={() => (
+                <Suspense fallback={<DelayedSpinner delay={0} />}>
+                  <ReceiptsPage />
+                </Suspense>
+              )}
+            />
+            <Route
+              exact
+              path={ROUTES.BUDGET_TRACKER_REPORTS_SUBSCRIPTIONS}
+              render={() => (
+                <Suspense fallback={<DelayedSpinner delay={0} />}>
+                  <ChartsPage />
+                </Suspense>
+              )}
+            />
+            <Route
+              exact
+              path={ROUTES.BUDGET_TRACKER_REPORTS_CHART}
+              render={() => (
+                <Suspense fallback={<DelayedSpinner delay={0} />}>
+                  <ChartsPage />
+                </Suspense>
+              )}
+            />
+            <Route
+              exact
+              path={ROUTES.BUDGET_TRACKER_REPORTS}
+              render={() => (
+                <Suspense fallback={<DelayedSpinner delay={0} />}>
+                  <ChartsPage />
+                </Suspense>
+              )}
+            />
+            <Redirect
+              from={ROUTES.BUDGET_TRACKER_SETUP}
+              to={ROUTES.BUDGET_TRACKER_ACCOUNTS.replace(':budgetId', budgetId)}
+            />
+            <Redirect
+              from={ROUTES.BUDGET_TRACKER_TABS}
+              to={ROUTES.BUDGET_TRACKER_ACCOUNTS.replace(':budgetId', budgetId)}
+            />
+          </Switch>
+        </IonRouterOutlet>
+        <IonTabBar slot="bottom" className="tabs-bar">
+          <IonTabButton
+            tab="setup"
+            selected={selectedTab === 'setup'}
+            onClick={() => handleTabClick(ROUTES.BUDGET_TRACKER_SETUP)}
+            disabled={!isSetupTabEnabled}
+            className={!isSetupTabEnabled ? 'tab-disabled' : ''}
+          >
+            <Icon ionIcon={constructOutline} />
+            <IonLabel>Setup</IonLabel>
+          </IonTabButton>
+          <IonTabButton
+            key={`planner-${isPlannerTabEnabled}`}
+            tab="planner"
+            selected={selectedTab === 'planner'}
+            onClick={() => handleTabClick(ROUTES.BUDGET_TRACKER_PLANNER)}
+            disabled={!isPlannerTabEnabled}
+            className={!isPlannerTabEnabled ? 'tab-disabled' : ''}
+          >
+            <Icon ionIcon={calendarOutline} />
+            <IonLabel>Planner</IonLabel>
+          </IonTabButton>
+          <IonTabButton
+            key={`reports-${isChartsTabEnabled}`}
+            tab="reports"
+            selected={selectedTab === 'reports'}
+            onClick={() => handleTabClick(ROUTES.BUDGET_TRACKER_REPORTS)}
+            disabled={!isChartsTabEnabled}
+            className={!isChartsTabEnabled ? 'tab-disabled' : ''}
+          >
+            <Icon ionIcon={barChartOutline} />
+            <IonLabel>Reports</IonLabel>
+          </IonTabButton>
+          <IonTabButton
+            tab="history"
+            selected={selectedTab === 'history'}
+            onClick={() => handleTabClick(ROUTES.BUDGET_TRACKER_HISTORY)}
+            disabled={!isHistoryTabEnabled}
+            className={!isHistoryTabEnabled ? 'tab-disabled' : ''}
+          >
+            <Icon ionIcon={timeOutline} />
+            <IonLabel>History</IonLabel>
+          </IonTabButton>
+          <IonTabButton
+            tab="more"
+            selected={selectedTab === 'more'}
+            onClick={() => {
+              // Native app: navigate to the full More page (the right pattern for
+              // a bottom tab on a phone). Web: anchor the popover to this tab.
+              if (isNative) {
+                handleTabClick(ROUTES.BUDGET_TRACKER_MORE);
+                return;
+              }
+              moreTabRef.current = document.querySelector(
+                'ion-tab-button[tab="more"]',
+              );
+              setMoreMenuOpen(true);
+            }}
+            disabled={!isMoreTabEnabled}
+            className={!isMoreTabEnabled ? 'tab-disabled' : ''}
+          >
+            <Icon ionIcon={ellipsisHorizontal} />
+            <IonLabel>More</IonLabel>
+          </IonTabButton>
+        </IonTabBar>
+      </IonTabs>
+      {!isNative && (
+        <Popover
+          isOpen={moreMenuOpen}
+          onClose={() => setMoreMenuOpen(false)}
+          triggerRef={moreTabRef}
+          placement="top"
+          width={240}
+          className="more-tab-popover"
         >
-          <Icon ionIcon={constructOutline} />
-          <IonLabel>Setup</IonLabel>
-        </IonTabButton>
-        <IonTabButton
-          key={`planner-${isPlannerTabEnabled}`}
-          tab="planner"
-          selected={selectedTab === 'planner'}
-          onClick={() => handleTabClick(ROUTES.BUDGET_TRACKER_PLANNER)}
-          disabled={!isPlannerTabEnabled}
-          className={!isPlannerTabEnabled ? 'tab-disabled' : ''}
-        >
-          <Icon ionIcon={calendarOutline} />
-          <IonLabel>Planner</IonLabel>
-        </IonTabButton>
-        <IonTabButton
-          key={`reports-${isChartsTabEnabled}`}
-          tab="reports"
-          selected={selectedTab === 'reports'}
-          onClick={() => handleTabClick(ROUTES.BUDGET_TRACKER_REPORTS)}
-          disabled={!isChartsTabEnabled}
-          className={!isChartsTabEnabled ? 'tab-disabled' : ''}
-        >
-          <Icon ionIcon={barChartOutline} />
-          <IonLabel>Reports</IonLabel>
-        </IonTabButton>
-        <IonTabButton
-          tab="history"
-          selected={selectedTab === 'history'}
-          onClick={() => handleTabClick(ROUTES.BUDGET_TRACKER_HISTORY)}
-          disabled={!isHistoryTabEnabled}
-          className={!isHistoryTabEnabled ? 'tab-disabled' : ''}
-        >
-          <Icon ionIcon={timeOutline} />
-          <IonLabel>History</IonLabel>
-        </IonTabButton>
-        <IonTabButton
-          tab="more"
-          selected={selectedTab === 'more'}
-          onClick={() => handleTabClick(ROUTES.BUDGET_TRACKER_MORE)}
-          disabled={!isMoreTabEnabled}
-          className={!isMoreTabEnabled ? 'tab-disabled' : ''}
-        >
-          <Icon ionIcon={ellipsisHorizontal} />
-          <IonLabel>More</IonLabel>
-        </IonTabButton>
-      </IonTabBar>
-    </IonTabs>
+          <IonList lines="none">
+            {MORE_MENU_ITEMS.map((item) => (
+              <IonItem
+                key={item.id}
+                button
+                detail={false}
+                onClick={() => {
+                  setMoreMenuOpen(false);
+                  handleTabClick(item.route);
+                }}
+              >
+                <Icon slot="start" ionIcon={item.icon} />
+                <IonLabel>{item.label}</IonLabel>
+              </IonItem>
+            ))}
+          </IonList>
+        </Popover>
+      )}
+    </>
   );
 };
 

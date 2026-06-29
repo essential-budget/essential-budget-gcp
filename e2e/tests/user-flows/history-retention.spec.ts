@@ -20,7 +20,9 @@ test.describe('History Retention - Time-Based (All Users)', () => {
     // The actual retention is enforced by database triggers
 
     // Check that we can see history content area (use role="main" to avoid popover match)
-    await expect(authedPage.locator('ion-content[role="main"]').first()).toBeVisible({ timeout: 10000 });
+    await expect(
+      authedPage.locator('ion-content[role="main"]').first(),
+    ).toBeVisible({ timeout: 10000 });
   });
 
   test('should NOT enforce count limits (unlimited records within time window)', async ({
@@ -50,6 +52,8 @@ test.describe('History Retention - Time-Based (All Users)', () => {
     await expect(authedPage.getByText(/premium/i)).not.toBeVisible();
 
     // History content should be accessible (use role="main" to avoid popover match)
-    await expect(authedPage.locator('ion-content[role="main"]').first()).toBeVisible();
+    await expect(
+      authedPage.locator('ion-content[role="main"]').first(),
+    ).toBeVisible();
   });
 });

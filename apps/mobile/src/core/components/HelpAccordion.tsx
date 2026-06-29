@@ -11,17 +11,23 @@ import {
 interface HelpAccordionProps {
   title: string;
   children: React.ReactNode;
+  /** Title font size. Defaults to 0.9rem; pass e.g. '1rem' to match a panel
+   * whose body copy runs larger so the header and body read at one size. */
+  titleSize?: string;
 }
 
-/** Collapsible help section used in reconciliation tabs. */
+/** Collapsible help section: a one-line tappable question that expands to a
+ * detailed explanation. Shared across features (reconciliation tabs, the
+ * Receipts tab). */
 export const HelpAccordion: React.FC<HelpAccordionProps> = ({
   title,
   children,
+  titleSize = '0.9rem',
 }) => (
   <IonAccordionGroup style={{ margin: '0 0 16px 0' }}>
     <IonAccordion value="help">
       <IonItem slot="header" color="light">
-        <IonLabel style={{ fontSize: '0.9rem', fontWeight: '500' }}>
+        <IonLabel style={{ fontSize: titleSize, fontWeight: '500' }}>
           {title}
         </IonLabel>
       </IonItem>

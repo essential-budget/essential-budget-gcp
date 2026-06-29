@@ -80,7 +80,7 @@ test.describe('Bulk resolution', () => {
 
     const res = await client.api.post(
       `/api/budgets/${TEST_BUDGET_ID}/bulk-resolve-transactions`,
-      { data: { matches } }
+      { data: { matches } },
     );
     expect(res.ok(), await res.text()).toBe(true);
     const body = await res.json();
@@ -96,7 +96,7 @@ test.describe('Bulk resolution', () => {
     for (let i = 0; i < 3; i++) {
       const row = await scrollGridUntilRowVisible(
         historyGrid,
-        `${prefix} Item ${i}`
+        `${prefix} Item ${i}`,
       );
       await expect(row).toContainText(/Resolved/i);
     }

@@ -1,6 +1,6 @@
 import { CreateCategorySchema } from './dist/schemas/budget-tracker/category.schema.js';
 
-const testData = {"nm":"Groceries","tp":"E"};
+const testData = { nm: 'Groceries', tp: 'E' };
 
 try {
   const result = CreateCategorySchema.parse(testData);

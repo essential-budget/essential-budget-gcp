@@ -32,7 +32,9 @@ async function uploadFixture(
   );
   await authedPage.locator('[data-testid="scan-fab"]:visible').click();
   const chooser = authedPage.waitForEvent('filechooser');
-  await authedPage.getByRole('button', { name: 'Upload File' }).click();
+  await authedPage
+    .locator('[data-testid="scan-upload-dropzone"]:visible')
+    .click();
   await (await chooser).setFiles(fixturePath);
   const response = await uploadResponse;
   expect(response.status()).toBe(201);
@@ -62,7 +64,7 @@ test.describe('Receipt linking (stubbed parse)', () => {
 
     // Unattached -> Link flow: open the detail page, accept the matcher
     // suggestion. Slice 5a made the detail a full-page route, not a modal.
-    await firstRow.click();
+    await firstRow.getByRole('button', { name: /^Open / }).click();
     const detailToolbar = authedPage.locator(
       '[data-testid="receipt-detail-toolbar"]:visible',
     );
@@ -105,7 +107,7 @@ test.describe('Receipt linking (stubbed parse)', () => {
     ).toContainText('Not linked', { timeout: 10000 });
 
     // --- Relink later from the receipt detail page (the toast is not a deadline) ---
-    await secondRow.click();
+    await secondRow.getByRole('button', { name: /^Open / }).click();
     const relinkToolbar = authedPage.locator(
       '[data-testid="receipt-detail-toolbar"]:visible',
     );
@@ -180,7 +182,7 @@ test.describe('Receipt linking (stubbed parse)', () => {
     // stamps history_id on attached receipts, the badge flips to Resolved
     // live (SSE), and the receipt shows in the History detail's strip ---
     const relinkRow = rows.first();
-    await relinkRow.click();
+    await relinkRow.getByRole('button', { name: /^Open / }).click();
     const resolveToolbar = authedPage.locator(
       '[data-testid="receipt-detail-toolbar"]:visible',
     );

@@ -54,13 +54,16 @@ describe('Receipt share settings', () => {
     });
   });
 
-  test('setting the area persists it without making a share decision', async () => {
+  test('setting the area persists only the normalized ZIP without making a share decision', async () => {
     const s = await repo().update(userId, {
       area: { country: 'US', state: 'CA', city: null, postal: '95814' },
     });
+    // The ZIP is the canonical area: city/state are resolved from the static
+    // ZIP lookup table when Community Prices needs them, so they are not stored
+    // (dropped even if the client sends them).
     expect(s.area).toEqual({
       country: 'US',
-      state: 'CA',
+      state: null,
       city: null,
       postal: '95814',
     });

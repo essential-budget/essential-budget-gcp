@@ -30,10 +30,14 @@ test.describe('History - View', () => {
     await authedPage.waitForLoadState('domcontentloaded');
 
     // Content should be visible (use role="main" to avoid popover menu match)
-    await expect(authedPage.locator('ion-content[role="main"]').first()).toBeVisible({ timeout: 10000 });
+    await expect(
+      authedPage.locator('ion-content[role="main"]').first(),
+    ).toBeVisible({ timeout: 10000 });
 
     // History tab should be active
-    await expect(authedPage.locator('ion-tab-button[tab="history"]')).toHaveClass(/tab-selected/, { timeout: 5000 });
+    await expect(
+      authedPage.locator('ion-tab-button[tab="history"]'),
+    ).toHaveClass(/tab-selected/, { timeout: 5000 });
   });
 
   test('should navigate to history from planner', async ({ authedPage }) => {
@@ -56,7 +60,9 @@ test.describe('History - View', () => {
     await authedPage.waitForLoadState('domcontentloaded');
 
     // Wait for main content to be visible first
-    await expect(authedPage.locator('ion-content[role="main"]').first()).toBeVisible({ timeout: 10000 });
+    await expect(
+      authedPage.locator('ion-content[role="main"]').first(),
+    ).toBeVisible({ timeout: 10000 });
 
     // Should have AG Grid with rows, or at least the grid container
     const agGrid = authedPage.locator('.ag-root-wrapper').first();
@@ -64,7 +70,9 @@ test.describe('History - View', () => {
     await waitForGridToLoad(agGrid);
   });
 
-  test('should navigate back to planner from history', async ({ authedPage }) => {
+  test('should navigate back to planner from history', async ({
+    authedPage,
+  }) => {
     await authedPage.goto(`/tracker/budget/${TEST_BUDGET_ID}/history`);
 
     // Wait for page to load
@@ -114,7 +122,9 @@ test.describe('History - Undo', () => {
       .filter({ hasNot: authedPage.locator('.ag-group-row') })
       .first();
 
-    const hasItemRow = await itemRow.isVisible({ timeout: 5000 }).catch(() => false);
+    const hasItemRow = await itemRow
+      .isVisible({ timeout: 5000 })
+      .catch(() => false);
     if (!hasItemRow) {
       // Skip test if no scheduled events exist (test data may not have any)
       test.skip();
@@ -130,11 +140,13 @@ test.describe('History - Undo', () => {
     // Step 6: Find and click the Resolve button in the toolbar
     // The resolve button should be enabled when a row is selected
     // Button title is dynamic: "Resolve item" when enabled
-    const resolveButton = authedPage.locator(
-      'button[title="Resolve Event"]'
-    ).first();
+    const resolveButton = authedPage
+      .locator('button[title="Resolve Event"]')
+      .first();
 
-    const resolveVisible = await resolveButton.isVisible({ timeout: 3000 }).catch(() => false);
+    const resolveVisible = await resolveButton
+      .isVisible({ timeout: 3000 })
+      .catch(() => false);
     if (!resolveVisible) {
       // Resolve button not visible, skip test
       test.skip();
@@ -152,7 +164,7 @@ test.describe('History - Undo', () => {
         response.request().method() === 'POST' &&
         response.status() >= 200 &&
         response.status() < 300,
-      { timeout: 10000 }
+      { timeout: 10000 },
     );
 
     // Click resolve button
@@ -184,9 +196,9 @@ test.describe('History - Undo', () => {
     // Step 12: Assert that the Undo button is ENABLED IMMEDIATELY
     // Use isEnabled() directly instead of toBeEnabled() with retry timeout
     // This catches the bug where undo is disabled until page refresh
-    const undoButton = authedPage.locator(
-      'button[title="Undo Action"]'
-    ).first();
+    const undoButton = authedPage
+      .locator('button[title="Undo Action"]')
+      .first();
 
     await expect(undoButton).toBeVisible({ timeout: 5000 });
 
@@ -230,7 +242,11 @@ test.describe('History - Pagination, search, filters (#468)', () => {
       sort: 700,
     });
 
-    const makeResolved = async (nm: string, amt: number, status: 'R' | 'D' = 'R') => {
+    const makeResolved = async (
+      nm: string,
+      amt: number,
+      status: 'R' | 'D' = 'R',
+    ) => {
       const item: CreatedEntity = await createItem(client, BUDGET_ID, {
         nm,
         act: account.id,
@@ -284,7 +300,7 @@ test.describe('History - Pagination, search, filters (#468)', () => {
     // forces at least one load-more round trip.
     const loadMore = authedPage.waitForResponse(
       (r) => /\/history\?.*offset=/.test(r.url()) && r.ok(),
-      { timeout: 60000 }
+      { timeout: 60000 },
     );
     await scrollGridUntilRowVisible(grid, OLDEST_NAME, 90000);
     await loadMore;
@@ -298,7 +314,7 @@ test.describe('History - Pagination, search, filters (#468)', () => {
 
     const searched = authedPage.waitForResponse(
       (r) => /searchText=/.test(r.url()) && r.ok(),
-      { timeout: 15000 }
+      { timeout: 15000 },
     );
     await searchHistory(authedPage, 'Needle');
     await searched;
@@ -306,7 +322,7 @@ test.describe('History - Pagination, search, filters (#468)', () => {
     await scrollGridUntilRowVisible(grid, NEEDLE_NAME, 15000);
     // Filler rows are filtered out
     await expect(
-      grid.locator('.ag-row').filter({ hasText: `${PREFIX} Filler` })
+      grid.locator('.ag-row').filter({ hasText: `${PREFIX} Filler` }),
     ).not.toBeVisible();
   });
 
@@ -318,7 +334,7 @@ test.describe('History - Pagination, search, filters (#468)', () => {
 
     const searched = authedPage.waitForResponse(
       (r) => /searchText=/.test(r.url()) && r.ok(),
-      { timeout: 15000 }
+      { timeout: 15000 },
     );
     await searchHistory(authedPage, '$87.65');
     await searched;
@@ -327,7 +343,7 @@ test.describe('History - Pagination, search, filters (#468)', () => {
     // though the query is not part of its name
     await scrollGridUntilRowVisible(grid, NEEDLE_NAME, 15000);
     await expect(
-      grid.locator('.ag-row').filter({ hasText: `${PREFIX} Filler` })
+      grid.locator('.ag-row').filter({ hasText: `${PREFIX} Filler` }),
     ).not.toBeVisible();
   });
 
@@ -340,7 +356,7 @@ test.describe('History - Pagination, search, filters (#468)', () => {
     // deleted row
     const searched = authedPage.waitForResponse(
       (r) => /searchText=/.test(r.url()) && r.ok(),
-      { timeout: 15000 }
+      { timeout: 15000 },
     );
     await searchHistory(authedPage, PREFIX);
     await searched;
@@ -358,17 +374,19 @@ test.describe('History - Pagination, search, filters (#468)', () => {
     // Only the Deleted entry remains visible
     await scrollGridUntilRowVisible(grid, DELETED_NAME, 15000);
     await expect(
-      grid.locator('.ag-row').filter({ hasText: NEEDLE_NAME })
+      grid.locator('.ag-row').filter({ hasText: NEEDLE_NAME }),
     ).not.toBeVisible({ timeout: 10000 });
   });
 
-  test('view modal shows the selected history entry', async ({ authedPage }) => {
+  test('view modal shows the selected history entry', async ({
+    authedPage,
+  }) => {
     await seedHistoryRows();
     const grid = await openHistory(authedPage);
 
     const searched = authedPage.waitForResponse(
       (r) => /searchText=/.test(r.url()) && r.ok(),
-      { timeout: 15000 }
+      { timeout: 15000 },
     );
     await searchHistory(authedPage, 'Needle');
     await searched;

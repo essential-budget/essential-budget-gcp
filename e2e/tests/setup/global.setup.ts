@@ -41,7 +41,7 @@ const currentUser = process.env.USER || process.env.USERNAME || 'postgres';
  */
 async function waitForHttp(
   url: string,
-  maxAttempts: number = 30
+  maxAttempts: number = 30,
 ): Promise<void> {
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     try {
@@ -77,7 +77,7 @@ function isPortInUse(port: number): boolean {
 async function createFirebaseUser(
   email: string,
   password: string,
-  displayName: string
+  displayName: string,
 ): Promise<string | null> {
   // Use the signUp endpoint with a fake API key (emulator accepts any key)
   const url = `http://${FIREBASE_AUTH_EMULATOR_HOST}/identitytoolkit.googleapis.com/v1/accounts:signUp?key=fake-api-key`;
@@ -106,7 +106,9 @@ async function createFirebaseUser(
         });
         if (signInResponse.ok) {
           const data = await signInResponse.json();
-          console.log(`  ✓ Firebase user exists: ${email} (uid: ${data.localId})`);
+          console.log(
+            `  ✓ Firebase user exists: ${email} (uid: ${data.localId})`,
+          );
           return data.localId;
         }
       }
@@ -150,7 +152,7 @@ setup('setup infrastructure', async () => {
     throw new Error(
       IS_CI
         ? 'PostgreSQL service is not running.'
-        : 'PostgreSQL is not running. Please start it: brew services start postgresql@17'
+        : 'PostgreSQL is not running. Please start it: brew services start postgresql@17',
     );
   }
 
@@ -206,7 +208,7 @@ setup('setup infrastructure', async () => {
         console.log('  ✓ Redis started');
       } catch (error) {
         throw new Error(
-          `Failed to start Redis. Ensure Docker is running and try: docker-compose up -d redis\n${error}`
+          `Failed to start Redis. Ensure Docker is running and try: docker-compose up -d redis\n${error}`,
         );
       }
     }
@@ -229,7 +231,8 @@ setup('setup infrastructure', async () => {
   // 4. Start Firebase Auth Emulator if not running
   // NOTE: Use 'your-firebase-app' to match backend firebase-admin.ts config
   console.log('[4/6] Checking Firebase Auth Emulator...');
-  const emulatorPort = parseInt(FIREBASE_AUTH_EMULATOR_HOST.split(':')[1]) || 9099;
+  const emulatorPort =
+    parseInt(FIREBASE_AUTH_EMULATOR_HOST.split(':')[1]) || 9099;
   if (isPortInUse(emulatorPort)) {
     console.log('  ✓ Firebase Auth Emulator already running');
   } else {
@@ -242,7 +245,7 @@ setup('setup infrastructure', async () => {
         cwd: PROJECT_ROOT,
         detached: true,
         stdio: 'ignore',
-      }
+      },
     );
     emulator.unref();
 
@@ -256,22 +259,22 @@ setup('setup infrastructure', async () => {
   const testUserFirebaseUid = await createFirebaseUser(
     TEST_USER.EMAIL,
     TEST_USER.PASSWORD,
-    TEST_USER.DISPLAY_NAME
+    TEST_USER.DISPLAY_NAME,
   );
   const strangerUserFirebaseUid = await createFirebaseUser(
     STRANGER_USER.EMAIL,
     STRANGER_USER.PASSWORD,
-    STRANGER_USER.DISPLAY_NAME
+    STRANGER_USER.DISPLAY_NAME,
   );
   const banTargetFirebaseUid = await createFirebaseUser(
     BAN_TARGET_USER.EMAIL,
     BAN_TARGET_USER.PASSWORD,
-    BAN_TARGET_USER.DISPLAY_NAME
+    BAN_TARGET_USER.DISPLAY_NAME,
   );
   const shareToggleFirebaseUid = await createFirebaseUser(
     SHARE_TOGGLE_USER.EMAIL,
     SHARE_TOGGLE_USER.PASSWORD,
-    SHARE_TOGGLE_USER.DISPLAY_NAME
+    SHARE_TOGGLE_USER.DISPLAY_NAME,
   );
 
   if (
@@ -291,7 +294,7 @@ setup('setup infrastructure', async () => {
     {
       cwd: PROJECT_ROOT,
       stdio: 'inherit',
-    }
+    },
   );
 
   // 6. Ensure storage directory exists
@@ -394,8 +397,7 @@ setup('authenticate primary user', async ({ page, context }) => {
   // fix: local fresh-boot e2e was broken by the /internal/health removal,
   // so this drift went unnoticed.)
   await page.waitForURL(
-    (url) =>
-      url.pathname === '/' || url.pathname.includes('/tracker/budgets'),
+    (url) => url.pathname === '/' || url.pathname.includes('/tracker/budgets'),
     { timeout: 30000 },
   );
 
@@ -412,7 +414,9 @@ setup('authenticate primary user', async ({ page, context }) => {
     await expect(page.getByText('Test Budget')).toBeVisible({ timeout: 5000 });
     console.log('  ✓ Test budget visible - infrastructure fully verified');
   } catch {
-    console.log('  ⚠ Test budget not immediately visible - this may be a timing issue');
+    console.log(
+      '  ⚠ Test budget not immediately visible - this may be a timing issue',
+    );
     console.log('    Tests will retry authentication via auth.fixture.ts');
   }
 
@@ -508,8 +512,7 @@ setup('authenticate stranger user', async ({ page, context }) => {
   // fix: local fresh-boot e2e was broken by the /internal/health removal,
   // so this drift went unnoticed.)
   await page.waitForURL(
-    (url) =>
-      url.pathname === '/' || url.pathname.includes('/tracker/budgets'),
+    (url) => url.pathname === '/' || url.pathname.includes('/tracker/budgets'),
     { timeout: 30000 },
   );
 
@@ -520,10 +523,14 @@ setup('authenticate stranger user', async ({ page, context }) => {
 
   // Try to verify stranger budget, but allow continuation if it fails
   try {
-    await expect(page.getByText('Stranger Budget')).toBeVisible({ timeout: 5000 });
+    await expect(page.getByText('Stranger Budget')).toBeVisible({
+      timeout: 5000,
+    });
     console.log('  ✓ Stranger budget visible - infrastructure fully verified');
   } catch {
-    console.log('  ⚠ Stranger budget not immediately visible - this may be a timing issue');
+    console.log(
+      '  ⚠ Stranger budget not immediately visible - this may be a timing issue',
+    );
     console.log('    Tests will retry authentication via auth.fixture.ts');
   }
 

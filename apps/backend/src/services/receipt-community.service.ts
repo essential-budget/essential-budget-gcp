@@ -25,6 +25,7 @@ import type postgres from 'postgres';
 import { dominantCurrency, type InsightFact } from './receipt-insights.compute';
 import { fetchEligibleFacts } from './receipt-insights.service';
 import { areaProgressPercent } from './receipt-rollup.compute';
+import { lookupUsZipCode, normalizeUsZip } from './zip-code-lookup.service';
 import {
   COMMUNITY_K_THRESHOLD,
   INSIGHT_MIN_PURCHASES,
@@ -103,11 +104,13 @@ function modeOf(values: (string | null)[]): string | null {
 
 /**
  * The viewer's area, from the area they SET in their sharing settings (Plan
- * 2.5) - a ZIP, city, and/or state. Returns null when they have not set one yet
- * (the app then prompts them to). Country defaults to US when they gave a finer
- * field but no country. Deriving the area from a saved setting (not the latest
- * receipt) keeps the comparison stable: a one-off out-of-town scan no longer
- * flips it.
+ * 2.5). The settings row stores only user-provided fields; when the user saved
+ * a ZIP, city/state are resolved from the static ZIP lookup table at read time
+ * so the row does not duplicate public lookup data. Returns null when they have
+ * not set an area yet (the app then prompts them to). Country defaults to US
+ * when they gave a finer field but no country. Deriving the area from a saved
+ * setting (not the latest receipt) keeps the comparison stable: a one-off
+ * out-of-town scan no longer flips it.
  */
 export async function getUserArea(
   sql: Sql,
@@ -130,6 +133,16 @@ export async function getUserArea(
   if (!row) return null;
   const hasArea = !!(row.area_state || row.area_city || row.area_postal);
   if (!hasArea) return null;
+  const postal = normalizeUsZip(row.area_postal);
+  if (postal) {
+    const lookup = await lookupUsZipCode(sql, postal);
+    return {
+      country: row.area_country ?? 'US',
+      state: lookup?.preferredState ?? row.area_state,
+      city: lookup?.preferredCity ?? row.area_city,
+      postal,
+    };
+  }
   return {
     country: row.area_country ?? 'US',
     state: row.area_state,

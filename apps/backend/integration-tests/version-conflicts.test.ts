@@ -5,18 +5,34 @@
  * Verifies 409 Conflict responses with current version and data.
  */
 
-
-import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'bun:test';
-import { createTestUser, cleanupTestUsers, type TestUser } from './utils/test-auth';
+import {
+  describe,
+  it,
+  expect,
+  beforeAll,
+  afterAll,
+  beforeEach,
+} from 'bun:test';
+import {
+  createTestUser,
+  cleanupTestUsers,
+  type TestUser,
+} from './utils/test-auth';
 import { setUsernameForTestUser, db } from './utils/test-helpers';
 
-const BASE_URL = process.env.API_URL || (process.env.TEST_PORT ? `http://localhost:${process.env.TEST_PORT}` : 'http://localhost:3456');
+const BASE_URL =
+  process.env.API_URL ||
+  (process.env.TEST_PORT
+    ? `http://localhost:${process.env.TEST_PORT}`
+    : 'http://localhost:3456');
 
 // Helper to generate correlation ID for each test
 function generateTestCorrelationId(testName?: string): string {
   const timestamp = Date.now();
   const random = Math.random().toString(36).substring(7);
-  const prefix = testName ? testName.replace(/\s+/g, '-').toLowerCase() : 'test';
+  const prefix = testName
+    ? testName.replace(/\s+/g, '-').toLowerCase()
+    : 'test';
   return `${prefix}-${timestamp}-${random}`;
 }
 
@@ -54,18 +70,25 @@ async function apiCall<T = any>(options: {
 
   if (options.expectedStatus !== undefined) {
     if (response.status !== options.expectedStatus) {
-      console.log(`Expected status ${options.expectedStatus}, but got ${response.status}. Response:`, data);
+      console.log(
+        `Expected status ${options.expectedStatus}, but got ${response.status}. Response:`,
+        data,
+      );
     }
     expect(response.status).toBe(options.expectedStatus);
   }
 
-  return { status: response.status, data: data as T, correlationId: responseCorrelationId || correlationId };
+  return {
+    status: response.status,
+    data: data as T,
+    correlationId: responseCorrelationId || correlationId,
+  };
 }
 
 // Helper to create budget with account and category for item tests
 async function createBudgetWithDependencies(
   token: string,
-  prefix: string
+  prefix: string,
 ): Promise<{ budgetId: string; accountId: string; categoryId: string }> {
   // Create budget
   const budgetRes = await apiCall({
@@ -143,10 +166,11 @@ describe('Version Conflict Integration Tests', () => {
 
   describe('Item Version Conflicts', () => {
     it('should return 409 Conflict when updating item with stale version', async () => {
-      const { budgetId, accountId, categoryId } = await createBudgetWithDependencies(
-        testUser1.token,
-        'Version Test Budget'
-      );
+      const { budgetId, accountId, categoryId } =
+        await createBudgetWithDependencies(
+          testUser1.token,
+          'Version Test Budget',
+        );
 
       // Create item with valid account and category
       const itemRes = await apiCall({
@@ -192,10 +216,11 @@ describe('Version Conflict Integration Tests', () => {
     });
 
     it('should succeed when updating item with current version', async () => {
-      const { budgetId, accountId, categoryId } = await createBudgetWithDependencies(
-        testUser1.token,
-        'Version Test Budget'
-      );
+      const { budgetId, accountId, categoryId } =
+        await createBudgetWithDependencies(
+          testUser1.token,
+          'Version Test Budget',
+        );
 
       // Create item with valid account and category
       const itemRes = await apiCall({
@@ -237,10 +262,11 @@ describe('Version Conflict Integration Tests', () => {
     });
 
     it('should increment version on each update', async () => {
-      const { budgetId, accountId, categoryId } = await createBudgetWithDependencies(
-        testUser1.token,
-        'Version Increment Test'
-      );
+      const { budgetId, accountId, categoryId } =
+        await createBudgetWithDependencies(
+          testUser1.token,
+          'Version Increment Test',
+        );
 
       // Create item with valid account and category
       const itemRes = await apiCall({
@@ -428,10 +454,8 @@ describe('Version Conflict Integration Tests', () => {
 
   describe('Concurrent Updates (Race Condition)', () => {
     it('should handle concurrent updates - one wins, one conflicts', async () => {
-      const { budgetId, accountId, categoryId } = await createBudgetWithDependencies(
-        testUser1.token,
-        'Concurrent Test'
-      );
+      const { budgetId, accountId, categoryId } =
+        await createBudgetWithDependencies(testUser1.token, 'Concurrent Test');
 
       // Create item with valid account and category
       const itemRes = await apiCall({
@@ -485,10 +509,8 @@ describe('Version Conflict Integration Tests', () => {
 
   describe('Multi-User Version Conflicts', () => {
     it('should detect conflict when two users edit same item', async () => {
-      const { budgetId, accountId, categoryId } = await createBudgetWithDependencies(
-        testUser1.token,
-        'Multi-User Test'
-      );
+      const { budgetId, accountId, categoryId } =
+        await createBudgetWithDependencies(testUser1.token, 'Multi-User Test');
 
       // Share budget with user 2
       await apiCall({
@@ -508,7 +530,7 @@ describe('Version Conflict Integration Tests', () => {
 
       if (invitesRes.data.invites && invitesRes.data.invites.length > 0) {
         const invite = invitesRes.data.invites.find(
-          (inv: { budgetId: string }) => inv.budgetId === budgetId
+          (inv: { budgetId: string }) => inv.budgetId === budgetId,
         );
         if (invite) {
           await apiCall({
@@ -564,10 +586,8 @@ describe('Version Conflict Integration Tests', () => {
 
   describe('Backward Compatibility - Update Without Version', () => {
     it('should succeed when updating item without ver field', async () => {
-      const { budgetId, accountId, categoryId } = await createBudgetWithDependencies(
-        testUser1.token,
-        'No Version Test'
-      );
+      const { budgetId, accountId, categoryId } =
+        await createBudgetWithDependencies(testUser1.token, 'No Version Test');
 
       // Create item
       const itemRes = await apiCall({
@@ -651,10 +671,8 @@ describe('Version Conflict Integration Tests', () => {
 
   describe('Delete Operations', () => {
     it('should succeed when deleting item regardless of version', async () => {
-      const { budgetId, accountId, categoryId } = await createBudgetWithDependencies(
-        testUser1.token,
-        'Delete Test'
-      );
+      const { budgetId, accountId, categoryId } =
+        await createBudgetWithDependencies(testUser1.token, 'Delete Test');
 
       // Create item with valid account and category
       const itemRes = await apiCall({
@@ -684,10 +702,11 @@ describe('Version Conflict Integration Tests', () => {
     });
 
     it('should return 404 when deleting already deleted item', async () => {
-      const { budgetId, accountId, categoryId } = await createBudgetWithDependencies(
-        testUser1.token,
-        'Double Delete Test'
-      );
+      const { budgetId, accountId, categoryId } =
+        await createBudgetWithDependencies(
+          testUser1.token,
+          'Double Delete Test',
+        );
 
       // Create item with valid account and category
       const itemRes = await apiCall({

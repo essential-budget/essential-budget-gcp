@@ -113,9 +113,7 @@ test.describe.serial('Community prices pipeline', () => {
   }) => {
     await authedPage.goto(chartRoute(COMMUNITY_BUDGET_ID, 'community-trend'));
     await expect(
-      authedPage.locator(
-        'svg[aria-label="Your price vs your area over time"]',
-      ),
+      authedPage.locator('svg[aria-label="Your price vs your area over time"]'),
     ).toBeVisible({ timeout: 15000 });
     await expect(
       authedPage.locator('[data-testid="community-trend-legend"]:visible'),
@@ -125,7 +123,9 @@ test.describe.serial('Community prices pipeline', () => {
   test('an empty budget shows the suppressed "build your area" message', async ({
     authedPage,
   }) => {
-    await authedPage.goto(chartRoute(COMMUNITY_EMPTY_BUDGET_ID, 'community-savings'));
+    await authedPage.goto(
+      chartRoute(COMMUNITY_EMPTY_BUDGET_ID, 'community-savings'),
+    );
     await expect(
       authedPage.locator('[data-testid="community-gate-buildarea"]:visible'),
     ).toBeVisible({ timeout: 15000 });

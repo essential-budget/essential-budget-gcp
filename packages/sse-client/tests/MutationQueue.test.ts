@@ -14,7 +14,7 @@ describe('MutationQueue', () => {
 
       const m1 = queue.enqueue('scope:b1:order:1', async () => {
         callOrder.push('api-1-start');
-        await new Promise(r => setTimeout(r, 50));
+        await new Promise((r) => setTimeout(r, 50));
         callOrder.push('api-1-done');
         return 'result-1';
       });
@@ -35,7 +35,9 @@ describe('MutationQueue', () => {
     it('runs mutations for different entity keys in parallel', async () => {
       const callOrder: string[] = [];
       let resolveGate: (() => void) | undefined;
-      const gate = new Promise<void>(r => { resolveGate = r; });
+      const gate = new Promise<void>((r) => {
+        resolveGate = r;
+      });
 
       const m1 = queue.enqueue('scope:b1:order:1', async () => {
         callOrder.push('order-1-start');
@@ -45,7 +47,7 @@ describe('MutationQueue', () => {
       });
 
       // Let m1 start
-      await new Promise(r => setTimeout(r, 10));
+      await new Promise((r) => setTimeout(r, 10));
 
       const m2 = queue.enqueue('scope:b1:order:2', async () => {
         callOrder.push('order-2-done');
@@ -95,16 +97,18 @@ describe('MutationQueue', () => {
       await queue.enqueue('scope:b1:order:1', async () => 'done');
 
       // After the microtask/finally runs, the queue entry is removed
-      await new Promise(r => setTimeout(r, 10));
+      await new Promise((r) => setTimeout(r, 10));
       expect(queue.getTotalPendingCount()).toBe(0);
     });
 
     it('cleans up queue entry after mutation fails', async () => {
-      await queue.enqueue('scope:b1:order:1', async () => {
-        throw new Error('fail');
-      }).catch(() => {});
+      await queue
+        .enqueue('scope:b1:order:1', async () => {
+          throw new Error('fail');
+        })
+        .catch(() => {});
 
-      await new Promise(r => setTimeout(r, 10));
+      await new Promise((r) => setTimeout(r, 10));
       expect(queue.getTotalPendingCount()).toBe(0);
     });
   });
@@ -113,8 +117,12 @@ describe('MutationQueue', () => {
     it('removes all queues matching the given prefix', async () => {
       let resolve1: (() => void) | undefined;
       let resolve2: (() => void) | undefined;
-      const gate1 = new Promise<void>(r => { resolve1 = r; });
-      const gate2 = new Promise<void>(r => { resolve2 = r; });
+      const gate1 = new Promise<void>((r) => {
+        resolve1 = r;
+      });
+      const gate2 = new Promise<void>((r) => {
+        resolve2 = r;
+      });
 
       const m1 = queue.enqueue('budget:b1:order:1', async () => {
         await gate1;
@@ -125,7 +133,7 @@ describe('MutationQueue', () => {
         return 2;
       });
 
-      await new Promise(r => setTimeout(r, 10));
+      await new Promise((r) => setTimeout(r, 10));
       expect(queue.getPendingCount('budget:b1:')).toBe(2);
 
       queue.clearScope('budget:b1:');
@@ -141,8 +149,12 @@ describe('MutationQueue', () => {
     it('does not affect queues with a different prefix', async () => {
       let resolve1: (() => void) | undefined;
       let resolve2: (() => void) | undefined;
-      const gate1 = new Promise<void>(r => { resolve1 = r; });
-      const gate2 = new Promise<void>(r => { resolve2 = r; });
+      const gate1 = new Promise<void>((r) => {
+        resolve1 = r;
+      });
+      const gate2 = new Promise<void>((r) => {
+        resolve2 = r;
+      });
 
       const m1 = queue.enqueue('budget:b1:order:1', async () => {
         await gate1;
@@ -153,7 +165,7 @@ describe('MutationQueue', () => {
         return 2;
       });
 
-      await new Promise(r => setTimeout(r, 10));
+      await new Promise((r) => setTimeout(r, 10));
       expect(queue.getTotalPendingCount()).toBe(2);
 
       queue.clearScope('budget:b1:');
@@ -177,15 +189,27 @@ describe('MutationQueue', () => {
       let resolve1: (() => void) | undefined;
       let resolve2: (() => void) | undefined;
       let resolve3: (() => void) | undefined;
-      const gate1 = new Promise<void>(r => { resolve1 = r; });
-      const gate2 = new Promise<void>(r => { resolve2 = r; });
-      const gate3 = new Promise<void>(r => { resolve3 = r; });
+      const gate1 = new Promise<void>((r) => {
+        resolve1 = r;
+      });
+      const gate2 = new Promise<void>((r) => {
+        resolve2 = r;
+      });
+      const gate3 = new Promise<void>((r) => {
+        resolve3 = r;
+      });
 
-      const m1 = queue.enqueue('budget:b1:order:1', async () => { await gate1; });
-      const m2 = queue.enqueue('budget:b1:order:2', async () => { await gate2; });
-      const m3 = queue.enqueue('budget:b2:order:3', async () => { await gate3; });
+      const m1 = queue.enqueue('budget:b1:order:1', async () => {
+        await gate1;
+      });
+      const m2 = queue.enqueue('budget:b1:order:2', async () => {
+        await gate2;
+      });
+      const m3 = queue.enqueue('budget:b2:order:3', async () => {
+        await gate3;
+      });
 
-      await new Promise(r => setTimeout(r, 10));
+      await new Promise((r) => setTimeout(r, 10));
 
       expect(queue.getPendingCount('budget:b1:')).toBe(2);
       expect(queue.getPendingCount('budget:b2:')).toBe(1);
@@ -193,7 +217,7 @@ describe('MutationQueue', () => {
 
       resolve1!();
       await m1;
-      await new Promise(r => setTimeout(r, 10));
+      await new Promise((r) => setTimeout(r, 10));
 
       expect(queue.getPendingCount('budget:b1:')).toBe(1);
       expect(queue.getTotalPendingCount()).toBe(2);

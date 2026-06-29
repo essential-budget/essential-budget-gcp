@@ -8,10 +8,7 @@
  */
 
 import { test, expect } from '../../fixtures/auth.fixture';
-import {
-  SHARING_BUDGET_ID,
-  STRANGER_USER,
-} from '../../fixtures/test-users';
+import { SHARING_BUDGET_ID, STRANGER_USER } from '../../fixtures/test-users';
 import { createApiClient } from '../../utils/api-factory';
 import {
   clickGridRow,
@@ -47,11 +44,14 @@ async function openSharingBudgetEditModal(page: Page): Promise<Locator> {
 async function pickAlertOption(
   page: Page,
   select: Locator,
-  optionText: string | RegExp
+  optionText: string | RegExp,
 ): Promise<void> {
   const dialog = await clickIonSelectAndWaitForDialog(page, select);
   await page.waitForTimeout(300);
-  const option = dialog.locator('button').filter({ hasText: optionText }).first();
+  const option = dialog
+    .locator('button')
+    .filter({ hasText: optionText })
+    .first();
   const checked = dialog
     .locator('[aria-checked="true"]')
     .filter({ hasText: optionText });
@@ -67,7 +67,7 @@ async function pickAlertOption(
     page
       .locator('ion-alert:not(.overlay-hidden)')
       .locator('button')
-      .filter({ hasText: /^OK$/ })
+      .filter({ hasText: /^OK$/ }),
   ).toHaveCount(0, { timeout: 5000 });
 }
 
@@ -76,7 +76,7 @@ async function sendInvite(
   page: Page,
   modal: Locator,
   email: string,
-  permission: 'View Only' | 'Can Edit'
+  permission: 'View Only' | 'Can Edit',
 ): Promise<void> {
   // Ensure access level is Shared so the sharing section renders. Key the
   // check on the section itself (the select's textContent concatenates its
@@ -109,7 +109,7 @@ async function sendInvite(
       /\/api\/budgets\/[^/]+\/share$/.test(r.url().split('?')[0]) &&
       r.request().method() === 'POST' &&
       r.ok(),
-    { timeout: 15000 }
+    { timeout: 15000 },
   );
   await modal.getByRole('button', { name: 'Save share' }).click();
   await sharePromise;
@@ -118,7 +118,7 @@ async function sendInvite(
 /** Respond to the latest Sharing Budget invite from the notification panel. */
 async function respondToInvite(
   page: Page,
-  action: 'Accept' | 'Decline'
+  action: 'Accept' | 'Decline',
 ): Promise<void> {
   await page.goto('/');
   await expect(page.locator('ion-app')).toBeVisible({ timeout: 30000 });
@@ -142,7 +142,7 @@ async function respondToInvite(
       /\/api\/invites\/[^/]+\/respond/.test(r.url()) &&
       r.request().method() === 'POST' &&
       r.ok(),
-    { timeout: 15000 }
+    { timeout: 15000 },
   );
   // exact match: 'Decline' must not also match 'Decline & block user'
   await invite.getByRole('button', { name: action, exact: true }).click();
@@ -156,12 +156,7 @@ test.describe('Budget sharing and permissions', () => {
     strangerPage,
   }) => {
     const modal = await openSharingBudgetEditModal(authedPage);
-    await sendInvite(
-      authedPage,
-      modal,
-      STRANGER_USER.EMAIL,
-      'View Only'
-    );
+    await sendInvite(authedPage, modal, STRANGER_USER.EMAIL, 'View Only');
     await authedPage.getByRole('button', { name: 'Close' }).click();
     await expect(modal).not.toBeVisible({ timeout: 5000 });
 
@@ -171,30 +166,30 @@ test.describe('Budget sharing and permissions', () => {
     // The budget appears in the invitee's list and opens read-only
     await strangerPage.goto('/tracker/budgets');
     const strangerGrid = strangerPage.locator(
-      '[data-testid="budgets-data-grid"]'
+      '[data-testid="budgets-data-grid"]',
     );
     await expect(strangerGrid).toBeVisible({ timeout: 15000 });
     await waitForGridToLoad(strangerGrid);
     await scrollGridUntilRowVisible(strangerGrid, 'Sharing Budget');
 
     await strangerPage.goto(
-      `/tracker/budget/${SHARING_BUDGET_ID}/setup/accounts`
+      `/tracker/budget/${SHARING_BUDGET_ID}/setup/accounts`,
     );
     const accountsGrid = strangerPage.locator(
-      '[data-testid="accounts-data-grid"]'
+      '[data-testid="accounts-data-grid"]',
     );
     await expect(accountsGrid).toBeVisible({ timeout: 15000 });
     await scrollGridUntilRowVisible(accountsGrid, 'Shared Checking');
 
     // View permission: all content-mutation toolbar actions are disabled
     await expect(
-      strangerPage.getByRole('button', { name: 'Add Account', exact: true })
+      strangerPage.getByRole('button', { name: 'Add Account', exact: true }),
     ).toBeDisabled();
     await expect(
-      strangerPage.getByRole('button', { name: 'Edit Account', exact: true })
+      strangerPage.getByRole('button', { name: 'Edit Account', exact: true }),
     ).toBeDisabled();
     await expect(
-      strangerPage.getByRole('button', { name: 'Delete Account', exact: true })
+      strangerPage.getByRole('button', { name: 'Delete Account', exact: true }),
     ).toBeDisabled();
   });
 
@@ -214,12 +209,12 @@ test.describe('Budget sharing and permissions', () => {
         /\/api\/budgets\/[^/]+\/share\//.test(r.url()) &&
         ['PATCH', 'PUT'].includes(r.request().method()) &&
         r.ok(),
-      { timeout: 15000 }
+      { timeout: 15000 },
     );
     await pickAlertOption(
       authedPage,
       shareRow.locator('.permission-select'),
-      'Can Edit'
+      'Can Edit',
     );
     await updatePromise;
     await authedPage.getByRole('button', { name: 'Close' }).click();
@@ -227,14 +222,14 @@ test.describe('Budget sharing and permissions', () => {
     // The invitee's toolbar enables content mutations (SSE-driven; reload
     // makes the permission read deterministic)
     await strangerPage.goto(
-      `/tracker/budget/${SHARING_BUDGET_ID}/setup/accounts`
+      `/tracker/budget/${SHARING_BUDGET_ID}/setup/accounts`,
     );
     const accountsGrid = strangerPage.locator(
-      '[data-testid="accounts-data-grid"]'
+      '[data-testid="accounts-data-grid"]',
     );
     await expect(accountsGrid).toBeVisible({ timeout: 15000 });
     await expect(
-      strangerPage.getByRole('button', { name: 'Add Account', exact: true })
+      strangerPage.getByRole('button', { name: 'Add Account', exact: true }),
     ).toBeEnabled({ timeout: 10000 });
   });
 
@@ -254,7 +249,7 @@ test.describe('Budget sharing and permissions', () => {
         /\/api\/budgets\/[^/]+\/share\//.test(r.url()) &&
         r.request().method() === 'DELETE' &&
         r.ok(),
-      { timeout: 15000 }
+      { timeout: 15000 },
     );
     await shareRow.getByRole('button', { name: 'Remove share' }).click();
     // Confirm the "Revoke Access" alert
@@ -271,13 +266,13 @@ test.describe('Budget sharing and permissions', () => {
 
     // The invitee can no longer load the budget
     await strangerPage.goto(
-      `/tracker/budget/${SHARING_BUDGET_ID}/setup/accounts`
+      `/tracker/budget/${SHARING_BUDGET_ID}/setup/accounts`,
     );
     await expect(
       strangerPage
         .locator('[data-testid="accounts-data-grid"]')
         .locator('.ag-row')
-        .filter({ hasText: 'Shared Checking' })
+        .filter({ hasText: 'Shared Checking' }),
     ).not.toBeVisible({ timeout: 10000 });
   });
 
@@ -292,13 +287,13 @@ test.describe('Budget sharing and permissions', () => {
     await respondToInvite(strangerPage, 'Decline');
 
     await strangerPage.goto(
-      `/tracker/budget/${SHARING_BUDGET_ID}/setup/accounts`
+      `/tracker/budget/${SHARING_BUDGET_ID}/setup/accounts`,
     );
     await expect(
       strangerPage
         .locator('[data-testid="accounts-data-grid"]')
         .locator('.ag-row')
-        .filter({ hasText: 'Shared Checking' })
+        .filter({ hasText: 'Shared Checking' }),
     ).not.toBeVisible({ timeout: 10000 });
   });
 
@@ -316,7 +311,7 @@ test.describe('Budget sharing and permissions', () => {
     expect([200, 201, 409]).toContain(unRes.status());
     await client.api.post(`/api/budgets/${SHARING_BUDGET_ID}/make-private`);
     const pubRes = await client.api.post(
-      `/api/budgets/${SHARING_BUDGET_ID}/make-public`
+      `/api/budgets/${SHARING_BUDGET_ID}/make-public`,
     );
     expect(pubRes.ok(), await pubRes.text()).toBe(true);
 
@@ -334,7 +329,7 @@ test.describe('Budget sharing and permissions', () => {
         // Already acknowledged in this context
       }
       await expect(
-        strangerPage.getByText('Sharing Budget').first()
+        strangerPage.getByText('Sharing Budget').first(),
       ).toBeVisible({ timeout: 15000 });
 
       // The landing page is summary-only; masked content shows after the
@@ -351,7 +346,7 @@ test.describe('Budget sharing and permissions', () => {
           /add-public/.test(r.url()) &&
           r.request().method() === 'POST' &&
           r.ok(),
-        { timeout: 15000 }
+        { timeout: 15000 },
       );
       await addAlert
         .locator('button')
@@ -362,15 +357,15 @@ test.describe('Budget sharing and permissions', () => {
       // Open the budget's accounts: the name is masked to the generic
       // type ("Checking"), the real name never appears
       await strangerPage.goto(
-        `/tracker/budget/${SHARING_BUDGET_ID}/setup/accounts`
+        `/tracker/budget/${SHARING_BUDGET_ID}/setup/accounts`,
       );
       const accountsGrid = strangerPage.locator(
-        '[data-testid="accounts-data-grid"]'
+        '[data-testid="accounts-data-grid"]',
       );
       await expect(accountsGrid).toBeVisible({ timeout: 15000 });
       await scrollGridUntilRowVisible(accountsGrid, /^Checking|Checking\s/);
       await expect(
-        accountsGrid.locator('.ag-row').filter({ hasText: 'Shared Checking' })
+        accountsGrid.locator('.ag-row').filter({ hasText: 'Shared Checking' }),
       ).not.toBeVisible();
     } finally {
       // Revert so reruns and other specs start from a known state (this

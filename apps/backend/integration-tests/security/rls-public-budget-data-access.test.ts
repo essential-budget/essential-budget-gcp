@@ -389,7 +389,10 @@ describe('Public Budget Data Access RLS (PBD-R01 to PBD-R09)', () => {
   describe('PBD-R09: Public budgets are read-only for non-owners', () => {
     it('publicViewer cannot create account in public budget', async () => {
       const beforeCount = (
-        await accountRepo.findByPublicBudget(fixture.owner.pgUserId, fixture.publicBudget.id)
+        await accountRepo.findByPublicBudget(
+          fixture.owner.pgUserId,
+          fixture.publicBudget.id,
+        )
       ).length;
 
       try {
@@ -406,14 +409,20 @@ describe('Public Budget Data Access RLS (PBD-R01 to PBD-R09)', () => {
       }
 
       const afterCount = (
-        await accountRepo.findByPublicBudget(fixture.owner.pgUserId, fixture.publicBudget.id)
+        await accountRepo.findByPublicBudget(
+          fixture.owner.pgUserId,
+          fixture.publicBudget.id,
+        )
       ).length;
       expect(afterCount).toBe(beforeCount);
     });
 
     it('publicViewer cannot create category in public budget', async () => {
       const beforeCount = (
-        await categoryRepo.findByPublicBudget(fixture.owner.pgUserId, fixture.publicBudget.id)
+        await categoryRepo.findByPublicBudget(
+          fixture.owner.pgUserId,
+          fixture.publicBudget.id,
+        )
       ).length;
 
       try {
@@ -428,31 +437,44 @@ describe('Public Budget Data Access RLS (PBD-R01 to PBD-R09)', () => {
       }
 
       const afterCount = (
-        await categoryRepo.findByPublicBudget(fixture.owner.pgUserId, fixture.publicBudget.id)
+        await categoryRepo.findByPublicBudget(
+          fixture.owner.pgUserId,
+          fixture.publicBudget.id,
+        )
       ).length;
       expect(afterCount).toBe(beforeCount);
     });
 
     it('publicViewer cannot create item in public budget', async () => {
       const beforeCount = (
-        await itemRepo.findByPublicBudget(fixture.owner.pgUserId, fixture.publicBudget.id)
+        await itemRepo.findByPublicBudget(
+          fixture.owner.pgUserId,
+          fixture.publicBudget.id,
+        )
       ).length;
 
       try {
-        await itemRepo.create(fixture.publicViewer.pgUserId, fixture.publicBudget.id, {
-          nm: 'Unauthorized Item',
-          cat: fixture.publicCategories[0].id,
-          act: fixture.publicAccounts[0].id,
-          auto: false,
-          sort: 999,
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        } as any);
+        await itemRepo.create(
+          fixture.publicViewer.pgUserId,
+          fixture.publicBudget.id,
+          {
+            nm: 'Unauthorized Item',
+            cat: fixture.publicCategories[0].id,
+            act: fixture.publicAccounts[0].id,
+            auto: false,
+            sort: 999,
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          } as any,
+        );
       } catch {
         // Expected
       }
 
       const afterCount = (
-        await itemRepo.findByPublicBudget(fixture.owner.pgUserId, fixture.publicBudget.id)
+        await itemRepo.findByPublicBudget(
+          fixture.owner.pgUserId,
+          fixture.publicBudget.id,
+        )
       ).length;
       expect(afterCount).toBe(beforeCount);
     });

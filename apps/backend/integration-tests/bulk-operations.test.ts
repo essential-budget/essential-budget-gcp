@@ -15,7 +15,6 @@ import { apiRequest, setUsernameForTestUser, db } from './utils/test-helpers';
 import type { TestUser } from './utils/test-auth';
 
 describe('Bulk Operations Integration Tests', () => {
-
   let bulkUser: TestUser;
   let budgetId: string;
   let accountId: string;
@@ -68,13 +67,15 @@ describe('Bulk Operations Integration Tests', () => {
           act: accountId,
           auto: false,
           sort: i,
-          sch: [{
-            amt: 1000 * (i + 1),
-            rep: true,
-            weekly: false,
-            evy: 1,
-            dts: [1],
-          }],
+          sch: [
+            {
+              amt: 1000 * (i + 1),
+              rep: true,
+              weekly: false,
+              evy: 1,
+              dts: [1],
+            },
+          ],
         },
       });
 
@@ -130,7 +131,9 @@ describe('Bulk Operations Integration Tests', () => {
     });
 
     it('should validate budget access for bulk resolve', async () => {
-      const otherUser = await createTestUser({ displayName: 'Other Bulk User' });
+      const otherUser = await createTestUser({
+        displayName: 'Other Bulk User',
+      });
       await setUsernameForTestUser(otherUser);
 
       const response = await apiRequest({
@@ -173,7 +176,7 @@ describe('Bulk Operations Integration Tests', () => {
               eventDueDate: new Date().toISOString(),
               isTracking: false,
               transaction: {
-                amount: -50.00,
+                amount: -50.0,
                 date: '2025-01-15',
                 description: 'TEST TRANSACTION',
                 hash: 'abcdef1234567890',
@@ -214,17 +217,17 @@ describe('Bulk Operations Integration Tests', () => {
 
       // Update items to new category
       const updates = await Promise.all(
-        itemIds.slice(0, 2).map(itemId =>
+        itemIds.slice(0, 2).map((itemId) =>
           apiRequest({
             method: 'PUT',
             path: `/api/budgets/${budgetId}/items/${itemId}`,
             user: bulkUser,
             body: { cat: newCategoryId },
-          })
-        )
+          }),
+        ),
       );
 
-      const successCount = updates.filter(r => r.status === 200).length;
+      const successCount = updates.filter((r) => r.status === 200).length;
       expect(successCount).toBe(2);
     });
   });
@@ -253,17 +256,17 @@ describe('Bulk Operations Integration Tests', () => {
 
       // Update items to new account
       const updates = await Promise.all(
-        itemIds.slice(2, 4).map(itemId =>
+        itemIds.slice(2, 4).map((itemId) =>
           apiRequest({
             method: 'PUT',
             path: `/api/budgets/${budgetId}/items/${itemId}`,
             user: bulkUser,
             body: { act: newAccountId },
-          })
-        )
+          }),
+        ),
       );
 
-      const successCount = updates.filter(r => r.status === 200).length;
+      const successCount = updates.filter((r) => r.status === 200).length;
       expect(successCount).toBeGreaterThanOrEqual(1);
     });
   });
@@ -299,16 +302,16 @@ describe('Bulk Operations Integration Tests', () => {
 
       // Delete items
       const deletions = await Promise.all(
-        deleteItemIds.map(itemId =>
+        deleteItemIds.map((itemId) =>
           apiRequest({
             method: 'DELETE',
             path: `/api/budgets/${budgetId}/items/${itemId}`,
             user: bulkUser,
-          })
-        )
+          }),
+        ),
       );
 
-      const successCount = deletions.filter(r => r.status === 200).length;
+      const successCount = deletions.filter((r) => r.status === 200).length;
       expect(successCount).toBe(deleteItemIds.length);
     });
   });

@@ -138,7 +138,7 @@ describe('RedisEventBus pending-event index (S-H1)', () => {
     expect(redis.scanCalls).toBe(0);
   });
 
-  it('does not return other users\' events', async () => {
+  it("does not return other users' events", async () => {
     await bus.storePendingEvent('user-1', 'ev-1', makeEvent('ev-1', 1000));
     await bus.storePendingEvent('user-2', 'ev-9', makeEvent('ev-9', 1000));
 

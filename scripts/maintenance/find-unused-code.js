@@ -15,10 +15,20 @@ function getAllFiles(dirPath, arrayOfFiles) {
   const files = fs.readdirSync(dirPath);
   arrayOfFiles = arrayOfFiles || [];
 
-  files.forEach(function(file) {
+  files.forEach(function (file) {
     const fullPath = path.join(dirPath, file);
     if (fs.statSync(fullPath).isDirectory()) {
-      if (['node_modules', 'dist', 'build', '.git', '.turbo', '.firebase'].includes(file)) return;
+      if (
+        [
+          'node_modules',
+          'dist',
+          'build',
+          '.git',
+          '.turbo',
+          '.firebase',
+        ].includes(file)
+      )
+        return;
       arrayOfFiles = getAllFiles(fullPath, arrayOfFiles);
     } else {
       arrayOfFiles.push(fullPath);
@@ -32,13 +42,20 @@ console.log(`Scanning ${targetDir} for unused .ts/.tsx files...`);
 
 const allFiles = getAllFiles(targetDir);
 
-const candidates = allFiles.filter(f => {
+const candidates = allFiles.filter((f) => {
   if (!f.endsWith('.ts') && !f.endsWith('.tsx')) return false;
-  
+
   // Filter out tests, config files, etc.
-  const ignorePatterns = ['.test.', '.spec.', '.d.ts', 'vite.config', 'setupTests', 'cypress'];
-  if (ignorePatterns.some(pattern => f.includes(pattern))) return false;
-  
+  const ignorePatterns = [
+    '.test.',
+    '.spec.',
+    '.d.ts',
+    'vite.config',
+    'setupTests',
+    'cypress',
+  ];
+  if (ignorePatterns.some((pattern) => f.includes(pattern))) return false;
+
   return true;
 });
 
@@ -71,7 +88,7 @@ candidates.forEach((filePath, index) => {
     // Exit code 1 means not found (which is what we want for "unused")
     // Exit code 2 is error
     if (e.status !== 1) {
-        console.error(`Error checking ${filePath}: ${e.message}`);
+      console.error(`Error checking ${filePath}: ${e.message}`);
     }
   }
 
@@ -79,7 +96,7 @@ candidates.forEach((filePath, index) => {
     const scriptsDir = 'scripts';
     if (fs.existsSync(scriptsDir)) {
       try {
-         // Check if the name appears in scripts
+        // Check if the name appears in scripts
         const cmdScripts = `grep -r -l -F -I "${nameNoExt}" "${scriptsDir}"`;
         execSync(cmdScripts, { stdio: 'ignore', encoding: 'utf-8' });
         isUsed = true;
@@ -98,7 +115,7 @@ console.log('\n' + '='.repeat(60));
 console.log(`Found ${unused.length} potentially unused files in ${targetDir}:`);
 console.log('='.repeat(60));
 
-unused.forEach(f => {
+unused.forEach((f) => {
   console.log(path.relative(process.cwd(), f));
 });
 

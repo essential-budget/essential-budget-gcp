@@ -54,7 +54,9 @@ afterEach(async () => {
 
 describe('Backup with a held (H) receipt (#14)', () => {
   test('exports the held receipt and the backup passes restore validation', async () => {
-    const receiptRepo = createReceiptRepository({ firebaseUid: `fb_${userId}` });
+    const receiptRepo = createReceiptRepository({
+      firebaseUid: `fb_${userId}`,
+    });
     const held = await receiptRepo.create(userId, budgetId, {
       createdBy: userId,
       pst: 'H',
@@ -69,7 +71,8 @@ describe('Backup with a held (H) receipt (#14)', () => {
     expect(backup).not.toBeNull();
 
     // The held receipt is in the export, carrying its 'H' status.
-    const receipts = (backup as { receipts?: Array<{ pst?: string }> }).receipts;
+    const receipts = (backup as { receipts?: Array<{ pst?: string }> })
+      .receipts;
     expect(receipts?.some((r) => r.pst === 'H')).toBe(true);
 
     // validateBackupData is the restore-time Zod check that used to throw on 'H'.

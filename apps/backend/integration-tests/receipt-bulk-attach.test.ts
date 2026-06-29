@@ -208,9 +208,9 @@ describe('bulkAttachReceipts', () => {
     // Linked rows ride the chunked bulk tier even though they are batch-tagged.
     const bulk = publishedEvents.filter((e) => e.eventType === 'receipt-bulk');
     expect(bulk).toHaveLength(1);
-    expect((bulk[0].data as Array<{ id: string }>).map((s) => s.id).sort()).toEqual(
-      [r1.id, r2.id].sort(),
-    );
+    expect(
+      (bulk[0].data as Array<{ id: string }>).map((s) => s.id).sort(),
+    ).toEqual([r1.id, r2.id].sort());
   });
 
   test('skips already-linked and vanished targets, never failing the rest', async () => {
@@ -252,7 +252,12 @@ describe('bulkAttachReceipts', () => {
       budgetId,
       [
         // bank-match (txHash) onto a receipt that already posted -> skipped (D8)
-        { receiptId: posted.id, schId: scheduleId, pos: 8, txHash: 'banktxhash000088' },
+        {
+          receiptId: posted.id,
+          schId: scheduleId,
+          pos: 8,
+          txHash: 'banktxhash000088',
+        },
         { receiptId: plain.id, schId: scheduleId, pos: 9 }, // annotation -> links
       ],
     );
@@ -261,7 +266,10 @@ describe('bulkAttachReceipts', () => {
 
     // The posted receipt stayed unlinked AND not bank-matched.
     const [row] = await sql<
-      Array<{ schedule_id: string | null; matched_transaction_hash: string | null }>
+      Array<{
+        schedule_id: string | null;
+        matched_transaction_hash: string | null;
+      }>
     >`SELECT schedule_id, matched_transaction_hash FROM receipts WHERE id = ${posted.id}`;
     expect(row.schedule_id).toBeNull();
     expect(row.matched_transaction_hash).toBeNull();
@@ -274,11 +282,11 @@ describe('bulkAttachReceipts', () => {
     const r = await seedBatchReceipt(batchId);
     publishedEvents = [];
 
-    const { attached, skipped } = await repo(
+    const { attached, skipped } = await repo(strangerId).bulkAttachReceipts(
       strangerId,
-    ).bulkAttachReceipts(strangerId, budgetId, [
-      { receiptId: r.id, schId: scheduleId, pos: 7 },
-    ]);
+      budgetId,
+      [{ receiptId: r.id, schId: scheduleId, pos: 7 }],
+    );
     expect(attached).toHaveLength(0);
     expect(skipped).toEqual([r.id]);
     expect(

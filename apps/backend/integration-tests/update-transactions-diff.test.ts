@@ -164,9 +164,7 @@ describe('item-event-change repository: diff-based transaction updates', () => {
     txIds: string[];
   }> {
     const changeId = randomUUID();
-    const tomorrow = DateUtils.toDateAtNoon(
-      new Date(Date.now() + 86400000),
-    );
+    const tomorrow = DateUtils.toDateAtNoon(new Date(Date.now() + 86400000));
     await sql`
       INSERT INTO item_event_changes (id, budget_id, item_id, schedule_id, position, amount, name, pay_on_date)
       VALUES (${changeId}, ${budgetId}, ${expenseItemId}, ${expenseScheduleId}, 1, 5000, 'Groceries', ${tomorrow})
@@ -192,12 +190,19 @@ describe('item-event-change repository: diff-based transaction updates', () => {
   }
 
   async function getTransactionsForChange(changeId: string) {
-    const [change] = await sql<Array<{ schedule_id: string; position: number }>>`
+    const [change] = await sql<
+      Array<{ schedule_id: string; position: number }>
+    >`
       SELECT schedule_id, position FROM item_event_changes WHERE id = ${changeId}
     `;
     if (!change) return [];
     const rows = await sql<
-      Array<{ id: string; amount: string; date: Date; description: string | null }>
+      Array<{
+        id: string;
+        amount: string;
+        date: Date;
+        description: string | null;
+      }>
     >`
       SELECT id, amount, date, description
       FROM transactions
@@ -234,11 +239,17 @@ describe('item-event-change repository: diff-based transaction updates', () => {
     const { changeId, txIds } = await setupExpenseChange([3000, 4000, 5000]);
     expect(await getCheckingBalance()).toBe(CHECKING_SEED - 12000); // $880
 
-    await repo().updateTransactions(pgUserId, changeId, budgetId, expenseItemId, [
-      { id: txIds[0], amount: 3000, date: '2026-04-20', description: 'Test' },
-      { id: txIds[1], amount: 4000, date: '2026-04-20', description: 'Test' },
-      { id: txIds[2], amount: 5000, date: '2026-04-20', description: 'Test' },
-    ]);
+    await repo().updateTransactions(
+      pgUserId,
+      changeId,
+      budgetId,
+      expenseItemId,
+      [
+        { id: txIds[0], amount: 3000, date: '2026-04-20', description: 'Test' },
+        { id: txIds[1], amount: 4000, date: '2026-04-20', description: 'Test' },
+        { id: txIds[2], amount: 5000, date: '2026-04-20', description: 'Test' },
+      ],
+    );
 
     const after = await getTransactionsForChange(changeId);
     expect(after).toHaveLength(3);
@@ -249,12 +260,23 @@ describe('item-event-change repository: diff-based transaction updates', () => {
   test('add 1 tx to existing 3 — original 3 UUIDs preserved, balance updated by new tx', async () => {
     const { changeId, txIds } = await setupExpenseChange([3000, 4000, 5000]);
 
-    await repo().updateTransactions(pgUserId, changeId, budgetId, expenseItemId, [
-      { id: txIds[0], amount: 3000, date: '2026-04-20', description: 'Test' },
-      { id: txIds[1], amount: 4000, date: '2026-04-20', description: 'Test' },
-      { id: txIds[2], amount: 5000, date: '2026-04-20', description: 'Test' },
-      { id: 'tx_new_temp_id', amount: 6000, date: '2026-04-21', description: 'New' },
-    ]);
+    await repo().updateTransactions(
+      pgUserId,
+      changeId,
+      budgetId,
+      expenseItemId,
+      [
+        { id: txIds[0], amount: 3000, date: '2026-04-20', description: 'Test' },
+        { id: txIds[1], amount: 4000, date: '2026-04-20', description: 'Test' },
+        { id: txIds[2], amount: 5000, date: '2026-04-20', description: 'Test' },
+        {
+          id: 'tx_new_temp_id',
+          amount: 6000,
+          date: '2026-04-21',
+          description: 'New',
+        },
+      ],
+    );
 
     const after = await getTransactionsForChange(changeId);
     expect(after).toHaveLength(4);
@@ -277,11 +299,17 @@ describe('item-event-change repository: diff-based transaction updates', () => {
     expect(await getCheckingBalance()).toBe(CHECKING_SEED - 12000);
 
     // Increase tx[1] from 4000 to 7500 (+3500 more expense).
-    await repo().updateTransactions(pgUserId, changeId, budgetId, expenseItemId, [
-      { id: txIds[0], amount: 3000, date: '2026-04-20', description: 'Test' },
-      { id: txIds[1], amount: 7500, date: '2026-04-20', description: 'Test' },
-      { id: txIds[2], amount: 5000, date: '2026-04-20', description: 'Test' },
-    ]);
+    await repo().updateTransactions(
+      pgUserId,
+      changeId,
+      budgetId,
+      expenseItemId,
+      [
+        { id: txIds[0], amount: 3000, date: '2026-04-20', description: 'Test' },
+        { id: txIds[1], amount: 7500, date: '2026-04-20', description: 'Test' },
+        { id: txIds[2], amount: 5000, date: '2026-04-20', description: 'Test' },
+      ],
+    );
 
     const after = await getTransactionsForChange(changeId);
     expect(after).toHaveLength(3);
@@ -294,11 +322,22 @@ describe('item-event-change repository: diff-based transaction updates', () => {
     const { changeId, txIds } = await setupExpenseChange([3000, 4000, 5000]);
     const balBefore = await getCheckingBalance();
 
-    await repo().updateTransactions(pgUserId, changeId, budgetId, expenseItemId, [
-      { id: txIds[0], amount: 3000, date: '2026-04-20', description: 'Renamed!' },
-      { id: txIds[1], amount: 4000, date: '2026-04-20', description: 'Test' },
-      { id: txIds[2], amount: 5000, date: '2026-04-20', description: 'Test' },
-    ]);
+    await repo().updateTransactions(
+      pgUserId,
+      changeId,
+      budgetId,
+      expenseItemId,
+      [
+        {
+          id: txIds[0],
+          amount: 3000,
+          date: '2026-04-20',
+          description: 'Renamed!',
+        },
+        { id: txIds[1], amount: 4000, date: '2026-04-20', description: 'Test' },
+        { id: txIds[2], amount: 5000, date: '2026-04-20', description: 'Test' },
+      ],
+    );
 
     const after = await getTransactionsForChange(changeId);
     expect(after).toHaveLength(3);
@@ -311,11 +350,17 @@ describe('item-event-change repository: diff-based transaction updates', () => {
     const { changeId, txIds } = await setupExpenseChange([3000, 4000, 5000]);
     const balBefore = await getCheckingBalance();
 
-    await repo().updateTransactions(pgUserId, changeId, budgetId, expenseItemId, [
-      { id: txIds[0], amount: 3000, date: '2026-04-25', description: 'Test' },
-      { id: txIds[1], amount: 4000, date: '2026-04-20', description: 'Test' },
-      { id: txIds[2], amount: 5000, date: '2026-04-20', description: 'Test' },
-    ]);
+    await repo().updateTransactions(
+      pgUserId,
+      changeId,
+      budgetId,
+      expenseItemId,
+      [
+        { id: txIds[0], amount: 3000, date: '2026-04-25', description: 'Test' },
+        { id: txIds[1], amount: 4000, date: '2026-04-20', description: 'Test' },
+        { id: txIds[2], amount: 5000, date: '2026-04-20', description: 'Test' },
+      ],
+    );
 
     const after = await getTransactionsForChange(changeId);
     expect(after).toHaveLength(3);
@@ -326,10 +371,16 @@ describe('item-event-change repository: diff-based transaction updates', () => {
   test('delete one tx — remaining UUIDs preserved, balance reverses deleted amount', async () => {
     const { changeId, txIds } = await setupExpenseChange([3000, 4000, 5000]);
 
-    await repo().updateTransactions(pgUserId, changeId, budgetId, expenseItemId, [
-      { id: txIds[0], amount: 3000, date: '2026-04-20', description: 'Test' },
-      { id: txIds[2], amount: 5000, date: '2026-04-20', description: 'Test' },
-    ]);
+    await repo().updateTransactions(
+      pgUserId,
+      changeId,
+      budgetId,
+      expenseItemId,
+      [
+        { id: txIds[0], amount: 3000, date: '2026-04-20', description: 'Test' },
+        { id: txIds[2], amount: 5000, date: '2026-04-20', description: 'Test' },
+      ],
+    );
 
     const after = await getTransactionsForChange(changeId);
     expect(after).toHaveLength(2);
@@ -344,12 +395,23 @@ describe('item-event-change repository: diff-based transaction updates', () => {
     const { changeId, txIds } = await setupExpenseChange([3000, 4000, 5000]);
     expect(await getCheckingBalance()).toBe(CHECKING_SEED - 12000);
 
-    await repo().updateTransactions(pgUserId, changeId, budgetId, expenseItemId, [
-      // tx[0] omitted → DELETE
-      { id: txIds[1], amount: 4000, date: '2026-04-20', description: 'Test' },     // unchanged → no-op
-      { id: txIds[2], amount: 6500, date: '2026-04-20', description: 'Test' },     // edited → UPDATE
-      { id: 'tx_temp_new', amount: 1000, date: '2026-04-22', description: 'New' }, // new   → INSERT
-    ]);
+    await repo().updateTransactions(
+      pgUserId,
+      changeId,
+      budgetId,
+      expenseItemId,
+      [
+        // tx[0] omitted → DELETE
+        { id: txIds[1], amount: 4000, date: '2026-04-20', description: 'Test' }, // unchanged → no-op
+        { id: txIds[2], amount: 6500, date: '2026-04-20', description: 'Test' }, // edited → UPDATE
+        {
+          id: 'tx_temp_new',
+          amount: 1000,
+          date: '2026-04-22',
+          description: 'New',
+        }, // new   → INSERT
+      ],
+    );
 
     const after = await getTransactionsForChange(changeId);
     expect(after).toHaveLength(3);
@@ -374,9 +436,20 @@ describe('item-event-change repository: diff-based transaction updates', () => {
     `;
     expect(await getCheckingBalance()).toBe(CHECKING_SEED);
 
-    await repo().updateTransactions(pgUserId, changeId, budgetId, expenseItemId, [
-      { id: 'tx_first', amount: 3000, date: '2026-04-20', description: 'First' },
-    ]);
+    await repo().updateTransactions(
+      pgUserId,
+      changeId,
+      budgetId,
+      expenseItemId,
+      [
+        {
+          id: 'tx_first',
+          amount: 3000,
+          date: '2026-04-20',
+          description: 'First',
+        },
+      ],
+    );
 
     const after = await getTransactionsForChange(changeId);
     expect(after).toHaveLength(1);
@@ -388,7 +461,13 @@ describe('item-event-change repository: diff-based transaction updates', () => {
     const { changeId } = await setupExpenseChange([3000, 4000, 5000]);
     expect(await getCheckingBalance()).toBe(CHECKING_SEED - 12000);
 
-    await repo().updateTransactions(pgUserId, changeId, budgetId, expenseItemId, []);
+    await repo().updateTransactions(
+      pgUserId,
+      changeId,
+      budgetId,
+      expenseItemId,
+      [],
+    );
 
     const after = await getTransactionsForChange(changeId);
     expect(after).toHaveLength(0);
@@ -404,9 +483,20 @@ describe('item-event-change repository: diff-based transaction updates', () => {
     `;
 
     // Add a $500 income tx.
-    await repo().updateTransactions(pgUserId, incomeChangeId, budgetId, incomeItemId, [
-      { id: 'tx_temp_1', amount: 50000, date: '2026-04-20', description: 'Partial' },
-    ]);
+    await repo().updateTransactions(
+      pgUserId,
+      incomeChangeId,
+      budgetId,
+      incomeItemId,
+      [
+        {
+          id: 'tx_temp_1',
+          amount: 50000,
+          date: '2026-04-20',
+          description: 'Partial',
+        },
+      ],
+    );
     expect(await getCheckingBalance()).toBe(CHECKING_SEED + 50000);
 
     // Look up the persisted UUID.
@@ -418,9 +508,20 @@ describe('item-event-change repository: diff-based transaction updates', () => {
     const incomeTxId = txs1[0].id;
 
     // Edit amount up to $750 (+$250 income).
-    await repo().updateTransactions(pgUserId, incomeChangeId, budgetId, incomeItemId, [
-      { id: incomeTxId, amount: 75000, date: '2026-04-20', description: 'Partial' },
-    ]);
+    await repo().updateTransactions(
+      pgUserId,
+      incomeChangeId,
+      budgetId,
+      incomeItemId,
+      [
+        {
+          id: incomeTxId,
+          amount: 75000,
+          date: '2026-04-20',
+          description: 'Partial',
+        },
+      ],
+    );
     expect(await getCheckingBalance()).toBe(CHECKING_SEED + 75000);
 
     // UUID survived the edit.
@@ -443,9 +544,20 @@ describe('item-event-change repository: diff-based transaction updates', () => {
     expect(await getCheckingBalance()).toBe(CHECKING_SEED);
     expect(await getSavingsBalance()).toBe(SAVINGS_SEED);
 
-    await repo().updateTransactions(pgUserId, transferChangeId, budgetId, transferItemId, [
-      { id: 'tx_xfr', amount: 20000, date: '2026-04-20', description: 'Test' },
-    ]);
+    await repo().updateTransactions(
+      pgUserId,
+      transferChangeId,
+      budgetId,
+      transferItemId,
+      [
+        {
+          id: 'tx_xfr',
+          amount: 20000,
+          date: '2026-04-20',
+          description: 'Test',
+        },
+      ],
+    );
 
     expect(await getCheckingBalance()).toBe(CHECKING_SEED - 20000);
     expect(await getSavingsBalance()).toBe(SAVINGS_SEED + 20000);
@@ -455,9 +567,13 @@ describe('item-event-change repository: diff-based transaction updates', () => {
       SELECT id FROM transactions
       WHERE schedule_id = ${transferScheduleId} AND position = 1 AND in_history = false
     `;
-    await repo().updateTransactions(pgUserId, transferChangeId, budgetId, transferItemId, [
-      { id: tx.id, amount: 35000, date: '2026-04-20', description: 'Test' },
-    ]);
+    await repo().updateTransactions(
+      pgUserId,
+      transferChangeId,
+      budgetId,
+      transferItemId,
+      [{ id: tx.id, amount: 35000, date: '2026-04-20', description: 'Test' }],
+    );
 
     expect(await getCheckingBalance()).toBe(CHECKING_SEED - 35000);
     expect(await getSavingsBalance()).toBe(SAVINGS_SEED + 35000);
@@ -468,10 +584,21 @@ describe('item-event-change repository: diff-based transaction updates', () => {
 
     // Send a UUID that doesn't exist in DB (someone else deleted it).
     const ghostUuid = randomUUID();
-    await repo().updateTransactions(pgUserId, changeId, budgetId, expenseItemId, [
-      { id: txIds[0], amount: 3000, date: '2026-04-20', description: 'Test' },
-      { id: ghostUuid, amount: 2000, date: '2026-04-21', description: 'Recreated' },
-    ]);
+    await repo().updateTransactions(
+      pgUserId,
+      changeId,
+      budgetId,
+      expenseItemId,
+      [
+        { id: txIds[0], amount: 3000, date: '2026-04-20', description: 'Test' },
+        {
+          id: ghostUuid,
+          amount: 2000,
+          date: '2026-04-21',
+          description: 'Recreated',
+        },
+      ],
+    );
 
     const after = await getTransactionsForChange(changeId);
     expect(after).toHaveLength(2);

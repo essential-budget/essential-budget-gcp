@@ -372,8 +372,12 @@ describe('Public Budget Route Parity', () => {
         Object.fromEntries(rows.map((r) => [r.pos, r]));
       const ownersByPos = byPos(ownerRes.data);
       const subsByPos = byPos(subRes.data);
-      expect(subsByPos[20260101]?.sort).toBe(ownersByPos[20260101]?.sort ?? null);
-      expect(subsByPos[20260115]?.payOn).toBe(ownersByPos[20260115]?.payOn ?? null);
+      expect(subsByPos[20260101]?.sort).toBe(
+        ownersByPos[20260101]?.sort ?? null,
+      );
+      expect(subsByPos[20260115]?.payOn).toBe(
+        ownersByPos[20260115]?.payOn ?? null,
+      );
       expect(subsByPos[20260201]?.nm).toBe(ownersByPos[20260201]?.nm ?? null);
     });
 

@@ -17,7 +17,14 @@
  * depend on the Firebase Auth emulator.
  */
 
-import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'bun:test';
+import {
+  describe,
+  it,
+  expect,
+  beforeAll,
+  afterAll,
+  beforeEach,
+} from 'bun:test';
 import postgres from 'postgres';
 import { createNotificationRepository } from '../src/repositories/notification.repository';
 
@@ -84,7 +91,11 @@ describe('Plaid notification idempotency', () => {
   describe('createPlaidConnectionRestoredNotification', () => {
     it('creates one notification on first call', async () => {
       const repo = createNotificationRepository();
-      await repo.createPlaidConnectionRestoredNotification(pgUserId, ITEM_ID, 'Chase');
+      await repo.createPlaidConnectionRestoredNotification(
+        pgUserId,
+        ITEM_ID,
+        'Chase',
+      );
 
       expect(await countByType('plaid_connection_restored')).toBe(1);
     });
@@ -93,9 +104,21 @@ describe('Plaid notification idempotency', () => {
       // Plaid retries LOGIN_REPAIRED webhooks; without this guard the user
       // gets multiple "Bank Connection Restored" rows for one recovery.
       const repo = createNotificationRepository();
-      await repo.createPlaidConnectionRestoredNotification(pgUserId, ITEM_ID, 'Chase');
-      await repo.createPlaidConnectionRestoredNotification(pgUserId, ITEM_ID, 'Chase');
-      await repo.createPlaidConnectionRestoredNotification(pgUserId, ITEM_ID, 'Chase');
+      await repo.createPlaidConnectionRestoredNotification(
+        pgUserId,
+        ITEM_ID,
+        'Chase',
+      );
+      await repo.createPlaidConnectionRestoredNotification(
+        pgUserId,
+        ITEM_ID,
+        'Chase',
+      );
+      await repo.createPlaidConnectionRestoredNotification(
+        pgUserId,
+        ITEM_ID,
+        'Chase',
+      );
 
       expect(await countByType('plaid_connection_restored')).toBe(1);
     });
@@ -105,7 +128,11 @@ describe('Plaid notification idempotency', () => {
       // disconnect + recover) should produce a fresh notification.
       const testDb = getTestDb();
       const repo = createNotificationRepository();
-      await repo.createPlaidConnectionRestoredNotification(pgUserId, ITEM_ID, 'Chase');
+      await repo.createPlaidConnectionRestoredNotification(
+        pgUserId,
+        ITEM_ID,
+        'Chase',
+      );
       await testDb`
         UPDATE notifications
         SET read_at = NOW()
@@ -113,18 +140,32 @@ describe('Plaid notification idempotency', () => {
           AND type = 'plaid_connection_restored'
       `;
 
-      await repo.createPlaidConnectionRestoredNotification(pgUserId, ITEM_ID, 'Chase');
+      await repo.createPlaidConnectionRestoredNotification(
+        pgUserId,
+        ITEM_ID,
+        'Chase',
+      );
 
       expect(await countByType('plaid_connection_restored')).toBe(2);
     });
 
     it('still creates a notification for a different item even if another item has an unread one', async () => {
       const repo = createNotificationRepository();
-      await repo.createPlaidConnectionRestoredNotification(pgUserId, ITEM_ID, 'Chase');
-      await repo.createPlaidConnectionRestoredNotification(pgUserId, OTHER_ITEM_ID, 'Wells Fargo');
+      await repo.createPlaidConnectionRestoredNotification(
+        pgUserId,
+        ITEM_ID,
+        'Chase',
+      );
+      await repo.createPlaidConnectionRestoredNotification(
+        pgUserId,
+        OTHER_ITEM_ID,
+        'Wells Fargo',
+      );
 
       expect(await countByType('plaid_connection_restored', ITEM_ID)).toBe(1);
-      expect(await countByType('plaid_connection_restored', OTHER_ITEM_ID)).toBe(1);
+      expect(
+        await countByType('plaid_connection_restored', OTHER_ITEM_ID),
+      ).toBe(1);
     });
   });
 
@@ -133,8 +174,18 @@ describe('Plaid notification idempotency', () => {
       // Pinning the existing behaviour so a regression on the reauth path
       // would surface here, not just in the connection-restored path.
       const repo = createNotificationRepository();
-      await repo.createPlaidReauthNotification(pgUserId, ITEM_ID, 'Chase', 'login_required');
-      await repo.createPlaidReauthNotification(pgUserId, ITEM_ID, 'Chase', 'login_required');
+      await repo.createPlaidReauthNotification(
+        pgUserId,
+        ITEM_ID,
+        'Chase',
+        'login_required',
+      );
+      await repo.createPlaidReauthNotification(
+        pgUserId,
+        ITEM_ID,
+        'Chase',
+        'login_required',
+      );
 
       expect(await countByType('plaid_reauth_required')).toBe(1);
     });
@@ -156,8 +207,16 @@ describe('Plaid notification idempotency', () => {
       // partial unique index. With the index in place, exactly one row
       // lands; without it (the pre-fix behavior), both rows would land.
       await Promise.all([
-        repo.createPlaidConnectionRestoredNotification(pgUserId, ITEM_ID, 'Chase'),
-        repo.createPlaidConnectionRestoredNotification(pgUserId, ITEM_ID, 'Chase'),
+        repo.createPlaidConnectionRestoredNotification(
+          pgUserId,
+          ITEM_ID,
+          'Chase',
+        ),
+        repo.createPlaidConnectionRestoredNotification(
+          pgUserId,
+          ITEM_ID,
+          'Chase',
+        ),
       ]);
 
       expect(await countByType('plaid_connection_restored')).toBe(1);
@@ -166,9 +225,24 @@ describe('Plaid notification idempotency', () => {
     it('drops a duplicate when reauth + reauth race concurrently', async () => {
       const repo = createNotificationRepository();
       await Promise.all([
-        repo.createPlaidReauthNotification(pgUserId, ITEM_ID, 'Chase', 'login_required'),
-        repo.createPlaidReauthNotification(pgUserId, ITEM_ID, 'Chase', 'login_required'),
-        repo.createPlaidReauthNotification(pgUserId, ITEM_ID, 'Chase', 'login_required'),
+        repo.createPlaidReauthNotification(
+          pgUserId,
+          ITEM_ID,
+          'Chase',
+          'login_required',
+        ),
+        repo.createPlaidReauthNotification(
+          pgUserId,
+          ITEM_ID,
+          'Chase',
+          'login_required',
+        ),
+        repo.createPlaidReauthNotification(
+          pgUserId,
+          ITEM_ID,
+          'Chase',
+          'login_required',
+        ),
       ]);
 
       expect(await countByType('plaid_reauth_required')).toBe(1);
@@ -179,14 +253,32 @@ describe('Plaid notification idempotency', () => {
       // items must not interfere with each other.
       const repo = createNotificationRepository();
       await Promise.all([
-        repo.createPlaidConnectionRestoredNotification(pgUserId, ITEM_ID, 'Chase'),
-        repo.createPlaidConnectionRestoredNotification(pgUserId, OTHER_ITEM_ID, 'Wells Fargo'),
-        repo.createPlaidConnectionRestoredNotification(pgUserId, ITEM_ID, 'Chase'),
-        repo.createPlaidConnectionRestoredNotification(pgUserId, OTHER_ITEM_ID, 'Wells Fargo'),
+        repo.createPlaidConnectionRestoredNotification(
+          pgUserId,
+          ITEM_ID,
+          'Chase',
+        ),
+        repo.createPlaidConnectionRestoredNotification(
+          pgUserId,
+          OTHER_ITEM_ID,
+          'Wells Fargo',
+        ),
+        repo.createPlaidConnectionRestoredNotification(
+          pgUserId,
+          ITEM_ID,
+          'Chase',
+        ),
+        repo.createPlaidConnectionRestoredNotification(
+          pgUserId,
+          OTHER_ITEM_ID,
+          'Wells Fargo',
+        ),
       ]);
 
       expect(await countByType('plaid_connection_restored', ITEM_ID)).toBe(1);
-      expect(await countByType('plaid_connection_restored', OTHER_ITEM_ID)).toBe(1);
+      expect(
+        await countByType('plaid_connection_restored', OTHER_ITEM_ID),
+      ).toBe(1);
     });
   });
 
@@ -278,7 +370,9 @@ describe('Plaid notification idempotency', () => {
         expect(afterCount).toBe(1);
 
         // The kept row is the most recent one (created_at DESC, rn = 1).
-        const [{ created_at: keptCreatedAt }] = await testDb<Array<{ created_at: Date }>>`
+        const [{ created_at: keptCreatedAt }] = await testDb<
+          Array<{ created_at: Date }>
+        >`
           SELECT created_at
           FROM notifications
           WHERE user_id = ${pgUserId}::uuid
@@ -290,7 +384,9 @@ describe('Plaid notification idempotency', () => {
         // older rows are both > 1 hour ago. We just assert the kept row is
         // newer than 90 minutes ago (loose to avoid clock skew).
         const ninetyMinutesAgo = new Date(Date.now() - 90 * 60 * 1000);
-        expect(new Date(keptCreatedAt).getTime()).toBeGreaterThan(ninetyMinutesAgo.getTime());
+        expect(new Date(keptCreatedAt).getTime()).toBeGreaterThan(
+          ninetyMinutesAgo.getTime(),
+        );
 
         // Bonus: the older rows are now read+actioned, not deleted.
         const [{ count: totalRows }] = await testDb<Array<{ count: number }>>`

@@ -26,7 +26,9 @@ test.describe('Budgets - View & Navigation', () => {
     await expect(budgetsGrid).toBeVisible({ timeout: 10000 });
 
     // Should see the seeded test budget in the grid
-    const testBudgetRow = budgetsGrid.locator('.ag-row').filter({ hasText: 'Test Budget' });
+    const testBudgetRow = budgetsGrid
+      .locator('.ag-row')
+      .filter({ hasText: 'Test Budget' });
     await expect(testBudgetRow).toBeVisible();
   });
 
@@ -42,12 +44,18 @@ test.describe('Budgets - View & Navigation', () => {
 
     // Find and click the test budget row to select it
     // Note: Test budget name may vary (e.g., "Test Budget" or "Renamed Test Budget") due to other tests
-    const testBudgetRow = budgetsGrid.locator('.ag-row').filter({ hasText: /Test Budget/i }).first();
+    const testBudgetRow = budgetsGrid
+      .locator('.ag-row')
+      .filter({ hasText: /Test Budget/i })
+      .first();
     await expect(testBudgetRow).toBeVisible({ timeout: 5000 });
     await clickGridRow(testBudgetRow);
 
     // Wait for the Open button in toolbar to be enabled (indicates selection registered)
-    const openButton = authedPage.getByRole('button', { name: 'Open Budget', exact: true });
+    const openButton = authedPage.getByRole('button', {
+      name: 'Open Budget',
+      exact: true,
+    });
     await expect(openButton).toBeEnabled({ timeout: 5000 });
 
     // Click the Open Budget button in the toolbar
@@ -56,7 +64,9 @@ test.describe('Budgets - View & Navigation', () => {
     // A fully set-up budget (the seeded Test Budget has accounts, categories,
     // and items) opens straight to the Planner; only incomplete budgets land
     // on the first empty setup segment (see BudgetsPage.getOpenBudgetRoute)
-    await expect(authedPage).toHaveURL(/.*\/tracker\/budget\/.*\/planner/, { timeout: 10000 });
+    await expect(authedPage).toHaveURL(/.*\/tracker\/budget\/.*\/planner/, {
+      timeout: 10000,
+    });
   });
 
   test('should display setup tabs (accounts, categories, items) via segment', async ({
@@ -69,15 +79,29 @@ test.describe('Budgets - View & Navigation', () => {
     await authedPage.waitForLoadState('domcontentloaded');
 
     // Check for the segment buttons (inside Setup tab)
-    await expect(authedPage.locator('ion-segment-button[value="accounts"]')).toBeVisible({ timeout: 10000 });
-    await expect(authedPage.locator('ion-segment-button[value="categories"]')).toBeVisible();
-    await expect(authedPage.locator('ion-segment-button[value="items"]')).toBeVisible();
+    await expect(
+      authedPage.locator('ion-segment-button[value="accounts"]'),
+    ).toBeVisible({ timeout: 10000 });
+    await expect(
+      authedPage.locator('ion-segment-button[value="categories"]'),
+    ).toBeVisible();
+    await expect(
+      authedPage.locator('ion-segment-button[value="items"]'),
+    ).toBeVisible();
 
     // Check for the bottom tab bar
-    await expect(authedPage.locator('ion-tab-button[tab="setup"]')).toBeVisible();
-    await expect(authedPage.locator('ion-tab-button[tab="planner"]')).toBeVisible();
-    await expect(authedPage.locator('ion-tab-button[tab="history"]')).toBeVisible();
-    await expect(authedPage.locator('ion-tab-button[tab="reports"]')).toBeVisible();
+    await expect(
+      authedPage.locator('ion-tab-button[tab="setup"]'),
+    ).toBeVisible();
+    await expect(
+      authedPage.locator('ion-tab-button[tab="planner"]'),
+    ).toBeVisible();
+    await expect(
+      authedPage.locator('ion-tab-button[tab="history"]'),
+    ).toBeVisible();
+    await expect(
+      authedPage.locator('ion-tab-button[tab="reports"]'),
+    ).toBeVisible();
   });
 });
 
@@ -90,21 +114,27 @@ test.describe('Budgets - Create', () => {
     await expect(budgetsGrid).toBeVisible({ timeout: 10000 });
 
     // Click add budget button in the toolbar (EBToolbar native button, aria-label)
-    await authedPage.getByRole('button', { name: 'Create Budget', exact: true }).click();
+    await authedPage
+      .getByRole('button', { name: 'Create Budget', exact: true })
+      .click();
 
     // The create dialog opens directly with a Manual / AI Generated segment
     const modal = authedPage.locator('ion-modal.show-modal').last();
     await waitForModalInteractive(modal);
 
     // Ensure Manual mode is selected (premium users default to AI mode)
-    await clickIonSegmentButton(modal.locator('ion-segment-button[value="manual"]'));
+    await clickIonSegmentButton(
+      modal.locator('ion-segment-button[value="manual"]'),
+    );
 
     // Use unique name to avoid duplicates from previous test runs
     const budgetName = `E2E Manual Budget ${Date.now()}`;
 
     // Fill in budget name (target native input inside ion-input)
     // Click first to ensure input is focused (important for mobile-safari)
-    const nameInput = modal.locator('ion-input[placeholder="Enter budget name"] input').first();
+    const nameInput = modal
+      .locator('ion-input[placeholder="Enter budget name"] input')
+      .first();
     await nameInput.click();
     await nameInput.fill(budgetName);
 
@@ -115,7 +145,10 @@ test.describe('Budgets - Create', () => {
     await expect(modal).not.toBeVisible({ timeout: 10000 });
 
     // Verify budget appears in the grid
-    const newBudgetRow = budgetsGrid.locator('.ag-row').filter({ hasText: budgetName }).first();
+    const newBudgetRow = budgetsGrid
+      .locator('.ag-row')
+      .filter({ hasText: budgetName })
+      .first();
     await expect(newBudgetRow).toBeVisible({ timeout: 10000 });
   });
 
@@ -139,17 +172,23 @@ test.describe('Budgets - Create', () => {
     await expect(budgetsGrid).toBeVisible({ timeout: 10000 });
 
     // Click add budget button (EBToolbar native button, aria-label)
-    await authedPage.getByRole('button', { name: 'Create Budget', exact: true }).click();
+    await authedPage
+      .getByRole('button', { name: 'Create Budget', exact: true })
+      .click();
 
     // The create dialog opens with a Manual / AI Generated segment; switch to
     // AI mode (free users get the Bring-Your-Own-AI copy-prompt flow)
     const aiDialog = authedPage.locator('ion-modal.show-modal').last();
     await waitForModalInteractive(aiDialog);
-    await clickIonSegmentButton(aiDialog.locator('ion-segment-button[value="ai"]'));
+    await clickIonSegmentButton(
+      aiDialog.locator('ion-segment-button[value="ai"]'),
+    );
 
     // AI mode content should render - this test verifies the flow starts correctly
     // Full AI budget creation is a complex flow that would need additional mocking
-    await expect(aiDialog.locator('ion-segment-button[value="ai"]')).toHaveClass(/segment-button-checked/);
+    await expect(
+      aiDialog.locator('ion-segment-button[value="ai"]'),
+    ).toHaveClass(/segment-button-checked/);
 
     // Close the dialog for now (full AI flow is tested separately)
     await authedPage.getByRole('button', { name: 'Close' }).click();
@@ -218,7 +257,9 @@ test.describe('Budgets - Edit', () => {
     await scrollGridUntilRowVisible(budgetsGrid, renamedName, 15000);
   });
 
-  test('should edit budget name via toolbar edit button', async ({ authedPage }) => {
+  test('should edit budget name via toolbar edit button', async ({
+    authedPage,
+  }) => {
     await authedPage.goto('/tracker/budgets');
 
     // Wait for the budgets grid to load
@@ -226,11 +267,16 @@ test.describe('Budgets - Edit', () => {
     await expect(budgetsGrid).toBeVisible({ timeout: 10000 });
 
     // Click the test budget row to select it
-    const testBudgetRow = budgetsGrid.locator('.ag-row').filter({ hasText: 'Test Budget' });
+    const testBudgetRow = budgetsGrid
+      .locator('.ag-row')
+      .filter({ hasText: 'Test Budget' });
     await clickGridRow(testBudgetRow);
 
     // Wait for Edit button to be enabled (reliable signal that selection registered)
-    const editButton = authedPage.getByRole('button', { name: 'Edit Budget', exact: true });
+    const editButton = authedPage.getByRole('button', {
+      name: 'Edit Budget',
+      exact: true,
+    });
     await expect(editButton).toBeEnabled({ timeout: 5000 });
 
     // Click edit button in toolbar
@@ -247,7 +293,9 @@ test.describe('Budgets - Edit', () => {
 });
 
 test.describe('Budgets - Backup & Restore', () => {
-  test('should open restore modal and validate file', async ({ authedPage }) => {
+  test('should open restore modal and validate file', async ({
+    authedPage,
+  }) => {
     await authedPage.goto('/tracker/budgets');
 
     // Wait for the budgets grid to load
@@ -255,7 +303,10 @@ test.describe('Budgets - Backup & Restore', () => {
     await expect(budgetsGrid).toBeVisible({ timeout: 10000 });
 
     // Click Restore button (toolbar label was renamed from "Restore from Backup")
-    const restoreButton = authedPage.getByRole('button', { name: 'Restore', exact: true });
+    const restoreButton = authedPage.getByRole('button', {
+      name: 'Restore',
+      exact: true,
+    });
     await restoreButton.click();
 
     // Wait for restore modal to appear (StandardModalLayout renders the title
@@ -284,7 +335,10 @@ test.describe('Budgets - Backup & Restore round trip', () => {
     await waitForGridToLoad(budgetsGrid);
 
     // --- EXPORT ---
-    const row = budgetsGrid.locator('.ag-row').filter({ hasText: 'Test Budget' }).first();
+    const row = budgetsGrid
+      .locator('.ag-row')
+      .filter({ hasText: 'Test Budget' })
+      .first();
     await clickGridRow(row);
     const backupButton = authedPage.getByRole('button', {
       name: 'Create Backup',
@@ -328,7 +382,7 @@ test.describe('Budgets - Backup & Restore round trip', () => {
     // can wipe an early upload, and a successful validation auto-advances
     // to the details step (where the file input no longer exists)
     const nameInput = restoreModal.locator(
-      'ion-input[placeholder="Enter budget name"] input'
+      'ion-input[placeholder="Enter budget name"] input',
     );
     const nextButton = restoreModal.getByRole('button', {
       name: 'Next',
@@ -342,7 +396,7 @@ test.describe('Budgets - Backup & Restore round trip', () => {
         .isVisible()
         .catch(() => false));
     await expect(
-      restoreModal.getByText('Drop your backup file here')
+      restoreModal.getByText('Drop your backup file here'),
     ).toBeVisible({ timeout: 10000 });
     await expect(async () => {
       if (!(await fileRegistered())) {
@@ -375,7 +429,7 @@ test.describe('Budgets - Backup & Restore round trip', () => {
         /\/api\/backup\//.test(r.url()) &&
         r.request().method() === 'POST' &&
         r.ok(),
-      { timeout: 30000 }
+      { timeout: 30000 },
     );
     await clickSaveButton(restoreModal);
     await restored;
@@ -384,7 +438,7 @@ test.describe('Budgets - Backup & Restore round trip', () => {
     // The restored budget appears under its remapped name
     const restoredRow = await scrollGridUntilRowVisible(
       budgetsGrid,
-      restoredName
+      restoredName,
     );
     await expect(restoredRow).toBeVisible();
 
@@ -403,7 +457,7 @@ test.describe('Budgets - Backup & Restore round trip', () => {
     await authedPage.locator('ion-tab-button[tab="history"]').click();
     await expect(authedPage).toHaveURL(/.*\/history/, { timeout: 5000 });
     await expect(
-      authedPage.getByText('No History Events Found').first()
+      authedPage.getByText('No History Events Found').first(),
     ).toBeVisible({ timeout: 15000 });
   });
 });

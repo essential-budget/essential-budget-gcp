@@ -88,7 +88,9 @@ function generateErDiagramForModel(
       if (addedRelationships.has(relKey)) continue;
       addedRelationships.add(relKey);
 
-      lines.push(`    ${fk.referencedTable} ||--o{ ${tableName} : "${fk.columnName}"`);
+      lines.push(
+        `    ${fk.referencedTable} ||--o{ ${tableName} : "${fk.columnName}"`,
+      );
     }
   }
 
@@ -126,8 +128,12 @@ function generateScopeDiagrams(schema: SchemaAnalysis): {
 
   // Budget-scoped diagram
   const budgetLines: string[] = ['flowchart TB'];
-  budgetLines.push('    classDef anchor fill:none,stroke:#f57f17,stroke-width:3px');
-  budgetLines.push('    classDef table fill:none,stroke:#01579b,stroke-width:2px');
+  budgetLines.push(
+    '    classDef anchor fill:none,stroke:#f57f17,stroke-width:3px',
+  );
+  budgetLines.push(
+    '    classDef table fill:none,stroke:#01579b,stroke-width:2px',
+  );
   budgetLines.push('');
   budgetLines.push('    budgets[("💰 budgets")]:::anchor');
   for (const table of budgetScoped) {
@@ -137,8 +143,12 @@ function generateScopeDiagrams(schema: SchemaAnalysis): {
 
   // User-scoped diagram
   const userLines: string[] = ['flowchart TB'];
-  userLines.push('    classDef anchor fill:none,stroke:#f57f17,stroke-width:3px');
-  userLines.push('    classDef table fill:none,stroke:#1b5e20,stroke-width:2px');
+  userLines.push(
+    '    classDef anchor fill:none,stroke:#f57f17,stroke-width:3px',
+  );
+  userLines.push(
+    '    classDef table fill:none,stroke:#1b5e20,stroke-width:2px',
+  );
   userLines.push('');
   userLines.push('    users[("👤 users")]:::anchor');
   for (const table of userScoped) {
@@ -148,8 +158,12 @@ function generateScopeDiagrams(schema: SchemaAnalysis): {
 
   // Owned-or-public diagram
   const ownedLines: string[] = ['flowchart TB'];
-  ownedLines.push('    classDef anchor fill:none,stroke:#f57f17,stroke-width:3px');
-  ownedLines.push('    classDef table fill:none,stroke:#e65100,stroke-width:2px');
+  ownedLines.push(
+    '    classDef anchor fill:none,stroke:#f57f17,stroke-width:3px',
+  );
+  ownedLines.push(
+    '    classDef table fill:none,stroke:#e65100,stroke-width:2px',
+  );
   ownedLines.push('');
   ownedLines.push('    users[("👤 users")]:::anchor');
   for (const table of ownedOrPublic) {
@@ -174,7 +188,12 @@ function generateInheritanceChainDiagram(schema: SchemaAnalysis): string {
   lines.push('');
 
   // Build inheritance chains
-  const chains: Array<{ table: string; parent: string; via: string; rootModel: string }> = [];
+  const chains: Array<{
+    table: string;
+    parent: string;
+    via: string;
+    rootModel: string;
+  }> = [];
 
   for (const [tableName, info] of schema.security) {
     if (info.securityModel === 'inherited' && info.inheritedVia) {
@@ -208,7 +227,9 @@ function generateInheritanceChainDiagram(schema: SchemaAnalysis): string {
     lines.push(`    ${safeParent}["${parent}"]:::parent`);
     for (const child of children) {
       const safeChild = child.table.replace(/-/g, '_');
-      lines.push(`    ${safeParent} -->|${child.via}| ${safeChild}["${child.table}"]:::child`);
+      lines.push(
+        `    ${safeParent} -->|${child.via}| ${safeChild}["${child.table}"]:::child`,
+      );
     }
     lines.push('');
   }
@@ -308,9 +329,16 @@ ${generateSecurityTable(schema, 'owned-or-public')}
   sections.push(generateInheritedSection(schema));
 
   // Public Tables
-  sections.push(generateSecuritySection(schema, 'public', '🌐', `
+  sections.push(
+    generateSecuritySection(
+      schema,
+      'public',
+      '🌐',
+      `
 These tables are publicly accessible or are system tables that don't require row-level security.
-`));
+`,
+    ),
+  );
 
   // Inheritance Chain Diagram
   sections.push(`
@@ -394,7 +422,8 @@ function generateSecurityTable(schema: SchemaAnalysis, model: string): string {
 
   for (const t of tables) {
     const col = t.securityColumn || t.ownerColumn || '-';
-    const conf = t.confidence === 'high' ? '✅' : t.confidence === 'medium' ? '⚠️' : '❓';
+    const conf =
+      t.confidence === 'high' ? '✅' : t.confidence === 'medium' ? '⚠️' : '❓';
     section += `| \`${t.tableName}\` | \`${col}\` | ${conf} |\n`;
   }
 
@@ -436,7 +465,12 @@ ${description.trim()}
 
   for (const t of tables) {
     const col = t.securityColumn || t.ownerColumn || '-';
-    const conf = t.confidence === 'high' ? '✅ High' : t.confidence === 'medium' ? '⚠️ Medium' : '❓ Low';
+    const conf =
+      t.confidence === 'high'
+        ? '✅ High'
+        : t.confidence === 'medium'
+          ? '⚠️ Medium'
+          : '❓ Low';
     const notes = t.hasIsPublic ? 'Has is_public flag' : '-';
     section += `| \`${t.tableName}\` | \`${col}\` | ${conf} | ${notes} |\n`;
   }
@@ -472,7 +506,8 @@ The security is enforced by ensuring the parent table's security is verified.
     const parent = t.inheritedFrom || '-';
     const via = t.inheritedVia || '-';
     const path = t.pathToAnchor ? t.pathToAnchor.join(' → ') : '-';
-    const conf = t.confidence === 'high' ? '✅' : t.confidence === 'medium' ? '⚠️' : '❓';
+    const conf =
+      t.confidence === 'high' ? '✅' : t.confidence === 'medium' ? '⚠️' : '❓';
     section += `| \`${t.tableName}\` | \`${parent}\` | \`${via}\` | ${path} | ${conf} |\n`;
   }
 
@@ -516,7 +551,10 @@ async function main(): Promise<void> {
   const outputPath =
     outputIndex >= 0 && args[outputIndex + 1]
       ? args[outputIndex + 1]
-      : join(process.cwd(), 'docs/core-platform/database/schema-relationships.md');
+      : join(
+          process.cwd(),
+          'docs/core-platform/database/schema-relationships.md',
+        );
 
   // Get database URL
   const databaseUrl =

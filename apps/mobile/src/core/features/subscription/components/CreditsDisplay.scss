@@ -73,7 +73,8 @@
       padding: 1em 0;
 
       &:not(:last-child) {
-        border-bottom: 1px solid var(--ion-border-color, rgba(var(--ion-text-color-rgb), 0.08));
+        border-bottom: 1px solid
+          var(--ion-border-color, rgba(var(--ion-text-color-rgb), 0.08));
       }
     }
 

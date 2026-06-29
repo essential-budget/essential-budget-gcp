@@ -53,7 +53,6 @@ interface BudgetBackupData {
 }
 
 describe('Backup & Restore', () => {
-
   let testUser: TestUser;
   let testUser2: TestUser;
   let budgetId: string;
@@ -80,7 +79,13 @@ describe('Backup & Restore', () => {
       method: 'POST',
       path: `/api/budgets/${budgetId}/accounts`,
       user: testUser,
-      body: { nm: 'Checking Account', bal: 100000, sort: 1, clr: '#4A90D9', icn: 'Wallet' },
+      body: {
+        nm: 'Checking Account',
+        bal: 100000,
+        sort: 1,
+        clr: '#4A90D9',
+        icn: 'Wallet',
+      },
     });
     accountId = accountRes.data.id;
 
@@ -89,7 +94,13 @@ describe('Backup & Restore', () => {
       method: 'POST',
       path: `/api/budgets/${budgetId}/accounts`,
       user: testUser,
-      body: { nm: 'Savings Account', bal: 50000, sort: 2, clr: '#50C878', icn: 'PiggyBank' },
+      body: {
+        nm: 'Savings Account',
+        bal: 50000,
+        sort: 2,
+        clr: '#50C878',
+        icn: 'PiggyBank',
+      },
     });
 
     // Create parent category with required fields for backup schema
@@ -134,16 +145,17 @@ describe('Backup & Restore', () => {
         act: accountId,
         auto: false,
         sort: 1,
-        sch: [{
-          amt: 15000,
-          rep: true,
-          weekly: true,
-          dys: [2, 5],
-          beg: new Date().toISOString().split('T')[0], // Today's date
-        }],
+        sch: [
+          {
+            amt: 15000,
+            rep: true,
+            weekly: true,
+            dys: [2, 5],
+            beg: new Date().toISOString().split('T')[0], // Today's date
+          },
+        ],
       },
     });
-
   }
 
   beforeAll(async () => {
@@ -198,7 +210,9 @@ describe('Backup & Restore', () => {
       expect(response.data.categories.length).toBeGreaterThanOrEqual(2);
 
       // Find child category and verify it references parent by NAME (backup format uses names, not IDs)
-      const childCategory = response.data.categories.find(c => c.nm === 'Groceries');
+      const childCategory = response.data.categories.find(
+        (c) => c.nm === 'Groceries',
+      );
       expect(childCategory).toBeDefined();
       expect(childCategory?.par).toBe('Expenses'); // Parent is referenced by name in backup format
     });
@@ -215,7 +229,7 @@ describe('Backup & Restore', () => {
       expect(response.data.items).toBeArray();
       expect(response.data.items.length).toBeGreaterThanOrEqual(1);
 
-      const item = response.data.items.find(i => i.nm === 'Weekly Groceries');
+      const item = response.data.items.find((i) => i.nm === 'Weekly Groceries');
       expect(item).toBeDefined();
       expect(item?.sch).toBeArray();
     });
@@ -298,7 +312,10 @@ describe('Backup & Restore', () => {
         user: testUser,
       });
 
-      const importResponse = await apiRequest<{ success: boolean; budgetId: string }>({
+      const importResponse = await apiRequest<{
+        success: boolean;
+        budgetId: string;
+      }>({
         method: 'POST',
         path: '/api/backup/budget',
         user: testUser,
@@ -330,14 +347,20 @@ describe('Backup & Restore', () => {
       });
 
       // Note: Backup format uses names, not IDs. Get categories from original budget to compare IDs
-      const originalCategoriesResponse = await apiRequest<{ categories: Array<{ id: string }> }>({
+      const originalCategoriesResponse = await apiRequest<{
+        categories: Array<{ id: string }>;
+      }>({
         method: 'GET',
         path: `/api/budgets/${budgetId}/categories`,
         user: testUser,
       });
-      const originalCategoryIds = originalCategoriesResponse.data.categories.map(c => c.id);
+      const originalCategoryIds =
+        originalCategoriesResponse.data.categories.map((c) => c.id);
 
-      const importResponse = await apiRequest<{ success: boolean; budgetId: string }>({
+      const importResponse = await apiRequest<{
+        success: boolean;
+        budgetId: string;
+      }>({
         method: 'POST',
         path: '/api/backup/budget',
         user: testUser,
@@ -350,7 +373,9 @@ describe('Backup & Restore', () => {
       expect(importResponse.status).toBe(200);
 
       // Get the imported budget's categories
-      const categoriesResponse = await apiRequest<{ categories: Array<{ id: string }> }>({
+      const categoriesResponse = await apiRequest<{
+        categories: Array<{ id: string }>;
+      }>({
         method: 'GET',
         path: `/api/budgets/${importResponse.data.budgetId}/categories`,
         user: testUser,
@@ -359,8 +384,12 @@ describe('Backup & Restore', () => {
       expect(categoriesResponse.status).toBe(200);
 
       // Verify new IDs are different from original
-      const newCategoryIds = categoriesResponse.data.categories.map(c => c.id);
-      const overlap = originalCategoryIds.filter(id => newCategoryIds.includes(id));
+      const newCategoryIds = categoriesResponse.data.categories.map(
+        (c) => c.id,
+      );
+      const overlap = originalCategoryIds.filter((id) =>
+        newCategoryIds.includes(id),
+      );
       expect(overlap.length).toBe(0);
     });
 
@@ -372,7 +401,10 @@ describe('Backup & Restore', () => {
         user: testUser,
       });
 
-      const importResponse = await apiRequest<{ success: boolean; budgetId: string }>({
+      const importResponse = await apiRequest<{
+        success: boolean;
+        budgetId: string;
+      }>({
         method: 'POST',
         path: '/api/backup/budget',
         user: testUser,
@@ -397,14 +429,14 @@ describe('Backup & Restore', () => {
 
       // Find the child category and verify it has a parent
       const groceriesCategory = categoriesResponse.data.categories.find(
-        c => c.nm === 'Groceries',
+        (c) => c.nm === 'Groceries',
       );
       expect(groceriesCategory).toBeDefined();
       expect(groceriesCategory?.par).toBeDefined();
 
       // Verify parent exists in the categories
       const parentExists = categoriesResponse.data.categories.some(
-        c => c.id === groceriesCategory?.par,
+        (c) => c.id === groceriesCategory?.par,
       );
       expect(parentExists).toBe(true);
     });
@@ -498,23 +530,41 @@ describe('Backup & Restore', () => {
       expect(reExportResponse.status).toBe(200);
 
       // Compare counts
-      expect(reExportResponse.data.accounts.length).toBe(exportResponse.data.accounts.length);
-      expect(reExportResponse.data.categories.length).toBe(exportResponse.data.categories.length);
-      expect(reExportResponse.data.items.length).toBe(exportResponse.data.items.length);
+      expect(reExportResponse.data.accounts.length).toBe(
+        exportResponse.data.accounts.length,
+      );
+      expect(reExportResponse.data.categories.length).toBe(
+        exportResponse.data.categories.length,
+      );
+      expect(reExportResponse.data.items.length).toBe(
+        exportResponse.data.items.length,
+      );
 
       // Compare account names
-      const originalAccountNames = exportResponse.data.accounts.map(a => a.nm).sort();
-      const importedAccountNames = reExportResponse.data.accounts.map(a => a.nm).sort();
+      const originalAccountNames = exportResponse.data.accounts
+        .map((a) => a.nm)
+        .sort();
+      const importedAccountNames = reExportResponse.data.accounts
+        .map((a) => a.nm)
+        .sort();
       expect(importedAccountNames).toEqual(originalAccountNames);
 
       // Compare category names
-      const originalCategoryNames = exportResponse.data.categories.map(c => c.nm).sort();
-      const importedCategoryNames = reExportResponse.data.categories.map(c => c.nm).sort();
+      const originalCategoryNames = exportResponse.data.categories
+        .map((c) => c.nm)
+        .sort();
+      const importedCategoryNames = reExportResponse.data.categories
+        .map((c) => c.nm)
+        .sort();
       expect(importedCategoryNames).toEqual(originalCategoryNames);
 
       // Compare item names
-      const originalItemNames = exportResponse.data.items.map(i => i.nm).sort();
-      const importedItemNames = reExportResponse.data.items.map(i => i.nm).sort();
+      const originalItemNames = exportResponse.data.items
+        .map((i) => i.nm)
+        .sort();
+      const importedItemNames = reExportResponse.data.items
+        .map((i) => i.nm)
+        .sort();
       expect(importedItemNames).toEqual(originalItemNames);
     });
 
@@ -528,7 +578,10 @@ describe('Backup & Restore', () => {
       });
 
       // Import
-      const importResponse = await apiRequest<{ success: boolean; budgetId: string }>({
+      const importResponse = await apiRequest<{
+        success: boolean;
+        budgetId: string;
+      }>({
         method: 'POST',
         path: '/api/backup/budget',
         user: testUser,
@@ -552,7 +605,9 @@ describe('Backup & Restore', () => {
       expect(itemsResponse.status).toBe(200);
 
       // Find the groceries item and verify schedule
-      const groceriesItem = itemsResponse.data.items.find(i => i.nm === 'Weekly Groceries');
+      const groceriesItem = itemsResponse.data.items.find(
+        (i) => i.nm === 'Weekly Groceries',
+      );
       expect(groceriesItem).toBeDefined();
       expect(groceriesItem?.sch).toBeArray();
       expect(groceriesItem?.sch?.length).toBeGreaterThan(0);
@@ -569,7 +624,11 @@ describe('Backup & Restore', () => {
       });
 
       // Import without specifying a name
-      const importResponse = await apiRequest<{ success: boolean; budgetId?: string; error?: string }>({
+      const importResponse = await apiRequest<{
+        success: boolean;
+        budgetId?: string;
+        error?: string;
+      }>({
         method: 'POST',
         path: '/api/backup/budget',
         user: testUser,
@@ -614,8 +673,12 @@ describe('Backup & Restore', () => {
         backupDate: new Date().toISOString(),
         backupType: 'complete' as const,
         budget: { nm: 'Schedule Filter Test', cur: 'USD' },
-        accounts: [{ nm: 'Main Account', bal: 100000, clr: '#4A90D9', icn: 'Wallet' }],
-        categories: [{ nm: 'Bills', typ: 'E' as const, icn: 'Receipt', clr: '#FF5733' }],
+        accounts: [
+          { nm: 'Main Account', bal: 100000, clr: '#4A90D9', icn: 'Wallet' },
+        ],
+        categories: [
+          { nm: 'Bills', typ: 'E' as const, icn: 'Receipt', clr: '#FF5733' },
+        ],
         items: [
           {
             nm: 'Expired Recurring Bill',
@@ -666,7 +729,9 @@ describe('Backup & Restore', () => {
 
       expect(itemsResponse.status).toBe(200);
 
-      const item = itemsResponse.data.items.find(i => i.nm === 'Expired Recurring Bill');
+      const item = itemsResponse.data.items.find(
+        (i) => i.nm === 'Expired Recurring Bill',
+      );
       expect(item).toBeDefined();
       // The expired schedule should have been filtered out
       expect(item?.sch?.length ?? 0).toBe(0);
@@ -680,8 +745,12 @@ describe('Backup & Restore', () => {
         backupDate: new Date().toISOString(),
         backupType: 'complete' as const,
         budget: { nm: 'Valid Schedule Test', cur: 'USD' },
-        accounts: [{ nm: 'Main Account', bal: 100000, clr: '#4A90D9', icn: 'Wallet' }],
-        categories: [{ nm: 'Bills', typ: 'E' as const, icn: 'Receipt', clr: '#FF5733' }],
+        accounts: [
+          { nm: 'Main Account', bal: 100000, clr: '#4A90D9', icn: 'Wallet' },
+        ],
+        categories: [
+          { nm: 'Bills', typ: 'E' as const, icn: 'Receipt', clr: '#FF5733' },
+        ],
         items: [
           {
             nm: 'Active Recurring Bill',
@@ -721,7 +790,10 @@ describe('Backup & Restore', () => {
 
       // Get items and check schedules
       const itemsResponse = await apiRequest<{
-        items: Array<{ nm: string; sch?: Array<{ amt: number; hasEnd?: boolean }> }>;
+        items: Array<{
+          nm: string;
+          sch?: Array<{ amt: number; hasEnd?: boolean }>;
+        }>;
       }>({
         method: 'GET',
         path: `/api/budgets/${importResponse.data.budgetId}/items`,
@@ -730,7 +802,9 @@ describe('Backup & Restore', () => {
 
       expect(itemsResponse.status).toBe(200);
 
-      const item = itemsResponse.data.items.find(i => i.nm === 'Active Recurring Bill');
+      const item = itemsResponse.data.items.find(
+        (i) => i.nm === 'Active Recurring Bill',
+      );
       expect(item).toBeDefined();
       // The schedule should be restored (end date is after start date)
       expect(item?.sch?.length).toBe(1);
@@ -745,8 +819,12 @@ describe('Backup & Restore', () => {
         backupDate: new Date().toISOString(),
         backupType: 'complete' as const,
         budget: { nm: 'One-Time Filter Test', cur: 'USD' },
-        accounts: [{ nm: 'Main Account', bal: 100000, clr: '#4A90D9', icn: 'Wallet' }],
-        categories: [{ nm: 'Bills', typ: 'E' as const, icn: 'Receipt', clr: '#FF5733' }],
+        accounts: [
+          { nm: 'Main Account', bal: 100000, clr: '#4A90D9', icn: 'Wallet' },
+        ],
+        categories: [
+          { nm: 'Bills', typ: 'E' as const, icn: 'Receipt', clr: '#FF5733' },
+        ],
         items: [
           {
             nm: 'Past One-Time Bill',
@@ -789,7 +867,9 @@ describe('Backup & Restore', () => {
 
       expect(itemsResponse.status).toBe(200);
 
-      const item = itemsResponse.data.items.find(i => i.nm === 'Past One-Time Bill');
+      const item = itemsResponse.data.items.find(
+        (i) => i.nm === 'Past One-Time Bill',
+      );
       expect(item).toBeDefined();
       // The past one-time schedule should have been filtered out
       expect(item?.sch?.length ?? 0).toBe(0);
@@ -802,8 +882,12 @@ describe('Backup & Restore', () => {
         backupDate: new Date().toISOString(),
         backupType: 'complete' as const,
         budget: { nm: 'No End Date Test', cur: 'USD' },
-        accounts: [{ nm: 'Main Account', bal: 100000, clr: '#4A90D9', icn: 'Wallet' }],
-        categories: [{ nm: 'Bills', typ: 'E' as const, icn: 'Receipt', clr: '#FF5733' }],
+        accounts: [
+          { nm: 'Main Account', bal: 100000, clr: '#4A90D9', icn: 'Wallet' },
+        ],
+        categories: [
+          { nm: 'Bills', typ: 'E' as const, icn: 'Receipt', clr: '#FF5733' },
+        ],
         items: [
           {
             nm: 'Forever Recurring Bill',
@@ -850,7 +934,9 @@ describe('Backup & Restore', () => {
 
       expect(itemsResponse.status).toBe(200);
 
-      const item = itemsResponse.data.items.find(i => i.nm === 'Forever Recurring Bill');
+      const item = itemsResponse.data.items.find(
+        (i) => i.nm === 'Forever Recurring Bill',
+      );
       expect(item).toBeDefined();
       // Schedule without end date should always be restored
       expect(item?.sch?.length).toBe(1);
@@ -864,8 +950,12 @@ describe('Backup & Restore', () => {
         backupDate: new Date().toISOString(),
         backupType: 'complete' as const,
         budget: { nm: 'Mixed Schedule Test', cur: 'USD' },
-        accounts: [{ nm: 'Main Account', bal: 100000, clr: '#4A90D9', icn: 'Wallet' }],
-        categories: [{ nm: 'Bills', typ: 'E' as const, icn: 'Receipt', clr: '#FF5733' }],
+        accounts: [
+          { nm: 'Main Account', bal: 100000, clr: '#4A90D9', icn: 'Wallet' },
+        ],
+        categories: [
+          { nm: 'Bills', typ: 'E' as const, icn: 'Receipt', clr: '#FF5733' },
+        ],
         items: [
           {
             nm: 'Item With Mixed Schedules',
@@ -947,13 +1037,15 @@ describe('Backup & Restore', () => {
 
       expect(itemsResponse.status).toBe(200);
 
-      const item = itemsResponse.data.items.find(i => i.nm === 'Item With Mixed Schedules');
+      const item = itemsResponse.data.items.find(
+        (i) => i.nm === 'Item With Mixed Schedules',
+      );
       expect(item).toBeDefined();
 
       // Should have exactly 3 schedules (2000, 4000, 5000)
       expect(item?.sch?.length).toBe(3);
 
-      const amounts = item?.sch?.map(s => s.amt).sort((a, b) => a - b);
+      const amounts = item?.sch?.map((s) => s.amt).sort((a, b) => a - b);
       expect(amounts).toEqual([2000, 4000, 5000]);
     });
   });
@@ -1003,8 +1095,8 @@ describe('Backup & Restore', () => {
 
       // Find items matching the duplicated name
       const matchingNames = itemsResponse.data.items
-        .map(i => i.nm)
-        .filter(nm => nm.toLowerCase().startsWith(firstItem.nm.toLowerCase()))
+        .map((i) => i.nm)
+        .filter((nm) => nm.toLowerCase().startsWith(firstItem.nm.toLowerCase()))
         .sort();
 
       // Should have 2 items: original name + deduplicated name with suffix
@@ -1025,7 +1117,7 @@ describe('Backup & Restore', () => {
       });
       expect(exportResponse.status).toBe(200);
 
-      const originalNames = exportResponse.data.items.map(i => i.nm).sort();
+      const originalNames = exportResponse.data.items.map((i) => i.nm).sort();
 
       // Import
       const importResponse = await apiRequest<{
@@ -1035,7 +1127,10 @@ describe('Backup & Restore', () => {
         method: 'POST',
         path: '/api/backup/budget',
         user: testUser,
-        body: { data: exportResponse.data, newBudgetName: 'Unique Names Budget' },
+        body: {
+          data: exportResponse.data,
+          newBudgetName: 'Unique Names Budget',
+        },
       });
 
       expect(importResponse.status).toBe(200);
@@ -1050,11 +1145,10 @@ describe('Backup & Restore', () => {
       });
 
       expect(itemsResponse.status).toBe(200);
-      const importedNames = itemsResponse.data.items.map(i => i.nm).sort();
+      const importedNames = itemsResponse.data.items.map((i) => i.nm).sort();
 
       // Names should be identical — no dedup happened
       expect(importedNames).toEqual(originalNames);
     });
   });
-
 });

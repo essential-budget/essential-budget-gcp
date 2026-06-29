@@ -20,7 +20,10 @@ import {
   type RLSTestFixture,
   type PermissionLevel,
 } from '../utils/rls-test-fixture';
-import { closeTestDatabaseConnection, getTestSqlClient } from '../utils/rls-test-helpers';
+import {
+  closeTestDatabaseConnection,
+  getTestSqlClient,
+} from '../utils/rls-test-helpers';
 import { TransactionRepository } from '../../src/repositories/transaction.repository';
 import { randomUUID } from 'crypto';
 
@@ -149,54 +152,57 @@ describe('Transaction Repository RLS (TXN-R01 to TXN-W02)', () => {
 
   describe('TXN-W01: bulkInsert', () => {
     describe('Allowed: owner, editor', () => {
-      it.each(PERMISSION_MATRIX.writeAllowed)('%s can bulk insert transactions', async (role: PermissionLevel) => {
-        const user = getUser(role);
-        const testItem = fixture.items[0];
-        const testHash = `bulk-insert-${role}-${Date.now()}`;
-        const testPosition = 10000 + Math.floor(Math.random() * 1000);
+      it.each(PERMISSION_MATRIX.writeAllowed)(
+        '%s can bulk insert transactions',
+        async (role: PermissionLevel) => {
+          const user = getUser(role);
+          const testItem = fixture.items[0];
+          const testHash = `bulk-insert-${role}-${Date.now()}`;
+          const testPosition = 10000 + Math.floor(Math.random() * 1000);
 
-        // First, check current state by counting transactions for this position
-        const sql = getTestSqlClient();
-        const beforeResult = await sql<Array<{ count: string }>>`
+          // First, check current state by counting transactions for this position
+          const sql = getTestSqlClient();
+          const beforeResult = await sql<Array<{ count: string }>>`
           SELECT COUNT(*)::text as count FROM transactions
           WHERE budget_id = ${fixture.budget.id}
             AND item_id = ${testItem.id}
             AND position = ${testPosition}
         `;
-        const beforeCount = parseInt(beforeResult[0]?.count ?? '0');
+          const beforeCount = parseInt(beforeResult[0]?.count ?? '0');
 
-        // Bulk insert should succeed
-        await transactionRepo.bulkInsert(user.pgUserId, fixture.budget.id, [
-          {
-            itemId: testItem.id,
-            scheduleId: testItem.scheduleId!,
-            position: testPosition,
-            amount: 100,
-            date: '2024-06-15',
-            description: `Test transaction by ${role}`,
-            hash: testHash,
-          },
-        ]);
+          // Bulk insert should succeed
+          await transactionRepo.bulkInsert(user.pgUserId, fixture.budget.id, [
+            {
+              itemId: testItem.id,
+              scheduleId: testItem.scheduleId!,
+              position: testPosition,
+              amount: 100,
+              date: '2024-06-15',
+              description: `Test transaction by ${role}`,
+              hash: testHash,
+            },
+          ]);
 
-        // Verify transaction was created
-        const afterResult = await sql<Array<{ count: string }>>`
+          // Verify transaction was created
+          const afterResult = await sql<Array<{ count: string }>>`
           SELECT COUNT(*)::text as count FROM transactions
           WHERE budget_id = ${fixture.budget.id}
             AND item_id = ${testItem.id}
             AND position = ${testPosition}
         `;
-        const afterCount = parseInt(afterResult[0]?.count ?? '0');
+          const afterCount = parseInt(afterResult[0]?.count ?? '0');
 
-        expect(afterCount).toBe(beforeCount + 1);
+          expect(afterCount).toBe(beforeCount + 1);
 
-        // Cleanup
-        await sql`
+          // Cleanup
+          await sql`
           DELETE FROM transactions
           WHERE budget_id = ${fixture.budget.id}
             AND item_id = ${testItem.id}
             AND hash = ${testHash}
         `;
-      });
+        },
+      );
     });
 
     describe('Denied: viewer, pending, rejected, revoked, outsider', () => {
@@ -270,13 +276,17 @@ describe('Transaction Repository RLS (TXN-R01 to TXN-W02)', () => {
           expect(beforeCount).toBe(0);
 
           // Bulk insert hashes should succeed
-          await transactionRepo.bulkInsertHashes(user.pgUserId, fixture.budget.id, [
-            {
-              itemId: testItem.id,
-              hash: testHash,
-              date: '2024-06-15',
-            },
-          ]);
+          await transactionRepo.bulkInsertHashes(
+            user.pgUserId,
+            fixture.budget.id,
+            [
+              {
+                itemId: testItem.id,
+                hash: testHash,
+                date: '2024-06-15',
+              },
+            ],
+          );
 
           // Verify hash was created
           const afterResult = await sql<Array<{ count: string }>>`
@@ -289,7 +299,10 @@ describe('Transaction Repository RLS (TXN-R01 to TXN-W02)', () => {
           expect(afterCount).toBe(1);
 
           // Track for cleanup
-          createdTransactionHashes.push({ itemId: testItem.id, hash: testHash });
+          createdTransactionHashes.push({
+            itemId: testItem.id,
+            hash: testHash,
+          });
         },
       );
     });
@@ -314,13 +327,17 @@ describe('Transaction Repository RLS (TXN-R01 to TXN-W02)', () => {
           expect(beforeCount).toBe(0);
 
           // Attempt to bulk insert hashes should silently fail (no rows inserted due to RLS)
-          await transactionRepo.bulkInsertHashes(user.pgUserId, fixture.budget.id, [
-            {
-              itemId: testItem.id,
-              hash: testHash,
-              date: '2024-06-15',
-            },
-          ]);
+          await transactionRepo.bulkInsertHashes(
+            user.pgUserId,
+            fixture.budget.id,
+            [
+              {
+                itemId: testItem.id,
+                hash: testHash,
+                date: '2024-06-15',
+              },
+            ],
+          );
 
           // Verify hash was NOT created
           const afterResult = await sql<Array<{ count: string }>>`

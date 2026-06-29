@@ -222,7 +222,8 @@ export function coverageExemptLines(
   for (let i = 0; i < src.length - 1; i++) {
     const here = strip(src[i]);
     const next = strip(src[i + 1]);
-    const awaitStmt = /^await\b.*\)\s*;?$/.test(here) && !/^await\b.*\?/.test(here);
+    const awaitStmt =
+      /^await\b.*\)\s*;?$/.test(here) && !/^await\b.*\?/.test(here);
     if (awaitStmt && (cov.get(i + 1) ?? 0) > 0 && /^return\b/.test(next)) {
       exempt.add(i + 2); // the return line (1-indexed) after the covered await
     }

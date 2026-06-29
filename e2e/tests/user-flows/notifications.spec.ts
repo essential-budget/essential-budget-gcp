@@ -8,10 +8,7 @@
  */
 
 import { test, expect } from '../../fixtures/auth.fixture';
-import {
-  NOTIFY_BUDGET_ID,
-  STRANGER_USER,
-} from '../../fixtures/test-users';
+import { NOTIFY_BUDGET_ID, STRANGER_USER } from '../../fixtures/test-users';
 import { createApiClient, ApiClient } from '../../utils/api-factory';
 import { waitForModalInteractive } from '../../utils/test-helpers';
 import type { Locator, Page } from '@playwright/test';
@@ -21,10 +18,9 @@ test.describe.configure({ mode: 'serial' });
 async function inviteStranger(client: ApiClient): Promise<void> {
   // Budget must be in shared mode before invites are accepted
   await client.api.post(`/api/budgets/${NOTIFY_BUDGET_ID}/make-shared`);
-  const res = await client.api.post(
-    `/api/budgets/${NOTIFY_BUDGET_ID}/share`,
-    { data: { email: STRANGER_USER.EMAIL, permission: 'view' } }
-  );
+  const res = await client.api.post(`/api/budgets/${NOTIFY_BUDGET_ID}/share`, {
+    data: { email: STRANGER_USER.EMAIL, permission: 'view' },
+  });
   expect(res.ok(), await res.text()).toBe(true);
 }
 
@@ -77,15 +73,15 @@ test.describe('Notifications', () => {
         /\/api\/invites\/[^/]+\/respond/.test(r.url()) &&
         r.request().method() === 'POST' &&
         r.ok(),
-      { timeout: 15000 }
+      { timeout: 15000 },
     );
     await invite.getByRole('button', { name: 'Accept', exact: true }).click();
     await respond;
 
     // The invite shows its actioned state
-    await expect(
-      panel.getByText(/^Accepted$/).first()
-    ).toBeVisible({ timeout: 10000 });
+    await expect(panel.getByText(/^Accepted$/).first()).toBeVisible({
+      timeout: 10000,
+    });
     await strangerPage.getByRole('button', { name: 'Close' }).click();
   });
 
@@ -96,7 +92,7 @@ test.describe('Notifications', () => {
     // notification for the invitee
     const client = await createApiClient();
     const shares = await client.api.get(
-      `/api/budgets/${NOTIFY_BUDGET_ID}/shares`
+      `/api/budgets/${NOTIFY_BUDGET_ID}/shares`,
     );
     const sharesBody = await shares.json().catch(() => null);
     const strangerShare = (
@@ -106,10 +102,13 @@ test.describe('Notifications', () => {
         shared_with_user_id?: string;
       }>
     ).find((s) => s.shared_with_email === STRANGER_USER.EMAIL);
-    expect(strangerShare, JSON.stringify(sharesBody).slice(0, 300)).toBeTruthy();
+    expect(
+      strangerShare,
+      JSON.stringify(sharesBody).slice(0, 300),
+    ).toBeTruthy();
     const patchRes = await client.api.patch(
       `/api/budgets/${NOTIFY_BUDGET_ID}/share/${strangerShare!.shared_with_user_id}`,
-      { data: { permission: 'edit' } }
+      { data: { permission: 'edit' } },
     );
     expect(patchRes.ok(), await patchRes.text()).toBe(true);
     await client.dispose();
@@ -117,16 +116,16 @@ test.describe('Notifications', () => {
     // The invitee sees the access-changed notification in the unread
     // section and clears it with mark-all-read
     const panel = await openNotificationPanel(strangerPage);
-    await expect(
-      panel.getByText(/Unread \(\d+\)/).first()
-    ).toBeVisible({ timeout: 15000 });
+    await expect(panel.getByText(/Unread \(\d+\)/).first()).toBeVisible({
+      timeout: 15000,
+    });
 
     const markRead = strangerPage.waitForResponse(
       (r) =>
         /\/api\/notifications\/read/.test(r.url()) &&
         r.request().method() === 'PATCH' &&
         r.ok(),
-      { timeout: 15000 }
+      { timeout: 15000 },
     );
     await panel.locator('.mark-all-read-button').first().click();
     await markRead;

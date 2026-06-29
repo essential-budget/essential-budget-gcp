@@ -94,6 +94,11 @@
  * receipts in the year that just ended. Idempotent per user per year.
  * Schedule: Once in early January (e.g. Jan 2 at 17:00 UTC)
  *
+ * ### POST /cron/zip-code-sync
+ * Sync the server-side US ZIP lookup used for Community Prices ZIP ->
+ * city/state fallback from the public postal-code dataset.
+ * Schedule: Monthly (e.g. 1st at 02:30 UTC)
+ *
  * ### POST /cron/storage-deletion-drain
  * Drain the pending_storage_deletions outbox: delete queued receipt objects from
  * Storage and remove the row only once Storage confirms; failures stay queued
@@ -121,6 +126,7 @@ import { runBillDueDigestJob } from '../jobs/bill-due-digest.job';
 import { runReceiptRecapAnnounceJob } from '../jobs/receipt-recap-announce.job';
 import { runReceiptContributionJob } from '../jobs/receipt-contribution.job';
 import { runReceiptRollupJob } from '../jobs/receipt-rollup.job';
+import { runZipCodeSyncJob } from '../jobs/zip-code-sync.job';
 import { runJob } from '../utils/job-runner';
 
 const app = new Hono();
@@ -526,6 +532,31 @@ app.post('/receipt-price-rollup', async (c) => {
       factsRead: result.factsRead,
       cellsPublished: result.cellsPublished,
       contributorsStruck: result.contributorsStruck,
+    };
+  });
+});
+
+/**
+ * US ZIP lookup sync for Community Prices: refreshes the static ZIP ->
+ * city/state lookup table. The user only enters ZIP; the settings row stores
+ * only ZIP, and read paths resolve city/state from this table when chart lookups
+ * need fallback levels.
+ * Schedule: monthly, before normal Community Prices jobs.
+ */
+app.post('/zip-code-sync', async (c) => {
+  return runJob(c, 'zip-code-sync', async () => {
+    const result = await runZipCodeSyncJob();
+    return {
+      checked: result.checked,
+      skipped: result.skipped,
+      imported: result.imported,
+      reason: result.reason,
+      sourceVersion: result.sourceVersion,
+      rowsParsed: result.rowsParsed,
+      rowsImported: result.rowsImported,
+      etag: result.etag,
+      lastModified: result.lastModified,
+      contentHash: result.contentHash,
     };
   });
 });

@@ -45,7 +45,9 @@ describe('MutationPipeline', () => {
           callOrder.push('api');
           return { id: 'a1', nm: 'Server' };
         },
-        rollback: () => { callOrder.push('rollback'); },
+        rollback: () => {
+          callOrder.push('rollback');
+        },
       });
 
       expect(callOrder).toEqual(['optimistic', 'api']);
@@ -74,9 +76,11 @@ describe('MutationPipeline', () => {
         pipeline.executeMutation('account', 'budget:b1:account:a1', {
           operation: 'update',
           optimisticUpdate: () => ({}),
-          apiCall: async () => { throw new Error('Server error'); },
+          apiCall: async () => {
+            throw new Error('Server error');
+          },
           rollback,
-        })
+        }),
       ).rejects.toThrow();
 
       expect(rollback).toHaveBeenCalled();
@@ -96,7 +100,7 @@ describe('MutationPipeline', () => {
             throw new Error('Server error');
           },
           rollback,
-        })
+        }),
       ).rejects.toThrow();
 
       expect(rollback).not.toHaveBeenCalled();
@@ -109,9 +113,11 @@ describe('MutationPipeline', () => {
         pipeline.executeMutation('account', 'budget:b1:account:a1', {
           operation: 'update',
           optimisticUpdate: () => ({}),
-          apiCall: async () => { throw conflictError; },
+          apiCall: async () => {
+            throw conflictError;
+          },
           rollback: () => {},
-        })
+        }),
       ).rejects.toBe(conflictError);
     });
   });
@@ -127,7 +133,7 @@ describe('MutationPipeline', () => {
           optimisticUpdate: () => ({}),
           apiCall,
           rollback: () => {},
-        })
+        }),
       ).rejects.toThrow('Validation failed');
 
       expect(apiCall).not.toHaveBeenCalled();
@@ -145,20 +151,24 @@ describe('MutationPipeline', () => {
           optimisticUpdate: () => ({}),
           apiCall,
           rollback: () => {},
-        })
+        }),
       ).rejects.toThrow('Invalid item: sort: Sort order must be positive');
 
       expect(apiCall).not.toHaveBeenCalled();
     });
 
     it('cleans up pending state when validate throws', async () => {
-      await pipeline.executeMutation('item', 'budget:b1:item:i1', {
-        operation: 'update',
-        validate: () => { throw new Error('boom'); },
-        optimisticUpdate: () => ({}),
-        apiCall: async () => ({}),
-        rollback: () => {},
-      }).catch(() => {});
+      await pipeline
+        .executeMutation('item', 'budget:b1:item:i1', {
+          operation: 'update',
+          validate: () => {
+            throw new Error('boom');
+          },
+          optimisticUpdate: () => ({}),
+          apiCall: async () => ({}),
+          rollback: () => {},
+        })
+        .catch(() => {});
 
       expect(pipeline.isPending('item', 'i1')).toBe(false);
       expect(pipeline.getPendingCount()).toBe(0);
@@ -168,16 +178,25 @@ describe('MutationPipeline', () => {
   describe('isPending / getPendingCount', () => {
     it('tracks pending state during mutation execution', async () => {
       let resolveApi: (() => void) | undefined;
-      const gate = new Promise<void>(r => { resolveApi = r; });
-
-      const mutationPromise = pipeline.executeMutation('account', 'budget:b1:account:a1', {
-        operation: 'update',
-        optimisticUpdate: () => ({}),
-        apiCall: async () => { await gate; return {}; },
-        rollback: () => {},
+      const gate = new Promise<void>((r) => {
+        resolveApi = r;
       });
 
-      await new Promise(r => setTimeout(r, 10));
+      const mutationPromise = pipeline.executeMutation(
+        'account',
+        'budget:b1:account:a1',
+        {
+          operation: 'update',
+          optimisticUpdate: () => ({}),
+          apiCall: async () => {
+            await gate;
+            return {};
+          },
+          rollback: () => {},
+        },
+      );
+
+      await new Promise((r) => setTimeout(r, 10));
       expect(pipeline.isPending('account', 'a1')).toBe(true);
       expect(pipeline.getPendingCount()).toBe(1);
 
@@ -189,12 +208,16 @@ describe('MutationPipeline', () => {
     });
 
     it('clears pending state on failure', async () => {
-      await pipeline.executeMutation('account', 'budget:b1:account:a1', {
-        operation: 'update',
-        optimisticUpdate: () => ({}),
-        apiCall: async () => { throw new Error('fail'); },
-        rollback: () => {},
-      }).catch(() => {});
+      await pipeline
+        .executeMutation('account', 'budget:b1:account:a1', {
+          operation: 'update',
+          optimisticUpdate: () => ({}),
+          apiCall: async () => {
+            throw new Error('fail');
+          },
+          rollback: () => {},
+        })
+        .catch(() => {});
 
       expect(pipeline.isPending('account', 'a1')).toBe(false);
       expect(pipeline.getPendingCount()).toBe(0);

@@ -21,7 +21,14 @@
  *   - The happy-path callback leaves the DB in a consistent end state.
  */
 
-import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'bun:test';
+import {
+  describe,
+  it,
+  expect,
+  beforeAll,
+  afterAll,
+  beforeEach,
+} from 'bun:test';
 import postgres from 'postgres';
 import { createPlaidRepository } from '../src/repositories/plaid.repository';
 import { createNotificationRepository } from '../src/repositories/notification.repository';
@@ -188,7 +195,9 @@ describe('Plaid update-mode reconciliation transactional pinning (KEEP 3)', () =
     // one, flip status to active, mark the pending notification actioned.
     await transaction(async (tx) => {
       const txPlaidRepo = createPlaidRepository(tx);
-      const txNotificationRepo = createNotificationRepository({ transactionClient: tx });
+      const txNotificationRepo = createNotificationRepository({
+        transactionClient: tx,
+      });
 
       await txPlaidRepo.deleteAccountsByPlaidAccountIds(
         pgUserId,
@@ -208,7 +217,10 @@ describe('Plaid update-mode reconciliation transactional pinning (KEEP 3)', () =
       ]);
 
       await txPlaidRepo.updateItemStatus(pgUserId, internalItemId, 'active');
-      await txNotificationRepo.markPlaidNotificationsActioned(pgUserId, internalItemId);
+      await txNotificationRepo.markPlaidNotificationsActioned(
+        pgUserId,
+        internalItemId,
+      );
     });
 
     const state = await snapshotState();
@@ -265,7 +277,12 @@ describe('Plaid update-mode reconciliation transactional pinning (KEEP 3)', () =
     // Stored type/subtype unchanged; name/mask refreshed.
     const testDb = getTestDb();
     const [row] = await testDb<
-      Array<{ type: string; subtype: string | null; name: string; mask: string | null }>
+      Array<{
+        type: string;
+        subtype: string | null;
+        name: string;
+        mask: string | null;
+      }>
     >`
       SELECT type, subtype, name, mask
       FROM plaid_accounts

@@ -84,6 +84,5 @@ substitutions:
 options:
   logging: CLOUD_LOGGING_ONLY
   dynamicSubstitutions: true
-
 # Note: Run in us-central1 (same region as Cloud SQL)
 # Command: gcloud builds submit --config cloudbuild-migrate.yaml --region us-central1

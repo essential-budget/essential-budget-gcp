@@ -14,7 +14,15 @@ const __dirname = dirname(__filename);
 
 export default [
   {
-    ignores: ['dist', 'node_modules', 'build', 'coverage', 'android', 'ios', '.capacitor'],
+    ignores: [
+      'dist',
+      'node_modules',
+      'build',
+      'coverage',
+      'android',
+      'ios',
+      '.capacitor',
+    ],
   },
   {
     files: ['**/*.{ts,tsx}'],
@@ -70,20 +78,20 @@ export default [
       '@typescript-eslint/explicit-function-return-type': 'off',
       '@typescript-eslint/explicit-module-boundary-types': 'off',
       '@typescript-eslint/no-empty-function': 'off', // Allow empty functions
-      
+
       // React specific rules
       'react/react-in-jsx-scope': 'off',
       'react/prop-types': 'off', // Disable prop-types validation since we're using TypeScript
       'react/display-name': 'off',
       'react/no-unescaped-entities': 'off',
-      
+
       // React hooks rules
       'react-hooks/rules-of-hooks': 'error',
       'react-hooks/exhaustive-deps': 'off', // Disable as it can be overly strict
-      
+
       // React refresh rules (for development) - disabled as it's too restrictive
       'react-refresh/only-export-components': 'off',
-      
+
       // General code quality rules
       'prefer-const': 'error',
       'no-var': 'error',
@@ -97,16 +105,16 @@ export default [
       'no-unreachable-loop': 'error',
       'no-unused-private-class-members': 'error',
       'require-atomic-updates': 'off', // Disable for async state updates
-      
+
       // Code style rules
-      'eqeqeq': 'error',
+      eqeqeq: 'error',
       'no-alert': 'off', // Allow alerts for user notifications
       'no-eval': 'error',
       'no-implied-eval': 'error',
       'no-script-url': 'error',
       'prefer-arrow-callback': 'error',
       'prefer-template': 'error',
-      
+
       // Ionic/mobile specific adjustments
       'no-restricted-globals': 'off', // Ionic apps often use global variables
     },
@@ -136,7 +144,7 @@ export default [
       ...react.configs.recommended.rules,
       ...react.configs['jsx-runtime'].rules,
       ...reactHooks.configs.recommended.rules,
-      
+
       'no-console': process.env.NODE_ENV === 'production' ? 'warn' : 'off',
       'no-debugger': process.env.NODE_ENV === 'production' ? 'warn' : 'off',
       'react/react-in-jsx-scope': 'off',

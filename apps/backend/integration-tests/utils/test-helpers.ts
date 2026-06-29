@@ -158,7 +158,10 @@ export async function declineAndBlockBudgetInvite(
   });
 
   if (response.status !== 200) {
-    console.error(`Failed to decline-and-block invite: ${response.status}`, response.data);
+    console.error(
+      `Failed to decline-and-block invite: ${response.status}`,
+      response.data,
+    );
     return false;
   }
   return true;
@@ -702,7 +705,9 @@ export const db = {
    * that intentionally seed a synthetic subscription ID and then need to
    * clean up before the user-row teardown can run.
    */
-  async clearPaddleSubscriptionByFirebaseUid(firebaseUid: string): Promise<void> {
+  async clearPaddleSubscriptionByFirebaseUid(
+    firebaseUid: string,
+  ): Promise<void> {
     const sql = getTestDatabaseConnection();
     await sql`
       DELETE FROM subscriptions
@@ -1141,7 +1146,10 @@ export const db = {
    * Set a user's subscription to canceled with a specific period end date.
    * Used for testing cancellation grace period logic.
    */
-  async setCanceledWithPeriodEnd(firebaseUid: string, periodEnd: Date): Promise<void> {
+  async setCanceledWithPeriodEnd(
+    firebaseUid: string,
+    periodEnd: Date,
+  ): Promise<void> {
     const sql = getTestDatabaseConnection();
     await sql`
       UPDATE subscriptions
@@ -1218,7 +1226,10 @@ export const redis = {
   /**
    * Check if a specific pending event exists
    */
-  async hasPendingEvent(firebaseUid: string, eventId: string): Promise<boolean> {
+  async hasPendingEvent(
+    firebaseUid: string,
+    eventId: string,
+  ): Promise<boolean> {
     const client = await getTestRedisConnection();
     const key = `event:pending:${firebaseUid}:${eventId}`;
     const exists = await client.exists(key);
@@ -1270,7 +1281,13 @@ export const redis = {
     let cursor = '0';
     const keys: string[] = [];
     do {
-      const [nextCursor, foundKeys] = await client.scan(cursor, 'MATCH', `ratelimit:${pattern}`, 'COUNT', 100);
+      const [nextCursor, foundKeys] = await client.scan(
+        cursor,
+        'MATCH',
+        `ratelimit:${pattern}`,
+        'COUNT',
+        100,
+      );
       cursor = nextCursor;
       keys.push(...foundKeys);
     } while (cursor !== '0');
@@ -1498,7 +1515,10 @@ export class SSEEventListener {
   private reader: any = null;
   private buffer = '';
 
-  constructor(private user: TestUser, private baseUrl = TEST_BASE_URL) {
+  constructor(
+    private user: TestUser,
+    private baseUrl = TEST_BASE_URL,
+  ) {
     this.controller = new AbortController();
   }
 

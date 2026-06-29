@@ -56,7 +56,7 @@ interface ResolveFixture {
 async function setUpResolveFixture(
   page: Page,
   prefix: string,
-  amountCents: number
+  amountCents: number,
 ): Promise<ResolveFixture> {
   const client = await createApiClient();
   const accountName = `${prefix} Acct`;
@@ -92,15 +92,12 @@ async function setUpResolveFixture(
 async function expectAccountBalance(
   page: Page,
   accountName: string,
-  expected: string
+  expected: string,
 ): Promise<void> {
   await page.goto(`/tracker/budget/${TEST_BUDGET_ID}/setup/accounts`);
   const accountsGrid = page.locator('[data-testid="accounts-data-grid"]');
   await expect(accountsGrid).toBeVisible({ timeout: 10000 });
-  const accountRow = await scrollGridUntilRowVisible(
-    accountsGrid,
-    accountName
-  );
+  const accountRow = await scrollGridUntilRowVisible(accountsGrid, accountName);
   await expect(accountRow).toContainText(expected, { timeout: 10000 });
 }
 
@@ -122,14 +119,14 @@ test.describe('Planner - Resolve lifecycle', () => {
     const resolveBodies = captureRequestBodies(
       authedPage,
       /\/resolve-event$/,
-      'POST'
+      'POST',
     );
 
     await resolveEvent(authedPage, fixture.itemName);
 
     // Event leaves the planner
     await expect(
-      authedPage.locator('.ag-row').filter({ hasText: fixture.itemName })
+      authedPage.locator('.ag-row').filter({ hasText: fixture.itemName }),
     ).not.toBeVisible({ timeout: 10000 });
 
     // Wire contract: slim fields present, denormalized fields absent
@@ -154,7 +151,7 @@ test.describe('Planner - Resolve lifecycle', () => {
     await expect(historyGrid).toBeVisible({ timeout: 10000 });
     const historyRow = await scrollGridUntilRowVisible(
       historyGrid,
-      fixture.itemName
+      fixture.itemName,
     );
     await expect(historyRow).toContainText(/Resolved/i);
 
@@ -176,7 +173,7 @@ test.describe('Planner - Resolve lifecycle', () => {
         response.request().method() === 'POST' &&
         response.status() >= 200 &&
         response.status() < 300,
-      { timeout: 15000 }
+      { timeout: 15000 },
     );
     // The planner toolbar's Delete Event deletes immediately (optimistic +
     // SSE confirmation), with no confirmation dialog
@@ -185,7 +182,7 @@ test.describe('Planner - Resolve lifecycle', () => {
 
     // Event leaves the planner, lands in History as Deleted
     await expect(
-      authedPage.locator('.ag-row').filter({ hasText: fixture.itemName })
+      authedPage.locator('.ag-row').filter({ hasText: fixture.itemName }),
     ).not.toBeVisible({ timeout: 10000 });
 
     await authedPage.locator('ion-tab-button[tab="history"]').click();
@@ -193,7 +190,7 @@ test.describe('Planner - Resolve lifecycle', () => {
     await expect(historyGrid).toBeVisible({ timeout: 10000 });
     const historyRow = await scrollGridUntilRowVisible(
       historyGrid,
-      fixture.itemName
+      fixture.itemName,
     );
     await expect(historyRow).toContainText(/Deleted/i);
 
@@ -226,7 +223,7 @@ test.describe('Planner - Resolve lifecycle', () => {
     const statusSelect = editModal.locator('ion-select').last();
     const alertDialog = await clickIonSelectAndWaitForDialog(
       authedPage,
-      statusSelect
+      statusSelect,
     );
     await authedPage.waitForTimeout(300);
     const resolvedOption = alertDialog
@@ -252,10 +249,13 @@ test.describe('Planner - Resolve lifecycle', () => {
         response.request().method() === 'POST' &&
         response.status() >= 200 &&
         response.status() < 300,
-      { timeout: 30000 }
+      { timeout: 30000 },
     );
     await authedPage.waitForTimeout(300);
-    const saveButton = editModal.getByRole('button', { name: 'Save', exact: true });
+    const saveButton = editModal.getByRole('button', {
+      name: 'Save',
+      exact: true,
+    });
     await expect(async () => {
       if (await editModal.isVisible().catch(() => false)) {
         await saveButton.click({ timeout: 2000 });
@@ -280,7 +280,7 @@ test.describe('Planner - Resolve lifecycle', () => {
     // Playwright-on-mobile-WebKit timing limitation, not a product issue.
     test.skip(
       testInfo.project.name === 'mobile-safari',
-      'mobile WebKit grid re-render timing makes this multi-navigation flow exceed the test timeout'
+      'mobile WebKit grid re-render timing makes this multi-navigation flow exceed the test timeout',
     );
 
     const prefix = `ResU${Date.now()}`;
@@ -288,7 +288,7 @@ test.describe('Planner - Resolve lifecycle', () => {
 
     await resolveEvent(authedPage, fixture.itemName);
     await expect(
-      authedPage.locator('.ag-row').filter({ hasText: fixture.itemName })
+      authedPage.locator('.ag-row').filter({ hasText: fixture.itemName }),
     ).not.toBeVisible({ timeout: 10000 });
 
     // Undo from History (reverse balance is the default)
@@ -300,7 +300,7 @@ test.describe('Planner - Resolve lifecycle', () => {
 
     // History row gone, event back on the planner
     await expect(
-      authedPage.locator('.ag-row').filter({ hasText: fixture.itemName })
+      authedPage.locator('.ag-row').filter({ hasText: fixture.itemName }),
     ).not.toBeVisible({ timeout: 10000 });
 
     await authedPage.locator('ion-tab-button[tab="planner"]').click();
@@ -324,7 +324,7 @@ test.describe('Planner - Resolve lifecycle', () => {
     // Delete the underlying item through the API (faster and just as real)
     const client = await createApiClient();
     const deleteRes = await client.api.delete(
-      `/api/budgets/${TEST_BUDGET_ID}/items/${fixture.item.id}`
+      `/api/budgets/${TEST_BUDGET_ID}/items/${fixture.item.id}`,
     );
     expect(deleteRes.ok()).toBe(true);
     await client.dispose();
@@ -337,7 +337,7 @@ test.describe('Planner - Resolve lifecycle', () => {
 
     const historyRow = await scrollGridUntilRowVisible(
       historyGrid,
-      fixture.itemName
+      fixture.itemName,
     );
     await clickGridRow(historyRow);
 

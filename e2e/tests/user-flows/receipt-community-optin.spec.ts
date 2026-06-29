@@ -57,22 +57,22 @@ test.describe('Community Prices opt-in', () => {
     await expect(
       page.locator('[data-testid="receipt-share-settings"]'),
     ).toBeVisible({ timeout: 20000 });
-    await expect(
-      page.locator('[data-testid="shared-area-form"]'),
-    ).toBeVisible({ timeout: 10000 });
+    await expect(page.locator('[data-testid="shared-area-form"]')).toBeVisible({
+      timeout: 10000,
+    });
 
     // Opt back out: the area form disappears, and stays out across a reload.
     await page.locator('[data-testid="share-toggle"]').click();
-    await expect(
-      page.locator('[data-testid="shared-area-form"]'),
-    ).toHaveCount(0);
+    await expect(page.locator('[data-testid="shared-area-form"]')).toHaveCount(
+      0,
+    );
 
     await page.reload();
     await expect(
       page.locator('[data-testid="receipt-share-settings"]'),
     ).toBeVisible({ timeout: 20000 });
-    await expect(
-      page.locator('[data-testid="shared-area-form"]'),
-    ).toHaveCount(0);
+    await expect(page.locator('[data-testid="shared-area-form"]')).toHaveCount(
+      0,
+    );
   });
 });

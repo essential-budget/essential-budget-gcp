@@ -16,6 +16,18 @@ import './AppHeader.scss';
 // Approximate icon button width in pixels (scales with font size via rem)
 const ICON_BUTTON_WIDTH = 44;
 
+// Features still in beta - shown with a "Beta" badge in the header. Matched
+// against whichever slot carries the feature's name: the title (featureName,
+// e.g. Shopping Lists / Recipes) or the context chip (contextName, e.g. the
+// Receipts list page). Single source of truth for the header beta marker.
+const BETA_FEATURES = new Set(['Receipts', 'Shopping Lists', 'Recipes']);
+
+const BetaBadge = () => (
+  <span className="beta-badge" aria-label="Beta feature">
+    Beta
+  </span>
+);
+
 interface AppHeaderProps {
   additionalToolbar?: ReactNode;
   onSearch?: (query: string) => void;
@@ -169,6 +181,9 @@ const AppHeader: React.FC<AppHeaderProps> = ({
     }
   }, [showSearch]);
 
+  const isFeatureBeta = !!featureName && BETA_FEATURES.has(featureName);
+  const isContextBeta = !!contextName && BETA_FEATURES.has(contextName);
+
   const goToHome = () => {
     history.push(ROUTES.HOME);
   };
@@ -206,12 +221,14 @@ const AppHeader: React.FC<AppHeaderProps> = ({
                   >
                     {featureName || 'Essential Budget'}
                   </div>
+                  {isFeatureBeta && <BetaBadge />}
                   {contextActionButton}
                 </div>
                 {/* Desktop: budget chip under title */}
                 {contextName && (
                   <div className="budget-name desktop-only" title={contextName}>
                     <span className="budget-chip">{contextName}</span>
+                    {isContextBeta && <BetaBadge />}
                   </div>
                 )}
               </div>
@@ -220,6 +237,7 @@ const AppHeader: React.FC<AppHeaderProps> = ({
             {contextName && (
               <div className="budget-name mobile-only" title={contextName}>
                 <span className="budget-chip">{contextName}</span>
+                {isContextBeta && <BetaBadge />}
               </div>
             )}
           </div>

@@ -90,6 +90,7 @@ vi.mock('@/core/components/ConfirmDeleteDialog', () => ({
 
 vi.mock('@ionic/react', () => ({
   IonPage: ({ children }: any) => <div>{children}</div>,
+  IonHeader: ({ children }: any) => <div>{children}</div>,
   IonContent: ({ children }: any) => <div>{children}</div>,
   IonList: ({ children }: any) => <div>{children}</div>,
   IonItem: ({ children }: any) => <div>{children}</div>,
@@ -199,6 +200,13 @@ describe('RecipeDetailPage', () => {
     expect(screen.getByText('cost-bar-500')).toBeInTheDocument();
   });
 
+  it('labels the Ingredients and Instructions sections', () => {
+    mockHook();
+    render(<RecipeDetailPage />);
+    expect(screen.getByText('Ingredients')).toBeInTheDocument();
+    expect(screen.getByText('Instructions')).toBeInTheDocument();
+  });
+
   it('shows no price for an unpriced ingredient (no $0.00, no scan)', () => {
     mockHook({
       detail: detail({ ingredients: [ing({ estSource: 'none' })] }),
@@ -270,6 +278,9 @@ describe('RecipeDetailPage', () => {
     });
     render(<RecipeDetailPage />);
     expect(screen.getByText('No ingredients yet')).toBeInTheDocument();
+    // The empty state replaces the list, so the Ingredients section heading is
+    // not shown until there is something to label.
+    expect(screen.queryByText('Ingredients')).not.toBeInTheDocument();
     fireEvent.click(screen.getByText('Add ingredients'));
     expect(screen.getByText('editor-open')).toBeInTheDocument();
   });

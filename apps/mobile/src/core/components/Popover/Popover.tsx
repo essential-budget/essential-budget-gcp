@@ -19,7 +19,13 @@ interface PopoverProps {
   className?: string;
   width?: number;
   maxHeight?: number;
-  placement?: 'top-start' | 'top-end' | 'bottom-start' | 'bottom-end';
+  placement?:
+    | 'top'
+    | 'top-start'
+    | 'top-end'
+    | 'bottom'
+    | 'bottom-start'
+    | 'bottom-end';
 }
 
 const Popover: React.FC<PopoverProps> = ({

@@ -362,15 +362,28 @@ export async function runReceiptParse(job: ReceiptParseJob): Promise<void> {
       attempt = await callParseModel(job, source, false, options);
     }
 
+    // A genuine model / infrastructure failure (not an unreadable receipt): the
+    // parse itself errored, so keep the row in 'F' with the error. The user sees
+    // the "Scan failed" badge and can Retry Scan (interactive) or retry-failed
+    // (backfill triage); 'F' also releases the scan-usage ledger, so the failed
+    // read never counts against the quota. Only a SUCCESSFUL parse that yields no
+    // usable receipt is discarded ("nothing saved", below).
     if ('error' in attempt) {
-      await discard(attempt.error);
+      await receiptRepo.failParse(
+        job.pgUserId,
+        job.budgetId,
+        job.receiptId,
+        attempt.error,
+      );
+      await emitBatchProgress();
       return;
     }
 
     const parse = attempt.result;
 
     // "No receipt here" (blank page, non-receipt photo): the model extracted
-    // nothing usable.
+    // nothing usable. The parse succeeded but there is nothing to keep, so the
+    // row is discarded rather than parked in review.
     if (isUnreadableParse(parse)) {
       await discard(UNREADABLE_RECEIPT_MESSAGE);
       return;

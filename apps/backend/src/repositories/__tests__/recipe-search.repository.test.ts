@@ -86,6 +86,32 @@ describe('RecipeRepository.searchRecipes', () => {
     expect(captured.values).toContain('u1');
     expect(captured.values).toContain('pancake');
   });
+
+  it('scopes rows to the caller FIRST (accessible CTE) before any text match', async () => {
+    const { repo, captured } = makeRepo([ROW]);
+    await repo.searchRecipes('u1', 'b1', 'pancake');
+    const queryText = captured.strings.join(' ');
+    // The RLS gate lives in a CTE that the text-matching SELECT reads from, so
+    // the substring fallback can never run over rows from another budget.
+    const cteIndex = queryText.indexOf('accessible');
+    const matchIndex = queryText.indexOf('ILIKE');
+    expect(cteIndex).toBeGreaterThanOrEqual(0);
+    expect(matchIndex).toBeGreaterThan(cteIndex); // RLS scoping precedes matching
+    // The budget_access gate sits inside the CTE, ahead of the search predicates.
+    expect(queryText.indexOf('budget_access')).toBeLessThan(matchIndex);
+  });
+
+  it('adds the ILIKE substring fallback (so "Pum" can match "Pumpkin Pie")', async () => {
+    const { repo, captured } = makeRepo([ROW]);
+    await repo.searchRecipes('u1', 'b1', 'Pum');
+    const queryText = captured.strings.join(' ');
+    // Substring fallback on title, instructions, and ingredient name.
+    expect(queryText).toContain('title ILIKE');
+    expect(queryText).toContain('instructions ILIKE');
+    expect(queryText).toContain('name ILIKE');
+    // The wildcarded query is bound (not interpolated) - injection-safe.
+    expect(captured.values).toContain('%Pum%');
+  });
 });
 
 describe('RecipeRepository.createRecipe', () => {

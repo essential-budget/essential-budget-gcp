@@ -34,7 +34,9 @@ try {
   // Write back to package.json
   writeFileSync(packageJsonPath, JSON.stringify(packageJson, null, 2) + '\n');
 
-  console.log(`✅ Version incremented: ${versionParts.join('.')} → ${newVersion}`);
+  console.log(
+    `✅ Version incremented: ${versionParts.join('.')} → ${newVersion}`,
+  );
 
   // Exit with success
   process.exit(0);

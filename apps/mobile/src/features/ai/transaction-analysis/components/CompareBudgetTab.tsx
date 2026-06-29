@@ -10,7 +10,7 @@ import type { CompareBudgetAnalysisPath } from '@/features/plaid/hooks/useBudget
 import type { TransactionInputPanelProps } from './TransactionInputPanel';
 import { TransactionInputPanel } from './TransactionInputPanel';
 import { CompareBudgetResults } from './CompareBudgetResults';
-import { HelpAccordion } from './HelpAccordion';
+import { HelpAccordion } from '@/core/components/HelpAccordion';
 import { ActionButtons } from './ActionButtons';
 
 interface CompareBudgetTabProps {

@@ -46,22 +46,36 @@ describe('Item Repository RLS (ITM-R01 to ITM-W09)', () => {
 
   describe('ITM-R01: findById', () => {
     describe('Allowed: owner, editor, viewer', () => {
-      it.each(PERMISSION_MATRIX.readAllowed)('%s can find item by ID', async (role: PermissionLevel) => {
-        const user = getUser(role);
-        const item = await itemRepo.findById(user.pgUserId, fixture.items[0].id, fixture.budget.id);
+      it.each(PERMISSION_MATRIX.readAllowed)(
+        '%s can find item by ID',
+        async (role: PermissionLevel) => {
+          const user = getUser(role);
+          const item = await itemRepo.findById(
+            user.pgUserId,
+            fixture.items[0].id,
+            fixture.budget.id,
+          );
 
-        expect(item).not.toBeNull();
-        expect(item?.id).toBe(fixture.items[0].id);
-      });
+          expect(item).not.toBeNull();
+          expect(item?.id).toBe(fixture.items[0].id);
+        },
+      );
     });
 
     describe('Denied: pending, rejected, revoked, outsider', () => {
-      it.each(PERMISSION_MATRIX.readDenied)('%s cannot find item by ID', async (role: PermissionLevel) => {
-        const user = getUser(role);
-        const item = await itemRepo.findById(user.pgUserId, fixture.items[0].id, fixture.budget.id);
+      it.each(PERMISSION_MATRIX.readDenied)(
+        '%s cannot find item by ID',
+        async (role: PermissionLevel) => {
+          const user = getUser(role);
+          const item = await itemRepo.findById(
+            user.pgUserId,
+            fixture.items[0].id,
+            fixture.budget.id,
+          );
 
-        expect(item).toBeNull();
-      });
+          expect(item).toBeNull();
+        },
+      );
     });
   });
 
@@ -71,22 +85,34 @@ describe('Item Repository RLS (ITM-R01 to ITM-W09)', () => {
 
   describe('ITM-R02: findByBudgetId', () => {
     describe('Allowed: owner, editor, viewer', () => {
-      it.each(PERMISSION_MATRIX.readAllowed)('%s can find all items in budget', async (role: PermissionLevel) => {
-        const user = getUser(role);
-        const items = await itemRepo.findByBudgetId(user.pgUserId, fixture.budget.id);
+      it.each(PERMISSION_MATRIX.readAllowed)(
+        '%s can find all items in budget',
+        async (role: PermissionLevel) => {
+          const user = getUser(role);
+          const items = await itemRepo.findByBudgetId(
+            user.pgUserId,
+            fixture.budget.id,
+          );
 
-        expect(items.length).toBeGreaterThan(0);
-        expect(items.length).toBe(fixture.items.length);
-      });
+          expect(items.length).toBeGreaterThan(0);
+          expect(items.length).toBe(fixture.items.length);
+        },
+      );
     });
 
     describe('Denied: pending, rejected, revoked, outsider', () => {
-      it.each(PERMISSION_MATRIX.readDenied)('%s cannot find items in budget', async (role: PermissionLevel) => {
-        const user = getUser(role);
-        const items = await itemRepo.findByBudgetId(user.pgUserId, fixture.budget.id);
+      it.each(PERMISSION_MATRIX.readDenied)(
+        '%s cannot find items in budget',
+        async (role: PermissionLevel) => {
+          const user = getUser(role);
+          const items = await itemRepo.findByBudgetId(
+            user.pgUserId,
+            fixture.budget.id,
+          );
 
-        expect(items).toHaveLength(0);
-      });
+          expect(items).toHaveLength(0);
+        },
+      );
     });
   });
 
@@ -96,30 +122,36 @@ describe('Item Repository RLS (ITM-R01 to ITM-W09)', () => {
 
   describe('ITM-R03: findByAccountId', () => {
     describe('Allowed: owner, editor, viewer', () => {
-      it.each(PERMISSION_MATRIX.readAllowed)('%s can find items by account', async (role: PermissionLevel) => {
-        const user = getUser(role);
-        const items = await itemRepo.findByAccountId(
-          user.pgUserId,
-          fixture.budget.id,
-          fixture.accounts[0].id,
-        );
+      it.each(PERMISSION_MATRIX.readAllowed)(
+        '%s can find items by account',
+        async (role: PermissionLevel) => {
+          const user = getUser(role);
+          const items = await itemRepo.findByAccountId(
+            user.pgUserId,
+            fixture.budget.id,
+            fixture.accounts[0].id,
+          );
 
-        // Should return items associated with this account (may be empty if no items)
-        expect(Array.isArray(items)).toBe(true);
-      });
+          // Should return items associated with this account (may be empty if no items)
+          expect(Array.isArray(items)).toBe(true);
+        },
+      );
     });
 
     describe('Denied: pending, rejected, revoked, outsider', () => {
-      it.each(PERMISSION_MATRIX.readDenied)('%s cannot find items by account', async (role: PermissionLevel) => {
-        const user = getUser(role);
-        const items = await itemRepo.findByAccountId(
-          user.pgUserId,
-          fixture.budget.id,
-          fixture.accounts[0].id,
-        );
+      it.each(PERMISSION_MATRIX.readDenied)(
+        '%s cannot find items by account',
+        async (role: PermissionLevel) => {
+          const user = getUser(role);
+          const items = await itemRepo.findByAccountId(
+            user.pgUserId,
+            fixture.budget.id,
+            fixture.accounts[0].id,
+          );
 
-        expect(items).toHaveLength(0);
-      });
+          expect(items).toHaveLength(0);
+        },
+      );
     });
   });
 
@@ -129,30 +161,36 @@ describe('Item Repository RLS (ITM-R01 to ITM-W09)', () => {
 
   describe('ITM-R04: findByCategoryId', () => {
     describe('Allowed: owner, editor, viewer', () => {
-      it.each(PERMISSION_MATRIX.readAllowed)('%s can find items by category', async (role: PermissionLevel) => {
-        const user = getUser(role);
-        const items = await itemRepo.findByCategoryId(
-          user.pgUserId,
-          fixture.budget.id,
-          fixture.categories[0].id,
-        );
+      it.each(PERMISSION_MATRIX.readAllowed)(
+        '%s can find items by category',
+        async (role: PermissionLevel) => {
+          const user = getUser(role);
+          const items = await itemRepo.findByCategoryId(
+            user.pgUserId,
+            fixture.budget.id,
+            fixture.categories[0].id,
+          );
 
-        // Should return items associated with this category (may be empty if no items)
-        expect(Array.isArray(items)).toBe(true);
-      });
+          // Should return items associated with this category (may be empty if no items)
+          expect(Array.isArray(items)).toBe(true);
+        },
+      );
     });
 
     describe('Denied: pending, rejected, revoked, outsider', () => {
-      it.each(PERMISSION_MATRIX.readDenied)('%s cannot find items by category', async (role: PermissionLevel) => {
-        const user = getUser(role);
-        const items = await itemRepo.findByCategoryId(
-          user.pgUserId,
-          fixture.budget.id,
-          fixture.categories[0].id,
-        );
+      it.each(PERMISSION_MATRIX.readDenied)(
+        '%s cannot find items by category',
+        async (role: PermissionLevel) => {
+          const user = getUser(role);
+          const items = await itemRepo.findByCategoryId(
+            user.pgUserId,
+            fixture.budget.id,
+            fixture.categories[0].id,
+          );
 
-        expect(items).toHaveLength(0);
-      });
+          expect(items).toHaveLength(0);
+        },
+      );
     });
   });
 
@@ -162,31 +200,37 @@ describe('Item Repository RLS (ITM-R01 to ITM-W09)', () => {
 
   describe('ITM-R05: findByIdsWithFullDetailsRaw', () => {
     describe('Allowed: owner, editor, viewer', () => {
-      it.each(PERMISSION_MATRIX.readAllowed)('%s can find items by IDs (raw)', async (role: PermissionLevel) => {
-        const user = getUser(role);
-        const itemIds = fixture.items.map((i) => i.id);
-        const items = await itemRepo.findByIdsWithFullDetailsRaw(
-          user.pgUserId,
-          itemIds,
-          fixture.budget.id,
-        );
+      it.each(PERMISSION_MATRIX.readAllowed)(
+        '%s can find items by IDs (raw)',
+        async (role: PermissionLevel) => {
+          const user = getUser(role);
+          const itemIds = fixture.items.map((i) => i.id);
+          const items = await itemRepo.findByIdsWithFullDetailsRaw(
+            user.pgUserId,
+            itemIds,
+            fixture.budget.id,
+          );
 
-        expect(items.length).toBeGreaterThan(0);
-      });
+          expect(items.length).toBeGreaterThan(0);
+        },
+      );
     });
 
     describe('Denied: pending, rejected, revoked, outsider', () => {
-      it.each(PERMISSION_MATRIX.readDenied)('%s cannot find items by IDs (raw)', async (role: PermissionLevel) => {
-        const user = getUser(role);
-        const itemIds = fixture.items.map((i) => i.id);
-        const items = await itemRepo.findByIdsWithFullDetailsRaw(
-          user.pgUserId,
-          itemIds,
-          fixture.budget.id,
-        );
+      it.each(PERMISSION_MATRIX.readDenied)(
+        '%s cannot find items by IDs (raw)',
+        async (role: PermissionLevel) => {
+          const user = getUser(role);
+          const itemIds = fixture.items.map((i) => i.id);
+          const items = await itemRepo.findByIdsWithFullDetailsRaw(
+            user.pgUserId,
+            itemIds,
+            fixture.budget.id,
+          );
 
-        expect(items).toHaveLength(0);
-      });
+          expect(items).toHaveLength(0);
+        },
+      );
     });
   });
 
@@ -201,7 +245,10 @@ describe('Item Repository RLS (ITM-R01 to ITM-W09)', () => {
         async (role: PermissionLevel) => {
           const user = getUser(role);
           const itemIds = fixture.items.map((i) => i.id);
-          const amounts = await itemRepo.findScheduleAmountsByItemIds(user.pgUserId, itemIds);
+          const amounts = await itemRepo.findScheduleAmountsByItemIds(
+            user.pgUserId,
+            itemIds,
+          );
 
           // Returns a Map, may have entries if items have schedules
           expect(amounts instanceof Map).toBe(true);
@@ -215,7 +262,10 @@ describe('Item Repository RLS (ITM-R01 to ITM-W09)', () => {
         async (role: PermissionLevel) => {
           const user = getUser(role);
           const itemIds = fixture.items.map((i) => i.id);
-          const amounts = await itemRepo.findScheduleAmountsByItemIds(user.pgUserId, itemIds);
+          const amounts = await itemRepo.findScheduleAmountsByItemIds(
+            user.pgUserId,
+            itemIds,
+          );
 
           // Should return empty map
           expect(amounts.size).toBe(0);
@@ -230,82 +280,108 @@ describe('Item Repository RLS (ITM-R01 to ITM-W09)', () => {
 
   describe('ITM-W01: create', () => {
     describe('Allowed: owner, editor', () => {
-      it.each(PERMISSION_MATRIX.writeAllowed)('%s can create item', async (role: PermissionLevel) => {
-        const user = getUser(role);
-        const beforeCount = (
-          await itemRepo.findByBudgetId(fixture.owner.pgUserId, fixture.budget.id)
-        ).length;
+      it.each(PERMISSION_MATRIX.writeAllowed)(
+        '%s can create item',
+        async (role: PermissionLevel) => {
+          const user = getUser(role);
+          const beforeCount = (
+            await itemRepo.findByBudgetId(
+              fixture.owner.pgUserId,
+              fixture.budget.id,
+            )
+          ).length;
 
-        // Create item with firebaseUid for SSE (required)
-        const repoWithUid = new ItemRepository({
-          firebaseUid: user.firebaseUid,
-        });
+          // Create item with firebaseUid for SSE (required)
+          const repoWithUid = new ItemRepository({
+            firebaseUid: user.firebaseUid,
+          });
 
-        const item = await repoWithUid.create(user.pgUserId, fixture.budget.id, {
-          nm: `Test Item by ${role}`,
-          act: fixture.accounts[0].id,
-          cat: fixture.categories[0].id,
-          sort: 100,
-          sch: [
+          const item = await repoWithUid.create(
+            user.pgUserId,
+            fixture.budget.id,
             {
-              amt: 100,
-              rep: false,
-              on: new Date(),
-            },
-          ],
-          upd: new Date().toISOString(),
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        } as any);
+              nm: `Test Item by ${role}`,
+              act: fixture.accounts[0].id,
+              cat: fixture.categories[0].id,
+              sort: 100,
+              sch: [
+                {
+                  amt: 100,
+                  rep: false,
+                  on: new Date(),
+                },
+              ],
+              upd: new Date().toISOString(),
+              // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            } as any,
+          );
 
-        expect(item).not.toBeNull();
-        expect(item?.nm).toBe(`Test Item by ${role}`);
+          expect(item).not.toBeNull();
+          expect(item?.nm).toBe(`Test Item by ${role}`);
 
-        const afterCount = (
-          await itemRepo.findByBudgetId(fixture.owner.pgUserId, fixture.budget.id)
-        ).length;
-        expect(afterCount).toBe(beforeCount + 1);
+          const afterCount = (
+            await itemRepo.findByBudgetId(
+              fixture.owner.pgUserId,
+              fixture.budget.id,
+            )
+          ).length;
+          expect(afterCount).toBe(beforeCount + 1);
 
-        // Cleanup
-        await repoWithUid.delete(fixture.owner.pgUserId, fixture.budget.id, item!.id);
-      });
+          // Cleanup
+          await repoWithUid.delete(
+            fixture.owner.pgUserId,
+            fixture.budget.id,
+            item!.id,
+          );
+        },
+      );
     });
 
     describe('Denied: viewer, pending, rejected, revoked, outsider', () => {
-      it.each(PERMISSION_MATRIX.writeDenied)('%s cannot create item', async (role: PermissionLevel) => {
-        const user = getUser(role);
-        const beforeCount = (
-          await itemRepo.findByBudgetId(fixture.owner.pgUserId, fixture.budget.id)
-        ).length;
+      it.each(PERMISSION_MATRIX.writeDenied)(
+        '%s cannot create item',
+        async (role: PermissionLevel) => {
+          const user = getUser(role);
+          const beforeCount = (
+            await itemRepo.findByBudgetId(
+              fixture.owner.pgUserId,
+              fixture.budget.id,
+            )
+          ).length;
 
-        const repoWithUid = new ItemRepository({
-          firebaseUid: user.firebaseUid,
-        });
+          const repoWithUid = new ItemRepository({
+            firebaseUid: user.firebaseUid,
+          });
 
-        try {
-          await repoWithUid.create(user.pgUserId, fixture.budget.id, {
-            nm: `Unauthorized Item by ${role}`,
-            act: fixture.accounts[0].id,
-            cat: fixture.categories[0].id,
-            sort: 999,
-            sch: [
-              {
-                amt: 9999,
-                rep: false,
-                on: new Date(),
-              },
-            ],
-            upd: new Date().toISOString(),
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        } as any);
-        } catch {
-          // Expected to throw
-        }
+          try {
+            await repoWithUid.create(user.pgUserId, fixture.budget.id, {
+              nm: `Unauthorized Item by ${role}`,
+              act: fixture.accounts[0].id,
+              cat: fixture.categories[0].id,
+              sort: 999,
+              sch: [
+                {
+                  amt: 9999,
+                  rep: false,
+                  on: new Date(),
+                },
+              ],
+              upd: new Date().toISOString(),
+              // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            } as any);
+          } catch {
+            // Expected to throw
+          }
 
-        const afterCount = (
-          await itemRepo.findByBudgetId(fixture.owner.pgUserId, fixture.budget.id)
-        ).length;
-        expect(afterCount).toBe(beforeCount);
-      });
+          const afterCount = (
+            await itemRepo.findByBudgetId(
+              fixture.owner.pgUserId,
+              fixture.budget.id,
+            )
+          ).length;
+          expect(afterCount).toBe(beforeCount);
+        },
+      );
     });
   });
 
@@ -315,65 +391,75 @@ describe('Item Repository RLS (ITM-R01 to ITM-W09)', () => {
 
   describe('ITM-W02: update', () => {
     describe('Allowed: owner, editor', () => {
-      it.each(PERMISSION_MATRIX.writeAllowed)('%s can update item', async (role: PermissionLevel) => {
-        const user = getUser(role);
-        const targetItem = fixture.items[0];
-        const originalItem = await itemRepo.findById(
-          fixture.owner.pgUserId,
-          targetItem.id,
-          fixture.budget.id,
-        );
-        const originalName = originalItem?.nm;
+      it.each(PERMISSION_MATRIX.writeAllowed)(
+        '%s can update item',
+        async (role: PermissionLevel) => {
+          const user = getUser(role);
+          const targetItem = fixture.items[0];
+          const originalItem = await itemRepo.findById(
+            fixture.owner.pgUserId,
+            targetItem.id,
+            fixture.budget.id,
+          );
+          const originalName = originalItem?.nm;
 
-        const repoWithUid = new ItemRepository({
-          firebaseUid: user.firebaseUid,
-        });
+          const repoWithUid = new ItemRepository({
+            firebaseUid: user.firebaseUid,
+          });
 
-        const newName = `Updated by ${role} ${Date.now()}`;
-        await repoWithUid.update(user.pgUserId, targetItem.id, { nm: newName });
+          const newName = `Updated by ${role} ${Date.now()}`;
+          await repoWithUid.update(user.pgUserId, targetItem.id, {
+            nm: newName,
+          });
 
-        const updatedItem = await itemRepo.findById(
-          fixture.owner.pgUserId,
-          targetItem.id,
-          fixture.budget.id,
-        );
-        expect(updatedItem?.nm).toBe(newName);
+          const updatedItem = await itemRepo.findById(
+            fixture.owner.pgUserId,
+            targetItem.id,
+            fixture.budget.id,
+          );
+          expect(updatedItem?.nm).toBe(newName);
 
-        // Restore original name
-        await repoWithUid.update(fixture.owner.pgUserId, targetItem.id, { nm: originalName });
-      });
+          // Restore original name
+          await repoWithUid.update(fixture.owner.pgUserId, targetItem.id, {
+            nm: originalName,
+          });
+        },
+      );
     });
 
     describe('Denied: viewer, pending, rejected, revoked, outsider', () => {
-      it.each(PERMISSION_MATRIX.writeDenied)('%s cannot update item', async (role: PermissionLevel) => {
-        const user = getUser(role);
-        const targetItem = fixture.items[0];
-        const originalItem = await itemRepo.findById(
-          fixture.owner.pgUserId,
-          targetItem.id,
-          fixture.budget.id,
-        );
-        const originalName = originalItem?.nm;
+      it.each(PERMISSION_MATRIX.writeDenied)(
+        '%s cannot update item',
+        async (role: PermissionLevel) => {
+          const user = getUser(role);
+          const targetItem = fixture.items[0];
+          const originalItem = await itemRepo.findById(
+            fixture.owner.pgUserId,
+            targetItem.id,
+            fixture.budget.id,
+          );
+          const originalName = originalItem?.nm;
 
-        const repoWithUid = new ItemRepository({
-          firebaseUid: user.firebaseUid,
-        });
-
-        try {
-          await repoWithUid.update(user.pgUserId, targetItem.id, {
-            nm: `Hack by ${role}`,
+          const repoWithUid = new ItemRepository({
+            firebaseUid: user.firebaseUid,
           });
-        } catch {
-          // Expected
-        }
 
-        const item = await itemRepo.findById(
-          fixture.owner.pgUserId,
-          targetItem.id,
-          fixture.budget.id,
-        );
-        expect(item?.nm).toBe(originalName);
-      });
+          try {
+            await repoWithUid.update(user.pgUserId, targetItem.id, {
+              nm: `Hack by ${role}`,
+            });
+          } catch {
+            // Expected
+          }
+
+          const item = await itemRepo.findById(
+            fixture.owner.pgUserId,
+            targetItem.id,
+            fixture.budget.id,
+          );
+          expect(item?.nm).toBe(originalName);
+        },
+      );
     });
   });
 
@@ -383,82 +469,116 @@ describe('Item Repository RLS (ITM-R01 to ITM-W09)', () => {
 
   describe('ITM-W03: delete', () => {
     describe('Allowed: owner, editor', () => {
-      it.each(PERMISSION_MATRIX.writeAllowed)('%s can delete item', async (role: PermissionLevel) => {
-        const user = getUser(role);
+      it.each(PERMISSION_MATRIX.writeAllowed)(
+        '%s can delete item',
+        async (role: PermissionLevel) => {
+          const user = getUser(role);
 
-        // Create item to delete
-        const repoWithUid = new ItemRepository({
-          firebaseUid: fixture.owner.firebaseUid,
-        });
+          // Create item to delete
+          const repoWithUid = new ItemRepository({
+            firebaseUid: fixture.owner.firebaseUid,
+          });
 
-        const tempItem = await repoWithUid.create(fixture.owner.pgUserId, fixture.budget.id, {
-          nm: `Temp Item to Delete by ${role}`,
-          act: fixture.accounts[0].id,
-          cat: fixture.categories[0].id,
-          sort: 999,
-          sch: [{ amt: 50, rep: false, on: new Date() }],
-          upd: new Date().toISOString(),
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        } as any);
+          const tempItem = await repoWithUid.create(
+            fixture.owner.pgUserId,
+            fixture.budget.id,
+            {
+              nm: `Temp Item to Delete by ${role}`,
+              act: fixture.accounts[0].id,
+              cat: fixture.categories[0].id,
+              sort: 999,
+              sch: [{ amt: 50, rep: false, on: new Date() }],
+              upd: new Date().toISOString(),
+              // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            } as any,
+          );
 
-        const beforeCount = (
-          await itemRepo.findByBudgetId(fixture.owner.pgUserId, fixture.budget.id)
-        ).length;
+          const beforeCount = (
+            await itemRepo.findByBudgetId(
+              fixture.owner.pgUserId,
+              fixture.budget.id,
+            )
+          ).length;
 
-        // Delete as the role being tested
-        const userRepo = new ItemRepository({
-          firebaseUid: user.firebaseUid,
-        });
-        await userRepo.delete(user.pgUserId, fixture.budget.id, tempItem!.id);
+          // Delete as the role being tested
+          const userRepo = new ItemRepository({
+            firebaseUid: user.firebaseUid,
+          });
+          await userRepo.delete(user.pgUserId, fixture.budget.id, tempItem!.id);
 
-        const afterCount = (
-          await itemRepo.findByBudgetId(fixture.owner.pgUserId, fixture.budget.id)
-        ).length;
-        expect(afterCount).toBe(beforeCount - 1);
-      });
+          const afterCount = (
+            await itemRepo.findByBudgetId(
+              fixture.owner.pgUserId,
+              fixture.budget.id,
+            )
+          ).length;
+          expect(afterCount).toBe(beforeCount - 1);
+        },
+      );
     });
 
     describe('Denied: viewer, pending, rejected, revoked, outsider', () => {
-      it.each(PERMISSION_MATRIX.writeDenied)('%s cannot delete item', async (role: PermissionLevel) => {
-        const user = getUser(role);
+      it.each(PERMISSION_MATRIX.writeDenied)(
+        '%s cannot delete item',
+        async (role: PermissionLevel) => {
+          const user = getUser(role);
 
-        // Create item to try to delete
-        const repoWithUid = new ItemRepository({
-          firebaseUid: fixture.owner.firebaseUid,
-        });
+          // Create item to try to delete
+          const repoWithUid = new ItemRepository({
+            firebaseUid: fixture.owner.firebaseUid,
+          });
 
-        const tempItem = await repoWithUid.create(fixture.owner.pgUserId, fixture.budget.id, {
-          nm: `Target for ${role} delete`,
-          act: fixture.accounts[0].id,
-          cat: fixture.categories[0].id,
-          sort: 998,
-          sch: [{ amt: 75, rep: false, on: new Date() }],
-          upd: new Date().toISOString(),
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        } as any);
+          const tempItem = await repoWithUid.create(
+            fixture.owner.pgUserId,
+            fixture.budget.id,
+            {
+              nm: `Target for ${role} delete`,
+              act: fixture.accounts[0].id,
+              cat: fixture.categories[0].id,
+              sort: 998,
+              sch: [{ amt: 75, rep: false, on: new Date() }],
+              upd: new Date().toISOString(),
+              // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            } as any,
+          );
 
-        const beforeCount = (
-          await itemRepo.findByBudgetId(fixture.owner.pgUserId, fixture.budget.id)
-        ).length;
+          const beforeCount = (
+            await itemRepo.findByBudgetId(
+              fixture.owner.pgUserId,
+              fixture.budget.id,
+            )
+          ).length;
 
-        const userRepo = new ItemRepository({
-          firebaseUid: user.firebaseUid,
-        });
+          const userRepo = new ItemRepository({
+            firebaseUid: user.firebaseUid,
+          });
 
-        try {
-          await userRepo.delete(user.pgUserId, fixture.budget.id, tempItem!.id);
-        } catch {
-          // Expected
-        }
+          try {
+            await userRepo.delete(
+              user.pgUserId,
+              fixture.budget.id,
+              tempItem!.id,
+            );
+          } catch {
+            // Expected
+          }
 
-        const afterCount = (
-          await itemRepo.findByBudgetId(fixture.owner.pgUserId, fixture.budget.id)
-        ).length;
-        expect(afterCount).toBe(beforeCount);
+          const afterCount = (
+            await itemRepo.findByBudgetId(
+              fixture.owner.pgUserId,
+              fixture.budget.id,
+            )
+          ).length;
+          expect(afterCount).toBe(beforeCount);
 
-        // Cleanup
-        await repoWithUid.delete(fixture.owner.pgUserId, fixture.budget.id, tempItem!.id);
-      });
+          // Cleanup
+          await repoWithUid.delete(
+            fixture.owner.pgUserId,
+            fixture.budget.id,
+            tempItem!.id,
+          );
+        },
+      );
     });
   });
 
@@ -468,71 +588,95 @@ describe('Item Repository RLS (ITM-R01 to ITM-W09)', () => {
 
   describe('ITM-W04: reorderItems', () => {
     describe('Allowed: owner, editor', () => {
-      it.each(PERMISSION_MATRIX.writeAllowed)('%s can reorder items', async (role: PermissionLevel) => {
-        const user = getUser(role);
-        const items = fixture.items;
+      it.each(PERMISSION_MATRIX.writeAllowed)(
+        '%s can reorder items',
+        async (role: PermissionLevel) => {
+          const user = getUser(role);
+          const items = fixture.items;
 
-        // Get original sort orders
-        const originalItems = await itemRepo.findByBudgetId(
-          fixture.owner.pgUserId,
-          fixture.budget.id,
-        );
-        const originalOrders = originalItems.filter((i) => i !== null).map((i) => ({ id: i!.id, sort: i!.sort }));
+          // Get original sort orders
+          const originalItems = await itemRepo.findByBudgetId(
+            fixture.owner.pgUserId,
+            fixture.budget.id,
+          );
+          const originalOrders = originalItems
+            .filter((i) => i !== null)
+            .map((i) => ({ id: i!.id, sort: i!.sort }));
 
-        // Reorder
-        const repoWithUid = new ItemRepository({
-          firebaseUid: user.firebaseUid,
-        });
+          // Reorder
+          const repoWithUid = new ItemRepository({
+            firebaseUid: user.firebaseUid,
+          });
 
-        const newOrders = items.map((item, index) => ({
-          id: item.id,
-          sort: (items.length - index) * 10, // Reverse order
-        }));
+          const newOrders = items.map((item, index) => ({
+            id: item.id,
+            sort: (items.length - index) * 10, // Reverse order
+          }));
 
-        const updated = await repoWithUid.reorderItems(user.pgUserId, fixture.budget.id, newOrders);
-        expect(updated).toBe(items.length);
+          const updated = await repoWithUid.reorderItems(
+            user.pgUserId,
+            fixture.budget.id,
+            newOrders,
+          );
+          expect(updated).toBe(items.length);
 
-        // Restore original orders
-        await repoWithUid.reorderItems(fixture.owner.pgUserId, fixture.budget.id, originalOrders);
-      });
+          // Restore original orders
+          await repoWithUid.reorderItems(
+            fixture.owner.pgUserId,
+            fixture.budget.id,
+            originalOrders,
+          );
+        },
+      );
     });
 
     describe('Denied: viewer, pending, rejected, revoked, outsider', () => {
-      it.each(PERMISSION_MATRIX.writeDenied)('%s cannot reorder items', async (role: PermissionLevel) => {
-        const user = getUser(role);
-        const items = fixture.items;
+      it.each(PERMISSION_MATRIX.writeDenied)(
+        '%s cannot reorder items',
+        async (role: PermissionLevel) => {
+          const user = getUser(role);
+          const items = fixture.items;
 
-        // Get original sort orders
-        const originalItems = await itemRepo.findByBudgetId(
-          fixture.owner.pgUserId,
-          fixture.budget.id,
-        );
-        const originalSorts = new Map(originalItems.filter((i) => i !== null).map((i) => [i!.id, i!.sort]));
+          // Get original sort orders
+          const originalItems = await itemRepo.findByBudgetId(
+            fixture.owner.pgUserId,
+            fixture.budget.id,
+          );
+          const originalSorts = new Map(
+            originalItems
+              .filter((i) => i !== null)
+              .map((i) => [i!.id, i!.sort]),
+          );
 
-        // Attempt to reorder
-        const repoWithUid = new ItemRepository({
-          firebaseUid: user.firebaseUid,
-        });
+          // Attempt to reorder
+          const repoWithUid = new ItemRepository({
+            firebaseUid: user.firebaseUid,
+          });
 
-        const newOrders = items.map((item, index) => ({
-          id: item.id,
-          sort: (items.length - index) * 100,
-        }));
+          const newOrders = items.map((item, index) => ({
+            id: item.id,
+            sort: (items.length - index) * 100,
+          }));
 
-        const updated = await repoWithUid.reorderItems(user.pgUserId, fixture.budget.id, newOrders);
-        expect(updated).toBe(0); // Should update 0 items
+          const updated = await repoWithUid.reorderItems(
+            user.pgUserId,
+            fixture.budget.id,
+            newOrders,
+          );
+          expect(updated).toBe(0); // Should update 0 items
 
-        // Verify order unchanged
-        const afterItems = await itemRepo.findByBudgetId(
-          fixture.owner.pgUserId,
-          fixture.budget.id,
-        );
-        for (const item of afterItems) {
-          if (item) {
-            expect(item.sort).toBe(originalSorts.get(item.id) ?? item.sort);
+          // Verify order unchanged
+          const afterItems = await itemRepo.findByBudgetId(
+            fixture.owner.pgUserId,
+            fixture.budget.id,
+          );
+          for (const item of afterItems) {
+            if (item) {
+              expect(item.sort).toBe(originalSorts.get(item.id) ?? item.sort);
+            }
           }
-        }
-      });
+        },
+      );
     });
   });
 
@@ -542,43 +686,54 @@ describe('Item Repository RLS (ITM-R01 to ITM-W09)', () => {
 
   describe('ITM-W05: updateAccountReferences', () => {
     describe('Allowed: owner, editor', () => {
-      it.each(PERMISSION_MATRIX.writeAllowed)('%s can update account references', async (role: PermissionLevel) => {
-        const user = getUser(role);
+      it.each(PERMISSION_MATRIX.writeAllowed)(
+        '%s can update account references',
+        async (role: PermissionLevel) => {
+          const user = getUser(role);
 
-        // Create an item with account0, then update to account1
-        const repoWithUid = new ItemRepository({
-          firebaseUid: user.firebaseUid,
-        });
+          // Create an item with account0, then update to account1
+          const repoWithUid = new ItemRepository({
+            firebaseUid: user.firebaseUid,
+          });
 
-        const tempItem = await repoWithUid.create(user.pgUserId, fixture.budget.id, {
-          nm: `Ref Update Item by ${role}`,
-          act: fixture.accounts[0].id,
-          cat: fixture.categories[0].id,
-          sort: 100,
-          sch: [{ amt: 100, rep: false, on: new Date() }],
-          upd: new Date().toISOString(),
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        } as any);
+          const tempItem = await repoWithUid.create(
+            user.pgUserId,
+            fixture.budget.id,
+            {
+              nm: `Ref Update Item by ${role}`,
+              act: fixture.accounts[0].id,
+              cat: fixture.categories[0].id,
+              sort: 100,
+              sch: [{ amt: 100, rep: false, on: new Date() }],
+              upd: new Date().toISOString(),
+              // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            } as any,
+          );
 
-        // Update references
-        await repoWithUid.updateAccountReferences(
-          user.pgUserId,
-          fixture.budget.id,
-          fixture.accounts[0].id,
-          fixture.accounts[1].id,
-        );
+          // Update references
+          await repoWithUid.updateAccountReferences(
+            user.pgUserId,
+            fixture.budget.id,
+            fixture.accounts[0].id,
+            fixture.accounts[1].id,
+          );
 
-        // Verify update
-        const updatedItem = await itemRepo.findById(
-          fixture.owner.pgUserId,
-          tempItem!.id,
-          fixture.budget.id,
-        );
-        expect(updatedItem?.act).toBe(fixture.accounts[1].id);
+          // Verify update
+          const updatedItem = await itemRepo.findById(
+            fixture.owner.pgUserId,
+            tempItem!.id,
+            fixture.budget.id,
+          );
+          expect(updatedItem?.act).toBe(fixture.accounts[1].id);
 
-        // Cleanup
-        await repoWithUid.delete(fixture.owner.pgUserId, fixture.budget.id, tempItem!.id);
-      });
+          // Cleanup
+          await repoWithUid.delete(
+            fixture.owner.pgUserId,
+            fixture.budget.id,
+            tempItem!.id,
+          );
+        },
+      );
     });
 
     describe('Denied: viewer, pending, rejected, revoked, outsider', () => {
@@ -677,7 +832,10 @@ describe('Item Repository RLS (ITM-R01 to ITM-W09)', () => {
         async (role: PermissionLevel) => {
           const user = getUser(role);
           const beforeCount = (
-            await itemRepo.findByBudgetId(fixture.owner.pgUserId, fixture.budget.id)
+            await itemRepo.findByBudgetId(
+              fixture.owner.pgUserId,
+              fixture.budget.id,
+            )
           ).length;
 
           const repoWithUid = new ItemRepository({
@@ -693,7 +851,10 @@ describe('Item Repository RLS (ITM-R01 to ITM-W09)', () => {
           expect(deleted).toBe(0);
 
           const afterCount = (
-            await itemRepo.findByBudgetId(fixture.owner.pgUserId, fixture.budget.id)
+            await itemRepo.findByBudgetId(
+              fixture.owner.pgUserId,
+              fixture.budget.id,
+            )
           ).length;
           expect(afterCount).toBe(beforeCount);
         },
@@ -712,7 +873,10 @@ describe('Item Repository RLS (ITM-R01 to ITM-W09)', () => {
         async (role: PermissionLevel) => {
           const user = getUser(role);
           const beforeCount = (
-            await itemRepo.findByBudgetId(fixture.owner.pgUserId, fixture.budget.id)
+            await itemRepo.findByBudgetId(
+              fixture.owner.pgUserId,
+              fixture.budget.id,
+            )
           ).length;
 
           const repoWithUid = new ItemRepository({
@@ -728,7 +892,10 @@ describe('Item Repository RLS (ITM-R01 to ITM-W09)', () => {
           expect(deleted).toBe(0);
 
           const afterCount = (
-            await itemRepo.findByBudgetId(fixture.owner.pgUserId, fixture.budget.id)
+            await itemRepo.findByBudgetId(
+              fixture.owner.pgUserId,
+              fixture.budget.id,
+            )
           ).length;
           expect(afterCount).toBe(beforeCount);
         },

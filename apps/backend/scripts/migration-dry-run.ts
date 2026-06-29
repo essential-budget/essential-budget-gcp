@@ -16,7 +16,9 @@ import postgres from 'postgres';
 const connectionString = process.env.DATABASE_URL;
 if (!connectionString) {
   console.error('ERROR: DATABASE_URL environment variable is required');
-  console.error('Example: DATABASE_URL=postgresql://your-email@localhost:5433/my-eb-app bun run ...');
+  console.error(
+    'Example: DATABASE_URL=postgresql://your-email@localhost:5433/my-eb-app bun run ...',
+  );
   process.exit(1);
 }
 
@@ -49,12 +51,15 @@ interface AnalysisResult {
 }
 
 async function runAnalysis(): Promise<AnalysisResult> {
-  console.log('\n📊 Schedule-Independent Positions Migration - Dry Run Analysis\n');
+  console.log(
+    '\n📊 Schedule-Independent Positions Migration - Dry Run Analysis\n',
+  );
   console.log('='.repeat(70));
   console.log('This is a READ-ONLY analysis. No data will be modified.\n');
 
   // 1. Total items
-  const [totalItemsResult] = await sql`SELECT COUNT(*)::int as count FROM items`;
+  const [totalItemsResult] =
+    await sql`SELECT COUNT(*)::int as count FROM items`;
   console.log(`Total items: ${totalItemsResult.count}`);
 
   // 2. Items by schedule count
@@ -74,8 +79,10 @@ async function runAnalysis(): Promise<AnalysisResult> {
     GROUP BY 1
   `;
 
-  const singleSchedule = scheduleDistribution.find(r => r.type === 'single')?.count || 0;
-  const multiSchedule = scheduleDistribution.find(r => r.type === 'multi')?.count || 0;
+  const singleSchedule =
+    scheduleDistribution.find((r) => r.type === 'single')?.count || 0;
+  const multiSchedule =
+    scheduleDistribution.find((r) => r.type === 'multi')?.count || 0;
 
   console.log(`\n📦 Items by schedule count:`);
   console.log(`   Single-schedule items: ${singleSchedule}`);
@@ -97,12 +104,20 @@ async function runAnalysis(): Promise<AnalysisResult> {
   `;
 
   console.log(`\n✅ Resolved positions:`);
-  console.log(`   Items with resolved positions: ${resolvedStats.items_with_resolved}`);
-  console.log(`   Total resolved position records: ${resolvedStats.total_resolved}`);
+  console.log(
+    `   Items with resolved positions: ${resolvedStats.items_with_resolved}`,
+  );
+  console.log(
+    `   Total resolved position records: ${resolvedStats.total_resolved}`,
+  );
 
   console.log(`\n🗑️  Deleted positions:`);
-  console.log(`   Items with deleted positions: ${deletedStats.items_with_deleted}`);
-  console.log(`   Total deleted position records: ${deletedStats.total_deleted}`);
+  console.log(
+    `   Items with deleted positions: ${deletedStats.items_with_deleted}`,
+  );
+  console.log(
+    `   Total deleted position records: ${deletedStats.total_deleted}`,
+  );
 
   // 4. Single vs Multi schedule items that need migration
   const migrationBreakdown = await sql`
@@ -125,16 +140,24 @@ async function runAnalysis(): Promise<AnalysisResult> {
     GROUP BY 1
   `;
 
-  const singleWithPositions = migrationBreakdown.find(r => r.type === 'single')?.count || 0;
-  const multiWithPositions = migrationBreakdown.find(r => r.type === 'multi')?.count || 0;
+  const singleWithPositions =
+    migrationBreakdown.find((r) => r.type === 'single')?.count || 0;
+  const multiWithPositions =
+    migrationBreakdown.find((r) => r.type === 'multi')?.count || 0;
 
   console.log(`\n🔄 Items requiring migration:`);
-  console.log(`   Single-schedule items (easy migration): ${singleWithPositions}`);
-  console.log(`   Multi-schedule items (recalculation needed): ${multiWithPositions}`);
+  console.log(
+    `   Single-schedule items (easy migration): ${singleWithPositions}`,
+  );
+  console.log(
+    `   Multi-schedule items (recalculation needed): ${multiWithPositions}`,
+  );
 
   // 5. Related data that will be affected
-  const [changesCount] = await sql`SELECT COUNT(*)::int as count FROM item_event_changes WHERE in_history = false`;
-  const [transactionsCount] = await sql`SELECT COUNT(*)::int as count FROM transactions WHERE in_history = false`;
+  const [changesCount] =
+    await sql`SELECT COUNT(*)::int as count FROM item_event_changes WHERE in_history = false`;
+  const [transactionsCount] =
+    await sql`SELECT COUNT(*)::int as count FROM transactions WHERE in_history = false`;
   const [historyCount] = await sql`SELECT COUNT(*)::int as count FROM history`;
 
   console.log(`\n📝 Related data:`);
@@ -173,11 +196,15 @@ async function runAnalysis(): Promise<AnalysisResult> {
   if (multiScheduleSamples.length > 0) {
     console.log(`\n🔍 Sample multi-schedule items needing migration:`);
     console.log('-'.repeat(70));
-    console.log('Item Name                        | Schedules | Resolved | Deleted');
+    console.log(
+      'Item Name                        | Schedules | Resolved | Deleted',
+    );
     console.log('-'.repeat(70));
     for (const sample of multiScheduleSamples) {
       const name = (sample.item_name as string).substring(0, 32).padEnd(32);
-      console.log(`${name} | ${String(sample.schedule_count).padStart(9)} | ${String(sample.resolved_count).padStart(8)} | ${String(sample.deleted_count).padStart(7)}`);
+      console.log(
+        `${name} | ${String(sample.schedule_count).padStart(9)} | ${String(sample.resolved_count).padStart(8)} | ${String(sample.deleted_count).padStart(7)}`,
+      );
     }
   }
 
@@ -190,8 +217,12 @@ async function runAnalysis(): Promise<AnalysisResult> {
   `;
 
   console.log(`\n⏪ History undo impact:`);
-  console.log(`   History records with item_hash (undo possible): ${historyWithHash.count}`);
-  console.log(`   History records without item_hash (undo already disabled): ${historyWithoutHash.count}`);
+  console.log(
+    `   History records with item_hash (undo possible): ${historyWithHash.count}`,
+  );
+  console.log(
+    `   History records without item_hash (undo already disabled): ${historyWithoutHash.count}`,
+  );
 
   // 8. Multi-schedule history that will have undo disabled
   const [multiScheduleHistory] = await sql`
@@ -208,7 +239,9 @@ async function runAnalysis(): Promise<AnalysisResult> {
     WHERE h.item_hash IS NOT NULL
   `;
 
-  console.log(`   Multi-schedule history (undo will be disabled): ${multiScheduleHistory.count}`);
+  console.log(
+    `   Multi-schedule history (undo will be disabled): ${multiScheduleHistory.count}`,
+  );
 
   // Summary
   console.log('\n' + '='.repeat(70));
@@ -225,7 +258,9 @@ async function runAnalysis(): Promise<AnalysisResult> {
     console.log('\n🎉 GOOD NEWS: No multi-schedule items need migration!');
     console.log('   The migration can be done entirely with SQL.\n');
   } else {
-    console.log('\n⚡ REQUIRES: Node script for multi-schedule position recalculation\n');
+    console.log(
+      '\n⚡ REQUIRES: Node script for multi-schedule position recalculation\n',
+    );
   }
 
   await sql.end();
@@ -243,7 +278,8 @@ async function runAnalysis(): Promise<AnalysisResult> {
     totalItemEventChanges: changesCount.count,
     totalTransactions: transactionsCount.count,
     totalHistoryRecords: historyCount.count,
-    multiScheduleSamples: multiScheduleSamples as unknown as AnalysisResult['multiScheduleSamples'],
+    multiScheduleSamples:
+      multiScheduleSamples as unknown as AnalysisResult['multiScheduleSamples'],
   };
 }
 

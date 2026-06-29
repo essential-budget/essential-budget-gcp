@@ -4,8 +4,5 @@
     "noEmit": false,
     "allowImportingTsExtensions": false
   },
-  "include": [
-    "scripts/**/*.ts",
-    "packages/shared/**/*.ts"
-  ]
+  "include": ["scripts/**/*.ts", "packages/shared/**/*.ts"]
 }

@@ -13,18 +13,27 @@
 
 import React from 'react';
 import { it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import {
+  render,
+  screen,
+  fireEvent,
+  waitFor,
+  act,
+} from '@testing-library/react';
 
-const { mockNavigate, receiptsState, mockUpload } = vi.hoisted(() => ({
-  mockNavigate: vi.fn(),
-  mockUpload: vi.fn(),
-  receiptsState: {
-    current: {
-      receipts: [] as Array<Record<string, unknown>>,
-      reviewCount: 0,
+const { mockNavigate, receiptsState, mockUpload, mockPresent } = vi.hoisted(
+  () => ({
+    mockNavigate: vi.fn(),
+    mockUpload: vi.fn(),
+    mockPresent: vi.fn(),
+    receiptsState: {
+      current: {
+        receipts: [] as Array<Record<string, unknown>>,
+        reviewCount: 0,
+      },
     },
-  },
-}));
+  }),
+);
 
 vi.mock('react-router', () => ({
   useParams: () => ({ budgetId: 'b1' }),
@@ -56,6 +65,7 @@ vi.mock('../hooks/useReceiptCapture', () => ({
     pickFiles: vi.fn(),
     captureLongReceipt: vi.fn(),
   }),
+  prepareReceiptFiles: vi.fn().mockResolvedValue([]),
 }));
 vi.mock('../hooks/useReceiptBatchUpload', () => ({
   useReceiptBatchUpload: () => ({
@@ -114,6 +124,10 @@ vi.mock('@/core/components/IconButton', () => ({
 vi.mock('@/core/components/EmptyListMessage/EmptyListMessage', () => ({
   default: () => <div data-testid="empty" />,
 }));
+// Stubbed: its accordion deps aren't in this file's narrowed @ionic/react mock.
+vi.mock('../components/ReceiptScanBenefits', () => ({
+  default: () => <div data-testid="scan-benefits" />,
+}));
 vi.mock('../components/ReceiptListItem', () => ({
   default: ({ receipt }: { receipt: { id: string } }) => (
     <div data-testid={`row-${receipt.id}`} />
@@ -123,6 +137,38 @@ vi.mock('../components/BatchTriageModal', () => ({ default: () => null }));
 vi.mock('../components/TaxReportModal', () => ({ default: () => null }));
 vi.mock('../components/ReceiptsFilterModal', () => ({ default: () => null }));
 vi.mock('../components/FirstScanSharePrompt', () => ({ default: () => null }));
+vi.mock('@/core/components/Icon', () => ({ Icon: () => null }));
+// Toasts go through the central utility; capture present() to drive its actions.
+vi.mock('@/core/hooks/useAppToast', () => ({
+  useAppToast: () => ({ present: mockPresent }),
+}));
+// Stub the capture menu to expose its options as the action-sheet buttons this
+// flow clicks (the menu's own platform branching is covered in its unit test).
+vi.mock('../components/ScanReceiptMenu', () => ({
+  default: ({
+    isOpen,
+    onTakePhoto,
+    onChooseLibrary,
+    onPickFiles,
+    onLongReceipt,
+  }: any) =>
+    isOpen ? (
+      <div>
+        <button data-testid="as-Take Photo" onClick={onTakePhoto}>
+          Take Photo
+        </button>
+        <button data-testid="as-Choose from Library" onClick={onChooseLibrary}>
+          Choose from Library
+        </button>
+        <button data-testid="as-Upload File or PDF" onClick={onPickFiles}>
+          Upload File or PDF
+        </button>
+        <button data-testid="as-Long Receipt" onClick={onLongReceipt}>
+          Long Receipt
+        </button>
+      </div>
+    ) : null,
+}));
 vi.mock(
   '@/core/features/subscription/components/SubscribeToPremiumModal',
   () => ({ SubscribeToPremiumModal: () => null }),
@@ -138,6 +184,7 @@ vi.mock('ionicons/icons', () => ({
 }));
 vi.mock('@ionic/react', () => ({
   IonPage: ({ children }: any) => <div>{children}</div>,
+  IonHeader: ({ children }: any) => <div>{children}</div>,
   IonContent: ({ children }: any) => <div>{children}</div>,
   IonList: ({ children }: any) => <div>{children}</div>,
   IonLabel: ({ children }: any) => <span>{children}</span>,
@@ -183,12 +230,21 @@ import ReceiptsPage from './ReceiptsPage';
 
 beforeEach(() => {
   mockNavigate.mockReset();
+  mockPresent.mockReset();
   mockUpload.mockReset().mockResolvedValue({
     receipt: { id: 'r1' },
     duplicateWarning: false,
   });
   receiptsState.current = { receipts: [], reviewCount: 0 };
 });
+
+/** Find the most recent toast whose message starts with `prefix`. */
+function findToast(prefix: string) {
+  const call = [...mockPresent.mock.calls]
+    .reverse()
+    .find((c) => String(c[0]?.message ?? '').startsWith(prefix));
+  return call?.[0];
+}
 
 it('navigates to the receipt detail page from the auto-link toast "View"', async () => {
   const { rerender } = render(<ReceiptsPage />);
@@ -216,7 +272,12 @@ it('navigates to the receipt detail page from the auto-link toast "View"', async
   };
   rerender(<ReceiptsPage />);
 
-  fireEvent.click(await screen.findByTestId('auto-link-toast-View'));
+  // The central toast is presented with a View action; invoke it.
+  await waitFor(() => expect(findToast('Saved and linked')).toBeTruthy());
+  const view = findToast('Saved and linked')?.buttons?.find(
+    (b: { text: string }) => b.text === 'View',
+  );
+  act(() => view.handler());
   expect(mockNavigate).toHaveBeenCalledWith('/tracker/budget/b1/receipts/r1');
 });
 
@@ -234,13 +295,13 @@ it('toasts when a scan that failed to read is discarded (vanishes from the list)
     reviewCount: 0,
   };
   rerender(<ReceiptsPage />);
-  expect(screen.queryByText(/couldn't read this receipt/i)).toBeNull();
+  expect(findToast("We couldn't read this receipt")).toBeUndefined();
 
   // The parse fails: the backend discards the receipt, so it vanishes from the
   // list. The page tells the user nothing was saved.
   receiptsState.current = { receipts: [], reviewCount: 0 };
   rerender(<ReceiptsPage />);
-  expect(
-    await screen.findByText(/couldn't read this receipt/i),
-  ).toBeInTheDocument();
+  await waitFor(() =>
+    expect(findToast("We couldn't read this receipt")).toBeTruthy(),
+  );
 });

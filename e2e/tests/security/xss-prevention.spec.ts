@@ -6,7 +6,10 @@
 
 import { test, expect } from '../../fixtures/auth.fixture';
 import { TEST_BUDGET_ID } from '../../fixtures/test-users';
-import { clickIonSegmentButton, waitForModalInteractive } from '../../utils/test-helpers';
+import {
+  clickIonSegmentButton,
+  waitForModalInteractive,
+} from '../../utils/test-helpers';
 
 test.describe('XSS Prevention', () => {
   test('should escape HTML in budget name input', async ({ authedPage }) => {
@@ -17,13 +20,17 @@ test.describe('XSS Prevention', () => {
     await expect(budgetsGrid).toBeVisible({ timeout: 10000 });
 
     // Click add budget
-    await authedPage.getByRole('button', { name: 'Create Budget', exact: true }).click();
+    await authedPage
+      .getByRole('button', { name: 'Create Budget', exact: true })
+      .click();
 
     // The create dialog opens directly with a Manual / AI Generated segment;
     // ensure Manual mode is selected (premium users default to AI mode)
     const createDialog = authedPage.locator('ion-modal.show-modal').last();
     await waitForModalInteractive(createDialog);
-    await clickIonSegmentButton(createDialog.locator('ion-segment-button[value="manual"]'));
+    await clickIonSegmentButton(
+      createDialog.locator('ion-segment-button[value="manual"]'),
+    );
 
     // Wait for modal
     const modal = authedPage.locator('ion-modal.show-modal').last();
@@ -33,7 +40,9 @@ test.describe('XSS Prevention', () => {
     const xssBudgetName = `<script>alert("XSS")</script>Budget${Date.now()}`;
 
     // Find the input - try native input first, then ion-input directly
-    const nameInput = modal.locator('ion-input[placeholder="Enter budget name"] input').first();
+    const nameInput = modal
+      .locator('ion-input[placeholder="Enter budget name"] input')
+      .first();
     await nameInput.click();
     await nameInput.fill(xssBudgetName);
 
@@ -45,7 +54,9 @@ test.describe('XSS Prevention', () => {
     await expect(modal).not.toBeVisible({ timeout: 10000 });
 
     // The script should NOT execute - page should still be functional
-    await expect(authedPage.locator('ion-content[role="main"]').first()).toBeVisible();
+    await expect(
+      authedPage.locator('ion-content[role="main"]').first(),
+    ).toBeVisible();
 
     // Check that the HTML is escaped in the grid
     const gridHtml = await budgetsGrid.innerHTML();
@@ -56,24 +67,32 @@ test.describe('XSS Prevention', () => {
     await authedPage.goto(`/tracker/budget/${TEST_BUDGET_ID}/setup/accounts`);
 
     // Wait for accounts grid
-    const accountsGrid = authedPage.locator('[data-testid="accounts-data-grid"]');
+    const accountsGrid = authedPage.locator(
+      '[data-testid="accounts-data-grid"]',
+    );
     await expect(accountsGrid).toBeVisible({ timeout: 10000 });
 
     // Click add account
-    await authedPage.getByRole('button', { name: 'Add Account', exact: true }).click();
+    await authedPage
+      .getByRole('button', { name: 'Add Account', exact: true })
+      .click();
 
     // Wait for modal
     const modal = authedPage.locator('ion-modal.show-modal').last();
     await expect(modal).toBeVisible({ timeout: 5000 });
 
     // Try XSS in account name (target native input)
-    await modal.locator('ion-input[placeholder="Enter account name"] input').fill('<img src=x onerror="alert(1)">Account');
+    await modal
+      .locator('ion-input[placeholder="Enter account name"] input')
+      .fill('<img src=x onerror="alert(1)">Account');
 
     // Close modal without saving
     await authedPage.getByRole('button', { name: 'Close' }).click();
 
     // Page should still be functional
-    await expect(authedPage.locator('ion-content[role="main"]').first()).toBeVisible();
+    await expect(
+      authedPage.locator('ion-content[role="main"]').first(),
+    ).toBeVisible();
   });
 
   test('should escape HTML in category name input', async ({ authedPage }) => {
@@ -83,20 +102,26 @@ test.describe('XSS Prevention', () => {
     await authedPage.waitForLoadState('domcontentloaded');
 
     // Click add category
-    await authedPage.getByRole('button', { name: 'Add Category', exact: true }).click();
+    await authedPage
+      .getByRole('button', { name: 'Add Category', exact: true })
+      .click();
 
     // Wait for modal
     const modal = authedPage.locator('ion-modal.show-modal').last();
     await expect(modal).toBeVisible({ timeout: 5000 });
 
     // Try XSS in category name (target native input)
-    await modal.locator('ion-input[placeholder="Enter category name"] input').fill('<a href="javascript:alert(1)">Click</a>');
+    await modal
+      .locator('ion-input[placeholder="Enter category name"] input')
+      .fill('<a href="javascript:alert(1)">Click</a>');
 
     // Close modal
     await authedPage.getByRole('button', { name: 'Close' }).click();
 
     // Page should still be functional
-    await expect(authedPage.locator('.tree-container')).toBeVisible({ timeout: 5000 });
+    await expect(authedPage.locator('.tree-container')).toBeVisible({
+      timeout: 5000,
+    });
   });
 
   test('should escape HTML in item name input', async ({ authedPage }) => {
@@ -107,19 +132,25 @@ test.describe('XSS Prevention', () => {
     await expect(itemsGrid).toBeVisible({ timeout: 10000 });
 
     // Click add item
-    await authedPage.getByRole('button', { name: 'Add Item', exact: true }).click();
+    await authedPage
+      .getByRole('button', { name: 'Add Item', exact: true })
+      .click();
 
     // Wait for modal
     const modal = authedPage.locator('ion-modal.show-modal').last();
     await expect(modal).toBeVisible({ timeout: 5000 });
 
     // Try XSS in item name (target native input)
-    await modal.locator('ion-input[placeholder="Enter item name"] input').fill('<svg onload="alert(2)">Item</svg>');
+    await modal
+      .locator('ion-input[placeholder="Enter item name"] input')
+      .fill('<svg onload="alert(2)">Item</svg>');
 
     // Close modal
     await authedPage.getByRole('button', { name: 'Close' }).click();
 
     // Page should still be functional
-    await expect(authedPage.locator('ion-content[role="main"]').first()).toBeVisible();
+    await expect(
+      authedPage.locator('ion-content[role="main"]').first(),
+    ).toBeVisible();
   });
 });

@@ -9,14 +9,25 @@
  * These tests verify no cross-user or cross-budget data leakage occurs.
  */
 
-import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'bun:test';
+import {
+  describe,
+  it,
+  expect,
+  beforeAll,
+  afterAll,
+  beforeEach,
+} from 'bun:test';
 import { sql } from '../src/db/config';
 import { createTestUser, cleanupTestUsers } from './utils/test-auth';
-import { apiRequest, setUsernameForTestUser, acceptBudgetInvite, db } from './utils/test-helpers';
+import {
+  apiRequest,
+  setUsernameForTestUser,
+  acceptBudgetInvite,
+  db,
+} from './utils/test-helpers';
 import type { TestUser } from './utils/test-auth';
 
 describe('Application-Level Data Filtering Tests', () => {
-
   let user1: TestUser;
   let user2: TestUser;
   let user1PgUserId: string;
@@ -33,7 +44,6 @@ describe('Application-Level Data Filtering Tests', () => {
   beforeAll(async () => {
     // Clean up leftover test users from previous runs
     await db.cleanupTestUsers();
-
 
     // Create two users with completely isolated data
     user1 = await createTestUser({ displayName: 'Data Filter User 1' });
@@ -135,7 +145,6 @@ describe('Application-Level Data Filtering Tests', () => {
       },
     });
     user2ItemId = user2ItemRes.data.id;
-
   });
 
   afterAll(async () => {
@@ -145,7 +154,6 @@ describe('Application-Level Data Filtering Tests', () => {
 
   describe('User Data Isolation', () => {
     it('should only return user-owned budgets from database', async () => {
-
       // Query budgets table via budget_access join for user1
       const user1Budgets = await sql`
         SELECT b.id FROM budgets b
@@ -169,11 +177,9 @@ describe('Application-Level Data Filtering Tests', () => {
       expect(user2Budgets.length).toBeGreaterThan(0);
       expect(user2Budgets.some((b) => b.id === user2BudgetId)).toBe(true);
       expect(user2Budgets.some((b) => b.id === user1BudgetId)).toBe(false);
-
     });
 
     it('should only return user-owned accounts from database', async () => {
-
       // Query accounts via budget_access join
       const user1Accounts = await sql`
         SELECT a.id FROM accounts a
@@ -196,11 +202,9 @@ describe('Application-Level Data Filtering Tests', () => {
       expect(user2Accounts.length).toBeGreaterThan(0);
       expect(user2Accounts.some((a) => a.id === user2AccountId)).toBe(true);
       expect(user2Accounts.some((a) => a.id === user1AccountId)).toBe(false);
-
     });
 
     it('should only return user-owned categories from database', async () => {
-
       // Query categories via budget_access join
       const user1Categories = await sql`
         SELECT c.id FROM categories c
@@ -217,21 +221,15 @@ describe('Application-Level Data Filtering Tests', () => {
       // User 1 should only see their category
       expect(user1Categories.length).toBeGreaterThan(0);
       expect(user1Categories.some((c) => c.id === user1CategoryId)).toBe(true);
-      expect(user1Categories.some((c) => c.id === user2CategoryId)).toBe(
-        false,
-      );
+      expect(user1Categories.some((c) => c.id === user2CategoryId)).toBe(false);
 
       // User 2 should only see their category
       expect(user2Categories.length).toBeGreaterThan(0);
       expect(user2Categories.some((c) => c.id === user2CategoryId)).toBe(true);
-      expect(user2Categories.some((c) => c.id === user1CategoryId)).toBe(
-        false,
-      );
-
+      expect(user2Categories.some((c) => c.id === user1CategoryId)).toBe(false);
     });
 
     it('should only return user-owned items from database', async () => {
-
       // Query items via budget_access join
       const user1Items = await sql`
         SELECT i.id FROM items i
@@ -254,7 +252,6 @@ describe('Application-Level Data Filtering Tests', () => {
       expect(user2Items.length).toBeGreaterThan(0);
       expect(user2Items.some((i) => i.id === user2ItemId)).toBe(true);
       expect(user2Items.some((i) => i.id === user1ItemId)).toBe(false);
-
     });
   });
 
@@ -310,7 +307,6 @@ describe('Application-Level Data Filtering Tests', () => {
     });
 
     it('should allow shared user to view data but not modify', async () => {
-
       // User1 shares budget with user2 (view permission)
       const shareResponse = await apiRequest({
         method: 'POST',
@@ -347,11 +343,9 @@ describe('Application-Level Data Filtering Tests', () => {
         path: `/api/budgets/${user1BudgetId}/share/${user2.uid}`,
         user: user1,
       });
-
     });
 
     it('should allow editor to modify shared budget data', async () => {
-
       // User1 shares budget with user2 (edit permission)
       const shareResponse = await apiRequest({
         method: 'POST',
@@ -380,11 +374,9 @@ describe('Application-Level Data Filtering Tests', () => {
         path: `/api/budgets/${user1BudgetId}/share/${user2.uid}`,
         user: user1,
       });
-
     });
 
     it('should revoke access after share is removed', async () => {
-
       // User1 shares budget with user2
       const shareResponse = await apiRequest({
         method: 'POST',
@@ -420,13 +412,11 @@ describe('Application-Level Data Filtering Tests', () => {
         user: user2,
       });
       expect(response.status).toBe(403);
-
     });
   });
 
   describe('User Settings Isolation', () => {
     it('should isolate user settings by user_id', async () => {
-
       // Create user settings for both users
       await sql`
         INSERT INTO user_settings (user_id, timezone, ai_enabled)
@@ -458,7 +448,6 @@ describe('Application-Level Data Filtering Tests', () => {
       expect(user2Settings.length).toBe(1);
       expect(user2Settings[0].timezone).toBe('America/Los_Angeles');
       expect(user2Settings[0].ai_enabled).toBe(false);
-
     });
   });
 });

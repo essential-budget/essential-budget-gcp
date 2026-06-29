@@ -21,7 +21,10 @@ import {
   cleanupRLSTestFixture,
   type RLSTestFixture,
 } from './utils/rls-test-fixture';
-import { closeTestDatabaseConnection, getTestDatabaseConnection } from './utils/rls-test-helpers';
+import {
+  closeTestDatabaseConnection,
+  getTestDatabaseConnection,
+} from './utils/rls-test-helpers';
 import { AccountRepository } from '../src/repositories/account.repository';
 import { CategoryRepository } from '../src/repositories/category.repository';
 import { ItemRepository } from '../src/repositories/item.repository';
@@ -91,9 +94,11 @@ describe('Unique Name Constraints (UNQ-A01 to UNQ-I06)', () => {
             bal: 100,
             sort: 999,
             typ: 'checking',
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          } as any)
-        ).rejects.toThrow(`An account named "${existingAccount.nm}" already exists in this budget`);
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          } as any),
+        ).rejects.toThrow(
+          `An account named "${existingAccount.nm}" already exists in this budget`,
+        );
       });
     });
 
@@ -111,8 +116,8 @@ describe('Unique Name Constraints (UNQ-A01 to UNQ-I06)', () => {
               bal: 100,
               sort: 999,
               typ: 'checking',
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            } as any)
+              // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            } as any),
           ).rejects.toThrow(/already exists/i);
         }
       });
@@ -127,7 +132,7 @@ describe('Unique Name Constraints (UNQ-A01 to UNQ-I06)', () => {
           bal: 100,
           sort: 998,
           typ: 'savings',
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
         } as any);
 
         try {
@@ -136,8 +141,10 @@ describe('Unique Name Constraints (UNQ-A01 to UNQ-I06)', () => {
           await expect(
             accountRepo.update(fixture.owner.pgUserId, newAccount.id, {
               nm: existingAccount.nm,
-            })
-          ).rejects.toThrow(`An account named "${existingAccount.nm}" already exists in this budget`);
+            }),
+          ).rejects.toThrow(
+            `An account named "${existingAccount.nm}" already exists in this budget`,
+          );
         } finally {
           // Cleanup
           await accountRepo.delete(fixture.owner.pgUserId, newAccount.id);
@@ -155,7 +162,7 @@ describe('Unique Name Constraints (UNQ-A01 to UNQ-I06)', () => {
           bal: 500,
           sort: 1,
           typ: 'checking',
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
         } as any);
 
         expect(newAccount).not.toBeNull();
@@ -177,7 +184,7 @@ describe('Unique Name Constraints (UNQ-A01 to UNQ-I06)', () => {
           bal: 100,
           sort: 997,
           typ: 'checking',
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
         } as any);
 
         // Delete account
@@ -190,7 +197,7 @@ describe('Unique Name Constraints (UNQ-A01 to UNQ-I06)', () => {
           bal: 200,
           sort: 996,
           typ: 'savings',
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
         } as any);
 
         expect(newAccount).not.toBeNull();
@@ -211,7 +218,7 @@ describe('Unique Name Constraints (UNQ-A01 to UNQ-I06)', () => {
           bal: 100,
           sort: 995,
           typ: 'checking',
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
         } as any);
 
         expect(account).not.toBeNull();
@@ -238,8 +245,10 @@ describe('Unique Name Constraints (UNQ-A01 to UNQ-I06)', () => {
             nm: existingCategory.nm,
             typ: 'E',
             sort: 999,
-          })
-        ).rejects.toThrow(`A category named "${existingCategory.nm}" already exists in this budget`);
+          }),
+        ).rejects.toThrow(
+          `A category named "${existingCategory.nm}" already exists in this budget`,
+        );
       });
     });
 
@@ -256,7 +265,7 @@ describe('Unique Name Constraints (UNQ-A01 to UNQ-I06)', () => {
               nm: lowerCaseName,
               typ: 'E',
               sort: 999,
-            })
+            }),
           ).rejects.toThrow(/already exists/i);
         }
       });
@@ -278,8 +287,10 @@ describe('Unique Name Constraints (UNQ-A01 to UNQ-I06)', () => {
           await expect(
             categoryRepo.update(fixture.owner.pgUserId, newCategory.id, {
               nm: existingCategory.nm,
-            })
-          ).rejects.toThrow(`A category named "${existingCategory.nm}" already exists in this budget`);
+            }),
+          ).rejects.toThrow(
+            `A category named "${existingCategory.nm}" already exists in this budget`,
+          );
         } finally {
           // Cleanup
           await categoryRepo.delete(fixture.owner.pgUserId, newCategory.id);
@@ -373,16 +384,19 @@ describe('Unique Name Constraints (UNQ-A01 to UNQ-I06)', () => {
             act: fixture.accounts[0].id,
             auto: false,
             sort: 999,
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          } as any)
-        ).rejects.toThrow(`An item named "${existingItem.nm}" already exists in this budget`);
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          } as any),
+        ).rejects.toThrow(
+          `An item named "${existingItem.nm}" already exists in this budget`,
+        );
       });
     });
 
     describe('UNQ-I02: Create with duplicate name (case-insensitive) fails', () => {
       it('should reject creating item with same name different case', async () => {
         const existingItem = fixture.items[0];
-        const mixedCaseName = existingItem.nm.charAt(0).toUpperCase() +
+        const mixedCaseName =
+          existingItem.nm.charAt(0).toUpperCase() +
           existingItem.nm.slice(1).toLowerCase();
 
         // Only test if the names are actually different
@@ -394,8 +408,8 @@ describe('Unique Name Constraints (UNQ-A01 to UNQ-I06)', () => {
               act: fixture.accounts[0].id,
               auto: false,
               sort: 999,
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            } as any)
+              // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            } as any),
           ).rejects.toThrow(/already exists/i);
         }
       });
@@ -404,14 +418,18 @@ describe('Unique Name Constraints (UNQ-A01 to UNQ-I06)', () => {
     describe('UNQ-I03: Update to existing name fails', () => {
       it('should reject updating item to existing name', async () => {
         // Create a new item to update
-        const newItem = await itemRepo.create(fixture.owner.pgUserId, fixture.budget.id, {
-          nm: `Unique Item for Update Test ${Date.now()}`,
-          cat: fixture.categories[0].id,
-          act: fixture.accounts[0].id,
-          auto: false,
-          sort: 998,
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        } as any);
+        const newItem = await itemRepo.create(
+          fixture.owner.pgUserId,
+          fixture.budget.id,
+          {
+            nm: `Unique Item for Update Test ${Date.now()}`,
+            cat: fixture.categories[0].id,
+            act: fixture.accounts[0].id,
+            auto: false,
+            sort: 998,
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          } as any,
+        );
 
         try {
           const existingItem = fixture.items[0];
@@ -419,11 +437,17 @@ describe('Unique Name Constraints (UNQ-A01 to UNQ-I06)', () => {
           await expect(
             itemRepo.update(fixture.owner.pgUserId, newItem!.id, {
               nm: existingItem.nm,
-            })
-          ).rejects.toThrow(`An item named "${existingItem.nm}" already exists in this budget`);
+            }),
+          ).rejects.toThrow(
+            `An item named "${existingItem.nm}" already exists in this budget`,
+          );
         } finally {
           // Cleanup - note: parameter order is (pgUserId, budgetId, itemId)
-          await itemRepo.delete(fixture.owner.pgUserId, fixture.budget.id, newItem!.id);
+          await itemRepo.delete(
+            fixture.owner.pgUserId,
+            fixture.budget.id,
+            newItem!.id,
+          );
         }
       });
     });
@@ -439,31 +463,42 @@ describe('Unique Name Constraints (UNQ-A01 to UNQ-I06)', () => {
           bal: 100,
           sort: 1,
           typ: 'checking',
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
         } as any);
 
-        const secondCategory = await categoryRepo.create(fixture.owner.pgUserId, {
-          bgt: secondBudgetId,
-          nm: 'Cross-Budget Test Category',
-          typ: 'E',
-          sort: 1,
-        });
+        const secondCategory = await categoryRepo.create(
+          fixture.owner.pgUserId,
+          {
+            bgt: secondBudgetId,
+            nm: 'Cross-Budget Test Category',
+            typ: 'E',
+            sort: 1,
+          },
+        );
 
         try {
-          const newItem = await itemRepo.create(fixture.owner.pgUserId, secondBudgetId, {
-            nm: existingItem.nm, // Same name as in first budget
-            cat: secondCategory.id,
-            act: secondAccount.id,
-            auto: false,
-            sort: 1,
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          } as any);
+          const newItem = await itemRepo.create(
+            fixture.owner.pgUserId,
+            secondBudgetId,
+            {
+              nm: existingItem.nm, // Same name as in first budget
+              cat: secondCategory.id,
+              act: secondAccount.id,
+              auto: false,
+              sort: 1,
+              // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            } as any,
+          );
 
           expect(newItem).not.toBeNull();
           expect(newItem!.nm).toBe(existingItem.nm);
 
           // Cleanup item - note: parameter order is (pgUserId, budgetId, itemId)
-          await itemRepo.delete(fixture.owner.pgUserId, secondBudgetId, newItem!.id);
+          await itemRepo.delete(
+            fixture.owner.pgUserId,
+            secondBudgetId,
+            newItem!.id,
+          );
         } finally {
           // Cleanup category and account
           await categoryRepo.delete(fixture.owner.pgUserId, secondCategory.id);
@@ -477,33 +512,49 @@ describe('Unique Name Constraints (UNQ-A01 to UNQ-I06)', () => {
         const uniqueName = `Item To Delete ${Date.now()}`;
 
         // Create item
-        const item = await itemRepo.create(fixture.owner.pgUserId, fixture.budget.id, {
-          nm: uniqueName,
-          cat: fixture.categories[0].id,
-          act: fixture.accounts[0].id,
-          auto: false,
-          sort: 997,
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        } as any);
+        const item = await itemRepo.create(
+          fixture.owner.pgUserId,
+          fixture.budget.id,
+          {
+            nm: uniqueName,
+            cat: fixture.categories[0].id,
+            act: fixture.accounts[0].id,
+            auto: false,
+            sort: 997,
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          } as any,
+        );
 
         // Delete item - note: parameter order is (pgUserId, budgetId, itemId)
-        await itemRepo.delete(fixture.owner.pgUserId, fixture.budget.id, item!.id);
+        await itemRepo.delete(
+          fixture.owner.pgUserId,
+          fixture.budget.id,
+          item!.id,
+        );
 
         // Should be able to create with same name
-        const newItem = await itemRepo.create(fixture.owner.pgUserId, fixture.budget.id, {
-          nm: uniqueName,
-          cat: fixture.categories[0].id,
-          act: fixture.accounts[0].id,
-          auto: false,
-          sort: 996,
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        } as any);
+        const newItem = await itemRepo.create(
+          fixture.owner.pgUserId,
+          fixture.budget.id,
+          {
+            nm: uniqueName,
+            cat: fixture.categories[0].id,
+            act: fixture.accounts[0].id,
+            auto: false,
+            sort: 996,
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          } as any,
+        );
 
         expect(newItem).not.toBeNull();
         expect(newItem!.nm).toBe(uniqueName);
 
         // Cleanup - note: parameter order is (pgUserId, budgetId, itemId)
-        await itemRepo.delete(fixture.owner.pgUserId, fixture.budget.id, newItem!.id);
+        await itemRepo.delete(
+          fixture.owner.pgUserId,
+          fixture.budget.id,
+          newItem!.id,
+        );
       });
     });
 
@@ -511,20 +562,28 @@ describe('Unique Name Constraints (UNQ-A01 to UNQ-I06)', () => {
       it('should allow creating items with different names', async () => {
         const uniqueName = `Unique Item ${Date.now()}`;
 
-        const item = await itemRepo.create(fixture.owner.pgUserId, fixture.budget.id, {
-          nm: uniqueName,
-          cat: fixture.categories[0].id,
-          act: fixture.accounts[0].id,
-          auto: false,
-          sort: 995,
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        } as any);
+        const item = await itemRepo.create(
+          fixture.owner.pgUserId,
+          fixture.budget.id,
+          {
+            nm: uniqueName,
+            cat: fixture.categories[0].id,
+            act: fixture.accounts[0].id,
+            auto: false,
+            sort: 995,
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          } as any,
+        );
 
         expect(item).not.toBeNull();
         expect(item!.nm).toBe(uniqueName);
 
         // Cleanup - note: parameter order is (pgUserId, budgetId, itemId)
-        await itemRepo.delete(fixture.owner.pgUserId, fixture.budget.id, item!.id);
+        await itemRepo.delete(
+          fixture.owner.pgUserId,
+          fixture.budget.id,
+          item!.id,
+        );
       });
     });
   });
@@ -544,7 +603,7 @@ describe('Unique Name Constraints (UNQ-A01 to UNQ-I06)', () => {
           bal: 100,
           sort: 990,
           typ: 'checking',
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
         } as any);
 
         // Try to create duplicate
@@ -555,8 +614,8 @@ describe('Unique Name Constraints (UNQ-A01 to UNQ-I06)', () => {
             bal: 200,
             sort: 991,
             typ: 'savings',
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          } as any)
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          } as any),
         ).rejects.toThrow(/already exists/i);
 
         // Cleanup
@@ -574,7 +633,7 @@ describe('Unique Name Constraints (UNQ-A01 to UNQ-I06)', () => {
           bal: 100,
           sort: 989,
           typ: 'checking',
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
         } as any);
 
         // Note: This test assumes the application trims names before saving.
@@ -596,7 +655,7 @@ describe('Unique Name Constraints (UNQ-A01 to UNQ-I06)', () => {
           bal: 100,
           sort: 988,
           typ: 'checking',
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
         } as any);
 
         // Try to create duplicate
@@ -607,8 +666,8 @@ describe('Unique Name Constraints (UNQ-A01 to UNQ-I06)', () => {
             bal: 200,
             sort: 987,
             typ: 'savings',
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          } as any)
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          } as any),
         ).rejects.toThrow(/already exists/i);
 
         // Cleanup
@@ -627,7 +686,7 @@ describe('Unique Name Constraints (UNQ-A01 to UNQ-I06)', () => {
           bal: 100,
           sort: 986,
           typ: 'checking',
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
         } as any);
 
         const createPromise2 = accountRepo.create(fixture.owner.pgUserId, {
@@ -636,11 +695,14 @@ describe('Unique Name Constraints (UNQ-A01 to UNQ-I06)', () => {
           bal: 200,
           sort: 985,
           typ: 'savings',
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
         } as any);
 
         // Settle both promises
-        const results = await Promise.allSettled([createPromise1, createPromise2]);
+        const results = await Promise.allSettled([
+          createPromise1,
+          createPromise2,
+        ]);
 
         // One should succeed, one should fail
         const successes = results.filter((r) => r.status === 'fulfilled');
@@ -651,8 +713,13 @@ describe('Unique Name Constraints (UNQ-A01 to UNQ-I06)', () => {
 
         // Cleanup the successful one
         if (successes.length > 0) {
-          const successResult = successes[0] as PromiseFulfilledResult<{ id: string }>;
-          await accountRepo.delete(fixture.owner.pgUserId, successResult.value.id);
+          const successResult = successes[0] as PromiseFulfilledResult<{
+            id: string;
+          }>;
+          await accountRepo.delete(
+            fixture.owner.pgUserId,
+            successResult.value.id,
+          );
         }
       });
     });

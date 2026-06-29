@@ -21,14 +21,7 @@
  *     bun test --preload ./test-preload.ts integration-tests/receipt-contribution-exempt.test.ts
  */
 
-import {
-  describe,
-  test,
-  expect,
-  beforeEach,
-  afterEach,
-  spyOn,
-} from 'bun:test';
+import { describe, test, expect, beforeEach, afterEach, spyOn } from 'bun:test';
 import { sql } from '../src/db/config';
 import { randomUUID } from 'crypto';
 import { createReceiptRepository } from '../src/repositories/receipt.repository';
@@ -89,7 +82,9 @@ async function seedReceipt(
   scannerId: string,
   opts: { product: string; exempt?: boolean; price?: number },
 ): Promise<string> {
-  const repo = createReceiptRepository({ firebaseUid: FIREBASE_UID(scannerId) });
+  const repo = createReceiptRepository({
+    firebaseUid: FIREBASE_UID(scannerId),
+  });
   const r = await repo.create(scannerId, budgetId, {
     createdBy: scannerId,
     pst: 'C',
@@ -225,7 +220,9 @@ describe('contribution_exempt receipts are excluded from the community pool', ()
     await grant(src, user);
     await seedReceipt(src, user, { product: `milk-${RUN_ID}-r` });
 
-    const backupRepo = createBackupRepository({ firebaseUid: FIREBASE_UID(user) });
+    const backupRepo = createBackupRepository({
+      firebaseUid: FIREBASE_UID(user),
+    });
     const backup = await backupRepo.exportBudget(user, src);
     const imported = await backupRepo.importBudget(user, backup, 'Restored');
     budgetIds.push(imported.budgetId);
@@ -244,7 +241,9 @@ describe('contribution_exempt receipts are excluded from the community pool', ()
     const product = `milk-${RUN_ID}-ph`;
     await seedReceipt(src, user, { product, price: 399 });
 
-    const backupRepo = createBackupRepository({ firebaseUid: FIREBASE_UID(user) });
+    const backupRepo = createBackupRepository({
+      firebaseUid: FIREBASE_UID(user),
+    });
     const backup = await backupRepo.exportBudget(user, src);
     const imported = await backupRepo.importBudget(user, backup, 'Restored');
     budgetIds.push(imported.budgetId);
@@ -274,7 +273,9 @@ describe('contribution_exempt receipts are excluded from the community pool', ()
     expect((await factsFor(product)).length).toBe(1);
 
     // Import the same backup into a second budget for the SAME user.
-    const backupRepo = createBackupRepository({ firebaseUid: FIREBASE_UID(user) });
+    const backupRepo = createBackupRepository({
+      firebaseUid: FIREBASE_UID(user),
+    });
     const backup = await backupRepo.exportBudget(user, src);
     const imported = await backupRepo.importBudget(user, backup, 'Restored');
     budgetIds.push(imported.budgetId);
@@ -301,7 +302,9 @@ describe('contribution_exempt receipts are excluded from the community pool', ()
       UPDATE receipts SET contribution_exempt = false, needs_review = false
       WHERE id = ${restored.id}::uuid
     `;
-    expect((await queueForReceipt(restored.id)).map((r) => r.op)).toEqual(['U']);
+    expect((await queueForReceipt(restored.id)).map((r) => r.op)).toEqual([
+      'U',
+    ]);
     await run();
     expect((await factsFor(product)).length).toBe(2);
   });
@@ -328,7 +331,11 @@ describe('contribution_exempt receipts are excluded from the community pool', ()
       firebaseUid: FIREBASE_UID(importer),
     });
     const backup = await backupRepo.exportBudget(owner, src);
-    const imported = await backupRepo.importBudget(importer, backup, 'Imported');
+    const imported = await backupRepo.importBudget(
+      importer,
+      backup,
+      'Imported',
+    );
     budgetIds.push(imported.budgetId);
 
     // Attribute it to the importer (the k-anonymity-corruption risk). Exempt

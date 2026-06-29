@@ -9,7 +9,10 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { describe, it, expect, beforeAll, afterAll } from 'bun:test';
 
-const BASE_URL = process.env.API_URL || process.env.TEST_PORT ? `http://localhost:${process.env.TEST_PORT}` : 'http://localhost:3456';
+const BASE_URL =
+  process.env.API_URL || process.env.TEST_PORT
+    ? `http://localhost:${process.env.TEST_PORT}`
+    : 'http://localhost:3456';
 const AUTH_EMULATOR_HOST = 'localhost:9099';
 
 interface TestUser {
@@ -20,7 +23,10 @@ interface TestUser {
 }
 
 // Create a user in Firebase emulator
-async function createEmulatorUser(email: string, password: string): Promise<TestUser> {
+async function createEmulatorUser(
+  email: string,
+  password: string,
+): Promise<TestUser> {
   const url = `http://${AUTH_EMULATOR_HOST}/identitytoolkit.googleapis.com/v1/accounts:signUp?key=fake-api-key`;
 
   const response = await fetch(url, {
@@ -29,20 +35,20 @@ async function createEmulatorUser(email: string, password: string): Promise<Test
     body: JSON.stringify({
       email,
       password,
-      returnSecureToken: true
-    })
+      returnSecureToken: true,
+    }),
   });
 
   if (!response.ok) {
     throw new Error(`Failed to create user: ${response.statusText}`);
   }
 
-  const data = await response.json() as { localId: string; idToken: string };
+  const data = (await response.json()) as { localId: string; idToken: string };
   return {
     email,
     password,
     uid: data.localId,
-    idToken: data.idToken
+    idToken: data.idToken,
   };
 }
 
@@ -96,8 +102,13 @@ async function apiRequest(options: {
     data = await response.text();
   }
 
-  if (options.expectedStatus !== undefined && response.status !== options.expectedStatus) {
-    console.error(`Expected status ${options.expectedStatus} but got ${response.status}`);
+  if (
+    options.expectedStatus !== undefined &&
+    response.status !== options.expectedStatus
+  ) {
+    console.error(
+      `Expected status ${options.expectedStatus} but got ${response.status}`,
+    );
     console.error('Response:', data);
   }
 
@@ -113,11 +124,15 @@ describe('Full Stack Integration Tests', () => {
   let itemId: string;
 
   beforeAll(async () => {
-
     // Create test users in Firebase emulator
-    user1 = await createEmulatorUser(`test1-${Date.now()}@example.com`, 'password123');
-    user2 = await createEmulatorUser(`test2-${Date.now()}@example.com`, 'password456');
-
+    user1 = await createEmulatorUser(
+      `test1-${Date.now()}@example.com`,
+      'password123',
+    );
+    user2 = await createEmulatorUser(
+      `test2-${Date.now()}@example.com`,
+      'password456',
+    );
   });
 
   describe('Health Check', () => {
@@ -146,7 +161,7 @@ describe('Full Stack Integration Tests', () => {
       const response = await apiRequest({
         method: 'GET',
         path: '/api/budgets',
-        expectedStatus: 401
+        expectedStatus: 401,
       });
 
       expect(response.status).toBe(401);
@@ -158,7 +173,7 @@ describe('Full Stack Integration Tests', () => {
         method: 'GET',
         path: '/api/budgets',
         token: user1.idToken,
-        expectedStatus: 200
+        expectedStatus: 200,
       });
 
       expect(response.status).toBe(200);
@@ -174,9 +189,9 @@ describe('Full Stack Integration Tests', () => {
         token: user1.idToken,
         body: {
           nm: 'Test Budget',
-          curr: 'USD'
+          curr: 'USD',
         },
-        expectedStatus: 201
+        expectedStatus: 201,
       });
 
       expect(response.status).toBe(201);
@@ -191,7 +206,7 @@ describe('Full Stack Integration Tests', () => {
         method: 'GET',
         path: `/api/budgets/${budgetId}`,
         token: user1.idToken,
-        expectedStatus: 200
+        expectedStatus: 200,
       });
 
       expect(response.status).toBe(200);
@@ -205,9 +220,9 @@ describe('Full Stack Integration Tests', () => {
         path: `/api/budgets/${budgetId}`,
         token: user1.idToken,
         body: {
-          nm: 'Updated Budget Name'
+          nm: 'Updated Budget Name',
         },
-        expectedStatus: 200
+        expectedStatus: 200,
       });
 
       expect(response.status).toBe(200);
@@ -219,7 +234,7 @@ describe('Full Stack Integration Tests', () => {
         method: 'GET',
         path: '/api/budgets',
         token: user1.idToken,
-        expectedStatus: 200
+        expectedStatus: 200,
       });
 
       expect(response.status).toBe(200);
@@ -238,7 +253,7 @@ describe('Full Stack Integration Tests', () => {
         method: 'GET',
         path: `/api/budgets/${budgetId}`,
         token: user2.idToken,
-        expectedStatus: 403
+        expectedStatus: 403,
       });
 
       expect(response.status).toBe(403);
@@ -250,7 +265,7 @@ describe('Full Stack Integration Tests', () => {
         path: `/api/budgets/${budgetId}`,
         token: user2.idToken,
         body: { nm: 'Hacked!' },
-        expectedStatus: 403
+        expectedStatus: 403,
       });
 
       expect(response.status).toBe(403);
@@ -261,7 +276,7 @@ describe('Full Stack Integration Tests', () => {
         method: 'GET',
         path: '/api/budgets',
         token: user2.idToken,
-        expectedStatus: 200
+        expectedStatus: 200,
       });
 
       expect(response.status).toBe(200);
@@ -279,9 +294,9 @@ describe('Full Stack Integration Tests', () => {
         body: {
           nm: 'Checking',
           sort: 1,
-          bal: 100000 // $1000
+          bal: 100000, // $1000
         },
-        expectedStatus: 201
+        expectedStatus: 201,
       });
 
       expect(response.status).toBe(201);
@@ -296,9 +311,9 @@ describe('Full Stack Integration Tests', () => {
         path: `/api/budgets/${budgetId}/accounts/${accountId}`,
         token: user1.idToken,
         body: {
-          bal: 150000 // $1500
+          bal: 150000, // $1500
         },
-        expectedStatus: 200
+        expectedStatus: 200,
       });
 
       expect(response.status).toBe(200);
@@ -310,7 +325,7 @@ describe('Full Stack Integration Tests', () => {
         method: 'GET',
         path: `/api/budgets/${budgetId}/accounts`,
         token: user1.idToken,
-        expectedStatus: 200
+        expectedStatus: 200,
       });
 
       expect(response.status).toBe(200);
@@ -328,9 +343,9 @@ describe('Full Stack Integration Tests', () => {
         token: user1.idToken,
         body: {
           nm: 'Groceries',
-          tp: 'E' // Expense
+          tp: 'E', // Expense
         },
-        expectedStatus: 201
+        expectedStatus: 201,
       });
 
       expect(response.status).toBe(201);
@@ -344,7 +359,7 @@ describe('Full Stack Integration Tests', () => {
         method: 'GET',
         path: `/api/budgets/${budgetId}/categories`,
         token: user1.idToken,
-        expectedStatus: 200
+        expectedStatus: 200,
       });
 
       expect(response.status).toBe(200);
@@ -362,11 +377,11 @@ describe('Full Stack Integration Tests', () => {
         token: user1.idToken,
         body: {
           nm: 'Weekly Groceries',
-          cat: categoryId,  // Use 'cat' for category
-          act: accountId,   // Use 'act' for account
+          cat: categoryId, // Use 'cat' for category
+          act: accountId, // Use 'act' for account
           // Items don't have amount in creation, that's in schedules
         },
-        expectedStatus: 201
+        expectedStatus: 201,
       });
 
       expect(response.status).toBe(201);
@@ -380,7 +395,7 @@ describe('Full Stack Integration Tests', () => {
         method: 'GET',
         path: `/api/budgets/${budgetId}/items`,
         token: user1.idToken,
-        expectedStatus: 200
+        expectedStatus: 200,
       });
 
       expect(response.status).toBe(200);
@@ -401,9 +416,9 @@ describe('Full Stack Integration Tests', () => {
         token: user1.idToken,
         body: {
           // Missing required 'nm' field
-          curr: 'USD'
+          curr: 'USD',
         },
-        expectedStatus: 400
+        expectedStatus: 400,
       });
 
       expect(response.status).toBe(400);
@@ -416,9 +431,9 @@ describe('Full Stack Integration Tests', () => {
         token: user1.idToken,
         body: {
           nm: 123, // Should be string
-          curr: 'USD'
+          curr: 'USD',
         },
-        expectedStatus: 400
+        expectedStatus: 400,
       });
 
       expect(response.status).toBe(400);
@@ -431,9 +446,9 @@ describe('Full Stack Integration Tests', () => {
         token: user1.idToken,
         body: {
           nm: 'Test',
-          cur: 'INVALID'
+          cur: 'INVALID',
         },
-        expectedStatus: 400
+        expectedStatus: 400,
       });
 
       expect(response.status).toBe(400);
@@ -443,7 +458,10 @@ describe('Full Stack Integration Tests', () => {
   describe('Complex Operations', () => {
     it('should cascade delete all user data when user is deleted', async () => {
       // Create a test user with complete data hierarchy
-      const testUser = await createEmulatorUser(`cascade-test-${Date.now()}@example.com`, 'password123');
+      const testUser = await createEmulatorUser(
+        `cascade-test-${Date.now()}@example.com`,
+        'password123',
+      );
 
       // Create a budget for this user
       const budgetResponse = await apiRequest({
@@ -452,9 +470,9 @@ describe('Full Stack Integration Tests', () => {
         token: testUser.idToken,
         body: {
           nm: 'Test Budget for Deletion',
-          curr: 'USD'
+          curr: 'USD',
         },
-        expectedStatus: 201
+        expectedStatus: 201,
       });
 
       const testBudgetId = budgetResponse.data.id;
@@ -468,9 +486,9 @@ describe('Full Stack Integration Tests', () => {
         body: {
           nm: 'Test Account',
           sort: 1,
-          bal: 10000
+          bal: 10000,
         },
-        expectedStatus: 201
+        expectedStatus: 201,
       });
 
       expect(accountResponse.status).toBe(201);
@@ -483,9 +501,9 @@ describe('Full Stack Integration Tests', () => {
         token: testUser.idToken,
         body: {
           nm: 'Test Category',
-          tp: 'E'
+          tp: 'E',
         },
-        expectedStatus: 201
+        expectedStatus: 201,
       });
 
       expect(categoryResponse.status).toBe(201);
@@ -499,9 +517,9 @@ describe('Full Stack Integration Tests', () => {
         body: {
           nm: 'Test Item',
           cat: testCategoryId,
-          act: testAccountId
+          act: testAccountId,
         },
-        expectedStatus: 201
+        expectedStatus: 201,
       });
 
       expect(itemResponse.status).toBe(201);
@@ -511,7 +529,7 @@ describe('Full Stack Integration Tests', () => {
         method: 'GET',
         path: `/api/budgets/${testBudgetId}`,
         token: testUser.idToken,
-        expectedStatus: 200
+        expectedStatus: 200,
       });
       expect(verifyBudget.status).toBe(200);
 
@@ -559,7 +577,6 @@ describe('Full Stack Integration Tests', () => {
         SELECT COUNT(*) as count FROM items WHERE budget_id = ${testBudgetId}::uuid
       `;
       expect(Number(itemCheck.count)).toBe(0);
-
     });
 
     it('should handle budget deletion cascade', async () => {
@@ -570,9 +587,9 @@ describe('Full Stack Integration Tests', () => {
         token: user1.idToken,
         body: {
           nm: 'Budget to Delete',
-          curr: 'EUR'
+          curr: 'EUR',
         },
-        expectedStatus: 201
+        expectedStatus: 201,
       });
 
       const tempBudgetId = createResponse.data.id;
@@ -585,9 +602,9 @@ describe('Full Stack Integration Tests', () => {
         body: {
           nm: 'Temp Account',
           sort: 2,
-          bal: 50000
+          bal: 50000,
         },
-        expectedStatus: 201
+        expectedStatus: 201,
       });
 
       // Delete the budget
@@ -595,7 +612,7 @@ describe('Full Stack Integration Tests', () => {
         method: 'DELETE',
         path: `/api/budgets/${tempBudgetId}`,
         token: user1.idToken,
-        expectedStatus: 200
+        expectedStatus: 200,
       });
 
       expect(deleteResponse.status).toBe(200);
@@ -605,7 +622,7 @@ describe('Full Stack Integration Tests', () => {
         method: 'GET',
         path: `/api/budgets/${tempBudgetId}`,
         token: user1.idToken,
-        expectedStatus: 403  // Changed from 404 to 403
+        expectedStatus: 403, // Changed from 404 to 403
       });
 
       expect(getResponse.status).toBe(403);

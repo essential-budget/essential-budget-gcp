@@ -15,7 +15,6 @@ import { apiRequest, setUsernameForTestUser, db } from './utils/test-helpers';
 import type { TestUser } from './utils/test-auth';
 
 describe('Public Profiles (/api/profiles)', () => {
-
   let profileOwner: TestUser;
   let viewer: TestUser;
 
@@ -148,13 +147,21 @@ describe('Public Profiles (/api/profiles)', () => {
           data: {
             light: {
               typography: { heading: 'system-ui', body: 'system-ui' },
-              background: { primary: '#fff', secondary: '#f5f5f5', tertiary: '#e0e0e0' },
+              background: {
+                primary: '#fff',
+                secondary: '#f5f5f5',
+                tertiary: '#e0e0e0',
+              },
               text: { primary: '#000', secondary: '#666', tertiary: '#999' },
               accent: { primary: '#007bff', secondary: '#6c757d' },
             },
             dark: {
               typography: { heading: 'system-ui', body: 'system-ui' },
-              background: { primary: '#1a1a1a', secondary: '#2d2d2d', tertiary: '#404040' },
+              background: {
+                primary: '#1a1a1a',
+                secondary: '#2d2d2d',
+                tertiary: '#404040',
+              },
               text: { primary: '#fff', secondary: '#ccc', tertiary: '#999' },
               accent: { primary: '#4dabf7', secondary: '#868e96' },
             },

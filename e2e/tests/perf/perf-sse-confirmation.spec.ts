@@ -41,7 +41,7 @@ const ACCOUNT_PUT = /\/api\/budgets\/[^/]+\/accounts\/[^/]+$/;
 /** Create an isolated account and open the budget's accounts page. */
 async function setUpAccountFixture(
   page: Page,
-  prefix: string
+  prefix: string,
 ): Promise<{ account: CreatedEntity; accountName: string }> {
   const client = await createApiClient();
   const accountName = `${prefix} Acct`;
@@ -63,7 +63,7 @@ async function setUpAccountFixture(
 async function renameAccountViaUi(
   page: Page,
   accountName: string,
-  newName: string
+  newName: string,
 ): Promise<void> {
   const accountsGrid = page.locator('[data-testid="accounts-data-grid"]');
   const row = await scrollGridUntilRowVisible(accountsGrid, accountName);
@@ -79,7 +79,7 @@ async function renameAccountViaUi(
   const modal = page.locator('ion-modal.show-modal').last();
   await waitForModalInteractive(modal);
   const nameInput = modal.locator(
-    'ion-input[placeholder="Enter account name"] input'
+    'ion-input[placeholder="Enter account name"] input',
   );
   await nameInput.clear();
   await nameInput.fill(newName);
@@ -112,17 +112,17 @@ test.describe('SSE confirmation timer (C-H1)', () => {
         ACCOUNT_PUT.test(r.url().split('?')[0]) &&
         r.request().method() === 'PUT' &&
         r.ok(),
-      { timeout: 20000 }
+      { timeout: 20000 },
     );
     await renameAccountViaUi(authedPage, accountName, newName);
     await putDone;
 
     // The save confirms (modal closed, rename visible)
-    await expect(
-      authedPage.locator('ion-modal.show-modal')
-    ).toHaveCount(0, { timeout: 10000 });
+    await expect(authedPage.locator('ion-modal.show-modal')).toHaveCount(0, {
+      timeout: 10000,
+    });
     const accountsGrid = authedPage.locator(
-      '[data-testid="accounts-data-grid"]'
+      '[data-testid="accounts-data-grid"]',
     );
     await scrollGridUntilRowVisible(accountsGrid, newName);
 
@@ -163,7 +163,7 @@ test.describe('SSE confirmation timer (C-H1)', () => {
         ACCOUNT_PUT.test(r.url().split('?')[0]) &&
         r.request().method() === 'PUT' &&
         r.ok(),
-      { timeout: 20000 }
+      { timeout: 20000 },
     );
     const monitor = monitorRequests(authedPage);
     await renameAccountViaUi(authedPage, accountName, newName);
@@ -177,21 +177,24 @@ test.describe('SSE confirmation timer (C-H1)', () => {
     // Exactly one reconnect, and not before the window elapsed
     expect(
       streamRequestTimes.length,
-      `expected exactly 1 SSE reconnect, saw ${streamRequestTimes.length}`
+      `expected exactly 1 SSE reconnect, saw ${streamRequestTimes.length}`,
     ).toBe(1);
     const delta = streamRequestTimes[0] - responseAt;
     expect(
       delta,
-      `reconnect fired ${delta}ms after the response; the 2s window must arm at the response, not at request start`
+      `reconnect fired ${delta}ms after the response; the 2s window must arm at the response, not at request start`,
     ).toBeGreaterThanOrEqual(1500);
 
     // The designed recovery refetch followed
-    monitor.expectSome(BOOTSTRAP, 'bootstrap refetch after missed confirmation');
+    monitor.expectSome(
+      BOOTSTRAP,
+      'bootstrap refetch after missed confirmation',
+    );
     monitor.dispose();
 
     // And the rename itself persisted
     const accountsGrid = authedPage.locator(
-      '[data-testid="accounts-data-grid"]'
+      '[data-testid="accounts-data-grid"]',
     );
     await scrollGridUntilRowVisible(accountsGrid, newName);
   });

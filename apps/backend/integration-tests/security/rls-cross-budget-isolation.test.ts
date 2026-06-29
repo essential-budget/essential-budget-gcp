@@ -115,7 +115,10 @@ describe('Cross-Budget Isolation (ISO-01 to ISO-19)', () => {
     });
 
     it('ISO-03: User A cannot read User B budget items', async () => {
-      const items = await itemRepo.findByBudgetId(fixtureA.owner.pgUserId, fixtureB.budget.id);
+      const items = await itemRepo.findByBudgetId(
+        fixtureA.owner.pgUserId,
+        fixtureB.budget.id,
+      );
 
       expect(items).toHaveLength(0);
     });
@@ -149,7 +152,10 @@ describe('Cross-Budget Isolation (ISO-01 to ISO-19)', () => {
     it('ISO-06: User A cannot create account in User B budget', async () => {
       // Get count before attempt
       const beforeCount = (
-        await accountRepo.findByBudgetId(fixtureB.owner.pgUserId, fixtureB.budget.id)
+        await accountRepo.findByBudgetId(
+          fixtureB.owner.pgUserId,
+          fixtureB.budget.id,
+        )
       ).length;
 
       // Attempt to create account in Budget B using User A's credentials
@@ -168,7 +174,10 @@ describe('Cross-Budget Isolation (ISO-01 to ISO-19)', () => {
 
       // Verify no account was created
       const afterCount = (
-        await accountRepo.findByBudgetId(fixtureB.owner.pgUserId, fixtureB.budget.id)
+        await accountRepo.findByBudgetId(
+          fixtureB.owner.pgUserId,
+          fixtureB.budget.id,
+        )
       ).length;
 
       expect(afterCount).toBe(beforeCount);
@@ -188,25 +197,37 @@ describe('Cross-Budget Isolation (ISO-01 to ISO-19)', () => {
       }
 
       // Verify account was NOT modified
-      const account = await accountRepo.findById(fixtureB.owner.pgUserId, targetAccount.id);
+      const account = await accountRepo.findById(
+        fixtureB.owner.pgUserId,
+        targetAccount.id,
+      );
       expect(account?.nm).toBe(originalName);
     });
 
     it('ISO-08: User A cannot delete User B category', async () => {
       const beforeCount = (
-        await categoryRepo.findByBudgetId(fixtureB.owner.pgUserId, fixtureB.budget.id)
+        await categoryRepo.findByBudgetId(
+          fixtureB.owner.pgUserId,
+          fixtureB.budget.id,
+        )
       ).length;
 
       // Attempt to delete
       try {
-        await categoryRepo.delete(fixtureA.owner.pgUserId, fixtureB.categories[0].id);
+        await categoryRepo.delete(
+          fixtureA.owner.pgUserId,
+          fixtureB.categories[0].id,
+        );
       } catch {
         // Expected
       }
 
       // Verify no deletion occurred
       const afterCount = (
-        await categoryRepo.findByBudgetId(fixtureB.owner.pgUserId, fixtureB.budget.id)
+        await categoryRepo.findByBudgetId(
+          fixtureB.owner.pgUserId,
+          fixtureB.budget.id,
+        )
       ).length;
 
       expect(afterCount).toBe(beforeCount);
@@ -214,7 +235,10 @@ describe('Cross-Budget Isolation (ISO-01 to ISO-19)', () => {
 
     it('ISO-09: User A cannot create item in User B budget', async () => {
       const beforeCount = (
-        await itemRepo.findByBudgetId(fixtureB.owner.pgUserId, fixtureB.budget.id)
+        await itemRepo.findByBudgetId(
+          fixtureB.owner.pgUserId,
+          fixtureB.budget.id,
+        )
       ).length;
 
       // Attempt to create item using User A's credentials but User B's budget
@@ -233,7 +257,10 @@ describe('Cross-Budget Isolation (ISO-01 to ISO-19)', () => {
 
       // Verify no item was created
       const afterCount = (
-        await itemRepo.findByBudgetId(fixtureB.owner.pgUserId, fixtureB.budget.id)
+        await itemRepo.findByBudgetId(
+          fixtureB.owner.pgUserId,
+          fixtureB.budget.id,
+        )
       ).length;
 
       expect(afterCount).toBe(beforeCount);
@@ -270,7 +297,10 @@ describe('Cross-Budget Isolation (ISO-01 to ISO-19)', () => {
     it('ISO-11: Cannot create item with accountId from another budget', async () => {
       // User A tries to create item in their own budget using User B's account
       const beforeCount = (
-        await itemRepo.findByBudgetId(fixtureA.owner.pgUserId, fixtureA.budget.id)
+        await itemRepo.findByBudgetId(
+          fixtureA.owner.pgUserId,
+          fixtureA.budget.id,
+        )
       ).length;
 
       try {
@@ -291,7 +321,10 @@ describe('Cross-Budget Isolation (ISO-01 to ISO-19)', () => {
 
       // Verify item was NOT created
       const afterCount = (
-        await itemRepo.findByBudgetId(fixtureA.owner.pgUserId, fixtureA.budget.id)
+        await itemRepo.findByBudgetId(
+          fixtureA.owner.pgUserId,
+          fixtureA.budget.id,
+        )
       ).length;
 
       expect(afterCount).toBe(beforeCount);
@@ -299,7 +332,10 @@ describe('Cross-Budget Isolation (ISO-01 to ISO-19)', () => {
 
     it('ISO-12: Cannot create item with categoryId from another budget', async () => {
       const beforeCount = (
-        await itemRepo.findByBudgetId(fixtureA.owner.pgUserId, fixtureA.budget.id)
+        await itemRepo.findByBudgetId(
+          fixtureA.owner.pgUserId,
+          fixtureA.budget.id,
+        )
       ).length;
 
       try {
@@ -317,7 +353,10 @@ describe('Cross-Budget Isolation (ISO-01 to ISO-19)', () => {
       }
 
       const afterCount = (
-        await itemRepo.findByBudgetId(fixtureA.owner.pgUserId, fixtureA.budget.id)
+        await itemRepo.findByBudgetId(
+          fixtureA.owner.pgUserId,
+          fixtureA.budget.id,
+        )
       ).length;
 
       expect(afterCount).toBe(beforeCount);
@@ -336,7 +375,10 @@ describe('Cross-Budget Isolation (ISO-01 to ISO-19)', () => {
       }
 
       // Verify item was NOT modified
-      const item = await itemRepo.findById(fixtureA.owner.pgUserId, targetItem.id);
+      const item = await itemRepo.findById(
+        fixtureA.owner.pgUserId,
+        targetItem.id,
+      );
       expect(item?.xfr).toBeUndefined();
     });
 
@@ -379,7 +421,10 @@ describe('Cross-Budget Isolation (ISO-01 to ISO-19)', () => {
 
     it('ISO-16: Bulk create items with mixed budget references fails entirely', async () => {
       const beforeCount = (
-        await itemRepo.findByBudgetId(fixtureA.owner.pgUserId, fixtureA.budget.id)
+        await itemRepo.findByBudgetId(
+          fixtureA.owner.pgUserId,
+          fixtureA.budget.id,
+        )
       ).length;
 
       try {
@@ -408,7 +453,10 @@ describe('Cross-Budget Isolation (ISO-01 to ISO-19)', () => {
 
       // Verify NO items were created (atomic failure)
       const afterCount = (
-        await itemRepo.findByBudgetId(fixtureA.owner.pgUserId, fixtureA.budget.id)
+        await itemRepo.findByBudgetId(
+          fixtureA.owner.pgUserId,
+          fixtureA.budget.id,
+        )
       ).length;
 
       expect(afterCount).toBe(beforeCount);
@@ -433,14 +481,20 @@ describe('Cross-Budget Isolation (ISO-01 to ISO-19)', () => {
 
     it('ISO-18: Revoked user cannot read budget data', async () => {
       // User whose access was revoked should see nothing
-      const items = await itemRepo.findByBudgetId(fixtureA.revoked.pgUserId, fixtureA.budget.id);
+      const items = await itemRepo.findByBudgetId(
+        fixtureA.revoked.pgUserId,
+        fixtureA.budget.id,
+      );
 
       expect(items).toHaveLength(0);
     });
 
     it('ISO-19: Revoked user cannot write to budget', async () => {
       const beforeCount = (
-        await itemRepo.findByBudgetId(fixtureA.owner.pgUserId, fixtureA.budget.id)
+        await itemRepo.findByBudgetId(
+          fixtureA.owner.pgUserId,
+          fixtureA.budget.id,
+        )
       ).length;
 
       // Revoked user attempts to create item
@@ -459,7 +513,10 @@ describe('Cross-Budget Isolation (ISO-01 to ISO-19)', () => {
 
       // Verify no item was created
       const afterCount = (
-        await itemRepo.findByBudgetId(fixtureA.owner.pgUserId, fixtureA.budget.id)
+        await itemRepo.findByBudgetId(
+          fixtureA.owner.pgUserId,
+          fixtureA.budget.id,
+        )
       ).length;
 
       expect(afterCount).toBe(beforeCount);

@@ -676,7 +676,7 @@ export const UserSettingsPage: React.FC = () => {
                 <IonCardTitle>
                   <div className="section-header">
                     <Icon ionIcon={peopleOutline} />
-                    <span>Community Prices</span>
+                    <span>Contribute to Community Prices</span>
                   </div>
                 </IonCardTitle>
               </IonCardHeader>
@@ -687,9 +687,8 @@ export const UserSettingsPage: React.FC = () => {
                     marginBottom: '16px',
                   }}
                 >
-                  Compare your grocery prices with shoppers in your area by
-                  contributing anonymized prices. Your comparisons appear on the
-                  Receipts tab.
+                  Compare grocery prices with shoppers near you. Your
+                  comparisons appear on the Receipts tab.
                 </p>
                 <ReceiptShareSettings />
               </IonCardContent>

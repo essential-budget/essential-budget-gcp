@@ -26,9 +26,15 @@ test.describe('Items - View', () => {
     await expect(itemsGrid).toBeVisible({ timeout: 10000 });
 
     // Should see seeded items in the grid
-    await expect(itemsGrid.locator('.ag-row').filter({ hasText: 'Paycheck' })).toBeVisible();
-    await expect(itemsGrid.locator('.ag-row').filter({ hasText: 'Rent' })).toBeVisible();
-    await expect(itemsGrid.locator('.ag-row').filter({ hasText: 'Groceries' })).toBeVisible();
+    await expect(
+      itemsGrid.locator('.ag-row').filter({ hasText: 'Paycheck' }),
+    ).toBeVisible();
+    await expect(
+      itemsGrid.locator('.ag-row').filter({ hasText: 'Rent' }),
+    ).toBeVisible();
+    await expect(
+      itemsGrid.locator('.ag-row').filter({ hasText: 'Groceries' }),
+    ).toBeVisible();
   });
 
   test('should navigate via segment tabs', async ({ authedPage }) => {
@@ -38,7 +44,9 @@ test.describe('Items - View', () => {
     await authedPage.waitForLoadState('domcontentloaded');
 
     // Wait for items grid to confirm page is loaded
-    await expect(authedPage.locator('[data-testid="items-data-grid"]')).toBeVisible({ timeout: 10000 });
+    await expect(
+      authedPage.locator('[data-testid="items-data-grid"]'),
+    ).toBeVisible({ timeout: 10000 });
 
     // Navigate to Accounts (use segment button value selector for specificity)
     await authedPage.locator('ion-segment-button[value="accounts"]').click();
@@ -67,14 +75,16 @@ test.describe('Items - Create', () => {
 
     // Fill in item name with unique timestamp to avoid duplicates
     const itemName = `E2E Test Item ${Date.now()}`;
-    await modal.locator('ion-input[placeholder="Enter item name"] input').fill(itemName);
+    await modal
+      .locator('ion-input[placeholder="Enter item name"] input')
+      .fill(itemName);
 
     // Select category using the new SelectionModal UI
     await selectFromSelectionModal(
       authedPage,
       'Select category',
       /Housing|Groceries|Expense/i,
-      modal
+      modal,
     );
 
     // Select account using the new SelectionModal UI
@@ -82,12 +92,14 @@ test.describe('Items - Create', () => {
       authedPage,
       'Select account',
       /Checking/i,
-      modal
+      modal,
     );
 
     // Switch to One-Time frequency to avoid date selection requirement
     // The schedule section may be collapsed - scroll to make it visible
-    const oneTimeTab = modal.locator('ion-segment-button').filter({ hasText: 'One-Time' });
+    const oneTimeTab = modal
+      .locator('ion-segment-button')
+      .filter({ hasText: 'One-Time' });
     await oneTimeTab.scrollIntoViewIfNeeded();
     if (await oneTimeTab.isVisible({ timeout: 2000 })) {
       // Use helper for reliable segment button click (Firefox needs special handling)
@@ -139,7 +151,10 @@ test.describe('Items - Edit', () => {
     await expect(itemsGrid).toBeVisible({ timeout: 10000 });
 
     // Click to select the Paycheck row first
-    const paycheckRow = itemsGrid.locator('.ag-row').filter({ hasText: 'Paycheck' }).first();
+    const paycheckRow = itemsGrid
+      .locator('.ag-row')
+      .filter({ hasText: 'Paycheck' })
+      .first();
     await paycheckRow.click();
 
     // Wait for Edit button to be enabled (reliable signal that selection registered)
@@ -178,7 +193,9 @@ test.describe('Items - Edit', () => {
     await expect(itemsGrid).toBeVisible({ timeout: 10000 });
 
     // Click on Paycheck row to select it
-    const paycheckRow = itemsGrid.locator('.ag-row').filter({ hasText: 'Paycheck' });
+    const paycheckRow = itemsGrid
+      .locator('.ag-row')
+      .filter({ hasText: 'Paycheck' });
     await paycheckRow.click();
 
     // Wait for Edit button to be enabled (reliable signal that selection registered)
@@ -226,7 +243,9 @@ test.describe('Items - Reorder', () => {
 });
 
 test.describe('Items - Schedule Management', () => {
-  test('should display schedule options in item edit modal', async ({ authedPage }) => {
+  test('should display schedule options in item edit modal', async ({
+    authedPage,
+  }) => {
     await authedPage.goto(`/tracker/budget/${TEST_BUDGET_ID}/setup/items`);
 
     const itemsGrid = authedPage.locator('[data-testid="items-data-grid"]');
@@ -234,7 +253,10 @@ test.describe('Items - Schedule Management', () => {
     await waitForGridToLoad(itemsGrid);
 
     // Select Paycheck row (seeded item with repeating schedule)
-    const paycheckRow = itemsGrid.locator('.ag-row').filter({ hasText: 'Paycheck' }).first();
+    const paycheckRow = itemsGrid
+      .locator('.ag-row')
+      .filter({ hasText: 'Paycheck' })
+      .first();
     await paycheckRow.click();
 
     // Open edit modal
@@ -251,7 +273,10 @@ test.describe('Items - Schedule Management', () => {
     await scheduleHeader.click();
 
     // Wait for accordion animation and verify schedule tabs are visible
-    const scheduleSegment = modal.locator('ion-segment-button').filter({ hasText: /Recurring|One-Time/i }).first();
+    const scheduleSegment = modal
+      .locator('ion-segment-button')
+      .filter({ hasText: /Recurring|One-Time/i })
+      .first();
     await expect(scheduleSegment).toBeVisible({ timeout: 3000 });
 
     // Close modal
@@ -259,7 +284,9 @@ test.describe('Items - Schedule Management', () => {
     await expect(modal).not.toBeVisible({ timeout: 5000 });
   });
 
-  test('should switch between recurring and one-time schedule types', async ({ authedPage }) => {
+  test('should switch between recurring and one-time schedule types', async ({
+    authedPage,
+  }) => {
     await authedPage.goto(`/tracker/budget/${TEST_BUDGET_ID}/setup/items`);
 
     const itemsGrid = authedPage.locator('[data-testid="items-data-grid"]');
@@ -273,8 +300,12 @@ test.describe('Items - Schedule Management', () => {
     await expect(modal).toBeVisible({ timeout: 5000 });
 
     // Find schedule type tabs
-    const oneTimeTab = modal.locator('ion-segment-button').filter({ hasText: 'One-Time' });
-    const recurringTab = modal.locator('ion-segment-button').filter({ hasText: 'Recurring' });
+    const oneTimeTab = modal
+      .locator('ion-segment-button')
+      .filter({ hasText: 'One-Time' });
+    const recurringTab = modal
+      .locator('ion-segment-button')
+      .filter({ hasText: 'Recurring' });
 
     // Verify both tabs exist
     await expect(oneTimeTab).toBeVisible({ timeout: 3000 });
@@ -283,18 +314,24 @@ test.describe('Items - Schedule Management', () => {
     // Switch to One-Time
     await oneTimeTab.scrollIntoViewIfNeeded();
     await clickIonSegmentButton(oneTimeTab);
-    await expect(oneTimeTab).toHaveClass(/segment-button-checked/, { timeout: 2000 });
+    await expect(oneTimeTab).toHaveClass(/segment-button-checked/, {
+      timeout: 2000,
+    });
 
     // Switch back to Recurring
     await clickIonSegmentButton(recurringTab);
-    await expect(recurringTab).toHaveClass(/segment-button-checked/, { timeout: 2000 });
+    await expect(recurringTab).toHaveClass(/segment-button-checked/, {
+      timeout: 2000,
+    });
 
     // Close modal
     await authedPage.getByRole('button', { name: 'Close' }).click();
     await expect(modal).not.toBeVisible({ timeout: 5000 });
   });
 
-  test('should display First payment # field for recurring schedules', async ({ authedPage }) => {
+  test('should display First payment # field for recurring schedules', async ({
+    authedPage,
+  }) => {
     await authedPage.goto(`/tracker/budget/${TEST_BUDGET_ID}/setup/items`);
 
     const itemsGrid = authedPage.locator('[data-testid="items-data-grid"]');
@@ -302,7 +339,10 @@ test.describe('Items - Schedule Management', () => {
     await waitForGridToLoad(itemsGrid);
 
     // Select Paycheck (has recurring schedule)
-    const paycheckRow = itemsGrid.locator('.ag-row').filter({ hasText: 'Paycheck' }).first();
+    const paycheckRow = itemsGrid
+      .locator('.ag-row')
+      .filter({ hasText: 'Paycheck' })
+      .first();
     await paycheckRow.click();
 
     const editButton = authedPage.getByRole('button', { name: 'Edit Item' });
@@ -318,7 +358,9 @@ test.describe('Items - Schedule Management', () => {
     await scheduleHeader.click();
 
     // Verify "First payment #" label is visible for recurring schedule
-    const firstPaymentLabel = modal.locator('ion-label').filter({ hasText: 'First payment #' });
+    const firstPaymentLabel = modal
+      .locator('ion-label')
+      .filter({ hasText: 'First payment #' });
     await expect(firstPaymentLabel).toBeVisible({ timeout: 3000 });
 
     // Verify there's an input for the starting position
@@ -330,7 +372,9 @@ test.describe('Items - Schedule Management', () => {
     await expect(modal).not.toBeVisible({ timeout: 5000 });
   });
 
-  test('should not display First payment # field for one-time schedules', async ({ authedPage }) => {
+  test('should not display First payment # field for one-time schedules', async ({
+    authedPage,
+  }) => {
     await authedPage.goto(`/tracker/budget/${TEST_BUDGET_ID}/setup/items`);
 
     const itemsGrid = authedPage.locator('[data-testid="items-data-grid"]');
@@ -344,13 +388,19 @@ test.describe('Items - Schedule Management', () => {
     await expect(modal).toBeVisible({ timeout: 5000 });
 
     // Switch to One-Time schedule
-    const oneTimeTab = modal.locator('ion-segment-button').filter({ hasText: 'One-Time' });
+    const oneTimeTab = modal
+      .locator('ion-segment-button')
+      .filter({ hasText: 'One-Time' });
     await oneTimeTab.scrollIntoViewIfNeeded();
     await clickIonSegmentButton(oneTimeTab);
-    await expect(oneTimeTab).toHaveClass(/segment-button-checked/, { timeout: 2000 });
+    await expect(oneTimeTab).toHaveClass(/segment-button-checked/, {
+      timeout: 2000,
+    });
 
     // Verify "First payment #" is NOT visible for one-time schedule
-    const firstPaymentLabel = modal.locator('ion-label').filter({ hasText: 'First payment #' });
+    const firstPaymentLabel = modal
+      .locator('ion-label')
+      .filter({ hasText: 'First payment #' });
     await expect(firstPaymentLabel).not.toBeVisible({ timeout: 2000 });
 
     // Close modal

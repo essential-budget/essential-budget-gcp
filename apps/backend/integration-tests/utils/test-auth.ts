@@ -10,7 +10,9 @@ import admin from 'firebase-admin';
 import { v4 as uuidv4 } from 'uuid';
 
 // Check if we should use emulator
-const USE_EMULATOR = process.env.FIREBASE_AUTH_EMULATOR_HOST || process.env.USE_FIREBASE_EMULATOR === 'true';
+const USE_EMULATOR =
+  process.env.FIREBASE_AUTH_EMULATOR_HOST ||
+  process.env.USE_FIREBASE_EMULATOR === 'true';
 
 // Initialize Firebase Admin if not already initialized
 if (!admin.apps.length) {
@@ -55,15 +57,16 @@ export interface TestUser {
 /**
  * Create a test user with a custom token
  */
-export async function createTestUser(options: {
-  email?: string;
-  displayName?: string;
-  customClaims?: Record<string, any>;
-} = {}): Promise<TestUser> {
+export async function createTestUser(
+  options: {
+    email?: string;
+    displayName?: string;
+    customClaims?: Record<string, any>;
+  } = {},
+): Promise<TestUser> {
   let uid = `test-${uuidv4()}`;
   const email = options.email || `test-${uid}@example.com`;
   const displayName = options.displayName || `Test User ${uid.slice(0, 8)}`;
-
 
   try {
     // Create or update the user in Firebase Auth
@@ -106,7 +109,9 @@ export async function createTestUser(options: {
     }
 
     // Create a custom token for testing
-    const customToken = await admin.auth().createCustomToken(uid, options.customClaims);
+    const customToken = await admin
+      .auth()
+      .createCustomToken(uid, options.customClaims);
 
     // Exchange custom token for ID token
     const idToken = await getIdToken(customToken);
@@ -115,7 +120,7 @@ export async function createTestUser(options: {
       uid,
       email,
       displayName,
-      token: idToken,  // Return ID token instead of custom token
+      token: idToken, // Return ID token instead of custom token
       customClaims: options.customClaims,
     };
   } catch (error) {
@@ -148,18 +153,25 @@ export async function createTestUsers(count: number = 3): Promise<TestUser[]> {
 /**
  * Clean up test users after tests
  */
-export async function cleanupTestUsers(users: (TestUser | undefined | null)[]): Promise<void> {
+export async function cleanupTestUsers(
+  users: (TestUser | undefined | null)[],
+): Promise<void> {
   // Filter out undefined/null users that may result from failed beforeAll
-  const validUsers = users.filter((user): user is TestUser => user != null && user.uid != null);
+  const validUsers = users.filter(
+    (user): user is TestUser => user != null && user.uid != null,
+  );
 
   if (validUsers.length === 0) {
     return;
   }
 
-  const deletePromises = validUsers.map(user =>
-    admin.auth().deleteUser(user.uid).catch(err => {
-      console.warn(`Failed to delete test user ${user.uid}:`, err.message);
-    })
+  const deletePromises = validUsers.map((user) =>
+    admin
+      .auth()
+      .deleteUser(user.uid)
+      .catch((err) => {
+        console.warn(`Failed to delete test user ${user.uid}:`, err.message);
+      }),
   );
 
   await Promise.all(deletePromises);
@@ -170,7 +182,7 @@ export async function cleanupTestUsers(users: (TestUser | undefined | null)[]): 
  */
 export function getAuthHeaders(user: TestUser): Record<string, string> {
   return {
-    'Authorization': `Bearer ${user.token}`,
+    Authorization: `Bearer ${user.token}`,
     'Content-Type': 'application/json',
   };
 }
@@ -182,7 +194,8 @@ export function getAuthHeaders(user: TestUser): Record<string, string> {
 export async function getIdToken(customToken: string): Promise<string> {
   // When using emulator, exchange custom token for ID token via emulator endpoint
   if (USE_EMULATOR) {
-    const emulatorHost = process.env.FIREBASE_AUTH_EMULATOR_HOST || 'localhost:9099';
+    const emulatorHost =
+      process.env.FIREBASE_AUTH_EMULATOR_HOST || 'localhost:9099';
     const url = `http://${emulatorHost}/identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken?key=fake-api-key`;
 
     try {
@@ -197,10 +210,12 @@ export async function getIdToken(customToken: string): Promise<string> {
 
       if (!response.ok) {
         const errorData = await response.text();
-        throw new Error(`Failed to exchange token: ${response.statusText} - ${errorData}`);
+        throw new Error(
+          `Failed to exchange token: ${response.statusText} - ${errorData}`,
+        );
       }
 
-      const data = await response.json() as { idToken: string };
+      const data = (await response.json()) as { idToken: string };
       return data.idToken;
     } catch (error) {
       console.error('Failed to exchange custom token for ID token:', error);
@@ -224,14 +239,14 @@ export async function getIdToken(customToken: string): Promise<string> {
           token: customToken,
           returnSecureToken: true,
         }),
-      }
+      },
     );
 
     if (!response.ok) {
       throw new Error(`Failed to exchange token: ${response.statusText}`);
     }
 
-    const data = await response.json() as { idToken: string };
+    const data = (await response.json()) as { idToken: string };
     return data.idToken;
   } catch (error) {
     console.error('Failed to exchange custom token for ID token:', error);
@@ -242,11 +257,13 @@ export async function getIdToken(customToken: string): Promise<string> {
 /**
  * Create a test user with a real ID token
  */
-export async function createAuthenticatedTestUser(options: {
-  email?: string;
-  displayName?: string;
-  customClaims?: Record<string, any>;
-} = {}): Promise<TestUser> {
+export async function createAuthenticatedTestUser(
+  options: {
+    email?: string;
+    displayName?: string;
+    customClaims?: Record<string, any>;
+  } = {},
+): Promise<TestUser> {
   const user = await createTestUser(options);
 
   // Try to get a real ID token
@@ -332,7 +349,8 @@ export async function clearEmulatorUsers(): Promise<void> {
     return;
   }
 
-  const emulatorHost = process.env.FIREBASE_AUTH_EMULATOR_HOST || 'localhost:9099';
+  const emulatorHost =
+    process.env.FIREBASE_AUTH_EMULATOR_HOST || 'localhost:9099';
   const projectId = admin.app().options.projectId || 'your-firebase-app';
 
   try {
@@ -341,7 +359,7 @@ export async function clearEmulatorUsers(): Promise<void> {
       `http://${emulatorHost}/emulator/v1/projects/${projectId}/accounts`,
       {
         method: 'DELETE',
-      }
+      },
     );
 
     if (!response.ok) {

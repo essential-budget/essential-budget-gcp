@@ -175,12 +175,22 @@ export class RecipeRepository extends BaseRepository<Recipe> {
   }
 
   /**
-   * Full-text search the budget's recipes by title/instructions (the stored
+   * Search the budget's recipes by title/instructions (the stored
    * `search_vector`) OR ingredient name, scoped to budgets the caller can read
    * (any accepted membership). Archived recipes are excluded. Title/instruction
-   * matches rank above ingredient-only matches. Uses `websearch_to_tsquery` so
-   * user free text (quoted phrases, OR, -negation) parses safely and never
-   * throws; an empty query returns nothing without a round-trip.
+   * matches rank above the substring/ingredient-only matches.
+   *
+   * Matching mirrors `fn_search_history`: whole-word full text via
+   * `websearch_to_tsquery` (so user free text - quoted phrases, OR, -negation -
+   * parses safely and never throws) PLUS an `ILIKE '%q%'` substring fallback, so
+   * partial words like "Pum" still find "Pumpkin Pie" (a tsquery lexeme alone
+   * never matches inside a longer word). An empty query returns nothing without a
+   * round-trip.
+   *
+   * The caller's readable, active rows are scoped FIRST (the `accessible` CTE,
+   * the budget_access RLS gate), so the text match only ever runs over recipes
+   * this user is allowed to see - the substring fallback can never read across
+   * budgets.
    */
   async searchRecipes(
     pgUserId: string,
@@ -189,25 +199,33 @@ export class RecipeRepository extends BaseRepository<Recipe> {
   ): Promise<Recipe[]> {
     const q = query.trim();
     if (!q) return [];
+    const like = `%${q}%`;
     const rows = await this.sqlClient<RecipeRow[]>`
-      SELECT r.*,
-             (SELECT count(*) FROM recipe_ingredients ri WHERE ri.recipe_id = r.id) AS ingredient_count
-      FROM recipes r
-      INNER JOIN budget_access ba ON ba.budget_id = r.budget_id
-      WHERE r.budget_id = ${budgetId}::uuid
-        AND ba.shared_with_user_id = ${pgUserId}::uuid
-        AND ba.accepted_at IS NOT NULL
-        AND r.archived = false
-        AND (
-          r.search_vector @@ websearch_to_tsquery('english', ${q})
-          OR EXISTS (
-            SELECT 1 FROM recipe_ingredients ri
-            WHERE ri.recipe_id = r.id
-              AND to_tsvector('english', ri.name) @@ websearch_to_tsquery('english', ${q})
-          )
+      WITH accessible AS (
+        SELECT r.*
+        FROM recipes r
+        INNER JOIN budget_access ba ON ba.budget_id = r.budget_id
+        WHERE r.budget_id = ${budgetId}::uuid
+          AND ba.shared_with_user_id = ${pgUserId}::uuid
+          AND ba.accepted_at IS NOT NULL
+          AND r.archived = false
+      )
+      SELECT a.*,
+             (SELECT count(*) FROM recipe_ingredients ri WHERE ri.recipe_id = a.id) AS ingredient_count
+      FROM accessible a
+      WHERE a.search_vector @@ websearch_to_tsquery('english', ${q})
+        OR a.title ILIKE ${like}
+        OR a.instructions ILIKE ${like}
+        OR EXISTS (
+          SELECT 1 FROM recipe_ingredients ri
+          WHERE ri.recipe_id = a.id
+            AND (
+              to_tsvector('english', ri.name) @@ websearch_to_tsquery('english', ${q})
+              OR ri.name ILIKE ${like}
+            )
         )
-      ORDER BY ts_rank(r.search_vector, websearch_to_tsquery('english', ${q})) DESC,
-               r.sort_order, r.created_at
+      ORDER BY ts_rank(a.search_vector, websearch_to_tsquery('english', ${q})) DESC,
+               a.sort_order, a.created_at
     `;
     return rows.map(rowToRecipe);
   }

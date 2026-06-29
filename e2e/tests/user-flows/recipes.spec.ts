@@ -71,7 +71,14 @@ test.describe('Recipes', () => {
     await expect(page.getByText(title)).toBeVisible({ timeout: 10000 });
 
     // --- OPEN RECIPE ---
-    await page.locator('ion-item').filter({ hasText: title }).first().click();
+    // Rows open via the explicit chevron button (the row body is reserved for
+    // the swipe-to-manage gesture), not a row-body tap.
+    await page
+      .locator('ion-item')
+      .filter({ hasText: title })
+      .first()
+      .getByRole('button', { name: `Open ${title}` })
+      .click();
     await expect(page.getByRole('button', { name: 'Edit recipe' })).toBeVisible(
       { timeout: 10000 },
     );

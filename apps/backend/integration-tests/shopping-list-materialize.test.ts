@@ -142,9 +142,26 @@ describe('materializeEntries (D16, end-to-end)', () => {
       fp: `fp-${randomUUID().slice(0, 8)}`,
     });
     await rcptRepo().insertLineItems(ownerId, budgetId, receipt!.id, [
-      { line: 1, raw: 'MILK', nm: 'milk', prod: 'milk', qty: 2, unit: 'gal', tot: 700, disc: false },
+      {
+        line: 1,
+        raw: 'MILK',
+        nm: 'milk',
+        prod: 'milk',
+        qty: 2,
+        unit: 'gal',
+        tot: 700,
+        disc: false,
+      },
       { line: 2, raw: '$2.00 OFF', tot: -200, disc: true }, // discount -> excluded
-      { line: 3, raw: 'BREAD', nm: 'bread', prod: 'bread', qty: 1, tot: 300, disc: false },
+      {
+        line: 3,
+        raw: 'BREAD',
+        nm: 'bread',
+        prod: 'bread',
+        qty: 1,
+        tot: 300,
+        disc: false,
+      },
     ]);
 
     const groups = [

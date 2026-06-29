@@ -98,7 +98,9 @@ test.describe('Receipt insights dashboard', () => {
 
     // A community chart (its own report under Receipts now) shows the opt-in
     // gate for a non-sharing viewer, never fabricated comparison numbers.
-    await strangerPage.goto(chartRoute(STRANGER_BUDGET_ID, 'community-savings'));
+    await strangerPage.goto(
+      chartRoute(STRANGER_BUDGET_ID, 'community-savings'),
+    );
     await expect(
       strangerPage.locator('[data-testid="community-gate-optin"]:visible'),
     ).toBeVisible({ timeout: 10000 });

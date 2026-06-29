@@ -70,7 +70,9 @@ describe('Resource Limits', () => {
       expect(response.data.budgetCreationUsage).toBeDefined();
       expect(response.data.budgetCreationUsage).toHaveProperty('used');
       expect(response.data.budgetCreationUsage).toHaveProperty('limit');
-      expect(response.data.budgetCreationUsage.limit).toBe(RESOURCE_LIMITS.BUDGETS_PER_MONTH_FREE);
+      expect(response.data.budgetCreationUsage.limit).toBe(
+        RESOURCE_LIMITS.BUDGETS_PER_MONTH_FREE,
+      );
     });
 
     it('premium user should have higher budget creation limit', async () => {
@@ -85,7 +87,9 @@ describe('Resource Limits', () => {
       });
 
       expect(response.status).toBe(200);
-      expect(response.data.budgetCreationUsage.limit).toBe(RESOURCE_LIMITS.BUDGETS_PER_MONTH_PREMIUM);
+      expect(response.data.budgetCreationUsage.limit).toBe(
+        RESOURCE_LIMITS.BUDGETS_PER_MONTH_PREMIUM,
+      );
     });
 
     it('free user should be able to create up to 3 budgets', async () => {
@@ -128,7 +132,9 @@ describe('Resource Limits', () => {
       });
 
       expect(response.status).toBe(200);
-      expect(response.data.budgetCreationUsage.used).toBe(RESOURCE_LIMITS.BUDGETS_PER_MONTH_FREE);
+      expect(response.data.budgetCreationUsage.used).toBe(
+        RESOURCE_LIMITS.BUDGETS_PER_MONTH_FREE,
+      );
     });
 
     it('deleting a budget should free up a creation slot', async () => {
@@ -154,7 +160,9 @@ describe('Resource Limits', () => {
       });
 
       expect(listResponse.status).toBe(200);
-      expect(listResponse.data.budgetCreationUsage.used).toBe(RESOURCE_LIMITS.BUDGETS_PER_MONTH_FREE - 1);
+      expect(listResponse.data.budgetCreationUsage.used).toBe(
+        RESOURCE_LIMITS.BUDGETS_PER_MONTH_FREE - 1,
+      );
 
       // Should now be able to create another budget
       const createResponse = await apiRequest<{ id: string }>({
@@ -281,7 +289,10 @@ describe('Resource Limits', () => {
     it('canceled user with future period end should still be premium', async () => {
       // Grant premium then set to canceled with future period end
       await db.grantPremiumByFirebaseUid(canceledUser.uid);
-      await db.setCanceledWithPeriodEnd(canceledUser.uid, new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)); // 30 days from now
+      await db.setCanceledWithPeriodEnd(
+        canceledUser.uid,
+        new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+      ); // 30 days from now
 
       const response = await apiRequest<{
         isPremium: boolean;
@@ -301,7 +312,10 @@ describe('Resource Limits', () => {
 
     it('canceled user with past period end should not be premium', async () => {
       // Set period end in the past
-      await db.setCanceledWithPeriodEnd(canceledUser.uid, new Date(Date.now() - 24 * 60 * 60 * 1000)); // yesterday
+      await db.setCanceledWithPeriodEnd(
+        canceledUser.uid,
+        new Date(Date.now() - 24 * 60 * 60 * 1000),
+      ); // yesterday
 
       const response = await apiRequest<{
         isPremium: boolean;

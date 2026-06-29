@@ -6,10 +6,7 @@
  */
 
 import { test, expect } from '../../fixtures/auth.fixture';
-import {
-  TEST_BUDGET_ID,
-  STRANGER_BUDGET_ID,
-} from '../../fixtures/test-users';
+import { TEST_BUDGET_ID, STRANGER_BUDGET_ID } from '../../fixtures/test-users';
 import { waitForModalInteractive } from '../../utils/test-helpers';
 import type { Page } from '@playwright/test';
 
@@ -17,7 +14,7 @@ async function openReports(page: Page, budgetId: string): Promise<void> {
   await page.goto(`/tracker/budget/${budgetId}/reports`);
   await expect(page.locator('ion-tab-button[tab="reports"]')).toHaveClass(
     /tab-selected/,
-    { timeout: 15000 }
+    { timeout: 15000 },
   );
 }
 
@@ -31,7 +28,11 @@ async function selectChart(page: Page, chartName: string): Promise<void> {
     .click();
   const modal = page.locator('ion-modal.show-modal').last();
   await waitForModalInteractive(modal);
-  await modal.locator('ion-item').filter({ hasText: chartName }).first().click();
+  await modal
+    .locator('ion-item')
+    .filter({ hasText: chartName })
+    .first()
+    .click();
   await expect(modal).not.toBeVisible({ timeout: 5000 });
 }
 
@@ -61,7 +62,7 @@ test.describe('Reports', () => {
         authedPage
           .locator('.chart-full-container svg')
           .filter({ visible: true })
-          .first()
+          .first(),
       ).toBeVisible({ timeout: 20000 });
     }
   });
@@ -104,10 +105,10 @@ test.describe('Reports', () => {
       strangerPage
         .locator('.charts-empty-state')
         .filter({ visible: true })
-        .first()
+        .first(),
     ).toBeVisible({ timeout: 20000 });
     await expect(
-      strangerPage.getByText('No Data Available').first()
+      strangerPage.getByText('No Data Available').first(),
     ).toBeVisible();
   });
 });

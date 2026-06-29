@@ -12,14 +12,18 @@
 
 import { describe, it, expect, beforeAll, afterAll } from 'bun:test';
 import { createTestUser, cleanupTestUsers } from './utils/test-auth';
-import { apiRequest, setUsernameForTestUser, acceptBudgetInvite, db } from './utils/test-helpers';
+import {
+  apiRequest,
+  setUsernameForTestUser,
+  acceptBudgetInvite,
+  db,
+} from './utils/test-helpers';
 import type { TestUser } from './utils/test-auth';
 
 // Mock AI provider is automatically used in test/CI environments
 // See: apps/backend/src/lib/ai-providers/provider.factory.ts
 
 describe('AI Transaction Matching (/api/budgets/match-transactions)', () => {
-
   let owner: TestUser;
   let outsider: TestUser;
   let budgetId: string;
@@ -29,10 +33,8 @@ describe('AI Transaction Matching (/api/budgets/match-transactions)', () => {
     // Clean up leftover test users from previous runs
     await db.cleanupTestUsers();
 
-
     owner = await createTestUser({ displayName: 'Budget Owner' });
     outsider = await createTestUser({ displayName: 'Outsider' });
-
 
     // Set username (required before sharing budgets)
     await setUsernameForTestUser(owner);
@@ -59,7 +61,6 @@ describe('AI Transaction Matching (/api/budgets/match-transactions)', () => {
       body: { nm: 'Test Account', bal: 100000, sort: 1 },
     });
     _accountId = accountRes.data.id;
-
   });
 
   afterAll(async () => {
@@ -69,7 +70,6 @@ describe('AI Transaction Matching (/api/budgets/match-transactions)', () => {
 
   describe('Access Control', () => {
     it('should deny access to users who do not own the budget', async () => {
-
       const response = await apiRequest({
         method: 'POST',
         path: '/api/budgets/match-transactions',
@@ -80,7 +80,8 @@ describe('AI Transaction Matching (/api/budgets/match-transactions)', () => {
           accountSections: [
             {
               accountName: 'Test Account',
-              content: 'Date,Description,Amount,Hash\n2025-01-15,Test,-50.00,abc123',
+              content:
+                'Date,Description,Amount,Hash\n2025-01-15,Test,-50.00,abc123',
               scheduledItemEvents: [],
             },
           ],
@@ -90,11 +91,9 @@ describe('AI Transaction Matching (/api/budgets/match-transactions)', () => {
       expect(response.status).toBe(403);
       // HTTPException returns plain text, not JSON
       expect(JSON.stringify(response.data)).toContain('Access denied');
-
     });
 
     it('should deny access with non-existent budget ID', async () => {
-
       const fakeBudgetId = '00000000-0000-0000-0000-000000000000';
 
       const response = await apiRequest({
@@ -107,7 +106,8 @@ describe('AI Transaction Matching (/api/budgets/match-transactions)', () => {
           accountSections: [
             {
               accountName: 'Test Account',
-              content: 'Date,Description,Amount,Hash\n2025-01-15,Test,-50.00,abc123',
+              content:
+                'Date,Description,Amount,Hash\n2025-01-15,Test,-50.00,abc123',
               scheduledItemEvents: [],
             },
           ],
@@ -115,11 +115,9 @@ describe('AI Transaction Matching (/api/budgets/match-transactions)', () => {
       });
 
       expect(response.status).toBe(403);
-
     });
 
     it('should require authentication', async () => {
-
       const response = await apiRequest({
         method: 'POST',
         path: '/api/budgets/match-transactions',
@@ -132,13 +130,11 @@ describe('AI Transaction Matching (/api/budgets/match-transactions)', () => {
       });
 
       expect(response.status).toBe(401);
-
     });
   });
 
   describe('Input Validation', () => {
     it('should require budgetId', async () => {
-
       const response = await apiRequest({
         method: 'POST',
         path: '/api/budgets/match-transactions',
@@ -148,7 +144,8 @@ describe('AI Transaction Matching (/api/budgets/match-transactions)', () => {
           accountSections: [
             {
               accountName: 'Test Account',
-              content: 'Date,Description,Amount,Hash\n2025-01-15,Test,-50.00,abc123',
+              content:
+                'Date,Description,Amount,Hash\n2025-01-15,Test,-50.00,abc123',
               scheduledItemEvents: [],
             },
           ],
@@ -159,11 +156,9 @@ describe('AI Transaction Matching (/api/budgets/match-transactions)', () => {
       // Zod validation returns type-level error messages
       const errorText = JSON.stringify(response.data);
       expect(errorText).toContain('Invalid request');
-
     });
 
     it('should require accountSections array', async () => {
-
       const response = await apiRequest({
         method: 'POST',
         path: '/api/budgets/match-transactions',
@@ -179,13 +174,11 @@ describe('AI Transaction Matching (/api/budgets/match-transactions)', () => {
       // Zod validation returns type-level error messages
       const errorText = JSON.stringify(response.data);
       expect(errorText).toContain('Invalid request');
-
     });
   });
 
   describe('Server-Side Duplicate Filtering', () => {
     it('should filter out transactions with hashes already in database', async () => {
-
       // First, insert a transaction hash directly into the database
       const existingHash = 'a'.repeat(64); // 64-char hex string
 
@@ -243,11 +236,9 @@ describe('AI Transaction Matching (/api/budgets/match-transactions)', () => {
         path: `/api/budgets/${budgetId}/items/${testItemId}`,
         user: owner,
       });
-
     });
 
     it('should return early when all transactions are duplicates', async () => {
-
       // Create an item and resolve a transaction to store the hash
       const itemRes = await apiRequest<{ id: string }>({
         method: 'POST',
@@ -280,7 +271,7 @@ describe('AI Transaction Matching (/api/budgets/match-transactions)', () => {
               eventDueDate: new Date().toISOString(),
               isTracking: false,
               transaction: {
-                amount: -50.00,
+                amount: -50.0,
                 date: '2025-01-15',
                 description: 'DUPLICATE TEST TX',
                 hash: duplicateHash,
@@ -332,7 +323,6 @@ describe('AI Transaction Matching (/api/budgets/match-transactions)', () => {
 
   describe('AI Transaction Matching (Mocked)', () => {
     it('should successfully process transactions with mocked AI', async () => {
-
       const response = await apiRequest<{
         success: boolean;
         data: unknown[];
@@ -364,11 +354,9 @@ describe('AI Transaction Matching (/api/budgets/match-transactions)', () => {
       if (response.data.model) {
         expect(response.data.model).toContain('mock');
       }
-
     });
 
     it('should handle empty accountSections gracefully', async () => {
-
       const response = await apiRequest({
         method: 'POST',
         path: '/api/budgets/match-transactions',
@@ -382,7 +370,6 @@ describe('AI Transaction Matching (/api/budgets/match-transactions)', () => {
 
       // Should either succeed with empty matches or return appropriate error
       expect([200, 400]).toContain(response.status);
-
     });
   });
 
@@ -435,7 +422,6 @@ describe('AI Transaction Matching (/api/budgets/match-transactions)', () => {
     });
 
     it('should allow viewer to use AI matching on shared budget', async () => {
-
       const response = await apiRequest({
         method: 'POST',
         path: '/api/budgets/match-transactions',
@@ -455,11 +441,9 @@ describe('AI Transaction Matching (/api/budgets/match-transactions)', () => {
       });
 
       expect(response.status).toBe(200);
-
     });
 
     it('should allow editor to use AI matching on shared budget', async () => {
-
       const response = await apiRequest({
         method: 'POST',
         path: '/api/budgets/match-transactions',
@@ -479,7 +463,6 @@ describe('AI Transaction Matching (/api/budgets/match-transactions)', () => {
       });
 
       expect(response.status).toBe(200);
-
     });
   });
 });

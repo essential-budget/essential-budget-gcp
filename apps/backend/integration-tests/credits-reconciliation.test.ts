@@ -39,7 +39,9 @@ describe('Credits Reconciliation Endpoints (/api/credits)', () => {
   beforeAll(async () => {
     await db.cleanupTestUsers();
 
-    testUser = await createTestUser({ displayName: 'Reconciliation Test User' });
+    testUser = await createTestUser({
+      displayName: 'Reconciliation Test User',
+    });
     otherUser = await createTestUser({ displayName: 'Other User' });
 
     await setUsernameForTestUser(testUser);
@@ -368,7 +370,7 @@ describe('Credits Reconciliation Endpoints (/api/credits)', () => {
         ORDER BY source
       `;
       expect(beforeRevoke).toHaveLength(2);
-      expect(beforeRevoke.every(p => p.revoked_at === null)).toBe(true);
+      expect(beforeRevoke.every((p) => p.revoked_at === null)).toBe(true);
 
       // Call revokeBonusCreditsForUser (simulates subscription cancel)
       const revokeResult = await testDb`
@@ -445,7 +447,7 @@ describe('Credits Reconciliation Endpoints (/api/credits)', () => {
         FROM credit_packs
         WHERE transaction_id IN (${purchasedTxnId}, ${bonusTxnId})
       `;
-      expect(packs.every(p => p.revoked_at !== null)).toBe(true);
+      expect(packs.every((p) => p.revoked_at !== null)).toBe(true);
     });
   });
 });

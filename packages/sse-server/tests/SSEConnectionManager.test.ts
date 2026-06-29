@@ -643,7 +643,9 @@ describe('SSEConnectionManager', () => {
     });
   });
   describe('closeAllForUser / user:disabled handling', () => {
-    function createClosableStream(): StreamWriter & { close: ReturnType<typeof vi.fn> } {
+    function createClosableStream(): StreamWriter & {
+      close: ReturnType<typeof vi.fn>;
+    } {
       return {
         writeSSE: vi.fn().mockResolvedValue(undefined),
         onAbort: vi.fn(),
@@ -776,4 +778,3 @@ describe('SSEConnectionManager', () => {
     });
   });
 });
-

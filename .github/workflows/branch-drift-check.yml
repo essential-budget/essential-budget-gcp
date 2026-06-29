@@ -5,12 +5,12 @@ name: Branch Drift Check
 
 on:
   schedule:
-    - cron: '0 14 * * 1'   # 14:00 UTC every Monday
+    - cron: '0 14 * * 1' # 14:00 UTC every Monday
   workflow_dispatch:
 
 permissions:
   contents: read
-  issues: write   # to open a tracking issue when drift is detected
+  issues: write # to open a tracking issue when drift is detected
 
 env:
   DRIFT_THRESHOLD: 5

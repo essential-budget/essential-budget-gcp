@@ -62,7 +62,9 @@ async function shutdown(code: number): Promise<never> {
   process.exit(code);
 }
 
-async function fetchUserState(email: string): Promise<UserPremiumState | undefined> {
+async function fetchUserState(
+  email: string,
+): Promise<UserPremiumState | undefined> {
   const [user] = await sql<UserPremiumState[]>`
     SELECT id, email, manual_premium_override, manual_premium_reason,
            manual_premium_set_at, manual_premium_set_by
@@ -79,7 +81,10 @@ function describeState(user: UserPremiumState): string {
 }
 
 /** Preview a grant/revoke target. Returns false when the user does not exist. */
-async function previewTarget(email: string, plannedAction: string): Promise<boolean> {
+async function previewTarget(
+  email: string,
+  plannedAction: string,
+): Promise<boolean> {
   const user = await fetchUserState(email);
   if (!user) {
     console.error(`❌ No user found with email: ${email}`);
@@ -92,41 +97,68 @@ async function previewTarget(email: string, plannedAction: string): Promise<bool
   return true;
 }
 
-async function runGrant(request: Extract<PremiumCliRequest, { command: 'grant' }>): Promise<number> {
+async function runGrant(
+  request: Extract<PremiumCliRequest, { command: 'grant' }>,
+): Promise<number> {
   console.log('────────────────────────────────────────');
   let missing = 0;
   for (const email of request.emails) {
-    if (!(await previewTarget(email, `grant manual premium (reason: "${request.reason}", by: ${request.grantedBy})`))) {
+    if (
+      !(await previewTarget(
+        email,
+        `grant manual premium (reason: "${request.reason}", by: ${request.grantedBy})`,
+      ))
+    ) {
       missing++;
     }
   }
   if (missing > 0) {
-    console.error(`\n❌ ${missing} email(s) did not match a user. Nothing was written. Fix the list and re-run.`);
+    console.error(
+      `\n❌ ${missing} email(s) did not match a user. Nothing was written. Fix the list and re-run.`,
+    );
     return 1;
   }
 
   if (!request.execute) {
-    console.log('\n🔎 Dry run - nothing written. Re-run with --execute to apply.');
+    console.log(
+      '\n🔎 Dry run - nothing written. Re-run with --execute to apply.',
+    );
     return 0;
   }
 
   let failures = 0;
   for (const email of request.emails) {
     try {
-      const [row] = await sql<Array<{ user_id: string; email: string; previous_status: string; new_status: string; message: string }>>`
+      const [row] = await sql<
+        Array<{
+          user_id: string;
+          email: string;
+          previous_status: string;
+          new_status: string;
+          message: string;
+        }>
+      >`
         SELECT * FROM fn_grant_manual_premium(${email}, ${request.reason}, ${request.grantedBy})
       `;
-      console.log(`✅ ${row.email}: ${row.previous_status} -> ${row.new_status} (${row.message})`);
+      console.log(
+        `✅ ${row.email}: ${row.previous_status} -> ${row.new_status} (${row.message})`,
+      );
     } catch (error) {
       failures++;
-      console.error(`❌ ${email}: ${error instanceof Error ? error.message : String(error)}`);
+      console.error(
+        `❌ ${email}: ${error instanceof Error ? error.message : String(error)}`,
+      );
     }
   }
-  console.log(`\nGranted ${request.emails.length - failures}/${request.emails.length} user(s).`);
+  console.log(
+    `\nGranted ${request.emails.length - failures}/${request.emails.length} user(s).`,
+  );
   return failures > 0 ? 1 : 0;
 }
 
-async function runRevoke(request: Extract<PremiumCliRequest, { command: 'revoke' }>): Promise<number> {
+async function runRevoke(
+  request: Extract<PremiumCliRequest, { command: 'revoke' }>,
+): Promise<number> {
   console.log('────────────────────────────────────────');
   const user = await fetchUserState(request.email);
   if (!user) {
@@ -138,16 +170,22 @@ async function runRevoke(request: Extract<PremiumCliRequest, { command: 'revoke'
   if (!user.manual_premium_override) {
     console.log('Planned: nothing to do - no manual override is set');
   } else {
-    console.log('Planned: remove the manual override (an active Stripe subscription, if any, keeps premium)');
+    console.log(
+      'Planned: remove the manual override (an active Stripe subscription, if any, keeps premium)',
+    );
   }
   console.log('────────────────────────────────────────');
 
   if (!request.execute) {
-    console.log('\n🔎 Dry run - nothing written. Re-run with --execute to apply.');
+    console.log(
+      '\n🔎 Dry run - nothing written. Re-run with --execute to apply.',
+    );
     return 0;
   }
 
-  const [row] = await sql<Array<{ user_id: string; email: string; message: string }>>`
+  const [row] = await sql<
+    Array<{ user_id: string; email: string; message: string }>
+  >`
     SELECT * FROM fn_revoke_manual_premium(${request.email})
   `;
   console.log(`✅ ${row.email}: ${row.message}`);
@@ -155,23 +193,27 @@ async function runRevoke(request: Extract<PremiumCliRequest, { command: 'revoke'
 }
 
 async function runList(): Promise<number> {
-  const rows = await sql<Array<{
-    user_id: string;
-    email: string;
-    has_active_subscription: boolean;
-    reason: string | null;
-    granted_at: Date | null;
-    granted_by: string | null;
-  }>>`SELECT * FROM fn_list_manual_premium_users()`;
+  const rows = await sql<
+    Array<{
+      user_id: string;
+      email: string;
+      has_active_subscription: boolean;
+      reason: string | null;
+      granted_at: Date | null;
+      granted_by: string | null;
+    }>
+  >`SELECT * FROM fn_list_manual_premium_users()`;
 
   console.log('────────────────────────────────────────');
   if (rows.length === 0) {
     console.log('No users with manual premium access.');
   } else {
     for (const row of rows) {
-      const stripe = row.has_active_subscription ? 'also has active subscription' : 'manual only';
+      const stripe = row.has_active_subscription
+        ? 'also has active subscription'
+        : 'manual only';
       console.log(
-        `${row.email}  (${stripe})  since ${row.granted_at?.toISOString() ?? 'unknown'} by ${row.granted_by ?? 'unknown'}  "${row.reason ?? ''}"`
+        `${row.email}  (${stripe})  since ${row.granted_at?.toISOString() ?? 'unknown'} by ${row.granted_by ?? 'unknown'}  "${row.reason ?? ''}"`,
       );
     }
     console.log(`\n${rows.length} user(s) with manual premium access.`);

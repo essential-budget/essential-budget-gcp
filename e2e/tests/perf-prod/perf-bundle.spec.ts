@@ -14,7 +14,10 @@ import { test, expect } from '../../fixtures/auth.fixture';
 import { TEST_BUDGET_ID } from '../../fixtures/test-users';
 import { createApiClient } from '../../utils/api-factory';
 import { monitorRequests } from '../../utils/network-capture';
-import { waitForGridToLoad, waitForModalInteractive } from '../../utils/test-helpers';
+import {
+  waitForGridToLoad,
+  waitForModalInteractive,
+} from '../../utils/test-helpers';
 
 test.use({ serviceWorkers: 'block' });
 
@@ -30,7 +33,8 @@ test.describe('Bundle laziness (production build)', () => {
     const requestTimes = new Map<string, number>();
     let loginResponseAt = 0;
     authedPage.on('request', (r) => {
-      if (/\/api\/users\/login/.test(r.url())) requestTimes.set('login', Date.now());
+      if (/\/api\/users\/login/.test(r.url()))
+        requestTimes.set('login', Date.now());
       if (/\/api\/users\/bootstrap/.test(r.url()))
         requestTimes.set('bootstrap', Date.now());
     });
@@ -45,7 +49,7 @@ test.describe('Bundle laziness (production build)', () => {
     await expect(authedPage.locator('ion-app')).toBeVisible({ timeout: 30000 });
     await authedPage.waitForResponse(
       (r) => /\/api\/users\/bootstrap/.test(r.url()) && r.ok(),
-      { timeout: 20000 }
+      { timeout: 20000 },
     );
     await authedPage.waitForTimeout(2000); // settle at idle
 
@@ -56,7 +60,7 @@ test.describe('Bundle laziness (production build)', () => {
     expect(loginResponseAt).toBeGreaterThan(0);
     expect(
       requestTimes.get('bootstrap')! <= loginResponseAt,
-      'bootstrap must start before the login response lands (parallel boot)'
+      'bootstrap must start before the login response lands (parallel boot)',
     ).toBe(true);
 
     // Interactive without the heavy lazy chunks (F-H1/F-H2/F-H3 smoke)
@@ -67,13 +71,15 @@ test.describe('Bundle laziness (production build)', () => {
     // Entering the first grid page is what pulls in ag-grid (F-H2)
     await authedPage.goto('/tracker/budgets');
     await expect(
-      authedPage.locator('[data-testid="budgets-data-grid"]')
+      authedPage.locator('[data-testid="budgets-data-grid"]'),
     ).toBeVisible({ timeout: 15000 });
     monitor.expectSome(AG_GRID_CHUNK, 'ag-grid chunk on the first grid page');
     monitor.dispose();
   });
 
-  test('excel chunk loads on first export only (F-H1)', async ({ authedPage }) => {
+  test('excel chunk loads on first export only (F-H1)', async ({
+    authedPage,
+  }) => {
     const monitor = monitorRequests(authedPage);
 
     await authedPage.goto(`/tracker/budget/${TEST_BUDGET_ID}/planner`);
@@ -154,7 +160,7 @@ test.describe('Bundle laziness (production build)', () => {
       const monitor = monitorRequests(authedPage);
       await authedPage.goto(`/tracker/budget/${TEST_BUDGET_ID}/setup/accounts`);
       const accountsGrid = authedPage.locator(
-        '[data-testid="accounts-data-grid"]'
+        '[data-testid="accounts-data-grid"]',
       );
       await expect(accountsGrid).toBeVisible({ timeout: 15000 });
 

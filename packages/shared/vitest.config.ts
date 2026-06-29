@@ -12,13 +12,13 @@ export default defineConfig({
         'dist/',
         '*.config.ts',
         '**/*.test.ts',
-        '**/__tests__/**'
-      ]
-    }
+        '**/__tests__/**',
+      ],
+    },
   },
   resolve: {
     alias: {
-      '@': '/src'
-    }
-  }
+      '@': '/src',
+    },
+  },
 });

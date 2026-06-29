@@ -20,7 +20,6 @@ import type { Budget } from '@my-eb-app/shared';
 const reporter = new TestReporter();
 
 export async function testBudgetEndpoints(): Promise<void> {
-
   // const testUsers: TestUser[] = [];
 
   try {

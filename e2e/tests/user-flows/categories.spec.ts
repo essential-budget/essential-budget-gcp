@@ -28,9 +28,15 @@ test.describe('Categories - View', () => {
     await authedPage.waitForLoadState('domcontentloaded');
 
     // Should see parent categories (using SortableTree component)
-    await expect(authedPage.locator('.tree-container').filter({ hasText: 'Income' })).toBeVisible({ timeout: 10000 });
-    await expect(authedPage.locator('.tree-container').filter({ hasText: 'Expenses' })).toBeVisible();
-    await expect(authedPage.locator('.tree-container').filter({ hasText: 'Transfers' })).toBeVisible();
+    await expect(
+      authedPage.locator('.tree-container').filter({ hasText: 'Income' }),
+    ).toBeVisible({ timeout: 10000 });
+    await expect(
+      authedPage.locator('.tree-container').filter({ hasText: 'Expenses' }),
+    ).toBeVisible();
+    await expect(
+      authedPage.locator('.tree-container').filter({ hasText: 'Transfers' }),
+    ).toBeVisible();
   });
 
   test('should navigate between setup tabs', async ({ authedPage }) => {
@@ -40,7 +46,9 @@ test.describe('Categories - View', () => {
     await authedPage.waitForLoadState('domcontentloaded');
 
     // Wait for category tree to confirm page is loaded
-    await expect(authedPage.locator('.tree-container')).toBeVisible({ timeout: 10000 });
+    await expect(authedPage.locator('.tree-container')).toBeVisible({
+      timeout: 10000,
+    });
 
     // Navigate to Items (use segment button value selector for specificity)
     await authedPage.locator('ion-segment-button[value="items"]').click();
@@ -68,14 +76,23 @@ test.describe('Categories - Create', () => {
 
     // Fill in category name with unique timestamp to avoid duplicates
     const categoryName = `E2E Test Category ${Date.now()}`;
-    await modal.locator('ion-input[placeholder="Enter category name"] input').fill(categoryName);
+    await modal
+      .locator('ion-input[placeholder="Enter category name"] input')
+      .fill(categoryName);
 
     // Select type (Expense) - may not be required if defaulted
     const typeSelect = modal.locator('ion-select').first();
     if (await typeSelect.isVisible()) {
-      const alertDialog = await clickIonSelectAndWaitForDialog(authedPage, typeSelect);
+      const alertDialog = await clickIonSelectAndWaitForDialog(
+        authedPage,
+        typeSelect,
+      );
       // Click the Expense radio option
-      await alertDialog.locator('ion-radio, button').filter({ hasText: 'Expense' }).first().click();
+      await alertDialog
+        .locator('ion-radio, button')
+        .filter({ hasText: 'Expense' })
+        .first()
+        .click();
       // Click OK to confirm selection
       await alertDialog.locator('button').filter({ hasText: 'OK' }).click();
     }
@@ -87,7 +104,9 @@ test.describe('Categories - Create', () => {
     await expect(modal).not.toBeVisible({ timeout: 5000 });
 
     // Verify category appears in tree
-    await expect(authedPage.locator('.tree-container').filter({ hasText: categoryName })).toBeVisible({ timeout: 5000 });
+    await expect(
+      authedPage.locator('.tree-container').filter({ hasText: categoryName }),
+    ).toBeVisible({ timeout: 5000 });
   });
 
   test('should validate category name is required', async ({ authedPage }) => {
@@ -122,8 +141,13 @@ test.describe('Categories - Edit', () => {
 
     // Find the Income category ROW in the tree. Scope to .tree-item: the
     // type-section header above the tree is also labeled "Income".
-    await expect(authedPage.locator('.tree-container')).toBeVisible({ timeout: 15000 });
-    const incomeItem = authedPage.locator('.tree-item').getByText('Income', { exact: true }).first();
+    await expect(authedPage.locator('.tree-container')).toBeVisible({
+      timeout: 15000,
+    });
+    const incomeItem = authedPage
+      .locator('.tree-item')
+      .getByText('Income', { exact: true })
+      .first();
     await incomeItem.scrollIntoViewIfNeeded();
     await incomeItem.dblclick({ force: true });
 
@@ -133,14 +157,18 @@ test.describe('Categories - Edit', () => {
 
     // Verify we're in edit mode (StandardModalLayout renders the title in
     // the EBToolbar, not ion-title)
-    await expect(modal.getByText(/Edit Category|View Category/).first()).toBeVisible();
+    await expect(
+      modal.getByText(/Edit Category|View Category/).first(),
+    ).toBeVisible();
 
     // Close without changes
     await authedPage.getByRole('button', { name: 'Close' }).click();
     await expect(modal).not.toBeVisible({ timeout: 5000 });
   });
 
-  test('should edit category via toolbar edit button', async ({ authedPage }) => {
+  test('should edit category via toolbar edit button', async ({
+    authedPage,
+  }) => {
     await authedPage.goto(`/tracker/budget/${TEST_BUDGET_ID}/setup/categories`);
 
     // Wait for page to load
@@ -148,13 +176,20 @@ test.describe('Categories - Edit', () => {
 
     // Click to select a category ROW (scope to .tree-item: the type-section
     // header above the tree is also labeled "Income")
-    await expect(authedPage.locator('.tree-container')).toBeVisible({ timeout: 15000 });
-    const incomeItem = authedPage.locator('.tree-item').getByText('Income', { exact: true }).first();
+    await expect(authedPage.locator('.tree-container')).toBeVisible({
+      timeout: 15000,
+    });
+    const incomeItem = authedPage
+      .locator('.tree-item')
+      .getByText('Income', { exact: true })
+      .first();
     await incomeItem.scrollIntoViewIfNeeded();
     await incomeItem.click();
 
     // Wait for edit button to become enabled (indicates selection registered)
-    const editButton = authedPage.getByRole('button', { name: 'Edit Category' });
+    const editButton = authedPage.getByRole('button', {
+      name: 'Edit Category',
+    });
     await expect(editButton).toBeEnabled({ timeout: 5000 });
 
     // Click edit button in toolbar
@@ -176,10 +211,15 @@ test.describe('Categories - Edit', () => {
     await authedPage.waitForLoadState('domcontentloaded');
 
     // Wait for tree to be visible
-    await expect(authedPage.locator('.tree-container')).toBeVisible({ timeout: 15000 });
+    await expect(authedPage.locator('.tree-container')).toBeVisible({
+      timeout: 15000,
+    });
 
     // First create a category to rename
-    const addCategoryBtn = authedPage.getByRole('button', { name: 'Add Category', exact: true });
+    const addCategoryBtn = authedPage.getByRole('button', {
+      name: 'Add Category',
+      exact: true,
+    });
     await expect(addCategoryBtn).toBeEnabled({ timeout: 5000 });
     await addCategoryBtn.click();
 
@@ -188,13 +228,23 @@ test.describe('Categories - Edit', () => {
 
     // Use unique name to avoid duplicates
     const tempCategoryName = `Temp Category ${Date.now()}`;
-    await createModal.locator('ion-input[placeholder="Enter category name"] input').first().fill(tempCategoryName);
+    await createModal
+      .locator('ion-input[placeholder="Enter category name"] input')
+      .first()
+      .fill(tempCategoryName);
 
     // Select type if required
     const typeSelect = createModal.locator('ion-select').first();
     if (await typeSelect.isVisible()) {
-      const alertDialog = await clickIonSelectAndWaitForDialog(authedPage, typeSelect);
-      await alertDialog.locator('ion-radio, button').filter({ hasText: 'Expense' }).first().click();
+      const alertDialog = await clickIonSelectAndWaitForDialog(
+        authedPage,
+        typeSelect,
+      );
+      await alertDialog
+        .locator('ion-radio, button')
+        .filter({ hasText: 'Expense' })
+        .first()
+        .click();
       await alertDialog.locator('button').filter({ hasText: 'OK' }).click();
     }
 
@@ -202,19 +252,27 @@ test.describe('Categories - Edit', () => {
     await expect(createModal).not.toBeVisible({ timeout: 10000 });
 
     // Wait for category to appear
-    await expect(authedPage.locator('.tree-container').filter({ hasText: tempCategoryName })).toBeVisible({ timeout: 10000 });
+    await expect(
+      authedPage
+        .locator('.tree-container')
+        .filter({ hasText: tempCategoryName }),
+    ).toBeVisible({ timeout: 10000 });
 
     // Now edit it - double-click on the category text to open edit modal
     // Use retry loop because tree may re-render and detach elements
     for (let attempt = 0; attempt < 3; attempt++) {
-      const tempItem = authedPage.locator('.tree-container').getByText(tempCategoryName, { exact: true }).first();
+      const tempItem = authedPage
+        .locator('.tree-container')
+        .getByText(tempCategoryName, { exact: true })
+        .first();
       try {
         await expect(tempItem).toBeAttached({ timeout: 2000 });
         await tempItem.scrollIntoViewIfNeeded();
         await tempItem.dblclick({ force: true });
         break; // Success
       } catch {
-        if (attempt === 2) throw new Error(`Failed to double-click category after 3 attempts`);
+        if (attempt === 2)
+          throw new Error(`Failed to double-click category after 3 attempts`);
         await authedPage.waitForTimeout(500); // Wait for tree to stabilize
       }
     }
@@ -224,13 +282,17 @@ test.describe('Categories - Edit', () => {
 
     // Change name to unique value (target native input)
     const renamedCategoryName = `Renamed Category ${Date.now()}`;
-    const nameInput = editModal.locator('ion-input[placeholder="Enter category name"] input').first();
+    const nameInput = editModal
+      .locator('ion-input[placeholder="Enter category name"] input')
+      .first();
     await nameInput.clear();
     await nameInput.fill(renamedCategoryName);
 
     // Wait for PUT/PATCH API response when saving
     await Promise.all([
-      authedPage.waitForResponse((resp) => resp.url().includes('/categor') && resp.status() === 200),
+      authedPage.waitForResponse(
+        (resp) => resp.url().includes('/categor') && resp.status() === 200,
+      ),
       clickSaveButton(editModal),
     ]);
     await expect(editModal).not.toBeVisible({ timeout: 20000 });
@@ -239,14 +301,20 @@ test.describe('Categories - Edit', () => {
     await authedPage.waitForTimeout(500);
 
     // Verify name changed
-    await expect(authedPage.locator('.tree-container').filter({ hasText: renamedCategoryName })).toBeVisible({ timeout: 15000 });
+    await expect(
+      authedPage
+        .locator('.tree-container')
+        .filter({ hasText: renamedCategoryName }),
+    ).toBeVisible({ timeout: 15000 });
   });
 });
 
 // NOTE: 'Categories - Delete' tests moved to flaky.spec.ts due to React Query cache timing issues
 
 test.describe('Categories - Reorder', () => {
-  test('should reorder categories via drag and drop', async ({ authedPage }) => {
+  test('should reorder categories via drag and drop', async ({
+    authedPage,
+  }) => {
     await authedPage.goto(`/tracker/budget/${TEST_BUDGET_ID}/setup/categories`);
 
     // Wait for page to load
@@ -258,7 +326,9 @@ test.describe('Categories - Reorder', () => {
 
     // The SortableTree uses dnd-kit for drag and drop
     // Get the first two tree items
-    const treeItems = treeContainer.locator('[class*="tree-item"], [class*="sortable"]');
+    const treeItems = treeContainer.locator(
+      '[class*="tree-item"], [class*="sortable"]',
+    );
 
     // Verify we have multiple items
     const count = await treeItems.count();

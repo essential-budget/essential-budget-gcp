@@ -84,7 +84,9 @@ describe('History findById - Undo Fields', () => {
 
     // Use a fixed test hash - the actual hash generation is tested elsewhere
     // What matters here is that findById returns the hash that was stored
-    testScheduleHash = createHash('sha256').update('test-schedule-hash-input').digest('hex');
+    testScheduleHash = createHash('sha256')
+      .update('test-schedule-hash-input')
+      .digest('hex');
 
     // Create test history entry with schedule_hash
     testHistoryId = randomUUID();
@@ -114,7 +116,11 @@ describe('History findById - Undo Fields', () => {
   });
 
   test('findById returns schHash field', async () => {
-    const historyItem = await historyRepo.findById(testUserId, testBudgetId, testHistoryId);
+    const historyItem = await historyRepo.findById(
+      testUserId,
+      testBudgetId,
+      testHistoryId,
+    );
 
     expect(historyItem).not.toBeNull();
     expect(historyItem?.schHash).toBeDefined();
@@ -122,7 +128,11 @@ describe('History findById - Undo Fields', () => {
   });
 
   test('findById returns schId field', async () => {
-    const historyItem = await historyRepo.findById(testUserId, testBudgetId, testHistoryId);
+    const historyItem = await historyRepo.findById(
+      testUserId,
+      testBudgetId,
+      testHistoryId,
+    );
 
     expect(historyItem).not.toBeNull();
     expect(historyItem?.schId).toBeDefined();
@@ -130,7 +140,11 @@ describe('History findById - Undo Fields', () => {
   });
 
   test('findById returns all undo-required entity IDs', async () => {
-    const historyItem = await historyRepo.findById(testUserId, testBudgetId, testHistoryId);
+    const historyItem = await historyRepo.findById(
+      testUserId,
+      testBudgetId,
+      testHistoryId,
+    );
 
     expect(historyItem).not.toBeNull();
     // Item ID - required to check item still exists
@@ -142,7 +156,11 @@ describe('History findById - Undo Fields', () => {
   });
 
   test('findById returns complete history item with all display fields', async () => {
-    const historyItem = await historyRepo.findById(testUserId, testBudgetId, testHistoryId);
+    const historyItem = await historyRepo.findById(
+      testUserId,
+      testBudgetId,
+      testHistoryId,
+    );
 
     expect(historyItem).not.toBeNull();
     // Core fields
@@ -163,7 +181,7 @@ describe('History findById - Undo Fields', () => {
     const historyItem = await historyRepo.findById(
       testUserId,
       testBudgetId,
-      '00000000-0000-0000-0000-000000000000'
+      '00000000-0000-0000-0000-000000000000',
     );
 
     expect(historyItem).toBeNull();
@@ -181,7 +199,7 @@ describe('History findById - Undo Fields', () => {
       const historyItem = await historyRepo.findById(
         unauthorizedUserId,
         testBudgetId,
-        testHistoryId
+        testHistoryId,
       );
 
       expect(historyItem).toBeNull();
@@ -200,11 +218,11 @@ describe('History findById - Undo Fields', () => {
       testUserId,
       testBudgetId,
       startDate,
-      endDate
+      endDate,
     );
 
     // Find our test history item
-    const testItem = historyItems.find(h => h.id === testHistoryId);
+    const testItem = historyItems.find((h) => h.id === testHistoryId);
 
     expect(testItem).toBeDefined();
     expect(testItem?.schHash).toBe(testScheduleHash);

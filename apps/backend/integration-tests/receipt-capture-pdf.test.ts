@@ -22,7 +22,10 @@ import { sql } from '../src/db/config';
 import sharp from 'sharp';
 import { randomUUID } from 'crypto';
 import { writeFile, unlink } from 'fs/promises';
-import { createReceiptRepository } from '../src/repositories/receipt.repository';
+import {
+  createReceiptRepository,
+  ReceiptRepository,
+} from '../src/repositories/receipt.repository';
 import { runReceiptParse } from '../src/services/receipt-parse.service';
 import { UNREADABLE_RECEIPT_MESSAGE } from '../src/services/receipt-parse.schema';
 import { processReceiptPdf } from '../src/services/receipt-image.service';
@@ -379,10 +382,11 @@ describe('electronic receipt (PDF) capture - migration 087', () => {
     expect(used).toBe(LIMIT);
   });
 
-  test('a scan with no readable receipt fails with a friendly reason and refunds the quota', async () => {
+  test('a scan with no readable receipt is discarded with a friendly reason and refunds the quota', async () => {
     // Blank page / non-receipt photo: the worker must NOT park an empty row in
-    // review. It fails the row (friendly reason) and F releases the scan-usage
-    // ledger, so the upload does not consume the user's monthly quota.
+    // review. It discards the row (a scan the user cannot use is never saved)
+    // with a friendly reason, and F releases the scan-usage ledger, so the
+    // upload does not consume the user's monthly quota.
     const iso = await makeIsolatedScanner();
     const quota = {
       limit: 5,
@@ -406,6 +410,10 @@ describe('electronic receipt (PDF) capture - migration 087', () => {
       await iso.repo().countQuotaUsage(iso.pgUserId, quota.windowStart),
     ).toBe(1);
 
+    // The row is removed on discard, so capture the call to prove the friendly,
+    // user-visible reason is the one plumbed through to the discard.
+    const discardSpy = spyOn(ReceiptRepository.prototype, 'discardFailedScan');
+
     await runReceiptParse({
       receiptId: created!.id,
       budgetId: iso.budgetId,
@@ -417,11 +425,19 @@ describe('electronic receipt (PDF) capture - migration 087', () => {
       pdfPath: `receipts/${iso.budgetId}/${created!.id}.pdf`,
     });
 
+    expect(discardSpy).toHaveBeenCalledWith(
+      iso.pgUserId,
+      iso.budgetId,
+      created!.id,
+      UNREADABLE_RECEIPT_MESSAGE,
+    );
+    discardSpy.mockRestore();
+
+    // A scan the user cannot use is never saved: the row is gone, not parked in 'F'.
     const failed = await iso
       .repo()
       .findById(iso.pgUserId, iso.budgetId, created!.id);
-    expect(failed!.pst).toBe('F');
-    expect(failed!.perr).toBe(UNREADABLE_RECEIPT_MESSAGE);
+    expect(failed).toBeNull();
     // F released the ledger: the unreadable scan was refunded, not parked.
     expect(
       await iso.repo().countQuotaUsage(iso.pgUserId, quota.windowStart),

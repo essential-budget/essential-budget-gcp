@@ -426,9 +426,27 @@ describe('Community weekly series (chart 1)', () => {
   test('returns the published weeks for the finest level, sorted ascending', async () => {
     const p = prod('milk');
     // Three weekly state cells (a gentle trend), each published (>= k).
-    await seedCell({ product: p, geoLevel: 'S', median: 340, state: 'ID', week: recentWeek(3) });
-    await seedCell({ product: p, geoLevel: 'S', median: 345, state: 'ID', week: recentWeek(2) });
-    await seedCell({ product: p, geoLevel: 'S', median: 352, state: 'ID', week: recentWeek(1) });
+    await seedCell({
+      product: p,
+      geoLevel: 'S',
+      median: 340,
+      state: 'ID',
+      week: recentWeek(3),
+    });
+    await seedCell({
+      product: p,
+      geoLevel: 'S',
+      median: 345,
+      state: 'ID',
+      week: recentWeek(2),
+    });
+    await seedCell({
+      product: p,
+      geoLevel: 'S',
+      median: 352,
+      state: 'ID',
+      week: recentWeek(1),
+    });
 
     const series = await buildCommunityProductSeries(viewerId, budgetId, p);
     expect(series.suppressed).toBe(false);
@@ -450,7 +468,13 @@ describe('Community weekly series (chart 1)', () => {
 
   test('a requested geo level pins the series to that level', async () => {
     const p = prod('milk');
-    await seedCell({ product: p, geoLevel: 'S', median: 345, state: 'ID', week: recentWeek(1) });
+    await seedCell({
+      product: p,
+      geoLevel: 'S',
+      median: 345,
+      state: 'ID',
+      week: recentWeek(1),
+    });
     await seedCell({
       product: p,
       geoLevel: 'P',

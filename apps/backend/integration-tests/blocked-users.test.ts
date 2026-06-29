@@ -16,7 +16,6 @@ import { apiRequest, setUsernameForTestUser, db } from './utils/test-helpers';
 import type { TestUser } from './utils/test-auth';
 
 describe('Blocked Users (/api/blocked-users)', () => {
-
   let blocker: TestUser;
   let blockedTarget: TestUser;
   let innocentBystander: TestUser;
@@ -28,7 +27,9 @@ describe('Blocked Users (/api/blocked-users)', () => {
 
     blocker = await createTestUser({ displayName: 'Blocker User' });
     blockedTarget = await createTestUser({ displayName: 'Blocked Target' });
-    innocentBystander = await createTestUser({ displayName: 'Innocent Bystander' });
+    innocentBystander = await createTestUser({
+      displayName: 'Innocent Bystander',
+    });
 
     await setUsernameForTestUser(blocker);
     await setUsernameForTestUser(blockedTarget);
@@ -61,7 +62,11 @@ describe('Blocked Users (/api/blocked-users)', () => {
 
     // Get shares to find pg user IDs
     // Note: Response has shared_with_user_id and user_email/shared_with_email
-    type ShareResponse = { shared_with_user_id: string; user_email?: string; shared_with_email?: string };
+    type ShareResponse = {
+      shared_with_user_id: string;
+      user_email?: string;
+      shared_with_email?: string;
+    };
     const sharesResponse = await apiRequest<ShareResponse[]>({
       method: 'GET',
       path: `/api/budgets/${blockerBudget.data.id}/shares`,
@@ -70,7 +75,9 @@ describe('Blocked Users (/api/blocked-users)', () => {
 
     if (Array.isArray(sharesResponse.data)) {
       const targetShare = sharesResponse.data.find(
-        (s) => s.user_email === blockedTarget.email || s.shared_with_email === blockedTarget.email
+        (s) =>
+          s.user_email === blockedTarget.email ||
+          s.shared_with_email === blockedTarget.email,
       );
       if (targetShare) {
         blockedTargetPgId = targetShare.shared_with_user_id;
@@ -93,7 +100,9 @@ describe('Blocked Users (/api/blocked-users)', () => {
 
     if (Array.isArray(updatedSharesResponse.data)) {
       const bystanderShare = updatedSharesResponse.data.find(
-        (s) => s.user_email === innocentBystander.email || s.shared_with_email === innocentBystander.email
+        (s) =>
+          s.user_email === innocentBystander.email ||
+          s.shared_with_email === innocentBystander.email,
       );
       if (bystanderShare) {
         innocentBystanderPgId = bystanderShare.shared_with_user_id;
@@ -181,7 +190,10 @@ describe('Blocked Users (/api/blocked-users)', () => {
         body: { nm: 'Self Block Test Budget' },
       });
 
-      type ShareWithPermission = { shared_with_user_id: string; permission: string };
+      type ShareWithPermission = {
+        shared_with_user_id: string;
+        permission: string;
+      };
       const sharesRes = await apiRequest<ShareWithPermission[]>({
         method: 'GET',
         path: `/api/budgets/${budgetRes.data.id}/shares`,
@@ -258,7 +270,10 @@ describe('Blocked Users (/api/blocked-users)', () => {
       }
 
       const response = await apiRequest<{
-        blockedUsers: Array<{ blockedUserId?: string; blocked_user_id?: string }>;
+        blockedUsers: Array<{
+          blockedUserId?: string;
+          blocked_user_id?: string;
+        }>;
       }>({
         method: 'GET',
         path: '/api/blocked-users',
@@ -271,12 +286,16 @@ describe('Blocked Users (/api/blocked-users)', () => {
       // Check if blocked user is in list (field might be blockedUserId or blocked_user_id)
       if (response.data.blockedUsers.length > 0) {
         const isBlocked = response.data.blockedUsers.some(
-          (b) => b.blockedUserId === blockedTargetPgId || b.blocked_user_id === blockedTargetPgId
+          (b) =>
+            b.blockedUserId === blockedTargetPgId ||
+            b.blocked_user_id === blockedTargetPgId,
         );
         expect(isBlocked).toBe(true);
       } else {
         // Blocking might not have worked - log but don't fail
-        console.log('Note: Blocked users list is empty, blocking may not have succeeded');
+        console.log(
+          'Note: Blocked users list is empty, blocking may not have succeeded',
+        );
       }
     });
 
@@ -372,7 +391,7 @@ describe('Blocked Users (/api/blocked-users)', () => {
 
       if (blockedTargetPgId) {
         const isBlocked = response.data.blockedUsers.some(
-          (b) => b.blockedUserId === blockedTargetPgId
+          (b) => b.blockedUserId === blockedTargetPgId,
         );
         expect(isBlocked).toBe(false);
       }
@@ -427,7 +446,7 @@ describe('Blocked Users (/api/blocked-users)', () => {
 
         expect(response.status).toBe(200);
         const hasInnocentBystander = response.data.blockedUsers.some(
-          (b) => b.blockedUserId === innocentBystanderPgId
+          (b) => b.blockedUserId === innocentBystanderPgId,
         );
         expect(hasInnocentBystander).toBe(false);
       }

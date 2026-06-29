@@ -87,14 +87,6 @@
 .shopping-detail__footer {
   background: var(--ion-item-background, var(--ion-background-color));
   box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.12);
-
-  // Match the centered content column above: the bar's surface still spans the
-  // screen (its elevation reads as a full-width footer), but its contents are
-  // centered so the basket total and add bar line up with the list on desktop.
-  > * {
-    max-width: var(--eb-content-max-width);
-    margin-inline: auto;
-  }
 }
 
 .shopping-detail__list {
@@ -432,14 +424,52 @@
 
 /* Recipe detail --------------------------------------------------------- */
 
+// One detail rhythm: the meta line sits tight under the title chip, then each
+// section (Ingredients, Instructions) is separated by air, never a rule line.
+.recipe-detail {
+  padding-bottom: 8px;
+}
+
 .recipe-meta {
   display: block;
-  padding: 0 16px;
+  padding: 4px 16px 0;
 
   p {
-    margin: 4px 0 8px;
+    margin: 0;
     font-size: 0.85rem;
   }
+}
+
+// A section is an eyebrow label (matching the shopping aisle headers) over its
+// content, with real space above so Ingredients and Instructions read as
+// distinct groups rather than one undifferentiated wall.
+.recipe-section {
+  padding: 0 16px;
+  margin-top: 24px;
+
+  &__title {
+    @include shopping-eyebrow;
+    margin: 0 0 8px;
+  }
+
+  &__body {
+    margin: 0;
+    font-size: 0.95rem;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    text-wrap: pretty;
+  }
+}
+
+// Ingredient rows sit on the page surface (no banded block) and stay tight, like
+// the shopping item rows: name left, price right. Aligns to the section's inset.
+.recipe-ingredient {
+  --background: transparent;
+  --padding-start: 0;
+  --inner-padding-end: 0;
+  --padding-top: 6px;
+  --padding-bottom: 6px;
+  --min-height: 0;
 }
 
 .recipe-ingredient__qty {
@@ -447,26 +477,19 @@
   font-size: 0.85rem;
 }
 
+// Prices use the theme's data font and tabular figures so the column aligns and
+// the digits do not jitter between rows.
 .shopping-price {
   text-align: right;
+  font-family: var(
+    --eb-theme-font-data,
+    var(--ion-font-family, system-ui, sans-serif)
+  );
+  font-variant-numeric: tabular-nums;
 
   &__src {
     font-size: 0.78rem;
-  }
-}
-
-.recipe-instructions {
-  padding: 8px 16px 16px;
-
-  h2 {
-    @include shopping-heading;
-    font-size: 1.05rem;
-    margin: 8px 0;
-  }
-
-  p {
-    margin: 0;
-    white-space: pre-wrap;
+    font-variant-numeric: normal;
   }
 }
 

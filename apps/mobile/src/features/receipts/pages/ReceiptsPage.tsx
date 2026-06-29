@@ -34,6 +34,7 @@ import {
   IonActionSheet,
   IonChip,
   IonContent,
+  IonHeader,
   IonInfiniteScroll,
   IonInfiniteScrollContent,
   IonLabel,
@@ -41,29 +42,30 @@ import {
   IonNote,
   IonPage,
   IonProgressBar,
-  IonToast,
 } from '@ionic/react';
 import type { IonInfiniteScrollCustomEvent } from '@ionic/core';
 import {
   addOutline,
-  cameraOutline,
-  imagesOutline,
-  documentOutline,
+  cloudUploadOutline,
   barChartOutline,
   documentTextOutline,
   funnelOutline,
 } from 'ionicons/icons';
 import { EBToolbar, type EBToolbarItem } from '@/core/components/EBToolbar';
 import { IconButton } from '@/core/components/IconButton';
+import { Icon } from '@/core/components/Icon';
 import { useAppHeaderConfig } from '@/core/components/AppHeader/AppHeaderContext';
 import EmptyListMessage from '@/core/components/EmptyListMessage/EmptyListMessage';
 import { useApiRequest } from '@/core/hooks/useApiRequest';
+import { useAppToast } from '@/core/hooks/useAppToast';
 import { useBudgetPermission } from '@/features/budget-tracker/hooks/useBudgetPermission';
 import { useReceipts } from '../hooks/useReceipts';
 import {
   useReceiptCapture,
+  prepareReceiptFiles,
   type PreparedReceipt,
 } from '../hooks/useReceiptCapture';
+import { useReceiptFileDrop } from '../hooks/useReceiptFileDrop';
 import {
   buildReceiptUploadArgs,
   shouldUseBatchUpload,
@@ -90,6 +92,8 @@ import { receiptDetailPath } from '../utils/receiptRoutes';
 import BatchTriageModal from '../components/BatchTriageModal';
 import TaxReportModal from '../components/TaxReportModal';
 import ReceiptsFilterModal from '../components/ReceiptsFilterModal';
+import ScanReceiptMenu from '../components/ScanReceiptMenu';
+import ReceiptScanBenefits from '../components/ReceiptScanBenefits';
 import '../receipts.scss';
 
 interface RouteParams {
@@ -142,6 +146,9 @@ const ReceiptsPage: React.FC = () => {
   // 7.8: read-only members see receipts but no capture affordances
   const { isReadOnly } = useBudgetPermission();
   const { request } = useApiRequest();
+  // All receipt toasts go through the central utility so they appear at the top,
+  // by the logo, with a close button - not the bottom default of a raw IonToast.
+  const { present } = useAppToast();
   // Label the header chip "Receipts" (overrides the budget name) so the page
   // names itself, like the app's other sections.
   const { setConfig } = useAppHeaderConfig();
@@ -163,20 +170,18 @@ const ReceiptsPage: React.FC = () => {
   // the cap we show the conversion message (a toast with an Upgrade action),
   // which opens the upgrade modal - less abrupt than auto-opening it.
   const [showPaywall, setShowPaywall] = useState(false);
-  const [showScanCapToast, setShowScanCapToast] = useState(false);
   // First-scan sharing consent (Plan 2 decision 7): an active choice prompted
   // once, after a scan, while the user has not yet decided.
   const sharing = useReceiptSharing();
   const [showSharePrompt, setShowSharePrompt] = useState(false);
   const [triageBatchId, setTriageBatchId] = useState<string | null>(null);
   const [quota, setQuota] = useState<ReceiptQuota | null>(null);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
-  // Auto-link toast (7.3): Undo is a shortcut, not a deadline - unlink
-  // stays available from receipt detail indefinitely.
+  // Auto-link toast (7.3): a trigger the present effect below turns into a
+  // central toast. Undo is a shortcut, not a deadline - unlink stays available
+  // from receipt detail indefinitely.
   const [autoLinkToast, setAutoLinkToast] = useState<{
     receiptId: string;
     itemLabel: string;
-    ver: number;
   } | null>(null);
   // "new" marker: auto-filed receipts stay marked until actually seen
   const pendingUploads = useRef(new Set<string>());
@@ -211,7 +216,6 @@ const ReceiptsPage: React.FC = () => {
         setAutoLinkToast({
           receiptId: receipt.id,
           itemLabel: receipt.mer ?? 'event',
-          ver: receipt.ver,
         });
         continue;
       }
@@ -250,31 +254,33 @@ const ReceiptsPage: React.FC = () => {
         clearTimeout(graceTimer);
         autoLinkGraceTimers.current.delete(id);
       }
-      setToastMessage(
-        "We couldn't read this receipt, so nothing was saved. Try a clearer photo.",
-      );
+      present({
+        message:
+          "We couldn't read this receipt, so nothing was saved. Try a clearer photo.",
+        duration: 6000,
+      });
     }
-  }, [receipts]);
+  }, [receipts, present]);
 
-  const handleUndoAutoLink = useCallback(async () => {
-    if (!autoLinkToast) return;
-    const { receiptId } = autoLinkToast;
-    setAutoLinkToast(null);
-    await request(
-      (opts) =>
-        receiptApiService.detach(
-          budgetId,
-          receiptId,
-          { wasAutoAttach: true },
-          opts,
-        ),
-      {
-        context: 'undo auto-link',
-        successMessage: 'Link undone',
-        awaitSSEConfirmation: true,
-      },
-    );
-  }, [autoLinkToast, budgetId, request]);
+  const handleUndoAutoLink = useCallback(
+    async (receiptId: string) => {
+      await request(
+        (opts) =>
+          receiptApiService.detach(
+            budgetId,
+            receiptId,
+            { wasAutoAttach: true },
+            opts,
+          ),
+        {
+          context: 'undo auto-link',
+          successMessage: 'Link undone',
+          awaitSSEConfirmation: true,
+        },
+      );
+    },
+    [budgetId, request],
+  );
 
   // Keep the visible allowance fresh: refetch when the list grows
   // (upload) or a parse settles (P -> C consumes, P -> F releases)
@@ -286,18 +292,33 @@ const ReceiptsPage: React.FC = () => {
       .catch(() => setQuota(null));
   }, [budgetId, receipts.length, pendingCount]);
 
+  // Scan-cap conversion toast (Plan 2 decision 10): a free user out of scans
+  // sees this instead of the capture menu; Upgrade opens the paywall. The count
+  // tracks the live free cap (quota.limit) so the copy stays correct if the dial
+  // changes; if quota is somehow null we drop the number rather than show stale.
+  const presentScanCapPaywall = useCallback(() => {
+    present({
+      message:
+        quota && quota.limit !== null
+          ? `You've used all ${quota.limit} free scans this month. Upgrade to scan more and auto-sync your bank.`
+          : `You've used all your free scans this month. Upgrade to scan more and auto-sync your bank.`,
+      duration: 8000,
+      buttons: [{ text: 'Upgrade', handler: () => setShowPaywall(true) }],
+    });
+  }, [present, quota]);
+
   // Upload error router: a free user's scan-cap 429 opens the upgrade paywall
   // (isPremium is session-stable, so a stale `quota` is fine here); any other
   // failure falls back to a plain toast. Pairs with showErrorToast: false.
   const handleScanError = useCallback(
     (error: { message: string }) => {
       if (error.message === SCAN_CAP_MESSAGE && quota && !quota.isPremium) {
-        setShowScanCapToast(true);
+        presentScanCapPaywall();
       } else {
-        setToastMessage(error.message);
+        present({ message: error.message, duration: 6000 });
       }
     },
-    [quota],
+    [quota, present, presentScanCapPaywall],
   );
 
   // After a successful scan, ask an undecided user to make their one-time
@@ -347,17 +368,19 @@ const ReceiptsPage: React.FC = () => {
       }
       if (uploaded > 0) {
         // Toasts coalesce during rapid multi-scan (7.1 step 5)
-        setToastMessage(
-          uploaded === 1
-            ? duplicates > 0
-              ? 'Saved. Looks like you may have scanned this before; check the review list.'
-              : 'Receipt saved; reading it now'
-            : `${uploaded} receipts saved${duplicates > 0 ? `, ${duplicates} possible duplicate${duplicates === 1 ? '' : 's'}` : ''}`,
-        );
+        present({
+          message:
+            uploaded === 1
+              ? duplicates > 0
+                ? 'Saved. Looks like you may have scanned this before; check the review list.'
+                : 'Receipt saved; reading it now'
+              : `${uploaded} receipts saved${duplicates > 0 ? `, ${duplicates} possible duplicate${duplicates === 1 ? '' : 's'}` : ''}`,
+          duration: 6000,
+        });
         maybePromptShare();
       }
     },
-    [budgetId, request, handleScanError, maybePromptShare],
+    [budgetId, request, present, handleScanError, maybePromptShare],
   );
 
   // A large multi-select enters the bulk-backfill flow (Plan 3): client-side
@@ -376,14 +399,14 @@ const ReceiptsPage: React.FC = () => {
           // page 0 so they appear (the complete event reloads other members the
           // same way), then open triage as the post-batch home.
           await reload();
-          setToastMessage(batchSummaryMessage(result));
+          present({ message: batchSummaryMessage(result), duration: 6000 });
           setTriageBatchId(result.batchId);
         }
         return;
       }
       await uploadAll(prepared);
     },
-    [batchUpload, reload, uploadAll],
+    [batchUpload, reload, uploadAll, present],
   );
 
   const uploadLongReceipt = useCallback(async () => {
@@ -420,57 +443,54 @@ const ReceiptsPage: React.FC = () => {
     // Only confirm on success - a long receipt is one scan, so the cap 429
     // routes to the paywall via handleScanError instead of a false "saved".
     if (result.ok) {
-      setToastMessage(
-        segments.length === 1
-          ? 'Receipt saved; reading it now'
-          : `Receipt saved (${segments.length} photos merged); reading it now`,
-      );
+      present({
+        message:
+          segments.length === 1
+            ? 'Receipt saved; reading it now'
+            : `Receipt saved (${segments.length} photos merged); reading it now`,
+        duration: 6000,
+      });
       maybePromptShare();
     }
   }, [
     budgetId,
     captureLongReceipt,
     request,
+    present,
     handleScanError,
     maybePromptShare,
   ]);
 
-  const captureActions = [
-    {
-      text: 'Take Photo',
-      icon: cameraOutline,
-      handler: () =>
-        void captureFromCamera().then((images) =>
-          handlePrepared(
-            images.map((image) => ({
-              images: [image],
-              src: 'camera' as const,
-            })),
-          ),
-        ),
-    },
-    {
-      text: 'Choose from Library',
-      icon: imagesOutline,
-      handler: () => void pickFromLibrary().then(handlePrepared),
-    },
-    {
-      text: 'Upload File or PDF',
-      icon: documentOutline,
-      handler: () => void pickFiles().then(handlePrepared),
-    },
-    {
-      text: 'Long Receipt (several photos)',
-      icon: cameraOutline,
-      handler: () => void uploadLongReceipt(),
-    },
-    { text: 'Cancel', role: 'cancel' },
-  ];
+  // Capture sources, passed to ScanReceiptMenu which decides which to show per
+  // platform (e.g. "Choose from Library" only on native; camera options only
+  // when a camera exists). The menu renders as a drawer on phones and a dialog
+  // on desktop.
+  const handleTakePhoto = useCallback(() => {
+    void captureFromCamera().then((images) =>
+      handlePrepared(
+        images.map((image) => ({ images: [image], src: 'camera' as const })),
+      ),
+    );
+  }, [captureFromCamera, handlePrepared]);
+
+  const handleChooseLibrary = useCallback(() => {
+    void pickFromLibrary().then(handlePrepared);
+  }, [pickFromLibrary, handlePrepared]);
+
+  const handlePickFiles = useCallback(() => {
+    void pickFiles().then(handlePrepared);
+  }, [pickFiles, handlePrepared]);
 
   const quotaLow =
     quota !== null && quota.limit !== null && quota.remaining !== null
       ? quota.remaining / quota.limit <= QUOTA_HINT_THRESHOLD
       : false;
+
+  // The capture menu header repeats the remaining allowance once it runs low.
+  const captureTitle =
+    quotaLow && quota
+      ? `Scan Receipt (${quota.remaining} scan${quota.remaining === 1 ? '' : 's'} left this month)`
+      : 'Scan Receipt';
 
   // Allowance line: free shows "X of N scans left"; premium shows nothing
   // (its budget lives in the main menu meter), except a brief notice when the
@@ -490,9 +510,38 @@ const ReceiptsPage: React.FC = () => {
   // A free user who has used their monthly scans sees the upgrade paywall
   // instead of the capture sheet (the conversion moment).
   const handleScanTap = useCallback(() => {
-    if (isAtFreeScanCap(quota)) setShowScanCapToast(true);
+    if (isAtFreeScanCap(quota)) presentScanCapPaywall();
     else setShowCaptureSheet(true);
-  }, [quota]);
+  }, [quota, presentScanCapPaywall]);
+
+  // Desktop drag-and-drop: a dropped receipt or PDF uploads without opening the
+  // menu. Mirrors the scan button's gating (free at cap -> upgrade paywall,
+  // premium out of AI budget -> budget notice), since a drop has no disabled
+  // state to lean on the way the button does. Inert on touch, which never fires
+  // drag events, so the overlay only ever appears on desktop.
+  const handleFiles = useCallback(
+    async (files: File[]) => {
+      if (files.length === 0) return;
+      if (scanDisabled) {
+        present({ message: 'Monthly AI budget reached', duration: 6000 });
+        return;
+      }
+      if (isAtFreeScanCap(quota)) {
+        presentScanCapPaywall();
+        return;
+      }
+      const prepared = await prepareReceiptFiles(files, 'file');
+      await handlePrepared(prepared);
+    },
+    [scanDisabled, quota, present, presentScanCapPaywall, handlePrepared],
+  );
+
+  // Disabled while the capture menu is open so the dialog's own drop zone is the
+  // single target then (the dialog lives inside this content in the React tree).
+  const { isDragging, dragProps } = useReceiptFileDrop(
+    handleFiles,
+    showCaptureSheet,
+  );
 
   // Opening a receipt navigates to its full-page detail (slice 5a). Every open
   // site on this page - the list row, the review chip, and the post-upload
@@ -504,6 +553,24 @@ const ReceiptsPage: React.FC = () => {
     },
     [navigate, budgetId],
   );
+
+  // Present the auto-link toast through the central utility (top, by the logo)
+  // when the watch effect flags a zero-touch link. Declared here so its View/Undo
+  // handlers can reference openReceipt; clears the trigger as it fires.
+  useEffect(() => {
+    if (!autoLinkToast) return;
+    const { receiptId, itemLabel } = autoLinkToast;
+    setAutoLinkToast(null);
+    present({
+      message: `Saved and linked: ${itemLabel}`,
+      duration: 6000,
+      htmlAttributes: { 'data-testid': 'auto-link-toast' },
+      buttons: [
+        { text: 'View', handler: () => openReceipt(receiptId) },
+        { text: 'Undo', handler: () => void handleUndoAutoLink(receiptId) },
+      ],
+    });
+  }, [autoLinkToast, present, openReceipt, handleUndoAutoLink]);
 
   // Secondary toolbar actions (Reports, Filter, Tax report), left-aligned via
   // EBToolbar's leftItems. They may collapse into the "More options" menu on
@@ -547,11 +614,12 @@ const ReceiptsPage: React.FC = () => {
 
   return (
     <IonPage>
-      <IonContent className="eb-content-narrow">
-        {/* Allowance line (centered between the left actions and the Scan "+"):
-            free sees "X of N scans left"; premium sees nothing (its shared AI
-            budget is in the main menu meter) unless that budget is too low to
-            scan. Hidden for read-only members. */}
+      {/* Allowance line (centered between the left actions and the Scan "+"):
+          free sees "X of N scans left"; premium sees nothing (its shared AI
+          budget is in the main menu meter) unless that budget is too low to
+          scan. Hidden for read-only members. The toolbar lives in the header so
+          it stays pinned and never scrolls with the receipt list. */}
+      <IonHeader className="ion-no-border">
         <EBToolbar
           className="receipts-toolbar"
           testId="receipts-toolbar"
@@ -582,6 +650,29 @@ const ReceiptsPage: React.FC = () => {
             )
           }
         />
+      </IonHeader>
+      <IonContent {...dragProps}>
+        {/* Desktop drag-and-drop affordance: shown only while a file is dragged
+            over the page. Touch devices fire no drag events, so it never appears
+            there; pointer-events:none lets the drop fall through to IonContent. */}
+        {isDragging && (
+          <div className="receipts-dropzone-overlay" aria-hidden="true">
+            <Icon
+              ionIcon={cloudUploadOutline}
+              size="56px"
+              color="var(--ion-color-primary)"
+            />
+            <span className="receipts-dropzone-overlay__text">
+              Drop receipt or PDF to scan
+            </span>
+          </div>
+        )}
+
+        {/* Collapsed-by-default explainer of what scanning gets the user
+            (budgeting, free insights, honest price comparison, recaps, tax
+            report). Shown to everyone, including read-only members, as feature
+            context. */}
+        <ReceiptScanBenefits />
 
         {batchUpload.isRunning && batchUpload.progress && (
           <div className="receipts-batch-progress" data-testid="batch-progress">
@@ -689,23 +780,17 @@ const ReceiptsPage: React.FC = () => {
           <IonInfiniteScrollContent loadingText="Loading more receipts…" />
         </IonInfiniteScroll>
 
-        <IonActionSheet
+        <ScanReceiptMenu
           isOpen={showCaptureSheet}
-          onDidDismiss={() => setShowCaptureSheet(false)}
-          header={
-            quotaLow && quota
-              ? `Scan Receipt (${quota.remaining} scan${quota.remaining === 1 ? '' : 's'} left this month)`
-              : 'Scan Receipt'
-          }
-          buttons={captureActions}
+          onClose={() => setShowCaptureSheet(false)}
+          title={captureTitle}
+          onTakePhoto={handleTakePhoto}
+          onChooseLibrary={handleChooseLibrary}
+          onPickFiles={handlePickFiles}
+          onLongReceipt={uploadLongReceipt}
+          onDropFiles={handleFiles}
         />
 
-        <IonToast
-          isOpen={toastMessage !== null}
-          message={toastMessage ?? ''}
-          duration={6000}
-          onDidDismiss={() => setToastMessage(null)}
-        />
         <IonActionSheet
           isOpen={partConfirm !== null}
           header="Got that part. More of this receipt?"
@@ -763,27 +848,6 @@ const ReceiptsPage: React.FC = () => {
           onDismiss={() => setShowSharePrompt(false)}
         />
 
-        {/* Scan-cap conversion message: shown when a free user is out of scans;
-            the Upgrade action opens the paywall. The count tracks the LIVE free
-            cap (quota.limit), so the copy stays correct if RECEIPT_QUOTA_FREE_MONTHLY
-            is ever changed; the toast only opens with a non-null quota, but if it
-            is somehow null we drop the number rather than hardcode a stale one. */}
-        <IonToast
-          isOpen={showScanCapToast}
-          message={
-            quota && quota.limit !== null
-              ? `You've used all ${quota.limit} free scans this month. Upgrade to scan more and auto-sync your bank.`
-              : `You've used all your free scans this month. Upgrade to scan more and auto-sync your bank.`
-          }
-          duration={8000}
-          onDidDismiss={() => setShowScanCapToast(false)}
-          data-testid="scan-cap-toast"
-          buttons={[
-            { text: 'Upgrade', handler: () => setShowPaywall(true) },
-            { text: 'Dismiss', role: 'cancel' },
-          ]}
-        />
-
         {triageBatchId && (
           <BatchTriageModal
             isOpen={!!triageBatchId}
@@ -792,25 +856,6 @@ const ReceiptsPage: React.FC = () => {
             batchId={triageBatchId}
           />
         )}
-
-        <IonToast
-          isOpen={autoLinkToast !== null}
-          message={
-            autoLinkToast ? `Saved and linked: ${autoLinkToast.itemLabel}` : ''
-          }
-          duration={6000}
-          onDidDismiss={() => setAutoLinkToast(null)}
-          buttons={[
-            {
-              text: 'View',
-              handler: () => {
-                if (autoLinkToast) openReceipt(autoLinkToast.receiptId);
-              },
-            },
-            { text: 'Undo', handler: () => void handleUndoAutoLink() },
-          ]}
-          data-testid="auto-link-toast"
-        />
       </IonContent>
     </IonPage>
   );

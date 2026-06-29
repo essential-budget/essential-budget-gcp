@@ -9,7 +9,7 @@ import { strictBudgetDataSchema } from '../packages/shared/src/schemas/budget-da
 
 const BACKUPS_DIR = join(
   import.meta.dir,
-  '../docs/marketing/video-content-strategy/backups'
+  '../docs/marketing/video-content-strategy/backups',
 );
 
 const files = readdirSync(BACKUPS_DIR)
@@ -38,7 +38,7 @@ for (const file of files) {
   if (result.success) {
     const d = result.data;
     console.log(
-      `  PASS  ${file} — ${d.budget.nm} (${d.accounts.length} accounts, ${d.categories.length} categories, ${d.items.length} items)`
+      `  PASS  ${file} — ${d.budget.nm} (${d.accounts.length} accounts, ${d.categories.length} categories, ${d.items.length} items)`,
     );
     passed++;
   } else {
@@ -50,5 +50,7 @@ for (const file of files) {
   }
 }
 
-console.log(`\n${passed} passed, ${failed} failed out of ${files.length} files`);
+console.log(
+  `\n${passed} passed, ${failed} failed out of ${files.length} files`,
+);
 process.exit(failed > 0 ? 1 : 0);

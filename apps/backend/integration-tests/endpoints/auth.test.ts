@@ -12,7 +12,6 @@ import type { Budget } from '@my-eb-app/shared';
 const reporter = new TestReporter();
 
 export async function testAuthEndpoints(): Promise<void> {
-
   let testUsers: TestUser[] = [];
 
   try {
@@ -41,7 +40,6 @@ export async function testAuthEndpoints(): Promise<void> {
 
     // Test 8: Rate limiting on auth endpoints
     await testAuthRateLimiting(user);
-
   } catch (error) {
     console.error('Auth test suite failed:', error);
     throw error;
@@ -57,7 +55,11 @@ export async function testAuthEndpoints(): Promise<void> {
 async function testHealthCheck(): Promise<void> {
   const done = reporter.startTest('Health check without auth');
   try {
-    const response = await apiRequest<{ status: string; timestamp: string; environment?: string }>({
+    const response = await apiRequest<{
+      status: string;
+      timestamp: string;
+      environment?: string;
+    }>({
       method: 'GET',
       path: '/health',
     });
@@ -97,7 +99,7 @@ async function testInvalidToken(): Promise<void> {
       method: 'GET',
       path: '/api/budgets',
       headers: {
-        'Authorization': 'Bearer invalid-token-12345',
+        Authorization: 'Bearer invalid-token-12345',
       },
     });
 
@@ -142,11 +144,15 @@ async function testExpiredToken(): Promise<void> {
       method: 'GET',
       path: '/api/budgets',
       headers: {
-        'Authorization': 'Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lIiwiaWF0IjoxNTE2MjM5MDIyLCJleHAiOjB9.invalid',
+        Authorization:
+          'Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lIiwiaWF0IjoxNTE2MjM5MDIyLCJleHAiOjB9.invalid',
       },
     });
 
-    assert.unauthorized(response.status, response.data as Record<string, unknown>);
+    assert.unauthorized(
+      response.status,
+      response.data as Record<string, unknown>,
+    );
 
     done();
   } catch (error: any) {
@@ -203,11 +209,11 @@ async function testMultipleUsers(): Promise<void> {
       }
 
       // User should not see other users' budgets
-      const otherBudgets = userBudgets.filter(ub => ub.user.uid !== user.uid);
+      const otherBudgets = userBudgets.filter((ub) => ub.user.uid !== user.uid);
       for (const other of otherBudgets) {
         const shouldNotSee = budgets.find((b: any) => b.id === other.budget.id);
         if (shouldNotSee) {
-          throw new Error('User can see another user\'s budget!');
+          throw new Error("User can see another user's budget!");
         }
       }
     }
@@ -266,18 +272,18 @@ async function testAuthRateLimiting(user: TestUser): Promise<void> {
           method: 'GET',
           path: '/api/budgets',
           user,
-        }).catch(err => ({ status: err.status || 500, data: err }))
+        }).catch((err) => ({ status: err.status || 500, data: err })),
       );
     }
 
     const responses = await Promise.all(requests);
 
     // Check if any were rate limited (status 429)
-    const _rateLimited = responses.filter(r => r.status === 429);
+    const _rateLimited = responses.filter((r) => r.status === 429);
 
     // For now, we'll just verify all requests complete
     // Real rate limiting would show 429 responses
-    const successful = responses.filter(r => r.status === 200);
+    const successful = responses.filter((r) => r.status === 200);
 
     if (successful.length === 0) {
       throw new Error('No successful requests');

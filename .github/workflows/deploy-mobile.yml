@@ -3,7 +3,7 @@ name: Deploy Mobile App
 on:
   # Deploy after Backend deploys (ensures backend is always first)
   workflow_run:
-    workflows: ["Deploy Backend to Cloud Run"]
+    workflows: ['Deploy Backend to Cloud Run']
     types:
       - completed
     branches:

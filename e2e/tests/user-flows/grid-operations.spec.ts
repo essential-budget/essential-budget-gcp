@@ -33,7 +33,7 @@ test.describe('Items - Rename', () => {
       testInfo.project.name === 'mobile-safari' ||
         testInfo.project.name === 'mobile-chrome' ||
         testInfo.project.name === 'firefox',
-      'Playwright limitation: AG Grid selection class timing issues'
+      'Playwright limitation: AG Grid selection class timing issues',
     );
 
     await authedPage.goto(`/tracker/budget/${TEST_BUDGET_ID}/setup/items`);
@@ -61,7 +61,7 @@ test.describe('Items - Rename', () => {
       authedPage,
       'Select category',
       /Housing|Groceries|Expense/i,
-      createModal
+      createModal,
     );
 
     // Select account using the new SelectionModal UI
@@ -69,7 +69,7 @@ test.describe('Items - Rename', () => {
       authedPage,
       'Select account',
       /Checking/i,
-      createModal
+      createModal,
     );
 
     // Switch to One-Time frequency to avoid date selection requirement
@@ -82,7 +82,10 @@ test.describe('Items - Rename', () => {
     }
 
     // Wait for Save button to be enabled before clicking
-    const saveButton = createModal.getByRole('button', { name: 'Save', exact: true });
+    const saveButton = createModal.getByRole('button', {
+      name: 'Save',
+      exact: true,
+    });
     await expect(saveButton).toBeEnabled({ timeout: 5000 });
 
     await saveButton.click();
@@ -90,7 +93,7 @@ test.describe('Items - Rename', () => {
 
     // Wait for item to appear (use .first() to handle AG Grid animation duplicates)
     await expect(
-      itemsGrid.locator('.ag-row').filter({ hasText: tempItemName }).first()
+      itemsGrid.locator('.ag-row').filter({ hasText: tempItemName }).first(),
     ).toBeVisible({ timeout: 5000 });
     await waitForGridToLoad(itemsGrid);
 
@@ -111,7 +114,8 @@ test.describe('Items - Rename', () => {
         await expect(editButton).toBeEnabled({ timeout: 2000 });
         break; // Selection registered successfully
       } catch {
-        if (attempt === 2) throw new Error('Failed to select row after 3 attempts');
+        if (attempt === 2)
+          throw new Error('Failed to select row after 3 attempts');
         // Retry click on next iteration
       }
     }
@@ -155,7 +159,7 @@ test.describe('Items - Rename', () => {
 
     // Verify name changed
     await expect(
-      itemsGrid.locator('.ag-row').filter({ hasText: renamedItemName }).first()
+      itemsGrid.locator('.ag-row').filter({ hasText: renamedItemName }).first(),
     ).toBeVisible();
   });
 });
@@ -187,7 +191,7 @@ test.describe('Items - Delete', () => {
       authedPage,
       'Select category',
       /Housing|Groceries|Expense/i,
-      createModal
+      createModal,
     );
 
     // Select account using the new SelectionModal UI
@@ -195,7 +199,7 @@ test.describe('Items - Delete', () => {
       authedPage,
       'Select account',
       /Checking/i,
-      createModal
+      createModal,
     );
 
     // Switch to One-Time frequency to avoid date selection requirement
@@ -208,7 +212,10 @@ test.describe('Items - Delete', () => {
     }
 
     // Wait for Save button to be enabled before clicking
-    const saveButton = createModal.getByRole('button', { name: 'Save', exact: true });
+    const saveButton = createModal.getByRole('button', {
+      name: 'Save',
+      exact: true,
+    });
     await expect(saveButton).toBeEnabled({ timeout: 5000 });
 
     await saveButton.click();
@@ -216,7 +223,10 @@ test.describe('Items - Delete', () => {
 
     // Wait for item to appear (use .first() to handle AG Grid animation duplicates)
     await expect(
-      itemsGrid.locator('.ag-row').filter({ hasText: itemToDeleteName }).first()
+      itemsGrid
+        .locator('.ag-row')
+        .filter({ hasText: itemToDeleteName })
+        .first(),
     ).toBeVisible({ timeout: 5000 });
     await waitForGridToLoad(itemsGrid);
 
@@ -263,7 +273,7 @@ test.describe('Items - Delete', () => {
 
     // Verify item is gone (Playwright will retry until element disappears or times out)
     await expect(
-      itemsGrid.locator('.ag-row').filter({ hasText: itemToDeleteName })
+      itemsGrid.locator('.ag-row').filter({ hasText: itemToDeleteName }),
     ).not.toBeVisible({ timeout: 15000 });
   });
 });
@@ -276,7 +286,9 @@ test.describe('Categories - Delete', () => {
     await authedPage.waitForLoadState('domcontentloaded');
 
     // First create a category to delete
-    await authedPage.getByRole('button', { name: 'Add Category', exact: true }).click();
+    await authedPage
+      .getByRole('button', { name: 'Add Category', exact: true })
+      .click();
 
     const createModal = authedPage.locator('ion-modal.show-modal').last();
     // Wait for the modal animation AND Ionic input hydration: filling
@@ -287,14 +299,14 @@ test.describe('Categories - Delete', () => {
     // Use unique name to avoid duplicates
     const categoryToDeleteName = `Category To Delete ${Date.now()}`;
     const nameInput = createModal.locator(
-      'ion-input[placeholder="Enter category name"] input'
+      'ion-input[placeholder="Enter category name"] input',
     );
     // Select type if required
     const typeSelect = createModal.locator('ion-select').first();
     if (await typeSelect.isVisible()) {
       const alertDialog = await clickIonSelectAndWaitForDialog(
         authedPage,
-        typeSelect
+        typeSelect,
       );
       await alertDialog
         .locator('ion-radio, button')
@@ -325,7 +337,7 @@ test.describe('Categories - Delete', () => {
     await expect(
       authedPage
         .locator('.tree-container')
-        .filter({ hasText: categoryToDeleteName })
+        .filter({ hasText: categoryToDeleteName }),
     ).toBeVisible({ timeout: 5000 });
 
     // Select the category by clicking on the checkbox/icon area (not just text)
@@ -371,7 +383,7 @@ test.describe('Categories - Delete', () => {
         await confirmButton.click();
       },
       'categor', // Entity type prefix for matching API endpoint
-      15000
+      15000,
     );
 
     // Wait for dialog to close
@@ -381,7 +393,7 @@ test.describe('Categories - Delete', () => {
     await expect(
       authedPage
         .locator('.tree-container')
-        .filter({ hasText: categoryToDeleteName })
+        .filter({ hasText: categoryToDeleteName }),
     ).not.toBeVisible({ timeout: 15000 });
   });
 });

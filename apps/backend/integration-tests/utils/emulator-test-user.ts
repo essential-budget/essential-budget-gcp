@@ -62,8 +62,12 @@ export function createMockIdToken(uid: string, email: string): string {
   };
 
   // Create a mock JWT (emulator doesn't verify signatures)
-  const encodedHeader = Buffer.from(JSON.stringify(header)).toString('base64url');
-  const encodedPayload = Buffer.from(JSON.stringify(payload)).toString('base64url');
+  const encodedHeader = Buffer.from(JSON.stringify(header)).toString(
+    'base64url',
+  );
+  const encodedPayload = Buffer.from(JSON.stringify(payload)).toString(
+    'base64url',
+  );
 
   // For emulator, signature doesn't matter
   const mockSignature = 'emulator-test';
@@ -74,12 +78,15 @@ export function createMockIdToken(uid: string, email: string): string {
 /**
  * Create test user with mock ID token for emulator
  */
-export function createEmulatorUser(options: {
-  email?: string;
-  uid?: string;
-} = {}): EmulatorTestUser {
+export function createEmulatorUser(
+  options: {
+    email?: string;
+    uid?: string;
+  } = {},
+): EmulatorTestUser {
   const email = options.email || `test-${Date.now()}@example.com`;
-  const uid = options.uid || `test-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  const uid =
+    options.uid || `test-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
   return {
     uid,

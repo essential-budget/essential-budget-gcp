@@ -10,7 +10,10 @@
     display: flex;
     align-items: center;
     height: 3rem; // 48px at 100%, scales from 40.8px (85%) to 96px (200%) - matches DataGrid header height
-    background-color: var(--eb-theme-surface-alt, var(--ion-card-background, var(--ion-color-light)));
+    background-color: var(
+      --eb-theme-surface-alt,
+      var(--ion-card-background, var(--ion-color-light))
+    );
     z-index: 10;
 
     .sortable-tree-header-text {
@@ -57,14 +60,30 @@
 
       &:hover:not(.selected) {
         // Darken the background for light theme (10% darker)
-        background: color-mix(in srgb, var(--grid-row-bg) 90%, black) !important;
-        background-color: color-mix(in srgb, var(--grid-row-bg) 90%, black) !important;
+        background: color-mix(
+          in srgb,
+          var(--grid-row-bg) 90%,
+          black
+        ) !important;
+        background-color: color-mix(
+          in srgb,
+          var(--grid-row-bg) 90%,
+          black
+        ) !important;
       }
 
       &.selected {
         // Darken more for selected (20% darker)
-        background: color-mix(in srgb, var(--grid-row-bg) 80%, black) !important;
-        background-color: color-mix(in srgb, var(--grid-row-bg) 80%, black) !important;
+        background: color-mix(
+          in srgb,
+          var(--grid-row-bg) 80%,
+          black
+        ) !important;
+        background-color: color-mix(
+          in srgb,
+          var(--grid-row-bg) 80%,
+          black
+        ) !important;
       }
     }
   }
@@ -88,14 +107,30 @@
 
       &:hover:not(.selected) {
         // Lighten the background for dark theme (15% lighter)
-        background: color-mix(in srgb, var(--grid-row-bg) 85%, white) !important;
-        background-color: color-mix(in srgb, var(--grid-row-bg) 85%, white) !important;
+        background: color-mix(
+          in srgb,
+          var(--grid-row-bg) 85%,
+          white
+        ) !important;
+        background-color: color-mix(
+          in srgb,
+          var(--grid-row-bg) 85%,
+          white
+        ) !important;
       }
 
       &.selected {
         // Lighten more for selected (25% lighter)
-        background: color-mix(in srgb, var(--grid-row-bg) 75%, white) !important;
-        background-color: color-mix(in srgb, var(--grid-row-bg) 75%, white) !important;
+        background: color-mix(
+          in srgb,
+          var(--grid-row-bg) 75%,
+          white
+        ) !important;
+        background-color: color-mix(
+          in srgb,
+          var(--grid-row-bg) 75%,
+          white
+        ) !important;
       }
     }
   }

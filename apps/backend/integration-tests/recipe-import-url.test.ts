@@ -156,7 +156,11 @@ describe('recipe URL import (parse -> persist -> RLS)', () => {
       PAGE_HTML,
       'https://blog.example.com/pancakes-2',
     );
-    const ingredients = await repo(ownerId).getIngredients(ownerId, budgetId, id!);
+    const ingredients = await repo(ownerId).getIngredients(
+      ownerId,
+      budgetId,
+      id!,
+    );
 
     const flour = ingredients.find((i) => i.nm === 'flour');
     expect(flour?.prod).toBe('flour'); // exact taxonomy match -> keyed

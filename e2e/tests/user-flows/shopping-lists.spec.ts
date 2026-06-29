@@ -50,10 +50,13 @@ test.describe('Shopping lists', () => {
     await expect(modal).not.toBeVisible({ timeout: 10000 });
 
     // --- OPEN LIST ---
+    // Rows open via the explicit chevron button (the row body is reserved for
+    // swipe-to-manage / reorder gestures), not a row-body tap.
     await page
       .locator('ion-item')
       .filter({ hasText: listName })
       .first()
+      .getByRole('button', { name: `Open ${listName}` })
       .click();
     await expect(
       page.locator('ion-input[aria-label="Add an item"]'),
@@ -160,9 +163,7 @@ test.describe('Shopping lists', () => {
     // Claim for self (the owner is always in their own roster) -> PUT with asgn.
     const assignResp = page.waitForResponse(
       (r) =>
-        r.url().includes('/items/') &&
-        r.request().method() === 'PUT' &&
-        r.ok(),
+        r.url().includes('/items/') && r.request().method() === 'PUT' && r.ok(),
     );
     await page.getByRole('button', { name: 'Me', exact: true }).click();
     const put = await assignResp;

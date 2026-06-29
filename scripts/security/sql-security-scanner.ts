@@ -189,16 +189,28 @@ let CONFIG = {
    * - Public items (is_public=true) are readable by anyone
    * - Revoked items (is_revoked=true) are read-only, even for owner
    */
-  ownedOrPublicTables: new Map<string, { ownerColumn: string; authFunction?: string }>([
-    ['user_themes', { ownerColumn: 'user_id', authFunction: 'fn_user_can_view_theme' }],
-    ['icon_sets', { ownerColumn: 'creator_id', authFunction: 'fn_user_can_view_icon_set' }],
+  ownedOrPublicTables: new Map<
+    string,
+    { ownerColumn: string; authFunction?: string }
+  >([
+    [
+      'user_themes',
+      { ownerColumn: 'user_id', authFunction: 'fn_user_can_view_theme' },
+    ],
+    [
+      'icon_sets',
+      { ownerColumn: 'creator_id', authFunction: 'fn_user_can_view_icon_set' },
+    ],
   ]),
 
   /**
    * Tables that inherit security from a parent table via foreign key.
    * Security is enforced at the parent level; child queries must include FK filter.
    */
-  inheritedSecurityTables: new Map<string, { parentTable: string; fkColumn: string }>([
+  inheritedSecurityTables: new Map<
+    string,
+    { parentTable: string; fkColumn: string }
+  >([
     // Icon set children
     ['icon_set_items', { parentTable: 'icon_sets', fkColumn: 'icon_set_id' }],
     // Theme children
@@ -206,8 +218,14 @@ let CONFIG = {
     // AI message children (session has user_id)
     ['ai_messages', { parentTable: 'ai_sessions', fkColumn: 'session_id' }],
     // Schedule children (inherit security from schedules via schedule_id)
-    ['schedule_monthly_dates', { parentTable: 'schedules', fkColumn: 'schedule_id' }],
-    ['schedule_weekdays', { parentTable: 'schedules', fkColumn: 'schedule_id' }],
+    [
+      'schedule_monthly_dates',
+      { parentTable: 'schedules', fkColumn: 'schedule_id' },
+    ],
+    [
+      'schedule_weekdays',
+      { parentTable: 'schedules', fkColumn: 'schedule_id' },
+    ],
   ]),
 
   /**
@@ -289,8 +307,7 @@ function hasSuppression(
   const checkLines = lines.slice(startLine, line).filter(Boolean);
 
   return checkLines.some(
-    (l) =>
-      l?.includes(marker) || l?.includes(CONFIG.suppressionMarkers.all),
+    (l) => l?.includes(marker) || l?.includes(CONFIG.suppressionMarkers.all),
   );
 }
 
@@ -504,7 +521,8 @@ function hasColumnFilter(
  */
 function hasBudgetAccessJoin(tables: TableReference[]): boolean {
   return tables.some(
-    (t) => t.tableName === 'budget_access' || t.tableName === 'public_budget_users',
+    (t) =>
+      t.tableName === 'budget_access' || t.tableName === 'public_budget_users',
   );
 }
 
@@ -517,14 +535,19 @@ function hasBudgetAccessJoin(tables: TableReference[]): boolean {
  */
 function hasExistsBudgetAccessCheck(sql: string): boolean {
   // Remove SQL comments to simplify pattern matching
-  const sqlNoComments = sql.replace(/--[^\n]*/g, '').replace(/\/\*[\s\S]*?\*\//g, '');
+  const sqlNoComments = sql
+    .replace(/--[^\n]*/g, '')
+    .replace(/\/\*[\s\S]*?\*\//g, '');
   // Match EXISTS subquery with budget_access that checks shared_with_user_id
   const budgetAccessPattern =
     /EXISTS\s*\(\s*SELECT\s+1\s+FROM\s+budget_access\b.*?\bshared_with_user_id\s*=/is;
   // Match EXISTS subquery with public_budget_users that checks user_id
   const publicBudgetPattern =
     /EXISTS\s*\(\s*SELECT\s+1\s+FROM\s+public_budget_users\b.*?\buser_id\s*=/is;
-  return budgetAccessPattern.test(sqlNoComments) || publicBudgetPattern.test(sqlNoComments);
+  return (
+    budgetAccessPattern.test(sqlNoComments) ||
+    publicBudgetPattern.test(sqlNoComments)
+  );
 }
 
 /**
@@ -705,7 +728,13 @@ function checkSqlInjectionRegex(ctx: AnalysisContext): void {
     if (trimmed.startsWith('//') || trimmed.startsWith('*')) return;
 
     // Skip suppressed lines
-    if (hasSuppression(ctx.sourceFile, lineNum, CONFIG.suppressionMarkers.sqlInjection)) {
+    if (
+      hasSuppression(
+        ctx.sourceFile,
+        lineNum,
+        CONFIG.suppressionMarkers.sqlInjection,
+      )
+    ) {
       return;
     }
 
@@ -871,8 +900,7 @@ function checkRowLevelSecurity(
       // Check user-scoped tables
       if (CONFIG.userScopedTables.has(tableName)) {
         const hasUserFilter =
-          'where' in stmt &&
-          hasColumnFilter(stmt.where, 'user_id', aliasSet);
+          'where' in stmt && hasColumnFilter(stmt.where, 'user_id', aliasSet);
 
         // For 'users' table, WHERE id = ... is also valid
         const hasIdFilter =
@@ -897,8 +925,7 @@ function checkRowLevelSecurity(
       // Check budget_access required tables
       if (CONFIG.budgetAccessRequiredTables.has(tableName)) {
         const hasUserFilter =
-          'where' in stmt &&
-          hasColumnFilter(stmt.where, 'user_id', aliasSet);
+          'where' in stmt && hasColumnFilter(stmt.where, 'user_id', aliasSet);
 
         if (!hasBudgetAccess && !hasUserFilter) {
           addVulnerability(ctx, {
@@ -924,8 +951,7 @@ function checkRowLevelSecurity(
 
         // Check for owner filter
         const hasOwnerFilter =
-          'where' in stmt &&
-          hasColumnFilter(stmt.where, ownerColumn, aliasSet);
+          'where' in stmt && hasColumnFilter(stmt.where, ownerColumn, aliasSet);
 
         // Check for is_public filter (only valid for reads)
         const hasPublicFilter =
@@ -934,7 +960,8 @@ function checkRowLevelSecurity(
           hasColumnFilter(stmt.where, 'is_public', aliasSet);
 
         // Check for auth function in query
-        const hasAuthFunction = authFunction && query.sql.includes(authFunction);
+        const hasAuthFunction =
+          authFunction && query.sql.includes(authFunction);
 
         if (isMutation) {
           // Mutations MUST have owner filter
@@ -1006,9 +1033,7 @@ function checkRlsRegexFallback(
   const sql = query.sql.toLowerCase();
 
   // Extract table name with regex
-  const tableMatch = sql.match(
-    /(?:from|update|into|join)\s+([a-z_]+)/i,
-  );
+  const tableMatch = sql.match(/(?:from|update|into|join)\s+([a-z_]+)/i);
   if (!tableMatch) return;
 
   const tableName = tableMatch[1].toLowerCase();
@@ -1086,7 +1111,8 @@ function checkRlsRegexFallback(
 
     const hasOwnerFilter = sql.includes(ownerColumn);
     const hasPublicFilter = sql.includes('is_public');
-    const hasAuthFunction = authFunction && sql.includes(authFunction.toLowerCase());
+    const hasAuthFunction =
+      authFunction && sql.includes(authFunction.toLowerCase());
 
     if (isMutation && !hasOwnerFilter) {
       addVulnerability(ctx, {
@@ -1099,7 +1125,12 @@ function checkRlsRegexFallback(
         code: query.rawCode,
         recommendation: `Add WHERE ${ownerColumn} = \${userId}`,
       });
-    } else if (!isMutation && !hasOwnerFilter && !hasPublicFilter && !hasAuthFunction) {
+    } else if (
+      !isMutation &&
+      !hasOwnerFilter &&
+      !hasPublicFilter &&
+      !hasAuthFunction
+    ) {
       addVulnerability(ctx, {
         line: query.line,
         column: query.column,
@@ -1175,7 +1206,11 @@ function checkToctou(ctx: AnalysisContext, queries: ExtractedQuery[]): void {
       // Skip if suppressed
       if (
         op.query.hasSuppressionComment ||
-        hasSuppression(ctx.sourceFile, op.query.line, CONFIG.suppressionMarkers.toctou)
+        hasSuppression(
+          ctx.sourceFile,
+          op.query.line,
+          CONFIG.suppressionMarkers.toctou,
+        )
       ) {
         continue;
       }
@@ -1200,7 +1235,8 @@ function checkToctou(ctx: AnalysisContext, queries: ExtractedQuery[]): void {
             rule: 'missing-for-update',
             message: `SELECT in transaction without FOR UPDATE before ${nextOp.type} at line ${nextOp.query.line}`,
             code: op.query.rawCode,
-            recommendation: 'Add FOR UPDATE to lock the row: SELECT ... FOR UPDATE',
+            recommendation:
+              'Add FOR UPDATE to lock the row: SELECT ... FOR UPDATE',
           });
         } else {
           // Not in transaction at all
@@ -1348,7 +1384,7 @@ async function main(): Promise<void> {
   }
 
   const useDynamic = args.includes('--dynamic');
-  const targetPath = args.find(a => !a.startsWith('-')) || 'apps/backend/src';
+  const targetPath = args.find((a) => !a.startsWith('-')) || 'apps/backend/src';
 
   console.log('\n🛡️  SQL Security Scanner');
   console.log('═'.repeat(60));
@@ -1357,7 +1393,8 @@ async function main(): Promise<void> {
 
   // Load dynamic config from database if requested
   if (useDynamic) {
-    const dbUrl = process.env.DATABASE_URL || 'postgresql://localhost:5432/my_eb_app_dev';
+    const dbUrl =
+      process.env.DATABASE_URL || 'postgresql://localhost:5432/my_eb_app_dev';
     console.log(`🔄 Loading RLS config dynamically from database...`);
 
     try {
@@ -1371,17 +1408,25 @@ async function main(): Promise<void> {
       CONFIG.inheritedSecurityTables = dynamicConfig.inheritedSecurityTables;
       CONFIG.publicTables = dynamicConfig.publicTables;
 
-      console.log(`   ✓ Budget-scoped tables: ${CONFIG.budgetScopedTables.size}`);
+      console.log(
+        `   ✓ Budget-scoped tables: ${CONFIG.budgetScopedTables.size}`,
+      );
       console.log(`   ✓ User-scoped tables: ${CONFIG.userScopedTables.size}`);
-      console.log(`   ✓ Owned-or-public tables: ${CONFIG.ownedOrPublicTables.size}`);
-      console.log(`   ✓ Inherited security tables: ${CONFIG.inheritedSecurityTables.size}`);
+      console.log(
+        `   ✓ Owned-or-public tables: ${CONFIG.ownedOrPublicTables.size}`,
+      );
+      console.log(
+        `   ✓ Inherited security tables: ${CONFIG.inheritedSecurityTables.size}`,
+      );
       console.log(`   ✓ Public tables: ${CONFIG.publicTables.size}`);
     } catch (error) {
       console.error(`\n❌ Failed to load dynamic config: ${error}`);
       console.log('   Falling back to hardcoded configuration...');
     }
   } else {
-    console.log(`📋 Using hardcoded RLS config (use --dynamic for auto-detection)`);
+    console.log(
+      `📋 Using hardcoded RLS config (use --dynamic for auto-detection)`,
+    );
   }
   console.log('');
 

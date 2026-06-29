@@ -37,7 +37,9 @@ test.describe('Receipt capture (stubbed parse)', () => {
     );
     await authedPage.locator('[data-testid="scan-fab"]:visible').click();
     const fileChooserPromise = authedPage.waitForEvent('filechooser');
-    await authedPage.getByRole('button', { name: 'Upload File' }).click();
+    await authedPage
+      .locator('[data-testid="scan-upload-dropzone"]:visible')
+      .click();
     const fileChooser = await fileChooserPromise;
     await fileChooser.setFiles(FIXTURE_IMAGE);
 
@@ -71,7 +73,9 @@ test.describe('Receipt capture (stubbed parse)', () => {
     // --- The review detail PAGE opens with parsed fields + effective tax rate.
     // Slice 5a turned the cramped review dialog into a full-page route, so a row
     // click navigates to /receipts/:id rather than presenting an ion-modal. ---
-    await row.click();
+    // Rows open via the explicit chevron button (the row body is reserved for
+    // swipe/reorder gestures), not a row-body tap.
+    await row.getByRole('button', { name: /^Open / }).click();
     const detailToolbar = authedPage.locator(
       '[data-testid="receipt-detail-toolbar"]:visible',
     );
@@ -92,7 +96,9 @@ test.describe('Receipt capture (stubbed parse)', () => {
     );
     await authedPage.locator('[data-testid="scan-fab"]:visible').click();
     const secondChooserPromise = authedPage.waitForEvent('filechooser');
-    await authedPage.getByRole('button', { name: 'Upload File' }).click();
+    await authedPage
+      .locator('[data-testid="scan-upload-dropzone"]:visible')
+      .click();
     await (await secondChooserPromise).setFiles(FIXTURE_IMAGE);
     const secondUpload = await secondUploadPromise;
     expect(secondUpload.status()).toBe(201);

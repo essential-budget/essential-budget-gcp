@@ -62,7 +62,14 @@ test.describe('Receipt bulk backfill (UI + triage)', () => {
           // Weekly Mondays $14.93 from 2026-06-01 - mirrors the seed so the
           // stub Walmart parses (dated 2026-06-08, a Monday) match.
           sch: [
-            { amt: 1493, rep: true, weekly: true, evy: 1, dys: [2], beg: '2026-06-01' },
+            {
+              amt: 1493,
+              rep: true,
+              weekly: true,
+              evy: 1,
+              dys: [2],
+              beg: '2026-06-01',
+            },
           ],
         },
       ],
@@ -76,15 +83,21 @@ test.describe('Receipt bulk backfill (UI + triage)', () => {
     await client.dispose();
 
     await authedPage.goto(`/tracker/budget/${budget.id}/receipts`);
-    await expect(authedPage.locator('[data-testid="scan-fab"]:visible')).toBeVisible({
+    await expect(
+      authedPage.locator('[data-testid="scan-fab"]:visible'),
+    ).toBeVisible({
       timeout: 15000,
     });
 
     // --- Multi-file capture -> batch flow (>= 5 files selected). ---
     await authedPage.locator('[data-testid="scan-fab"]:visible').click();
     const chooser = authedPage.waitForEvent('filechooser');
-    await authedPage.getByRole('button', { name: 'Upload File' }).click();
-    await (await chooser).setFiles([
+    await authedPage
+      .locator('[data-testid="scan-upload-dropzone"]:visible')
+      .click();
+    await (
+      await chooser
+    ).setFiles([
       SAMPLE_A, // already uploaded -> layer-1 skip
       NEAR_DUP, // near-dup of A -> held
       SAMPLE_B, // Walmart $14.50 -> Matched events
@@ -112,9 +125,9 @@ test.describe('Receipt bulk backfill (UI + triage)', () => {
     expect(await groupCount(authedPage, 'triage-saved')).toBe(1);
 
     // The held near-duplicate is surfaced for a decision (not discarded).
-    await expect(
-      authedPage.locator('[data-testid="triage-keep"]'),
-    ).toHaveCount(1);
+    await expect(authedPage.locator('[data-testid="triage-keep"]')).toHaveCount(
+      1,
+    );
 
     // --- Bulk-attach: the matcher match is medium (unchecked); check + link. ---
     const checks = authedPage.locator('[data-testid="triage-match-checkbox"]');

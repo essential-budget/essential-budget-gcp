@@ -20,9 +20,7 @@ import {
   cleanupRLSTestFixture,
   type RLSTestFixture,
 } from '../utils/rls-test-fixture';
-import {
-  closeTestDatabaseConnection,
-} from '../utils/rls-test-helpers';
+import { closeTestDatabaseConnection } from '../utils/rls-test-helpers';
 import {
   apiRequest,
   setUsernameForTestUser,
@@ -61,7 +59,9 @@ describe('TOCTOU Race Conditions (TOC-01 to TOC-13)', () => {
   describe('Permission Changes During Operation (TOC-01 to TOC-04)', () => {
     it('TOC-01: Permission revoked between check and mutation - atomic failure', async () => {
       // Create a temporary editor for this test
-      const tempEditor = await createTestUser({ displayName: 'TOCTOU Temp Editor' });
+      const tempEditor = await createTestUser({
+        displayName: 'TOCTOU Temp Editor',
+      });
       await setUsernameForTestUser(tempEditor);
       const tempPgUserId = await db.getPostgresUserId(tempEditor.uid);
 
@@ -120,12 +120,18 @@ describe('TOCTOU Race Conditions (TOC-01 to TOC-13)', () => {
       expect([beforeCount, beforeCount + 1]).toContain(afterItems.length);
 
       // If item was created, verify it's valid
-      const raceItem = afterItems.find((i) => i?.nm === 'Race Condition Item TOC-01');
+      const raceItem = afterItems.find(
+        (i) => i?.nm === 'Race Condition Item TOC-01',
+      );
       if (raceItem) {
         // Item exists - this is valid (permission was valid at execution time)
         expect(raceItem.nm).toBe('Race Condition Item TOC-01');
         // Clean up
-        await itemRepo.delete(fixture.owner.pgUserId, fixture.budget.id, raceItem.id);
+        await itemRepo.delete(
+          fixture.owner.pgUserId,
+          fixture.budget.id,
+          raceItem.id,
+        );
       }
       // If item doesn't exist - also valid (permission was revoked first)
 
@@ -135,7 +141,9 @@ describe('TOCTOU Race Conditions (TOC-01 to TOC-13)', () => {
 
     it('TOC-02: Permission downgraded (edit→view) during write - atomic behavior', async () => {
       // Create temp editor
-      const tempEditor = await createTestUser({ displayName: 'TOCTOU Downgrade' });
+      const tempEditor = await createTestUser({
+        displayName: 'TOCTOU Downgrade',
+      });
       await setUsernameForTestUser(tempEditor);
       const tempPgUserId = await db.getPostgresUserId(tempEditor.uid);
 
@@ -186,14 +194,21 @@ describe('TOCTOU Race Conditions (TOC-01 to TOC-13)', () => {
         await itemRepo.findByBudgetId(fixture.owner.pgUserId, fixture.budget.id)
       ).find((i) => i?.nm === 'Downgrade Race Item');
       if (raceItem) {
-        await itemRepo.delete(fixture.owner.pgUserId, fixture.budget.id, raceItem.id);
+        await itemRepo.delete(
+          fixture.owner.pgUserId,
+          fixture.budget.id,
+          raceItem.id,
+        );
       }
       await cleanupTestUsers([tempEditor]);
     });
 
     it('TOC-03: Permission upgraded (view→edit) during read - read succeeds', async () => {
       // Viewer can always read, so upgrading shouldn't affect read operations
-      const items = await itemRepo.findByBudgetId(fixture.viewer.pgUserId, fixture.budget.id);
+      const items = await itemRepo.findByBudgetId(
+        fixture.viewer.pgUserId,
+        fixture.budget.id,
+      );
 
       // Viewer should be able to read
       expect(items.length).toBeGreaterThan(0);
@@ -366,7 +381,10 @@ describe('TOCTOU Race Conditions (TOC-01 to TOC-13)', () => {
     it('TOC-07: Budget made public during private operation - atomic', async () => {
       // Similar to TOC-06 but in reverse direction
       // The point is that state changes are atomic - you either see pre or post state
-      const items = await itemRepo.findByBudgetId(fixture.owner.pgUserId, fixture.budget.id);
+      const items = await itemRepo.findByBudgetId(
+        fixture.owner.pgUserId,
+        fixture.budget.id,
+      );
 
       // Should see consistent state
       expect(items.length).toBeGreaterThan(0);
@@ -379,7 +397,9 @@ describe('TOCTOU Race Conditions (TOC-01 to TOC-13)', () => {
 
   describe('Concurrent Share Operations (TOC-08 to TOC-10)', () => {
     it('TOC-08: Concurrent invite accept and share revoke - one wins atomically', async () => {
-      const tempUser = await createTestUser({ displayName: 'TOCTOU Concurrent' });
+      const tempUser = await createTestUser({
+        displayName: 'TOCTOU Concurrent',
+      });
       await setUsernameForTestUser(tempUser);
       const tempPgUserId = await db.getPostgresUserId(tempUser.uid);
 
@@ -406,7 +426,10 @@ describe('TOCTOU Race Conditions (TOC-01 to TOC-13)', () => {
       ]);
 
       // After race, user either has access or doesn't - both are valid atomic outcomes
-      const hasAccess = await db.userHasBudgetAccess(fixture.budget.id, tempUser.uid);
+      const hasAccess = await db.userHasBudgetAccess(
+        fixture.budget.id,
+        tempUser.uid,
+      );
       // Both true and false are valid outcomes
 
       // Cleanup
@@ -494,7 +517,10 @@ describe('TOCTOU Race Conditions (TOC-01 to TOC-13)', () => {
       // The atomic RLS pattern ensures the permission check happens at SQL execution time
       // not at application code time
 
-      const items = await itemRepo.findByBudgetId(fixture.editor.pgUserId, fixture.budget.id);
+      const items = await itemRepo.findByBudgetId(
+        fixture.editor.pgUserId,
+        fixture.budget.id,
+      );
 
       // Editor should be able to read
       expect(items.length).toBeGreaterThan(0);
@@ -548,7 +574,11 @@ describe('TOCTOU Race Conditions (TOC-01 to TOC-13)', () => {
         await itemRepo.findByBudgetId(fixture.owner.pgUserId, fixture.budget.id)
       ).find((i) => i?.nm === 'Item with Deleted Account');
       if (raceItem) {
-        await itemRepo.delete(fixture.owner.pgUserId, fixture.budget.id, raceItem.id);
+        await itemRepo.delete(
+          fixture.owner.pgUserId,
+          fixture.budget.id,
+          raceItem.id,
+        );
       }
     });
 
@@ -575,7 +605,10 @@ describe('TOCTOU Race Conditions (TOC-01 to TOC-13)', () => {
       ]);
 
       // Verify item has valid category (either original or new)
-      const item = await itemRepo.findById(fixture.owner.pgUserId, targetItem.id);
+      const item = await itemRepo.findById(
+        fixture.owner.pgUserId,
+        targetItem.id,
+      );
 
       // Item should have a valid category - either original or updated
       expect(item).not.toBeNull();
@@ -611,7 +644,11 @@ describe('TOCTOU Race Conditions (TOC-01 to TOC-13)', () => {
       // Race: Delete item concurrently
       // History entries are typically created through item resolution workflow
       // Testing concurrent deletion to verify FK constraints work atomically
-      await itemRepo.delete(fixture.owner.pgUserId, fixture.budget.id, tempItemId);
+      await itemRepo.delete(
+        fixture.owner.pgUserId,
+        fixture.budget.id,
+        tempItemId,
+      );
 
       // Verify item is deleted - FK constraint would prevent orphaned history
       const item = await itemRepo.findById(fixture.owner.pgUserId, tempItemId);
@@ -639,12 +676,14 @@ describe('TOCTOU Race Conditions (TOC-01 to TOC-13)', () => {
             auto: false,
             sort: 900 + i,
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        } as any),
+          } as any),
         ),
       );
 
       // Count successful creates
-      const successCount = results.filter((r) => r.status === 'fulfilled').length;
+      const successCount = results.filter(
+        (r) => r.status === 'fulfilled',
+      ).length;
 
       const afterCount = (
         await itemRepo.findByBudgetId(fixture.owner.pgUserId, fixture.budget.id)
@@ -654,11 +693,20 @@ describe('TOCTOU Race Conditions (TOC-01 to TOC-13)', () => {
       expect(afterCount).toBe(beforeCount + successCount);
 
       // Cleanup: delete all concurrent items
-      const allItems = await itemRepo.findByBudgetId(fixture.owner.pgUserId, fixture.budget.id);
-      const concurrentItems = allItems.filter((i) => i?.nm?.startsWith('Concurrent Item'));
+      const allItems = await itemRepo.findByBudgetId(
+        fixture.owner.pgUserId,
+        fixture.budget.id,
+      );
+      const concurrentItems = allItems.filter((i) =>
+        i?.nm?.startsWith('Concurrent Item'),
+      );
       for (const concurrentItem of concurrentItems) {
         if (concurrentItem) {
-          await itemRepo.delete(fixture.owner.pgUserId, fixture.budget.id, concurrentItem.id);
+          await itemRepo.delete(
+            fixture.owner.pgUserId,
+            fixture.budget.id,
+            concurrentItem.id,
+          );
         }
       }
     });

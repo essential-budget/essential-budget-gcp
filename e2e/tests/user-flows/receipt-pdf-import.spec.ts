@@ -113,9 +113,12 @@ test.describe('Electronic receipt (PDF) import', () => {
         response.request().method() === 'POST',
     );
     await authedPage.locator('[data-testid="scan-fab"]:visible').click();
-    const importButton = authedPage.getByRole('button', {
-      name: 'Upload File or PDF',
-    });
+    // On desktop the capture sheet is a dialog whose drop zone IS the
+    // "Upload File or PDF" action (click to browse); on the phone drawer the
+    // same action is the "Upload File or PDF" button. This spec is Chromium-only.
+    const importButton = authedPage.locator(
+      '[data-testid="scan-upload-dropzone"]:visible',
+    );
     await expect(importButton).toBeVisible();
     const fileChooserPromise = authedPage.waitForEvent('filechooser');
     await importButton.click();

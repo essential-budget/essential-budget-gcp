@@ -158,6 +158,7 @@ vi.mock('@/features/publishing/components/PublishSheet', () => ({
 }));
 vi.mock('@ionic/react', () => ({
   IonPage: ({ children }: any) => <div>{children}</div>,
+  IonHeader: ({ children }: any) => <div>{children}</div>,
   IonContent: ({ children }: any) => <div>{children}</div>,
   IonList: ({ children }: any) => <div>{children}</div>,
   IonText: ({ children }: any) => <span>{children}</span>,
@@ -168,6 +169,27 @@ vi.mock('@ionic/react', () => ({
     </button>
   ),
   IonIcon: () => <span />,
+}));
+// Mock the toolbar (like ShoppingListsPage.test) so its action buttons render
+// directly, rather than exercising the real overflow measurement in jsdom.
+vi.mock('@/core/components/EBToolbar', () => ({
+  EBToolbar: ({ leftContent, rightItems = [] }: any) => (
+    <div>
+      {leftContent}
+      {/* Icon-only like the real IconButton: aria-label, no visible text (so it
+          doesn't collide with same-named dialog buttons). */}
+      {rightItems.map((it: any) => (
+        <button key={it.id} aria-label={it.label} onClick={it.onClick} />
+      ))}
+    </div>
+  ),
+}));
+vi.mock('@/core/components/IconButton', () => ({
+  IconButton: ({ ariaLabel, onClick }: any) => (
+    <button aria-label={ariaLabel} onClick={onClick}>
+      {ariaLabel}
+    </button>
+  ),
 }));
 
 import ShoppingListDetailPage from './ShoppingListDetailPage';

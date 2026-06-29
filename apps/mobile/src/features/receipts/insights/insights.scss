@@ -258,52 +258,6 @@
   }
 }
 
-/* Community Prices settings (Settings page): the share toggle + area form. */
-.share-settings {
-  &__loading {
-    display: flex;
-    justify-content: center;
-    padding: $r-space-5 0;
-  }
-
-  // The comparison-area sub-section is set apart from the contribute toggle so
-  // the two read as distinct settings (no rule line: spacing + its own heading).
-  &__section {
-    &--area {
-      margin-top: $r-space-5;
-      padding-top: $r-space-4;
-    }
-  }
-
-  &__section-desc {
-    margin: $r-space-1 0 $r-space-3;
-    font-size: $r-text-sub;
-    color: var(--ion-color-medium);
-    line-height: 1.4;
-  }
-
-  &__area {
-    margin-top: $r-space-2;
-
-    ion-item {
-      --padding-start: 0;
-      --inner-padding-end: 0;
-    }
-
-    ion-button {
-      margin-top: $r-space-3;
-    }
-  }
-
-  &__note {
-    display: block;
-    margin-top: $r-space-3;
-    font-size: $r-text-sub;
-    color: var(--ion-color-medium);
-    line-height: 1.4;
-  }
-}
-
 /* Product detail ----------------------------------------------------------- */
 .insight-detail {
   // 16px horizontal matches the other receipt modals (IonList item padding)

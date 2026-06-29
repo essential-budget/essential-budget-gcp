@@ -12,7 +12,8 @@
  */
 
 import React, { useRef, useState } from 'react';
-import { IonNote, IonSpinner, useIonToast } from '@ionic/react';
+import { IonNote, IonSpinner } from '@ionic/react';
+import { useAppToast } from '@/core/hooks/useAppToast';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import type {
   ReceiptRecap,
@@ -72,7 +73,7 @@ const RecapDeckModal: React.FC<RecapDeckModalProps> = ({
   const [active, setActive] = useState(0);
   const [isSharing, setIsSharing] = useState(false);
   const viewedRef = useRef(false);
-  const [present] = useIonToast();
+  const { present } = useAppToast();
 
   React.useEffect(() => {
     if (!isOpen) {

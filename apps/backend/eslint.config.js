@@ -65,6 +65,11 @@ export default [
     },
   },
   {
-    ignores: ['dist/**', 'node_modules/**', '.turbo/**', 'src/lib/dataconnect-sdk/**'],
+    ignores: [
+      'dist/**',
+      'node_modules/**',
+      '.turbo/**',
+      'src/lib/dataconnect-sdk/**',
+    ],
   },
 ];

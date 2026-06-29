@@ -11,10 +11,7 @@
 
 import { test, expect } from '../../fixtures/auth.fixture';
 import { TEST_BUDGET_ID } from '../../fixtures/test-users';
-import {
-  createApiClient,
-  createAccount,
-} from '../../utils/api-factory';
+import { createApiClient, createAccount } from '../../utils/api-factory';
 import {
   scrollGridUntilRowVisible,
   waitForGridToLoad,
@@ -29,11 +26,7 @@ test.describe('Cross-instance SSE (Redis backplane)', () => {
     const prefix = `XInst${Date.now()}`;
 
     // Seed an account on the SECOND instance directly
-    const client = await createApiClient(
-      undefined,
-      undefined,
-      SECOND_INSTANCE
-    );
+    const client = await createApiClient(undefined, undefined, SECOND_INSTANCE);
     const account = await createAccount(client, TEST_BUDGET_ID, {
       nm: `${prefix} Acct`,
       bal: 10000,
@@ -44,25 +37,26 @@ test.describe('Cross-instance SSE (Redis backplane)', () => {
     // PRIMARY instance (:3000)
     await authedPage.goto(`/tracker/budget/${TEST_BUDGET_ID}/setup/accounts`);
     const accountsGrid = authedPage.locator(
-      '[data-testid="accounts-data-grid"]'
+      '[data-testid="accounts-data-grid"]',
     );
     await expect(accountsGrid).toBeVisible({ timeout: 15000 });
     await waitForGridToLoad(accountsGrid);
     await scrollGridUntilRowVisible(accountsGrid, `${prefix} Acct`);
-    await authedPage.waitForResponse(
-      (r) => r.url().includes('/api/sse/stream') && r.ok(),
-      { timeout: 20000 }
-    ).catch(() => {
-      // The stream may already be open from the initial load; the rename
-      // assertion below is the real proof
-    });
+    await authedPage
+      .waitForResponse((r) => r.url().includes('/api/sse/stream') && r.ok(), {
+        timeout: 20000,
+      })
+      .catch(() => {
+        // The stream may already be open from the initial load; the rename
+        // assertion below is the real proof
+      });
 
     // Rename the account on the SECOND instance (:3001), a different
     // process from the one serving the browser's SSE stream
     const renamed = `${prefix} Renamed`;
     const putRes = await client.api.put(
       `/api/budgets/${TEST_BUDGET_ID}/accounts/${account.id}`,
-      { data: { nm: renamed } }
+      { data: { nm: renamed } },
     );
     expect(putRes.ok(), await putRes.text()).toBe(true);
     await client.dispose();

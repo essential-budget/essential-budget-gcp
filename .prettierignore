@@ -1,0 +1,4 @@
+# Generated database types: produced by `bun run db:generate-types`, never
+# hand-edited, and not run through prettier by the generator. Checking it only
+# breaks the format gate every time the schema is regenerated.
+apps/backend/src/db/types.generated.ts

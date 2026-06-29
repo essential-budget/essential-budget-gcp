@@ -22,7 +22,11 @@ import { DateUtils } from '@my-eb-app/shared';
 
 // Helper to generate transaction hash (matching frontend logic)
 // Returns 16-char truncated SHA-256 hash (64 bits)
-function generateTransactionHash(date: string, description: string, amount: number): string {
+function generateTransactionHash(
+  date: string,
+  description: string,
+  amount: number,
+): string {
   const normalized = `${date}|${description.toLowerCase().trim()}|${amount}`;
   return createHash('sha256').update(normalized).digest('hex').substring(0, 16);
 }
@@ -38,7 +42,6 @@ describe('Transaction Matching & History Undo', () => {
   let nonTrackingScheduleId: string;
 
   beforeAll(async () => {
-
     // Create test user
     testUserId = randomUUID();
     await sql`
@@ -111,7 +114,9 @@ describe('Transaction Matching & History Undo', () => {
     // Create item_event_changes (simulating generated events)
     // schedule_id is required for schedule-independent positions
     const today = new Date();
-    const tomorrow = DateUtils.toDateAtNoon(new Date(today.getTime() + 86400000));
+    const tomorrow = DateUtils.toDateAtNoon(
+      new Date(today.getTime() + 86400000),
+    );
 
     await sql`
       INSERT INTO item_event_changes (id, budget_id, item_id, schedule_id, position, amount, name, pay_on_date)
@@ -120,11 +125,9 @@ describe('Transaction Matching & History Undo', () => {
         (${randomUUID()}, ${testBudgetId}, ${trackingItemId}, ${trackingScheduleId}, 2, 10000, 'Grocery Shopping', ${DateUtils.toDateAtNoon(new Date(today.getTime() + 7 * 86400000))}),
         (${randomUUID()}, ${testBudgetId}, ${nonTrackingItemId}, ${nonTrackingScheduleId}, 1, 1999, 'Netflix Subscription', ${tomorrow})
     `;
-
   });
 
   afterAll(async () => {
-
     // Clean up in reverse dependency order
     // Note: transactions with in_history=true are CASCADE deleted when history is deleted
     await sql`DELETE FROM transactions WHERE item_id IN (SELECT id FROM items WHERE budget_id = ${testBudgetId}) AND in_history = false`;
@@ -138,16 +141,18 @@ describe('Transaction Matching & History Undo', () => {
     await sql`DELETE FROM budget_access WHERE budget_id = ${testBudgetId}`;
     await sql`DELETE FROM budgets WHERE id = ${testBudgetId}`;
     await sql`DELETE FROM users WHERE id = ${testUserId}`;
-
   });
 
   describe('Scenario 1: Bulk Transaction Resolution (Happy Path)', () => {
     let _historyId: string;
     // Amount must be >= budgeted amount (10000) for tracking items to resolve
-    const txHash = generateTransactionHash('2024-01-15', 'WALMART GROCERY', -10000);
+    const txHash = generateTransactionHash(
+      '2024-01-15',
+      'WALMART GROCERY',
+      -10000,
+    );
 
     test('should resolve transactions and create history with correct data', async () => {
-
       const tomorrow = DateUtils.toDateAtNoon(new Date(Date.now() + 86400000));
       const matches = [
         {
@@ -174,7 +179,6 @@ describe('Transaction Matching & History Undo', () => {
         'test-scenario-1',
       );
 
-
       expect(result.success).toBe(true);
       expect(result.resolvedCount).toBeGreaterThanOrEqual(0); // May be 0 if tracking and not fully matched
       expect(result.transactionsAddedCount).toBe(1);
@@ -193,7 +197,9 @@ describe('Transaction Matching & History Undo', () => {
       _historyId = historyResult[0].id;
 
       // NEW: Verify due date matches what was passed (payOn date from PlannerGrid)
-      const historyDueDate = new Date(historyResult[0].due_date).toISOString().split('T')[0];
+      const historyDueDate = new Date(historyResult[0].due_date)
+        .toISOString()
+        .split('T')[0];
       const expectedDueDate = tomorrow.toISOString().split('T')[0];
       expect(historyDueDate).toBe(expectedDueDate);
 
@@ -209,10 +215,13 @@ describe('Transaction Matching & History Undo', () => {
   });
 
   describe('Scenario 2: Duplicate Prevention', () => {
-    const duplicateTxHash = generateTransactionHash('2024-01-16', 'COSTCO WHOLESALE', -15000);
+    const duplicateTxHash = generateTransactionHash(
+      '2024-01-16',
+      'COSTCO WHOLESALE',
+      -15000,
+    );
 
     test('should store hash on first resolution', async () => {
-
       // First, resolve a new transaction
       const matches = [
         {
@@ -299,7 +308,11 @@ describe('Transaction Matching & History Undo', () => {
 
   describe('Scenario 3: History Undo (Happy Path)', () => {
     let historyIdForUndo: string;
-    const undoTxHash = generateTransactionHash('2024-01-20', 'ALDI GROCERY', -5000);
+    const undoTxHash = generateTransactionHash(
+      '2024-01-20',
+      'ALDI GROCERY',
+      -5000,
+    );
 
     beforeAll(async () => {
       // Create a fresh item and resolve it for undo testing
@@ -319,7 +332,9 @@ describe('Transaction Matching & History Undo', () => {
         VALUES (${undoScheduleId}, ${undoItemId}, 5000, true, true, 1)
       `;
 
-      const dueDate = DateUtils.toDateAtNoon(new Date(Date.now() + 3 * 86400000));
+      const dueDate = DateUtils.toDateAtNoon(
+        new Date(Date.now() + 3 * 86400000),
+      );
       // schedule_id is required for schedule-independent positions
       await sql`
         INSERT INTO item_event_changes (id, budget_id, item_id, schedule_id, position, amount, name, pay_on_date)
@@ -363,9 +378,10 @@ describe('Transaction Matching & History Undo', () => {
     });
 
     test('should undo history and restore event', async () => {
-
       if (!historyIdForUndo) {
-        throw new Error('Test setup failed: no history record created. Check that item_event_changes has schedule_id.');
+        throw new Error(
+          'Test setup failed: no history record created. Check that item_event_changes has schedule_id.',
+        );
       }
 
       // Get history record before undo
@@ -386,7 +402,6 @@ describe('Transaction Matching & History Undo', () => {
         historyIdForUndo,
         true, // reverseBalance
       );
-
 
       expect(undoResult.success).toBe(true);
 
@@ -410,7 +425,6 @@ describe('Transaction Matching & History Undo', () => {
      * remain meaningful without the item reference.
      */
     test('History is preserved with null item_id when item is deleted', async () => {
-
       // Create an item and history record
       const tempItemId = randomUUID();
       await sql`
@@ -428,7 +442,8 @@ describe('Transaction Matching & History Undo', () => {
       `;
 
       // Verify history exists with item_id set
-      const historyBefore = await sql`SELECT id, item_id FROM history WHERE id = ${tempHistoryId} AND budget_id = ${testBudgetId}`;
+      const historyBefore =
+        await sql`SELECT id, item_id FROM history WHERE id = ${tempHistoryId} AND budget_id = ${testBudgetId}`;
       expect(historyBefore.length).toBe(1);
       expect(historyBefore[0].item_id).toBe(tempItemId);
 
@@ -436,7 +451,8 @@ describe('Transaction Matching & History Undo', () => {
       await sql`DELETE FROM items WHERE id = ${tempItemId}`;
 
       // Verify history is preserved with item_id set to NULL
-      const historyAfter = await sql`SELECT id, item_id, name, amount FROM history WHERE id = ${tempHistoryId} AND budget_id = ${testBudgetId}`;
+      const historyAfter =
+        await sql`SELECT id, item_id, name, amount FROM history WHERE id = ${tempHistoryId} AND budget_id = ${testBudgetId}`;
       expect(historyAfter.length).toBe(1);
       expect(historyAfter[0].item_id).toBeNull();
       expect(historyAfter[0].name).toBe('Test History');
@@ -466,7 +482,9 @@ describe('Transaction Matching & History Undo', () => {
         VALUES (${modifiedScheduleId}, ${modifiedItemId}, 4000, true, true, 1)
       `;
 
-      const dueDate = DateUtils.toDateAtNoon(new Date(Date.now() + 6 * 86400000));
+      const dueDate = DateUtils.toDateAtNoon(
+        new Date(Date.now() + 6 * 86400000),
+      );
       // schedule_id is required for schedule-independent positions
       await sql`
         INSERT INTO item_event_changes (id, budget_id, item_id, schedule_id, position, amount, name, pay_on_date)
@@ -485,7 +503,11 @@ describe('Transaction Matching & History Undo', () => {
             amount: -4000,
             date: '2024-01-23',
             description: 'MODIFIED ITEM TX',
-            hash: generateTransactionHash('2024-01-23', 'MODIFIED ITEM TX', -4000),
+            hash: generateTransactionHash(
+              '2024-01-23',
+              'MODIFIED ITEM TX',
+              -4000,
+            ),
           },
           matchReason: 'exact_name' as const,
           confidence: 90,
@@ -516,7 +538,6 @@ describe('Transaction Matching & History Undo', () => {
     });
 
     test('should block undo when item schedule timing is modified', async () => {
-
       if (!historyIdForModifiedItem) {
         return;
       }
@@ -555,7 +576,6 @@ describe('Transaction Matching & History Undo', () => {
   describe('Scenario 6: Undo Deleted Event with Hash Conflicts', () => {
     // This tests when a deleted event's transactions were re-matched to another item
     test('should block undo when transaction hashes are re-matched', async () => {
-
       // Create first item
       const firstItemId = randomUUID();
       const firstScheduleId = randomUUID();
@@ -569,8 +589,14 @@ describe('Transaction Matching & History Undo', () => {
         VALUES (${firstScheduleId}, ${firstItemId}, 6000, false)
       `;
 
-      const conflictHash = generateTransactionHash('2024-01-25', 'CONFLICT TX', -6000);
-      const dueDate = DateUtils.toDateAtNoon(new Date(Date.now() + 8 * 86400000));
+      const conflictHash = generateTransactionHash(
+        '2024-01-25',
+        'CONFLICT TX',
+        -6000,
+      );
+      const dueDate = DateUtils.toDateAtNoon(
+        new Date(Date.now() + 8 * 86400000),
+      );
 
       // schedule_id is required for schedule-independent positions
       await sql`
@@ -695,7 +721,6 @@ describe('Transaction Matching & History Undo', () => {
 
   describe('Scenario 7: Undo Deleted Event (No Conflicts)', () => {
     test('should successfully undo deleted event when no conflicts exist', async () => {
-
       // Create item
       const cleanItemId = randomUUID();
       const cleanScheduleId = randomUUID();
@@ -709,8 +734,14 @@ describe('Transaction Matching & History Undo', () => {
         VALUES (${cleanScheduleId}, ${cleanItemId}, 7000, false)
       `;
 
-      const cleanHash = generateTransactionHash('2024-01-27', 'CLEAN UNDO TX', -7000);
-      const dueDate = DateUtils.toDateAtNoon(new Date(Date.now() + 10 * 86400000));
+      const cleanHash = generateTransactionHash(
+        '2024-01-27',
+        'CLEAN UNDO TX',
+        -7000,
+      );
+      const dueDate = DateUtils.toDateAtNoon(
+        new Date(Date.now() + 10 * 86400000),
+      );
 
       // schedule_id is required for schedule-independent positions
       await sql`
@@ -784,4 +815,3 @@ describe('Transaction Matching & History Undo', () => {
     });
   });
 });
-

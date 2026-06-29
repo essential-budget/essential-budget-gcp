@@ -100,11 +100,16 @@
 }
 
 // High-specificity override for modals with readable-fonts class
-.standard-modal-layout.readable-fonts .features-list .features-list__item strong {
+.standard-modal-layout.readable-fonts
+  .features-list
+  .features-list__item
+  strong {
   color: var(--features-list-color, var(--ion-color-primary)) !important;
 }
 
-.standard-modal-layout.readable-fonts .features-list .features-list__item::marker {
+.standard-modal-layout.readable-fonts
+  .features-list
+  .features-list__item::marker {
   color: var(--features-list-color, var(--ion-color-primary)) !important;
 }
 

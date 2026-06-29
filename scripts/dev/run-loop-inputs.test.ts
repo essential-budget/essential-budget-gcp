@@ -19,7 +19,14 @@ import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-const WORKFLOW = join(import.meta.dir, '..', '..', '.claude', 'workflows', 'run-loop.js');
+const WORKFLOW = join(
+  import.meta.dir,
+  '..',
+  '..',
+  '.claude',
+  'workflows',
+  'run-loop.js',
+);
 
 /** Pull the real inputs block out of the workflow, between its section headers. */
 function inputsBlock(): string {
@@ -36,11 +43,21 @@ function inputsBlock(): string {
 }
 
 /** Run the real inputs block with a given `args`; return the resolved config or the throw. */
-function resolve(args: unknown): { ok: true; PLAN: string; STATE: string; SCOPE: string } | { ok: false; error: string } {
+function resolve(
+  args: unknown,
+):
+  | { ok: true; PLAN: string; STATE: string; SCOPE: string }
+  | { ok: false; error: string } {
   const block = inputsBlock();
-  const fn = new Function('args', `${block}\n; return { PLAN, STATE, SCOPE, MODE, COMMIT };`);
+  const fn = new Function(
+    'args',
+    `${block}\n; return { PLAN, STATE, SCOPE, MODE, COMMIT };`,
+  );
   try {
-    return { ok: true, ...(fn(args) as { PLAN: string; STATE: string; SCOPE: string }) };
+    return {
+      ok: true,
+      ...(fn(args) as { PLAN: string; STATE: string; SCOPE: string }),
+    };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
   }

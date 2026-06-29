@@ -21,6 +21,7 @@ import {
   callOutline,
   locationOutline,
   cardOutline,
+  globeOutline,
 } from 'ionicons/icons';
 import AppHeader from '@/core/components/AppHeader/AppHeader';
 import './AboutPage.scss';
@@ -47,6 +48,24 @@ export const AboutPage: React.FC = () => {
       await Browser.open({ url: 'https://eb.app/billing-policy.html' });
     } catch (error) {
       console.error('Failed to open billing policy:', error);
+    }
+  };
+
+  const handleGeonames = async () => {
+    try {
+      await Browser.open({ url: 'https://www.geonames.org' });
+    } catch (error) {
+      console.error('Failed to open GeoNames:', error);
+    }
+  };
+
+  const handleGeonamesLicense = async () => {
+    try {
+      await Browser.open({
+        url: 'https://creativecommons.org/licenses/by/4.0/',
+      });
+    } catch (error) {
+      console.error('Failed to open data license:', error);
     }
   };
 
@@ -147,6 +166,39 @@ export const AboutPage: React.FC = () => {
                   <IonLabel>
                     <h3>Billing Policy</h3>
                     <p>View our billing policy</p>
+                  </IonLabel>
+                </IonItem>
+              </IonList>
+            </IonCardContent>
+          </IonCard>
+
+          <IonCard>
+            <IonCardHeader>
+              <IonCardTitle>
+                <div className="section-header">
+                  <span>Acknowledgements</span>
+                </div>
+              </IonCardTitle>
+            </IonCardHeader>
+            <IonCardContent>
+              <IonText>
+                Community Prices uses United States postal code data from
+                GeoNames, licensed under Creative Commons Attribution 4.0 (CC BY
+                4.0).
+              </IonText>
+              <IonList>
+                <IonItem button lines="none" onClick={handleGeonames}>
+                  <Icon ionIcon={globeOutline} slot="start" />
+                  <IonLabel>
+                    <h3>GeoNames</h3>
+                    <p>geonames.org</p>
+                  </IonLabel>
+                </IonItem>
+                <IonItem button lines="none" onClick={handleGeonamesLicense}>
+                  <Icon ionIcon={documentOutline} slot="start" />
+                  <IonLabel>
+                    <h3>License</h3>
+                    <p>CC BY 4.0</p>
                   </IonLabel>
                 </IonItem>
               </IonList>

@@ -8,8 +8,8 @@
   "scripts": {
     "build": "turbo run build",
     "lint": "turbo run lint",
-    "format": "prettier --write \"apps/*/src/**/*.{ts,tsx}\" \"packages/*/src/**/*.{ts,tsx}\"",
-    "format:check": "prettier --check --cache \"apps/*/src/**/*.{ts,tsx}\" \"packages/*/src/**/*.{ts,tsx}\"",
+    "format": "prettier --write \"**/*.{ts,tsx,js,jsx,mjs,cjs,json,scss,css,html,yml,yaml}\" --ignore-path .gitignore --ignore-path .prettierignore",
+    "format:check": "prettier --check --cache \"**/*.{ts,tsx,js,jsx,mjs,cjs,json,scss,css,html,yml,yaml}\" --ignore-path .gitignore --ignore-path .prettierignore",
     "type-check": "turbo run type-check",
     "test": "turbo run test",
     "test:integration": "cd apps/backend && bun test:integration",

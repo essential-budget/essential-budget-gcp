@@ -21,7 +21,15 @@
  * depend on the Firebase Auth emulator.
  */
 
-import { describe, it, expect, beforeAll, afterAll, beforeEach, spyOn } from 'bun:test';
+import {
+  describe,
+  it,
+  expect,
+  beforeAll,
+  afterAll,
+  beforeEach,
+  spyOn,
+} from 'bun:test';
 import postgres from 'postgres';
 import { createCreditPackRepository } from '../src/repositories/credit-pack.repository';
 import { createCreditsService } from '../src/services/credits.service';

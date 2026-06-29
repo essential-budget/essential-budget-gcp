@@ -59,6 +59,7 @@ vi.mock('@/core/components/IconButton', () => ({
 }));
 vi.mock('@ionic/react', () => ({
   IonPage: ({ children }: any) => <div>{children}</div>,
+  IonHeader: ({ children }: any) => <div>{children}</div>,
   IonContent: ({ children }: any) => <div>{children}</div>,
   IonList: ({ children }: any) => <div>{children}</div>,
   // Forward onClick so a regression that re-adds row-level navigation is caught:

@@ -246,7 +246,9 @@ describe('delete paths enqueue derived object paths in the same transaction', ()
       segmentCount: 2,
     });
 
-    const userRepo = createUserRepository({ firebaseUid: FIREBASE_UID(userId) });
+    const userRepo = createUserRepository({
+      firebaseUid: FIREBASE_UID(userId),
+    });
     await userRepo.delete(userId);
 
     const queued = await queuedPaths(`receipts/${budgetId}/`);
@@ -320,19 +322,16 @@ describe('the drain deletes from Storage and removes rows only on success', () =
 
   test('confirmed deletes remove the queue row', async () => {
     const budgetId = randomUUID();
-    const paths = [
-      `receipts/${budgetId}/a.jpg`,
-      `receipts/${budgetId}/b.jpg`,
-    ];
+    const paths = [`receipts/${budgetId}/a.jpg`, `receipts/${budgetId}/b.jpg`];
     await enqueueStorageDeletions(sql, paths);
 
     const result = await drain(allOk);
     expect(result.deleted).toBe(2);
     expect(result.failed).toBe(0);
     expect(result.poisoned).toBe(0);
-    expect(
-      (await sql`SELECT id FROM pending_storage_deletions`).length,
-    ).toBe(0);
+    expect((await sql`SELECT id FROM pending_storage_deletions`).length).toBe(
+      0,
+    );
   });
 
   test('a failed delete leaves the row queued and increments attempts + last_error', async () => {
@@ -341,9 +340,7 @@ describe('the drain deletes from Storage and removes rows only on success', () =
     const bad = `receipts/${budgetId}/bad.jpg`;
     await enqueueStorageDeletions(sql, [good, bad]);
 
-    const failBad = async (
-      paths: string[],
-    ): Promise<StorageDeleteOutcome[]> =>
+    const failBad = async (paths: string[]): Promise<StorageDeleteOutcome[]> =>
       paths.map((path) => ({
         path,
         ok: path !== bad,

@@ -298,9 +298,13 @@ async function loadSchema(sql: postgres.Sql): Promise<SchemaAnalysis> {
 /**
  * Check if a table has a direct security anchor column
  */
-function findDirectSecurityAnchor(
-  table: TableInfo,
-): { type: SecurityModel; column: string; ownerColumn?: string; hasIsPublic?: boolean; hasIsRevoked?: boolean } | null {
+function findDirectSecurityAnchor(table: TableInfo): {
+  type: SecurityModel;
+  column: string;
+  ownerColumn?: string;
+  hasIsPublic?: boolean;
+  hasIsRevoked?: boolean;
+} | null {
   const columnNames = new Set(table.columns.map((c) => c.name));
 
   // Check for budget_id (higher priority for budget-scoped)
@@ -695,8 +699,14 @@ export async function analyzeSchema(
 export function getSecurityConfig(schema: SchemaAnalysis): {
   budgetScopedTables: Set<string>;
   userScopedTables: Set<string>;
-  ownedOrPublicTables: Map<string, { ownerColumn: string; authFunction?: string }>;
-  inheritedSecurityTables: Map<string, { parentTable: string; fkColumn: string }>;
+  ownedOrPublicTables: Map<
+    string,
+    { ownerColumn: string; authFunction?: string }
+  >;
+  inheritedSecurityTables: Map<
+    string,
+    { parentTable: string; fkColumn: string }
+  >;
   publicTables: Set<string>;
 } {
   const budgetScopedTables = new Set<string>();
@@ -766,7 +776,9 @@ async function main(): Promise<void> {
   const databaseUrl =
     process.env.DATABASE_URL || 'postgresql://localhost:5432/my_eb_app_dev';
 
-  console.log(`\n📊 Connecting to: ${databaseUrl.replace(/:[^:@]+@/, ':***@')}`);
+  console.log(
+    `\n📊 Connecting to: ${databaseUrl.replace(/:[^:@]+@/, ':***@')}`,
+  );
 
   const sql = postgres(databaseUrl);
 

@@ -6,17 +6,33 @@
 
 import React from 'react';
 import { it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import {
+  render,
+  screen,
+  fireEvent,
+  waitFor,
+  act,
+} from '@testing-library/react';
 
-const { mockNavigate, receiptsState } = vi.hoisted(() => ({
-  mockNavigate: vi.fn(),
-  receiptsState: {
-    current: {
-      receipts: [] as Array<Record<string, unknown>>,
-      reviewCount: 0,
+const { mockNavigate, receiptsState, mockPrepareReceiptFiles, quotaState } =
+  vi.hoisted(() => ({
+    mockNavigate: vi.fn(),
+    receiptsState: {
+      current: {
+        receipts: [] as Array<Record<string, unknown>>,
+        reviewCount: 0,
+      },
     },
-  },
-}));
+    mockPrepareReceiptFiles: vi.fn(),
+    quotaState: {
+      current: {
+        limit: null as number | null,
+        remaining: null as number | null,
+        isPremium: true,
+        canScan: true,
+      },
+    },
+  }));
 
 vi.mock('react-router', () => ({
   useParams: () => ({ budgetId: 'b1' }),
@@ -44,6 +60,17 @@ vi.mock('../hooks/useReceiptCapture', () => ({
     pickFiles: vi.fn(),
     captureLongReceipt: vi.fn(),
   }),
+  prepareReceiptFiles: mockPrepareReceiptFiles,
+}));
+// Stubbed: the menu's platform branching is covered by ScanReceiptMenu.test.tsx.
+vi.mock('../components/ScanReceiptMenu', () => ({
+  default: ({ isOpen }: { isOpen: boolean }) => (
+    <div data-testid="scan-menu" data-open={String(isOpen)} />
+  ),
+}));
+vi.mock('@/core/components/Icon', () => ({ Icon: () => null }));
+vi.mock('@/core/hooks/useAppToast', () => ({
+  useAppToast: () => ({ present: vi.fn() }),
 }));
 vi.mock('../hooks/useReceiptBatchUpload', () => ({
   useReceiptBatchUpload: () => ({
@@ -54,12 +81,7 @@ vi.mock('../hooks/useReceiptBatchUpload', () => ({
 }));
 vi.mock('../services/ReceiptApiService', () => ({
   receiptApiService: {
-    getQuota: vi.fn().mockResolvedValue({
-      limit: null,
-      remaining: null,
-      isPremium: true,
-      canScan: true,
-    }),
+    getQuota: vi.fn(() => Promise.resolve(quotaState.current)),
     detach: vi.fn(),
     upload: vi.fn(),
   },
@@ -102,22 +124,30 @@ vi.mock('../components/BatchTriageModal', () => ({ default: () => null }));
 vi.mock('../components/TaxReportModal', () => ({ default: () => null }));
 vi.mock('../components/ReceiptsFilterModal', () => ({ default: () => null }));
 vi.mock('../components/FirstScanSharePrompt', () => ({ default: () => null }));
+// Stubbed: the benefits copy is covered by ReceiptScanBenefits.test.tsx, and
+// its accordion deps aren't in this file's narrowed @ionic/react mock.
+vi.mock('../components/ReceiptScanBenefits', () => ({
+  default: () => <div data-testid="scan-benefits" />,
+}));
 vi.mock(
   '@/core/features/subscription/components/SubscribeToPremiumModal',
   () => ({ SubscribeToPremiumModal: () => null }),
 );
 vi.mock('ionicons/icons', () => ({
   addOutline: 'a',
-  cameraOutline: 'b',
-  imagesOutline: 'c',
-  documentOutline: 'd',
+  cloudUploadOutline: 'b',
   barChartOutline: 'e',
   documentTextOutline: 'f',
   funnelOutline: 'g',
 }));
 vi.mock('@ionic/react', () => ({
   IonPage: ({ children }: any) => <div>{children}</div>,
-  IonContent: ({ children }: any) => <div>{children}</div>,
+  IonHeader: ({ children }: any) => <div>{children}</div>,
+  IonContent: ({ children, ...p }: any) => (
+    <div data-testid="receipts-content" {...p}>
+      {children}
+    </div>
+  ),
   IonList: ({ children }: any) => <div>{children}</div>,
   IonLabel: ({ children }: any) => <span>{children}</span>,
   IonNote: ({ children }: any) => <span>{children}</span>,
@@ -140,7 +170,22 @@ const detailPath = (id: string) => `/tracker/budget/b1/receipts/${id}`;
 beforeEach(() => {
   mockNavigate.mockReset();
   receiptsState.current = { receipts: [], reviewCount: 0 };
+  mockPrepareReceiptFiles.mockReset().mockResolvedValue([]);
+  quotaState.current = {
+    limit: null,
+    remaining: null,
+    isPremium: true,
+    canScan: true,
+  };
 });
+
+const dropFile = () => {
+  const file = new File(['x'], 'receipt.jpg', { type: 'image/jpeg' });
+  fireEvent.drop(screen.getByTestId('receipts-content'), {
+    dataTransfer: { files: [file], types: ['Files'] },
+  });
+  return file;
+};
 
 it('navigates to the receipt detail page when a list row is tapped', () => {
   receiptsState.current = {
@@ -163,4 +208,37 @@ it('navigates to the first needs-review receipt when the review chip is tapped',
   render(<ReceiptsPage />);
   fireEvent.click(screen.getByTestId('review-chip'));
   expect(mockNavigate).toHaveBeenCalledWith(detailPath('r2'));
+});
+
+it('prepares a file dropped onto the page for upload', async () => {
+  render(<ReceiptsPage />);
+  const file = dropFile();
+  await waitFor(() =>
+    expect(mockPrepareReceiptFiles).toHaveBeenCalledWith([file], 'file'),
+  );
+});
+
+it('ignores a drag that carries no files', () => {
+  render(<ReceiptsPage />);
+  fireEvent.drop(screen.getByTestId('receipts-content'), {
+    dataTransfer: { files: [], types: ['text/plain'] },
+  });
+  expect(mockPrepareReceiptFiles).not.toHaveBeenCalled();
+});
+
+it('routes a dropped file to the upgrade paywall when a free user is at their scan cap', async () => {
+  quotaState.current = {
+    limit: 5,
+    remaining: 0,
+    isPremium: false,
+    canScan: false,
+  };
+  render(<ReceiptsPage />);
+  // Flush the on-mount quota fetch so the cap gate sees the free-at-cap state.
+  await act(async () => {});
+
+  dropFile();
+  await act(async () => {});
+  // Gated before any upload work: the paywall opens instead.
+  expect(mockPrepareReceiptFiles).not.toHaveBeenCalled();
 });

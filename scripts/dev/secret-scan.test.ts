@@ -31,7 +31,10 @@ function scan(content: string): { code: number; out: string } {
   const file = join(dir, `case-${seq++}.txt`);
   writeFileSync(file, content);
   const r = Bun.spawnSync(['bash', SCANNER, '--paths', file]);
-  return { code: r.exitCode ?? -1, out: r.stdout.toString() + r.stderr.toString() };
+  return {
+    code: r.exitCode ?? -1,
+    out: r.stdout.toString() + r.stderr.toString(),
+  };
 }
 
 // Credential literals, assembled so no full secret appears in this source.
@@ -67,7 +70,9 @@ describe('HARD tier: unmistakable credentials fail the gate', () => {
 
 describe('clean / safe content does not fail the gate', () => {
   test('ordinary code -> exit 0', () => {
-    const { code } = scan('export function add(a: number, b: number) {\n  return a + b\n}\n');
+    const { code } = scan(
+      'export function add(a: number, b: number) {\n  return a + b\n}\n',
+    );
     expect(code).toBe(0);
   });
 
@@ -90,7 +95,9 @@ describe('clean / safe content does not fail the gate', () => {
 
 describe('WARN tier: fuzzy secret is flagged but does not fail', () => {
   test('keyword = high-entropy literal -> exit 0 with WARN', () => {
-    const { code, out } = scan('const dbPassword = "s3cr3tP@ssw0rdLongEnough"\n');
+    const { code, out } = scan(
+      'const dbPassword = "s3cr3tP@ssw0rdLongEnough"\n',
+    );
     expect(code).toBe(0);
     expect(out).toContain('WARN');
   });

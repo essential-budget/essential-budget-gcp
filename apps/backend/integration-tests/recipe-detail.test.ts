@@ -96,12 +96,48 @@ beforeAll(async () => {
   `;
   // Milk bought three times by the gallon (median 350/gal); flour three times by
   // the pound (median 200/lb). These establish the holder's personal prices.
-  await seedLine({ prod: 'milk', nm: 'milk', unit: 'gal', unitPrice: 340, date: '2026-03-01' });
-  await seedLine({ prod: 'milk', nm: 'milk', unit: 'gal', unitPrice: 360, date: '2026-03-08' });
-  await seedLine({ prod: 'milk', nm: 'milk', unit: 'gal', unitPrice: 350, date: '2026-03-15' });
-  await seedLine({ prod: 'flour', nm: 'flour', unit: 'lb', unitPrice: 200, date: '2026-03-02' });
-  await seedLine({ prod: 'flour', nm: 'flour', unit: 'lb', unitPrice: 200, date: '2026-03-09' });
-  await seedLine({ prod: 'flour', nm: 'flour', unit: 'lb', unitPrice: 200, date: '2026-03-16' });
+  await seedLine({
+    prod: 'milk',
+    nm: 'milk',
+    unit: 'gal',
+    unitPrice: 340,
+    date: '2026-03-01',
+  });
+  await seedLine({
+    prod: 'milk',
+    nm: 'milk',
+    unit: 'gal',
+    unitPrice: 360,
+    date: '2026-03-08',
+  });
+  await seedLine({
+    prod: 'milk',
+    nm: 'milk',
+    unit: 'gal',
+    unitPrice: 350,
+    date: '2026-03-15',
+  });
+  await seedLine({
+    prod: 'flour',
+    nm: 'flour',
+    unit: 'lb',
+    unitPrice: 200,
+    date: '2026-03-02',
+  });
+  await seedLine({
+    prod: 'flour',
+    nm: 'flour',
+    unit: 'lb',
+    unitPrice: 200,
+    date: '2026-03-09',
+  });
+  await seedLine({
+    prod: 'flour',
+    nm: 'flour',
+    unit: 'lb',
+    unitPrice: 200,
+    date: '2026-03-16',
+  });
 });
 
 afterAll(async () => {
@@ -124,11 +160,10 @@ describe('enrichRecipeIngredients (recipe cost read model)', () => {
       title: 'Empty',
       serv: 4,
     });
-    const { ingredients, cost } = await enrichRecipeIngredients(
-      recipe!,
-      [],
-      { pgUserId: ownerId, budgetId },
-    );
+    const { ingredients, cost } = await enrichRecipeIngredients(recipe!, [], {
+      pgUserId: ownerId,
+      budgetId,
+    });
     expect(ingredients).toHaveLength(0);
     expect(cost).toEqual({
       total: 0,

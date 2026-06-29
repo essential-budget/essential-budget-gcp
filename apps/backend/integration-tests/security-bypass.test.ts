@@ -404,7 +404,7 @@ describe('Security Bypass Tests', () => {
         if (checkResponse.status === 200 && Array.isArray(checkResponse.data)) {
           const foundMaliciousItem = (checkResponse.data as unknown[]).find(
             (item: unknown) =>
-              (item as { nm?: string }).nm === 'Malicious Item'
+              (item as { nm?: string }).nm === 'Malicious Item',
           );
           expect(foundMaliciousItem).toBeUndefined();
         }
@@ -426,7 +426,6 @@ describe('Security Bypass Tests', () => {
       });
       expect(response.status).toBe(403);
     });
-
   });
 
   describe('Authentication Bypass Attempts', () => {
@@ -519,9 +518,12 @@ describe('Security Bypass Tests', () => {
 
       expect([200, 201]).toContain(response.status);
       // Created_at should be current time, not spoofed
-      if (response.data && (response.data as { createdAt?: string }).createdAt) {
+      if (
+        response.data &&
+        (response.data as { createdAt?: string }).createdAt
+      ) {
         const createdAt = new Date(
-          (response.data as { createdAt: string }).createdAt
+          (response.data as { createdAt: string }).createdAt,
         );
         const fakeDateTime = new Date(fakeDate);
         expect(createdAt.getTime()).toBeGreaterThan(fakeDateTime.getTime());

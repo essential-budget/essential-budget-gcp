@@ -80,10 +80,11 @@ const CommunityGateBody: React.FC<CommunityGateBodyProps> = ({
       {state === 'setarea' && (
         <>
           <p className="shared-receipts__lead">
-            Set your area to see how your prices compare. Enter a ZIP, a city,
-            or a state, whatever you are comfortable with.
+            Add an optional ZIP to see local comparison charts. It only changes
+            what you see; it does not affect which receipt prices you
+            contribute.
           </p>
-          <SettingsLink label="Set your area in Settings" />
+          <SettingsLink label="Add ZIP in Settings" />
         </>
       )}
 

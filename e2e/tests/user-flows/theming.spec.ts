@@ -130,16 +130,16 @@ test.describe('Theming', () => {
     try {
       const assignRes = await client.api.put(
         `/api/budgets/${NOTIFY_BUDGET_ID}`,
-        { data: { thmId: themeId } }
+        { data: { thmId: themeId } },
       );
       expect(assignRes.ok(), await assignRes.text()).toBe(true);
 
       // Opening the budget applies the theme: class + CSS variable
       await authedPage.goto(
-        `/tracker/budget/${NOTIFY_BUDGET_ID}/setup/accounts`
+        `/tracker/budget/${NOTIFY_BUDGET_ID}/setup/accounts`,
       );
       await expect(
-        authedPage.locator('[data-testid="accounts-data-grid"]')
+        authedPage.locator('[data-testid="accounts-data-grid"]'),
       ).toBeVisible({ timeout: 15000 });
 
       await expect(authedPage.locator('html.eb-custom-theme')).toBeAttached({
@@ -151,16 +151,16 @@ test.describe('Theming', () => {
             authedPage.evaluate(() =>
               getComputedStyle(document.documentElement)
                 .getPropertyValue('--ion-color-primary')
-                .trim()
+                .trim(),
             ),
-          { timeout: 10000 }
+          { timeout: 10000 },
         )
         .toBe(DISTINCTIVE_PRIMARY);
 
       // The theme persists across a reload
       await authedPage.reload();
       await expect(
-        authedPage.locator('[data-testid="accounts-data-grid"]')
+        authedPage.locator('[data-testid="accounts-data-grid"]'),
       ).toBeVisible({ timeout: 15000 });
       await expect(authedPage.locator('html.eb-custom-theme')).toBeAttached({
         timeout: 15000,
@@ -171,9 +171,9 @@ test.describe('Theming', () => {
             authedPage.evaluate(() =>
               getComputedStyle(document.documentElement)
                 .getPropertyValue('--ion-color-primary')
-                .trim()
+                .trim(),
             ),
-          { timeout: 10000 }
+          { timeout: 10000 },
         )
         .toBe(DISTINCTIVE_PRIMARY);
     } finally {

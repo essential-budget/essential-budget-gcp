@@ -16,7 +16,12 @@
     // Force descendants to inherit the readable font, defeating the
     // higher-specificity rules Ionic ships on h-tags, ion-button, etc.
     *,
-    h1, h2, h3, h4, h5, h6,
+    h1,
+    h2,
+    h3,
+    h4,
+    h5,
+    h6,
     ion-button {
       font-family: inherit !important;
     }

@@ -19,7 +19,10 @@ import {
   cleanupRLSTestFixture,
   type RLSTestFixture,
 } from '../utils/rls-test-fixture';
-import { closeTestDatabaseConnection, getTestSqlClient } from '../utils/rls-test-helpers';
+import {
+  closeTestDatabaseConnection,
+  getTestSqlClient,
+} from '../utils/rls-test-helpers';
 import { NotificationRepository } from '../../src/repositories/notification.repository';
 import { UserRepository } from '../../src/repositories/user.repository';
 import { SubscriptionRepository } from '../../src/repositories/subscription.repository';
@@ -63,13 +66,20 @@ describe('User-Scoped Repository RLS (NTF-01 to SUB-02)', () => {
           'system',
           { message: 'Test notification for owner' },
         );
-        createdNotificationIds.push({ userId: fixture.owner.pgUserId, id: notification.id });
+        createdNotificationIds.push({
+          userId: fixture.owner.pgUserId,
+          id: notification.id,
+        });
 
         // Owner can read their notifications
-        const result = await notificationRepo.findByUserId(fixture.owner.pgUserId);
+        const result = await notificationRepo.findByUserId(
+          fixture.owner.pgUserId,
+        );
 
         expect(result.notifications.length).toBeGreaterThan(0);
-        const foundNotif = result.notifications.find((n) => n.id === notification.id);
+        const foundNotif = result.notifications.find(
+          (n) => n.id === notification.id,
+        );
         expect(foundNotif).toBeDefined();
       });
 
@@ -80,12 +90,19 @@ describe('User-Scoped Repository RLS (NTF-01 to SUB-02)', () => {
           'system',
           { message: 'Private notification' },
         );
-        createdNotificationIds.push({ userId: fixture.owner.pgUserId, id: notification.id });
+        createdNotificationIds.push({
+          userId: fixture.owner.pgUserId,
+          id: notification.id,
+        });
 
         // Outsider should not see owner's notifications
-        const result = await notificationRepo.findByUserId(fixture.outsider.pgUserId);
+        const result = await notificationRepo.findByUserId(
+          fixture.outsider.pgUserId,
+        );
 
-        const foundNotif = result.notifications.find((n) => n.id === notification.id);
+        const foundNotif = result.notifications.find(
+          (n) => n.id === notification.id,
+        );
         expect(foundNotif).toBeUndefined();
       });
     });
@@ -98,10 +115,16 @@ describe('User-Scoped Repository RLS (NTF-01 to SUB-02)', () => {
           'system',
           { message: 'Unread notification' },
         );
-        createdNotificationIds.push({ userId: fixture.editor.pgUserId, id: notification.id });
+        createdNotificationIds.push({
+          userId: fixture.editor.pgUserId,
+          id: notification.id,
+        });
 
         // Editor can mark their notification as read
-        const count = await notificationRepo.markAsRead(fixture.editor.pgUserId, [notification.id]);
+        const count = await notificationRepo.markAsRead(
+          fixture.editor.pgUserId,
+          [notification.id],
+        );
 
         expect(count).toBe(1);
       });
@@ -113,16 +136,26 @@ describe('User-Scoped Repository RLS (NTF-01 to SUB-02)', () => {
           'system',
           { message: 'Owner notification' },
         );
-        createdNotificationIds.push({ userId: fixture.owner.pgUserId, id: notification.id });
+        createdNotificationIds.push({
+          userId: fixture.owner.pgUserId,
+          id: notification.id,
+        });
 
         // Outsider trying to mark owner's notification should affect 0 rows
-        const count = await notificationRepo.markAsRead(fixture.outsider.pgUserId, [notification.id]);
+        const count = await notificationRepo.markAsRead(
+          fixture.outsider.pgUserId,
+          [notification.id],
+        );
 
         expect(count).toBe(0);
 
         // Verify notification is still unread
-        const result = await notificationRepo.findByUserId(fixture.owner.pgUserId);
-        const foundNotif = result.notifications.find((n) => n.id === notification.id);
+        const result = await notificationRepo.findByUserId(
+          fixture.owner.pgUserId,
+        );
+        const foundNotif = result.notifications.find(
+          (n) => n.id === notification.id,
+        );
         expect(foundNotif?.readAt).toBeNull();
       });
     });
@@ -137,7 +170,10 @@ describe('User-Scoped Repository RLS (NTF-01 to SUB-02)', () => {
         );
 
         // Viewer can delete their notification
-        const deleted = await notificationRepo.delete(fixture.viewer.pgUserId, notification.id);
+        const deleted = await notificationRepo.delete(
+          fixture.viewer.pgUserId,
+          notification.id,
+        );
 
         expect(deleted).toBe(true);
       });
@@ -149,16 +185,26 @@ describe('User-Scoped Repository RLS (NTF-01 to SUB-02)', () => {
           'system',
           { message: 'Protected notification' },
         );
-        createdNotificationIds.push({ userId: fixture.owner.pgUserId, id: notification.id });
+        createdNotificationIds.push({
+          userId: fixture.owner.pgUserId,
+          id: notification.id,
+        });
 
         // Editor trying to delete owner's notification should fail
-        const deleted = await notificationRepo.delete(fixture.editor.pgUserId, notification.id);
+        const deleted = await notificationRepo.delete(
+          fixture.editor.pgUserId,
+          notification.id,
+        );
 
         expect(deleted).toBe(false);
 
         // Verify notification still exists
-        const result = await notificationRepo.findByUserId(fixture.owner.pgUserId);
-        const foundNotif = result.notifications.find((n) => n.id === notification.id);
+        const result = await notificationRepo.findByUserId(
+          fixture.owner.pgUserId,
+        );
+        const foundNotif = result.notifications.find(
+          (n) => n.id === notification.id,
+        );
         expect(foundNotif).toBeDefined();
       });
     });
@@ -176,11 +222,21 @@ describe('User-Scoped Repository RLS (NTF-01 to SUB-02)', () => {
           'system',
           { message: 'Unread 2' },
         );
-        createdNotificationIds.push({ userId: fixture.owner.pgUserId, id: notif1.id });
-        createdNotificationIds.push({ userId: fixture.owner.pgUserId, id: notif2.id });
+        createdNotificationIds.push({
+          userId: fixture.owner.pgUserId,
+          id: notif1.id,
+        });
+        createdNotificationIds.push({
+          userId: fixture.owner.pgUserId,
+          id: notif2.id,
+        });
 
-        const ownerCount = await notificationRepo.getUnreadCount(fixture.owner.pgUserId);
-        const outsiderCount = await notificationRepo.getUnreadCount(fixture.outsider.pgUserId);
+        const ownerCount = await notificationRepo.getUnreadCount(
+          fixture.owner.pgUserId,
+        );
+        const outsiderCount = await notificationRepo.getUnreadCount(
+          fixture.outsider.pgUserId,
+        );
 
         // Owner should have unread notifications
         expect(ownerCount).toBeGreaterThanOrEqual(2);
@@ -224,10 +280,14 @@ describe('User-Scoped Repository RLS (NTF-01 to SUB-02)', () => {
 
       it('user cannot load other user settings', async () => {
         // Load owner's settings
-        const ownerSettings = await userRepo.loadSettings(fixture.owner.pgUserId);
+        const ownerSettings = await userRepo.loadSettings(
+          fixture.owner.pgUserId,
+        );
 
         // Load outsider's settings
-        const outsiderSettings = await userRepo.loadSettings(fixture.outsider.pgUserId);
+        const outsiderSettings = await userRepo.loadSettings(
+          fixture.outsider.pgUserId,
+        );
 
         // Settings are user-scoped, so they should be different objects
         // (even if both are null, that's fine - they're separate)
@@ -255,7 +315,10 @@ describe('User-Scoped Repository RLS (NTF-01 to SUB-02)', () => {
     describe('USR-04: setUsername - User isolation', () => {
       it('user can set their own username', async () => {
         const uniqueUsername = `testuser_${Date.now()}`;
-        const success = await userRepo.setUsername(fixture.owner.pgUserId, uniqueUsername);
+        const success = await userRepo.setUsername(
+          fixture.owner.pgUserId,
+          uniqueUsername,
+        );
 
         // Either succeeds (true) or username was already taken (false)
         expect(typeof success).toBe('boolean');
@@ -266,17 +329,24 @@ describe('User-Scoped Repository RLS (NTF-01 to SUB-02)', () => {
 
     describe('USR-05: getPublicProfile - Public visibility', () => {
       it('returns null for non-existent username', async () => {
-        const profile = await userRepo.getPublicProfile('nonexistent_user_12345');
+        const profile = await userRepo.getPublicProfile(
+          'nonexistent_user_12345',
+        );
         expect(profile).toBeNull();
       });
 
       it('user can view their own profile even if hidden', async () => {
         // First, ensure owner has a username
-        const ownerUsername = await userRepo.getUsername(fixture.owner.pgUserId);
+        const ownerUsername = await userRepo.getUsername(
+          fixture.owner.pgUserId,
+        );
 
         if (ownerUsername) {
           // Owner can always see their own profile
-          const profile = await userRepo.getPublicProfile(ownerUsername, fixture.owner.pgUserId);
+          const profile = await userRepo.getPublicProfile(
+            ownerUsername,
+            fixture.owner.pgUserId,
+          );
           expect(profile).not.toBeNull();
           expect(profile?.isOwnProfile).toBe(true);
         }
@@ -291,7 +361,9 @@ describe('User-Scoped Repository RLS (NTF-01 to SUB-02)', () => {
   describe('SubscriptionRepository (SUB-01 to SUB-02)', () => {
     describe('SUB-01: findByUserId - User isolation', () => {
       it('user can find their own subscription', async () => {
-        const subscription = await subscriptionRepo.findByUserId(fixture.owner.pgUserId);
+        const subscription = await subscriptionRepo.findByUserId(
+          fixture.owner.pgUserId,
+        );
 
         // May be null if no subscription, but if present should be for this user
         if (subscription) {
@@ -301,10 +373,14 @@ describe('User-Scoped Repository RLS (NTF-01 to SUB-02)', () => {
 
       it('user cannot see other user subscriptions', async () => {
         // Get owner's subscription
-        const ownerSub = await subscriptionRepo.findByUserId(fixture.owner.pgUserId);
+        const ownerSub = await subscriptionRepo.findByUserId(
+          fixture.owner.pgUserId,
+        );
 
         // Get editor's subscription
-        const editorSub = await subscriptionRepo.findByUserId(fixture.editor.pgUserId);
+        const editorSub = await subscriptionRepo.findByUserId(
+          fixture.editor.pgUserId,
+        );
 
         // If both exist, they should be different
         if (ownerSub && editorSub) {
@@ -317,19 +393,25 @@ describe('User-Scoped Repository RLS (NTF-01 to SUB-02)', () => {
     describe('SUB-02: findOrCreateForUser - User isolation', () => {
       it('creates subscription only for the specified user', async () => {
         // This should create or find subscription for the viewer
-        const subscription = await subscriptionRepo.findOrCreateForUser(fixture.viewer.pgUserId);
+        const subscription = await subscriptionRepo.findOrCreateForUser(
+          fixture.viewer.pgUserId,
+        );
 
         expect(subscription).not.toBeNull();
         expect(subscription!.userId).toBe(fixture.viewer.pgUserId);
       });
 
       it('does not affect other users subscriptions', async () => {
-        const ownerSubBefore = await subscriptionRepo.findByUserId(fixture.owner.pgUserId);
+        const ownerSubBefore = await subscriptionRepo.findByUserId(
+          fixture.owner.pgUserId,
+        );
 
         // Create/find subscription for outsider
         await subscriptionRepo.findOrCreateForUser(fixture.outsider.pgUserId);
 
-        const ownerSubAfter = await subscriptionRepo.findByUserId(fixture.owner.pgUserId);
+        const ownerSubAfter = await subscriptionRepo.findByUserId(
+          fixture.owner.pgUserId,
+        );
 
         // Owner's subscription should be unchanged
         if (ownerSubBefore && ownerSubAfter) {
@@ -351,12 +433,21 @@ describe('User-Scoped Repository RLS (NTF-01 to SUB-02)', () => {
         'system',
         { message: 'Owner only' },
       );
-      createdNotificationIds.push({ userId: fixture.owner.pgUserId, id: ownerNotification.id });
+      createdNotificationIds.push({
+        userId: fixture.owner.pgUserId,
+        id: ownerNotification.id,
+      });
 
       // Outsider should not be able to access owner's data
-      const outsiderNotifications = await notificationRepo.findByUserId(fixture.outsider.pgUserId);
-      const _outsiderSettings = await userRepo.loadSettings(fixture.outsider.pgUserId);
-      const outsiderSubscription = await subscriptionRepo.findByUserId(fixture.outsider.pgUserId);
+      const outsiderNotifications = await notificationRepo.findByUserId(
+        fixture.outsider.pgUserId,
+      );
+      const _outsiderSettings = await userRepo.loadSettings(
+        fixture.outsider.pgUserId,
+      );
+      const outsiderSubscription = await subscriptionRepo.findByUserId(
+        fixture.outsider.pgUserId,
+      );
 
       // Verify outsider doesn't see owner's notification
       const foundOwnerNotif = outsiderNotifications.notifications.find(

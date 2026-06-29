@@ -38,6 +38,7 @@ vi.mock('@ionic/react', () => ({
     />
   ),
   IonItem: ({ children }: any) => <div>{children}</div>,
+  IonList: ({ children }: any) => <div>{children}</div>,
   IonLabel: ({ children }: any) => <div>{children}</div>,
   IonInput: ({ value, onIonInput, ...rest }: any) => (
     <input
@@ -65,6 +66,16 @@ vi.mock('@/core/components/InfoPopover', () => ({
   default: ({ content }: any) => (
     <div data-testid="info-popover">{content}</div>
   ),
+}));
+
+vi.mock('@/core/components/StandardModalLayout', () => ({
+  default: ({ isOpen, title, children }: any) =>
+    isOpen ? (
+      <div data-testid="share-details-modal">
+        <h2>{title}</h2>
+        {children}
+      </div>
+    ) : null,
 }));
 
 import ReceiptShareSettings from './ReceiptShareSettings';
@@ -107,13 +118,26 @@ describe('ReceiptShareSettings', () => {
     expect(screen.getByTestId('share-settings-loading')).toBeTruthy();
   });
 
-  it('shows the Contribute heading and a privacy info popover covering deletion', () => {
+  it('shows one consent statement and a review-details button', () => {
     setup({ settings: settings({ enabled: false }) });
-    expect(screen.getByText('Contribute to Community Prices')).toBeTruthy();
-    const info = screen.getByTestId('info-popover');
-    expect(info.textContent).toMatch(/anonymized prices/i);
-    expect(info.textContent).toMatch(/delete your account/i);
-    expect(info.textContent).toMatch(/budget you share with other people/i);
+    expect(screen.getByText('Anonymized price contribution')).toBeTruthy();
+    expect(screen.getByTestId('share-consent').textContent).toMatch(
+      /by turning this on, i agree/i,
+    );
+    expect(screen.getByTestId('share-details-button')).toBeTruthy();
+  });
+
+  it('states the price-data-sale condition the user accepts by turning it on', () => {
+    setup({ settings: settings({ enabled: false }) });
+    const consent = screen.getByTestId('share-consent');
+    // Explicit acceptance language tied to the toggle action.
+    expect(consent.textContent).toMatch(/by turning this on, i agree/i);
+    expect(consent.textContent).toMatch(/all receipts in my account/i);
+    // The condition being accepted: the aggregate price-data sale.
+    expect(consent.textContent).toMatch(/sold to businesses/i);
+    expect(consent.textContent).toMatch(
+      /receipt images and identifying information are not included/i,
+    );
   });
 
   it('not sharing -> toggle off, no area form', () => {
@@ -130,10 +154,23 @@ describe('ReceiptShareSettings', () => {
     expect(setEnabled).toHaveBeenCalledWith(true);
   });
 
-  it('not sharing -> only the contribute info popover (no area section)', () => {
+  it('not sharing -> no area section or area info popovers', () => {
     setup({ settings: settings({ enabled: false }) });
     expect(screen.queryByTestId('share-area-section')).toBeNull();
-    expect(screen.getAllByTestId('info-popover')).toHaveLength(1);
+    expect(screen.queryAllByTestId('info-popover')).toHaveLength(0);
+  });
+
+  it('review details opens read-only explanatory content', () => {
+    const { setEnabled } = setup({ settings: settings({ enabled: false }) });
+    fireEvent.click(screen.getByTestId('share-details-button'));
+    const modal = screen.getByTestId('share-details-modal');
+    expect(modal.textContent).toMatch(/community prices details/i);
+    expect(modal.textContent).toMatch(/what is contributed/i);
+    expect(modal.textContent).toMatch(/all receipts in your account/i);
+    expect(modal.textContent).toMatch(/receipts you scan later/i);
+    expect(modal.textContent).toMatch(/receipt images/i);
+    expect(screen.queryByTestId('share-details-agree')).toBeNull();
+    expect(setEnabled).not.toHaveBeenCalled();
   });
 
   it('sharing -> area is a distinct section with its own info popover', () => {
@@ -141,13 +178,16 @@ describe('ReceiptShareSettings', () => {
     // The area lives in its own labeled section, separate from the toggle.
     expect(screen.getByTestId('share-area-section')).toBeTruthy();
     expect(screen.getByText(/your area for comparison/i)).toBeTruthy();
-    // Info popovers now: contributing, the area section, and one on each of
-    // the three area fields (State, City, ZIP) for crystal-clear guidance.
+    expect(screen.queryByText(/ZIP code \(optional\)/i)).toBeNull();
+    expect(screen.queryByTestId('area-state')).toBeNull();
+    expect(screen.queryByTestId('area-city')).toBeNull();
+    // Info popover: the area section only. The ZIP input has no duplicate
+    // visible label.
     const infos = screen.getAllByTestId('info-popover');
-    expect(infos).toHaveLength(5);
+    expect(infos).toHaveLength(1);
     // The area popover explains it only affects comparison, never contribution.
     const areaInfo = infos.find((n) =>
-      /counted under the store location/i.test(n.textContent ?? ''),
+      /optional ZIP only sets which area/i.test(n.textContent ?? ''),
     );
     expect(areaInfo).toBeTruthy();
     expect(areaInfo?.textContent).toMatch(/which area you compare against/i);
@@ -157,17 +197,42 @@ describe('ReceiptShareSettings', () => {
     const { setArea } = setup({
       settings: settings({ enabled: true, area: EMPTY_AREA }),
     });
-    fireEvent.change(screen.getByTestId('area-state'), {
-      target: { value: 'CA' },
-    });
     fireEvent.change(screen.getByTestId('area-postal'), {
       target: { value: '95814' },
     });
     fireEvent.click(screen.getByTestId('area-save'));
     await waitFor(() =>
       expect(setArea).toHaveBeenCalledWith(
-        expect.objectContaining({ state: 'CA', postal: '95814' }),
+        expect.objectContaining({
+          country: 'US',
+          state: null,
+          city: null,
+          postal: '95814',
+        }),
       ),
+    );
+  });
+
+  it('sharing -> blank ZIP clears a previously saved city/state area', async () => {
+    const { setArea } = setup({
+      settings: settings({
+        enabled: true,
+        area: {
+          country: 'US',
+          state: 'CA',
+          city: 'Sacramento',
+          postal: null,
+        },
+      }),
+    });
+    fireEvent.click(screen.getByTestId('area-save'));
+    await waitFor(() =>
+      expect(setArea).toHaveBeenCalledWith({
+        country: null,
+        state: null,
+        city: null,
+        postal: null,
+      }),
     );
   });
 });

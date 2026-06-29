@@ -53,7 +53,9 @@ test.describe('Planner - View', () => {
       // Toggle to calendar view
       await calendarButton.click();
       // Wait for view change by checking for calendar-specific element or grid absence
-      await expect(authedPage.locator('.planner-calendar, [class*="calendar"]').first())
+      await expect(
+        authedPage.locator('.planner-calendar, [class*="calendar"]').first(),
+      )
         .toBeVisible({ timeout: 5000 })
         .catch(() => {}); // Calendar may not have specific class
 

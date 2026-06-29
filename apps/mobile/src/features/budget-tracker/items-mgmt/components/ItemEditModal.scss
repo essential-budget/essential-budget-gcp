@@ -6,7 +6,7 @@
     // Hide the default chevron icon completely
     ion-item[slot='header'] {
       --padding-start: 0;
-      
+
       &::part(detail-icon) {
         display: none;
       }

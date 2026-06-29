@@ -14,17 +14,38 @@
  * - Response formatting
  */
 
-import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'bun:test';
-import { createTestUser, cleanupTestUsers, type TestUser } from './utils/test-auth';
-import { setUsernameForTestUser, acceptBudgetInvite, db } from './utils/test-helpers';
+import {
+  describe,
+  it,
+  expect,
+  beforeAll,
+  afterAll,
+  beforeEach,
+} from 'bun:test';
+import {
+  createTestUser,
+  cleanupTestUsers,
+  type TestUser,
+} from './utils/test-auth';
+import {
+  setUsernameForTestUser,
+  acceptBudgetInvite,
+  db,
+} from './utils/test-helpers';
 
-const BASE_URL = process.env.API_URL || (process.env.TEST_PORT ? `http://localhost:${process.env.TEST_PORT}` : 'http://localhost:3456');
+const BASE_URL =
+  process.env.API_URL ||
+  (process.env.TEST_PORT
+    ? `http://localhost:${process.env.TEST_PORT}`
+    : 'http://localhost:3456');
 
 // Helper to generate correlation ID for each test
 function generateTestCorrelationId(testName?: string): string {
   const timestamp = Date.now();
   const random = Math.random().toString(36).substring(7);
-  const prefix = testName ? testName.replace(/\s+/g, '-').toLowerCase() : 'test';
+  const prefix = testName
+    ? testName.replace(/\s+/g, '-').toLowerCase()
+    : 'test';
   return `${prefix}-${timestamp}-${random}`;
 }
 
@@ -63,12 +84,19 @@ async function apiCall(options: {
   // If we expect a specific status, verify it
   if (options.expectedStatus !== undefined) {
     if (response.status !== options.expectedStatus) {
-      console.log(`Expected status ${options.expectedStatus}, but got ${response.status}. Response:`, data);
+      console.log(
+        `Expected status ${options.expectedStatus}, but got ${response.status}. Response:`,
+        data,
+      );
     }
     expect(response.status).toBe(options.expectedStatus);
   }
 
-  return { status: response.status, data, correlationId: responseCorrelationId || correlationId };
+  return {
+    status: response.status,
+    data,
+    correlationId: responseCorrelationId || correlationId,
+  };
 }
 
 describe('Real API Integration Tests', () => {
@@ -85,18 +113,16 @@ describe('Real API Integration Tests', () => {
     // This prevents duplicate user issues (same email, different firebase_uid)
     await db.cleanupTestUsers();
 
-
     // Create test users with real Firebase Auth tokens
     testUser1 = await createTestUser({
       email: 'test-user-1@test.com',
-      displayName: 'Test User 1'
+      displayName: 'Test User 1',
     });
 
     testUser2 = await createTestUser({
       email: 'test-user-2@test.com',
-      displayName: 'Test User 2'
+      displayName: 'Test User 2',
     });
-
 
     // Set usernames for test users (required before sharing budgets)
     // This also creates the users in PostgreSQL via the login call
@@ -126,7 +152,6 @@ describe('Real API Integration Tests', () => {
 
   describe('Authentication Tests', () => {
     it('should reject requests without authentication', async () => {
-
       const response = await apiCall({
         method: 'GET',
         path: '/api/budgets',
@@ -137,7 +162,6 @@ describe('Real API Integration Tests', () => {
     });
 
     it('should reject invalid tokens', async () => {
-
       const response = await apiCall({
         method: 'GET',
         path: '/api/budgets',
@@ -149,7 +173,6 @@ describe('Real API Integration Tests', () => {
     });
 
     it('should accept valid Firebase emulator tokens', async () => {
-
       const response = await apiCall({
         method: 'GET',
         path: '/api/budgets',
@@ -164,7 +187,6 @@ describe('Real API Integration Tests', () => {
 
   describe('Budget CRUD Operations', () => {
     it('should create a budget through API', async () => {
-
       const response = await apiCall({
         method: 'POST',
         path: '/api/budgets',
@@ -184,7 +206,6 @@ describe('Real API Integration Tests', () => {
     });
 
     it('should retrieve budget through API', async () => {
-
       const response = await apiCall({
         method: 'GET',
         path: `/api/budgets/${budgetId}`,
@@ -197,7 +218,6 @@ describe('Real API Integration Tests', () => {
     });
 
     it('should update budget through API', async () => {
-
       const response = await apiCall({
         method: 'PATCH',
         path: `/api/budgets/${budgetId}`,
@@ -212,7 +232,6 @@ describe('Real API Integration Tests', () => {
     });
 
     it('should list user budgets through API', async () => {
-
       const response = await apiCall({
         method: 'GET',
         path: '/api/budgets',
@@ -228,7 +247,6 @@ describe('Real API Integration Tests', () => {
 
   describe('Zod Validation Tests', () => {
     it('should reject invalid budget creation data', async () => {
-
       const response = await apiCall({
         method: 'POST',
         path: '/api/budgets',
@@ -244,7 +262,6 @@ describe('Real API Integration Tests', () => {
     });
 
     it('should reject invalid data types', async () => {
-
       const response = await apiCall({
         method: 'POST',
         path: '/api/budgets',
@@ -262,7 +279,6 @@ describe('Real API Integration Tests', () => {
 
   describe('User Isolation Tests', () => {
     it('should prevent user2 from accessing user1 budget', async () => {
-
       const response = await apiCall({
         method: 'GET',
         path: `/api/budgets/${budgetId}`,
@@ -274,7 +290,6 @@ describe('Real API Integration Tests', () => {
     });
 
     it('should prevent user2 from updating user1 budget', async () => {
-
       const response = await apiCall({
         method: 'PATCH',
         path: `/api/budgets/${budgetId}`,
@@ -287,7 +302,6 @@ describe('Real API Integration Tests', () => {
     });
 
     it('should show different budgets for different users', async () => {
-
       // Create budget for user2
       await apiCall({
         method: 'POST',
@@ -319,13 +333,11 @@ describe('Real API Integration Tests', () => {
 
       const overlap = user1Ids.filter((id: string) => user2Ids.includes(id));
       expect(overlap.length).toBe(0);
-
     });
   });
 
   describe('Account Operations', () => {
     it('should create account through API', async () => {
-
       const response = await apiCall({
         method: 'POST',
         path: `/api/budgets/${budgetId}/accounts`,
@@ -346,7 +358,6 @@ describe('Real API Integration Tests', () => {
     });
 
     it('should update account balance through API', async () => {
-
       const response = await apiCall({
         method: 'PUT',
         path: `/api/budgets/${budgetId}/accounts/${accountId}`,
@@ -363,7 +374,6 @@ describe('Real API Integration Tests', () => {
 
   describe('Category Operations', () => {
     it('should create category through API', async () => {
-
       const response = await apiCall({
         method: 'POST',
         path: `/api/budgets/${budgetId}/categories`,
@@ -390,7 +400,6 @@ describe('Real API Integration Tests', () => {
 
   describe('Item Operations', () => {
     it('should create item with schedule through API', async () => {
-
       // First create a category if we don't have one
       if (!categoryId) {
         const catResponse = await apiCall({
@@ -415,12 +424,14 @@ describe('Real API Integration Tests', () => {
           act: accountId, // Backend expects 'act' not 'accId'
           auto: false, // Required field
           sort: 1, // Required field
-          sch: [{
-            amt: 15000, // $150
-            rep: true,
-            weekly: true,
-            dys: [2, 5], // Monday (2) and Thursday (5) - 1=Sunday
-          }],
+          sch: [
+            {
+              amt: 15000, // $150
+              rep: true,
+              weekly: true,
+              dys: [2, 5], // Monday (2) and Thursday (5) - 1=Sunday
+            },
+          ],
         },
         expectedStatus: 201,
       });
@@ -436,7 +447,6 @@ describe('Real API Integration Tests', () => {
     });
 
     it('should list items through API', async () => {
-
       const response = await apiCall({
         method: 'GET',
         path: `/api/budgets/${budgetId}/items`,
@@ -480,9 +490,13 @@ describe('Real API Integration Tests', () => {
       expect(response.data).toHaveProperty('changes');
       expect(response.data.accounts.length).toBeGreaterThan(0);
       expect(response.data.categories.length).toBeGreaterThan(0);
-      expect(response.data.items.some((item: any) => item.id === itemId)).toBe(true);
+      expect(response.data.items.some((item: any) => item.id === itemId)).toBe(
+        true,
+      );
       expect(
-        response.data.changes.some((change: any) => change.itemId === itemId && change.pos === 1),
+        response.data.changes.some(
+          (change: any) => change.itemId === itemId && change.pos === 1,
+        ),
       ).toBe(true);
     });
   });
@@ -615,8 +629,12 @@ describe('Real API Integration Tests', () => {
       expect(response.data.accounts.length).toBeGreaterThan(0);
       // Shared viewers use the direct-access read path, so account names are
       // NOT masked (only public-budget viewers without direct access see masks).
-      expect(response.data.accounts.some((a: any) => a.nm === 'Main Checking')).toBe(true);
-      expect(response.data.items.some((i: any) => i.id === bootstrapItemId)).toBe(true);
+      expect(
+        response.data.accounts.some((a: any) => a.nm === 'Main Checking'),
+      ).toBe(true);
+      expect(
+        response.data.items.some((i: any) => i.id === bootstrapItemId),
+      ).toBe(true);
     });
 
     it('rejects bootstrap for a user with no access', async () => {
@@ -658,7 +676,12 @@ describe('Real API Integration Tests', () => {
           method: 'POST',
           path: `/api/budgets/${publicBootstrapBudgetId}/accounts`,
           token: testUser1.token,
-          body: { nm: 'Personal Checking', bal: 25000, sort: 1, typ: 'checking' },
+          body: {
+            nm: 'Personal Checking',
+            bal: 25000,
+            sort: 1,
+            typ: 'checking',
+          },
           expectedStatus: 201,
         });
 
@@ -715,14 +738,18 @@ describe('Real API Integration Tests', () => {
         });
 
         expect(response.data.accounts).toBeArray();
-        const account = response.data.accounts.find((a: any) => a.typ === 'checking');
+        const account = response.data.accounts.find(
+          (a: any) => a.typ === 'checking',
+        );
         expect(account).toBeDefined();
         // Public viewers without direct access see generic, type-based names.
         expect(account.nm).not.toBe('Personal Checking');
         expect(account.nm.toLowerCase()).toContain('checking');
 
         expect(response.data.items).toBeArray();
-        const item = response.data.items.find((i: any) => i.id === publicItemId);
+        const item = response.data.items.find(
+          (i: any) => i.id === publicItemId,
+        );
         expect(item).toBeDefined();
         // bnk is a legal-compliance strip: it must not reach any non-owner.
         expect(item).not.toHaveProperty('bnk');
@@ -746,12 +773,16 @@ describe('Real API Integration Tests', () => {
           expectedStatus: 200,
         });
 
-        const account = response.data.accounts.find((a: any) => a.typ === 'checking');
+        const account = response.data.accounts.find(
+          (a: any) => a.typ === 'checking',
+        );
         expect(account).toBeDefined();
         // Owner sees the real DB name — no mask applied via direct access.
         expect(account.nm).toBe('Personal Checking');
 
-        const item = response.data.items.find((i: any) => i.id === publicItemId);
+        const item = response.data.items.find(
+          (i: any) => i.id === publicItemId,
+        );
         expect(item).toBeDefined();
         // bnk remains stripped on any public-budget view, including the owner's.
         expect(item).not.toHaveProperty('bnk');
@@ -761,7 +792,6 @@ describe('Real API Integration Tests', () => {
 
   describe('Error Handling Tests', () => {
     it('should return 404 for non-existent budget', async () => {
-
       const response = await apiCall({
         method: 'GET',
         path: '/api/budgets/00000000-0000-0000-0000-000000000000',
@@ -773,7 +803,6 @@ describe('Real API Integration Tests', () => {
     });
 
     it('should return 400 for invalid UUID format', async () => {
-
       const response = await apiCall({
         method: 'GET',
         path: '/api/budgets/invalid-uuid-format',
@@ -785,7 +814,6 @@ describe('Real API Integration Tests', () => {
     });
 
     it('should handle malformed JSON', async () => {
-
       const response = await fetch(`${BASE_URL}/api/budgets`, {
         method: 'POST',
         headers: {
@@ -802,7 +830,6 @@ describe('Real API Integration Tests', () => {
 
   describe('SQL Injection Tests', () => {
     it('should safely handle SQL injection attempts', async () => {
-
       const maliciousName = "'; DROP TABLE budgets; --";
 
       const response = await apiCall({
@@ -863,7 +890,6 @@ describe('Real API Integration Tests', () => {
     });
 
     it('should make a budget public', async () => {
-
       const response = await apiCall({
         method: 'POST',
         path: `/api/budgets/${publicBudgetId}/make-public`,
@@ -876,7 +902,6 @@ describe('Real API Integration Tests', () => {
     });
 
     it('should reject duplicate make public request', async () => {
-
       const response = await apiCall({
         method: 'POST',
         path: `/api/budgets/${publicBudgetId}/make-public`,
@@ -888,7 +913,6 @@ describe('Real API Integration Tests', () => {
     });
 
     it('should make a public budget private', async () => {
-
       const response = await apiCall({
         method: 'POST',
         path: `/api/budgets/${publicBudgetId}/make-private`,
@@ -960,7 +984,6 @@ describe('Real API Integration Tests', () => {
     // =========================================================================
 
     it('should block making shared budget public (legal compliance)', async () => {
-
       // Share budget with user2 as editor
       await apiCall({
         method: 'POST',
@@ -996,11 +1019,12 @@ describe('Real API Integration Tests', () => {
       });
 
       expect(makePublicResponse.data.code).toBe('SHARED_BUDGET_RESTRICTION');
-      expect(makePublicResponse.data.error).toContain('Shared budgets cannot be made public');
+      expect(makePublicResponse.data.error).toContain(
+        'Shared budgets cannot be made public',
+      );
     });
 
     it('should prevent non-owner from making budget public', async () => {
-
       // Create a fresh unshared budget for this test
       const freshBudgetResponse = await apiCall({
         method: 'POST',
@@ -1033,7 +1057,6 @@ describe('Real API Integration Tests', () => {
     });
 
     it('should prevent non-owner from making budget private', async () => {
-
       // Create a fresh unshared budget and make it public
       const freshBudgetResponse = await apiCall({
         method: 'POST',
@@ -1064,7 +1087,6 @@ describe('Real API Integration Tests', () => {
     });
 
     it('should block making budget with multiple owners public (legal compliance)', async () => {
-
       // Create a new budget
       const newBudgetResponse = await apiCall({
         method: 'POST',
@@ -1110,7 +1132,6 @@ describe('Real API Integration Tests', () => {
     // =========================================================================
 
     it('should reject sharing a public budget (legal compliance)', async () => {
-
       // Create a new budget and make it public
       const newBudgetResponse = await apiCall({
         method: 'POST',
@@ -1147,11 +1168,9 @@ describe('Real API Integration Tests', () => {
 
       expect(shareResponse.data.error).toContain('public');
       expect(shareResponse.data.code).toBe('PUBLIC_BUDGET_NO_SHARING');
-
     });
 
     it('should reject updating permission on a public budget (legal compliance)', async () => {
-
       // Create a new unshared budget and make it public
       const newBudgetResponse = await apiCall({
         method: 'POST',
@@ -1196,7 +1215,6 @@ describe('Real API Integration Tests', () => {
     // =========================================================================
 
     it('should reject making a budget with Plaid data public (legal compliance)', async () => {
-
       // Create a new budget
       const newBudgetResponse = await apiCall({
         method: 'POST',
@@ -1230,7 +1248,6 @@ describe('Real API Integration Tests', () => {
     });
 
     it('should include plaid flag in budget response when plaid_data_present is true', async () => {
-
       // Create a new budget
       const newBudgetResponse = await apiCall({
         method: 'POST',
@@ -1267,7 +1284,6 @@ describe('Real API Integration Tests', () => {
       });
 
       expect(budgetResponse.data.plaid).toBe(true);
-
 
       // Clean up
       await db.setPlaidDataPresent(plaidFlagBudgetId, false);

@@ -91,7 +91,7 @@ jobs:
     name: Unit Tests
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    needs: quality  # Only run if quality checks pass
+    needs: quality # Only run if quality checks pass
 
     steps:
       - name: Checkout code
@@ -121,4 +121,3 @@ jobs:
         run: |
           cd apps/mobile
           bun run test
-

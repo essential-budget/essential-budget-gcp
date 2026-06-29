@@ -47,7 +47,7 @@ export class RequestMonitor {
     const hits = this.matching(urlPattern);
     expect(
       hits.map((r) => r.url()),
-      `Expected no requests for ${what} (${urlPattern})`
+      `Expected no requests for ${what} (${urlPattern})`,
     ).toEqual([]);
   }
 
@@ -55,7 +55,7 @@ export class RequestMonitor {
   expectSome(urlPattern: RegExp, what: string): void {
     expect(
       this.count(urlPattern),
-      `Expected at least one request for ${what} (${urlPattern})`
+      `Expected at least one request for ${what} (${urlPattern})`,
     ).toBeGreaterThan(0);
   }
 
@@ -89,7 +89,7 @@ export interface CapturedBody {
 export function captureRequestBodies(
   page: Page,
   urlPattern: RegExp,
-  method: 'POST' | 'PUT' | 'PATCH' | 'DELETE' = 'POST'
+  method: 'POST' | 'PUT' | 'PATCH' | 'DELETE' = 'POST',
 ): CapturedBody[] {
   const captured: CapturedBody[] = [];
   page.on('request', (request) => {
@@ -117,7 +117,7 @@ export async function actAndWaitForResponse(
   urlPattern: RegExp,
   method: string,
   action: () => Promise<void>,
-  timeout = 15000
+  timeout = 15000,
 ): Promise<void> {
   const responsePromise = page.waitForResponse(
     (response) =>
@@ -125,7 +125,7 @@ export async function actAndWaitForResponse(
       response.request().method() === method &&
       response.status() >= 200 &&
       response.status() < 300,
-    { timeout }
+    { timeout },
   );
   await action();
   await responsePromise;

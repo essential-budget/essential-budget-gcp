@@ -55,7 +55,8 @@
     margin: 8px 16px 16px;
     background: var(--eb-theme-surface-elevated, var(--ion-color-light));
     border-radius: 12px;
-    border: 1px solid var(--eb-theme-border, var(--ion-border-color, rgba(128, 128, 128, 0.2)));
+    border: 1px solid
+      var(--eb-theme-border, var(--ion-border-color, rgba(128, 128, 128, 0.2)));
   }
 
   .summary-totals {
@@ -135,7 +136,8 @@
     gap: 8px;
     margin-bottom: 12px;
     padding-bottom: 8px;
-    border-bottom: 1px solid var(--eb-theme-border, var(--ion-border-color, rgba(128, 128, 128, 0.2)));
+    border-bottom: 1px solid
+      var(--eb-theme-border, var(--ion-border-color, rgba(128, 128, 128, 0.2)));
   }
 
   .frequency-label {
@@ -174,7 +176,8 @@
     max-width: 400px;
     padding: 12px 16px;
     background: var(--eb-theme-surface, var(--ion-background-color));
-    border: 1px solid var(--eb-theme-border, var(--ion-border-color, rgba(128, 128, 128, 0.2)));
+    border: 1px solid
+      var(--eb-theme-border, var(--ion-border-color, rgba(128, 128, 128, 0.2)));
     border-radius: 8px;
     transition: border-color 0.15s ease;
 
@@ -239,7 +242,8 @@
   .card-meta {
     margin-top: 8px;
     padding-top: 8px;
-    border-top: 1px solid var(--eb-theme-border, var(--ion-border-color, rgba(128, 128, 128, 0.15)));
+    border-top: 1px solid
+      var(--eb-theme-border, var(--ion-border-color, rgba(128, 128, 128, 0.15)));
   }
 
   .next-date {

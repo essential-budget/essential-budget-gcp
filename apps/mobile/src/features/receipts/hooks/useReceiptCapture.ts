@@ -194,6 +194,25 @@ export async function prepareReceiptForUpload(
   }
 }
 
+/**
+ * Normalize a set of picked or dropped files into upload-ready receipts. The
+ * single point shared by the in-app file picker and the desktop drag-and-drop
+ * drop zones, so both handle images, native PDFs, oversized (rasterized) PDFs,
+ * and unreadable files identically. Unreadable files and over-page-cap PDFs are
+ * skipped rather than failing the whole batch.
+ */
+export async function prepareReceiptFiles(
+  files: Iterable<File>,
+  src: ReceiptCaptureSource = 'file',
+): Promise<PreparedReceipt[]> {
+  const prepared: PreparedReceipt[] = [];
+  for (const file of files) {
+    const result = await prepareReceiptForUpload(file, src);
+    if (result) prepared.push(result);
+  }
+  return prepared;
+}
+
 export function useReceiptCapture() {
   // Web/PWA: the custom camera (sharp ImageCapture still + tap-to-focus + a
   // pinch-zoom verify step). Null on native or without the provider.
@@ -237,14 +256,8 @@ export function useReceiptCapture() {
         input.accept =
           'image/jpeg,image/png,image/webp,image/heic,application/pdf';
         input.multiple = true; // multi-select IS the batch flow
-        input.onchange = async () => {
-          const files = [...(input.files ?? [])];
-          const prepared: PreparedReceipt[] = [];
-          for (const file of files) {
-            const result = await prepareReceiptForUpload(file, src);
-            if (result) prepared.push(result);
-          }
-          resolve(prepared);
+        input.onchange = () => {
+          void prepareReceiptFiles([...(input.files ?? [])], src).then(resolve);
         };
         // Cancel produces no change event; resolve empty on focus return
         input.oncancel = () => resolve([]);
