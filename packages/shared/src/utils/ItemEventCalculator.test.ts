@@ -4401,4 +4401,93 @@ describe('ItemEventCalculator', () => {
       expect(events[0].periodEnd).toBe('2026-02-27');
     });
   });
+
+  describe('startDate floor (forward-only digest path)', () => {
+    // A monthly schedule that started well in the past, with a RESOLVED
+    // occurrence (pos 3) and an amount-override change (pos 4). Flooring must
+    // drop earlier occurrences WITHOUT shifting positions, so the resolution
+    // and the change still land on pos 3 and pos 4. A naive "start later" that
+    // reset the per-schedule counter would mis-match both.
+    const buildParams = (): Parameters<typeof calculateItemEvents>[0] => {
+      const account = createAccount({ bal: 100000 });
+      const category = createCategory({ typ: 'E' });
+      const schedule = createSchedule({
+        id: 'sch-floor',
+        amt: 5000,
+        rep: true,
+        weekly: false,
+        evy: 1,
+        dts: [15],
+        beg: DateUtils.toDateAtNoon('2024-01-15'),
+        res: [3], // 3rd occurrence (2024-03-15) is resolved
+        del: [],
+        startPos: 1,
+      });
+      const item = createItem(account, category, [schedule], { nm: 'Rent' });
+      const change: ItemEventChange = {
+        id: 'change-floor',
+        budgetId: 'budget-1',
+        itemId: item.id,
+        schId: schedule.id,
+        pos: 4, // 4th occurrence (2024-04-15) amount override
+        amt: 99999,
+        upd: new Date().toISOString(),
+      };
+      return {
+        items: [item],
+        changes: [change],
+        accounts: [account],
+        categories: [category],
+        forecastMonths: 1,
+      };
+    };
+
+    const project = (e: ItemEvent) => ({
+      pos: e.pos,
+      sts: e.sts,
+      amt: e.amt,
+      dueOn: e.dueOn.toISOString(),
+    });
+
+    it('keeps positions, resolution and change overrides when flooring earlier occurrences', () => {
+      const params = buildParams();
+      const startDate = DateUtils.toDateAtNoon('2024-03-01');
+
+      const full = getEvents(calculateItemEvents(params));
+      const floored = getEvents(calculateItemEvents({ ...params, startDate }));
+
+      // The floored result is exactly the suffix of the full result from the
+      // floor date onward - identical positions, statuses and amounts.
+      const expected = full.filter(
+        (e) => e.dueOn.getTime() >= startDate.getTime(),
+      );
+      expect(floored.map(project)).toEqual(expected.map(project));
+
+      // The full run starts at pos 1; the floored run starts at the resolved
+      // pos 3 (NOT reset to 1), with its resolution intact.
+      expect(full[0].pos).toBe(1);
+      expect(floored[0].pos).toBe(3);
+      expect(floored[0].sts).toBe('R');
+
+      // No occurrence before the floor leaks through.
+      expect(
+        floored.every((e) => e.dueOn.getTime() >= startDate.getTime()),
+      ).toBe(true);
+
+      // The change at pos 4 still applies to the correct occurrence.
+      expect(floored.find((e) => e.pos === 4)?.amt).toBe(99999);
+    });
+
+    it('is a no-op when startDate precedes every occurrence', () => {
+      const params = buildParams();
+      const full = getEvents(calculateItemEvents(params));
+      const floored = getEvents(
+        calculateItemEvents({
+          ...params,
+          startDate: DateUtils.toDateAtNoon('2020-01-01'),
+        }),
+      );
+      expect(floored.map(project)).toEqual(full.map(project));
+    });
+  });
 });

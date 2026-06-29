@@ -91,7 +91,9 @@ import NotificationSettingsModal, {
 const defaultPrefs = {
   pushEnabled: false,
   types: {},
-  billLeadDays: 3,
+  digestFrequency: 'daily' as const,
+  digestWeekday: 1,
+  includePastDue: false,
   deliveryHour: 9,
 };
 
@@ -303,7 +305,9 @@ describe('NotificationSettingsModal', () => {
       expect(mockUpdatePrefs).toHaveBeenCalledWith({
         pushEnabled: false,
         types: { budget_invite: { inApp: false } },
-        billLeadDays: 3,
+        digestFrequency: 'daily',
+        digestWeekday: 1,
+        includePastDue: false,
         deliveryHour: 9,
       });
       expect(onClose).toHaveBeenCalled();

@@ -231,13 +231,29 @@ export function getNotificationDescription(notification: Notification): string {
     }
     case 'bill_due_digest': {
       const digest = data as Partial<BillDueDigestData>;
-      const count = Array.isArray(digest.bills) ? digest.bills.length : 0;
-      const leadDays = digest.leadDays ?? 3;
-      const total = formatCents(digest.totalAmount ?? 0);
+      const bills = Array.isArray(digest.bills) ? digest.bills : [];
+      const count = bills.length;
+      const leadDays = digest.leadDays ?? 7;
       const window =
-        leadDays === 1 ? 'tomorrow' : `in the next ${leadDays} days`;
+        leadDays === 1 ? 'today or tomorrow' : `in the next ${leadDays} days`;
       if (count === 0) return `No bills due ${window}`;
-      return `${count} ${count === 1 ? 'bill' : 'bills'} due ${window} (${total})`;
+      // Totals are shown per budget in the breakdown, never mixed here.
+      const budgetCount = new Set(bills.map((b) => b.budgetId)).size;
+      const across = budgetCount > 1 ? ` across ${budgetCount} budgets` : '';
+      // Bills due before the digest date are overdue; the rest are upcoming.
+      // Keep them apart so the copy never calls an overdue bill "due soon".
+      const digestDate = digest.digestDate;
+      const overdue = digestDate
+        ? bills.filter((b) => b.dueDate < digestDate).length
+        : 0;
+      const upcoming = count - overdue;
+      if (overdue > 0 && upcoming > 0) {
+        return `${overdue} overdue, ${upcoming} due ${window}${across}`;
+      }
+      if (overdue > 0) {
+        return `${overdue} ${overdue === 1 ? 'bill' : 'bills'} overdue${across}`;
+      }
+      return `${upcoming} ${upcoming === 1 ? 'bill' : 'bills'} due ${window}${across}`;
     }
     case 'theme_published': {
       const theme = (data.themeName as string) || 'a theme';
@@ -286,6 +302,37 @@ function formatCents(cents: number): string {
   return NumberUtils.formatCurrency(cents, 'USD');
 }
 
+interface BillGroup {
+  budgetId: string;
+  budgetName: string;
+  total: number;
+  bills: BillDueDigestData['bills'];
+}
+
+/**
+ * Group the flat digest bill list by budget, preserving the backend's
+ * due-date order (so the first group holds the soonest bill). Each group
+ * carries its own subtotal; budget amounts are never summed together.
+ */
+function groupBillsByBudget(bills: BillDueDigestData['bills']): BillGroup[] {
+  const groups = new Map<string, BillGroup>();
+  for (const bill of bills) {
+    let group = groups.get(bill.budgetId);
+    if (!group) {
+      group = {
+        budgetId: bill.budgetId,
+        budgetName: bill.budgetName,
+        total: 0,
+        bills: [],
+      };
+      groups.set(bill.budgetId, group);
+    }
+    group.total += bill.amount;
+    group.bills.push(bill);
+  }
+  return Array.from(groups.values());
+}
+
 /**
  * Parse ISO timestamp ensuring UTC interpretation
  */
@@ -330,6 +377,7 @@ const NotificationItem: React.FC<NotificationItemProps> = ({
     Array.isArray((notification.data as Partial<BillDueDigestData>).bills)
       ? (notification.data as BillDueDigestData).bills
       : [];
+  const billGroups = groupBillsByBudget(digestBills);
 
   const handleAccept = async () => {
     if (!data.inviteId) return;
@@ -412,7 +460,7 @@ const NotificationItem: React.FC<NotificationItemProps> = ({
           {getNotificationDescription(notification)}
         </p>
 
-        {/* Bill due digest: expandable per-bill breakdown */}
+        {/* Bill due digest: expandable breakdown grouped + subtotalled per budget */}
         {isBillDigest && digestBills.length > 0 && (
           <div className="bill-digest">
             <button
@@ -427,33 +475,52 @@ const NotificationItem: React.FC<NotificationItemProps> = ({
                 ? 'Hide bills'
                 : `Show ${digestBills.length} ${digestBills.length === 1 ? 'bill' : 'bills'}`}
             </button>
-            {showBills && (
-              <ul className="bill-digest-list">
-                {digestBills.map((bill) => (
-                  <li key={`${bill.itemId}-${bill.dueDate}`}>
-                    <button
-                      type="button"
-                      className="bill-digest-row"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        navigate(`/tracker/budget/${bill.budgetId}/planner`);
-                      }}
-                    >
-                      <span className="bill-digest-name">{bill.itemName}</span>
-                      <span className="bill-digest-budget">
-                        {bill.budgetName}
-                      </span>
-                      <span className="bill-digest-due">
-                        {format(parseISO(bill.dueDate), 'MMM d')}
-                      </span>
-                      <span className="bill-digest-amount">
-                        {formatCents(bill.amount)}
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
+            {showBills &&
+              billGroups.map((group) => (
+                <div className="bill-digest-group" key={group.budgetId}>
+                  <button
+                    type="button"
+                    className="bill-digest-group-header"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      navigate(`/tracker/budget/${group.budgetId}/planner`);
+                    }}
+                  >
+                    <span className="bill-digest-budget-name">
+                      {group.budgetName}
+                    </span>
+                    <span className="bill-digest-budget-total">
+                      {formatCents(group.total)}
+                    </span>
+                  </button>
+                  <ul className="bill-digest-list">
+                    {group.bills.map((bill) => (
+                      <li key={`${bill.itemId}-${bill.dueDate}`}>
+                        <button
+                          type="button"
+                          className="bill-digest-row"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            navigate(
+                              `/tracker/budget/${bill.budgetId}/planner`,
+                            );
+                          }}
+                        >
+                          <span className="bill-digest-name">
+                            {bill.itemName}
+                          </span>
+                          <span className="bill-digest-due">
+                            {format(parseISO(bill.dueDate), 'MMM d')}
+                          </span>
+                          <span className="bill-digest-amount">
+                            {formatCents(bill.amount)}
+                          </span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
           </div>
         )}
 

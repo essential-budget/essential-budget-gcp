@@ -11,20 +11,24 @@ import type {
  *
  * A user without a row gets DEFAULT_NOTIFICATION_PREFS: alerts default ON
  * per the channel matrix (push only takes effect once a token is
- * registered), digest lead 3 days, delivery hour 09:00 local.
+ * registered), daily digest, past-due off, delivery hour 09:00 local.
  */
 
 export const DEFAULT_NOTIFICATION_PREFS: NotificationPrefs = {
   pushEnabled: false,
   types: {},
-  billLeadDays: 3,
+  digestFrequency: 'daily',
+  digestWeekday: 1,
+  includePastDue: false,
   deliveryHour: 9,
 };
 
 interface NotificationPrefsRow {
   push_enabled: boolean;
   types: NotificationPrefs['types'];
-  bill_lead_days: number;
+  digest_frequency: NotificationPrefs['digestFrequency'];
+  digest_weekday: number;
+  include_past_due: boolean;
   delivery_hour: number;
 }
 
@@ -33,7 +37,9 @@ export class NotificationPrefsRepository extends BaseRepository<NotificationPref
     return {
       pushEnabled: row.push_enabled,
       types: row.types ?? {},
-      billLeadDays: row.bill_lead_days,
+      digestFrequency: row.digest_frequency,
+      digestWeekday: row.digest_weekday,
+      includePastDue: row.include_past_due,
       deliveryHour: row.delivery_hour,
     };
   }
@@ -42,7 +48,7 @@ export class NotificationPrefsRepository extends BaseRepository<NotificationPref
   async get(pgUserId: string): Promise<NotificationPrefs> {
     // row-security-ignore: Query filtered by user_id from authorized context
     const [row] = await this.sqlClient<[NotificationPrefsRow | undefined]>`
-      SELECT push_enabled, types, bill_lead_days, delivery_hour
+      SELECT push_enabled, types, digest_frequency, digest_weekday, include_past_due, delivery_hour
       FROM notification_prefs
       WHERE user_id = ${pgUserId}
     `;
@@ -63,26 +69,39 @@ export class NotificationPrefsRepository extends BaseRepository<NotificationPref
       updates.types !== undefined
         ? this.sqlClient.json(updates.types as never)
         : null;
-    const billLeadDays = updates.billLeadDays ?? null;
+    const digestFrequency = updates.digestFrequency ?? null;
+    const digestWeekday = updates.digestWeekday ?? null;
+    const includePastDue = updates.includePastDue ?? null;
     const deliveryHour = updates.deliveryHour ?? null;
 
     // row-security-ignore: Upsert with explicit user_id from authorized context
+    //
+    // Every parameter is cast to its column type. Without the cast,
+    // COALESCE(${param}, ${param}) has two bare parameters and no type
+    // anchor, so Postgres resolves the result to `text` and then rejects
+    // assigning it to the typed columns ("column is of type X but expression
+    // is of type text", SQLSTATE 42804). The cast also makes a null param a
+    // typed NULL so COALESCE falls through to the existing/default value.
     const [row] = await this.sqlClient<[NotificationPrefsRow]>`
-      INSERT INTO notification_prefs (user_id, push_enabled, types, bill_lead_days, delivery_hour)
+      INSERT INTO notification_prefs (user_id, push_enabled, types, digest_frequency, digest_weekday, include_past_due, delivery_hour)
       VALUES (
         ${pgUserId},
-        COALESCE(${pushEnabled}, ${DEFAULT_NOTIFICATION_PREFS.pushEnabled}),
+        COALESCE(${pushEnabled}::boolean, ${DEFAULT_NOTIFICATION_PREFS.pushEnabled}),
         COALESCE(${types}::jsonb, '{}'::jsonb),
-        COALESCE(${billLeadDays}, ${DEFAULT_NOTIFICATION_PREFS.billLeadDays}),
-        COALESCE(${deliveryHour}, ${DEFAULT_NOTIFICATION_PREFS.deliveryHour})
+        COALESCE(${digestFrequency}::text, ${DEFAULT_NOTIFICATION_PREFS.digestFrequency}),
+        COALESCE(${digestWeekday}::integer, ${DEFAULT_NOTIFICATION_PREFS.digestWeekday}),
+        COALESCE(${includePastDue}::boolean, ${DEFAULT_NOTIFICATION_PREFS.includePastDue}),
+        COALESCE(${deliveryHour}::integer, ${DEFAULT_NOTIFICATION_PREFS.deliveryHour})
       )
       ON CONFLICT (user_id) DO UPDATE SET
-        push_enabled = COALESCE(${pushEnabled}, notification_prefs.push_enabled),
+        push_enabled = COALESCE(${pushEnabled}::boolean, notification_prefs.push_enabled),
         types = COALESCE(${types}::jsonb, notification_prefs.types),
-        bill_lead_days = COALESCE(${billLeadDays}, notification_prefs.bill_lead_days),
-        delivery_hour = COALESCE(${deliveryHour}, notification_prefs.delivery_hour),
+        digest_frequency = COALESCE(${digestFrequency}::text, notification_prefs.digest_frequency),
+        digest_weekday = COALESCE(${digestWeekday}::integer, notification_prefs.digest_weekday),
+        include_past_due = COALESCE(${includePastDue}::boolean, notification_prefs.include_past_due),
+        delivery_hour = COALESCE(${deliveryHour}::integer, notification_prefs.delivery_hour),
         updated_at = now()
-      RETURNING push_enabled, types, bill_lead_days, delivery_hour
+      RETURNING push_enabled, types, digest_frequency, digest_weekday, include_past_due, delivery_hour
     `;
     return this.toApiFormat(row);
   }

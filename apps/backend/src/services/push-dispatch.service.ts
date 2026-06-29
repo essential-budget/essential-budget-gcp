@@ -44,14 +44,16 @@ function asString(value: unknown): string | undefined {
   return typeof value === 'string' && value.length > 0 ? value : undefined;
 }
 
-/** "Rent, Internet and 3 more due in the next 3 days ($1,240)". */
+/** "Rent, Internet and 3 more due in the next 3 days across 2 budgets". */
 export function buildBillDigestBody(data: Record<string, unknown>): string {
   const bills = Array.isArray(data.bills)
-    ? (data.bills as Array<{ itemName?: unknown }>)
+    ? (data.bills as Array<{
+        itemName?: unknown;
+        budgetId?: unknown;
+        dueDate?: unknown;
+      }>)
     : [];
-  const leadDays = typeof data.leadDays === 'number' ? data.leadDays : 3;
-  const totalCents =
-    typeof data.totalAmount === 'number' ? data.totalAmount : 0;
+  const leadDays = typeof data.leadDays === 'number' ? data.leadDays : 7;
 
   const names = bills
     .map((bill) => asString(bill.itemName))
@@ -65,14 +67,31 @@ export function buildBillDigestBody(data: Record<string, unknown>): string {
         ? `${shown.join(', ')} and ${restCount} more`
         : shown.join(shown.length === 2 ? ' and ' : ', ');
 
-  const window = leadDays === 1 ? 'tomorrow' : `in the next ${leadDays} days`;
-  const total = (totalCents / 100).toLocaleString('en-US', {
-    style: 'currency',
-    currency: 'USD',
-    maximumFractionDigits: 0,
-  });
+  const window =
+    leadDays === 1 ? 'today or tomorrow' : `in the next ${leadDays} days`;
+  // No combined total: it would sum unrelated budgets. Surface budget breadth
+  // instead; per-budget subtotals live in the in-app digest.
+  const budgetCount = new Set(
+    bills.map((bill) => asString(bill.budgetId)).filter(Boolean),
+  ).size;
+  const across = budgetCount > 1 ? ` across ${budgetCount} budgets` : '';
 
-  return `${nameList} due ${window} (${total})`;
+  // Bills due before the digest date are overdue; keep the copy honest rather
+  // than calling them "due soon".
+  const digestDate = asString(data.digestDate);
+  const overdue = digestDate
+    ? bills.filter((bill) => {
+        const due = asString(bill.dueDate);
+        return due !== undefined && due < digestDate;
+      }).length
+    : 0;
+  if (overdue > 0 && overdue === bills.length) {
+    return `${nameList} overdue${across}`;
+  }
+  if (overdue > 0) {
+    return `${nameList} due or overdue${across}`;
+  }
+  return `${nameList} due ${window}${across}`;
 }
 
 /**

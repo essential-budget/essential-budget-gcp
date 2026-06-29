@@ -126,7 +126,7 @@ describe('receipt push builders (Plan 2 2.0c)', () => {
 describe('buildBillDigestBody', () => {
   const bill = (itemName: string, amount: number) => ({ itemName, amount });
 
-  it('lists two names and a "more" count with the window and total', () => {
+  it('lists two names and a "more" count with the window', () => {
     expect(
       buildBillDigestBody({
         leadDays: 3,
@@ -138,7 +138,7 @@ describe('buildBillDigestBody', () => {
           bill('Gym', 1_000),
         ],
       }),
-    ).toBe('Rent, Internet and 2 more due in the next 3 days ($1,240)');
+    ).toBe('Rent, Internet and 2 more due in the next 3 days');
   });
 
   it('joins exactly two names with "and"', () => {
@@ -148,17 +148,52 @@ describe('buildBillDigestBody', () => {
         totalAmount: 5_000,
         bills: [bill('Rent', 4_000), bill('Gym', 1_000)],
       }),
-    ).toBe('Rent and Gym due in the next 7 days ($50)');
+    ).toBe('Rent and Gym due in the next 7 days');
   });
 
-  it('says "tomorrow" for a 1-day lead window', () => {
+  it('says "today or tomorrow" for a daily (1-day) window', () => {
     expect(
       buildBillDigestBody({
         leadDays: 1,
         totalAmount: 4_000,
         bills: [bill('Rent', 4_000)],
       }),
-    ).toBe('Rent due tomorrow ($40)');
+    ).toBe('Rent due today or tomorrow');
+  });
+
+  it('notes budget breadth when bills span multiple budgets', () => {
+    expect(
+      buildBillDigestBody({
+        leadDays: 3,
+        bills: [
+          { itemName: 'Rent', amount: 4_000, budgetId: 'b1' },
+          { itemName: 'Gym', amount: 1_000, budgetId: 'b2' },
+        ],
+      }),
+    ).toBe('Rent and Gym due in the next 3 days across 2 budgets');
+  });
+
+  it('flags overdue bills instead of calling them due soon', () => {
+    expect(
+      buildBillDigestBody({
+        leadDays: 3,
+        digestDate: '2026-06-09',
+        bills: [
+          { itemName: 'Rent', amount: 120_000, dueDate: '2026-05-15' }, // overdue
+          { itemName: 'Gym', amount: 1_000, dueDate: '2026-06-10' }, // upcoming
+        ],
+      }),
+    ).toBe('Rent and Gym due or overdue');
+  });
+
+  it('says overdue when every bill is past due', () => {
+    expect(
+      buildBillDigestBody({
+        leadDays: 3,
+        digestDate: '2026-06-09',
+        bills: [{ itemName: 'Rent', amount: 120_000, dueDate: '2026-05-15' }],
+      }),
+    ).toBe('Rent overdue');
   });
 
   it('uses the digest tag so consecutive days collapse in the tray', () => {

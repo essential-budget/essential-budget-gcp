@@ -4,7 +4,8 @@
  * Hourly cron (POST /cron/bill-due-digests): for every user whose local
  * time matches their delivery hour (default 09:00, from
  * user_settings.timezone + notification_prefs.delivery_hour), compute the
- * expense occurrences due in [today, today + bill_lead_days] across all
+ * expense occurrences due in the user's digest window (a frequency-based
+ * upcoming window plus an optional past-due lookback) across all
  * budgets they can read, and create ONE bill_due_digest notification row
  * (digest, never per-item). Zero bills due means no row: no "all clear"
  * noise.
@@ -48,8 +49,37 @@ const BATCH_SIZE = 200;
 const TIME_BUDGET_MS = 60_000;
 /** The digest payload caps the per-bill breakdown (schema .max(50)). */
 const MAX_BILLS = 50;
-/** Covers any local window (max lead 14 days) from the server-now anchor. */
-const FORECAST_MONTHS = 2;
+/**
+ * Forecast horizon (FUTURE tail). The digest's upcoming window is at most 7
+ * days (weekly). Anchored on server-now, the user's local window ends at most
+ * ~8 days out (7 + ~1 day of timezone skew); one month is always >= 28 days,
+ * so a 1-month horizon covers it with margin.
+ */
+const FORECAST_MONTHS = 1;
+
+/** Upcoming window for a daily digest: today + tomorrow. */
+const DAILY_UPCOMING_DAYS = 1;
+/** Upcoming window for a weekly digest: the next 7 days. */
+const WEEKLY_UPCOMING_DAYS = 7;
+
+/**
+ * Past-due lookback: when a user opts in, the digest includes unpaid
+ * (scheduled, unresolved) expense occurrences up to this many days overdue,
+ * matching the in-app Upcoming Bills surface.
+ */
+const PAST_DUE_DAYS = 30;
+
+/**
+ * Lower bound passed to the calculator as startDate: the past-due lookback
+ * plus a small timezone-skew buffer. It is ALWAYS the widest possible window
+ * (independent of each user's frequency or past-due toggle) so the per-budget
+ * cache stays valid for every user in the run; the per-user date filter in
+ * selectDueBills then narrows to that user's actual window. Without it the
+ * calculator walks each schedule from its original start date (potentially
+ * years of history); with it those older occurrences are skipped while every
+ * in-window occurrence is still emitted with correct positions.
+ */
+const WINDOW_FLOOR_DAYS = PAST_DUE_DAYS + 2;
 
 export interface BillDueDigestResult {
   processed: number;
@@ -63,7 +93,9 @@ export interface BillDueDigestResult {
 interface CandidateRow {
   user_id: string;
   timezone: string;
-  bill_lead_days: number;
+  digest_frequency: NotificationPrefs['digestFrequency'];
+  digest_weekday: number;
+  include_past_due: boolean;
   delivery_hour: number;
   push_enabled: boolean;
   types: NotificationPrefs['types'];
@@ -120,7 +152,7 @@ function defaultDeps(): BillDueDigestJobDeps {
 export function getLocalParts(
   now: Date,
   timezone: string,
-): { hour: number; date: string } {
+): { hour: number; date: string; weekday: number } {
   let tz = timezone || 'UTC';
   let parts: Intl.DateTimeFormatPart[];
   try {
@@ -146,7 +178,10 @@ export function getLocalParts(
   const get = (type: string) => parts.find((p) => p.type === type)?.value ?? '';
   // 'h23' quirk: some ICU versions report hour 24 for midnight.
   const hour = Number(get('hour')) % 24;
-  return { hour, date: `${get('year')}-${get('month')}-${get('day')}` };
+  const date = `${get('year')}-${get('month')}-${get('day')}`;
+  // Weekday (0=Sun..6=Sat) of the user's LOCAL date.
+  const weekday = new Date(`${date}T12:00:00.000Z`).getUTCDay();
+  return { hour, date, weekday };
 }
 
 /** YYYY-MM-DD + N days, pure UTC date math (no DST involvement). */
@@ -159,15 +194,18 @@ export function addDaysToIsoDate(isoDate: string, days: number): string {
 /**
  * Filter one budget's calculator output down to digest bills: scheduled
  * (not paid/resolved/deleted) expense occurrences whose due date falls in
- * [digestDate, digestDate + leadDays], user-local date strings.
+ * [digestDate - pastDueDays, digestDate + upcomingDays], user-local date
+ * strings. The past tail (0 unless the user opted in) surfaces unpaid overdue
+ * bills; the future tail is the frequency's upcoming window.
  */
 export function selectDueBills(
   events: ReturnType<typeof calculateItemEvents>,
   budget: { id: string; name: string },
   digestDate: string,
-  leadDays: number,
+  window: { upcomingDays: number; pastDueDays: number },
 ): BillDueDigestData['bills'] {
-  const windowEnd = addDaysToIsoDate(digestDate, leadDays);
+  const windowStart = addDaysToIsoDate(digestDate, -window.pastDueDays);
+  const windowEnd = addDaysToIsoDate(digestDate, window.upcomingDays);
   const bills: BillDueDigestData['bills'] = [];
 
   for (const event of events) {
@@ -175,7 +213,7 @@ export function selectDueBills(
     const item = event.item as Item | undefined;
     if (item?.category?.typ !== 'E') continue; // expenses only
     const dueDate = event.payOn.toISOString().slice(0, 10);
-    if (dueDate < digestDate || dueDate > windowEnd) continue;
+    if (dueDate < windowStart || dueDate > windowEnd) continue;
     bills.push({
       budgetId: budget.id,
       budgetName: budget.name,
@@ -198,6 +236,16 @@ export async function runBillDueDigestJob(
 ): Promise<BillDueDigestResult> {
   const startedAt = Date.now();
   const now = deps.now();
+  // Calculator lower bound: noon UTC, WINDOW_FLOOR_DAYS before server-now.
+  // Date.UTC handles month/year rollover when subtracting days.
+  const calcStartDate = new Date(
+    Date.UTC(
+      now.getUTCFullYear(),
+      now.getUTCMonth(),
+      now.getUTCDate() - WINDOW_FLOOR_DAYS,
+      12,
+    ),
+  );
   const result: BillDueDigestResult = {
     processed: 0,
     digestsCreated: 0,
@@ -210,6 +258,18 @@ export async function runBillDueDigestJob(
   // notification_prefs row (or no bill_due_digest key) counts as
   // in-app-enabled; only an explicit opt-out of BOTH channels excludes.
   let cursor = '00000000-0000-0000-0000-000000000000';
+
+  // Per-run cache of calculator output keyed by budget id. A budget shared by
+  // several users (e.g. a household) is loaded and computed ONCE per run; each
+  // user then windows the same events with their own digestDate/lead_days.
+  // Reuse is safe: budget data is identical for every authorized reader, and a
+  // user only ever reaches a budget id that came from their own budget_access
+  // query below, so this never widens access. Bounded by the run's wall-clock
+  // budget (TIME_BUDGET_MS), which caps how many distinct budgets a run touches.
+  const budgetEventsCache = new Map<
+    string,
+    ReturnType<typeof calculateItemEvents>
+  >();
 
   for (;;) {
     if (Date.now() - startedAt > TIME_BUDGET_MS) {
@@ -224,7 +284,9 @@ export async function runBillDueDigestJob(
       SELECT
         u.id as user_id,
         COALESCE(us.timezone, 'UTC') as timezone,
-        COALESCE(np.bill_lead_days, 3) as bill_lead_days,
+        COALESCE(np.digest_frequency, 'daily') as digest_frequency,
+        COALESCE(np.digest_weekday, 1) as digest_weekday,
+        COALESCE(np.include_past_due, false) as include_past_due,
         COALESCE(np.delivery_hour, 9) as delivery_hour,
         COALESCE(np.push_enabled, false) as push_enabled,
         COALESCE(np.types, '{}'::jsonb) as types
@@ -262,7 +324,20 @@ export async function runBillDueDigestJob(
           result.skipped++;
           continue;
         }
+        // Weekly digests fire only on the user's chosen weekday.
+        if (
+          candidate.digest_frequency === 'weekly' &&
+          local.weekday !== candidate.digest_weekday
+        ) {
+          result.skipped++;
+          continue;
+        }
         const digestDate = local.date;
+        const upcomingDays =
+          candidate.digest_frequency === 'weekly'
+            ? WEEKLY_UPCOMING_DAYS
+            : DAILY_UPCOMING_DAYS;
+        const pastDueDays = candidate.include_past_due ? PAST_DUE_DAYS : 0;
 
         // Saves the heavy work on reruns; the unique index is the actual
         // guarantee. Checks read AND unread so an already-read digest is
@@ -290,22 +365,35 @@ export async function runBillDueDigestJob(
 
         const bills: BillDueDigestData['bills'] = [];
         for (const budget of budgets) {
-          const data = await deps.loadBudgetData(candidate.user_id, budget.id);
-          if (data.items.length === 0) continue;
-          const events = calculateItemEvents({
-            items: data.items,
-            changes: data.changes,
-            accounts: data.accounts,
-            categories: data.categories,
-            forecastMonths: FORECAST_MONTHS,
-          });
+          // Compute (or reuse) this budget's events once per run. The cache is
+          // keyed by budget id, so a budget shared across users is calculated a
+          // single time; an item-less budget caches an empty array so it is
+          // never reloaded either.
+          let events = budgetEventsCache.get(budget.id);
+          if (events === undefined) {
+            const data = await deps.loadBudgetData(
+              candidate.user_id,
+              budget.id,
+            );
+            events =
+              data.items.length === 0
+                ? []
+                : calculateItemEvents({
+                    items: data.items,
+                    changes: data.changes,
+                    accounts: data.accounts,
+                    categories: data.categories,
+                    forecastMonths: FORECAST_MONTHS,
+                    startDate: calcStartDate,
+                  });
+            budgetEventsCache.set(budget.id, events);
+          }
+          if (events.length === 0) continue;
           bills.push(
-            ...selectDueBills(
-              events,
-              budget,
-              digestDate,
-              candidate.bill_lead_days,
-            ),
+            ...selectDueBills(events, budget, digestDate, {
+              upcomingDays,
+              pastDueDays,
+            }),
           );
         }
 
@@ -318,7 +406,7 @@ export async function runBillDueDigestJob(
         const capped = bills.slice(0, MAX_BILLS);
         const digestData: BillDueDigestData = {
           digestDate,
-          leadDays: candidate.bill_lead_days,
+          leadDays: upcomingDays,
           totalAmount: bills.reduce((sum, bill) => sum + bill.amount, 0),
           bills: capped,
         };

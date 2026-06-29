@@ -10,6 +10,7 @@ import {
 } from '@ionic/react';
 import { warningOutline } from 'ionicons/icons';
 import type {
+  DigestFrequency,
   NotificationPrefs,
   NotificationType,
 } from '@my-eb-app/shared/schemas';
@@ -43,7 +44,7 @@ const TYPE_LABELS: Partial<
 > = {
   bill_due_digest: {
     title: 'Bill reminders',
-    description: 'A daily summary of bills coming due',
+    description: 'A summary of bills coming due',
   },
   budget_invite: {
     title: 'Budget invitations',
@@ -90,7 +91,15 @@ export const ALERT_TYPE_DISPLAY_ORDER: NotificationType[] = [
 const BLOCKED_HELP_URL =
   'https://eb.app/learn/troubleshooting/#im-not-receiving-push-notifications';
 
-const LEAD_DAY_CHOICES = Array.from({ length: 14 }, (_, i) => i + 1);
+const WEEKDAY_LABELS = [
+  'Sunday',
+  'Monday',
+  'Tuesday',
+  'Wednesday',
+  'Thursday',
+  'Friday',
+  'Saturday',
+];
 const HOUR_CHOICES = Array.from({ length: 24 }, (_, i) => i);
 
 function formatHour(hour: number): string {
@@ -111,7 +120,10 @@ const NotificationSettingsModal: React.FC<NotificationSettingsModalProps> = ({
   // Draft state; persisted on Save.
   const [pushEnabled, setPushEnabled] = useState(false);
   const [types, setTypes] = useState<NotificationPrefs['types']>({});
-  const [billLeadDays, setBillLeadDays] = useState(3);
+  const [digestFrequency, setDigestFrequency] =
+    useState<DigestFrequency>('daily');
+  const [digestWeekday, setDigestWeekday] = useState(1);
+  const [includePastDue, setIncludePastDue] = useState(false);
   const [deliveryHour, setDeliveryHour] = useState(9);
 
   // Re-seed the draft each time the modal opens.
@@ -119,7 +131,9 @@ const NotificationSettingsModal: React.FC<NotificationSettingsModalProps> = ({
     if (!isOpen) return;
     setPushEnabled(prefs?.pushEnabled ?? false);
     setTypes(prefs?.types ?? {});
-    setBillLeadDays(prefs?.billLeadDays ?? 3);
+    setDigestFrequency(prefs?.digestFrequency ?? 'daily');
+    setDigestWeekday(prefs?.digestWeekday ?? 1);
+    setIncludePastDue(prefs?.includePastDue ?? false);
     setDeliveryHour(prefs?.deliveryHour ?? 9);
   }, [isOpen, prefs]);
 
@@ -184,7 +198,9 @@ const NotificationSettingsModal: React.FC<NotificationSettingsModalProps> = ({
     await updatePrefs({
       pushEnabled,
       types,
-      billLeadDays,
+      digestFrequency,
+      digestWeekday,
+      includePastDue,
       deliveryHour,
     });
     onClose();
@@ -320,19 +336,49 @@ const NotificationSettingsModal: React.FC<NotificationSettingsModalProps> = ({
         </IonListHeader>
 
         <IonItem>
-          <IonLabel>Remind me</IonLabel>
+          <IonLabel>Frequency</IonLabel>
           <IonSelect
-            value={billLeadDays}
-            onIonChange={(e) => setBillLeadDays(Number(e.detail.value))}
+            value={digestFrequency}
+            onIonChange={(e) =>
+              setDigestFrequency(e.detail.value as DigestFrequency)
+            }
             interface="popover"
-            aria-label="Bill reminder lead time"
+            aria-label="Bill reminder frequency"
           >
-            {LEAD_DAY_CHOICES.map((days) => (
-              <IonSelectOption key={days} value={days}>
-                {days === 1 ? '1 day before' : `${days} days before`}
-              </IonSelectOption>
-            ))}
+            <IonSelectOption value="daily">Daily</IonSelectOption>
+            <IonSelectOption value="weekly">Weekly</IonSelectOption>
           </IonSelect>
+        </IonItem>
+
+        {digestFrequency === 'weekly' && (
+          <IonItem>
+            <IonLabel>Day of week</IonLabel>
+            <IonSelect
+              value={digestWeekday}
+              onIonChange={(e) => setDigestWeekday(Number(e.detail.value))}
+              interface="popover"
+              aria-label="Weekly digest day of week"
+            >
+              {WEEKDAY_LABELS.map((label, day) => (
+                <IonSelectOption key={day} value={day}>
+                  {label}
+                </IonSelectOption>
+              ))}
+            </IonSelect>
+          </IonItem>
+        )}
+
+        <IonItem>
+          <IonLabel className="ion-text-wrap">
+            <h3>Show past-due bills</h3>
+            <p>Also include unpaid bills up to 30 days overdue.</p>
+          </IonLabel>
+          <EBToggle
+            slot="end"
+            checked={includePastDue}
+            onIonChange={(e) => setIncludePastDue(e.detail.checked)}
+            aria-label="Show past-due bills"
+          />
         </IonItem>
 
         <IonItem>

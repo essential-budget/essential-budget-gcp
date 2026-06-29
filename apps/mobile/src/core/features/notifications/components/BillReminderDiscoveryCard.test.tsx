@@ -52,7 +52,14 @@ describe('BillReminderDiscoveryCard', () => {
 
   it('stays hidden when push is already enabled', async () => {
     mockUseNotifications.mockReturnValue({
-      prefs: { pushEnabled: true, types: {}, billLeadDays: 3, deliveryHour: 9 },
+      prefs: {
+        pushEnabled: true,
+        types: {},
+        digestFrequency: 'daily',
+        digestWeekday: 1,
+        includePastDue: false,
+        deliveryHour: 9,
+      },
     });
     const { queryByText } = render(
       <BillReminderDiscoveryCard onOpenSettings={vi.fn()} />,

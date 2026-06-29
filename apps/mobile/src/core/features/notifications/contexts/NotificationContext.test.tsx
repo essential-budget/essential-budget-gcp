@@ -145,7 +145,9 @@ describe('NotificationContext time-guarded refetch', () => {
     mockGetPrefs.mockResolvedValue({
       pushEnabled: false,
       types: {},
-      billLeadDays: 3,
+      digestFrequency: 'daily',
+      digestWeekday: 1,
+      includePastDue: false,
       deliveryHour: 9,
     });
   });
@@ -324,7 +326,9 @@ describe('NotificationContext toast on arrival', () => {
     mockGetPrefs.mockResolvedValue({
       pushEnabled: false,
       types: {},
-      billLeadDays: 3,
+      digestFrequency: 'daily',
+      digestWeekday: 1,
+      includePastDue: false,
       deliveryHour: 9,
     });
   });
@@ -362,7 +366,9 @@ describe('NotificationContext toast on arrival', () => {
     mockGetPrefs.mockResolvedValue({
       pushEnabled: true,
       types: { budget_invite: { inApp: false } },
-      billLeadDays: 3,
+      digestFrequency: 'daily',
+      digestWeekday: 1,
+      includePastDue: false,
       deliveryHour: 9,
     });
     const { getByTestId } = await renderAndSettle();

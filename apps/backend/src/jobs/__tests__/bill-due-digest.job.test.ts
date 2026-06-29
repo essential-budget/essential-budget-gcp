@@ -77,6 +77,7 @@ function makeItem(
   amt: number,
   dayOfMonth: number,
   category: Category = expenseCategory,
+  beg: Date = noon('2026-06-01'),
 ): Item {
   return {
     id,
@@ -94,7 +95,7 @@ function makeItem(
         weekly: false,
         evy: 1,
         dts: [dayOfMonth],
-        beg: noon('2026-01-01'),
+        beg,
         res: [],
         del: [],
         startPos: 1,
@@ -121,7 +122,9 @@ const defaultBudgetData: BudgetData = {
 interface CandidateOverrides {
   user_id?: string;
   timezone?: string;
-  bill_lead_days?: number;
+  digest_frequency?: 'daily' | 'weekly';
+  digest_weekday?: number;
+  include_past_due?: boolean;
   delivery_hour?: number;
   push_enabled?: boolean;
   types?: Record<string, { inApp?: boolean; push?: boolean }>;
@@ -131,7 +134,9 @@ function makeCandidate(overrides: CandidateOverrides = {}) {
   return {
     user_id: 'aaaaaaaa-0000-0000-0000-000000000001',
     timezone: 'UTC',
-    bill_lead_days: 3,
+    digest_frequency: 'daily' as 'daily' | 'weekly',
+    digest_weekday: 1,
+    include_past_due: false,
     delivery_hour: 9,
     push_enabled: false,
     types: {},
@@ -221,7 +226,7 @@ describe('bill-due-digest job', () => {
     expect(created[0].firebaseUid).toBe('firebase-uid-1');
     expect(created[0].data).toEqual({
       digestDate: '2026-06-09',
-      leadDays: 3,
+      leadDays: 1,
       totalAmount: 120_000,
       bills: [
         {
@@ -234,6 +239,98 @@ describe('bill-due-digest job', () => {
         },
       ],
     });
+  });
+
+  it('computes a shared budget once and reuses it across users in the run', async () => {
+    const { deps } = makeDeps({
+      candidates: [
+        makeCandidate({ user_id: 'aaaaaaaa-0000-0000-0000-000000000001' }),
+        makeCandidate({ user_id: 'aaaaaaaa-0000-0000-0000-000000000002' }),
+      ],
+      budgets: [{ id: 'budget-1', name: 'Home' }],
+    });
+
+    const result = await runBillDueDigestJob(deps);
+
+    // Each user still gets their own digest...
+    expect(result.digestsCreated).toBe(2);
+    expect(deps.createDigest).toHaveBeenCalledTimes(2);
+    // ...but the shared budget is loaded and calculated only once for the run.
+    expect(deps.loadBudgetData).toHaveBeenCalledTimes(1);
+  });
+
+  it('includes unpaid overdue bills when the user opts in to past-due', async () => {
+    // Day-15 from April: May 15 is 25 days overdue, inside both the 30-day
+    // lookback and the calculator floor; Apr 15 is beyond both.
+    const { deps, created } = makeDeps({
+      candidates: [makeCandidate({ include_past_due: true })],
+      budgetData: {
+        items: [
+          makeItem(
+            'item-old',
+            'Rent',
+            120_000,
+            15,
+            expenseCategory,
+            noon('2026-04-01'),
+          ),
+        ],
+        changes: [],
+        accounts: [account],
+        categories: [expenseCategory],
+      },
+    });
+
+    await runBillDueDigestJob(deps);
+
+    expect(created).toHaveLength(1);
+    expect(created[0].data.bills.map((b) => b.dueDate)).toEqual(['2026-05-15']);
+  });
+
+  it('omits overdue bills when the user has not opted in to past-due', async () => {
+    // Same overdue-only budget, but include_past_due is off (the default), so
+    // the daily window [Jun 9, Jun 10] catches nothing and no digest is sent.
+    const { deps, created } = makeDeps({
+      candidates: [makeCandidate({ include_past_due: false })],
+      budgetData: {
+        items: [
+          makeItem(
+            'item-old',
+            'Rent',
+            120_000,
+            15,
+            expenseCategory,
+            noon('2026-04-01'),
+          ),
+        ],
+        changes: [],
+        accounts: [account],
+        categories: [expenseCategory],
+      },
+    });
+
+    const result = await runBillDueDigestJob(deps);
+
+    expect(result.skipped).toBe(1);
+    expect(created).toHaveLength(0);
+  });
+
+  it('skips a weekly digest on a non-matching weekday', async () => {
+    const weekday = new Date('2026-06-09T12:00:00.000Z').getUTCDay();
+    const { deps, created } = makeDeps({
+      candidates: [
+        makeCandidate({
+          digest_frequency: 'weekly',
+          digest_weekday: (weekday + 1) % 7, // not today's weekday
+        }),
+      ],
+    });
+
+    const result = await runBillDueDigestJob(deps);
+
+    expect(result.skipped).toBe(1);
+    expect(created).toHaveLength(0);
+    expect(deps.loadBudgetData).not.toHaveBeenCalled();
   });
 
   it('skips users whose local hour does not match their delivery hour', async () => {
@@ -354,33 +451,38 @@ describe('bill-due-digest job', () => {
     expect(created[0].pgUserId).toBe(good.user_id);
   });
 
-  it('respects bill_lead_days when filtering the window', async () => {
-    // Lead 1: window [Jun 9, Jun 10]; the bill due Jun 10 is included,
-    // lead 14 additionally pulls in the Jun 25 insurance bill.
-    const { deps: deps1, created: created1 } = makeDeps({
-      candidates: [makeCandidate({ bill_lead_days: 1 })],
+  it('uses the frequency window: daily covers today and tomorrow, weekly 7 days', async () => {
+    // Daily: window [Jun 9, Jun 10]. Only Rent (due Jun 10) qualifies; the
+    // Jun 25 insurance is well outside.
+    const { deps: depsDaily, created: createdDaily } = makeDeps({
+      candidates: [makeCandidate({ digest_frequency: 'daily' })],
     });
-    await runBillDueDigestJob(deps1);
-    expect(created1[0].data.bills.map((b) => b.itemName)).toEqual(['Rent']);
+    await runBillDueDigestJob(depsDaily);
+    expect(createdDaily[0].data.bills.map((b) => b.itemName)).toEqual(['Rent']);
+    expect(createdDaily[0].data.leadDays).toBe(1);
 
-    // Lead 14: window [Jun 9, Jun 23]; a bill on the 20th joins Rent, the
-    // Jun 25 insurance stays out.
-    const { deps: deps14, created: created14 } = makeDeps({
-      candidates: [makeCandidate({ bill_lead_days: 14 })],
+    // Weekly: window [Jun 9, Jun 16], fired on the digest's weekday. A bill due
+    // Jun 15 joins Rent; the Jun 25 insurance stays out.
+    const weekday = new Date('2026-06-09T12:00:00.000Z').getUTCDay();
+    const { deps: depsWeekly, created: createdWeekly } = makeDeps({
+      candidates: [
+        makeCandidate({ digest_frequency: 'weekly', digest_weekday: weekday }),
+      ],
       budgetData: {
         ...defaultBudgetData,
         items: [
           ...defaultBudgetData.items,
-          makeItem('item-phone', 'Phone', 6_000, 20),
+          makeItem('item-phone', 'Phone', 6_000, 15),
         ],
       },
     });
-    await runBillDueDigestJob(deps14);
-    expect(created14[0].data.bills.map((b) => b.itemName)).toEqual([
+    await runBillDueDigestJob(depsWeekly);
+    expect(createdWeekly[0].data.bills.map((b) => b.itemName)).toEqual([
       'Rent',
       'Phone',
     ]);
-    expect(created14[0].data.totalAmount).toBe(126_000);
+    expect(createdWeekly[0].data.leadDays).toBe(7);
+    expect(createdWeekly[0].data.totalAmount).toBe(126_000);
   });
 
   describe('timezones', () => {
@@ -430,12 +532,13 @@ describe('bill-due-digest job', () => {
 
   describe('getLocalParts', () => {
     it('handles a DST-start morning in America/New_York', () => {
-      // 2026-03-08 13:30 UTC = 09:30 EDT (DST started at 2am local).
+      // 2026-03-08 13:30 UTC = 09:30 EDT (DST started at 2am local). The
+      // DST-start date is the 2nd Sunday of March, so weekday is 0 (Sunday).
       const parts = getLocalParts(
         new Date('2026-03-08T13:30:00.000Z'),
         'America/New_York',
       );
-      expect(parts).toEqual({ hour: 9, date: '2026-03-08' });
+      expect(parts).toEqual({ hour: 9, date: '2026-03-08', weekday: 0 });
     });
 
     it('never reports hour 24 at midnight', () => {
@@ -463,7 +566,7 @@ describe('bill-due-digest job', () => {
             budgetId: 'budget-1',
             itemId: 'item-rent',
             schId: 'sch-item-rent',
-            pos: 6, // Jun 10 2026 is the 6th monthly occurrence from Jan
+            pos: 1, // Jun 10 2026 is the only in-window occurrence (schedule starts Jun 1)
             sts: 'P',
             upd: '2026-06-01T00:00:00.000Z',
           },
@@ -477,15 +580,15 @@ describe('bill-due-digest job', () => {
         events,
         { id: 'budget-1', name: 'Home' },
         '2026-06-09',
-        3,
+        { upcomingDays: 3, pastDueDays: 30 },
       );
       expect(bills).toEqual([]);
     });
 
     /**
-     * Builds calculator events for a single item due Jun 10 2026 (the 6th
-     * monthly occurrence, see the paid-occurrence test above) and returns
-     * the digest bills for the default window.
+     * Builds calculator events for a single item due Jun 10 2026 (its only
+     * in-window occurrence; the fixture schedules start Jun 1) and returns the
+     * digest bills for the default window.
      */
     function billsFor(item: Item, change?: Partial<ItemEventChange>) {
       const changes: ItemEventChange[] = change
@@ -495,7 +598,7 @@ describe('bill-due-digest job', () => {
               budgetId: 'budget-1',
               itemId: item.id,
               schId: `sch-${item.id}`,
-              pos: 6,
+              pos: 1,
               upd: '2026-06-01T00:00:00.000Z',
               ...change,
             },
@@ -512,7 +615,7 @@ describe('bill-due-digest job', () => {
         events,
         { id: 'budget-1', name: 'Home' },
         '2026-06-09',
-        3,
+        { upcomingDays: 3, pastDueDays: 30 },
       );
     }
 
@@ -561,6 +664,62 @@ describe('bill-due-digest job', () => {
         amount: 120_000,
         dueDate: '2026-06-10',
       });
+    });
+
+    it('includes an unpaid bill overdue within the past-due lookback', () => {
+      // Day-15 schedule from April: May 15 (25 days before the Jun 9 digest
+      // date) is unpaid and inside the 30-day lookback; Jun 15 is past the
+      // 3-day lead window.
+      const item = makeItem(
+        'item-old',
+        'Rent',
+        120_000,
+        15,
+        expenseCategory,
+        noon('2026-04-01'),
+      );
+      const events = calculateItemEvents({
+        items: [item],
+        changes: [],
+        accounts: [account],
+        categories: [expenseCategory],
+        forecastMonths: 2,
+      });
+      const bills = selectDueBills(
+        events,
+        { id: 'budget-1', name: 'Home' },
+        '2026-06-09',
+        { upcomingDays: 3, pastDueDays: 30 },
+      );
+      expect(bills.map((b) => b.dueDate)).toEqual(['2026-05-15']);
+    });
+
+    it('excludes occurrences older than the past-due lookback', () => {
+      // Day-9 schedule from April: May 9 is 31 days before the Jun 9 digest
+      // date (one day beyond the 30-day lookback) and must be excluded; Jun 9
+      // (due today) stays.
+      const item = makeItem(
+        'item-b',
+        'Rent',
+        120_000,
+        9,
+        expenseCategory,
+        noon('2026-04-01'),
+      );
+      const events = calculateItemEvents({
+        items: [item],
+        changes: [],
+        accounts: [account],
+        categories: [expenseCategory],
+        forecastMonths: 2,
+      });
+      const bills = selectDueBills(
+        events,
+        { id: 'budget-1', name: 'Home' },
+        '2026-06-09',
+        { upcomingDays: 3, pastDueDays: 30 },
+      );
+      expect(bills.map((b) => b.dueDate)).toEqual(['2026-06-09']);
     });
   });
 });

@@ -113,6 +113,12 @@
   .notification-icon {
     font-size: 24px;
     margin-right: 12px;
+    // Top-align the icon with the title. Ionic's slot="start" defaults to
+    // align-items: center, which centered the icon mid-card on tall notifications
+    // (e.g. the bill-due digest's long bill list). The 8px margin matches the
+    // label's top padding so the icon sits level with the title text.
+    align-self: flex-start;
+    margin-top: 8px;
   }
 
   .notification-content {
@@ -188,9 +194,47 @@
         cursor: pointer;
       }
 
+      // One block per budget: a header (budget name + that budget's own
+      // subtotal) above its bills. Totals are never mixed across budgets.
+      .bill-digest-group {
+        margin-top: 8px;
+
+        .bill-digest-group-header {
+          display: flex;
+          align-items: baseline;
+          justify-content: space-between;
+          gap: 12px;
+          width: 100%;
+          padding: 4px 4px 2px;
+          background: none;
+          border: none;
+          border-bottom: 1px solid var(--ion-color-light-shade);
+          text-align: left;
+          cursor: pointer;
+
+          .bill-digest-budget-name {
+            font-size: 0.8rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.02em;
+            color: var(--ion-color-medium-shade);
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+          }
+
+          .bill-digest-budget-total {
+            font-size: 0.85rem;
+            font-weight: 700;
+            color: var(--ion-text-color);
+            white-space: nowrap;
+          }
+        }
+      }
+
       .bill-digest-list {
         list-style: none;
-        margin: 4px 0 0;
+        margin: 0;
         padding: 0;
 
         li + li {
@@ -199,10 +243,9 @@
 
         .bill-digest-row {
           display: grid;
-          grid-template-columns: 1fr auto;
-          grid-template-areas:
-            'name due'
-            'budget amount';
+          grid-template-columns: 1fr auto auto;
+          grid-template-areas: 'name due amount';
+          align-items: baseline;
           width: 100%;
           gap: 0 12px;
           padding: 8px 4px;
@@ -216,12 +259,9 @@
             font-size: 0.9rem;
             font-weight: 500;
             color: var(--ion-text-color);
-          }
-
-          .bill-digest-budget {
-            grid-area: budget;
-            font-size: 0.8rem;
-            color: var(--ion-color-medium-shade);
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
           }
 
           .bill-digest-due {

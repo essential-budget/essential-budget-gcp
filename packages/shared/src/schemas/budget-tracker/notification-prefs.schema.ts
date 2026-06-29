@@ -19,14 +19,21 @@ export const NotificationChannelPrefSchema = z.object({
   push: z.boolean().optional(),
 });
 
+/** Bill-due digest cadence: daily (next 2 days) or weekly (next 7 days). */
+export const DigestFrequencySchema = z.enum(['daily', 'weekly']);
+
 export const NotificationPrefsSchema = z.object({
   /** Master push switch; set true on first token registration. */
   pushEnabled: z.boolean(),
   /** Per-type channel toggles, keyed by notification type (sparse map). */
   types: z.partialRecord(NotificationTypeSchema, NotificationChannelPrefSchema),
-  /** Days of lead time for the bill due digest (1-14). */
-  billLeadDays: z.number().int().min(1).max(14),
-  /** Local hour (0-23) at which the daily digest is delivered. */
+  /** How often the bill-due digest is sent. */
+  digestFrequency: DigestFrequencySchema,
+  /** Weekday a weekly digest is sent (0=Sun..6=Sat); ignored when daily. */
+  digestWeekday: z.number().int().min(0).max(6),
+  /** Opt in to also surface unpaid bills up to 30 days overdue. */
+  includePastDue: z.boolean(),
+  /** Local hour (0-23) at which the digest is delivered. */
   deliveryHour: z.number().int().min(0).max(23),
 });
 
@@ -49,6 +56,7 @@ export const DeletePushTokenSchema = z.object({
 export type NotificationChannelPref = z.infer<
   typeof NotificationChannelPrefSchema
 >;
+export type DigestFrequency = z.infer<typeof DigestFrequencySchema>;
 export type NotificationPrefs = z.infer<typeof NotificationPrefsSchema>;
 export type UpdateNotificationPrefs = z.infer<
   typeof UpdateNotificationPrefsSchema

@@ -92,6 +92,17 @@ interface CalculateItemEventsParams {
     plnHd?: number; // PlannerHeaderType
   };
   forecastMonths?: number;
+  /**
+   * Optional inclusive lower bound. When set, occurrences whose due date is
+   * before this date are NOT built into events, while the per-schedule
+   * position counter still advances across them so displayPos (and thus
+   * change/resolve/delete matching) stays correct. Forward-only callers like
+   * the bill-due digest use this to avoid regenerating each schedule's full
+   * history. Omit it (the default) to generate from each schedule's start,
+   * which the planner, charts, and receipt matching require - they need past
+   * occurrences and position-anchored history.
+   */
+  startDate?: Date;
 }
 
 interface HeaderInfo {
@@ -136,6 +147,7 @@ export const calculateItemEvents = ({
   accounts,
   categories,
   forecastMonths = 12, // Default to 1 year; callers should use getEffectiveForecastMonths(years)
+  startDate,
 }: Omit<CalculateItemEventsParams, 'settings'>): ItemEvent[] => {
   if (!items?.length) {
     return [];
@@ -150,6 +162,11 @@ export const calculateItemEvents = ({
     forecastMonths,
     TimeUnit.Month,
   );
+
+  // Optional inclusive lower bound, normalized to noon UTC to match the
+  // normalized dueOn values. Occurrences before this are skipped in the loop
+  // below AFTER the position counter advances, so positions stay correct.
+  const startFloor = startDate ? DateUtils.toDateAtNoon(startDate) : undefined;
 
   // Process each item
   // Use a shallow copy to avoid mutating the original array order
@@ -175,6 +192,13 @@ export const calculateItemEvents = ({
         // Get and increment the schedule-local position (raw, 1-based)
         const rawPos = (schedulePositions.get(scheduleId) || 0) + 1;
         schedulePositions.set(scheduleId, rawPos);
+
+        // startDate floor: skip building events before the window, but only
+        // AFTER advancing the position counter above, so displayPos (and the
+        // del/res/change matching that depends on it) stays correct.
+        if (startFloor && info.dueOn < startFloor) {
+          continue;
+        }
 
         // Apply starting position offset for display
         // Formula: startPos + rawPos - 1 (e.g., startPos=5, rawPos=1 -> displayPos=5)

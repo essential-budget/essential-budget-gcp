@@ -239,13 +239,99 @@ describe('NotificationItem helpers', () => {
       expect(getNotificationTitle(digest)).toBe('Bills Due Soon');
     });
 
-    it('summarizes count, window and total in the description', () => {
+    it('summarizes count and window without a mixed cross-budget total', () => {
       expect(getNotificationDescription(digest)).toBe(
-        '2 bills due in the next 3 days ($1,240.00)',
+        '2 bills due in the next 3 days',
       );
     });
 
-    it('says tomorrow for a 1-day lead window and singular bill', () => {
+    it('notes budget breadth when bills span multiple budgets', () => {
+      const multi = buildNotification({
+        type: 'bill_due_digest',
+        data: {
+          digestDate: '2026-06-09',
+          leadDays: 3,
+          totalAmount: 124_000,
+          bills: [
+            {
+              budgetId: 'b-1',
+              budgetName: 'Home',
+              itemId: 'i-1',
+              itemName: 'Rent',
+              amount: 120_000,
+              dueDate: '2026-06-10',
+            },
+            {
+              budgetId: 'b-2',
+              budgetName: 'Travel',
+              itemId: 'i-3',
+              itemName: 'Flights',
+              amount: 4_000,
+              dueDate: '2026-06-11',
+            },
+          ],
+        },
+      });
+      expect(getNotificationDescription(multi)).toBe(
+        '2 bills due in the next 3 days across 2 budgets',
+      );
+    });
+
+    it('splits overdue from upcoming bills in the description', () => {
+      const mixed = buildNotification({
+        type: 'bill_due_digest',
+        data: {
+          digestDate: '2026-06-09',
+          leadDays: 3,
+          totalAmount: 124_000,
+          bills: [
+            {
+              budgetId: 'b-1',
+              budgetName: 'Home',
+              itemId: 'i-1',
+              itemName: 'Rent',
+              amount: 120_000,
+              dueDate: '2026-05-15', // overdue
+            },
+            {
+              budgetId: 'b-1',
+              budgetName: 'Home',
+              itemId: 'i-2',
+              itemName: 'Internet',
+              amount: 4_000,
+              dueDate: '2026-06-10', // upcoming
+            },
+          ],
+        },
+      });
+      expect(getNotificationDescription(mixed)).toBe(
+        '1 overdue, 1 due in the next 3 days',
+      );
+    });
+
+    it('describes an all-overdue digest without an upcoming claim', () => {
+      const overdue = buildNotification({
+        type: 'bill_due_digest',
+        data: {
+          digestDate: '2026-06-09',
+          leadDays: 3,
+          totalAmount: 120_000,
+          bills: [
+            {
+              budgetId: 'b-1',
+              budgetName: 'Home',
+              itemId: 'i-1',
+              itemName: 'Rent',
+              amount: 120_000,
+              dueDate: '2026-05-15',
+            },
+          ],
+        },
+      });
+      expect(getNotificationDescription(overdue)).toBe('1 bill overdue');
+    });
+
+    it('says "today or tomorrow" for a daily (1-day) window and singular bill', () => {
       const single = buildNotification({
         type: 'bill_due_digest',
         data: {
@@ -265,7 +351,7 @@ describe('NotificationItem helpers', () => {
         },
       });
       expect(getNotificationDescription(single)).toBe(
-        '1 bill due tomorrow ($40.00)',
+        '1 bill due today or tomorrow',
       );
     });
 
