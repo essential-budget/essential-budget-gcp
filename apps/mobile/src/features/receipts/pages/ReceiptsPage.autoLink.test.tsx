@@ -13,13 +13,7 @@
 
 import React from 'react';
 import { it, expect, vi, beforeEach } from 'vitest';
-import {
-  render,
-  screen,
-  fireEvent,
-  waitFor,
-  act,
-} from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 
 const { mockNavigate, receiptsState, mockUpload, mockPresent } = vi.hoisted(
   () => ({
@@ -141,6 +135,8 @@ vi.mock('@/core/components/Icon', () => ({ Icon: () => null }));
 // Toasts go through the central utility; capture present() to drive its actions.
 vi.mock('@/core/hooks/useAppToast', () => ({
   useAppToast: () => ({ present: mockPresent }),
+  APP_TOAST_POSITION: 'top',
+  APP_TOAST_CSS_CLASS: 'app-toast-top-left',
 }));
 // Stub the capture menu to expose its options as the action-sheet buttons this
 // flow clicks (the menu's own platform branching is covered in its unit test).
@@ -209,21 +205,25 @@ vi.mock('@ionic/react', () => ({
         ))}
       </div>
     ) : null,
-  IonToast: ({ isOpen, message, buttons, ...p }: any) =>
-    isOpen ? (
-      <div data-testid={p['data-testid']}>
+  IonToast: ({ isOpen, message, buttons, htmlAttributes, ...p }: any) => {
+    // The real code sets the test id via htmlAttributes; fall back to a direct
+    // prop for any other caller.
+    const tid = htmlAttributes?.['data-testid'] ?? p['data-testid'];
+    return isOpen ? (
+      <div data-testid={tid}>
         {message}
         {(buttons ?? []).map((b: any, i: number) => (
           <button
             key={i}
-            data-testid={`${p['data-testid']}-${b.text}`}
+            data-testid={`${tid}-${b.text}`}
             onClick={() => b.handler?.()}
           >
             {b.text}
           </button>
         ))}
       </div>
-    ) : null,
+    ) : null;
+  },
 }));
 
 import ReceiptsPage from './ReceiptsPage';
@@ -272,12 +272,10 @@ it('navigates to the receipt detail page from the auto-link toast "View"', async
   };
   rerender(<ReceiptsPage />);
 
-  // The central toast is presented with a View action; invoke it.
-  await waitFor(() => expect(findToast('Saved and linked')).toBeTruthy());
-  const view = findToast('Saved and linked')?.buttons?.find(
-    (b: { text: string }) => b.text === 'View',
-  );
-  act(() => view.handler());
+  // The declarative auto-link toast appears (it survives the receipts SSE
+  // re-render burst where an imperative present() does not); tap "View".
+  const view = await screen.findByTestId('auto-link-toast-View');
+  fireEvent.click(view);
   expect(mockNavigate).toHaveBeenCalledWith('/tracker/budget/b1/receipts/r1');
 });
 

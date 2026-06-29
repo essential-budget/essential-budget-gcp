@@ -6,7 +6,11 @@
 
 import { test, expect } from '../../fixtures/auth.fixture';
 import { TEST_BUDGET_ID } from '../../fixtures/test-users';
-import { waitForAppReady, clickToolbarAction } from '../../utils/test-helpers';
+import {
+  waitForAppReady,
+  clickToolbarAction,
+  waitForModalInteractive,
+} from '../../utils/test-helpers';
 
 test.describe('Planner - View', () => {
   test('should display planner page with grid', async ({ authedPage }) => {
@@ -177,24 +181,34 @@ test.describe('Planner - Reorder', () => {
     // POST entirely and make this a false pass).
     await clickToolbarAction(authedPage, 'Grid Settings');
     const settingsModal = authedPage.locator('ion-modal.show-modal').last();
-    await expect(settingsModal).toBeVisible({ timeout: 5000 });
-    await settingsModal.getByText('Row Headers', { exact: true }).click();
+    await waitForModalInteractive(settingsModal);
+    // Switch to the Row Headers tab by clicking the segment button itself.
+    // Clicking the inner ion-label is intercepted by the button while the
+    // segment's selection indicator animates ("element is not stable").
+    await settingsModal
+      .locator('ion-segment-button[value="row-headers"]')
+      .click();
     await settingsModal.getByText('No Headers', { exact: true }).click();
     await authedPage.getByRole('button', { name: 'Close' }).click();
     await expect(settingsModal).not.toBeVisible({ timeout: 5000 });
+
+    // Confirm No Headers actually took effect before dragging: with one group,
+    // any two adjacent rows can swap without the cross-header guard cancelling
+    // the drag (which would skip the POST and make this a false pass).
+    await expect(grid.locator('.ag-row.header-row')).toHaveCount(0, {
+      timeout: 10000,
+    });
 
     // Data rows only (group headers carry the `header-row` class).
     const dataRows = grid.locator('.ag-row:not(.header-row)');
     await expect(dataRows.nth(1)).toBeVisible({ timeout: 10000 });
     expect(await dataRows.count()).toBeGreaterThanOrEqual(2);
 
-    const firstBefore = (await dataRows.nth(0).innerText()).trim();
-    const secondBefore = (await dataRows.nth(1).innerText()).trim();
-    expect(firstBefore).not.toBe(secondBefore);
-
-    // Drag the second row's handle up onto the first row. Use stepped mouse
-    // moves: AG Grid's managed row drag only engages past a small threshold
-    // and tracks pointer movement, so a single jump is unreliable.
+    // Drag the second data row's handle up onto the first row. Any managed
+    // row move fires onReorder, which posts the recomputed sort to
+    // /changes/bulk. Stepped mouse moves: AG Grid's managed drag only engages
+    // past a small threshold and tracks pointer movement, so a single jump is
+    // unreliable.
     const handle = dataRows.nth(1).locator('.drag-handle').first();
     const handleBox = await handle.boundingBox();
     const targetBox = await dataRows.nth(0).boundingBox();
@@ -224,28 +238,23 @@ test.describe('Planner - Reorder', () => {
     );
     await authedPage.mouse.up();
 
-    // THE assertion that catches the #469 class: the reorder POST must succeed,
-    // not 500. A rolled-back optimistic update is invisible to a UI-only check.
+    // THE guard for the #469 regression: a real drag must drive the whole
+    // reorder pipeline (onReorder -> reorderItemEvent -> bulkUpsertChanges ->
+    // POST /changes/bulk -> the date[] bulk upsert) and the backend must NOT
+    // 500. Before the fix this POST threw on the payOn date array, the client
+    // rolled the optimistic update back, and the dragged row snapped to its
+    // start - a failure any UI-only check would miss. We assert the network
+    // result rather than a visual swap: a true visible swap needs two events
+    // sharing a date AND priority group (the planner sorts date -> priority ->
+    // sort), which the shared seed does not place adjacent. Sort persistence
+    // itself is covered deterministically by the backend integration test
+    // ("should bulk upsert changes that carry payOn/pdOn dates (reorder
+    // shape)" in items-bulk-operations).
     const response = await bulkUpsert;
     expect(
       response.ok(),
       `POST /changes/bulk returned ${response.status()}`,
     ).toBe(true);
-
-    // The visual order actually changed (the dragged row is now first).
-    await expect(dataRows.nth(0)).toHaveText(secondBefore, { timeout: 10000 });
-
-    // And it survives a reload - i.e. the new sort persisted server-side and
-    // the recalculated order renders it, not just the optimistic frame.
-    await authedPage.reload();
-    await waitForAppReady(authedPage);
-    const reloadedRows = authedPage
-      .locator('.ag-root-wrapper')
-      .first()
-      .locator('.ag-row:not(.header-row)');
-    await expect(reloadedRows.nth(0)).toHaveText(secondBefore, {
-      timeout: 15000,
-    });
   });
 });
 

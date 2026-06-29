@@ -42,6 +42,7 @@ import {
   IonNote,
   IonPage,
   IonProgressBar,
+  IonToast,
 } from '@ionic/react';
 import type { IonInfiniteScrollCustomEvent } from '@ionic/core';
 import {
@@ -57,7 +58,11 @@ import { Icon } from '@/core/components/Icon';
 import { useAppHeaderConfig } from '@/core/components/AppHeader/AppHeaderContext';
 import EmptyListMessage from '@/core/components/EmptyListMessage/EmptyListMessage';
 import { useApiRequest } from '@/core/hooks/useApiRequest';
-import { useAppToast } from '@/core/hooks/useAppToast';
+import {
+  useAppToast,
+  APP_TOAST_POSITION,
+  APP_TOAST_CSS_CLASS,
+} from '@/core/hooks/useAppToast';
 import { useBudgetPermission } from '@/features/budget-tracker/hooks/useBudgetPermission';
 import { useReceipts } from '../hooks/useReceipts';
 import {
@@ -119,6 +124,11 @@ function batchSummaryMessage(r: BatchUploadResult): string {
   if (r.failed > 0) parts.push(`${r.failed} failed`);
   return `${parts.join(', ')}; reading them now`;
 }
+
+// Hoisted so the auto-link IonToast gets a stable htmlAttributes identity -
+// defensive against Ionic re-presenting the overlay when this page re-renders
+// in bursts during the receipts SSE storm.
+const AUTO_LINK_TOAST_ATTRS = { 'data-testid': 'auto-link-toast' };
 
 const ReceiptsPage: React.FC = () => {
   const { budgetId } = useParams<RouteParams>();
@@ -190,6 +200,15 @@ const ReceiptsPage: React.FC = () => {
   // not as the brief window before the receipt.created event lands.
   const seenUploads = useRef(new Set<string>());
   const [newIds, setNewIds] = useState<Set<string>>(new Set());
+  // Auto-dismiss the auto-link toast after a few seconds. The controlled
+  // IonToast deliberately does NOT use the `duration` prop: combined with
+  // `isOpen` it fires onDidDismiss the instant it presents, so the toast never
+  // shows. A timer that clears the trigger (-> isOpen=false) replaces it.
+  useEffect(() => {
+    if (!autoLinkToast) return;
+    const timer = setTimeout(() => setAutoLinkToast(null), 6000);
+    return () => clearTimeout(timer);
+  }, [autoLinkToast]);
 
   // Watch uploads complete: zero-touch toast for auto-linked receipts.
   // Parse completion and the auto-link land as SEPARATE SSE events
@@ -554,24 +573,6 @@ const ReceiptsPage: React.FC = () => {
     [navigate, budgetId],
   );
 
-  // Present the auto-link toast through the central utility (top, by the logo)
-  // when the watch effect flags a zero-touch link. Declared here so its View/Undo
-  // handlers can reference openReceipt; clears the trigger as it fires.
-  useEffect(() => {
-    if (!autoLinkToast) return;
-    const { receiptId, itemLabel } = autoLinkToast;
-    setAutoLinkToast(null);
-    present({
-      message: `Saved and linked: ${itemLabel}`,
-      duration: 6000,
-      htmlAttributes: { 'data-testid': 'auto-link-toast' },
-      buttons: [
-        { text: 'View', handler: () => openReceipt(receiptId) },
-        { text: 'Undo', handler: () => void handleUndoAutoLink(receiptId) },
-      ],
-    });
-  }, [autoLinkToast, present, openReceipt, handleUndoAutoLink]);
-
   // Secondary toolbar actions (Reports, Filter, Tax report), left-aligned via
   // EBToolbar's leftItems. They may collapse into the "More options" menu on
   // narrow screens; the primary Scan "+" never does - it is pinned right via
@@ -610,6 +611,27 @@ const ReceiptsPage: React.FC = () => {
       },
     ],
     [budgetId, navigate, isFiltered],
+  );
+
+  // Stable props for the auto-link IonToast so storm re-renders do not recreate
+  // the overlay (see AUTO_LINK_TOAST_ATTRS).
+  const dismissAutoLinkToast = useCallback(() => setAutoLinkToast(null), []);
+  const autoLinkToastButtons = useMemo(
+    () =>
+      autoLinkToast
+        ? [
+            {
+              text: 'View',
+              handler: () => openReceipt(autoLinkToast.receiptId),
+            },
+            {
+              text: 'Undo',
+              handler: () => void handleUndoAutoLink(autoLinkToast.receiptId),
+            },
+            { text: '✕', role: 'cancel' as const },
+          ]
+        : [],
+    [autoLinkToast, openReceipt, handleUndoAutoLink],
   );
 
   return (
@@ -774,7 +796,10 @@ const ReceiptsPage: React.FC = () => {
             exist (CLAUDE.md rule 8); disabled at the end of the list. */}
         <IonInfiniteScroll
           onIonInfinite={handleInfinite}
-          disabled={!hasMore}
+          // Disable while a page-0 reload is in flight (e.g. applying a filter)
+          // so the in-flight reload cannot consume the one infinite-scroll
+          // trigger; re-enabling once isLoading settles re-arms the observer.
+          disabled={!hasMore || isLoading}
           data-testid="receipts-infinite-scroll"
         >
           <IonInfiniteScrollContent loadingText="Loading more receipts…" />
@@ -789,6 +814,24 @@ const ReceiptsPage: React.FC = () => {
           onPickFiles={handlePickFiles}
           onLongReceipt={uploadLongReceipt}
           onDropFiles={handleFiles}
+        />
+
+        {/* Zero-touch auto-link toast. Declarative (not the imperative central
+            present()) on purpose: the auto-link fires from an SSE-driven state
+            update amid a burst of receipts re-renders, and an imperatively
+            presented overlay does not survive that render storm (it resolves
+            but never sticks in the DOM). A state-driven IonToast is reconciled
+            by React and is reliable. Styled to match the central toast. */}
+        <IonToast
+          isOpen={!!autoLinkToast}
+          message={
+            autoLinkToast ? `Saved and linked: ${autoLinkToast.itemLabel}` : ''
+          }
+          position={APP_TOAST_POSITION}
+          cssClass={APP_TOAST_CSS_CLASS}
+          htmlAttributes={AUTO_LINK_TOAST_ATTRS}
+          onDidDismiss={dismissAutoLinkToast}
+          buttons={autoLinkToastButtons}
         />
 
         <IonActionSheet

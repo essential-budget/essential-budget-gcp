@@ -6,6 +6,16 @@ import { ApiErrorHandler } from '@eb-app/sse-client';
 const apiErrorHandler = new ApiErrorHandler();
 
 /**
+ * Canonical toast placement. Use these so every app toast opens in the same
+ * spot (top, by the logo) - whether raised through this hook's present() or
+ * rendered as a declarative <IonToast> (e.g. the receipts auto-link toast,
+ * which cannot use present() because the imperative overlay does not survive
+ * the receipts SSE re-render burst).
+ */
+export const APP_TOAST_POSITION = 'top' as const;
+export const APP_TOAST_CSS_CLASS = 'app-toast-top-left';
+
+/**
  * Format error message with optional context.
  * Produces: "Failed to {context}: {message}" or just "{message}"
  */
@@ -71,8 +81,8 @@ export function useAppToast() {
       return presentIonToast({
         ...rest,
         buttons: toastButtons,
-        position: 'top',
-        cssClass: `app-toast-top-left ${cssClass || ''}`.trim(),
+        position: APP_TOAST_POSITION,
+        cssClass: `${APP_TOAST_CSS_CLASS} ${cssClass || ''}`.trim(),
         duration: options.duration ?? 3000,
       });
     },

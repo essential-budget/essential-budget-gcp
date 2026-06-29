@@ -71,6 +71,8 @@ vi.mock('../components/ScanReceiptMenu', () => ({
 vi.mock('@/core/components/Icon', () => ({ Icon: () => null }));
 vi.mock('@/core/hooks/useAppToast', () => ({
   useAppToast: () => ({ present: vi.fn() }),
+  APP_TOAST_POSITION: 'top',
+  APP_TOAST_CSS_CLASS: 'app-toast-top-left',
 }));
 vi.mock('../hooks/useReceiptBatchUpload', () => ({
   useReceiptBatchUpload: () => ({
