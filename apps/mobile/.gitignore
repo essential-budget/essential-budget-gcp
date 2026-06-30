@@ -53,4 +53,7 @@ packages/*/dist
 packages/*/lib
 
 project.txt
-reports/
+# Bundle-stats build output (rollup-plugin-visualizer). Anchored so it only
+# ignores apps/mobile/reports/, NOT the src/features/budget-tracker/reports
+# source tree (an unanchored `reports/` hid newly added source files there).
+/reports/

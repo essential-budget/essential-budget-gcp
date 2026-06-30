@@ -1041,6 +1041,49 @@ const itemEvents = useMemo(
 
 ---
 
+## ✏️ Item-Event / Item Editing (REQUIRED unit)
+
+**Chart item-event/item editing MUST go through `useItemEventEditing` + `ItemEventEditModals`. Never render `ItemEventEditModal` or an edit-mode `ItemEditModal` directly in a chart.**
+
+A chart lets the user open the "Edit Item Event" dialog from a bar, a segment, a sankey node, a sunburst slice, or a legend row. That dialog has a "Go to parent item" link that opens the parent `ItemEditModal`, wired through an `onEditItem` bridge. That wiring used to be hand-copied into every chart, and two copies dropped the bridge, so "Go to parent item" was a silent no-op on the Account Balances and Unresolved Transactions charts. The shared unit makes the bug structurally impossible: the bridge lives inside `ItemEventEditModals`, so rendering the component is the only way to get the dialogs and they are always wired correctly.
+
+**The unit:**
+
+- `reports/hooks/useItemEventEditing.ts` - `useItemEventEditing({ budgetTrackerService, fullItems })` returns an `ItemEventEditingController` with `editItemEvent(event)`, `editItem(item)`, `editingItemEvent`, `editingItem`, `closeItemEvent`, `closeItem` (all callbacks `useCallback`-stable).
+  - `editItemEvent(event)` selects the event in the service, then opens the **raw** event. It does NOT hydrate `event.item` and does NOT apply a `schId` guard (the event modal diffs save overrides against the pristine `event.item`, so it must not be swapped for a `fullItems` reference).
+  - `editItem(item)` hydrates from `fullItems` by id (falling back to the raw item), then opens the item editor. This is the **only** hydration path and the actual "Go to parent item" fix. It no-ops on a falsy item, so the bridge can never open an empty add-mode editor.
+- `reports/components/ItemEventEditModals.tsx` - renders `ItemEditModal` + `ItemEventEditModal` and bakes in the `onEditItem` bridge: `onEditItem={(item) => { controller.closeItemEvent(); controller.editItem(item); }}`. Its optional `onSaved` is forwarded to **both** inner modals (the sunburst uses it to bump its `refreshKey` and redraw after a save on either path).
+- `reports/hooks/useFullItems.ts` - `useFullItems(budgetTrackerService)` subscribes to `budgetTrackerService.items$` and returns the latest schedule-bearing items list. It is the single owner of that subscription: a chart calls it and passes the result into `useItemEventEditing` as `fullItems` (the sunburst also reads it for its own item lookups). Do NOT hand-roll the `items$ -> setFullItems` effect in a chart - call this hook. (ChartsPage is the one exception: it already derives `items` from its core `combineLatest`, so it feeds that in directly.)
+
+**Usage:**
+
+```typescript
+const fullItems = useFullItems(budgetTrackerService);
+const editing = useItemEventEditing({ budgetTrackerService, fullItems });
+
+// open from a double-click handler:
+editing.editItemEvent(event); // event modal (keep any inline schId guard before this call)
+editing.editItem(node.entity); // parent-item editor ("Go to parent item" path)
+
+// render once, near the other chart modals:
+<ItemEventEditModals
+  controller={editing}
+  accounts={accounts}
+  categories={categories}
+  onSaved={() => setRefreshKey((k) => k + 1)} // only charts that redraw on save (sunburst)
+/>
+```
+
+**Locked rules:**
+
+- The `schId` guard stays **inline** in the charts that already had it (the two cash-flow charts and Account Balances), applied before they call `editItemEvent`. It is deliberately NOT in the unit, so no opener gains a new silent no-op. Openers that were already guard-free (ChartsPage, the sunburst) stay that way.
+- Only `editItem` hydrates from `fullItems`; `editItemEvent` opens the raw event, identical to every chart's prior behavior.
+- `HistoryViewModal` routing, `AccountEditModal` / `CategoryEditModal`, and `AggregatedPeriodInfoModal` stay per-chart and untouched; only the non-history event/item open is rerouted through the unit.
+
+Full architecture and per-chart adoption notes: `/docs/core-platform/features/charts/item-event-edit-unit.md`.
+
+---
+
 ## ⚠️ Common Mistakes
 
 1. **Managing your own ResizeObserver** → Use ChartLayout instead
@@ -1118,6 +1161,8 @@ processedEvents = mergeResolvedItemsIntoEvents(
   allHistoryLookup, // ← Enables cross-period payOn correction
 );
 ```
+
+14. **Rendering `ItemEventEditModal` or an edit-mode `ItemEditModal` directly in a chart** → Use the `useItemEventEditing` + `ItemEventEditModals` unit instead. Hand-wiring the modals is how the `onEditItem` bridge got dropped and "Go to parent item" silently broke on two charts. See the "Item-Event / Item Editing (REQUIRED unit)" section above.
 
 ---
 

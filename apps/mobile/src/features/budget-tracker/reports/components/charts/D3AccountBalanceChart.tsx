@@ -36,7 +36,9 @@ import { calculateDimensions, createLinearScale } from './d3/d3ChartUtils';
 import { useChartZoom } from '../../hooks/useChartZoom';
 import { ZoomControls } from './ZoomControls';
 import AccountEditModal from '@/features/budget-tracker/accounts-mgmt/components/AccountEditModal';
-import ItemEventEditModal from '@/features/budget-tracker/planner/components/ItemEventEditModal';
+import ItemEventEditModals from '../ItemEventEditModals';
+import { useItemEventEditing } from '../../hooks/useItemEventEditing';
+import { useFullItems } from '../../hooks/useFullItems';
 
 interface AccountBalanceChartProps {
   itemEvents: ItemEvent[]; // Pre-filtered non-resolved events with totals calculated
@@ -125,9 +127,17 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
 
   // Editing state
   const [editingAccount, setEditingAccount] = useState<Account | null>(null);
-  const [editingItemEvent, setEditingItemEvent] = useState<ItemEvent | null>(
-    null,
-  );
+  // Full items list with schedules, so the shared editing unit can hydrate the
+  // parent item when the user picks "Go to parent item". This chart previously
+  // subscribed only to forecastYears$ and had no item hydration - the gap that
+  // made "Go to parent item" a silent no-op here.
+  const fullItems = useFullItems(budgetTrackerService);
+
+  // The single item-event / item edit controller, rendered through
+  // <ItemEventEditModals> (which bakes in the "Go to parent item" bridge so it
+  // can never be dropped). editItemEvent is useCallback-stable.
+  const editing = useItemEventEditing({ budgetTrackerService, fullItems });
+  const { editItemEvent } = editing;
 
   const { fontSize } = useFontSize();
   const scaledFontSizes = useMemo(
@@ -677,10 +687,11 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
       // Check if this is an event node
       if (item.id.includes('-event-') && item.metadata?.entity) {
         const event = item.metadata.entity as ItemEvent;
-        // Validate event has required data for editing
+        // Validate event has required data for editing. The schId guard stays
+        // inline here (preserving this chart's existing behavior); the shared
+        // hook deliberately does not guard, so callers keep their own.
         if (event.schId) {
-          budgetTrackerService.selectItemEvent(event);
-          setEditingItemEvent(event);
+          editItemEvent(event);
         }
         return;
       }
@@ -691,7 +702,7 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
         setEditingAccount(account);
       }
     },
-    [accounts, budgetTrackerService],
+    [accounts, editItemEvent],
   );
 
   // Render chart
@@ -2052,10 +2063,8 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
         account={editingAccount || undefined}
         isSaving={false}
       />
-      <ItemEventEditModal
-        isOpen={editingItemEvent !== null}
-        onClose={() => setEditingItemEvent(null)}
-        itemEvent={editingItemEvent || undefined}
+      <ItemEventEditModals
+        controller={editing}
         accounts={accounts}
         categories={categories}
       />

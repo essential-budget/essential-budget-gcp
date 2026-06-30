@@ -49,8 +49,9 @@ import { renderSankeyChart } from './d3/D3SankeyRenderer';
 import ChartLayout from './ChartLayout';
 import AccountEditModal from '@/features/budget-tracker/accounts-mgmt/components/AccountEditModal';
 import CategoryEditModal from '@/features/budget-tracker/categories-mgmt/components/CategoryEditModal';
-import ItemEditModal from '@/features/budget-tracker/items-mgmt/components/ItemEditModal';
-import ItemEventEditModal from '@/features/budget-tracker/planner/components/ItemEventEditModal';
+import ItemEventEditModals from '../ItemEventEditModals';
+import { useItemEventEditing } from '../../hooks/useItemEventEditing';
+import { useFullItems } from '../../hooks/useFullItems';
 import HistoryViewModal from '@/features/budget-tracker/history/components/HistoryViewModal';
 import './D3CashFlowChart.scss';
 
@@ -227,16 +228,12 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
     const [editingCategory, setEditingCategory] = useState<Category | null>(
       null,
     );
-    const [editingItem, setEditingItem] = useState<Item | null>(null);
-    const [editingItemEvent, setEditingItemEvent] = useState<ItemEvent | null>(
-      null,
-    );
     // History view modal state - for events created from history records
     const [viewingHistoryEventId, setViewingHistoryEventId] = useState<
       string | null
     >(null);
     // Full items list with schedules (for editing)
-    const [fullItems, setFullItems] = useState<Item[]>([]);
+    const fullItems = useFullItems(budgetTrackerService);
 
     // Selection state for Sankey chart
     const [selectedNode, setSelectedNode] = useState<SankeySelection | null>(
@@ -345,13 +342,11 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
       isSettingsLoaded,
     ]);
 
-    // Subscribe to full items list (with schedules) for editing
-    useEffect(() => {
-      const subscription = budgetTrackerService.items$.subscribe((items) => {
-        setFullItems(items || []);
-      });
-      return () => subscription.unsubscribe();
-    }, [budgetTrackerService]);
+    // The single item-event / item edit controller, rendered through
+    // <ItemEventEditModals> (which bakes in the "Go to parent item" bridge so it
+    // can never be dropped). editItemEvent / editItem are useCallback-stable.
+    const editing = useItemEventEditing({ budgetTrackerService, fullItems });
+    const { editItemEvent, editItem } = editing;
 
     useEffect(() => {
       if (scrollContainerNode) {
@@ -723,10 +718,9 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
                 );
                 return;
               }
-              // Select the item event in the service before opening the modal
-              // This is required for operations like resolve to work correctly
-              budgetTrackerService.selectItemEvent(event);
-              setEditingItemEvent(event);
+              // The hook selects the event in the service (resolve / pay act on
+              // the selected event) and opens the raw event modal.
+              editItemEvent(event);
             }
           }
         } else if (
@@ -742,9 +736,9 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
           const events = isIncomeItem ? allIncomeEvents : allExpenseEvents;
           const event = events.find((e) => e.item?.nm === itemName);
           if (event?.item?.id) {
-            // Find full item with schedule data
-            const fullItem = fullItems.find((i) => i.id === event.item?.id);
-            setEditingItem(fullItem || (event.item as Item));
+            // editItem hydrates from fullItems (schedule-bearing) - the
+            // "Go to parent item" fix - and falls back to the raw item.
+            editItem(event.item as Item);
           }
         } else if (nodeId.startsWith('transfer__')) {
           // Transfer node: transfer__{sourceAccountId}__{destAccountId}
@@ -762,11 +756,9 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
                   e.item.xfr === sourceAccountId)),
           );
           if (transferEvent?.item?.id) {
-            // Find full item with schedule data
-            const fullItem = fullItems.find(
-              (i) => i.id === transferEvent.item?.id,
-            );
-            setEditingItem(fullItem || (transferEvent.item as Item));
+            // editItem hydrates from fullItems (schedule-bearing); falls back to
+            // the raw transfer item.
+            editItem(transferEvent.item as Item);
           }
         }
       },
@@ -775,8 +767,8 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
         categories,
         allIncomeEvents,
         allExpenseEvents,
-        fullItems,
-        budgetTrackerService,
+        editItemEvent,
+        editItem,
         presentInfo,
       ],
     );
@@ -859,10 +851,9 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
                 );
                 return;
               }
-              // Select the item event in the service before opening the modal
-              // This is required for operations like resolve to work correctly
-              budgetTrackerService.selectItemEvent(event);
-              setEditingItemEvent(event);
+              // The hook selects the event in the service and opens the raw
+              // event modal.
+              editItemEvent(event);
             }
           }
           return;
@@ -878,9 +869,9 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
           const event = allEvents.find((e) => e.id === firstEventId);
 
           if (event?.item?.id) {
-            // Find full item with schedule data
-            const fullItem = fullItems.find((i) => i.id === event.item?.id);
-            setEditingItem(fullItem || (event.item as Item));
+            // editItem hydrates from fullItems (schedule-bearing) - the
+            // "Go to parent item" fix.
+            editItem(event.item as Item);
           }
         }
       },
@@ -889,8 +880,8 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
         allExpenseEvents,
         accounts,
         categories,
-        fullItems,
-        budgetTrackerService,
+        editItemEvent,
+        editItem,
         presentInfo,
       ],
     );
@@ -2169,23 +2160,10 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
           category={editingCategory || undefined}
           isSaving={false}
         />
-        <ItemEditModal
-          isOpen={editingItem !== null}
-          onClose={() => setEditingItem(null)}
-          item={editingItem || undefined}
+        <ItemEventEditModals
+          controller={editing}
           accounts={accounts}
           categories={categories}
-        />
-        <ItemEventEditModal
-          isOpen={editingItemEvent !== null}
-          onClose={() => setEditingItemEvent(null)}
-          itemEvent={editingItemEvent || undefined}
-          accounts={accounts}
-          categories={categories}
-          onEditItem={(item) => {
-            setEditingItemEvent(null);
-            setEditingItem(item);
-          }}
         />
         <HistoryViewModal
           isOpen={viewingHistoryEventId !== null}

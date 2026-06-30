@@ -68,7 +68,8 @@ import CategoryEditModal from '@/features/budget-tracker/categories-mgmt/compone
 import CategoryDeleteConfirmDialog from '@/features/budget-tracker/categories-mgmt/components/CategoryDeleteConfirmDialog';
 import AccountDeleteConfirmDialog from '@/features/budget-tracker/accounts-mgmt/components/AccountDeleteConfirmDialog';
 import ItemEditModal from '@/features/budget-tracker/items-mgmt/components/ItemEditModal';
-import ItemEventEditModal from '@/features/budget-tracker/planner/components/ItemEventEditModal';
+import ItemEventEditModals from '../components/ItemEventEditModals';
+import { useItemEventEditing } from '../hooks/useItemEventEditing';
 import './ChartsPage.scss';
 import '../components/charts/ChartLayout.scss';
 
@@ -163,10 +164,6 @@ const ChartsPage: React.FC = () => {
   const [isAddItemModalOpen, setIsAddItemModalOpen] = useState(false);
   const [editingAccount, setEditingAccount] = useState<Account | null>(null);
   const [editingCategory, setEditingCategory] = useState<Category | null>(null);
-  const [editingItem, setEditingItem] = useState<Item | null>(null);
-  const [editingItemEvent, setEditingItemEvent] = useState<ItemEvent | null>(
-    null,
-  );
   const [isSavingAccount, setIsSavingAccount] = useState(false);
   const [isSavingCategory, setIsSavingCategory] = useState(false);
   const [deletingCategory, setDeletingCategory] = useState<Category | null>(
@@ -175,6 +172,15 @@ const ChartsPage: React.FC = () => {
   const [deletingAccount, setDeletingAccount] = useState<Account | null>(null);
 
   const { canEditContent } = useBudgetPermission();
+
+  // The single item-event / item edit controller for this page. Rendered through
+  // <ItemEventEditModals>, which bakes in the "Go to parent item" bridge so it
+  // can never be dropped. editItemEvent/editItem are useCallback-stable.
+  const editing = useItemEventEditing({
+    budgetTrackerService,
+    fullItems: items,
+  });
+  const { editItemEvent, editItem } = editing;
 
   // URL normalization: if entering via /reports without chartName, use saved chart or default
   // This only runs once on mount - not a bidirectional sync
@@ -574,13 +580,14 @@ const ChartsPage: React.FC = () => {
     [],
   );
 
-  // Handle double-click on upcoming expense to edit
+  // Handle double-click on upcoming expense to edit. The controller selects the
+  // event in the service and opens the shared modal (which now supplies the
+  // previously-missing "Go to parent item" bridge for this chart).
   const handleUpcomingExpenseDoubleClick = useCallback(
     (event: ItemEvent) => {
-      budgetTrackerService.selectItemEvent(event);
-      setEditingItemEvent(event);
+      editItemEvent(event);
     },
-    [budgetTrackerService],
+    [editItemEvent],
   );
 
   // Handle click on chart container background to deselect
@@ -703,21 +710,21 @@ const ChartsPage: React.FC = () => {
         setEditingCategory(selection.entity as Category);
         break;
       case 'item':
-        setEditingItem(selection.entity as Item);
+        editItem(selection.entity as Item);
         break;
       case 'itemEvent':
       case 'event':
-        // Select the item event in the service before opening the modal
-        // This is required for operations like resolve to work correctly
-        budgetTrackerService.selectItemEvent(selection.entity as ItemEvent);
-        setEditingItemEvent(selection.entity as ItemEvent);
+        // The controller selects the event in the service (required for resolve/
+        // pay) and opens the shared modal.
+        editItemEvent(selection.entity as ItemEvent);
         break;
     }
   }, [
     sankeySelection,
     sunburstSelection,
     upcomingExpenseSelection,
-    budgetTrackerService,
+    editItem,
+    editItemEvent,
   ]);
 
   const handleDeleteSelection = useCallback(async () => {
@@ -1355,20 +1362,10 @@ const ChartsPage: React.FC = () => {
         />
       )}
 
-      <ItemEditModal
-        isOpen={!!editingItem}
-        onClose={() => setEditingItem(null)}
+      <ItemEventEditModals
+        controller={editing}
         accounts={accounts}
         categories={categories}
-        item={editingItem || undefined}
-      />
-
-      <ItemEventEditModal
-        isOpen={!!editingItemEvent}
-        onClose={() => setEditingItemEvent(null)}
-        accounts={accounts}
-        categories={categories}
-        itemEvent={editingItemEvent || undefined}
       />
 
       <StandardModalLayout
@@ -1392,10 +1389,11 @@ const ChartsPage: React.FC = () => {
             <IonButton
               onClick={() => {
                 const event = resolveConfirmEvent;
+                // Close the resolve-confirm modal first, then open the event in
+                // the shared edit modal via the controller.
                 setResolveConfirmEvent(null);
                 if (event) {
-                  budgetTrackerService.selectItemEvent(event);
-                  setEditingItemEvent(event);
+                  editItemEvent(event);
                 }
               }}
             >

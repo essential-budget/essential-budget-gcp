@@ -14,5 +14,17 @@ echo ""
 
 (cd packages/shared && bun run build)
 
+# Prettier format check - matches the pre-commit hook (.githooks/pre-commit)
+# and CI's Quality Checks. Kept here so the loop gate (which runs `bun run
+# verify`) fails on unformatted code BEFORE it is committed, instead of only
+# catching it in CI.
+echo "🎨 Checking formatting (prettier)..."
+if ! bun run format:check; then
+  echo "❌ Format check failed. Run 'bun run format' to fix."
+  exit 1
+fi
+echo "✅ Format check passed"
+echo ""
+
 # Run turbo with all verification tasks
 exec turbo run lint type-check build "$@"

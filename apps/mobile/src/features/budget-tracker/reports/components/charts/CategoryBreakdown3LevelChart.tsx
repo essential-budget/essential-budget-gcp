@@ -47,9 +47,10 @@ import { StorageUtils } from '@/core/utils/StorageUtils';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import AccountEditModal from '@/features/budget-tracker/accounts-mgmt/components/AccountEditModal';
 import CategoryEditModal from '@/features/budget-tracker/categories-mgmt/components/CategoryEditModal';
-import ItemEditModal from '@/features/budget-tracker/items-mgmt/components/ItemEditModal';
-import ItemEventEditModal from '@/features/budget-tracker/planner/components/ItemEventEditModal';
 import HistoryViewModal from '@/features/budget-tracker/history/components/HistoryViewModal';
+import ItemEventEditModals from '../ItemEventEditModals';
+import { useItemEventEditing } from '../../hooks/useItemEventEditing';
+import { useFullItems } from '../../hooks/useFullItems';
 import type { TreeLegendItem } from './d3/TreeLegend';
 import { useChartZoom } from '../../hooks/useChartZoom';
 import { ZoomControls } from './ZoomControls';
@@ -218,16 +219,12 @@ const CategoryBreakdown3LevelChart = forwardRef<
     const [editingCategory, setEditingCategory] = useState<Category | null>(
       null,
     );
-    const [editingItem, setEditingItem] = useState<Item | null>(null);
-    const [editingItemEvent, setEditingItemEvent] = useState<ItemEvent | null>(
-      null,
-    );
     const [viewingHistoryEventId, setViewingHistoryEventId] = useState<
       string | null
     >(null);
 
     // Full items list with schedules (for editing)
-    const [fullItems, setFullItems] = useState<Item[]>([]);
+    const fullItems = useFullItems(budgetTrackerService);
 
     // Expose deselect method via ref
     useImperativeHandle(
@@ -276,13 +273,11 @@ const CategoryBreakdown3LevelChart = forwardRef<
       isSettingsLoaded,
     ]);
 
-    // Subscribe to full items list (with schedules) for editing
-    useEffect(() => {
-      const subscription = budgetTrackerService.items$.subscribe((items) => {
-        setFullItems(items || []);
-      });
-      return () => subscription.unsubscribe();
-    }, [budgetTrackerService]);
+    // The single item-event / item edit controller, rendered through
+    // <ItemEventEditModals> (which bakes in the "Go to parent item" bridge so it
+    // can never be dropped). editItemEvent / editItem are useCallback-stable.
+    const editing = useItemEventEditing({ budgetTrackerService, fullItems });
+    const { editItemEvent, editItem } = editing;
 
     // Register settings click handler with toolbar
     useEffect(() => {
@@ -1031,7 +1026,9 @@ const CategoryBreakdown3LevelChart = forwardRef<
             break;
           case 'item':
             if (node.entity) {
-              setEditingItem(node.entity as Item);
+              // editItem hydrates from fullItems (schedule-bearing) - the
+              // "Go to parent item" fix.
+              editItem(node.entity as Item);
             }
             break;
           case 'event':
@@ -1046,14 +1043,15 @@ const CategoryBreakdown3LevelChart = forwardRef<
                   setViewingHistoryEventId(historyItem.id!);
                 }
               } else {
-                budgetTrackerService.selectItemEvent(event);
-                setEditingItemEvent(event);
+                // The controller selects the event in the service, then opens
+                // the raw event modal (no hydration, no schId guard).
+                editItemEvent(event);
               }
             }
             break;
         }
       },
-      [historyItems, budgetTrackerService, onSelectionChange],
+      [historyItems, onSelectionChange, editItemEvent, editItem],
     );
 
     // Handle legend item click
@@ -1113,7 +1111,9 @@ const CategoryBreakdown3LevelChart = forwardRef<
             break;
           case 'item':
             if (item.metadata.entity) {
-              setEditingItem(item.metadata.entity as Item);
+              // editItem hydrates from fullItems (schedule-bearing) - the
+              // "Go to parent item" fix.
+              editItem(item.metadata.entity as Item);
             }
             break;
           case 'event':
@@ -1127,14 +1127,15 @@ const CategoryBreakdown3LevelChart = forwardRef<
                   setViewingHistoryEventId(historyItem.id!);
                 }
               } else {
-                budgetTrackerService.selectItemEvent(event);
-                setEditingItemEvent(event);
+                // The controller selects the event in the service, then opens
+                // the raw event modal (no hydration, no schId guard).
+                editItemEvent(event);
               }
             }
             break;
         }
       },
-      [historyItems, budgetTrackerService, onSelectionChange],
+      [historyItems, onSelectionChange, editItemEvent, editItem],
     );
 
     // Toggle account visibility
@@ -1532,24 +1533,10 @@ const CategoryBreakdown3LevelChart = forwardRef<
           category={editingCategory || undefined}
           isSaving={false}
         />
-        <ItemEditModal
-          isOpen={editingItem !== null}
-          onClose={() => setEditingItem(null)}
-          item={editingItem || undefined}
+        <ItemEventEditModals
+          controller={editing}
           accounts={accounts}
           categories={categories}
-          onSaved={() => setRefreshKey((k) => k + 1)}
-        />
-        <ItemEventEditModal
-          isOpen={editingItemEvent !== null}
-          onClose={() => setEditingItemEvent(null)}
-          itemEvent={editingItemEvent || undefined}
-          accounts={accounts}
-          categories={categories}
-          onEditItem={(item) => {
-            setEditingItemEvent(null);
-            setEditingItem(item);
-          }}
           onSaved={() => setRefreshKey((k) => k + 1)}
         />
         <HistoryViewModal

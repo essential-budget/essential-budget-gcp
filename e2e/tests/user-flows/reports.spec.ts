@@ -97,6 +97,45 @@ test.describe('Reports', () => {
     }
   });
 
+  test('Unresolved Expenses "Go to parent item" opens the item editor', async ({
+    authedPage,
+  }) => {
+    // Regression guard for the chart-edit-modal consolidation: before it, the
+    // Unresolved Transactions chart routed into a shared modal that was missing
+    // the onEditItem bridge, so "Go to parent item" was a silent no-op. The
+    // shared ItemEventEditModals unit now bakes the bridge in.
+    await openReports(authedPage, TEST_BUDGET_ID);
+    await selectChart(authedPage, 'Unresolved Expenses');
+
+    const chartSvg = authedPage
+      .locator('.chart-full-container svg')
+      .filter({ visible: true })
+      .first();
+    await expect(chartSvg).toBeVisible({ timeout: 20000 });
+
+    // Double-click an expense bar to open the "Edit Item Event" dialog.
+    const bar = chartSvg.locator('rect.bar').first();
+    await expect(bar).toBeVisible({ timeout: 20000 });
+    await bar.dblclick();
+
+    const eventModal = authedPage.locator('ion-modal.show-modal').last();
+    await waitForModalInteractive(eventModal);
+    await expect(
+      eventModal
+        .locator('.eb-toolbar-title')
+        .filter({ hasText: 'Edit Item Event' }),
+    ).toBeVisible({ timeout: 10000 });
+
+    // "Go to parent item" must close the event dialog and open the item editor.
+    await eventModal.getByText('Go to parent item').click();
+
+    const itemModal = authedPage.locator('ion-modal.show-modal').last();
+    await waitForModalInteractive(itemModal);
+    await expect(
+      authedPage.getByText('Edit Item', { exact: true }),
+    ).toBeVisible({ timeout: 10000 });
+  });
+
   test('a budget without items shows the no-data state', async ({
     strangerPage,
   }) => {

@@ -2,3 +2,10 @@
 # hand-edited, and not run through prettier by the generator. Checking it only
 # breaks the format gate every time the schema is regenerated.
 apps/backend/src/db/types.generated.ts
+
+# Bundle-size visualizer output (rollup-plugin-visualizer): a large generated
+# HTML artifact written on every mobile build. It is git-ignored via
+# apps/mobile/.gitignore, but prettier's root --ignore-path does not see that
+# nested .gitignore, so format:check (and the pre-commit hook) would trip on it
+# after a local build.
+apps/mobile/reports/
