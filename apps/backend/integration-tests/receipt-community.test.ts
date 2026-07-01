@@ -102,17 +102,35 @@ async function seedReceipt(
   unitPrice: number,
   receiptDate: string,
   store = 'Kroger',
+  overrides: {
+    /** false -> leave merchant_normalized NULL (parser produced no normalized
+     * merchant). The gate must NOT require it. */
+    normalizedMerchant?: boolean;
+    /** false -> leave store_country NULL (not placeable; the contribution job
+     * skips it, so the gate must too). */
+    placeable?: boolean;
+    /** true -> contribution_exempt (restored/imported; pool-excluded). */
+    exempt?: boolean;
+  } = {},
 ): Promise<void> {
+  const {
+    normalizedMerchant = true,
+    placeable = true,
+    exempt = false,
+  } = overrides;
+  const { country, ...areaNoCountry } = AREA;
   const repo = createReceiptRepository({ firebaseUid: FIREBASE_UID(uId) });
   const r = await repo.create(uId, bId, {
     createdBy: uId,
     pst: 'C',
     mer: store,
-    merN: store.toUpperCase(),
-    ...AREA,
+    ...(normalizedMerchant ? { merN: store.toUpperCase() } : {}),
+    ...areaNoCountry,
+    ...(placeable ? { country } : {}),
     dt: receiptDate,
     tot: unitPrice,
     fp: `fp-${randomUUID().slice(0, 8)}`,
+    exempt,
   });
   await repo.insertLineItems(uId, bId, r!.id, [
     {
@@ -205,6 +223,62 @@ describe('Community access gate (decision 8)', () => {
     await seedReceipt(viewerId, budgetId, prod('milk'), 348, '2026-03-10');
     const access = await getCommunityAccess(sql, viewerId);
     expect(access.eligible).toBe(true);
+  });
+
+  // The gate mirrors the contribution job's receipt-level filters
+  // (receipt-contribution.job.ts), NOT merchant_normalized. A clean, placeable
+  // receipt the job would pool keeps access even when its merchant_normalized is
+  // NULL - previously that wrongly relocked an active contributor.
+  test('sharing + a recent placeable receipt with no normalized merchant -> eligible', async () => {
+    await setSharing(viewerId, true);
+    await seedReceipt(
+      viewerId,
+      budgetId,
+      prod('milk'),
+      348,
+      '2026-03-10',
+      'Kroger',
+      {
+        normalizedMerchant: false,
+      },
+    );
+    const access = await getCommunityAccess(sql, viewerId);
+    expect(access.hasRecentReceipt).toBe(true);
+    expect(access.eligible).toBe(true);
+  });
+
+  test('sharing + a recent receipt with no store_country (not placeable) -> not eligible', async () => {
+    await setSharing(viewerId, true);
+    await seedReceipt(
+      viewerId,
+      budgetId,
+      prod('milk'),
+      348,
+      '2026-03-10',
+      'Kroger',
+      {
+        placeable: false,
+      },
+    );
+    const access = await getCommunityAccess(sql, viewerId);
+    expect(access.hasRecentReceipt).toBe(false);
+  });
+
+  test('sharing + a recent but contribution-exempt receipt -> not eligible', async () => {
+    await setSharing(viewerId, true);
+    await seedReceipt(
+      viewerId,
+      budgetId,
+      prod('milk'),
+      348,
+      '2026-03-10',
+      'Kroger',
+      {
+        exempt: true,
+      },
+    );
+    const access = await getCommunityAccess(sql, viewerId);
+    expect(access.hasRecentReceipt).toBe(false);
   });
 
   test('non-eligible dashboard returns no pooled data', async () => {

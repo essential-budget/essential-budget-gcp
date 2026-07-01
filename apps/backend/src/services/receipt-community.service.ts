@@ -163,10 +163,15 @@ export async function getCommunityAccess(
   `;
   const sharing = share?.enabled === true;
 
-  // A legitimate, recently-contributed receipt: clean parse, real merchant/date,
-  // not a duplicate, not corrected/user-entered (already pool-excluded), scanned
-  // in the rolling 30-day window. Only checked when sharing (the toll only
-  // matters for a sharer).
+  // A legitimate, recently-contributed receipt, mirroring the SAME receipt-level
+  // filters the contribution job applies (receipt-contribution.job.ts): clean
+  // parse, real date, placeable (store_country, needed for >= national), not a
+  // duplicate, not corrected/user-entered, not contribution-exempt
+  // (restored/imported), scanned in the rolling 30-day window. Only checked when
+  // sharing (the toll only matters for a sharer). merchant_normalized is
+  // deliberately NOT required: it is not a contribution criterion and can be null
+  // on a receipt that still pools, which used to wrongly relock active
+  // contributors.
   let hasRecentReceipt = false;
   if (sharing) {
     const [recent] = await sql<{ one: number }[]>`
@@ -176,8 +181,9 @@ export async function getCommunityAccess(
         AND needs_review = false
         AND user_corrected = false
         AND duplicate_of_receipt_id IS NULL
+        AND contribution_exempt = false
         AND receipt_date IS NOT NULL
-        AND merchant_normalized IS NOT NULL
+        AND store_country IS NOT NULL
         AND created_at >= now() - interval '30 days'
       LIMIT 1
     `;

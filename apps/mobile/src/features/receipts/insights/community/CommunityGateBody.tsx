@@ -72,8 +72,8 @@ const CommunityGateBody: React.FC<CommunityGateBodyProps> = ({
 
       {state === 'relock' && (
         <p className="shared-receipts__lead">
-          Scan a receipt this month to keep community prices. Community Prices
-          stays open while you are contributing.
+          Scan a receipt to keep community prices. Community Prices stays open
+          while you are contributing (one receipt every 30 days).
         </p>
       )}
 
