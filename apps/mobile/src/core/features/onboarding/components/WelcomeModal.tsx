@@ -25,7 +25,6 @@ import {
   OnboardingTheme,
   OnboardingIconSet,
 } from '@/api/onboarding.api';
-import { OnboardingAnalytics } from '@/services/onboarding-analytics.service';
 import { useApiRequest } from '@/core/hooks/useApiRequest';
 import './WelcomeModal.scss';
 
@@ -54,7 +53,6 @@ const WelcomeModal: React.FC<WelcomeModalProps> = ({
 }) => {
   const [currentStep, setCurrentStep] = useState<WelcomeStep>('intro');
   const [isCreating, setIsCreating] = useState(false);
-  const [createdBudgetId, setCreatedBudgetId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   // Theme selection state
@@ -82,12 +80,8 @@ const WelcomeModal: React.FC<WelcomeModalProps> = ({
   const handleClose = useCallback(async () => {
     // Mark welcome as completed even if they skip
     await completeWelcome();
-    OnboardingAnalytics.trackOnboardingStep('welcome_completed', {
-      completedStep: currentStep,
-      createdSampleBudget: !!createdBudgetId,
-    });
     onClose();
-  }, [currentStep, createdBudgetId, onClose]);
+  }, [onClose]);
 
   const handleCreateSampleBudget = useCallback(
     async (
@@ -118,15 +112,6 @@ const WelcomeModal: React.FC<WelcomeModalProps> = ({
           successMessage: undefined,
           onSuccess: async (result) => {
             if (result.success && result.budgetId) {
-              setCreatedBudgetId(result.budgetId);
-              OnboardingAnalytics.trackOnboardingStep('budget_created', {
-                method: 'sample',
-                accountCount: result.accountCount,
-                categoryCount: result.categoryCount,
-                itemCount: result.itemCount,
-                themeId: themeToUse,
-                iconSetId: iconSetToUse,
-              });
               // Complete welcome and navigate immediately
               // CRITICAL: Must await onBudgetCreated to ensure budget is fully selected
               // (budgets list loaded, EntityStateStore._budgetId set) before closing modal.
@@ -217,11 +202,6 @@ const WelcomeModal: React.FC<WelcomeModalProps> = ({
 
   const handleStartFromScratch = useCallback(async () => {
     await completeWelcome();
-    OnboardingAnalytics.trackOnboardingStep('welcome_completed', {
-      completedStep: 'choice',
-      createdSampleBudget: false,
-      choseFromScratch: true,
-    });
     onClose();
     onStartFromScratch?.();
   }, [onClose, onStartFromScratch]);

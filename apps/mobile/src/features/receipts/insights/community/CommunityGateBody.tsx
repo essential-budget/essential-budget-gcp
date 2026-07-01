@@ -15,7 +15,6 @@ import { ROUTES } from '@/core/features/app/Routes';
 import type { CommunityDashboard } from '@my-eb-app/shared/schemas/budget-tracker';
 import { areaName } from '../communityLabels';
 import { shareInvite } from '../shareInvite';
-import { InsightsTelemetry } from '../insightsTelemetry';
 import type { CommunityGateState } from './communityGate';
 
 /** A quiet text link into the Settings page, where sharing is configured. */
@@ -50,11 +49,10 @@ const CommunityGateBody: React.FC<CommunityGateBodyProps> = ({
 
   const handleInvite = async () => {
     const name = areaName(area);
-    const outcome = await shareInvite({
+    await shareInvite({
       title: 'Build community grocery prices',
       text: `Help build grocery prices for ${name}. The more people near me share their receipts, the better we all see what a fair price is.`,
     });
-    InsightsTelemetry.buildAreaShare(outcome);
   };
 
   return (

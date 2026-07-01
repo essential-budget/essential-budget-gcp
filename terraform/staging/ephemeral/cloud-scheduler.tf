@@ -63,7 +63,6 @@ locals {
     "delete-revoked-resources"            = { method = "DELETE", path = "revoked-resources", schedule = "0 5 * * *", description = "Delete revoked themes/icon sets unreferenced 30+ days." }
     "delete-frontend-errors"              = { method = "DELETE", path = "frontend-errors", schedule = "30 3 * * *", description = "Delete frontend error logs older than 90 days." }
     "delete-stats-aggregates"             = { method = "DELETE", path = "stats-aggregates", schedule = "0 4 * * *", description = "Delete old stats aggregates (7d hourly, 90d daily, 1y weekly)." }
-    "delete-user-behavior-analytics"      = { method = "DELETE", path = "user-behavior-analytics", schedule = "30 4 * * *", description = "Delete user behavior analytics older than 180 days." }
     "delete-budget-creation-log"          = { method = "DELETE", path = "budget-creation-log", schedule = "30 1 * * *", description = "Delete budget-creation-log entries older than 2 months." }
     "cleanup-job-logs"                    = { method = "POST", path = "cleanup-job-logs", schedule = "0 1 * * *", description = "Clean up old job_execution_log rows." }
     "bill-due-digests"                    = { method = "POST", path = "bill-due-digests", schedule = "10 * * * *", description = "Hourly: create bill-due notifications per timezone cohort." }

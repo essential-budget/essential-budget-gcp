@@ -45,10 +45,6 @@ vi.mock('@/features/budget-tracker/hooks/useBudgetPermission', () => ({
   useBudgetPermission: () => ({ isReadOnly: false }),
 }));
 
-vi.mock('@/services/onboarding-analytics.service', () => ({
-  OnboardingAnalytics: { trackItemCreated: vi.fn() },
-}));
-
 vi.mock('@my-eb-app/shared', () => ({
   getCategoryColor: () => '#000000',
   getAccountColor: () => '#000000',

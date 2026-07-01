@@ -50,7 +50,6 @@ import {
 import { DateUtils } from '@my-eb-app/shared';
 import { ApiUserRepository } from '@/core/features/user-account/repositories/ApiUserRepository';
 import { useBudgetPermission } from '@/features/budget-tracker/hooks/useBudgetPermission';
-import { OnboardingAnalytics } from '@/services/onboarding-analytics.service';
 import { useHistory, useParams } from 'react-router-dom';
 import { useApiRequest } from '@/core/hooks/useApiRequest';
 import { ROUTES } from '@/core/features/app/Routes';
@@ -203,12 +202,6 @@ const PlannerPage: React.FC = () => {
       }, 100);
     }
   }, [viewMode, selectedItemEvent]);
-
-  // Track planner page view for onboarding analytics
-  useEffect(() => {
-    OnboardingAnalytics.trackPageView('/planner');
-    OnboardingAnalytics.trackOnboardingStep('planner_viewed');
-  }, []);
 
   // Extract totals signature to use as stable dependency
   // Only changes when accounts are added/removed, not when headers change

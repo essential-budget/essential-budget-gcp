@@ -9,12 +9,11 @@
 
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import type { ReceiptInsightsDashboard as DashboardData } from '@my-eb-app/shared/schemas/budget-tracker';
 
-const { mockGetInsights, mockTrackAction, changedStub } = vi.hoisted(() => ({
+const { mockGetInsights, changedStub } = vi.hoisted(() => ({
   mockGetInsights: vi.fn(),
-  mockTrackAction: vi.fn(),
   // Minimal observable stub: the hook subscribes for live refresh, but this
   // suite never emits (the SSE refetch behavior is covered in the hook test).
   changedStub: {
@@ -27,9 +26,6 @@ vi.mock('../services/ReceiptApiService', () => ({
     getInsights: mockGetInsights,
     receiptsChanged$: changedStub,
   },
-}));
-vi.mock('@/services/onboarding-analytics.service', () => ({
-  OnboardingAnalytics: { trackAction: mockTrackAction },
 }));
 vi.mock('@ionic/react', () => ({
   IonNote: ({ children, ...rest }: any) => (
@@ -134,21 +130,14 @@ const EMPTY = ready({
 describe('ReceiptInsightsDashboard', () => {
   beforeEach(() => {
     mockGetInsights.mockReset();
-    mockTrackAction.mockReset();
   });
 
-  it('shows the personal insight cards (free for everyone) and drills in', async () => {
+  it('shows the personal insight cards (free for everyone)', async () => {
     mockGetInsights.mockResolvedValue(PREMIUM);
     render(<ReceiptInsightsDashboard budgetId="b1" currency="USD" />);
     expect(await screen.findByTestId('insight-pricewatch')).toBeTruthy();
     expect(screen.getByTestId('insight-topproducts')).toBeTruthy();
     expect(screen.getByTestId('insight-hero')).toBeTruthy();
-
-    fireEvent.click(screen.getByTestId('pricewatch-row-milk'));
-    expect(mockTrackAction).toHaveBeenCalledWith(
-      'receipt_insight_product_open',
-      { source: 'pricewatch' },
-    );
   });
 
   it('free viewer gets the full cards too - no locked previews', async () => {
@@ -158,15 +147,6 @@ describe('ReceiptInsightsDashboard', () => {
     expect(screen.getByTestId('insight-topproducts')).toBeTruthy();
     // The old locked previews are gone entirely.
     expect(screen.queryByTestId('insight-locked-pricewatch')).toBeNull();
-    // tier is still reported for telemetry, even though it no longer gates.
-    // dashboardView fires in a mount effect, which can flush AFTER the cards
-    // appear under a loaded suite - await it instead of asserting on the same tick.
-    await waitFor(() =>
-      expect(mockTrackAction).toHaveBeenCalledWith(
-        'receipt_insight_dashboard_view',
-        { tier: 'free', hasReceipts: true },
-      ),
-    );
   });
 
   it('is the personal dashboard only - no Shared Receipts segment', async () => {

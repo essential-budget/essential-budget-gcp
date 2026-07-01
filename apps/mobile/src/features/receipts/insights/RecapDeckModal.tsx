@@ -11,7 +11,7 @@
  * instead of thin stats; an empty period says so plainly.
  */
 
-import React, { useRef, useState } from 'react';
+import React, { useState } from 'react';
 import { IonNote, IonSpinner } from '@ionic/react';
 import { useAppToast } from '@/core/hooks/useAppToast';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
@@ -23,7 +23,6 @@ import { useReceiptRecap } from './useReceiptRecap';
 import { recapPeriodLabel, recapTitle } from './recapPeriods';
 import { renderRecapImage } from './recapImage';
 import { shareRecapImage } from './shareRecap';
-import { InsightsTelemetry } from './insightsTelemetry';
 import CountUp from './components/CountUp';
 import { money, fmtPct } from './components/InsightCardShell';
 
@@ -72,20 +71,13 @@ const RecapDeckModal: React.FC<RecapDeckModalProps> = ({
   );
   const [active, setActive] = useState(0);
   const [isSharing, setIsSharing] = useState(false);
-  const viewedRef = useRef(false);
   const { present } = useAppToast();
 
   React.useEffect(() => {
     if (!isOpen) {
-      viewedRef.current = false;
       setActive(0);
-      return;
     }
-    if (data && !viewedRef.current) {
-      viewedRef.current = true;
-      InsightsTelemetry.recapOpen(period, data.tier);
-    }
-  }, [isOpen, data, period]);
+  }, [isOpen]);
 
   const cur = data?.cur ?? currency;
   const label = recapPeriodLabel(period, periodKey);
@@ -110,7 +102,6 @@ const RecapDeckModal: React.FC<RecapDeckModalProps> = ({
         title: recapTitle(period, periodKey),
         text: shareCaption(data, label, cur),
       });
-      InsightsTelemetry.recapShare(period, outcome);
       if (outcome === 'saved') {
         present({ message: 'Recap image saved.', duration: 2000 });
       } else if (outcome === 'error') {
@@ -121,7 +112,6 @@ const RecapDeckModal: React.FC<RecapDeckModalProps> = ({
         });
       }
     } catch {
-      InsightsTelemetry.recapShare(period, 'error');
       present({
         message: 'We could not create the recap image.',
         duration: 2500,

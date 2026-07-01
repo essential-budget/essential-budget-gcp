@@ -67,10 +67,6 @@
  * Delete old stats aggregates (7d hourly, 90d daily, 1y weekly).
  * Schedule: Daily at 4:00 AM UTC
  *
- * ### DELETE /cron/user-behavior-analytics
- * Delete user behavior analytics older than 180 days.
- * Schedule: Daily at 4:30 AM UTC
- *
  * ### POST /cron/cleanup-job-logs
  * Clean up old job execution logs.
  * Schedule: Daily at 1:00 AM UTC
@@ -353,20 +349,6 @@ app.delete('/stats-aggregates', async (c) => {
       dailyDeleted: Number(daily_deleted),
       weeklyDeleted: Number(weekly_deleted),
     };
-  });
-});
-
-/**
- * Delete user behavior analytics older than 180 days
- */
-app.delete('/user-behavior-analytics', async (c) => {
-  return runJob(c, 'user-behavior-analytics', async () => {
-    // row-security-ignore: Cron job - calling cleanup function, protected by CRON_AUTH_TOKEN middleware
-    const result =
-      await sql`SELECT fn_cleanup_old_user_behavior_analytics(180)`;
-    const deletedCount = result[0].fn_cleanup_old_user_behavior_analytics;
-
-    return { recordsDeleted: deletedCount };
   });
 });
 

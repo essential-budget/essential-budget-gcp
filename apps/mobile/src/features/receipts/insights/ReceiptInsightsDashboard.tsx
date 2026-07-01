@@ -12,7 +12,7 @@
  * drills into the product detail modal.
  */
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useState } from 'react';
 import { IonNote } from '@ionic/react';
 import { useReceiptInsights } from './useReceiptInsights';
 import InflationHeroCard from './components/InflationHeroCard';
@@ -25,7 +25,6 @@ import {
 } from './components/SimpleInsightCards';
 import ProductDetailModal from './ProductDetailModal';
 import MonthInReceiptsCard from './MonthInReceiptsCard';
-import { InsightsTelemetry } from './insightsTelemetry';
 import './insights.scss';
 
 interface ReceiptInsightsDashboardProps {
@@ -50,17 +49,8 @@ const ReceiptInsightsDashboard: React.FC<ReceiptInsightsDashboardProps> = ({
 }) => {
   const { data, isLoading, error } = useReceiptInsights(budgetId);
   const [openProduct, setOpenProduct] = useState<string | null>(null);
-  const viewedRef = useRef(false);
 
-  useEffect(() => {
-    if (data && !viewedRef.current) {
-      viewedRef.current = true;
-      InsightsTelemetry.dashboardView(data.tier, data.hasReceipts);
-    }
-  }, [data]);
-
-  const openProductDetail = (prod: string, source: string) => {
-    InsightsTelemetry.productOpen(source);
+  const openProductDetail = (prod: string) => {
     setOpenProduct(prod);
   };
 
@@ -92,11 +82,11 @@ const ReceiptInsightsDashboard: React.FC<ReceiptInsightsDashboardProps> = ({
           <PriceWatchCard
             items={data.priceWatch ?? []}
             currency={cur}
-            onOpenProduct={(p) => openProductDetail(p, 'pricewatch')}
+            onOpenProduct={openProductDetail}
           />
           <ShrinkflationCard
             alerts={data.shrinkflation ?? []}
-            onOpenProduct={(p) => openProductDetail(p, 'shrinkflation')}
+            onOpenProduct={openProductDetail}
           />
           {data.storeShowdown && (
             <StoreShowdownCard showdown={data.storeShowdown} currency={cur} />
@@ -105,13 +95,13 @@ const ReceiptInsightsDashboard: React.FC<ReceiptInsightsDashboardProps> = ({
             <SavingsCard
               savings={data.savings}
               currency={cur}
-              onOpenProduct={(p) => openProductDetail(p, 'savings')}
+              onOpenProduct={openProductDetail}
             />
           )}
           <TopProductsCard
             products={data.topProducts ?? []}
             currency={cur}
-            onOpenProduct={(p) => openProductDetail(p, 'topproducts')}
+            onOpenProduct={openProductDetail}
           />
 
           {/* Recaps (Year + Month in Receipts): free + shareable for all. */}

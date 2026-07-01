@@ -12,19 +12,15 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import type { ReceiptRecap } from '@my-eb-app/shared/schemas/budget-tracker';
 
-const { mockUseRecap, mockRender, mockShare, mockTrack } = vi.hoisted(() => ({
+const { mockUseRecap, mockRender, mockShare } = vi.hoisted(() => ({
   mockUseRecap: vi.fn(),
   mockRender: vi.fn(),
   mockShare: vi.fn(),
-  mockTrack: vi.fn(),
 }));
 
 vi.mock('./useReceiptRecap', () => ({ useReceiptRecap: mockUseRecap }));
 vi.mock('./recapImage', () => ({ renderRecapImage: mockRender }));
 vi.mock('./shareRecap', () => ({ shareRecapImage: mockShare }));
-vi.mock('@/services/onboarding-analytics.service', () => ({
-  OnboardingAnalytics: { trackAction: mockTrack },
-}));
 vi.mock('@/core/components/StandardModalLayout', () => ({
   default: ({ isOpen, title, children, footer }: any) =>
     isOpen ? (
@@ -95,7 +91,6 @@ beforeEach(() => {
     .mockReset()
     .mockResolvedValue(new Blob(['x'], { type: 'image/png' }));
   mockShare.mockReset().mockResolvedValue('shared');
-  mockTrack.mockReset();
 });
 
 describe('RecapDeckModal', () => {
@@ -106,18 +101,10 @@ describe('RecapDeckModal', () => {
     expect(screen.getByTestId('recap-slide-top')).toBeTruthy();
     expect(screen.getByTestId('recap-slide-stats')).toBeTruthy();
     expect(screen.getByTestId('recap-slide-delights')).toBeTruthy();
-    expect(mockTrack).toHaveBeenCalledWith('receipt_recap_open', {
-      period: 'year',
-      tier: 'premium',
-    });
 
     fireEvent.click(screen.getByTestId('recap-share'));
     await waitFor(() => expect(mockShare).toHaveBeenCalled());
     expect(mockRender).toHaveBeenCalled();
-    expect(mockTrack).toHaveBeenCalledWith('receipt_recap_share', {
-      period: 'year',
-      outcome: 'shared',
-    });
   });
 
   it('free: gets the full shareable deck (recaps are free), no lock/unlock', () => {

@@ -36,7 +36,6 @@ import { useThemeList } from '@/features/theming/hooks/useThemeList';
 import { IconSetApiService } from '@/services/api/entities/IconSetApiService';
 import type { IconSetListItem } from '@my-eb-app/shared/schemas/budget-tracker';
 import { WelcomeModal } from '@/core/features/onboarding';
-import { OnboardingAnalytics } from '@/services/onboarding-analytics.service';
 import { ErrorBoundary } from '@/core/components/ErrorBoundary';
 import { useAppToast } from '@/core/hooks/useAppToast';
 import './BudgetsPage.scss';
@@ -105,11 +104,6 @@ const BudgetsPage: React.FC = () => {
       }
     }
   }, [isUserSynced, settings, budgets]);
-
-  // Track page view for analytics
-  useEffect(() => {
-    OnboardingAnalytics.trackPageView('/budgets');
-  }, []);
 
   // Load themes for grid display
   const { themes } = useThemeList({ segment: 'my' });

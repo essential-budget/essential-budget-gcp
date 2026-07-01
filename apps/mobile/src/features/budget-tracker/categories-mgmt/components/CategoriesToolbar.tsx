@@ -16,7 +16,6 @@ import { RESOURCE_LIMITS } from '@my-eb-app/shared';
 import CategoryEditModal from '@/features/budget-tracker/categories-mgmt/components/CategoryEditModal';
 import CategoryDeleteConfirmDialog from '@/features/budget-tracker/categories-mgmt/components/CategoryDeleteConfirmDialog';
 import { useBudgetPermission } from '@/features/budget-tracker/hooks';
-import { OnboardingAnalytics } from '@/services/onboarding-analytics.service';
 
 interface CategoriesToolbarProps {
   categories?: Category[];
@@ -116,7 +115,6 @@ const CategoriesToolbar = forwardRef<
 
   /** Handles saving the category */
   const handleSave = async (category: Category) => {
-    const isCreating = !isEditing;
     // Set sort for new categories
     if (!category.id) {
       category.sort =
@@ -135,12 +133,6 @@ const CategoriesToolbar = forwardRef<
       },
     );
     setIsModalOpen(false);
-    // Track category creation for onboarding analytics
-    if (isCreating) {
-      OnboardingAnalytics.trackOnboardingStep('category_added', {
-        categoryId: category.id,
-      });
-    }
   };
 
   const rightItems = useMemo(

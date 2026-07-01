@@ -1,7 +1,8 @@
 /**
  * Onboarding API Client
  *
- * Handles all API calls for onboarding, analytics, and sample budget creation.
+ * Handles API calls for the onboarding wizard: themes/icon sets, sample budget
+ * creation, and the welcome flow.
  * Single Responsibility: Network communication for onboarding features.
  */
 
@@ -12,25 +13,6 @@ import type { ApiCallOptions } from '@/core/hooks/useApiRequest';
 // ====================================================================
 // TYPES
 // ====================================================================
-
-export interface OnboardingEvent {
-  eventType: string;
-  eventCategory?: 'onboarding' | 'engagement' | 'retention' | 'feature_usage';
-  pagePath?: string;
-  metadata?: Record<string, unknown>;
-  sessionId?: string;
-}
-
-export interface OnboardingProgress {
-  completedSignup: boolean;
-  completedWelcome: boolean;
-  completedBudget: boolean;
-  completedAccount: boolean;
-  completedItem: boolean;
-  completedPlanner: boolean;
-  engagementDays: number;
-  retentionStatus: 'active' | 'dormant' | 'churned' | 'new';
-}
 
 export interface SampleBudgetResult {
   success: boolean;
@@ -73,98 +55,6 @@ export interface OnboardingIconSetsResult {
 // ====================================================================
 // API METHODS
 // ====================================================================
-
-/**
- * Track an onboarding event. Fire-and-forget pattern - errors are logged but don't throw.
- */
-export async function trackOnboardingEvent(
-  event: OnboardingEvent,
-): Promise<{ success: boolean; eventId?: string }> {
-  try {
-    const response = await fetchWithAuth(
-      buildApiUrl('/api/onboarding/events'),
-      {
-        method: 'POST',
-        body: JSON.stringify(event),
-      },
-    );
-
-    if (!response.ok) {
-      console.warn('[Onboarding] Failed to track event:', response.statusText);
-      return { success: false };
-    }
-
-    return await response.json();
-  } catch (error) {
-    // Fire-and-forget: log but don't throw
-    console.warn('[Onboarding] Failed to track event:', error);
-    return { success: false };
-  }
-}
-
-/**
- * Track multiple events at once. Fire-and-forget pattern.
- */
-export async function trackOnboardingEventsBatch(
-  events: OnboardingEvent[],
-): Promise<{ success: boolean }> {
-  try {
-    const response = await fetchWithAuth(
-      buildApiUrl('/api/onboarding/events/batch'),
-      {
-        method: 'POST',
-        body: JSON.stringify({ events }),
-      },
-    );
-
-    if (!response.ok) {
-      console.warn(
-        '[Onboarding] Failed to track batch events:',
-        response.statusText,
-      );
-      return { success: false };
-    }
-
-    return { success: true };
-  } catch (error) {
-    console.warn('[Onboarding] Failed to track batch events:', error);
-    return { success: false };
-  }
-}
-
-/**
- * Get user's onboarding funnel progress
- */
-export async function getOnboardingProgress(): Promise<OnboardingProgress> {
-  try {
-    const response = await fetchWithAuth(
-      buildApiUrl('/api/onboarding/progress'),
-    );
-
-    if (!response.ok) {
-      console.warn('[Onboarding] Failed to get progress:', response.statusText);
-      return getDefaultProgress();
-    }
-
-    return await response.json();
-  } catch (error) {
-    console.warn('[Onboarding] Failed to get progress:', error);
-    return getDefaultProgress();
-  }
-}
-
-function getDefaultProgress(): OnboardingProgress {
-  return {
-    completedSignup: true,
-    completedWelcome: false,
-    completedBudget: false,
-    completedAccount: false,
-    completedItem: false,
-    completedPlanner: false,
-    engagementDays: 0,
-    retentionStatus: 'new',
-  };
-}
 
 /**
  * Get popular themes for the onboarding wizard

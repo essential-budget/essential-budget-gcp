@@ -48,7 +48,3 @@ export { createRecipeRepository } from './recipe.repository';
 export { createPublishedItemSetRepository } from './published-item-set.repository';
 export { createProductMappingRepository } from './product-mapping.repository';
 export { createReceiptShareSettingsRepository } from './receipt-share-settings.repository';
-export {
-  OnboardingAnalyticsRepository,
-  createOnboardingAnalyticsRepository,
-} from './onboarding-analytics.repository';

@@ -10,7 +10,6 @@ import { RESOURCE_LIMITS } from '@my-eb-app/shared';
 import AccountForm from '@/features/budget-tracker/accounts-mgmt/components/AccountEditModal';
 import AccountDeleteConfirmDialog from '@/features/budget-tracker/accounts-mgmt/components/AccountDeleteConfirmDialog';
 import { useBudgetPermission } from '@/features/budget-tracker/hooks';
-import { OnboardingAnalytics } from '@/services/onboarding-analytics.service';
 
 interface AccountsToolbarProps {
   accounts?: Account[];
@@ -119,7 +118,6 @@ const AccountsToolbar = forwardRef<AccountsToolbarRef, AccountsToolbarProps>(
     };
 
     const handleSave = async (account: Account) => {
-      const isCreating = !isEditing;
       await requestOrThrow(
         (opts) => budgetTrackerService.saveAccount(account, true, opts),
         {
@@ -130,12 +128,6 @@ const AccountsToolbar = forwardRef<AccountsToolbarRef, AccountsToolbarProps>(
         },
       );
       setIsModalOpen(false);
-      // Track account creation for onboarding analytics
-      if (isCreating) {
-        OnboardingAnalytics.trackOnboardingStep('account_added', {
-          accountId: account.id,
-        });
-      }
     };
 
     const leftItems = useMemo(

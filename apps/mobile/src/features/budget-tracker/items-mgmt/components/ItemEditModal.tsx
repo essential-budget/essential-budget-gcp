@@ -51,7 +51,6 @@ import CategoryEditModal from '@/features/budget-tracker/categories-mgmt/compone
 import AccountEditModal from '@/features/budget-tracker/accounts-mgmt/components/AccountEditModal';
 import './ItemEditModal.scss';
 import { useBudgetPermission } from '@/features/budget-tracker/hooks/useBudgetPermission';
-import { OnboardingAnalytics } from '@/services/onboarding-analytics.service';
 import { useItemForm } from '../hooks/useItemForm';
 import { useTheme } from '@/core/contexts/ThemeContext';
 
@@ -381,13 +380,6 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
         showErrorToast: false,
       },
     );
-
-    // Track item creation for onboarding analytics (only for new items)
-    if (!isEditing) {
-      OnboardingAnalytics.trackOnboardingStep('item_added', {
-        itemId: baseItem.id,
-      });
-    }
 
     // Clean up customizations for deleted schedules (fire-and-forget)
     if (removedScheduleIds.length > 0) {
