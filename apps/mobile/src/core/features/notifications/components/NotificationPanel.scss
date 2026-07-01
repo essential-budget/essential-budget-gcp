@@ -1,7 +1,11 @@
 /**
  * NotificationPanel styles
  *
- * Modal dialog for displaying notifications
+ * Modal dialog for displaying notifications.
+ *
+ * The bill breakdown and action-footer styles live with their components
+ * (NotificationBillBreakdown.scss / NotificationActions.scss) so they render
+ * identically in the dialog, the mobile row, and the desktop detail pane.
  */
 
 .notification-panel-content {
@@ -181,7 +185,9 @@
       overflow-wrap: break-word;
     }
 
-    .bill-digest {
+    // Inline (mobile / dialog) digest: a Show/Hide toggle above the shared
+    // NotificationBillBreakdown, which brings its own styles.
+    .bill-digest-inline {
       margin-top: 8px;
 
       .bill-digest-toggle {
@@ -192,194 +198,6 @@
         font-weight: 600;
         color: var(--ion-color-primary);
         cursor: pointer;
-      }
-
-      // One block per budget: a header (budget name + that budget's own
-      // subtotal) above its bills. Totals are never mixed across budgets.
-      .bill-digest-group {
-        margin-top: 8px;
-
-        .bill-digest-group-header {
-          display: flex;
-          align-items: baseline;
-          justify-content: space-between;
-          gap: 12px;
-          width: 100%;
-          padding: 4px 4px 2px;
-          background: none;
-          border: none;
-          border-bottom: 1px solid var(--ion-color-light-shade);
-          text-align: left;
-          cursor: pointer;
-
-          .bill-digest-budget-name {
-            font-size: 0.8rem;
-            font-weight: 600;
-            text-transform: uppercase;
-            letter-spacing: 0.02em;
-            color: var(--ion-color-medium-shade);
-            overflow: hidden;
-            text-overflow: ellipsis;
-            white-space: nowrap;
-          }
-
-          .bill-digest-budget-total {
-            font-size: 0.85rem;
-            font-weight: 700;
-            color: var(--ion-text-color);
-            white-space: nowrap;
-          }
-        }
-      }
-
-      .bill-digest-list {
-        list-style: none;
-        margin: 0;
-        padding: 0;
-
-        li + li {
-          border-top: 1px solid var(--ion-color-light-shade);
-        }
-
-        .bill-digest-row {
-          display: grid;
-          grid-template-columns: 1fr auto auto;
-          grid-template-areas: 'name due amount';
-          align-items: baseline;
-          width: 100%;
-          gap: 0 12px;
-          padding: 8px 4px;
-          background: none;
-          border: none;
-          text-align: left;
-          cursor: pointer;
-
-          .bill-digest-name {
-            grid-area: name;
-            font-size: 0.9rem;
-            font-weight: 500;
-            color: var(--ion-text-color);
-            overflow: hidden;
-            text-overflow: ellipsis;
-            white-space: nowrap;
-          }
-
-          .bill-digest-due {
-            grid-area: due;
-            font-size: 0.8rem;
-            color: var(--ion-color-medium-shade);
-            justify-self: end;
-          }
-
-          .bill-digest-amount {
-            grid-area: amount;
-            font-size: 0.9rem;
-            font-weight: 600;
-            color: var(--ion-text-color);
-            justify-self: end;
-          }
-        }
-      }
-    }
-
-    .invite-actions {
-      margin-top: 12px;
-
-      .invite-actions-loading {
-        display: flex;
-        align-items: center;
-        height: 32px;
-
-        ion-spinner {
-          width: 24px;
-          height: 24px;
-        }
-      }
-
-      .invite-actions-primary {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-
-        ion-button {
-          --padding-start: 20px;
-          --padding-end: 20px;
-          --border-radius: 6px;
-          margin: 0;
-          font-size: 0.8rem;
-          font-weight: 600;
-          letter-spacing: 0.3px;
-          height: 32px;
-        }
-      }
-
-      .invite-actions-block {
-        display: flex;
-        align-items: center;
-        gap: 4px;
-        margin-top: 10px;
-        padding: 0;
-        background: none;
-        border: none;
-        font-size: 0.75rem;
-        color: var(--ion-color-medium);
-        cursor: pointer;
-        transition: color 0.15s ease;
-
-        ion-icon {
-          font-size: 14px;
-        }
-
-        &:hover {
-          color: var(--ion-color-danger);
-        }
-
-        &:active {
-          opacity: 0.7;
-        }
-      }
-    }
-
-    .notification-actioned {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      margin-top: 8px;
-      font-size: 0.8rem;
-      color: var(--ion-color-medium); // Default for legacy "Responded"
-
-      ion-icon {
-        font-size: 16px;
-      }
-
-      &.accepted {
-        color: var(--ion-color-success);
-      }
-
-      &.declined {
-        color: var(--ion-color-danger);
-      }
-    }
-
-    .app-update-actions {
-      margin-top: 12px;
-      padding-bottom: 8px;
-
-      ion-button {
-        --padding-start: 16px;
-        --padding-end: 16px;
-        --border-radius: 6px;
-        margin: 0;
-        font-size: 0.8rem;
-        font-weight: 600;
-        letter-spacing: 0.3px;
-        height: 32px;
-
-        .update-icon {
-          margin-right: 6px;
-          font-size: 16px;
-          color: currentColor;
-        }
       }
     }
   }

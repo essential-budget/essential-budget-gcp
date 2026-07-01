@@ -1,0 +1,151 @@
+/**
+ * NotificationBillBreakdown styles
+ *
+ * Self-contained (no `.notification-item` ancestor dependency) so the same
+ * markup renders correctly inline in the mobile row, in the bell dialog, and in
+ * the desktop detail pane. The `--detail` modifier adds the roomier density the
+ * wide two-pane layout can afford.
+ */
+
+// One block per budget: a header (budget name + that budget's own subtotal)
+// above its bills. Totals are never mixed across budgets.
+.bill-digest {
+  .bill-digest-group {
+    margin-top: 8px;
+
+    .bill-digest-group-header {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      width: 100%;
+      padding: 4px 4px 2px;
+      background: none;
+      border: none;
+      border-bottom: 1px solid var(--ion-color-light-shade);
+      text-align: left;
+      cursor: pointer;
+
+      .bill-digest-budget-name {
+        font-size: 0.8rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.02em;
+        color: var(--ion-color-medium-shade);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .bill-digest-budget-total {
+        font-size: 0.85rem;
+        font-weight: 700;
+        color: var(--ion-text-color);
+        white-space: nowrap;
+      }
+    }
+  }
+
+  .bill-digest-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+
+    li + li {
+      border-top: 1px solid var(--ion-color-light-shade);
+    }
+
+    .bill-digest-row {
+      display: grid;
+      grid-template-columns: 1fr auto auto;
+      grid-template-areas: 'name due amount';
+      align-items: baseline;
+      width: 100%;
+      gap: 0 12px;
+      padding: 8px 4px;
+      background: none;
+      border: none;
+      text-align: left;
+      cursor: pointer;
+
+      .bill-digest-name {
+        grid-area: name;
+        font-size: 0.9rem;
+        font-weight: 500;
+        color: var(--ion-text-color);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .bill-digest-due {
+        grid-area: due;
+        font-size: 0.8rem;
+        color: var(--ion-color-medium-shade);
+        justify-self: end;
+      }
+
+      .bill-digest-amount {
+        grid-area: amount;
+        font-size: 0.9rem;
+        font-weight: 600;
+        color: var(--ion-text-color);
+        justify-self: end;
+      }
+    }
+  }
+}
+
+// Roomy density for the desktop two-pane detail pane. More breathing room
+// between rows, larger type, and pointer affordances (hover) the touch
+// surfaces don't get.
+.bill-digest.bill-digest--detail {
+  margin-top: 12px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 12px 20px;
+  align-items: start;
+
+  .bill-digest-group {
+    margin-top: 0;
+    padding: 12px 14px;
+    border: 1px solid var(--ion-border-color);
+    border-radius: 10px;
+    background: var(--ion-background-color-step-50);
+
+    .bill-digest-group-header {
+      padding: 0 0 8px;
+      gap: 16px;
+
+      .bill-digest-budget-name {
+        font-size: 0.85rem;
+      }
+
+      .bill-digest-budget-total {
+        font-size: 1rem;
+      }
+    }
+  }
+
+  .bill-digest-list .bill-digest-row {
+    padding: 10px 4px;
+    border-radius: 6px;
+    transition: background-color 0.12s ease;
+
+    .bill-digest-name {
+      font-size: 0.95rem;
+    }
+
+    .bill-digest-due {
+      font-size: 0.85rem;
+    }
+
+    .bill-digest-amount {
+      font-size: 0.95rem;
+    }
+
+    &:hover {
+      background: var(--ion-background-color-step-100);
+    }
+  }
+}

@@ -1,0 +1,108 @@
+/**
+ * NotificationActions styles
+ *
+ * Self-contained (no `.notification-item` ancestor dependency) so the action
+ * footer renders identically inline in the mobile row and in the desktop detail
+ * pane. Moved here from NotificationPanel.scss when the actions were extracted.
+ */
+
+.invite-actions {
+  margin-top: 12px;
+
+  .invite-actions-loading {
+    display: flex;
+    align-items: center;
+    height: 32px;
+
+    ion-spinner {
+      width: 24px;
+      height: 24px;
+    }
+  }
+
+  .invite-actions-primary {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+
+    ion-button {
+      --padding-start: 20px;
+      --padding-end: 20px;
+      --border-radius: 6px;
+      margin: 0;
+      font-size: 0.8rem;
+      font-weight: 600;
+      letter-spacing: 0.3px;
+      height: 32px;
+    }
+  }
+
+  .invite-actions-block {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-top: 10px;
+    padding: 0;
+    background: none;
+    border: none;
+    font-size: 0.75rem;
+    color: var(--ion-color-medium);
+    cursor: pointer;
+    transition: color 0.15s ease;
+
+    ion-icon {
+      font-size: 14px;
+    }
+
+    &:hover {
+      color: var(--ion-color-danger);
+    }
+
+    &:active {
+      opacity: 0.7;
+    }
+  }
+}
+
+.notification-actioned {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  font-size: 0.8rem;
+  color: var(--ion-color-medium); // Default for legacy "Responded"
+
+  ion-icon {
+    font-size: 16px;
+  }
+
+  &.accepted {
+    color: var(--ion-color-success);
+  }
+
+  &.declined {
+    color: var(--ion-color-danger);
+  }
+}
+
+.app-update-actions {
+  margin-top: 12px;
+  padding-bottom: 8px;
+
+  ion-button {
+    --padding-start: 16px;
+    --padding-end: 16px;
+    --border-radius: 6px;
+    margin: 0;
+    font-size: 0.8rem;
+    font-weight: 600;
+    letter-spacing: 0.3px;
+    height: 32px;
+
+    .update-icon {
+      margin-right: 6px;
+      font-size: 16px;
+      color: currentColor;
+    }
+  }
+}
