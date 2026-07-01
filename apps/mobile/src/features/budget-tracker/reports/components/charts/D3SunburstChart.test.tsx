@@ -1,6 +1,12 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { render, screen, waitFor } from '@testing-library/react';
 import React from 'react';
+
+// Controls the ChartLayout mock: when true, it simulates ChartLayout measuring
+// the container asynchronously (0x0 on mount, real size after) - the timing that
+// left the sunburst blank until a refresh. Default false = fixed size, so the
+// other tests are unaffected.
+const mockCtl = vi.hoisted(() => ({ lateMeasurement: false }));
 
 // Mock Firebase modules to prevent initialization errors in tests
 vi.mock('firebase/app', () => ({
@@ -19,13 +25,35 @@ vi.mock('firebase/storage', () => ({
 
 // Import component after mocks are set up
 import D3SunburstChart from './D3SunburstChart';
+// The mocked d3 select (see vi.mock('d3-selection') below); the draw path calls
+// it, so we assert on it to prove the chart actually rendered.
+import { select } from 'd3-selection';
 
-// Mock ChartLayout to simplify testing - pass chart and legend to children
-vi.mock('./ChartLayout', () => ({
-  default: ({ chart, legend, isLoading, isEmpty, emptyMessage }: any) => {
-    // Call chart function to get content
-    const chartContent =
-      typeof chart === 'function' ? chart({ width: 400, height: 400 }) : chart;
+// Mock ChartLayout. By default it hands the chart a fixed non-zero size (like the
+// original static mock, so the other tests are unaffected). When
+// mockCtl.lateMeasurement is set, it starts at 0x0 and flips to a real size AFTER
+// mount with no data change - reproducing ChartLayout's async ResizeObserver
+// measurement, the exact condition that used to leave the sunburst blank.
+vi.mock('./ChartLayout', async () => {
+  const { useState, useEffect } = await import('react');
+  const MockChartLayout = ({
+    chart,
+    legend,
+    isLoading,
+    isEmpty,
+    emptyMessage,
+  }: any) => {
+    const [dims, setDims] = useState(
+      mockCtl.lateMeasurement
+        ? { width: 0, height: 0 }
+        : { width: 400, height: 400 },
+    );
+    useEffect(() => {
+      if (mockCtl.lateMeasurement) {
+        setDims({ width: 400, height: 400 });
+      }
+    }, []);
+    const chartContent = typeof chart === 'function' ? chart(dims) : chart;
     return (
       <div
         data-testid="chart-layout"
@@ -37,8 +65,9 @@ vi.mock('./ChartLayout', () => ({
         {legend && <div data-testid="legend-container">{legend}</div>}
       </div>
     );
-  },
-}));
+  };
+  return { default: MockChartLayout };
+});
 
 // Mock TreeLegend - simpler mock that just renders a div
 vi.mock('./d3/TreeLegend', () => ({
@@ -278,6 +307,30 @@ describe('D3SunburstChart', () => {
       );
 
       expect(screen.getByTestId('chart-container')).toBeInTheDocument();
+    });
+  });
+
+  // Regression: the sunburst stayed blank on first open until a refresh because
+  // ChartLayout measures asynchronously (0x0 -> real size) and that size arrival
+  // did not re-run the draw effect. With the DimensionsReporter bridge, the draw
+  // re-runs when the measured size changes, even with no data change.
+  describe('renders after ChartLayout measures asynchronously (no data change)', () => {
+    beforeEach(() => {
+      mockCtl.lateMeasurement = true;
+    });
+    afterEach(() => {
+      mockCtl.lateMeasurement = false;
+    });
+
+    it('draws once the measured size arrives after mount', async () => {
+      render(<D3SunburstChart {...defaultProps} />);
+
+      // On mount ChartLayout hands 0x0 (draw bails). After mount it flips to a
+      // real size with no prop/data change; the fix must re-run the draw. d3
+      // select is only called from the draw path, so a call proves it drew.
+      await waitFor(() => {
+        expect(select).toHaveBeenCalled();
+      });
     });
   });
 });

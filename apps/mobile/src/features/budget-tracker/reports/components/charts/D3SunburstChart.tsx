@@ -1,4 +1,10 @@
-import React, { useEffect, useRef, useState, useMemo } from 'react';
+import React, {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useMemo,
+} from 'react';
 import { select, Selection } from 'd3-selection';
 import { hierarchy, partition } from 'd3-hierarchy';
 import { arc } from 'd3-shape';
@@ -218,6 +224,25 @@ const hierarchyToTreeLegendItem = (
   };
 };
 
+/**
+ * Bridges the size ChartLayout hands to the chart render prop into the parent
+ * chart's state. ChartLayout owns the ResizeObserver and re-renders ITSELF (not
+ * its parent) when it measures, so this tiny child - which lives inside
+ * ChartLayout's subtree - is what notices a size change and pushes it up, which
+ * re-runs the draw effect. Without it, a ref write from the render prop never
+ * re-triggered the draw, leaving the chart blank until an unrelated dep changed
+ * (the "renders only after refresh" race). Renders nothing.
+ */
+const DimensionsReporter: React.FC<{
+  dimensions: { width: number; height: number };
+  onChange: (dimensions: { width: number; height: number }) => void;
+}> = ({ dimensions, onChange }) => {
+  useEffect(() => {
+    onChange(dimensions);
+  }, [dimensions.width, dimensions.height, onChange]);
+  return null;
+};
+
 const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
   data,
   onSegmentClick,
@@ -239,7 +264,22 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
 }) => {
   const svgRef = useRef<SVGSVGElement>(null);
   const rootRef = useRef<any>(null);
-  const dimensionsRef = useRef({ width: 0, height: 0 });
+  // Measured size, delivered by ChartLayout through the render prop and bridged
+  // into state by <DimensionsReporter> (below). This must be state, not a ref:
+  // ChartLayout re-renders itself (not this component) when it measures, so a
+  // ref write would never re-run the draw effect.
+  const [measuredDimensions, setMeasuredDimensions] = useState({
+    width: 0,
+    height: 0,
+  });
+  const handleMeasuredDimensions = useCallback(
+    (dims: { width: number; height: number }) => {
+      setMeasuredDimensions((prev) =>
+        prev.width === dims.width && prev.height === dims.height ? prev : dims,
+      );
+    },
+    [],
+  );
   const [partitionedData, setPartitionedData] =
     useState<HierarchyNode<SunburstNode> | null>(null);
   const [pathSelection, setPathSelection] = useState<any>(null);
@@ -276,7 +316,7 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
   );
 
   useEffect(() => {
-    const dimensions = dimensionsRef.current;
+    const dimensions = measuredDimensions;
     if (!svgRef.current || dimensions.width === 0) return;
 
     // Clear previous content first (before data check to remove stale segments)
@@ -633,6 +673,7 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
     });
   }, [
     data,
+    measuredDimensions,
     onSegmentClick,
     onSegmentDoubleClick,
     formatValue,
@@ -722,15 +763,8 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
 
   // Render chart content
   const renderChartContent = (dims: { width: number; height: number }) => {
-    // Update dimensions ref directly (without state update to avoid re-render shifts)
-    if (
-      dims.width !== dimensionsRef.current.width ||
-      dims.height !== dimensionsRef.current.height
-    ) {
-      dimensionsRef.current = { width: dims.width, height: dims.height };
-    }
-
-    // Use passed dimensions directly instead of state to prevent re-render shifts
+    // Size the SVG straight from the passed dimensions; <DimensionsReporter>
+    // (below) mirrors them into state so the draw effect re-runs on resize.
     const chartWidth = dims.width;
     const chartHeight = dims.height;
 
@@ -742,6 +776,10 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
           position: 'relative',
         }}
       >
+        <DimensionsReporter
+          dimensions={dims}
+          onChange={handleMeasuredDimensions}
+        />
         {/* Scroll container for zoom */}
         <div
           ref={zoomContainerRef}
