@@ -35,7 +35,7 @@ vi.mock('@/services/api/entities/PushApiService', () => ({
   },
 }));
 
-import { usePushToken } from './usePushToken';
+import { usePushToken, TOKEN_FETCH_TIMEOUT_MS } from './usePushToken';
 
 const fakeRegistration = { kind: 'sw-registration' };
 
@@ -58,7 +58,10 @@ function stubNotification(
 
 function stubServiceWorker() {
   Object.defineProperty(navigator, 'serviceWorker', {
-    value: { ready: Promise.resolve(fakeRegistration) },
+    value: {
+      ready: Promise.resolve(fakeRegistration),
+      getRegistration: vi.fn(async () => fakeRegistration),
+    },
     configurable: true,
   });
 }
@@ -91,6 +94,7 @@ describe('usePushToken', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     stubServiceWorker();
+    vi.stubEnv('VITE_FIREBASE_VAPID_KEY', 'test-vapid-key');
     mockIsSupported.mockResolvedValue(true);
     mockGetToken.mockResolvedValue('fcm-token-1');
     mockRegisterToken.mockResolvedValue(undefined);
@@ -98,7 +102,34 @@ describe('usePushToken', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
     Reflect.deleteProperty(navigator, 'permissions');
+  });
+
+  it('detects push as supported when APIs, FCM, VAPID, and a registered SW are present', async () => {
+    stubNotification('default');
+    const { result } = renderHook(() => usePushToken());
+    await waitFor(() => expect(result.current.pushSupported).toBe(true));
+  });
+
+  it('detects push as unsupported when no service worker is registered', async () => {
+    stubNotification('default');
+    Object.defineProperty(navigator, 'serviceWorker', {
+      value: {
+        ready: Promise.resolve(fakeRegistration),
+        getRegistration: vi.fn(async () => undefined),
+      },
+      configurable: true,
+    });
+    const { result } = renderHook(() => usePushToken());
+    await waitFor(() => expect(result.current.pushSupported).toBe(false));
+  });
+
+  it('detects push as unsupported when FCM is not supported in this browser', async () => {
+    stubNotification('default');
+    mockIsSupported.mockResolvedValue(false);
+    const { result } = renderHook(() => usePushToken());
+    await waitFor(() => expect(result.current.pushSupported).toBe(false));
   });
 
   it('reports unsupported when the Notification API is missing', async () => {
@@ -167,6 +198,38 @@ describe('usePushToken', () => {
     consoleSpy.mockRestore();
   });
 
+  it('recovers to failed (not stuck enabling) when the service worker never becomes ready', async () => {
+    vi.useFakeTimers();
+    try {
+      stubNotification('default', 'granted');
+      // SW ready never resolves — mirrors a dev server with no registered SW,
+      // the case that used to hang enablePush and wedge the toggle disabled.
+      Object.defineProperty(navigator, 'serviceWorker', {
+        value: { ready: new Promise<never>(() => {}) },
+        configurable: true,
+      });
+      const consoleSpy = vi
+        .spyOn(console, 'error')
+        .mockImplementation(() => {});
+      const { result } = renderHook(() => usePushToken());
+
+      let outcome = '';
+      await act(async () => {
+        const pending = result.current.enablePush();
+        await vi.advanceTimersByTimeAsync(TOKEN_FETCH_TIMEOUT_MS + 10);
+        outcome = await pending;
+      });
+
+      expect(outcome).toBe('failed');
+      // The toggle reads isEnabling for its disabled state; it must reset.
+      expect(result.current.isEnabling).toBe(false);
+      expect(mockRegisterToken).not.toHaveBeenCalled();
+      consoleSpy.mockRestore();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('returns failed when FCM is unsupported in this browser', async () => {
     stubNotification('granted');
     mockIsSupported.mockResolvedValue(false);
@@ -193,12 +256,10 @@ describe('usePushToken', () => {
 
   it('never prompts or registers on mount when permission was not granted', async () => {
     const { requestPermission } = stubNotification('default');
-    renderHook(() => usePushToken());
+    const { result } = renderHook(() => usePushToken());
 
-    await act(async () => {
-      await Promise.resolve();
-      await Promise.resolve();
-    });
+    // Let the mount effects (incl. the support probe) settle.
+    await waitFor(() => expect(result.current.pushSupported).not.toBeNull());
 
     expect(requestPermission).not.toHaveBeenCalled();
     expect(mockRegisterToken).not.toHaveBeenCalled();
@@ -242,6 +303,9 @@ describe('usePushToken', () => {
       window.dispatchEvent(new Event('focus'));
     });
     expect(result.current.permission).toBe('default');
+
+    // Flush the async support probe so its state update stays wrapped in act.
+    await waitFor(() => expect(result.current.pushSupported).not.toBeNull());
   });
 
   it('syncs exactly once when several observers report the same grant', async () => {

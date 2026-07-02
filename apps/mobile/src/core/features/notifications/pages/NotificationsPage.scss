@@ -122,11 +122,31 @@
     --background-focused: transparent;
   }
 
-  // Center the single-column list on mid-width desktops so it doesn't stretch
-  // into a wall of dead space before the split kicks in.
-  .notification-list--single {
-    max-width: 820px;
+  // Constrain the whole content to a centered column so nothing sprawls edge to
+  // edge on desktop. Single-column gets a reading width (so a sparse row no
+  // longer flings its title and timestamp to opposite edges); the two-pane
+  // split gets a wider cap. Narrow (mobile) viewports fall under both and fill
+  // the width.
+  .notifications-shell {
+    width: 100%;
     margin-inline: auto;
+
+    &.is-single {
+      max-width: 720px;
+    }
+
+    &.is-split {
+      max-width: 1400px;
+    }
+  }
+
+  // Inset the single-column list to line up with the reminder card, but only
+  // once the reading column actually constrains the width (>= the 720px shell
+  // cap). On phone screens the list stays full-bleed edge to edge.
+  @media (min-width: 720px) {
+    .notification-list--single {
+      margin-inline: 16px;
+    }
   }
 }
 
@@ -134,12 +154,11 @@
 // Desktop two-pane master/detail layout
 // ---------------------------------------------------------------------------
 .notifications-page-content {
+  // Width + centering are handled by .notifications-shell.is-split.
   .notifications-split {
     display: flex;
     align-items: flex-start;
     gap: 24px;
-    max-width: 1400px;
-    margin: 0 auto;
     padding: 8px 16px 24px;
   }
 
@@ -155,6 +174,15 @@
 
     .notification-list {
       padding: 0;
+      // Section labels (Unread / Earlier) float above the cards rather than
+      // sitting on a full-width bar, keeping the pane clean.
+      ion-item-divider {
+        --background: transparent;
+        --color: var(--ion-color-medium);
+        --padding-start: 6px;
+        min-height: 28px;
+        margin-top: 4px;
+      }
     }
   }
 
@@ -163,35 +191,41 @@
     min-width: 0;
   }
 
-  // Compact selectable left-pane row
+  // Compact selectable left-pane row. Flat (square corners, thin separator);
+  // selection is a uniform fill so no edge reads heavier than another.
   .notification-list-item {
     --padding-start: 12px;
     --padding-end: 12px;
-    --padding-top: 10px;
-    --padding-bottom: 10px;
+    --padding-top: 6px;
+    --padding-bottom: 6px;
     --min-height: auto;
     --background: transparent;
-    --border-radius: 8px;
-    border-radius: 8px;
+    --border-radius: 0;
+    border-bottom: 1px solid var(--ion-border-color);
     cursor: pointer;
+    transition: background-color 0.12s ease;
 
     &.unread:not(.selected) {
-      --background: rgba(var(--ion-color-primary-rgb), 0.06);
+      --background: rgba(var(--ion-color-primary-rgb), 0.05);
     }
 
     &:hover:not(.selected) {
       --background: var(--ion-background-color-step-100);
     }
 
+    // Uniform selected fill, no border or accent bar (an asymmetric edge looked
+    // lopsided).
     &.selected {
-      --background: rgba(var(--ion-color-primary-rgb), 0.14);
+      --background: rgba(var(--ion-color-primary-rgb), 0.18);
     }
 
     .notification-list-item-icon {
       font-size: 20px;
       margin-right: 10px;
       align-self: flex-start;
-      margin-top: 6px;
+      // Match the label's top padding (12px) so the icon top lines up with the
+      // title rather than floating above it.
+      margin-top: 14px;
       color: var(--ion-color-medium);
     }
 
@@ -199,17 +233,35 @@
       color: var(--ion-color-primary);
     }
 
+    &.read .notification-list-item-title {
+      font-weight: 500;
+    }
+
     .notification-list-item-content {
       margin: 0;
+      // Vertical breathing room applied on the label itself. The ion-item
+      // --padding-top/bottom vars proved unreliable here (the row height stayed
+      // put), so pad the real element instead.
+      padding-block: 12px;
 
       .notification-list-item-header {
         display: flex;
         align-items: center;
-        justify-content: space-between;
-        gap: 8px;
+        gap: 6px;
+        margin-bottom: 5px;
+      }
+
+      .notification-list-item-dot {
+        flex-shrink: 0;
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--ion-color-primary);
       }
 
       .notification-list-item-title {
+        flex: 1;
+        min-width: 0;
         margin: 0;
         font-size: 0.9rem;
         font-weight: 600;
@@ -219,16 +271,15 @@
         white-space: nowrap;
       }
 
-      .notification-list-item-dot {
+      .notification-list-item-time {
         flex-shrink: 0;
-        width: 8px;
-        height: 8px;
-        border-radius: 50%;
-        background: var(--ion-color-primary);
+        font-size: 0.7rem;
+        color: var(--ion-color-medium);
+        white-space: nowrap;
       }
 
       .notification-list-item-desc {
-        margin: 4px 0 0;
+        margin: 0;
         font-size: 0.8rem;
         color: var(--ion-color-medium-shade);
         line-height: 1.35;
@@ -238,18 +289,14 @@
         -webkit-box-orient: vertical;
         overflow: hidden;
       }
-
-      .notification-list-item-time {
-        display: block;
-        margin-top: 4px;
-        font-size: 0.7rem;
-        color: var(--ion-color-medium);
-      }
     }
   }
 
-  // Right-pane detail
+  // Right-pane detail. Cap the content so a sparse notification doesn't stretch
+  // its text across a very wide pane; the bill-digest card grid still gets room
+  // for up to three columns.
   .notification-detail {
+    max-width: 1000px;
     padding: 8px 4px 24px;
 
     &.notification-detail--empty {

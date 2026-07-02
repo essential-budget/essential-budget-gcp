@@ -38,7 +38,7 @@ const NotificationListItem: React.FC<NotificationListItemProps> = ({
       className={`notification-list-item ${isRead ? 'read' : 'unread'}${
         isSelected ? ' selected' : ''
       }`}
-      lines="full"
+      lines="none"
       button
       detail={false}
       onClick={() => onSelect(notification.id)}
@@ -50,9 +50,6 @@ const NotificationListItem: React.FC<NotificationListItemProps> = ({
       />
       <IonLabel className="notification-list-item-content">
         <div className="notification-list-item-header">
-          <h3 className="notification-list-item-title">
-            {getNotificationTitle(notification)}
-          </h3>
           {!isRead && (
             <span
               className="notification-list-item-dot"
@@ -60,11 +57,14 @@ const NotificationListItem: React.FC<NotificationListItemProps> = ({
               role="img"
             />
           )}
+          <h3 className="notification-list-item-title">
+            {getNotificationTitle(notification)}
+          </h3>
+          <IonNote className="notification-list-item-time">{timeAgo}</IonNote>
         </div>
         <p className="notification-list-item-desc">
           {getNotificationDescription(notification)}
         </p>
-        <IonNote className="notification-list-item-time">{timeAgo}</IonNote>
       </IonLabel>
     </IonItem>
   );

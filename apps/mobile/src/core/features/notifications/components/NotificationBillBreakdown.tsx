@@ -36,6 +36,14 @@ const NotificationBillBreakdown: React.FC<NotificationBillBreakdownProps> = ({
     navigate(`/tracker/budget/${budgetId}/planner`);
   };
 
+  // Deep-link to the specific occurrence so the planner selects and scrolls to
+  // that row (PlannerPage resolves itemId + dueDate to the matching event).
+  const goToBill = (bill: BillDueDigestData['bills'][number]) => {
+    navigate(
+      `/tracker/budget/${bill.budgetId}/planner?itemId=${bill.itemId}&dueDate=${bill.dueDate}`,
+    );
+  };
+
   return (
     <div
       className={`bill-digest${variant === 'detail' ? ' bill-digest--detail' : ''}`}
@@ -63,7 +71,7 @@ const NotificationBillBreakdown: React.FC<NotificationBillBreakdownProps> = ({
                   className="bill-digest-row"
                   onClick={(e) => {
                     e.stopPropagation();
-                    goToBudget(bill.budgetId);
+                    goToBill(bill);
                   }}
                 >
                   <span className="bill-digest-name">{bill.itemName}</span>

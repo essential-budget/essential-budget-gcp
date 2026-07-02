@@ -50,7 +50,7 @@ import {
 import { DateUtils } from '@my-eb-app/shared';
 import { ApiUserRepository } from '@/core/features/user-account/repositories/ApiUserRepository';
 import { useBudgetPermission } from '@/features/budget-tracker/hooks/useBudgetPermission';
-import { useHistory, useParams } from 'react-router-dom';
+import { useHistory, useLocation, useParams } from 'react-router-dom';
 import { useApiRequest } from '@/core/hooks/useApiRequest';
 import { ROUTES } from '@/core/features/app/Routes';
 import { subscriptionService } from '@/core/features/subscription/services/SubscriptionService';
@@ -112,6 +112,7 @@ const PlannerPage: React.FC = () => {
   const { canUsePlaid: isPlaidAvailable } = usePlaidAccess();
   const setConfig = useSetAppHeaderConfig();
   const history = useHistory();
+  const location = useLocation();
   const { budgetId, viewMode: viewModeParam } = useParams<RouteParams>();
 
   // URL is the source of truth for view mode (like ChartsPage pattern)
@@ -202,6 +203,43 @@ const PlannerPage: React.FC = () => {
       }, 100);
     }
   }, [viewMode, selectedItemEvent]);
+
+  // Deep-link selection: when the planner is opened with ?itemId=&dueDate= (for
+  // example from a "Bills Due Soon" notification tapping a specific bill), select
+  // that item's occurrence once events have loaded. Occurrence ids are
+  // itemId-scheduleId-position, so resolve the match by itemId + due date rather
+  // than reconstructing the id. Keyed on the query string so a later, different
+  // deep-link re-selects even if this page instance stays mounted; a target is
+  // only marked handled once it actually matches (events load asynchronously).
+  const appliedDeepLinkRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (appliedDeepLinkRef.current === location.search) return;
+
+    const params = new URLSearchParams(location.search);
+    const targetItemId = params.get('itemId');
+    const targetDueDate = params.get('dueDate');
+    if (!targetItemId || !targetDueDate) {
+      appliedDeepLinkRef.current = location.search; // no target on this route
+      return;
+    }
+
+    const targetTime = DateUtils.toDateAtNoon(targetDueDate).getTime();
+    const match = filteredPlannerEvents.find(
+      (event) =>
+        event.item?.id === targetItemId &&
+        DateUtils.toDateAtNoon(event.dueOn).getTime() === targetTime,
+    );
+    if (!match) return; // events may still be loading — retry on the next update
+
+    appliedDeepLinkRef.current = location.search;
+    budgetTrackerService.selectItemEvent(match);
+    setShouldScrollToSelection(true);
+    if (viewMode === 'calendar') {
+      // Let the calendar mount before navigating (mirrors the view-switch effect).
+      const eventDate = DateUtils.toDateAtNoon(match.dueOn);
+      setTimeout(() => calendarRef.current?.gotoDate(eventDate), 100);
+    }
+  }, [location.search, filteredPlannerEvents, viewMode, budgetTrackerService]);
 
   // Extract totals signature to use as stable dependency
   // Only changes when accounts are added/removed, not when headers change

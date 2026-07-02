@@ -131,128 +131,135 @@ const NotificationsPage: React.FC = () => {
     <IonPage>
       <AppHeader featureName="Notifications" />
       <IonContent className="notifications-page-content">
-        {/* Header with actions */}
-        <div className="notifications-page-header">
-          <div className="header-info">
+        {/* Constrain content to a centered column so it never sprawls edge to
+            edge on desktop: a reading column when single-column, a wider cap
+            for the two-pane split. */}
+        <div
+          className={`notifications-shell ${showSplit ? 'is-split' : 'is-single'}`}
+        >
+          {/* Header with actions */}
+          <div className="notifications-page-header">
+            <div className="header-info">
+              {unreadCount > 0 && (
+                <span className="unread-count">{unreadCount} unread</span>
+              )}
+            </div>
             {unreadCount > 0 && (
-              <span className="unread-count">{unreadCount} unread</span>
+              <IonButton
+                fill="clear"
+                size="small"
+                onClick={handleMarkAllAsRead}
+                className="mark-all-read-button"
+              >
+                <Icon ionIcon={checkmarkDoneOutline} slot="start" />
+                Mark all read
+              </IonButton>
             )}
           </div>
-          {unreadCount > 0 && (
-            <IonButton
-              fill="clear"
-              size="small"
-              onClick={handleMarkAllAsRead}
-              className="mark-all-read-button"
-            >
-              <Icon ionIcon={checkmarkDoneOutline} slot="start" />
-              Mark all read
-            </IonButton>
+
+          {/* Settings live on the Settings page (Notifications card); this
+            modal mount serves the discovery card's shortcut only. */}
+          <NotificationSettingsModal
+            isOpen={isSettingsOpen}
+            onClose={() => setIsSettingsOpen(false)}
+          />
+
+          <BillReminderDiscoveryCard
+            onOpenSettings={() => setIsSettingsOpen(true)}
+          />
+
+          {/* Loading state - shown only when notifications haven't loaded yet */}
+          {notifications === null && (
+            <div className="notification-loading">
+              <IonSpinner name="dots" />
+              <p>Loading notifications...</p>
+            </div>
+          )}
+
+          {/* Empty state */}
+          {notifications !== null && notifications.length === 0 && (
+            <div className="notification-empty">
+              <h3>No notifications</h3>
+              <p>You're all caught up! New notifications will appear here.</p>
+            </div>
+          )}
+
+          {/* Bulk invite actions */}
+          {pendingInvites.length >= 2 && !isBulkLoading && (
+            <div className="bulk-invite-actions">
+              <IonButton
+                fill="solid"
+                size="small"
+                color="success"
+                onClick={handleAcceptAll}
+              >
+                <Icon
+                  ionIcon={checkmarkCircleOutline}
+                  slot="start"
+                  color="var(--ion-color-success-contrast)"
+                />
+                Accept All ({pendingInvites.length})
+              </IonButton>
+              <IonButton
+                fill="outline"
+                size="small"
+                color="medium"
+                onClick={handleDeclineAll}
+              >
+                <Icon
+                  ionIcon={closeCircleOutline}
+                  slot="start"
+                  color="var(--ion-color-medium)"
+                />
+                Decline All
+              </IonButton>
+            </div>
+          )}
+
+          {isBulkLoading && (
+            <div className="bulk-loading">
+              <IonSpinner name="dots" />
+            </div>
+          )}
+
+          {/* Two-pane master/detail on wide viewports */}
+          {showSplit && (
+            <div className="notifications-split">
+              <div className="notifications-list-pane">
+                <IonList className="notification-list">
+                  {renderSections((notification) => (
+                    <NotificationListItem
+                      key={notification.id}
+                      notification={notification}
+                      isSelected={notification.id === selectedId}
+                      onSelect={handleSelect}
+                    />
+                  ))}
+                </IonList>
+              </div>
+              <div className="notifications-detail-pane">
+                <NotificationDetail
+                  notification={selected}
+                  onRespond={handleRespond}
+                />
+              </div>
+            </div>
+          )}
+
+          {/* Single-column inline list on narrow viewports */}
+          {hasNotifications && !showSplit && (
+            <IonList className="notification-list notification-list--single">
+              {renderSections((notification) => (
+                <NotificationItem
+                  key={notification.id}
+                  notification={notification}
+                  onRespond={handleRespond}
+                  onMarkAsRead={handleMarkAsRead}
+                />
+              ))}
+            </IonList>
           )}
         </div>
-
-        {/* Settings live on the Settings page (Notifications card); this
-            modal mount serves the discovery card's shortcut only. */}
-        <NotificationSettingsModal
-          isOpen={isSettingsOpen}
-          onClose={() => setIsSettingsOpen(false)}
-        />
-
-        <BillReminderDiscoveryCard
-          onOpenSettings={() => setIsSettingsOpen(true)}
-        />
-
-        {/* Loading state - shown only when notifications haven't loaded yet */}
-        {notifications === null && (
-          <div className="notification-loading">
-            <IonSpinner name="dots" />
-            <p>Loading notifications...</p>
-          </div>
-        )}
-
-        {/* Empty state */}
-        {notifications !== null && notifications.length === 0 && (
-          <div className="notification-empty">
-            <h3>No notifications</h3>
-            <p>You're all caught up! New notifications will appear here.</p>
-          </div>
-        )}
-
-        {/* Bulk invite actions */}
-        {pendingInvites.length >= 2 && !isBulkLoading && (
-          <div className="bulk-invite-actions">
-            <IonButton
-              fill="solid"
-              size="small"
-              color="success"
-              onClick={handleAcceptAll}
-            >
-              <Icon
-                ionIcon={checkmarkCircleOutline}
-                slot="start"
-                color="var(--ion-color-success-contrast)"
-              />
-              Accept All ({pendingInvites.length})
-            </IonButton>
-            <IonButton
-              fill="outline"
-              size="small"
-              color="medium"
-              onClick={handleDeclineAll}
-            >
-              <Icon
-                ionIcon={closeCircleOutline}
-                slot="start"
-                color="var(--ion-color-medium)"
-              />
-              Decline All
-            </IonButton>
-          </div>
-        )}
-
-        {isBulkLoading && (
-          <div className="bulk-loading">
-            <IonSpinner name="dots" />
-          </div>
-        )}
-
-        {/* Two-pane master/detail on wide viewports */}
-        {showSplit && (
-          <div className="notifications-split">
-            <div className="notifications-list-pane">
-              <IonList className="notification-list">
-                {renderSections((notification) => (
-                  <NotificationListItem
-                    key={notification.id}
-                    notification={notification}
-                    isSelected={notification.id === selectedId}
-                    onSelect={handleSelect}
-                  />
-                ))}
-              </IonList>
-            </div>
-            <div className="notifications-detail-pane">
-              <NotificationDetail
-                notification={selected}
-                onRespond={handleRespond}
-              />
-            </div>
-          </div>
-        )}
-
-        {/* Single-column inline list on narrow viewports */}
-        {hasNotifications && !showSplit && (
-          <IonList className="notification-list notification-list--single">
-            {renderSections((notification) => (
-              <NotificationItem
-                key={notification.id}
-                notification={notification}
-                onRespond={handleRespond}
-                onMarkAsRead={handleMarkAsRead}
-              />
-            ))}
-          </IonList>
-        )}
       </IonContent>
     </IonPage>
   );

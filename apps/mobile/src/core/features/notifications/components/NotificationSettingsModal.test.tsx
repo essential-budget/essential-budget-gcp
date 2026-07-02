@@ -100,11 +100,13 @@ const defaultPrefs = {
 function mockPushToken(
   overrides: Partial<{
     permission: string;
+    pushSupported: boolean | null;
     isEnabling: boolean;
   }> = {},
 ) {
   mockUsePushToken.mockReturnValue({
     permission: 'default',
+    pushSupported: true,
     isEnabling: false,
     enablePush: mockEnablePush,
     disablePushOnThisDevice: vi.fn(),
@@ -128,6 +130,18 @@ describe('NotificationSettingsModal', () => {
       promptInstall: vi.fn(),
     });
     mockUpdatePrefs.mockResolvedValue(defaultPrefs);
+  });
+
+  it('hides the push options and shows a not-available note when push is unsupported', () => {
+    mockPushToken({ pushSupported: false });
+    const { getByText, queryByText, queryAllByText } = render(
+      <NotificationSettingsModal isOpen onClose={vi.fn()} />,
+    );
+
+    expect(getByText('Not available on this device')).toBeInTheDocument();
+    // The enable toggle and the per-type push rows are gone.
+    expect(queryByText('Enable on this device')).not.toBeInTheDocument();
+    expect(queryAllByText('Also send a push notification')).toHaveLength(0);
   });
 
   it('renders per-type alert rows from the channel matrix', () => {

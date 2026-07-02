@@ -113,7 +113,7 @@ const NotificationSettingsModal: React.FC<NotificationSettingsModalProps> = ({
   onClose,
 }) => {
   const { prefs, updatePrefs } = useNotifications();
-  const { permission, isEnabling, enablePush } = usePushToken();
+  const { permission, pushSupported, isEnabling, enablePush } = usePushToken();
   const { platform, isInstalled } = usePWAInstall();
   const { presentError } = useAppToast();
 
@@ -151,7 +151,12 @@ const NotificationSettingsModal: React.FC<NotificationSettingsModalProps> = ({
 
   // iOS Safari only supports web push for installed PWAs.
   const needsInstallFirst = platform === 'ios' && !isInstalled;
-  const pushAvailable = permission !== 'unsupported' && !needsInstallFirst;
+  // pushSupported is null while detecting; treat only an explicit true as
+  // available so the toggle stays disabled until we know push can work.
+  const pushAvailable =
+    pushSupported === true &&
+    permission !== 'unsupported' &&
+    !needsInstallFirst;
   const pushActive = pushEnabled && permission === 'granted';
 
   const effectiveChannels = useMemo(() => {
@@ -239,6 +244,16 @@ const NotificationSettingsModal: React.FC<NotificationSettingsModalProps> = ({
               </p>
             </IonLabel>
           </IonItem>
+        ) : pushSupported === false ? (
+          <IonItem lines="none">
+            <IonLabel className="ion-text-wrap">
+              <h3>Not available on this device</h3>
+              <p>
+                This browser doesn&apos;t support push notifications.
+                You&apos;ll still see every alert on the notifications page.
+              </p>
+            </IonLabel>
+          </IonItem>
         ) : (
           <>
             <IonItem lines={permission === 'denied' ? 'none' : 'full'}>
@@ -295,9 +310,11 @@ const NotificationSettingsModal: React.FC<NotificationSettingsModalProps> = ({
           if (!label) return null;
           const defaults = NOTIFICATION_CHANNEL_DEFAULTS[type];
           const effective = effectiveChannels.get(type);
+          // Hide the per-type push row when push can't work on this device.
+          const showPushRow = !!defaults?.push && pushSupported !== false;
           return (
             <React.Fragment key={type}>
-              <IonItem lines={defaults?.push ? 'none' : 'full'}>
+              <IonItem lines={showPushRow ? 'none' : 'full'}>
                 <IonLabel className="ion-text-wrap">
                   <h3>{label.title}</h3>
                   <p>{label.description}</p>
@@ -311,7 +328,7 @@ const NotificationSettingsModal: React.FC<NotificationSettingsModalProps> = ({
                   }
                 />
               </IonItem>
-              {defaults?.push && (
+              {showPushRow && (
                 <IonItem>
                   <IonLabel className="ion-text-wrap">
                     <p>Also send a push notification</p>
@@ -338,6 +355,7 @@ const NotificationSettingsModal: React.FC<NotificationSettingsModalProps> = ({
         <IonItem>
           <IonLabel>Frequency</IonLabel>
           <IonSelect
+            slot="end"
             value={digestFrequency}
             onIonChange={(e) =>
               setDigestFrequency(e.detail.value as DigestFrequency)
@@ -354,6 +372,7 @@ const NotificationSettingsModal: React.FC<NotificationSettingsModalProps> = ({
           <IonItem>
             <IonLabel>Day of week</IonLabel>
             <IonSelect
+              slot="end"
               value={digestWeekday}
               onIonChange={(e) => setDigestWeekday(Number(e.detail.value))}
               interface="popover"
@@ -384,6 +403,7 @@ const NotificationSettingsModal: React.FC<NotificationSettingsModalProps> = ({
         <IonItem>
           <IonLabel>Delivery time</IonLabel>
           <IonSelect
+            slot="end"
             value={deliveryHour}
             onIonChange={(e) => setDeliveryHour(Number(e.detail.value))}
             interface="popover"

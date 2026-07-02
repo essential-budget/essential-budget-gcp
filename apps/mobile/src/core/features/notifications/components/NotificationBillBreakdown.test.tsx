@@ -57,9 +57,17 @@ describe('NotificationBillBreakdown', () => {
     expect(screen.getAllByText('$24.12')).toHaveLength(2);
   });
 
-  it('deep-links to the budget planner when a bill row is clicked', () => {
+  it('deep-links a bill row to that occurrence (itemId + dueDate) in the planner', () => {
     render(<NotificationBillBreakdown bills={bills} />);
     fireEvent.click(screen.getByText('Rent'));
+    expect(mockNavigate).toHaveBeenCalledWith(
+      '/tracker/budget/b1/planner?itemId=i2&dueDate=2026-07-01',
+    );
+  });
+
+  it('links a budget group header to the planner without a selection', () => {
+    render(<NotificationBillBreakdown bills={bills} />);
+    fireEvent.click(screen.getByText('WF2'));
     expect(mockNavigate).toHaveBeenCalledWith('/tracker/budget/b1/planner');
   });
 

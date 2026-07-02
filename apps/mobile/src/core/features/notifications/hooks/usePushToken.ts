@@ -50,6 +50,14 @@ export type EnablePushOutcome =
 export interface UsePushTokenResult {
   /** Current OS permission, observed live, or 'unsupported'. */
   permission: PushPermissionState;
+  /**
+   * Whether this device/browser can actually do push right now: the APIs
+   * exist, FCM is supported, the VAPID key is configured, AND a service worker
+   * is registered (without one `getToken()` hangs). `null` until the async
+   * check resolves. When false, the UI should hide the push options rather than
+   * offer a toggle that can only time out.
+   */
+  pushSupported: boolean | null;
   /** True while enablePush() is running. */
   isEnabling: boolean;
   /**
@@ -68,26 +76,79 @@ function getPermission(): PushPermissionState {
   return Notification.permission;
 }
 
+/**
+ * Time budget for acquiring an FCM token. `navigator.serviceWorker.ready`
+ * NEVER resolves when no service worker is active (e.g. a dev server without
+ * the PWA SW registered), and `getToken()` can stall too. Without a bound the
+ * caller (`enablePush`) hangs, `isEnabling` stays true, and the settings toggle
+ * is wedged off-and-disabled with no error. Ten seconds is well beyond a real
+ * fetch yet still recovers the UI.
+ */
+export const TOKEN_FETCH_TIMEOUT_MS = 10_000;
+
+/** Reject if `promise` has not settled within `ms`; clears its own timer. */
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => reject(new Error('Timed out')), ms);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
 async function fetchToken(): Promise<string | null> {
   if (!(await isSupported())) {
     return null;
   }
-  const registration = await navigator.serviceWorker.ready;
-  const messaging = getMessaging(app);
+  try {
+    const registration = await withTimeout(
+      navigator.serviceWorker.ready,
+      TOKEN_FETCH_TIMEOUT_MS,
+    );
+    const messaging = getMessaging(app);
 
-  // Foreground messages: deliberate no-op subscriber (see docblock).
-  onMessage(messaging, () => {});
+    // Foreground messages: deliberate no-op subscriber (see docblock).
+    onMessage(messaging, () => {});
 
-  const token = await getToken(messaging, {
-    vapidKey: import.meta.env.VITE_FIREBASE_VAPID_KEY,
-    serviceWorkerRegistration: registration,
-  });
-  return token || null;
+    const token = await withTimeout(
+      getToken(messaging, {
+        vapidKey: import.meta.env.VITE_FIREBASE_VAPID_KEY,
+        serviceWorkerRegistration: registration,
+      }),
+      TOKEN_FETCH_TIMEOUT_MS,
+    );
+    return token || null;
+  } catch (error) {
+    // A hung or failed SW/token fetch must not wedge the UI: callers treat a
+    // null token as "couldn't enable push" (toast) and reset isEnabling.
+    console.error('[usePushToken] Token fetch failed or timed out:', error);
+    return null;
+  }
+}
+
+/**
+ * Whether push can actually work here, checked once when the settings UI
+ * mounts. Beyond the Notification + service worker APIs existing, FCM must be
+ * supported in this browser, the VAPID key configured, and a service worker
+ * actually registered — a live registration is required or `getToken()` hangs
+ * (see fetchToken / the 10s timeout). Lets unsupported devices hide the push
+ * options instead of offering a toggle that only times out.
+ */
+async function detectPushSupport(): Promise<boolean> {
+  if (getPermission() === 'unsupported') return false;
+  if (!import.meta.env.VITE_FIREBASE_VAPID_KEY) return false;
+  try {
+    if (!(await isSupported())) return false;
+    const registration = await navigator.serviceWorker.getRegistration();
+    return !!registration;
+  } catch {
+    return false;
+  }
 }
 
 export function usePushToken(): UsePushTokenResult {
   const [permission, setPermission] =
     useState<PushPermissionState>(getPermission);
+  const [pushSupported, setPushSupported] = useState<boolean | null>(null);
   const [isEnabling, setIsEnabling] = useState(false);
   const lastTokenRef = useRef<string | null>(null);
   const syncedRef = useRef(false);
@@ -145,6 +206,18 @@ export function usePushToken(): UsePushTokenResult {
       console.error('[usePushToken] Token re-sync failed:', error);
     });
   }, [syncToken]);
+
+  // Detect whether push can actually work here (see detectPushSupport). Runs
+  // once; consumers hide the push options when this resolves false.
+  useEffect(() => {
+    let cancelled = false;
+    detectPushSupport().then((ok) => {
+      if (!cancelled) setPushSupported(ok);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // Observe the OS permission live (see docblock).
   useEffect(() => {
@@ -224,5 +297,11 @@ export function usePushToken(): UsePushTokenResult {
     }
   }, []);
 
-  return { permission, isEnabling, enablePush, disablePushOnThisDevice };
+  return {
+    permission,
+    pushSupported,
+    isEnabling,
+    enablePush,
+    disablePushOnThisDevice,
+  };
 }
