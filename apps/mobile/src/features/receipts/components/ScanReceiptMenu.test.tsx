@@ -103,6 +103,22 @@ it('hides the camera options on a phone with no camera', () => {
   expect(screen.getByText('Upload File or PDF')).toBeTruthy();
 });
 
+it('shows the sweep entry only with a camera and a sweep handler', () => {
+  mockUseApp.mockReturnValue({ isMobile: true });
+  mockIsNative.mockReturnValue(false);
+  const withSweep = { ...props(), onLongReceiptSweep: vi.fn() };
+
+  mockUseHasCamera.mockReturnValue(true);
+  const { unmount } = render(<ScanReceiptMenu {...withSweep} />);
+  expect(screen.getByText('Long Receipt (sweep)')).toBeTruthy();
+  unmount();
+
+  // No camera: gated out like the other camera actions, not left to fail on open.
+  mockUseHasCamera.mockReturnValue(false);
+  render(<ScanReceiptMenu {...withSweep} />);
+  expect(screen.queryByText('Long Receipt (sweep)')).toBeNull();
+});
+
 it('renders a desktop upload dialog: drop zone + Take Photo, no Long Receipt', () => {
   mockUseApp.mockReturnValue({ isMobile: false });
   mockIsNative.mockReturnValue(false);

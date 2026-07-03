@@ -113,6 +113,29 @@ it('Retake returns to the live preview', async () => {
   expect(screen.queryByTestId('camera-review')).toBeNull();
 });
 
+it('sweep mode shows the segment counter and cancels with no segments', async () => {
+  const onSweepResult = vi.fn();
+  render(
+    <ReceiptCameraModal
+      isOpen
+      mode="sweep"
+      onResult={vi.fn()}
+      onSweepResult={onSweepResult}
+    />,
+  );
+  // camera-guide only renders once the live preview is up.
+  await screen.findByTestId('camera-guide');
+  expect(screen.getByTestId('camera-sweep-count').textContent).toContain(
+    'Long receipt sweep',
+  );
+  const done = screen.getByTestId('camera-sweep-done');
+  expect(done.textContent).toContain('Cancel');
+  await act(async () => {
+    fireEvent.click(done);
+  });
+  expect(onSweepResult).toHaveBeenCalledWith([]);
+});
+
 it('Close cancels with a null result', async () => {
   const onResult = vi.fn();
   render(<ReceiptCameraModal isOpen onResult={onResult} />);

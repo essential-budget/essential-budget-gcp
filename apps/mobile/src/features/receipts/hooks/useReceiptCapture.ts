@@ -59,8 +59,53 @@ export const MAX_LONG_RECEIPT_PARTS = 3;
  * document + rendered first page exceed this rasterizes instead. */
 export const RECEIPT_UPLOAD_COMBINED_LIMIT = 1_900_000;
 
+/** Per additional (long-receipt / distinct-page) image budget: mirrors the
+ * server's additionalImagesBase64 item cap, which is deliberately LOWER than
+ * the primary image cap so several segments still fit the combined budget. A
+ * long-receipt segment is the same kind of photo as the primary, so a dense one
+ * can exceed this even when it would have been fine as a single scan - the fit
+ * step below re-compresses to keep every segment under it. */
+export const RECEIPT_ADDITIONAL_IMAGE_LIMIT = 1_200_000;
+
 /** Client page cap for an imported PDF (mirrors the server). */
 export const MAX_RECEIPT_PDF_PAGES = 15;
+
+/**
+ * Decode a base64 image and re-encode it as a downscaled grayscale JPEG at the
+ * given longest-edge budget and quality. Throws on any decode/encode failure so
+ * callers can fall back to the original bytes.
+ */
+async function encodeGrayscaleJpeg(
+  base64: string,
+  mimeType: string,
+  maxDimension: number,
+  quality: number,
+): Promise<CapturedReceiptImage> {
+  const img = new Image();
+  await new Promise<void>((resolve, reject) => {
+    img.onload = () => resolve();
+    img.onerror = () => reject(new Error('Image decode failed'));
+    img.src = `data:${mimeType};base64,${base64}`;
+  });
+
+  const scale = Math.min(1, maxDimension / Math.max(img.width, img.height));
+  const width = Math.round(img.width * scale);
+  const height = Math.round(img.height * scale);
+
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Canvas unavailable');
+  // Grayscale via filter where supported; the caller's fallback handles the rest
+  ctx.filter = 'grayscale(100%)';
+  ctx.drawImage(img, 0, 0, width, height);
+
+  const dataUrl = canvas.toDataURL('image/jpeg', quality);
+  const processed = dataUrl.split(',')[1];
+  if (!processed) throw new Error('Canvas encode failed');
+  return { base64: processed, mimeType: 'image/jpeg' };
+}
 
 export async function preprocessReceiptImage(
   base64: string,
@@ -71,37 +116,97 @@ export async function preprocessReceiptImage(
     return { base64, mimeType };
   }
   try {
-    const img = new Image();
-    await new Promise<void>((resolve, reject) => {
-      img.onload = () => resolve();
-      img.onerror = () => reject(new Error('Image decode failed'));
-      img.src = `data:${mimeType};base64,${base64}`;
-    });
-
-    const scale = Math.min(
-      1,
-      CLIENT_MAX_DIMENSION / Math.max(img.width, img.height),
+    return await encodeGrayscaleJpeg(
+      base64,
+      mimeType,
+      CLIENT_MAX_DIMENSION,
+      CLIENT_JPEG_QUALITY,
     );
-    const width = Math.round(img.width * scale);
-    const height = Math.round(img.height * scale);
-
-    const canvas = document.createElement('canvas');
-    canvas.width = width;
-    canvas.height = height;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) throw new Error('Canvas unavailable');
-    // Grayscale via filter where supported; fallback below handles the rest
-    ctx.filter = 'grayscale(100%)';
-    ctx.drawImage(img, 0, 0, width, height);
-
-    const dataUrl = canvas.toDataURL('image/jpeg', CLIENT_JPEG_QUALITY);
-    const processed = dataUrl.split(',')[1];
-    if (!processed) throw new Error('Canvas encode failed');
-    return { base64: processed, mimeType: 'image/jpeg' };
   } catch {
     // Upload the original; the backend normalizes every image regardless
     return { base64, mimeType };
   }
+}
+
+/** Combined base64 length of a set of segments - the exact quantity the server
+ * caps at RECEIPT_UPLOAD_COMBINED_LIMIT for one upload. */
+export function combinedBase64Length(segments: CapturedReceiptImage[]): number {
+  return segments.reduce((sum, segment) => sum + segment.base64.length, 0);
+}
+
+/** True when a captured long receipt satisfies BOTH server caps: the combined
+ * budget and the per-additional-image budget (the primary image only faces the
+ * roomier primary cap, which the combined cap already implies). Exported so the
+ * upload site can gate on the SAME predicate the fitter targets - a best-effort
+ * fit can still leave a segment over the per-item cap, which the combined-only
+ * check would miss and the server would then reject. */
+export function segmentsFitUploadCaps(
+  segments: CapturedReceiptImage[],
+): boolean {
+  return (
+    combinedBase64Length(segments) <= RECEIPT_UPLOAD_COMBINED_LIMIT &&
+    segments
+      .slice(1)
+      .every((s) => s.base64.length <= RECEIPT_ADDITIONAL_IMAGE_LIMIT)
+  );
+}
+
+/** Progressively smaller longest-edge/quality steps used to re-fit an oversized
+ * long-receipt capture. The first capture is already CLIENT_MAX_DIMENSION @
+ * CLIENT_JPEG_QUALITY; these shrink every segment further until it fits. */
+const LONG_RECEIPT_REFIT_STEPS: ReadonlyArray<{
+  maxDimension: number;
+  quality: number;
+}> = [
+  { maxDimension: 1400, quality: 0.72 },
+  { maxDimension: 1200, quality: 0.64 },
+  { maxDimension: 1000, quality: 0.56 },
+];
+
+/**
+ * Keep a long receipt's combined segments under the server's upload caps
+ * (RECEIPT_UPLOAD_COMBINED_LIMIT and the per-additional-image cap). Overlapping
+ * photos of a long, text-dense receipt can each be large; without this guard the
+ * whole upload is rejected server-side AFTER the user finishes capturing - the
+ * receipt is never created and the only signal is a generic "Invalid input".
+ * Re-encodes EVERY segment at progressively smaller dimension/quality until it
+ * fits, mirroring the client-side cap the PDF path already enforces. A no-op for
+ * a single image or a capture that already fits. Returns the best-effort
+ * smallest set if even the last step cannot fit (pathological for 2-3 photos);
+ * the caller surfaces a clear message rather than firing a doomed upload.
+ */
+export async function fitLongReceiptSegments(
+  segments: CapturedReceiptImage[],
+  encode: (
+    base64: string,
+    mimeType: string,
+    maxDimension: number,
+    quality: number,
+  ) => Promise<CapturedReceiptImage> = encodeGrayscaleJpeg,
+): Promise<CapturedReceiptImage[]> {
+  if (segments.length <= 1 || segmentsFitUploadCaps(segments)) {
+    return segments;
+  }
+  let current = segments;
+  for (const step of LONG_RECEIPT_REFIT_STEPS) {
+    try {
+      current = await Promise.all(
+        segments.map((segment) =>
+          encode(
+            segment.base64,
+            segment.mimeType,
+            step.maxDimension,
+            step.quality,
+          ),
+        ),
+      );
+    } catch {
+      // A re-encode failed (decode/canvas unavailable): keep the last good set.
+      break;
+    }
+    if (segmentsFitUploadCaps(current)) break;
+  }
+  return current;
 }
 
 function readDataUrl(file: File): Promise<string> {
@@ -330,10 +435,37 @@ export function useReceiptCapture() {
           break;
         }
       }
-      return segments;
+      // Downscale the segments hard enough to fit the server's combined + per
+      // segment upload caps, so a dense multi-photo receipt actually uploads
+      // instead of being rejected after all the capturing is done.
+      return fitLongReceiptSegments(segments);
     },
     [useWebCamera, camera],
   );
 
-  return { captureFromCamera, pickFromLibrary, pickFiles, captureLongReceipt };
+  /**
+   * Long receipt via a continuous top-to-bottom sweep (web-camera prototype):
+   * the camera auto-captures gated overlapping segments in one session. Fed to
+   * the same overlap-merge as the manual flow and downscaled to fit the upload
+   * caps. Returns [] with no web camera (native falls back to manual) or when
+   * the sweep is cancelled.
+   */
+  const captureLongReceiptSweep = useCallback(async (): Promise<
+    CapturedReceiptImage[]
+  > => {
+    if (!(useWebCamera && camera)) return [];
+    const stills = await camera.openSweep();
+    if (!stills || stills.length === 0) return [];
+    return fitLongReceiptSegments(stills);
+  }, [useWebCamera, camera]);
+
+  return {
+    captureFromCamera,
+    pickFromLibrary,
+    pickFiles,
+    captureLongReceipt,
+    captureLongReceiptSweep,
+    /** Whether the sweep flow is available (custom web camera present). */
+    canSweep: useWebCamera && camera !== null,
+  };
 }

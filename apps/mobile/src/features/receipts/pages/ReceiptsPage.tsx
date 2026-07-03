@@ -70,7 +70,9 @@ import { useReceipts } from '../hooks/useReceipts';
 import {
   useReceiptCapture,
   prepareReceiptFiles,
+  segmentsFitUploadCaps,
   type PreparedReceipt,
+  type CapturedReceiptImage,
 } from '../hooks/useReceiptCapture';
 import { useReceiptFileDrop } from '../hooks/useReceiptFileDrop';
 import {
@@ -169,8 +171,14 @@ const ReceiptsPage: React.FC = () => {
     setConfig({ contextName: 'Receipts' });
     return () => setConfig({});
   }, [setConfig]);
-  const { captureFromCamera, pickFromLibrary, pickFiles, captureLongReceipt } =
-    useReceiptCapture();
+  const {
+    captureFromCamera,
+    pickFromLibrary,
+    pickFiles,
+    captureLongReceipt,
+    captureLongReceiptSweep,
+    canSweep,
+  } = useReceiptCapture();
   const batchUpload = useReceiptBatchUpload(budgetId);
   const [partConfirm, setPartConfirm] = useState<{
     resolve: (more: boolean) => void;
@@ -470,6 +478,65 @@ const ReceiptsPage: React.FC = () => {
     [batchUpload, reload, uploadAll, present],
   );
 
+  // Shared upload for a captured long receipt (manual multi-photo OR sweep): the
+  // capture step already downscaled to fit the caps; upload the segments as one
+  // scan the server merges. Kept separate so both capture flows reuse it.
+  const uploadReceiptSegments = useCallback(
+    async (segments: CapturedReceiptImage[]) => {
+      if (segments.length === 0) return;
+      // If a pathological capture still can't fit BOTH the combined and the
+      // per-segment caps, tell the user plainly instead of firing a request the
+      // server rejects as a generic "Invalid input" (which reads as a silent
+      // failure - the receipt never appears).
+      if (!segmentsFitUploadCaps(segments)) {
+        present({
+          message:
+            'This long receipt is too large to upload. Try two tighter, closer photos.',
+          duration: 6000,
+        });
+        return;
+      }
+      const [first, ...rest] = segments;
+      const result = await request(
+        (opts) =>
+          receiptApiService
+            .upload(
+              budgetId,
+              first.base64,
+              first.mimeType,
+              undefined,
+              opts,
+              rest.map((segment) => segment.base64),
+            )
+            .then((response) => {
+              pendingUploads.current.add(response.receipt.id);
+              // A long receipt is one scan: auto-open it when the parse lands.
+              autoOpenScanId.current = response.receipt.id;
+              return response;
+            }),
+        {
+          context: 'upload long receipt',
+          awaitSSEConfirmation: true,
+          showErrorToast: false,
+          onError: handleScanError,
+        },
+      );
+      // Only confirm on success - a long receipt is one scan, so the cap 429
+      // routes to the paywall via handleScanError instead of a false "saved".
+      if (result.ok) {
+        present({
+          message:
+            segments.length === 1
+              ? 'Receipt saved; reading it now'
+              : `Receipt saved (${segments.length} photos merged); reading it now`,
+          duration: 6000,
+        });
+        maybePromptShare();
+      }
+    },
+    [budgetId, request, present, handleScanError, maybePromptShare],
+  );
+
   const uploadLongReceipt = useCallback(async () => {
     const segments = await captureLongReceipt(
       () =>
@@ -477,52 +544,14 @@ const ReceiptsPage: React.FC = () => {
           setPartConfirm({ resolve });
         }),
     );
-    if (segments.length === 0) return;
-    const [first, ...rest] = segments;
-    const result = await request(
-      (opts) =>
-        receiptApiService
-          .upload(
-            budgetId,
-            first.base64,
-            first.mimeType,
-            undefined,
-            opts,
-            rest.map((segment) => segment.base64),
-          )
-          .then((response) => {
-            pendingUploads.current.add(response.receipt.id);
-            // A long receipt is one scan: auto-open it when the parse lands.
-            autoOpenScanId.current = response.receipt.id;
-            return response;
-          }),
-      {
-        context: 'upload long receipt',
-        awaitSSEConfirmation: true,
-        showErrorToast: false,
-        onError: handleScanError,
-      },
-    );
-    // Only confirm on success - a long receipt is one scan, so the cap 429
-    // routes to the paywall via handleScanError instead of a false "saved".
-    if (result.ok) {
-      present({
-        message:
-          segments.length === 1
-            ? 'Receipt saved; reading it now'
-            : `Receipt saved (${segments.length} photos merged); reading it now`,
-        duration: 6000,
-      });
-      maybePromptShare();
-    }
-  }, [
-    budgetId,
-    captureLongReceipt,
-    request,
-    present,
-    handleScanError,
-    maybePromptShare,
-  ]);
+    await uploadReceiptSegments(segments);
+  }, [captureLongReceipt, uploadReceiptSegments]);
+
+  // Prototype: long receipt captured as one continuous top-to-bottom sweep.
+  const uploadLongReceiptSweep = useCallback(async () => {
+    const segments = await captureLongReceiptSweep();
+    await uploadReceiptSegments(segments);
+  }, [captureLongReceiptSweep, uploadReceiptSegments]);
 
   // Capture sources, passed to ScanReceiptMenu which decides which to show per
   // platform (e.g. "Choose from Library" only on native; camera options only
@@ -867,6 +896,7 @@ const ReceiptsPage: React.FC = () => {
           onChooseLibrary={handleChooseLibrary}
           onPickFiles={handlePickFiles}
           onLongReceipt={uploadLongReceipt}
+          onLongReceiptSweep={canSweep ? uploadLongReceiptSweep : undefined}
           onDropFiles={handleFiles}
         />
 

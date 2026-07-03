@@ -40,6 +40,8 @@ interface ScanReceiptMenuProps {
   onChooseLibrary: () => void;
   onPickFiles: () => void;
   onLongReceipt: () => void;
+  /** Long-receipt sweep (prototype); present only when the web camera supports it. */
+  onLongReceiptSweep?: () => void;
   /** Files dropped onto the desktop dialog's drop zone. */
   onDropFiles: (files: File[]) => void;
 }
@@ -59,6 +61,7 @@ export default function ScanReceiptMenu({
   onChooseLibrary,
   onPickFiles,
   onLongReceipt,
+  onLongReceiptSweep,
   onDropFiles,
 }: ScanReceiptMenuProps) {
   const { isMobile } = useApp();
@@ -93,6 +96,12 @@ export default function ScanReceiptMenu({
         icon: cameraOutline,
         handler: onLongReceipt,
       },
+      hasCamera &&
+        onLongReceiptSweep && {
+          text: 'Long Receipt (sweep)',
+          icon: cameraOutline,
+          handler: onLongReceiptSweep,
+        },
       { text: 'Cancel', role: 'cancel' as const },
     ].filter(Boolean) as ActionSheetButton[];
 

@@ -1,11 +1,15 @@
 /**
  * Custom web receipt camera (browser/PWA path). Replaces the default
  * @ionic/pwa-elements camera, which grabs a soft, low-res canvas frame off the
- * live video and exposes no focus control. Here a full-resolution still is taken
- * with ImageCapture.takePhoto() (real photo pipeline -> sharp), the user can tap
- * to focus where the device exposes it, and a capture-review step shows the photo
- * in a pinch-zoom viewer so they can confirm the text is in focus before it
- * uploads. Native builds keep the system camera (see useReceiptCapture).
+ * live video and exposes no focus control. Here the sharp live preview frame is
+ * captured (WYSIWYG), the user can tap to focus where the device exposes it, and
+ * a capture-review step shows the photo in a pinch-zoom viewer so they can
+ * confirm the text is in focus before it uploads.
+ *
+ * `mode='sweep'` is the long-receipt prototype: instead of one still, the user
+ * pans the phone down the receipt and the camera auto-captures overlapping
+ * segments (gated on sharpness + overlap + framing) that feed the same model
+ * merge as the manual multi-photo flow. Native builds keep the system camera.
  */
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -19,28 +23,107 @@ import {
   enableContinuousFocus,
   type CapturedStill,
 } from '../utils/cameraCapture';
+import {
+  analyzeReceiptFraming,
+  type FramingStatus,
+} from '../utils/receiptFraming';
+import {
+  estimateSharpness,
+  isPeakSharp,
+  verticalProfile,
+  bestVerticalShift,
+  sweepGate,
+  type SweepAction,
+} from '../utils/sweepScan';
+import { MAX_LONG_RECEIPT_PARTS } from '../hooks/useReceiptCapture';
 import './ReceiptCameraModal.scss';
 
 interface ReceiptCameraModalProps {
   isOpen: boolean;
-  /** Resolves the capture: the still to use, or null if cancelled. */
+  /** 'single' = one still; 'sweep' = long-receipt pan capture. */
+  mode?: 'single' | 'sweep';
+  /** Single mode: resolves the still to use, or null if cancelled. */
   onResult: (image: CapturedStill | null) => void;
+  /** Sweep mode: resolves the captured segments (empty = cancel). */
+  onSweepResult?: (stills: CapturedStill[]) => void;
 }
 
 type Phase = 'starting' | 'preview' | 'review' | 'error';
 
+/** Downscaled width of the per-frame analysis canvas (framing + sweep). */
+const ANALYZE_WIDTH = 160;
+
+/** A frame counts as sharp when its focus score is at least this fraction of the
+ * recent peak - a self-calibrating "as sharp as it has been" gate that rejects
+ * motion-blurred frames without an absolute, device-specific threshold. */
+const SWEEP_SHARP_RATIO = 0.82;
+
+/** Frames to observe before trusting a "sharp" verdict, so the very first
+ * segment is never snapped before autofocus settles (~0.9s at the tick rate). */
+const SWEEP_WARMUP_FRAMES = 4;
+
+/** Live sweep guidance copy, keyed by the gate's action. */
+const SWEEP_HINT: Record<SweepAction, string> = {
+  align: 'Point at the top of the receipt and hold steady.',
+  advance: 'Good. Now move down slowly.',
+  slow: 'Slow down and hold steady.',
+  'too-far': 'You moved too far. Back up a little.',
+  snap: 'Captured.',
+};
+
+/** Live framing guidance copy, keyed by the detector's status. */
+const FRAMING_HINT: Record<FramingStatus, string> = {
+  closer: 'Move closer so the receipt fills the width.',
+  back: 'Move back so both side edges are in frame.',
+  good: 'Looks good. Hold steady, then press the button.',
+  unknown: 'Tap the receipt to focus, then press the button.',
+};
+
+/** Most frequent status across the recent window, requiring at least two
+ * matching reads before it is trusted - keeps the on-screen hint from
+ * flickering as the detector wobbles frame to frame. */
+function dominantFraming(history: FramingStatus[]): FramingStatus {
+  const counts = new Map<FramingStatus, number>();
+  let best: FramingStatus = 'unknown';
+  let bestCount = 0;
+  for (const status of history) {
+    const next = (counts.get(status) ?? 0) + 1;
+    counts.set(status, next);
+    if (next > bestCount) {
+      bestCount = next;
+      best = status;
+    }
+  }
+  return bestCount >= 2 ? best : 'unknown';
+}
+
 const ReceiptCameraModal: React.FC<ReceiptCameraModalProps> = ({
   isOpen,
+  mode = 'single',
   onResult,
+  onSweepResult,
 }) => {
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const reviewUrlRef = useRef<string | null>(null);
   const reviewBlobRef = useRef<Blob | null>(null);
+  const analysisCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const framingHistoryRef = useRef<FramingStatus[]>([]);
   const [phase, setPhase] = useState<Phase>('starting');
   const [reviewUrl, setReviewUrl] = useState<string | null>(null);
   const [reticle, setReticle] = useState<{ x: number; y: number } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [framing, setFraming] = useState<FramingStatus>('unknown');
+
+  // Sweep-mode state: the captured segments, the profile of the last snapped
+  // frame (the reference the advance is measured from), a rolling sharpness peak
+  // for the relative sharpness gate, and a guard so only one async snap runs.
+  const sweepSegmentsRef = useRef<CapturedStill[]>([]);
+  const sweepRefProfileRef = useRef<Float64Array | null>(null);
+  const sweepSharpWindowRef = useRef<number[]>([]);
+  const sweepSnappingRef = useRef(false);
+  const [sweepCount, setSweepCount] = useState(0);
+  const [sweepAction, setSweepAction] = useState<SweepAction>('align');
 
   const stopStream = useCallback(() => {
     streamRef.current?.getTracks().forEach((t) => t.stop());
@@ -59,6 +142,13 @@ const ReceiptCameraModal: React.FC<ReceiptCameraModalProps> = ({
     if (!isOpen) return;
     let cancelled = false;
     setPhase('starting');
+    // Reset sweep accumulation for a fresh session (harmless in single mode).
+    sweepSegmentsRef.current = [];
+    sweepRefProfileRef.current = null;
+    sweepSharpWindowRef.current = [];
+    sweepSnappingRef.current = false;
+    setSweepCount(0);
+    setSweepAction('align');
     void (async () => {
       try {
         const stream = await navigator.mediaDevices.getUserMedia({
@@ -97,13 +187,144 @@ const ReceiptCameraModal: React.FC<ReceiptCameraModalProps> = ({
     };
   }, [isOpen, stopStream, clearReview]);
 
-  const handleCapture = useCallback(async () => {
-    const track = streamRef.current?.getVideoTracks()[0];
+  // Re-bind the live stream whenever the preview is (re)shown. The <video>
+  // element unmounts during the review phase, so returning to it on Retake
+  // mounts a FRESH element with no srcObject - without this the viewer is blank
+  // even though the stream is still live (and the shutter still captures off the
+  // track, which is why a tap "takes the picture regardless"). The stream is
+  // only requested once (in the effect above), so this just re-attaches it.
+  useEffect(() => {
+    if (phase !== 'preview') return;
     const v = videoRef.current;
-    if (!track || !v) return;
+    const stream = streamRef.current;
+    if (!v || !stream || v.srcObject === stream) return;
+    v.srcObject = stream;
+    void v.play().catch(() => {
+      // Autoplay may be blocked; the stream still renders.
+    });
+  }, [phase]);
+
+  // Draw a small downscaled copy of the FULL preview frame (what actually gets
+  // captured) for the framing + sweep analyzers. Reuses one offscreen canvas.
+  const readAnalysisFrame = useCallback((): ImageData | null => {
+    const v = videoRef.current;
+    if (!v || !v.videoWidth || !v.videoHeight) return null;
+    const canvas =
+      analysisCanvasRef.current ??
+      (analysisCanvasRef.current = document.createElement('canvas'));
+    const w = ANALYZE_WIDTH;
+    const h = Math.max(8, Math.round((v.videoHeight / v.videoWidth) * w));
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    if (!ctx) return null;
+    try {
+      ctx.drawImage(v, 0, 0, w, h);
+      return ctx.getImageData(0, 0, w, h);
+    } catch {
+      // Transient draw/read failure (video not ready yet).
+      return null;
+    }
+  }, []);
+
+  // Single mode: live framing hint. Analyze the preview a few times a second and
+  // nudge the user closer or back so the receipt fills the width. Advisory only.
+  useEffect(() => {
+    if (mode !== 'single' || phase !== 'preview') {
+      framingHistoryRef.current = [];
+      setFraming('unknown');
+      return;
+    }
+    const tick = () => {
+      const frame = readAnalysisFrame();
+      if (!frame) return;
+      const history = framingHistoryRef.current;
+      history.push(analyzeReceiptFraming(frame).status);
+      if (history.length > 4) history.shift();
+      setFraming(dominantFraming(history));
+    };
+    const id = window.setInterval(tick, 220);
+    return () => window.clearInterval(id);
+  }, [mode, phase, readAnalysisFrame]);
+
+  // Sweep mode: auto-capture overlapping segments as the user pans down. Every
+  // candidate frame must pass three gates - sharpness (reject motion blur),
+  // advance (enough overlap that the model can merge and no lines are skipped),
+  // and framing (fills the width) - before it is snapped. The snapped stills go
+  // through the SAME model overlap-merge as the manual flow, so the parse stays
+  // as reliable; only frame selection is automated.
+  useEffect(() => {
+    if (mode !== 'sweep' || phase !== 'preview') return;
+    const tick = () => {
+      if (sweepSnappingRef.current) return;
+      if (sweepSegmentsRef.current.length >= MAX_LONG_RECEIPT_PARTS) return;
+      const frame = readAnalysisFrame();
+      if (!frame) return;
+
+      const framingStatus = analyzeReceiptFraming(frame).status;
+      const sharpness = estimateSharpness(frame);
+      const profile = verticalProfile(frame);
+
+      // Relative sharpness: near the recent peak means not motion-blurred. The
+      // warmup keeps the FIRST segment from snapping before autofocus settles.
+      const sharpWindow = sweepSharpWindowRef.current;
+      sharpWindow.push(sharpness);
+      if (sharpWindow.length > 8) sharpWindow.shift();
+      const sharp = isPeakSharp(sharpWindow, {
+        warmupFrames: SWEEP_WARMUP_FRAMES,
+        ratio: SWEEP_SHARP_RATIO,
+      });
+
+      const ref = sweepRefProfileRef.current;
+      let advanceFraction = 0;
+      let confidence = 1;
+      if (ref) {
+        const result = bestVerticalShift(
+          ref,
+          profile,
+          Math.floor(frame.height * 0.65),
+        );
+        advanceFraction = result.shift / frame.height;
+        confidence = result.confidence;
+      }
+
+      const action = sweepGate({
+        isFirst: ref === null,
+        sharp,
+        framedWidth: framingStatus === 'good',
+        advanceFraction,
+        confidence,
+      });
+      setSweepAction(action);
+      if (action !== 'snap') return;
+
+      const v = videoRef.current;
+      if (!v) return;
+      sweepSnappingRef.current = true;
+      void (async () => {
+        try {
+          const still = await blobToBase64(await captureStill(v));
+          sweepSegmentsRef.current = [...sweepSegmentsRef.current, still];
+          // Measure the next segment's advance from the frame we just kept.
+          sweepRefProfileRef.current = profile;
+          setSweepCount(sweepSegmentsRef.current.length);
+        } catch {
+          // Snap failed; the next tick retries.
+        } finally {
+          sweepSnappingRef.current = false;
+        }
+      })();
+    };
+    const id = window.setInterval(tick, 220);
+    return () => window.clearInterval(id);
+  }, [mode, phase, readAnalysisFrame]);
+
+  const handleCapture = useCallback(async () => {
+    const v = videoRef.current;
+    if (!v || !streamRef.current) return;
     setBusy(true);
     try {
-      const blob = await captureStill(track, v);
+      const blob = await captureStill(v);
       const url = URL.createObjectURL(blob);
       reviewUrlRef.current = url;
       reviewBlobRef.current = blob;
@@ -135,11 +356,18 @@ const ReceiptCameraModal: React.FC<ReceiptCameraModalProps> = ({
     setPhase('preview');
   }, [clearReview]);
 
+  // Sweep: hand back the captured segments (empty reads as a cancel upstream).
+  const finishSweep = useCallback(() => {
+    stopStream();
+    onSweepResult?.(sweepSegmentsRef.current);
+  }, [stopStream, onSweepResult]);
+
   const handleClose = useCallback(() => {
     stopStream();
     clearReview();
-    onResult(null);
-  }, [onResult, stopStream, clearReview]);
+    if (mode === 'sweep') onSweepResult?.([]);
+    else onResult(null);
+  }, [mode, onResult, onSweepResult, stopStream, clearReview]);
 
   const handleTapFocus = useCallback((e: React.PointerEvent) => {
     const track = streamRef.current?.getVideoTracks()[0];
@@ -158,6 +386,17 @@ const ReceiptCameraModal: React.FC<ReceiptCameraModalProps> = ({
   }, []);
 
   if (!isOpen) return null;
+
+  // Colour the width guide: framing status in single mode; in sweep mode map the
+  // gate action onto the same green/amber/neutral styling.
+  const guideStatus: FramingStatus =
+    mode === 'single'
+      ? framing
+      : sweepAction === 'advance' || sweepAction === 'snap'
+        ? 'good'
+        : sweepAction === 'align'
+          ? 'unknown'
+          : 'closer';
 
   return (
     <div className="receipt-camera" data-testid="receipt-camera">
@@ -226,25 +465,68 @@ const ReceiptCameraModal: React.FC<ReceiptCameraModalProps> = ({
               <IonSpinner />
             </div>
           )}
+          {phase === 'preview' && (
+            <div
+              className={`receipt-camera__guide receipt-camera__guide--${guideStatus}`}
+              data-testid="camera-guide"
+              aria-hidden="true"
+            />
+          )}
           {reticle && (
             <div
               className="receipt-camera__reticle"
               style={{ left: reticle.x, top: reticle.y }}
             />
           )}
-          <div className="receipt-camera__hint">
-            Tap the receipt to focus, then press the button.
-          </div>
-          <button
-            className="receipt-camera__shutter"
-            disabled={phase !== 'preview' || busy}
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={() => void handleCapture()}
-            aria-label="Take photo"
-            data-testid="camera-shutter"
-          >
-            <IonIcon icon={cameraOutline} />
-          </button>
+          {mode === 'sweep' ? (
+            <>
+              <div
+                className="receipt-camera__sweep-count"
+                data-testid="camera-sweep-count"
+              >
+                {sweepCount === 0
+                  ? `Long receipt sweep (up to ${MAX_LONG_RECEIPT_PARTS} parts)`
+                  : `Captured ${sweepCount} of ${MAX_LONG_RECEIPT_PARTS}`}
+              </div>
+              <div className="receipt-camera__hint" data-testid="camera-hint">
+                {phase !== 'preview'
+                  ? SWEEP_HINT.align
+                  : sweepCount >= MAX_LONG_RECEIPT_PARTS
+                    ? 'Got all parts. Tap Done.'
+                    : SWEEP_HINT[sweepAction]}
+              </div>
+              <button
+                className="receipt-camera__sweep-done"
+                disabled={phase !== 'preview'}
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={finishSweep}
+                data-testid="camera-sweep-done"
+              >
+                {sweepCount > 0 ? 'Done' : 'Cancel'}
+              </button>
+            </>
+          ) : (
+            <>
+              <div
+                className={`receipt-camera__hint receipt-camera__hint--${framing}`}
+                data-testid="camera-hint"
+              >
+                {phase === 'preview'
+                  ? FRAMING_HINT[framing]
+                  : FRAMING_HINT.unknown}
+              </div>
+              <button
+                className="receipt-camera__shutter"
+                disabled={phase !== 'preview' || busy}
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={() => void handleCapture()}
+                aria-label="Take photo"
+                data-testid="camera-shutter"
+              >
+                <IonIcon icon={cameraOutline} />
+              </button>
+            </>
+          )}
         </div>
       )}
     </div>

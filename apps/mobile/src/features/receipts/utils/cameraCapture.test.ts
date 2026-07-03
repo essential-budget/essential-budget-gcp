@@ -8,32 +8,9 @@ import {
 
 afterEach(() => {
   vi.restoreAllMocks();
-  delete (globalThis as { ImageCapture?: unknown }).ImageCapture;
 });
 
-it('captureStill uses ImageCapture.takePhoto for a full-resolution still', async () => {
-  const blob = new Blob(['photo'], { type: 'image/jpeg' });
-  (globalThis as { ImageCapture?: unknown }).ImageCapture = class {
-    takePhoto() {
-      return Promise.resolve(blob);
-    }
-  };
-  const out = await captureStill(
-    {} as MediaStreamTrack,
-    {
-      videoWidth: 100,
-      videoHeight: 100,
-    } as HTMLVideoElement,
-  );
-  expect(out).toBe(blob);
-});
-
-it('captureStill falls back to a canvas frame when ImageCapture throws', async () => {
-  (globalThis as { ImageCapture?: unknown }).ImageCapture = class {
-    takePhoto() {
-      return Promise.reject(new Error('not supported on this build'));
-    }
-  };
+it('captureStill draws the live preview frame at its native resolution (WYSIWYG)', async () => {
   const fakeBlob = new Blob(['frame'], { type: 'image/jpeg' });
   const ctx = { drawImage: vi.fn() };
   const canvas = {
@@ -48,16 +25,21 @@ it('captureStill falls back to a canvas frame when ImageCapture throws', async (
       ? (canvas as unknown as HTMLElement)
       : realCreate(tag as 'div'),
   );
-  const out = await captureStill(
-    {} as MediaStreamTrack,
-    {
-      videoWidth: 640,
-      videoHeight: 480,
-    } as HTMLVideoElement,
-  );
+  const out = await captureStill({
+    videoWidth: 1920,
+    videoHeight: 1080,
+  } as HTMLVideoElement);
   expect(out).toBe(fakeBlob);
   expect(ctx.drawImage).toHaveBeenCalled();
-  expect(canvas.width).toBe(640);
+  // Full native frame, not a fixed 1280x720 fallback.
+  expect(canvas.width).toBe(1920);
+  expect(canvas.height).toBe(1080);
+});
+
+it('captureStill throws when the video has no frame yet', async () => {
+  await expect(
+    captureStill({ videoWidth: 0, videoHeight: 0 } as HTMLVideoElement),
+  ).rejects.toThrow();
 });
 
 it('focusAt applies a single-shot focus at the point when the device supports it', async () => {

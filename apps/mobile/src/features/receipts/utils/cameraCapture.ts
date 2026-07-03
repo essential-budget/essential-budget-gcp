@@ -1,17 +1,20 @@
 /**
  * Web camera capture helpers (receipt camera, browser/PWA path).
  *
- * The default Capacitor web camera (@ionic/pwa-elements) grabs a frame off the
- * live <video> and draws it to a canvas - a soft, low-res result with no focus
- * control. These helpers back a custom camera that instead uses
- * ImageCapture.takePhoto() for a full-resolution still that runs the device's
- * real photo pipeline (autofocus + full sensor), and applies a tap-to-focus
- * point where the browser exposes it. Both degrade gracefully: takePhoto falls
- * back to a canvas frame, and focus is a no-op when the device does not expose
- * focus control (it is genuinely device dependent on the web).
+ * The custom camera requests a HIGH-resolution video stream and applies
+ * tap-to-focus + continuous autofocus on it, then captures the CURRENT preview
+ * frame (WYSIWYG). We deliberately avoid ImageCapture.takePhoto(): it runs a
+ * SEPARATE still pipeline that re-runs autofocus at capture time, so on many
+ * phones it returns a blurry photo that does not match the sharp live preview
+ * the user is judging. Drawing the preview frame guarantees the capture equals
+ * what they see, and the receipt is downscaled to 1600px on upload so the video
+ * track's resolution is ample. This is NOT the soft, low-res @ionic/pwa-elements
+ * grab: that used a low-res preview stream and exposed no focus control, whereas
+ * here the stream is high-res and focused. Focus is a no-op where the device
+ * does not expose focus control (genuinely device dependent on the web).
  *
- * Kept DOM-light and side-effect-free at module scope so the branching logic is
- * unit testable with small fakes.
+ * Kept DOM-light and side-effect-free at module scope so the logic is unit
+ * testable with small fakes.
  */
 
 export interface CapturedStill {
@@ -25,34 +28,22 @@ interface FocusCapabilities {
   pointsOfInterest?: unknown;
 }
 
-/** Capture a full-resolution still from a track, falling back to a video frame. */
-export async function captureStill(
-  track: MediaStreamTrack,
-  video: HTMLVideoElement,
-): Promise<Blob> {
-  // ImageCapture is not in this project's TS lib; type it structurally.
-  const ImageCaptureCtor = (
-    globalThis as {
-      ImageCapture?: new (t: MediaStreamTrack) => {
-        takePhoto(): Promise<Blob>;
-      };
-    }
-  ).ImageCapture;
-  if (ImageCaptureCtor) {
-    try {
-      const blob = await new ImageCaptureCtor(track).takePhoto();
-      if (blob && blob.size > 0) return blob;
-    } catch {
-      // Some Android Chrome builds expose ImageCapture but throw on takePhoto;
-      // fall through to the canvas frame so capture still works.
-    }
-  }
+/**
+ * Capture a still that matches the live preview (WYSIWYG): the current <video>
+ * frame at its native resolution. See the module header for why we do not use
+ * ImageCapture.takePhoto(). Throws if the video has no frame yet (the shutter is
+ * disabled until the preview is live, so this is only a defensive guard).
+ */
+export async function captureStill(video: HTMLVideoElement): Promise<Blob> {
+  const width = video.videoWidth;
+  const height = video.videoHeight;
+  if (!width || !height) throw new Error('Camera not ready');
   const canvas = document.createElement('canvas');
-  canvas.width = video.videoWidth || 1280;
-  canvas.height = video.videoHeight || 720;
+  canvas.width = width;
+  canvas.height = height;
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Canvas unavailable');
-  ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+  ctx.drawImage(video, 0, 0, width, height);
   return await new Promise<Blob>((resolve, reject) => {
     canvas.toBlob(
       (b) => (b ? resolve(b) : reject(new Error('Capture failed'))),
