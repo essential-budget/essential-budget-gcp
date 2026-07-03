@@ -204,3 +204,35 @@ export const BACKFILL_PARSE_CONCURRENCY = 3;
 
 /** Max sha256 hashes accepted by one layer-1 precheck call. */
 export const RECEIPT_PRECHECK_MAX_HASHES = 400;
+
+/**
+ * Post-scan product clarification (the "clarify products" dialog). The user
+ * types clearer names for lines the scan could not confidently place in the
+ * taxonomy (canonical `other` or none); the server persists every typed name
+ * as the line's display name and asks AI to re-match ONLY the unclear lines
+ * to a taxonomy canonical. Bounded like the other per-receipt line batches.
+ */
+export const ClarifyReceiptProductsSchema = z.object({
+  products: z
+    .array(
+      z.object({
+        id: z.string().min(1), // receipt_line_items.id
+        nm: z.string().min(1).max(300), // the user's clearer name
+      }),
+    )
+    .min(1)
+    .max(50),
+  ver: z.number().int(), // receipt version (optimistic concurrency)
+});
+export type ClarifyReceiptProducts = z.infer<
+  typeof ClarifyReceiptProductsSchema
+>;
+
+/** One unclear line's re-match outcome: its new canonical, or null (no match). */
+export const ClarifyReceiptProductResultSchema = z.object({
+  id: z.string(),
+  prod: z.string().nullable(),
+});
+export type ClarifyReceiptProductResult = z.infer<
+  typeof ClarifyReceiptProductResultSchema
+>;

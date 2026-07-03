@@ -19,6 +19,7 @@ import {
   waitFor,
   act,
 } from '@testing-library/react';
+import { DateUtils } from '@my-eb-app/shared';
 
 const {
   mockUseAssoc,
@@ -48,8 +49,8 @@ vi.mock('../hooks/useReceiptAssociation', () => ({
 vi.mock('@/features/shopping/hooks/useProductMappings', () => ({
   useProductMappings: () => ({
     items: [
-      { id: 'i-9', nm: 'Groceries', cat: 'c-exp' },
-      { id: 'i-8', nm: 'Gifts', cat: 'c-exp' },
+      { id: 'i-9', nm: 'Groceries', cat: 'c-exp', trk: true }, // tracking on
+      { id: 'i-8', nm: 'Gifts', cat: 'c-exp' }, // tracking off
       { id: 'i-1', nm: 'Paycheck', cat: 'c-inc' }, // income -> excluded from "Map to"
     ],
     categories: [
@@ -95,7 +96,7 @@ vi.mock('@/core/hooks/useAppToast', () => ({
   }),
 }));
 vi.mock('@ionic/react', () => ({
-  IonSpinner: () => <div data-testid="spinner" />,
+  IonSpinner: (p: any) => <div data-testid={p['data-testid'] ?? 'spinner'} />,
   IonButton: ({ children, disabled, onClick, ...rest }: any) => (
     <button
       disabled={disabled}
@@ -119,6 +120,7 @@ vi.mock('@ionic/react', () => ({
       aria-label={rest['aria-label']}
       data-testid={rest['data-testid']}
       checked={!!checked}
+      disabled={rest.disabled}
       onChange={(e) => onIonChange?.({ detail: { checked: e.target.checked } })}
     />
   ),
@@ -126,14 +128,17 @@ vi.mock('@ionic/react', () => ({
     <select
       aria-label={rest['aria-label']}
       data-testid={rest['data-testid']}
+      disabled={rest.disabled}
       onChange={(e) => onIonChange?.({ detail: { value: e.target.value } })}
     >
       <option value="" />
       {children}
     </select>
   ),
-  IonSelectOption: ({ children, value }: any) => (
-    <option value={value}>{children}</option>
+  IonSelectOption: ({ children, value, disabled }: any) => (
+    <option value={value} disabled={disabled}>
+      {children}
+    </option>
   ),
 }));
 
@@ -228,7 +233,9 @@ function setProposal(proposal: any) {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mockSetAlways.mockResolvedValue(undefined);
+  // The mapping mutations resolve through the request seam's ApiResult shape
+  // (never rejecting); the component gates dirty/reload on `ok`.
+  mockSetAlways.mockResolvedValue({ ok: true, error: null, data: {} });
   mockSetMany.mockResolvedValue({
     ok: true,
     error: null,
@@ -283,7 +290,7 @@ it('renders nothing for an un-itemized receipt (no products)', () => {
   ).toBeNull();
 });
 
-it('"Map to" lists only expense items, sorted A-Z, excluding income', () => {
+it('"Map to" lists expense items split by tracking, income excluded', () => {
   setProposal({
     receiptId: 'r-1',
     buckets: [],
@@ -294,12 +301,23 @@ it('"Map to" lists only expense items, sorted A-Z, excluding income', () => {
     canConfirm: false,
   });
   render(<ReceiptAssociation budgetId="b-1" receiptId="r-1" />);
-  const select = screen.getByLabelText('Map MILK 2%') as HTMLSelectElement;
-  const labels = Array.from(select.querySelectorAll('option'))
-    .map((o) => o.textContent)
-    .filter(Boolean);
-  // Income ("Paycheck") excluded; expense items sorted A-Z (Gifts before Groceries).
-  expect(labels).toEqual(['Gifts', 'Groceries']);
+  const select = screen.getByLabelText('Map milk') as HTMLSelectElement;
+  const options = Array.from(select.querySelectorAll('option')).filter(
+    (o) => o.textContent,
+  );
+  // Income ("Paycheck") excluded. Tracked items lead under their header;
+  // untracked items follow under the note that picking one turns tracking on.
+  expect(options.map((o) => o.textContent)).toEqual([
+    'Tracking transactions',
+    'Groceries',
+    'Selecting turns on transaction tracking',
+    'Gifts',
+  ]);
+  // The headers are labels, not choices.
+  expect(options[0].disabled).toBe(true);
+  expect(options[2].disabled).toBe(true);
+  expect(options[1].disabled).toBe(false);
+  expect(options[3].disabled).toBe(false);
 });
 
 it('lists unmapped products and maps one, then refetches the split', async () => {
@@ -323,11 +341,18 @@ it('lists unmapped products and maps one, then refetches the split', async () =>
     'Map every product',
   );
 
-  fireEvent.change(screen.getByLabelText('Map MILK 2%'), {
+  fireEvent.change(screen.getByLabelText('Map milk'), {
     target: { value: 'i-9' },
   });
-  expect(mockSetAlways).toHaveBeenCalledWith('milk', 4, 'i-9');
-  await waitFor(() => expect(mockReload).toHaveBeenCalled());
+  // The pick is a DRAFT: the preview refetches with it overlaid, and nothing
+  // persists until the page's Save.
+  await waitFor(() =>
+    expect(mockReload).toHaveBeenCalledWith([
+      { prod: 'milk', taxonomyVer: 4, itemId: 'i-9', src: 'M' },
+    ]),
+  );
+  expect(mockSetAlways).not.toHaveBeenCalled();
+  expect(mockSetMany).not.toHaveBeenCalled();
 });
 
 it('renders an event-grouped card with lines, fee, total, and the missing-event label', () => {
@@ -372,9 +397,15 @@ it('renders an event-grouped card with lines, fee, total, and the missing-event 
   expect(card.textContent).toContain('MILK');
   expect(card.textContent).toContain('Receipt taxes/fees');
   expect(screen.getByTestId('bucket-total-i-9').textContent).toBe('$4.29');
-  // The bucket with no open event shows the explicit label.
+  // Cards sort A-Z by item name (Gifts before Groceries), not in the server's
+  // first-mapped order (which put Groceries first in this fixture).
+  expect(
+    screen.getByTestId('bucket-i-8').compareDocumentPosition(card) &
+      Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  // The bucket whose item has no open events at all names that state.
   expect(screen.getByTestId('bucket-i-8').textContent).toContain(
-    'No open event for this date',
+    'No open events for this item',
   );
   // Footer running total + the missing-event reason (nothing unmapped here).
   expect(screen.getByTestId('attributed-total').textContent).toBe('$9.29');
@@ -386,6 +417,72 @@ it('renders an event-grouped card with lines, fee, total, and the missing-event 
   expect(screen.getByTestId('track-note-i-9')).toBeTruthy();
   expect(screen.queryByTestId('track-note-i-8')).toBeNull();
   expect(screen.queryByTestId('tracking-note')).toBeNull();
+});
+
+it('names the receipt date when open events exist but none covers it', () => {
+  // Open events exist (July) but none covers the June receipt date: the
+  // message NAMES the date so "this date" never reads as "today", and the
+  // Change picker (which accepts any open event) is the way out.
+  setProposal({
+    receiptId: 'r-1',
+    receiptDateIso: '2026-06-15',
+    buckets: [
+      {
+        itemId: 'i-9',
+        itemNm: 'Groceries',
+        trk: true,
+        event: null,
+        events: [julyEvent],
+        lines: [
+          { id: 'l-1', nm: 'MILK', prod: 'milk', taxonomyVer: 4, tot: 399 },
+        ],
+        prodSub: 399,
+        fee: { label: 'Receipt taxes/fees', amt: 0 },
+        amt: 399,
+      },
+    ],
+    needsMapping: [],
+    totals: { attributed: 399 },
+    canConfirm: false,
+  });
+  render(<ReceiptAssociation budgetId="b-1" receiptId="r-1" />);
+  const label = screen.getByTestId('bucket-event-i-9').textContent!;
+  expect(label).toContain('No open event covers');
+  // Locale-independent: the rendered date is whatever the shared formatter
+  // produces for the receipt's date.
+  expect(label).toContain(
+    DateUtils.formatDate(DateUtils.toDateAtNoon('2026-06-15')),
+  );
+  expect(screen.getByTestId('change-event-i-9')).toBeTruthy();
+});
+
+it('says the receipt has no date when the parse found none', () => {
+  setProposal({
+    receiptId: 'r-1',
+    receiptDateIso: null,
+    buckets: [
+      {
+        itemId: 'i-9',
+        itemNm: 'Groceries',
+        trk: true,
+        event: null,
+        events: [julyEvent],
+        lines: [
+          { id: 'l-1', nm: 'MILK', prod: 'milk', taxonomyVer: 4, tot: 399 },
+        ],
+        prodSub: 399,
+        fee: { label: 'Receipt taxes/fees', amt: 0 },
+        amt: 399,
+      },
+    ],
+    needsMapping: [],
+    totals: { attributed: 399 },
+    canConfirm: false,
+  });
+  render(<ReceiptAssociation budgetId="b-1" receiptId="r-1" />);
+  expect(screen.getByTestId('bucket-event-i-9').textContent).toBe(
+    'The receipt has no date; pick an event',
+  );
 });
 
 it('re-maps a bucket product to a different budget item', async () => {
@@ -413,11 +510,53 @@ it('re-maps a bucket product to a different budget item', async () => {
   render(<ReceiptAssociation budgetId="b-1" receiptId="r-1" />);
   // The mapped MILK line offers a "Move to..." select that excludes its current
   // item (Groceries) and re-maps it to another (Gifts), then refetches the split.
-  fireEvent.change(screen.getByLabelText('Move MILK to a different item'), {
+  fireEvent.change(screen.getByLabelText('Move milk to a different item'), {
     target: { value: 'i-8' },
   });
-  expect(mockSetAlways).toHaveBeenCalledWith('milk', 4, 'i-8');
-  await waitFor(() => expect(mockReload).toHaveBeenCalled());
+  await waitFor(() =>
+    expect(mockReload).toHaveBeenCalledWith([
+      { prod: 'milk', taxonomyVer: 4, itemId: 'i-8', src: 'M' },
+    ]),
+  );
+  expect(mockSetAlways).not.toHaveBeenCalled();
+});
+
+it('"Move to" excludes the current item and notes when a pick turns tracking on', () => {
+  setProposal({
+    receiptId: 'r-1',
+    buckets: [
+      {
+        itemId: 'i-9', // Groceries, the only TRACKED item in the fixture
+        itemNm: 'Groceries',
+        trk: true,
+        event: juneEvent,
+        events: [juneEvent],
+        lines: [
+          { id: 'l-1', nm: 'MILK', prod: 'milk', taxonomyVer: 4, tot: 399 },
+        ],
+        prodSub: 399,
+        fee: { label: 'Receipt taxes/fees', amt: 30 },
+        amt: 429,
+      },
+    ],
+    needsMapping: [],
+    totals: { attributed: 429 },
+    canConfirm: true,
+  });
+  render(<ReceiptAssociation budgetId="b-1" receiptId="r-1" />);
+  const select = screen.getByLabelText(
+    'Move milk to a different item',
+  ) as HTMLSelectElement;
+  const options = Array.from(select.querySelectorAll('option')).filter(
+    (o) => o.textContent,
+  );
+  // Groceries (the current item) is excluded; with no other tracked item the
+  // tracked header is dropped and only the untracked note group remains.
+  expect(options.map((o) => o.textContent)).toEqual([
+    'Selecting turns on transaction tracking',
+    'Gifts',
+  ]);
+  expect(options[0].disabled).toBe(true);
 });
 
 it('orders products alphabetically in the needs-mapping list and the cards', () => {
@@ -460,7 +599,8 @@ it('orders products alphabetically in the needs-mapping list and the cards', () 
     .getAllByLabelText(/^Select /)
     .map((el) => el.getAttribute('aria-label'))
     .filter((l) => l !== 'Select all products');
-  expect(checks).toEqual(['Select Bread', 'Select Eggs', 'Select Yogurt']);
+  // Checklist rows are labeled by the canonical (the mapping identity).
+  expect(checks).toEqual(['Select bread', 'Select eggs', 'Select yogurt']);
   // The card's mapped lines are alphabetical too.
   const card = screen.getByTestId('bucket-i-9').textContent ?? '';
   expect(card.indexOf('Apple')).toBeLessThan(card.indexOf('Mango'));
@@ -577,6 +717,9 @@ it('reports a settled split (already posted, unchanged) as not committable', () 
   expect(screen.getByTestId('settled-note').textContent).toContain(
     'in your budget',
   );
+  // Posted but NOT filed: no lock banner, no per-card filed badge.
+  expect(screen.queryByTestId('filed-banner')).toBeNull();
+  expect(screen.queryByTestId('filed-badge-i-9')).toBeNull();
 });
 
 it('re-opens a posted split for re-commit when the user changes it, then settles back', async () => {
@@ -841,19 +984,22 @@ it('bulk multi-select: maps every checked product to one Item, then refetches (s
   setProposal(twoUnmapped());
   render(<ReceiptAssociation budgetId="b-1" receiptId="r-1" />);
   // Check each product individually; the running count tracks the selection.
-  fireEvent.click(screen.getByLabelText('Select MILK 2%'));
+  fireEvent.click(screen.getByLabelText('Select milk'));
   expect(screen.getByLabelText('Map 1 selected products')).toBeTruthy();
-  fireEvent.click(screen.getByLabelText('Select EGGS'));
+  fireEvent.click(screen.getByLabelText('Select eggs'));
   const bulk = screen.getByLabelText('Map 2 selected products');
 
-  // Pick Groceries in the bulk bar -> both selected products map in one call.
+  // Pick Groceries in the bulk bar -> both selected products draft in one go.
   fireEvent.change(bulk, { target: { value: 'i-9' } });
-  expect(mockSetMany).toHaveBeenCalledWith([
-    { prod: 'milk', taxonomyVer: 4, itemId: 'i-9', src: 'M' },
-    { prod: 'eggs', taxonomyVer: 4, itemId: 'i-9', src: 'M' },
-  ]);
-  await waitFor(() => expect(mockReload).toHaveBeenCalled());
-  // Selection is cleared after the bulk map -> the bar is gone.
+  await waitFor(() =>
+    expect(mockReload).toHaveBeenCalledWith([
+      { prod: 'milk', taxonomyVer: 4, itemId: 'i-9', src: 'M' },
+      { prod: 'eggs', taxonomyVer: 4, itemId: 'i-9', src: 'M' },
+    ]),
+  );
+  // Drafts only: the atomic bulk save runs on the page's Save, not here.
+  expect(mockSetMany).not.toHaveBeenCalled();
+  // Selection is cleared after the bulk draft -> the bar is gone.
   expect(screen.queryByTestId('bulk-map-bar')).toBeNull();
 });
 
@@ -870,7 +1016,7 @@ it('bulk multi-select: the master checkbox shows even for a single product (not 
   render(<ReceiptAssociation budgetId="b-1" receiptId="r-1" />);
   expect(screen.getByTestId('select-all-checkbox')).toBeTruthy();
   // The lone product can still be checked, which opens the bulk bar.
-  fireEvent.click(screen.getByLabelText('Select MILK 2%'));
+  fireEvent.click(screen.getByLabelText('Select milk'));
   expect(screen.getByLabelText('Map 1 selected products')).toBeTruthy();
 });
 
@@ -899,11 +1045,14 @@ it('premium AI accept-all: suggests for unmapped products, saves only confident 
     { prod: 'milk', nm: 'MILK 2%' },
     { prod: 'eggs', nm: 'EGGS' },
   ]);
-  // Only the confident (non-null) suggestion is persisted, tagged src 'A'.
-  expect(mockSetMany).toHaveBeenCalledWith([
-    { prod: 'milk', taxonomyVer: 4, itemId: 'i-9', src: 'A' },
-  ]);
-  await waitFor(() => expect(mockReload).toHaveBeenCalled());
+  // Only the confident (non-null) suggestion drafts, tagged src 'A'; it
+  // persists with everything else on the page's Save.
+  await waitFor(() =>
+    expect(mockReload).toHaveBeenCalledWith([
+      { prod: 'milk', taxonomyVer: 4, itemId: 'i-9', src: 'A' },
+    ]),
+  );
+  expect(mockSetMany).not.toHaveBeenCalled();
   // One of the two products mapped -> a success toast that points the user at
   // the remaining row (so the action never appears to do nothing).
   expect(mockPresentSuccess).toHaveBeenCalledWith(
@@ -1099,14 +1248,17 @@ it('collapses duplicate products in the needs-mapping checklist and maps the gro
     .getAllByLabelText(/^Select /)
     .map((el) => el.getAttribute('aria-label'))
     .filter((l) => l !== 'Select all products');
-  expect(checks).toEqual(['Select Organic Avocado', 'Select Organic Carrots']);
-  // Mapping the collapsed avocado row sets that product's rule a single time.
-  fireEvent.change(screen.getByLabelText('Map Organic Avocado'), {
+  expect(checks).toEqual(['Select avocado', 'Select carrots']);
+  // Mapping the collapsed avocado row drafts that product's rule a single time.
+  fireEvent.change(screen.getByLabelText('Map avocado'), {
     target: { value: 'i-9' },
   });
-  expect(mockSetAlways).toHaveBeenCalledWith('avocado', 4, 'i-9');
-  expect(mockSetAlways).toHaveBeenCalledTimes(1);
-  await waitFor(() => expect(mockReload).toHaveBeenCalled());
+  await waitFor(() =>
+    expect(mockReload).toHaveBeenCalledWith([
+      { prod: 'avocado', taxonomyVer: 4, itemId: 'i-9', src: 'M' },
+    ]),
+  );
+  expect(mockSetAlways).not.toHaveBeenCalled();
 });
 
 it('counts and bulk-maps collapsed duplicates by group, deduping the product rule', async () => {
@@ -1121,15 +1273,502 @@ it('counts and bulk-maps collapsed duplicates by group, deduping the product rul
   // Select-all then the count reflects DISTINCT rows (2 groups), not 3 copies.
   fireEvent.click(screen.getByTestId('select-all-checkbox'));
   expect(screen.getByLabelText('Map 2 selected products')).toBeTruthy();
-  // Bulk map both groups -> one rule per product (the avocado copies dedupe).
+  // Bulk map both groups -> one draft per product (the avocado copies dedupe).
   fireEvent.change(screen.getByTestId('bulk-map-bar'), {
     target: { value: 'i-9' },
   });
+  await waitFor(() =>
+    expect(mockReload).toHaveBeenCalledWith([
+      { prod: 'avocado', taxonomyVer: 4, itemId: 'i-9', src: 'M' },
+      { prod: 'carrots', taxonomyVer: 4, itemId: 'i-9', src: 'M' },
+    ]),
+  );
+  expect(mockSetMany).not.toHaveBeenCalled();
+});
+
+// ---------------------------------------------------------------------------
+// Host-controlled edit mode: the page toolbar's pencil enables the controls;
+// read-only (editing=false) disables selection actions and hides the mapping /
+// re-targeting pickers, and reset() (the host cancel) drops un-posted session
+// state.
+// ---------------------------------------------------------------------------
+
+it('locks the split read-only when part of the receipt is filed to History', () => {
+  // resolvedPostings: the server reports some of this receipt's postings are
+  // RESOLVED. History is immutable, so even with the page in edit mode
+  // (editing defaults to true) the mapping/re-target controls stay read-only,
+  // the state is never committable, and the banner points at the undo path.
+  setProposal({
+    receiptId: 'r-1',
+    buckets: [
+      {
+        itemId: 'i-9',
+        itemNm: 'Groceries',
+        trk: true,
+        event: juneEvent,
+        events: [juneEvent, julyEvent],
+        lines: [
+          { id: 'l-1', nm: 'MILK', prod: 'milk', taxonomyVer: 4, tot: 399 },
+        ],
+        prodSub: 399,
+        fee: { label: 'Receipt taxes/fees', amt: 0 },
+        amt: 399,
+      },
+    ],
+    needsMapping: [
+      { id: 'n-1', nm: 'EGGS', prod: 'eggs', taxonomyVer: 4, tot: 250 },
+    ],
+    totals: { attributed: 399 },
+    canConfirm: false,
+    associated: true,
+    resolvedPostings: true,
+    resolvedItemIds: ['i-9'],
+  });
+  const { getState } = renderWithHandle();
+
+  // The banner is informational (no action required), and the filed card is
+  // named by its badge so "marked below" points somewhere concrete.
+  expect(screen.getByTestId('filed-banner').textContent).toContain(
+    'No action is needed',
+  );
+  expect(screen.getByTestId('filed-banner').textContent).toContain(
+    'filed to History',
+  );
+  expect(screen.getByTestId('filed-badge-i-9').textContent).toBe(
+    'Filed to History',
+  );
+  expect(getState()?.resolvedPostings).toBe(true);
+  expect(getState()?.canCommit).toBe(false);
+  expect(getState()?.reason).toContain('History');
+  // The settled note ("Change a group to update it") would contradict the
+  // lock, and the footer reason would repeat the banner - both yield to it.
+  expect(screen.queryByTestId('settled-note')).toBeNull();
+  expect(screen.queryByTestId('confirm-reason')).toBeNull();
+
+  // Controls read-only despite edit mode: printed rows, no Map/Move pickers,
+  // no event re-target, disabled selection + AI suggest.
+  expect(
+    (screen.getByTestId('select-all-checkbox') as HTMLInputElement).disabled,
+  ).toBe(true);
+  expect((screen.getByTestId('ai-suggest') as HTMLButtonElement).disabled).toBe(
+    true,
+  );
+  expect(screen.queryByLabelText(/^Map /)).toBeNull();
+  expect(screen.queryByTestId('change-event-i-9')).toBeNull();
+  expect(screen.queryByLabelText(/^Move /)).toBeNull();
+});
+
+it('editing=false renders the split read-only without mapping pickers', () => {
+  setProposal({
+    receiptId: 'r-1',
+    buckets: [
+      {
+        itemId: 'i-9',
+        itemNm: 'Groceries',
+        trk: true,
+        event: juneEvent,
+        events: [juneEvent, julyEvent],
+        lines: [
+          { id: 'l-1', nm: 'MILK', prod: 'milk', taxonomyVer: 4, tot: 399 },
+        ],
+        prodSub: 399,
+        fee: { label: 'Receipt taxes/fees', amt: 0 },
+        amt: 399,
+      },
+    ],
+    needsMapping: [
+      { id: 'n-1', nm: 'EGGS', prod: 'eggs', taxonomyVer: 4, tot: 250 },
+    ],
+    totals: { attributed: 399 },
+    canConfirm: false,
+  });
+  render(<ReceiptAssociation budgetId="b-1" receiptId="r-1" editing={false} />);
+  expect(
+    (screen.getByTestId('select-all-checkbox') as HTMLInputElement).disabled,
+  ).toBe(true);
+  // Read-only rows carry the PRINTED names (canonical grouping is an
+  // edit-mode concept), so the row labels are the receipt's own text.
+  expect(
+    (screen.getByLabelText('Select EGGS') as HTMLInputElement).disabled,
+  ).toBe(true);
+  expect((screen.getByTestId('ai-suggest') as HTMLButtonElement).disabled).toBe(
+    true,
+  );
+  expect(screen.queryByLabelText(/^Map /)).toBeNull();
+  expect(screen.queryByTestId('change-event-i-9')).toBeNull();
+  expect(screen.queryByLabelText(/^Move /)).toBeNull();
+});
+
+it('read-only shows printed lines; canonical grouping applies only in edit mode', () => {
+  setProposal({
+    receiptId: 'r-1',
+    buckets: [
+      {
+        itemId: 'i-9',
+        itemNm: 'Baby Supplies',
+        trk: true,
+        event: juneEvent,
+        events: [juneEvent],
+        lines: [
+          {
+            id: 'f1',
+            nm: 'Face Tissue',
+            prod: 'facial tissue',
+            taxonomyVer: 4,
+            tot: 224,
+          },
+          {
+            id: 'f2',
+            nm: 'Great Value 250 Family Facial Tissue',
+            prod: 'facial tissue',
+            taxonomyVer: 4,
+            tot: 226,
+          },
+          // Identical duplicates still merge with a quantity, read-only too.
+          {
+            id: 'a1',
+            nm: 'Avocado',
+            prod: 'avocados',
+            taxonomyVer: 4,
+            tot: 436,
+          },
+          {
+            id: 'a2',
+            nm: 'Avocado',
+            prod: 'avocados',
+            taxonomyVer: 4,
+            tot: 436,
+          },
+        ],
+        prodSub: 1322,
+        fee: { label: 'Receipt taxes/fees', amt: 0 },
+        amt: 1322,
+      },
+    ],
+    needsMapping: [],
+    totals: { attributed: 1322 },
+    canConfirm: true,
+  });
+  render(<ReceiptAssociation budgetId="b-1" receiptId="r-1" editing={false} />);
+  const card = screen.getByTestId('bucket-i-9').textContent ?? '';
+  // The two same-canonical tissues stay their own printed rows...
+  expect(card).toContain('Face Tissue');
+  expect(card).toContain('Great Value 250 Family Facial Tissue');
+  // ...with no lowercase canonical label leading a group.
+  expect(card).not.toContain('facial tissue');
+  // The rang-up-twice case keeps its quantity row.
+  expect(card).toContain('2 × $4.36');
+});
+
+it('reset() (the host cancel) drops un-posted re-targets and the dirty flag', async () => {
+  setProposal({
+    receiptId: 'r-1',
+    buckets: [
+      {
+        itemId: 'i-9',
+        itemNm: 'Groceries',
+        trk: true,
+        event: juneEvent,
+        events: [juneEvent, julyEvent],
+        lines: [
+          { id: 'l-1', nm: 'MILK', prod: 'milk', taxonomyVer: 4, tot: 399 },
+        ],
+        prodSub: 399,
+        fee: { label: 'Receipt taxes/fees', amt: 30 },
+        amt: 429,
+      },
+    ],
+    needsMapping: [],
+    totals: { attributed: 429 },
+    canConfirm: true,
+  });
+  const { ref, getState } = renderWithHandle();
+  fireEvent.click(screen.getByTestId('change-event-i-9'));
+  fireEvent.click(screen.getByTestId('pick-s-1-2'));
+  expect(getState()?.dirty).toBe(true);
+  expect(screen.getByTestId('bucket-event-i-9').textContent).toContain(
+    'July groceries',
+  );
+
+  act(() => ref.current!.reset());
+  expect(getState()?.dirty).toBe(false);
+  // Back to the server default; nothing un-posted survives the cancel.
+  expect(screen.getByTestId('bucket-event-i-9').textContent).toContain(
+    'June groceries',
+  );
+});
+
+// ---------------------------------------------------------------------------
+// Draft mapping picks (the page edit-mode contract): a pick is local until the
+// page's Save; a spinner covers the drafted-preview refetch; commit() persists
+// the drafts atomically before posting; reset() drops them.
+// ---------------------------------------------------------------------------
+
+it('shows the busy spinner and disables map controls while the drafted preview loads', async () => {
+  let resolveReload!: (v: unknown) => void;
+  mockReload.mockReturnValue(
+    new Promise((resolve) => {
+      resolveReload = resolve;
+    }),
+  );
+  setProposal(twoUnmapped());
+  render(<ReceiptAssociation budgetId="b-1" receiptId="r-1" />);
+  expect(screen.queryByTestId('map-busy')).toBeNull();
+
+  fireEvent.change(screen.getByLabelText('Map milk'), {
+    target: { value: 'i-9' },
+  });
+  expect(await screen.findByTestId('map-busy')).toBeTruthy();
+  expect(
+    (screen.getByLabelText('Map eggs') as HTMLSelectElement).disabled,
+  ).toBe(true);
+
+  await act(async () => {
+    resolveReload(undefined);
+  });
+  await waitFor(() => expect(screen.queryByTestId('map-busy')).toBeNull());
+});
+
+it('a map pick reports dirty + hasDrafts and persists nothing', async () => {
+  mockUseAssoc.mockReturnValue({
+    proposal: twoUnmapped(),
+    loading: false,
+    error: null,
+    reload: mockReload,
+    confirm: mockConfirm,
+  });
+  const { getState } = renderWithHandle();
+  await act(async () => {
+    fireEvent.change(screen.getByLabelText('Map milk'), {
+      target: { value: 'i-9' },
+    });
+  });
+  expect(getState()?.dirty).toBe(true);
+  expect(getState()?.hasDrafts).toBe(true);
+  expect(mockSetAlways).not.toHaveBeenCalled();
+  expect(mockSetMany).not.toHaveBeenCalled();
+});
+
+it('commit persists the drafts in one atomic bulk save BEFORE posting', async () => {
+  setProposal({
+    receiptId: 'r-1',
+    buckets: [
+      {
+        itemId: 'i-9',
+        itemNm: 'Groceries',
+        trk: true,
+        event: juneEvent,
+        events: [juneEvent],
+        lines: [
+          { id: 'l-1', nm: 'MILK', prod: 'milk', taxonomyVer: 4, tot: 399 },
+        ],
+        prodSub: 399,
+        fee: { label: 'Receipt taxes/fees', amt: 30 },
+        amt: 429,
+      },
+    ],
+    needsMapping: [],
+    totals: { attributed: 429 },
+    canConfirm: true,
+  });
+  const { ref } = renderWithHandle();
+  // Draft a move while the split is postable.
+  await act(async () => {
+    fireEvent.change(screen.getByLabelText('Move milk to a different item'), {
+      target: { value: 'i-8' },
+    });
+  });
+
+  let posted: boolean | undefined;
+  await act(async () => {
+    posted = await ref.current!.commit();
+  });
   expect(mockSetMany).toHaveBeenCalledWith([
-    { prod: 'avocado', taxonomyVer: 4, itemId: 'i-9', src: 'M' },
-    { prod: 'carrots', taxonomyVer: 4, itemId: 'i-9', src: 'M' },
+    { prod: 'milk', taxonomyVer: 4, itemId: 'i-8', src: 'M' },
   ]);
-  await waitFor(() => expect(mockReload).toHaveBeenCalled());
+  expect(mockConfirm).toHaveBeenCalled();
+  expect(posted).toBe(true);
+  // The rule save landed before the split posted.
+  expect(mockSetMany.mock.invocationCallOrder[0]).toBeLessThan(
+    mockConfirm.mock.invocationCallOrder[0],
+  );
+});
+
+it('commit persists drafts and reports "saved, not posted" for an unpostable split', async () => {
+  setProposal(twoUnmapped()); // one draft still leaves EGGS unmapped
+  const { ref } = renderWithHandle();
+  await act(async () => {
+    fireEvent.change(screen.getByLabelText('Map milk'), {
+      target: { value: 'i-9' },
+    });
+  });
+  mockReload.mockClear();
+
+  let posted: boolean | undefined;
+  await act(async () => {
+    posted = await ref.current!.commit();
+  });
+  expect(mockSetMany).toHaveBeenCalledTimes(1);
+  expect(mockConfirm).not.toHaveBeenCalled();
+  expect(posted).toBe(false);
+  // The preview settles on the now-persisted rules (no draft overlay).
+  expect(mockReload).toHaveBeenCalledWith();
+});
+
+it('commit throws on a failed rule save and keeps the drafts for a retry', async () => {
+  mockSetMany.mockResolvedValue({
+    ok: false,
+    data: null,
+    error: { message: 'offline' },
+  });
+  setProposal(twoUnmapped());
+  const { ref, getState } = renderWithHandle();
+  await act(async () => {
+    fireEvent.change(screen.getByLabelText('Map milk'), {
+      target: { value: 'i-9' },
+    });
+  });
+
+  await act(async () => {
+    await expect(ref.current!.commit()).rejects.toThrow(
+      'Could not save the product mappings',
+    );
+  });
+  expect(mockConfirm).not.toHaveBeenCalled();
+  expect(getState()?.hasDrafts).toBe(true);
+});
+
+it('commit surfaces server-skipped products as an error and does not post', async () => {
+  mockSetMany.mockResolvedValue({
+    ok: true,
+    error: null,
+    // The server skipped milk (its target Item is not in this budget).
+    data: { mappings: [], skipped: ['milk'] },
+  });
+  setProposal(twoUnmapped());
+  const { ref } = renderWithHandle();
+  await act(async () => {
+    fireEvent.change(screen.getByLabelText('Map milk'), {
+      target: { value: 'i-9' },
+    });
+  });
+
+  await act(async () => {
+    await expect(ref.current!.commit()).rejects.toThrow(
+      "1 product couldn't be mapped to that item.",
+    );
+  });
+  expect(mockConfirm).not.toHaveBeenCalled();
+});
+
+it('reset() drops pending draft picks and refetches the persisted preview', async () => {
+  setProposal(twoUnmapped());
+  const { ref, getState } = renderWithHandle();
+  await act(async () => {
+    fireEvent.change(screen.getByLabelText('Map milk'), {
+      target: { value: 'i-9' },
+    });
+  });
+  expect(getState()?.hasDrafts).toBe(true);
+  mockReload.mockClear();
+
+  act(() => ref.current!.reset());
+  expect(getState()?.hasDrafts).toBe(false);
+  expect(getState()?.dirty).toBe(false);
+  // The un-drafted (persisted-rules) preview replaces the drafted one.
+  expect(mockReload).toHaveBeenCalledWith();
+});
+
+it('groups same-canonical lines under one canonical row whose Move moves both', async () => {
+  setProposal({
+    receiptId: 'r-1',
+    buckets: [
+      {
+        itemId: 'i-9',
+        itemNm: 'Baby Supplies',
+        trk: true,
+        event: juneEvent,
+        events: [juneEvent],
+        lines: [
+          {
+            id: 'f1',
+            nm: 'Face Tissue',
+            prod: 'facial tissue',
+            taxonomyVer: 4,
+            tot: 224,
+          },
+          {
+            id: 'f2',
+            nm: 'Great Value 250 Family Facial Tissue',
+            prod: 'facial tissue',
+            taxonomyVer: 4,
+            tot: 226,
+          },
+        ],
+        prodSub: 450,
+        fee: { label: 'Receipt taxes/fees', amt: 15 },
+        amt: 465,
+      },
+    ],
+    needsMapping: [],
+    totals: { attributed: 465 },
+    canConfirm: true,
+  });
+  render(<ReceiptAssociation budgetId="b-1" receiptId="r-1" />);
+
+  // ONE canonical row with ONE Move dropdown; the printed lines sit under it.
+  const moves = screen.getAllByLabelText(/^Move /);
+  expect(moves).toHaveLength(1);
+  expect(moves[0].getAttribute('aria-label')).toBe(
+    'Move facial tissue to a different item',
+  );
+  const card = screen.getByTestId('bucket-i-9').textContent ?? '';
+  expect(card).toContain('facial tissue');
+  expect(card).toContain('Face Tissue');
+  expect(card).toContain('Great Value 250 Family Facial Tissue');
+
+  // Moving drafts the ONE shared rule; both lines ride it, honestly.
+  fireEvent.change(moves[0], { target: { value: 'i-8' } });
+  await waitFor(() =>
+    expect(mockReload).toHaveBeenCalledWith([
+      { prod: 'facial tissue', taxonomyVer: 4, itemId: 'i-8', src: 'M' },
+    ]),
+  );
+});
+
+it('groups same-canonical unmapped lines under one checklist row (one Map, one checkbox)', () => {
+  setProposal({
+    receiptId: 'r-1',
+    buckets: [],
+    needsMapping: [
+      {
+        id: 'f1',
+        nm: 'Face Tissue',
+        prod: 'facial tissue',
+        taxonomyVer: 4,
+        tot: 224,
+      },
+      {
+        id: 'f2',
+        nm: 'Great Value 250 Family Facial Tissue',
+        prod: 'facial tissue',
+        taxonomyVer: 4,
+        tot: 226,
+      },
+    ],
+    totals: { attributed: 0 },
+    canConfirm: false,
+  });
+  render(<ReceiptAssociation budgetId="b-1" receiptId="r-1" />);
+
+  // One row for the canonical: one checkbox, one Map dropdown.
+  expect(screen.getAllByLabelText(/^Map facial/)).toHaveLength(1);
+  // Selecting the canonical row selects BOTH underlying lines as one group.
+  fireEvent.click(screen.getByLabelText('Select facial tissue'));
+  expect(screen.getByLabelText('Map 1 selected products')).toBeTruthy();
+  expect(
+    (screen.getByTestId('select-all-checkbox') as HTMLInputElement).checked,
+  ).toBe(true);
 });
 
 it('toggling one collapsed duplicate row selects all of its copies together', () => {
@@ -1159,7 +1798,7 @@ it('toggling one collapsed duplicate row selects all of its copies together', ()
   // One click on the single avocado row stands for both copies: the bulk bar
   // counts it as one selected group AND the master checkbox reads fully selected
   // (which is only true when BOTH underlying copies are in the selection).
-  fireEvent.click(screen.getByLabelText('Select Organic Avocado'));
+  fireEvent.click(screen.getByLabelText('Select avocado'));
   expect(screen.getByLabelText('Map 1 selected products')).toBeTruthy();
   expect(
     (screen.getByTestId('select-all-checkbox') as HTMLInputElement).checked,

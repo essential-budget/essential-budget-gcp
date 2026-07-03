@@ -14,25 +14,36 @@ import {
   act,
 } from '@testing-library/react';
 
-const { mockNavigate, receiptsState, mockPrepareReceiptFiles, quotaState } =
-  vi.hoisted(() => ({
-    mockNavigate: vi.fn(),
-    receiptsState: {
-      current: {
-        receipts: [] as Array<Record<string, unknown>>,
-        reviewCount: 0,
-      },
+const {
+  mockNavigate,
+  mockReload,
+  receiptsState,
+  mockPrepareReceiptFiles,
+  quotaState,
+} = vi.hoisted(() => ({
+  mockNavigate: vi.fn(),
+  mockReload: vi.fn(),
+  receiptsState: {
+    current: {
+      receipts: [],
+      reviewCount: 0,
+    } as {
+      receipts: Array<Record<string, unknown>>;
+      reviewCount: number;
+      isLoading?: boolean;
+      error?: string | null;
     },
-    mockPrepareReceiptFiles: vi.fn(),
-    quotaState: {
-      current: {
-        limit: null as number | null,
-        remaining: null as number | null,
-        isPremium: true,
-        canScan: true,
-      },
+  },
+  mockPrepareReceiptFiles: vi.fn(),
+  quotaState: {
+    current: {
+      limit: null as number | null,
+      remaining: null as number | null,
+      isPremium: true,
+      canScan: true,
     },
-  }));
+  },
+}));
 
 vi.mock('react-router', () => ({
   useParams: () => ({ budgetId: 'b1' }),
@@ -44,10 +55,11 @@ vi.mock('../hooks/useReceipts', () => ({
   useReceipts: () => ({
     receipts: receiptsState.current.receipts,
     reviewCount: receiptsState.current.reviewCount,
-    isLoading: false,
+    isLoading: receiptsState.current.isLoading ?? false,
+    error: receiptsState.current.error ?? null,
     hasMore: false,
     loadMore: vi.fn(),
-    reload: vi.fn(),
+    reload: mockReload,
     query: {},
     setQuery: vi.fn(),
     isFiltered: false,
@@ -145,6 +157,10 @@ vi.mock('ionicons/icons', () => ({
 vi.mock('@ionic/react', () => ({
   IonPage: ({ children }: any) => <div>{children}</div>,
   IonHeader: ({ children }: any) => <div>{children}</div>,
+  IonSpinner: () => <span data-testid="ion-spinner" />,
+  IonButton: ({ children, onClick }: any) => (
+    <button onClick={onClick}>{children}</button>
+  ),
   IonContent: ({ children, ...p }: any) => (
     <div data-testid="receipts-content" {...p}>
       {children}
@@ -171,6 +187,7 @@ const detailPath = (id: string) => `/tracker/budget/b1/receipts/${id}`;
 
 beforeEach(() => {
   mockNavigate.mockReset();
+  mockReload.mockReset();
   receiptsState.current = { receipts: [], reviewCount: 0 };
   mockPrepareReceiptFiles.mockReset().mockResolvedValue([]);
   quotaState.current = {
@@ -188,6 +205,34 @@ const dropFile = () => {
   });
   return file;
 };
+
+it('shows the loading spinner (not a blank list) during the initial load', () => {
+  receiptsState.current = { receipts: [], reviewCount: 0, isLoading: true };
+  render(<ReceiptsPage />);
+  expect(screen.getByTestId('receipts-loading')).toBeTruthy();
+  // Neither the empty-state nor an empty bare list renders while loading.
+  expect(screen.queryByTestId('empty')).toBeNull();
+});
+
+it('shows the error with a Try again retry when the list failed with nothing loaded', () => {
+  receiptsState.current = {
+    receipts: [],
+    reviewCount: 0,
+    error: 'Failed to load receipts',
+  };
+  render(<ReceiptsPage />);
+  expect(screen.getByTestId('receipts-error')).toBeTruthy();
+  expect(screen.queryByTestId('empty')).toBeNull();
+  fireEvent.click(screen.getByText('Try again'));
+  expect(mockReload).toHaveBeenCalled();
+});
+
+it('shows the empty message only when loaded and error-free', () => {
+  receiptsState.current = { receipts: [], reviewCount: 0 };
+  render(<ReceiptsPage />);
+  expect(screen.getByTestId('empty')).toBeTruthy();
+  expect(screen.queryByTestId('receipts-loading')).toBeNull();
+});
 
 it('navigates to the receipt detail page when a list row is tapped', () => {
   receiptsState.current = {

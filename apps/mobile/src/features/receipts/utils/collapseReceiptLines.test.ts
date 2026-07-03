@@ -72,16 +72,58 @@ describe('collapseReceiptLines', () => {
     expect(out[1].ids).toEqual(['b1', 'b2']);
   });
 
-  it('does NOT merge the same product at different prices (one on sale)', () => {
+  it('merges the same product at different prices with a null unit (no fake "n x unit")', () => {
+    // The mapping rule is per-product: both copies map and move together, so
+    // they must render as ONE group. Mixed prices cannot honestly show a unit
+    // price, so `unit` goes null and the caller lists the member lines.
     const out = collapseReceiptLines([
       line({ id: 'a1', nm: 'Avocado', prod: 'avocado', tot: 436 }),
       line({ id: 'a2', nm: 'Avocado', prod: 'avocado', tot: 300 }),
     ]);
-    expect(out).toHaveLength(2);
-    expect(out.map((g) => [g.unit, g.count])).toEqual([
-      [436, 1],
-      [300, 1],
+    expect(out).toHaveLength(1);
+    expect(out[0]).toMatchObject({
+      prod: 'avocado',
+      count: 2,
+      unit: null,
+      total: 736,
+      ids: ['a1', 'a2'],
+    });
+  });
+
+  it('merges differently-printed lines that share a canonical (the rule moves both)', () => {
+    // "Face Tissue" and "Great Value 250 Family Facial Tissue" both
+    // canonicalize to `facial tissue`: one rule, one group.
+    const out = collapseReceiptLines([
+      line({ id: 'f1', nm: 'Face Tissue', prod: 'facial tissue', tot: 224 }),
+      line({
+        id: 'f2',
+        nm: 'Great Value 250 Family Facial Tissue',
+        prod: 'facial tissue',
+        tot: 226,
+      }),
     ]);
+    expect(out).toHaveLength(1);
+    expect(out[0]).toMatchObject({
+      prod: 'facial tissue',
+      count: 2,
+      unit: null,
+      total: 450,
+      ids: ['f1', 'f2'],
+    });
+    expect(out[0].lines.map((l) => l.nm)).toEqual([
+      'Face Tissue',
+      'Great Value 250 Family Facial Tissue',
+    ]);
+  });
+
+  it('does NOT merge the same canonical across taxonomy versions', () => {
+    // The rule identity is (canonical, taxonomy version); a re-canonicalized
+    // receipt's lines must not ride an old version's rule.
+    const out = collapseReceiptLines([
+      line({ id: 'v1', nm: 'Milk', prod: 'milk', taxonomyVer: 1, tot: 399 }),
+      line({ id: 'v2', nm: 'Milk', prod: 'milk', taxonomyVer: 2, tot: 399 }),
+    ]);
+    expect(out).toHaveLength(2);
   });
 
   it('does NOT merge different products that share a price', () => {
@@ -109,6 +151,44 @@ describe('collapseReceiptLines', () => {
       line({ id: 'm2', nm: 'MILK', tot: 399 }),
     ]);
     expect(out).toHaveLength(2);
+  });
+
+  it('printed mode keeps same-canonical lines separate when their printed rows differ', () => {
+    // Read-only has no mapping affordances, so the receipt shows its printed
+    // lines as-is; the canonical grouping applies only in edit mode.
+    const out = collapseReceiptLines(
+      [
+        line({ id: 'f1', nm: 'Face Tissue', prod: 'facial tissue', tot: 224 }),
+        line({
+          id: 'f2',
+          nm: 'Great Value 250 Family Facial Tissue',
+          prod: 'facial tissue',
+          tot: 226,
+        }),
+      ],
+      'printed',
+    );
+    expect(out).toHaveLength(2);
+    expect(out.map((g) => [g.nm, g.count])).toEqual([
+      ['Face Tissue', 1],
+      ['Great Value 250 Family Facial Tissue', 1],
+    ]);
+  });
+
+  it('printed mode merges only literal duplicates (same name, same price)', () => {
+    const out = collapseReceiptLines(
+      [
+        line({ id: 'a1', nm: 'Avocado', prod: 'avocado', tot: 436 }),
+        line({ id: 'a2', nm: 'Avocado', prod: 'avocado', tot: 436 }),
+        line({ id: 'a3', nm: 'Avocado', prod: 'avocado', tot: 300 }), // on sale
+      ],
+      'printed',
+    );
+    expect(out).toHaveLength(2);
+    expect(out.map((g) => [g.count, g.unit, g.total])).toEqual([
+      [2, 436, 872],
+      [1, 300, 300],
+    ]);
   });
 
   it('preserves the original order of distinct lines', () => {

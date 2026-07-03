@@ -33,6 +33,14 @@ interface RefundLinkSectionProps {
   receipt: Receipt;
   budgetId: string;
   onChanged: (receipt: Receipt) => void;
+  /**
+   * The host page's edit-mode flag. Refund link/unlink are IMMEDIATE
+   * mutations (not drafts), so - like the toolbar Delete - they stay usable
+   * from the read-only view and lock only WHILE an edit session is open:
+   * they bump the receipt version, which must never collide with the pending
+   * combined Save.
+   */
+  editing?: boolean;
 }
 
 function fmtDate(dt: Receipt['dt'] | undefined): string {
@@ -44,6 +52,7 @@ const RefundLinkSection: React.FC<RefundLinkSectionProps> = ({
   receipt,
   budgetId,
   onChanged,
+  editing = false,
 }) => {
   const { request } = useApiRequest();
   const [candidates, setCandidates] = useState<Receipt[]>([]);
@@ -167,6 +176,7 @@ const RefundLinkSection: React.FC<RefundLinkSectionProps> = ({
             slot="end"
             size="small"
             fill="clear"
+            disabled={editing}
             onClick={() => void link(null)}
             data-testid="refund-unlink"
           >
@@ -198,6 +208,7 @@ const RefundLinkSection: React.FC<RefundLinkSectionProps> = ({
                 slot="end"
                 size="small"
                 className="receipt-link-action"
+                disabled={editing}
                 onClick={() => void link(suggestion.originalId)}
                 data-testid="refund-suggestion-apply"
               >
@@ -226,6 +237,7 @@ const RefundLinkSection: React.FC<RefundLinkSectionProps> = ({
             <IonButton
               size="small"
               fill="outline"
+              disabled={editing}
               onClick={() => setPickerOpen(true)}
               data-testid="refund-link-open"
             >

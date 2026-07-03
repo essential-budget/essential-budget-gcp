@@ -52,8 +52,12 @@ import type { RepositoryOptions } from '../../repositories/base.repository';
 import { createReceiptRepository } from '../../repositories/receipt.repository';
 import { createProductMappingRepository } from '../../repositories/product-mapping.repository';
 import { createReceiptTransactionLinesRepository } from '../../repositories/receipt-transaction-lines.repository';
+import { createTransactionRepository } from '../../repositories/transaction.repository';
 import { atomicOperations } from '../AtomicOperations';
-import { reverseReceiptPostings } from '../receipt-posting-reversal';
+import {
+  reverseReceiptPostings,
+  queueVacatedEventsComposite,
+} from '../receipt-posting-reversal';
 import { EntityHasher } from '@my-eb-app/shared';
 import {
   buildProposedAssociation,
@@ -76,7 +80,9 @@ import type {
   Receipt,
   ReceiptLineItem,
   ProductBudgetMapping,
+  SetProductMapping,
 } from '@my-eb-app/shared/schemas/budget-tracker';
+import { PRODUCT_TAXONOMY_VERSION } from '@my-eb-app/shared';
 
 /** Receipts are dated at/before today; a short horizon plus the calculator's
  * from-schedule-start backfill always covers the receipt's period. */
@@ -86,6 +92,13 @@ export interface ComputeProposalOpts {
   pgUserId: string;
   budgetId: string;
   receiptId: string;
+  /**
+   * PREVIEW-ONLY: the page edit mode's un-saved mapping picks, overlaid on the
+   * persisted rules when computing the proposal so the client can preview what
+   * its drafts would produce. The confirm commit strips these defensively - a
+   * commit is always computed from what is actually persisted.
+   */
+  draftRules?: SetProductMapping[];
 }
 
 /** I/O seam for the proposal read: the real implementations read the DB; tests
@@ -116,6 +129,15 @@ export interface ProposalDeps {
     opts: ComputeProposalOpts,
     repoOptions?: RepositoryOptions,
   ) => Promise<boolean>;
+  /** The Item ids of this receipt's postings RESOLVED into History. History
+   * is immutable, so a non-empty list locks the split (UI, with a per-card
+   * badge naming the filed Items) and rejects a confirm (server) until the
+   * resolved event(s) are undone. Read off the transactions table (durable),
+   * never the TTL'd transaction_hashes registry. */
+  resolvedPostingItemIds: (
+    opts: ComputeProposalOpts,
+    repoOptions?: RepositoryOptions,
+  ) => Promise<string[]>;
 }
 
 const DEFAULT_DEPS: ProposalDeps = {
@@ -140,7 +162,44 @@ const DEFAULT_DEPS: ProposalDeps = {
       o.budgetId,
       o.receiptId,
     ),
+  resolvedPostingItemIds: (o, ro) =>
+    createTransactionRepository(ro).resolvedReceiptPostingItemIds(
+      o.pgUserId,
+      o.budgetId,
+      o.receiptId,
+    ),
 };
+
+/**
+ * Overlay preview-only draft picks on the persisted rules, one rule per
+ * canonical (a draft re-points an existing rule or adds a new one). A draft
+ * whose target Item is not in the budget needs no filtering here: the pure
+ * builder already treats such a rule as unmapped.
+ */
+function overlayDraftRules(
+  mappings: ProductBudgetMapping[],
+  draftRules: SetProductMapping[] | undefined,
+): BuildProposalInput['rules'] {
+  const rules = mappings.map((m) => ({
+    prod: m.prod,
+    taxonomyVer: m.taxonomyVer,
+    itemId: m.itemId,
+  }));
+  if (!draftRules?.length) return rules;
+  const byKey = new Map(rules.map((r) => [`${r.taxonomyVer}|${r.prod}`, r]));
+  for (const d of draftRules) {
+    const taxonomyVer = d.taxonomyVer ?? PRODUCT_TAXONOMY_VERSION;
+    const existing = byKey.get(`${taxonomyVer}|${d.prod}`);
+    if (existing) {
+      existing.itemId = d.itemId;
+    } else {
+      const added = { prod: d.prod, taxonomyVer, itemId: d.itemId };
+      rules.push(added);
+      byKey.set(`${taxonomyVer}|${d.prod}`, added);
+    }
+  }
+  return rules;
+}
 
 /** The pure builder's input plus the header values the commit also needs. */
 interface LoadedProposal {
@@ -207,11 +266,7 @@ async function loadProposalInput(
       disc: l.disc,
       ...(l.nm && { nm: l.nm }),
     })),
-    rules: mappings.map((m) => ({
-      prod: m.prod,
-      taxonomyVer: m.taxonomyVer,
-      itemId: m.itemId,
-    })),
+    rules: overlayDraftRules(mappings, opts.draftRules),
     items: items.map(
       (i): ProposalItem => ({ id: i.id, nm: i.nm, trk: i.trk ?? undefined }),
     ),
@@ -239,9 +294,22 @@ export async function computeProposedAssociation(
   const loaded = await loadProposalInput(opts, deps, repoOptions);
   if (!loaded) return null;
   // The builder is a pure preview (associated:false); the DB knows whether this
-  // receipt's split has already posted, so stamp the real value here.
-  const associated = await deps.hasPostings(opts, repoOptions);
-  return { ...buildProposedAssociation(loaded.input), associated };
+  // receipt's split has already posted / been filed, so stamp the real values.
+  const [associated, resolvedItemIds] = await Promise.all([
+    deps.hasPostings(opts, repoOptions),
+    deps.resolvedPostingItemIds(opts, repoOptions),
+  ]);
+  const built = buildProposedAssociation(loaded.input);
+  return {
+    ...built,
+    associated,
+    resolvedPostings: resolvedItemIds.length > 0,
+    resolvedItemIds,
+    // History is immutable: a receipt with resolved postings cannot be
+    // re-confirmed (the server rejects it too), no matter how complete the
+    // mapping is. Undo the resolved event(s) first.
+    canConfirm: built.canConfirm && resolvedItemIds.length === 0,
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -278,6 +346,13 @@ export interface ConfirmDeps {
     opts: ComputeProposalOpts,
     repoOptions?: RepositoryOptions,
   ) => Promise<LoadedProposal | null>;
+  /** Resolved-postings gate: History is immutable, so a receipt with postings
+   * filed to History rejects the confirm ('resolved-postings') until they are
+   * undone. Durable check on the transactions table, not the TTL'd registry. */
+  hasResolvedPostings: (
+    opts: ComputeProposalOpts,
+    repoOptions?: RepositoryOptions,
+  ) => Promise<boolean>;
   commit: (
     args: CommitArgs,
     repoOptions?: RepositoryOptions,
@@ -317,7 +392,7 @@ async function defaultCommit(
       // moves an Item's spend to a DIFFERENT account broadcasts the VACATED
       // account's restored balance (phase 2's composite only carries the accounts
       // it re-posts to). Own-action only; queued into this transaction.
-      await reverseReceiptPostings({
+      const reversal = await reverseReceiptPostings({
         pgUserId,
         budgetId,
         receiptId,
@@ -326,6 +401,26 @@ async function defaultCommit(
         correlationId: txOptions.correlationId,
         eventQueue: txOptions.eventQueue,
       });
+
+      // VACATED events: tuples the reversal emptied that this commit does NOT
+      // re-post (a product moved to a different Item, or an event re-target).
+      // Phase 2's composite only refreshes the events it posts to, so without
+      // this the old Item's event keeps showing the deleted transaction on
+      // every connected client until a full refetch.
+      const reposted = new Set(matches.map((m) => `${m.itemId}|${m.pos}`));
+      await queueVacatedEventsComposite({
+        pgUserId,
+        budgetId,
+        receiptId,
+        sql: tx,
+        firebaseUid: txOptions.firebaseUid,
+        correlationId: txOptions.correlationId,
+        eventQueue: txOptions.eventQueue,
+        vacated: reversal.reversedEvents.filter(
+          (e) => !reposted.has(`${e.itemId}|${e.position}`),
+        ),
+      });
+
       if (itemsToTrack.length > 0) {
         // RLS-atomic: only flips Items in this budget the user can edit; the
         // track-already-on rows are no-ops via the `= false` guard.
@@ -427,6 +522,8 @@ async function defaultCommit(
 const DEFAULT_CONFIRM_DEPS: ConfirmDeps = {
   loadInput: (opts, repoOptions) =>
     loadProposalInput(opts, DEFAULT_DEPS, repoOptions),
+  hasResolvedPostings: async (opts, repoOptions) =>
+    (await DEFAULT_DEPS.resolvedPostingItemIds(opts, repoOptions)).length > 0,
   commit: defaultCommit,
 };
 
@@ -442,8 +539,22 @@ export async function confirmAssociation(
   deps: Partial<ConfirmDeps> = {},
 ): Promise<ConfirmAssociationResult | null> {
   const d = { ...DEFAULT_CONFIRM_DEPS, ...deps };
-  const loaded = await d.loadInput(opts, repoOptions);
+  // A commit is ALWAYS computed from persisted rules: drop any preview-only
+  // draft rules a caller might have left on the opts.
+  const loaded = await d.loadInput(
+    { ...opts, draftRules: undefined },
+    repoOptions,
+  );
   if (!loaded) return null;
+
+  // History is immutable: once any of this receipt's postings resolve into
+  // History, the reversal can no longer move them, so a re-confirm would leave
+  // the resolved actual in place AND post the receipt again (double count).
+  // The user undoes the resolved event(s) first; the UI mirrors this lock via
+  // the proposal's `resolvedPostings` flag.
+  if (await d.hasResolvedPostings(opts, repoOptions)) {
+    return { status: 'rejected', reason: 'resolved-postings' };
+  }
 
   const plan = buildCommitPlan(loaded.input, opts.overrides ?? []);
   if (!plan.valid) {

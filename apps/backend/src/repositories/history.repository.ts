@@ -1142,7 +1142,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
 
       // Fetch active transactions with RLS check via schedule→item→budget_access
       const transactions = await this.sqlClient`
-        SELECT t.id, t.item_id, t.schedule_id, t.position, t.amount, t.date, t.description, t.source
+        SELECT t.id, t.item_id, t.schedule_id, t.position, t.amount, t.date, t.description, t.source, t.hash
         FROM transactions t
         INNER JOIN schedules s ON s.id = t.schedule_id
         INNER JOIN items i ON i.id = s.item_id
@@ -1257,14 +1257,21 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
             )
         `;
 
-        // Smart hash deletion: Only delete hashes on DELETE (not RESOLVE)
-        // and only for bank-reconciled transactions (not manual)
+        // Hash deletion: only on DELETE (not RESOLVE - a resolved event's
+        // hashes stay registered so the same bank transaction / receipt-item
+        // pair cannot re-match a new event while the actual sits in History).
+        // ROW-SCOPED: delete exactly the archived rows' own hashes. The
+        // previous item-wide delete (no hash filter) wiped guards belonging
+        // to the item's OTHER events. Undo restores these from the archived
+        // rows' hash column.
         if (status === ItemEventStatus.Deleted) {
-          const bankReconciledTransactions = transactions.filter(
-            (t) => t.source === 'bank-reconciled',
-          );
+          const archivedHashes = [
+            ...new Set(
+              transactions.filter((t) => t.hash).map((t) => t.hash as string),
+            ),
+          ];
 
-          if (bankReconciledTransactions.length > 0) {
+          if (archivedHashes.length > 0) {
             // Delete transaction hashes with RLS check
             await this.sqlClient`
               DELETE FROM transaction_hashes th
@@ -1273,6 +1280,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
               WHERE th.item_id = i.id
                 AND th.item_id = ${item.id}
                 AND i.budget_id = ${budgetId}
+                AND th.hash = ANY(${archivedHashes})
                 AND ba.shared_with_user_id = ${pgUserId}::uuid
                 AND ba.accepted_at IS NOT NULL
                 AND ba.permission IN ('edit', 'owner')
@@ -1827,29 +1835,33 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       }
 
       // Transaction hash handling for DELETED events
-      // When events are DELETED (not resolved), transaction_hashes are deleted
-      // to allow bank transactions to be re-matched to different events.
-      // Before undoing, we need to:
-      // 1. Check if the original hashes have been re-matched to other items (conflict)
-      // 2. Restore the original hashes to transaction_hashes
+      // When events are DELETED (not resolved), their rows' hashes were
+      // removed from the registry so bank transactions could be re-matched to
+      // different events. Before undoing, check whether any of those hashes
+      // HAVE since been re-matched to a different item (conflict -> block the
+      // undo). The registry entries themselves are re-created after the rows
+      // are restored below, derived from the rows' own hash column - the
+      // durable copy - for BOTH undo paths, so no hash needs separate storage.
       if (history.status === ItemEventStatus.Deleted) {
-        // Get archived bank-reconciled transactions with their stored hashes
+        // Get archived transactions with their stored hashes (bank-reconciled
+        // matches AND receipt postings - a receipt hash is (receipt, item)
+        // scoped so it can never conflict on a different item, making it safe
+        // to run through the same check).
         // Defense-in-depth: RLS check via budget_access
-        const bankReconciledWithHashes = await this.sqlClient`
+        const archivedWithHashes = await this.sqlClient`
           SELECT t.hash
           FROM transactions t
           INNER JOIN budget_access ba ON ba.budget_id = t.budget_id
           WHERE t.budget_id = ${budgetId}
             AND t.history_id = ${historyId}
             AND t.in_history = true
-            AND t.source = 'bank-reconciled'
             AND t.hash IS NOT NULL
             AND ba.shared_with_user_id = ${pgUserId}::uuid
             AND ba.accepted_at IS NOT NULL
         `;
 
-        if (bankReconciledWithHashes.length > 0) {
-          const hashes = bankReconciledWithHashes.map((h) => h.hash);
+        if (archivedWithHashes.length > 0) {
+          const hashes = archivedWithHashes.map((h) => h.hash);
 
           // Check if any of these hashes have been re-matched to different items
           // Defense-in-depth: RLS check via items → budget_access
@@ -1871,24 +1883,6 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
                 'Please remove those matches before undoing this deletion.',
             );
           }
-
-          // No conflicts - restore the transaction hashes for this item
-          // Defense-in-depth: RLS check via items → budget_access
-          const today = new Date();
-          await this.sqlClient`
-            INSERT INTO transaction_hashes (item_id, hash, processed_date)
-            SELECT ${history.item_id}, unnest(${hashes}::text[]), ${today}
-            WHERE EXISTS (
-              SELECT 1 FROM items i
-              INNER JOIN budget_access ba ON ba.budget_id = i.budget_id
-              WHERE i.id = ${history.item_id}
-                AND i.budget_id = ${budgetId}
-                AND ba.shared_with_user_id = ${pgUserId}::uuid
-                AND ba.accepted_at IS NOT NULL
-                AND ba.permission IN ('edit', 'owner')
-            )
-            ON CONFLICT (item_id, hash) DO NOTHING
-          `;
         } else {
           // Check if there are bank-reconciled transactions without hashes (legacy data)
           // toctou-ignore: Informational query only; logs warning but takes no state-changing action
@@ -1947,6 +1941,33 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
                 AND ba.permission IN ('edit', 'owner')
             )
         `;
+
+        // Re-assert the restored rows' hash guards in the registry, derived
+        // from the rows themselves (the durable copy). For a DELETED event
+        // this re-creates the guards its deletion removed - including receipt
+        // postings, which the old restore skipped (it was filtered to
+        // bank-reconciled rows). For a RESOLVED event resolve kept the
+        // guards, but the 90-day retention may have expired them - this
+        // idempotent upsert self-heals that.
+        // Defense-in-depth: RLS check via budget_access
+        const restoredWithHashes = archivedTransactions.filter((t) => t.hash);
+        if (restoredWithHashes.length > 0) {
+          await this.sqlClient`
+            INSERT INTO transaction_hashes (item_id, hash, processed_date)
+            SELECT
+              unnest(${restoredWithHashes.map((t) => t.item_id)}::uuid[]),
+              unnest(${restoredWithHashes.map((t) => t.hash)}::text[]),
+              unnest(${restoredWithHashes.map((t) => t.date)}::date[])
+            WHERE EXISTS (
+              SELECT 1 FROM budget_access ba
+              WHERE ba.budget_id = ${budgetId}::uuid
+                AND ba.shared_with_user_id = ${pgUserId}::uuid
+                AND ba.accepted_at IS NOT NULL
+                AND ba.permission IN ('edit', 'owner')
+            )
+            ON CONFLICT (item_id, hash) DO NOTHING
+          `;
+        }
 
         // Ensure an item_event_change record exists for these transactions
         // The frontend displays transactions via item_event_changes, so we need a change record

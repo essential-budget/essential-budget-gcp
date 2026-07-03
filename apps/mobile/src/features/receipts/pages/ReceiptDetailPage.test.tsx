@@ -20,31 +20,39 @@ const {
   mockGoBack,
   mockSetConfig,
   mockSave,
+  mockRevert,
   mockCommit,
+  mockReset,
   mockPresentSuccess,
   mockPresentError,
   mockPresentAlert,
   mockDelete,
   locationState,
+  parseFailedRef,
   assocStateRef,
   fieldsDirtyRef,
 } = vi.hoisted(() => ({
   mockGoBack: vi.fn(),
   mockSetConfig: vi.fn(),
   mockSave: vi.fn(),
+  mockRevert: vi.fn(),
   mockCommit: vi.fn(),
+  mockReset: vi.fn(),
   mockPresentSuccess: vi.fn(),
   mockPresentError: vi.fn(),
   mockPresentAlert: vi.fn(),
   mockDelete: vi.fn(),
   locationState: { search: '' },
+  parseFailedRef: { current: false },
   assocStateRef: {
     current: {
       itemized: false,
       unmappedCount: 0,
       canCommit: false,
       dirty: false,
+      hasDrafts: false,
       posted: false,
+      resolvedPostings: false,
       reason: null as string | null,
     },
   },
@@ -98,7 +106,7 @@ vi.mock('@ionic/react', () => ({
 vi.mock('ionicons/icons', () => ({
   saveOutline: 'save',
   chevronBackOutline: 'chevron-back',
-  trashOutline: 'trash',
+  arrowUndoOutline: 'undo',
 }));
 vi.mock('@/core/hooks/useApiRequest', () => ({
   useApiRequest: () => ({
@@ -133,15 +141,21 @@ vi.mock('../components/ReceiptDeleteDialog', () => ({
 vi.mock('../components/ReceiptAssociation', () => ({
   default: React.forwardRef(
     (
-      { budgetId, receiptId, targetEvent, onStateChange }: any,
+      { budgetId, receiptId, targetEvent, onStateChange, editing }: any,
       ref: React.Ref<unknown>,
     ) => {
-      React.useImperativeHandle(ref, () => ({ commit: mockCommit }));
+      React.useImperativeHandle(ref, () => ({
+        commit: mockCommit,
+        reset: mockReset,
+      }));
       React.useEffect(() => {
         onStateChange?.(assocStateRef.current);
       }, [onStateChange]);
       return (
-        <div data-testid="receipt-association-stub">
+        <div
+          data-testid="receipt-association-stub"
+          data-editing={String(!!editing)}
+        >
           {budgetId}:{receiptId}
           {targetEvent
             ? `:${targetEvent.schId}:${targetEvent.pos}`
@@ -154,16 +168,30 @@ vi.mock('../components/ReceiptAssociation', () => ({
 vi.mock('../components/ReceiptReviewContent', () => ({
   default: React.forwardRef(
     (
-      { onLoadedChange, onDirtyChange, onDone }: any,
+      {
+        onLoadedChange,
+        onDirtyChange,
+        onParseFailedChange,
+        onDone,
+        editing,
+      }: any,
       ref: React.Ref<unknown>,
     ) => {
-      React.useImperativeHandle(ref, () => ({ save: mockSave }));
+      React.useImperativeHandle(ref, () => ({
+        save: mockSave,
+        revert: mockRevert,
+      }));
       React.useEffect(() => {
         onLoadedChange?.(true);
         onDirtyChange?.(fieldsDirtyRef.current);
-      }, [onLoadedChange, onDirtyChange]);
+        onParseFailedChange?.(parseFailedRef.current);
+      }, [onLoadedChange, onDirtyChange, onParseFailedChange]);
       return (
-        <div data-testid="review-content" onClick={onDone}>
+        <div
+          data-testid="review-content"
+          data-editing={String(!!editing)}
+          onClick={onDone}
+        >
           content
         </div>
       );
@@ -184,7 +212,9 @@ function setState(opts: {
     unmappedCount: 0,
     canCommit: false,
     dirty: false,
+    hasDrafts: false,
     posted: false,
+    resolvedPostings: false,
     reason: null,
     ...opts.assoc,
   };
@@ -194,7 +224,10 @@ beforeEach(() => {
   mockGoBack.mockReset();
   mockSetConfig.mockReset();
   mockSave.mockReset().mockResolvedValue(undefined);
+  mockRevert.mockReset();
   mockCommit.mockReset().mockResolvedValue(false);
+  mockReset.mockReset();
+  parseFailedRef.current = false;
   mockPresentSuccess.mockReset();
   mockPresentError.mockReset();
   mockDelete.mockReset().mockResolvedValue(undefined);
@@ -235,6 +268,30 @@ it('Save commits field edits + the split, announces it, and stays on the page', 
     'Receipt added to your budget.',
   );
   expect(mockGoBack).not.toHaveBeenCalled(); // stays on the page
+});
+
+it('Save that RE-posts an already-posted receipt announces an update, not an add', async () => {
+  // The receipt is already in the budget (posted); the user moved some
+  // products to a different Item and saved. Claiming it was just "added"
+  // misreads the action - it is an update.
+  setState({
+    assoc: {
+      itemized: true,
+      unmappedCount: 0,
+      canCommit: true,
+      dirty: true,
+      posted: true,
+    },
+  });
+  mockCommit.mockResolvedValue(true);
+  render(<ReceiptDetailPage />);
+  const save = await screen.findByTestId('receipt-detail-save');
+  await waitFor(() => expect(save.hasAttribute('disabled')).toBe(false));
+  await act(async () => {
+    fireEvent.click(save);
+  });
+  expect(mockCommit).toHaveBeenCalled();
+  expect(mockPresentSuccess).toHaveBeenCalledWith('Budget updated.');
 });
 
 it('Save of field-only edits (nothing to post) just saves and announces it', async () => {
@@ -316,11 +373,64 @@ it('Back prompts to discard unsaved changes and leaves on confirm', async () => 
   expect(mockGoBack).toHaveBeenCalled();
 });
 
-it('Back prompts when a postable split was never saved (auto-mapped, dirty=false)', async () => {
-  // A freshly scanned receipt whose products auto-map: canCommit is true but the
-  // user never edited anything (dirty=false). Leaving without saving must still
-  // warn - the regression that shipped no prompt at all.
+it('Back does NOT prompt for an untouched auto-mapped receipt (canCommit, dirty=false)', async () => {
+  // A receipt whose products auto-map on open is postable (canCommit=true) with
+  // zero user interaction. Opening it and pressing Back must leave silently -
+  // prompting "Discard Changes?" here claimed changes the user never made.
   setState({ assoc: { itemized: true, unmappedCount: 0, canCommit: true } });
+  render(<ReceiptDetailPage />);
+  await screen.findByTestId('receipt-detail-save');
+  await act(async () => {
+    fireEvent.click(screen.getByLabelText('Back to receipts'));
+  });
+  expect(mockPresentAlert).not.toHaveBeenCalled();
+  expect(mockGoBack).toHaveBeenCalled();
+});
+
+it('Back does NOT prompt when mappings auto-saved but the split is not postable (dirty, canCommit=false)', async () => {
+  // Mapping rules persist the moment they are picked, so with the split not yet
+  // postable (rows still unmapped -> Save disabled) leaving loses nothing. This
+  // state used to warn about "unsaved changes" that were already saved.
+  setState({ assoc: { itemized: true, dirty: true, unmappedCount: 1 } });
+  render(<ReceiptDetailPage />);
+  await screen.findByTestId('receipt-detail-save');
+  await act(async () => {
+    fireEvent.click(screen.getByLabelText('Back to receipts'));
+  });
+  expect(mockPresentAlert).not.toHaveBeenCalled();
+  expect(mockGoBack).toHaveBeenCalled();
+});
+
+it('Save lights up for draft mapping picks even while the split is not postable', async () => {
+  // Partial mapping progress (drafts pending, rows still unmapped): Save must
+  // be able to persist the drafts rather than trap them behind the post gate.
+  setState({
+    assoc: { itemized: true, unmappedCount: 1, dirty: true, hasDrafts: true },
+  });
+  render(<ReceiptDetailPage />);
+  const save = await screen.findByTestId('receipt-detail-save');
+  await waitFor(() => expect(save.hasAttribute('disabled')).toBe(false));
+});
+
+it('Back prompts when draft mapping picks are pending (they are lose-able)', async () => {
+  setState({
+    assoc: { itemized: true, unmappedCount: 1, dirty: true, hasDrafts: true },
+  });
+  render(<ReceiptDetailPage />);
+  await screen.findByTestId('receipt-detail-save');
+  await act(async () => {
+    fireEvent.click(screen.getByLabelText('Back to receipts'));
+  });
+  expect(mockPresentAlert).toHaveBeenCalledWith(
+    expect.objectContaining({ header: 'Discard Changes?' }),
+  );
+  expect(mockGoBack).toHaveBeenCalled();
+});
+
+it('Back prompts when the user changed the split and it is postable but unposted', async () => {
+  setState({
+    assoc: { itemized: true, unmappedCount: 0, canCommit: true, dirty: true },
+  });
   render(<ReceiptDetailPage />);
   await screen.findByTestId('receipt-detail-save');
   await act(async () => {
@@ -333,7 +443,9 @@ it('Back prompts when a postable split was never saved (auto-mapped, dirty=false
 });
 
 it('Back stays put when the user cancels the discard prompt', async () => {
-  setState({ assoc: { itemized: true, dirty: true, unmappedCount: 1 } });
+  setState({
+    assoc: { itemized: true, unmappedCount: 0, canCommit: true, dirty: true },
+  });
   mockPresentAlert.mockImplementation((opts: any) => {
     opts.buttons.find((b: any) => b.text === 'Cancel')?.handler?.();
   });
@@ -344,6 +456,135 @@ it('Back stays put when the user cancels the discard prompt', async () => {
   });
   expect(mockPresentAlert).toHaveBeenCalled();
   expect(mockGoBack).not.toHaveBeenCalled();
+});
+
+it('starts read-only; the toolbar pencil enables edit mode for both children', async () => {
+  render(<ReceiptDetailPage />);
+  await screen.findByTestId('receipt-detail-edit');
+  expect(
+    screen.getByTestId('review-content').getAttribute('data-editing'),
+  ).toBe('false');
+  expect(
+    screen.getByTestId('receipt-association-stub').getAttribute('data-editing'),
+  ).toBe('false');
+
+  // Delete is usable from the read-only view.
+  expect(
+    screen.getByTestId('receipt-detail-delete').hasAttribute('disabled'),
+  ).toBe(false);
+
+  fireEvent.click(screen.getByTestId('receipt-detail-edit'));
+  expect(
+    screen.getByTestId('review-content').getAttribute('data-editing'),
+  ).toBe('true');
+  expect(
+    screen.getByTestId('receipt-association-stub').getAttribute('data-editing'),
+  ).toBe('true');
+  // The pencil slot became the cancel X; Delete stays visible but disables
+  // while an edit session is in progress.
+  expect(screen.queryByTestId('receipt-detail-edit')).toBeNull();
+  expect(screen.getByTestId('receipt-detail-cancel-edit')).toBeTruthy();
+  expect(
+    screen.getByTestId('receipt-detail-delete').hasAttribute('disabled'),
+  ).toBe(true);
+});
+
+it('the toolbar X cancels edit mode, reverting the fields and resetting the split', async () => {
+  render(<ReceiptDetailPage />);
+  fireEvent.click(await screen.findByTestId('receipt-detail-edit'));
+  await act(async () => {
+    fireEvent.click(screen.getByTestId('receipt-detail-cancel-edit'));
+  });
+  // Nothing to lose -> no discard prompt, straight out of edit mode.
+  expect(mockPresentAlert).not.toHaveBeenCalled();
+  expect(mockRevert).toHaveBeenCalled();
+  expect(mockReset).toHaveBeenCalled();
+  expect(
+    screen.getByTestId('review-content').getAttribute('data-editing'),
+  ).toBe('false');
+  expect(screen.getByTestId('receipt-detail-edit')).toBeTruthy();
+});
+
+it('cancel edit with unsaved mapping work prompts; Cancel keeps the session', async () => {
+  // Moved products = draft mapping picks the undo arrow would throw away.
+  setState({ assoc: { itemized: true, hasDrafts: true } });
+  // The user chooses to keep editing.
+  mockPresentAlert.mockImplementation((opts: any) => {
+    opts.buttons.find((b: any) => b.text === 'Cancel')?.handler?.();
+  });
+  render(<ReceiptDetailPage />);
+  fireEvent.click(await screen.findByTestId('receipt-detail-edit'));
+  await act(async () => {
+    fireEvent.click(screen.getByTestId('receipt-detail-cancel-edit'));
+  });
+  expect(mockPresentAlert).toHaveBeenCalledWith(
+    expect.objectContaining({ header: 'Discard Changes?' }),
+  );
+  // Nothing was thrown away and the edit session survives.
+  expect(mockRevert).not.toHaveBeenCalled();
+  expect(mockReset).not.toHaveBeenCalled();
+  expect(
+    screen.getByTestId('review-content').getAttribute('data-editing'),
+  ).toBe('true');
+});
+
+it('cancel edit with unsaved mapping work prompts; Discard reverts and exits', async () => {
+  setState({ assoc: { itemized: true, hasDrafts: true } });
+  // beforeEach default: the prompt resolves to "Discard".
+  render(<ReceiptDetailPage />);
+  fireEvent.click(await screen.findByTestId('receipt-detail-edit'));
+  await act(async () => {
+    fireEvent.click(screen.getByTestId('receipt-detail-cancel-edit'));
+  });
+  expect(mockPresentAlert).toHaveBeenCalledWith(
+    expect.objectContaining({ header: 'Discard Changes?' }),
+  );
+  expect(mockRevert).toHaveBeenCalled();
+  expect(mockReset).toHaveBeenCalled();
+  expect(
+    screen.getByTestId('review-content').getAttribute('data-editing'),
+  ).toBe('false');
+});
+
+it('a successful Save drops back to read-only', async () => {
+  setState({
+    fieldsDirty: true,
+    assoc: { itemized: true, unmappedCount: 0, canCommit: true, dirty: true },
+  });
+  mockCommit.mockResolvedValue(true);
+  render(<ReceiptDetailPage />);
+  fireEvent.click(await screen.findByTestId('receipt-detail-edit'));
+  const save = screen.getByTestId('receipt-detail-save');
+  await waitFor(() => expect(save.hasAttribute('disabled')).toBe(false));
+  await act(async () => {
+    fireEvent.click(save);
+  });
+  expect(
+    screen.getByTestId('review-content').getAttribute('data-editing'),
+  ).toBe('false');
+});
+
+it('a failed Save stays in edit mode so the changes remain on screen', async () => {
+  setState({ fieldsDirty: true });
+  mockSave.mockRejectedValue(new Error('no'));
+  render(<ReceiptDetailPage />);
+  fireEvent.click(await screen.findByTestId('receipt-detail-edit'));
+  await act(async () => {
+    fireEvent.click(screen.getByTestId('receipt-detail-save'));
+  });
+  expect(
+    screen.getByTestId('review-content').getAttribute('data-editing'),
+  ).toBe('true');
+});
+
+it('a parse-failed receipt auto-enters edit mode', async () => {
+  parseFailedRef.current = true;
+  render(<ReceiptDetailPage />);
+  // The pencil slot is already the cancel X: edit mode is on.
+  await screen.findByTestId('receipt-detail-cancel-edit');
+  expect(
+    screen.getByTestId('review-content').getAttribute('data-editing'),
+  ).toBe('true');
 });
 
 it('forwards a parsed event target from the URL to the association (slice 8)', () => {
@@ -370,7 +611,7 @@ it('ignores a malformed event position in the URL', () => {
   );
 });
 
-it('trash button opens the delete dialog, passing the posted state', async () => {
+it('trash button (read-only view) opens the delete dialog, passing the posted state', async () => {
   setState({ assoc: { itemized: true, posted: true } });
   render(<ReceiptDetailPage />);
   await act(async () => {

@@ -20,6 +20,7 @@ import type {
   ProposedAssociation,
   AssociationEventChoice,
   ConfirmAssociationResponse,
+  SetProductMapping,
 } from '@my-eb-app/shared/schemas/budget-tracker';
 import { useApiRequest } from '@/core/hooks/useApiRequest';
 import { receiptApiService } from '../services/ReceiptApiService';
@@ -29,7 +30,11 @@ export interface UseReceiptAssociation {
   /** True only during the FIRST load (a refetch keeps the prior cards visible). */
   loading: boolean;
   error: string | null;
-  reload: () => Promise<void>;
+  /**
+   * Refetch the split. With `draft` mapping picks, the preview is computed as
+   * if they were saved (nothing persists) so edit-mode picks show instantly.
+   */
+  reload: (draft?: SetProductMapping[]) => Promise<void>;
   /** Commit the split; resolves true on success, false on failure. */
   confirm: (events?: AssociationEventChoice[]) => Promise<boolean>;
 }
@@ -43,21 +48,25 @@ export function useReceiptAssociation(
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const reload = useCallback(async () => {
-    setError(null);
-    try {
-      const p = await receiptApiService.getProposedAssociation(
-        budgetId,
-        receiptId,
-      );
-      setProposal(p);
-    } catch {
-      setError('Could not load the itemized split');
-    } finally {
-      // Clears the first-load spinner; later refetches leave the cards in place.
-      setLoading(false);
-    }
-  }, [budgetId, receiptId]);
+  const reload = useCallback(
+    async (draft?: SetProductMapping[]) => {
+      setError(null);
+      try {
+        const p = await receiptApiService.getProposedAssociation(
+          budgetId,
+          receiptId,
+          draft,
+        );
+        setProposal(p);
+      } catch {
+        setError('Could not load the itemized split');
+      } finally {
+        // Clears the first-load spinner; later refetches leave the cards in place.
+        setLoading(false);
+      }
+    },
+    [budgetId, receiptId],
+  );
 
   // Reset to a clean loading state when the receipt id advances on a reused
   // instance, then fetch, so a prior receipt's split never lingers.

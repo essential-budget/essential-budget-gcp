@@ -251,6 +251,9 @@ export function buildProposedAssociation(
 
   return {
     receiptId,
+    // The date the default event selection covers, so the UI can name it in
+    // the "no open event covers {date}" message (null = the parse found none).
+    receiptDateIso,
     buckets,
     needsMapping,
     totals: {
@@ -264,9 +267,11 @@ export function buildProposedAssociation(
     },
     canConfirm,
     // The pure preview has no DB/posting knowledge, so it is always "not yet
-    // associated"; the orchestrator (computeProposedAssociation) overwrites this
-    // with the real value read from receipt_transaction_lines.
+    // associated" and "not filed"; the orchestrator (computeProposedAssociation)
+    // overwrites these with the real values read from the DB.
     associated: false,
+    resolvedPostings: false,
+    resolvedItemIds: [],
   };
 }
 

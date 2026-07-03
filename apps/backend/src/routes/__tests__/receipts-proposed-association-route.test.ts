@@ -43,6 +43,7 @@ const linesResult = { value: [] as object[] };
 const reverseDeleted = {
   value: [] as Array<{
     item_id: string;
+    position: number;
     hash: string | null;
     amount: number;
     balance_applied: boolean | null;
@@ -204,9 +205,31 @@ mock.module('../../services/receipt-refund-detect.service', () => ({
   loadRefundDetectReceipts: async () => [],
   buildUnlinkedRefundSurface: () => [],
 }));
+// Capture the events withTransaction flushes to Redis after commit, so the
+// confirm tests can assert on the queued composites (e.g. the vacated-event
+// refresh). Without this mock the publishes just fail silently against a
+// non-running Redis; other files (atomic-operations-sse.test.ts) re-mock this
+// path the same way at their own load time.
+const publishedEvents: Array<{ channel: string; event: unknown }> = [];
+mock.module('../../services/redis', () => ({
+  RedisService: class {},
+  redisService: {
+    publish: async (channel: string, event: unknown) => {
+      publishedEvents.push({ channel, event });
+    },
+    getPublisher: () => ({
+      get: async () => null,
+      set: async () => 'OK',
+      setex: async () => 'OK',
+      del: async () => 1,
+      mget: async () => [],
+      eval: async () => null,
+    }),
+  },
+}));
 
 const { default: receiptsApp } = await import('../receipts');
-const { confirmAssociation } = await import(
+const { confirmAssociation, computeProposedAssociation } = await import(
   '../../services/receipt/receipt-association.service'
 );
 
@@ -244,6 +267,53 @@ describe('GET receipts/:receiptId/proposed-association (in-process)', () => {
     expect(((await res.json()) as { error: string }).error).toBe(
       'Receipt not found',
     );
+  });
+});
+
+describe('POST receipts/:receiptId/proposed-association preview (in-process)', () => {
+  const postPreview = (body: unknown) =>
+    receiptsApp.request(url, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+
+  beforeEach(() => {
+    receiptsResult.value = [];
+    linesResult.value = [];
+  });
+
+  it('returns 200 with the proposal envelope for a valid draft body', async () => {
+    receiptsResult.value = [receiptRow()];
+    linesResult.value = [lineRow()];
+    const res = await postPreview({
+      draft: [{ prod: 'milk', taxonomyVer: 1, itemId: 'A' }],
+    });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      proposal: { receiptId: string; needsMapping: unknown[] };
+    };
+    expect(body.proposal.receiptId).toBe(RECEIPT_ID);
+    // Item 'A' does not exist over the empty-items stub, so the drafted line
+    // degrades to unmapped (the builder's not-in-budget guard); the overlay
+    // mechanics are proven in the service-level describe below.
+    expect(body.proposal.needsMapping).toHaveLength(1);
+  });
+
+  it('returns 400 when the draft body is malformed', async () => {
+    receiptsResult.value = [receiptRow()];
+    const res = await postPreview({ draft: 'not-an-array' });
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { error: string }).error).toBe(
+      'Invalid request body',
+    );
+  });
+
+  it('returns 404 when the receipt is not accessible (no row)', async () => {
+    const res = await postPreview({
+      draft: [{ prod: 'milk', taxonomyVer: 1, itemId: 'A' }],
+    });
+    expect(res.status).toBe(404);
   });
 });
 
@@ -349,7 +419,13 @@ describe('confirmAssociation real commit path (over the stub)', () => {
     // A prior cash posting exists (balance_applied=true) -> the reverse phase
     // deletes it and reverses its balance.
     reverseDeleted.value = [
-      { item_id: 'A', hash: 'h1', amount: 399, balance_applied: true },
+      {
+        item_id: 'A',
+        position: 0,
+        hash: 'h1',
+        amount: 399,
+        balance_applied: true,
+      },
     ];
     const result = await confirmAssociation(
       { pgUserId: PG_USER_ID, budgetId: 'b1', receiptId: RECEIPT_ID },
@@ -364,7 +440,13 @@ describe('confirmAssociation real commit path (over the stub)', () => {
     // The prior posting was balance-inert (balance_applied=false), so reversal
     // touches no balance - immune to the receipt's matched_transaction_hash state.
     reverseDeleted.value = [
-      { item_id: 'A', hash: 'h1', amount: 399, balance_applied: false },
+      {
+        item_id: 'A',
+        position: 0,
+        hash: 'h1',
+        amount: 399,
+        balance_applied: false,
+      },
     ];
     const result = await confirmAssociation(
       { pgUserId: PG_USER_ID, budgetId: 'b1', receiptId: RECEIPT_ID },
@@ -372,6 +454,229 @@ describe('confirmAssociation real commit path (over the stub)', () => {
       { loadInput: loadValid(true) },
     );
     expect(result?.status).toBe('ok');
+  });
+
+  it('queues a composite refresh for VACATED events (reversed but not re-posted)', async () => {
+    // The prior posting sat at (A, 5); the plan re-posts to (A, 0). Without a
+    // vacated-event composite, the old event keeps showing the deleted
+    // transaction on every client (the phase-2 composite only carries the
+    // events it posts to). Over the stub the item/change reads return no rows,
+    // so the tuple resolves as a bare removal key.
+    publishedEvents.length = 0;
+    reverseDeleted.value = [
+      {
+        item_id: 'A',
+        position: 5,
+        hash: 'h1',
+        amount: 399,
+        balance_applied: false,
+      },
+    ];
+    const result = await confirmAssociation(
+      { pgUserId: PG_USER_ID, budgetId: 'b1', receiptId: RECEIPT_ID },
+      { firebaseUid: 'fb-uid' },
+      { loadInput: loadValid(true) },
+    );
+    expect(result?.status).toBe('ok');
+    const composite = publishedEvents
+      .map(
+        (p) =>
+          p.event as {
+            eventType?: string;
+            context?: { action?: string };
+            affectedEntities?: {
+              items?: string[];
+              changeRecords?: string[];
+              history?: string[];
+            };
+            data?: { items?: unknown[]; updatedChangeRecords?: unknown[] };
+            correlationId?: string;
+          },
+      )
+      .find(
+        (e) =>
+          e.eventType === 'composite' &&
+          e.context?.action === 'receipt-reverse',
+      );
+    expect(composite).toBeDefined();
+    expect(composite!.affectedEntities).toEqual({
+      items: ['A'],
+      changeRecords: ['A|5'],
+      history: [],
+    });
+    expect(composite!.data).toEqual({ items: [], updatedChangeRecords: [] });
+  });
+
+  it('does NOT queue the vacated composite when every reversed event is re-posted', async () => {
+    // Same-event re-confirm: the reversed tuple (A, 0) is exactly what the plan
+    // posts back to, so phase 2's own composite covers it - no extra event.
+    publishedEvents.length = 0;
+    reverseDeleted.value = [
+      {
+        item_id: 'A',
+        position: 0,
+        hash: 'h1',
+        amount: 399,
+        balance_applied: false,
+      },
+    ];
+    const result = await confirmAssociation(
+      { pgUserId: PG_USER_ID, budgetId: 'b1', receiptId: RECEIPT_ID },
+      { firebaseUid: 'fb-uid' },
+      { loadInput: loadValid(true) },
+    );
+    expect(result?.status).toBe('ok');
+    const composite = publishedEvents
+      .map((p) => p.event as { context?: { action?: string } })
+      .find((e) => e.context?.action === 'receipt-reverse');
+    expect(composite).toBeUndefined();
+  });
+});
+
+// Clarify-products (post-scan dialog): the guard paths that run before any AI
+// call - schema validation and the no-matching-lines 404. The matcher itself
+// is covered in product-clarify.core.test.ts; the happy-path persistence is
+// integration territory (repo transaction over a real DB).
+describe('POST receipts/:receiptId/clarify-products guards (in-process)', () => {
+  const clarifyUrl = `/budgets/b1/receipts/${RECEIPT_ID}/clarify-products`;
+  const postClarify = (body: unknown) =>
+    receiptsApp.request(clarifyUrl, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+
+  beforeEach(() => {
+    receiptsResult.value = [];
+    linesResult.value = [];
+  });
+
+  it('returns 400 when the body is malformed', async () => {
+    const res = await postClarify({ products: 'nope' });
+    expect(res.status).toBe(400);
+  });
+
+  it('returns 404 when no submitted id belongs to the receipt (or it is inaccessible)', async () => {
+    // No line rows over the stub -> nothing the submitted ids can match.
+    const res = await postClarify({
+      products: [{ id: 'ghost', nm: 'shower curtain rings' }],
+      ver: 1,
+    });
+    expect(res.status).toBe(404);
+  });
+});
+
+// The draft-rule overlay (edit-mode preview): drafts overlay the persisted
+// rules per canonical for the PREVIEW only. Deps injected wholesale (no DB):
+// two budget Items with no events, one milk line; persisted rules vary.
+describe('computeProposedAssociation draft-rule overlay (preview-only)', () => {
+  const makeDeps = (
+    persisted: Array<{ prod: string; taxonomyVer: number; itemId: string }>,
+  ) =>
+    ({
+      loadReceipt: async () =>
+        ({
+          id: RECEIPT_ID,
+          bgt: 'b1',
+          ver: 1,
+          pst: 'C',
+          cur: 'USD',
+          sub: 399,
+          tax: 0,
+          tip: 0,
+          tot: 399,
+          dt: new Date('2026-06-15T12:00:00.000Z'),
+          mer: 'Test Mart',
+        }) as never,
+      loadLines: async () =>
+        [
+          {
+            id: 'l1',
+            line: 1,
+            raw: 'MILK 3.99',
+            nm: 'milk',
+            prod: 'milk',
+            taxonomyVer: 1,
+            tot: 399,
+            disc: false,
+            ded: false,
+            taxable: true,
+          },
+        ] as never,
+      resolveMappings: async () => persisted as never,
+      loadEvents: async () =>
+        ({
+          items: [
+            { id: 'A', nm: 'Groceries', trk: false },
+            { id: 'B', nm: 'Household', trk: false },
+          ],
+          events: [],
+        }) as never,
+      hasPostings: async () => false,
+      resolvedPostingItemIds: async () => [],
+    }) as never;
+
+  const opts = (draftRules?: Array<Record<string, unknown>>) =>
+    ({
+      pgUserId: PG_USER_ID,
+      budgetId: 'b1',
+      receiptId: RECEIPT_ID,
+      draftRules,
+    }) as never;
+
+  it('a draft rule maps an unmapped product in the preview (nothing persisted)', async () => {
+    const proposal = await computeProposedAssociation(
+      opts([{ prod: 'milk', taxonomyVer: 1, itemId: 'A', src: 'M' }]),
+      undefined,
+      makeDeps([]),
+    );
+    expect(proposal?.needsMapping).toHaveLength(0);
+    expect(proposal?.buckets.map((b) => b.itemId)).toEqual(['A']);
+  });
+
+  it('a draft rule re-points a persisted rule for the preview', async () => {
+    const proposal = await computeProposedAssociation(
+      opts([{ prod: 'milk', taxonomyVer: 1, itemId: 'B', src: 'M' }]),
+      undefined,
+      makeDeps([{ prod: 'milk', taxonomyVer: 1, itemId: 'A' }]),
+    );
+    expect(proposal?.buckets.map((b) => b.itemId)).toEqual(['B']);
+  });
+
+  it('without drafts the persisted rules stand', async () => {
+    const proposal = await computeProposedAssociation(
+      opts(undefined),
+      undefined,
+      makeDeps([{ prod: 'milk', taxonomyVer: 1, itemId: 'A' }]),
+    );
+    expect(proposal?.buckets.map((b) => b.itemId)).toEqual(['A']);
+  });
+
+  it('a draft pointing at an Item not in the budget stays unmapped', async () => {
+    const proposal = await computeProposedAssociation(
+      opts([{ prod: 'milk', taxonomyVer: 1, itemId: 'not-here', src: 'M' }]),
+      undefined,
+      makeDeps([]),
+    );
+    expect(proposal?.needsMapping).toHaveLength(1);
+    expect(proposal?.buckets).toHaveLength(0);
+  });
+
+  it('confirmAssociation strips preview-only drafts before loading', async () => {
+    let seen: { draftRules?: unknown } | undefined;
+    const result = await confirmAssociation(
+      opts([{ prod: 'milk', taxonomyVer: 1, itemId: 'A', src: 'M' }]),
+      { firebaseUid: 'fb-uid' },
+      {
+        loadInput: async (o) => {
+          seen = o as { draftRules?: unknown };
+          return null;
+        },
+      },
+    );
+    expect(result).toBeNull();
+    expect(seen).toBeDefined();
+    expect(seen?.draftRules).toBeUndefined();
   });
 });
 

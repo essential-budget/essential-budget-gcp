@@ -388,6 +388,70 @@ describe('useReceipts race safety + concurrency (rule 8)', () => {
   });
 });
 
+describe('useReceipts initial-load vs SSE-refetch race (stranded isLoading)', () => {
+  it('settles isLoading when an SSE refetch displaces the in-flight initial load', async () => {
+    const heldPage0 = deferred();
+    mockService.queryList
+      .mockReturnValueOnce(heldPage0.promise) // page 0, held in flight
+      .mockResolvedValueOnce(result(page(5, 'b'))); // the SSE-driven refetch
+    const { result: hook } = renderHook(() => useReceipts('b-1'));
+    expect(hook.current.isLoading).toBe(true);
+
+    // A receipt event (or an SSE reconnect) lands mid-initial-load: the
+    // refetch bumps the token, displacing page 0.
+    act(() => changedSubject.next('b-1'));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(RECEIPT_LIST_REFETCH_DEBOUNCE_MS + 5);
+    });
+
+    // The refetch's rows land AND the loading flag settles. It used to stay
+    // true forever (blank list, empty-state unreachable, infinite scroll
+    // disabled) because page 0's finally saw a stale token.
+    expect(hook.current.receipts).toHaveLength(5);
+    expect(hook.current.isLoading).toBe(false);
+
+    // The displaced page-0 result is still dropped when it finally resolves.
+    await act(async () => {
+      heldPage0.resolve(result(page(50, 'a')));
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(hook.current.receipts).toHaveLength(5);
+    expect(hook.current.isLoading).toBe(false);
+  });
+
+  it('surfaces an error (not a false empty state) when the displacing refetch fails with nothing loaded', async () => {
+    const heldPage0 = deferred();
+    mockService.queryList
+      .mockReturnValueOnce(heldPage0.promise) // page 0, held
+      .mockRejectedValueOnce(new Error('net down')); // the refetch fails
+    const { result: hook } = renderHook(() => useReceipts('b-1'));
+
+    act(() => changedSubject.next('b-1'));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(RECEIPT_LIST_REFETCH_DEBOUNCE_MS + 5);
+    });
+
+    expect(hook.current.isLoading).toBe(false);
+    expect(hook.current.error).toBe('net down');
+  });
+
+  it('a background refetch failure with rows on screen stays silent', async () => {
+    mockService.queryList
+      .mockResolvedValueOnce(result(page(10, 'a')))
+      .mockRejectedValueOnce(new Error('blip'));
+    const { result: hook } = renderHook(() => useReceipts('b-1'));
+    await flush();
+    expect(hook.current.receipts).toHaveLength(10);
+
+    act(() => changedSubject.next('b-1'));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(RECEIPT_LIST_REFETCH_DEBOUNCE_MS + 5);
+    });
+    expect(hook.current.error).toBeNull();
+    expect(hook.current.receipts).toHaveLength(10);
+  });
+});
+
 describe('useReceipts processing-card poll', () => {
   it('polls a stuck processing receipt once and merges the refreshed row', async () => {
     mockService.queryList.mockResolvedValueOnce(

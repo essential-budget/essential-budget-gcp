@@ -18,6 +18,7 @@
  */
 
 import { z } from 'zod';
+import { SetProductMappingSchema } from './product-mapping.schema';
 
 /** One product (or unmapped) line as the preview surfaces it. */
 export const ProposedLineSchema = z.object({
@@ -85,6 +86,14 @@ export type ProposedTotals = z.infer<typeof ProposedTotalsSchema>;
 /** The full proposed-association preview for one receipt. */
 export const ProposedAssociationSchema = z.object({
   receiptId: z.string(),
+  /**
+   * The receipt's purchase date ('YYYY-MM-DD'), the date the default event
+   * selection covers. Carried so the UI can NAME the date when no open event
+   * covers it ("No open event covers Jun 15, 2026" instead of a bare "this
+   * date"), and tell that apart from a receipt with no date at all. Null when
+   * the parse found no date.
+   */
+  receiptDateIso: z.string().nullable().default(null),
   buckets: z.array(ProposedBucketSchema),
   needsMapping: z.array(ProposedLineSchema),
   totals: ProposedTotalsSchema,
@@ -99,6 +108,21 @@ export const ProposedAssociationSchema = z.object({
    * not-yet-associated; the orchestrator sets the real value from the DB.
    */
   associated: z.boolean().default(false),
+  /**
+   * True when part of this receipt's postings have been RESOLVED into History.
+   * History is immutable, so the split is LOCKED: the UI disables mapping /
+   * re-confirm and points the user at undoing the resolved event(s) instead,
+   * and the server rejects a confirm with reason 'resolved-postings'. Defaults
+   * to false for older payloads and the pure preview builder.
+   */
+  resolvedPostings: z.boolean().default(false),
+  /**
+   * The budget Item ids whose postings from this receipt are filed to History
+   * (each receipt posts at most one transaction per Item, so per Item this is
+   * binary). Drives the per-card "Filed to History" badge so the lock names
+   * exactly which parts of the split are frozen. Empty when nothing is filed.
+   */
+  resolvedItemIds: z.array(z.string()).default([]),
 });
 export type ProposedAssociation = z.infer<typeof ProposedAssociationSchema>;
 
@@ -134,10 +158,29 @@ export type ConfirmAssociationRequest = z.infer<
   typeof ConfirmAssociationRequestSchema
 >;
 
+/**
+ * Preview request body (POST proposed-association): the page edit mode's
+ * un-saved draft mapping picks, overlaid on the persisted rules so the preview
+ * shows the split those drafts WOULD produce once saved. Preview-only: the
+ * confirm commit always recomputes from persisted rules. Bounded to the same
+ * 50-product batch as the bulk mapping save the drafts eventually flow through.
+ */
+export const ProposedAssociationPreviewRequestSchema = z.object({
+  draft: z.array(SetProductMappingSchema).min(1).max(50),
+});
+export type ProposedAssociationPreviewRequest = z.infer<
+  typeof ProposedAssociationPreviewRequestSchema
+>;
+
 /** Why a confirm was rejected (the screen keeps the user mapping until cleared). */
 export const ConfirmRejectReasonSchema = z.enum([
   'unmapped', // a real product line still has no mapped Item (D4b)
   'missing-event', // a bucket has no chosen/open event to post toward (D3/D4)
+  // Part of the receipt's postings are filed to History (resolved). History is
+  // immutable: a re-confirm would leave the resolved actual in place AND post
+  // the receipt again elsewhere (double count). Undo the resolved event(s)
+  // first, then re-split.
+  'resolved-postings',
 ]);
 export type ConfirmRejectReason = z.infer<typeof ConfirmRejectReasonSchema>;
 

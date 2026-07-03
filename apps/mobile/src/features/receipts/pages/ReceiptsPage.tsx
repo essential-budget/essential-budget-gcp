@@ -32,6 +32,7 @@ import { useNavigation } from '@/core/hooks/useNavigation';
 import { ROUTES } from '@/core/features/app/Routes';
 import {
   IonActionSheet,
+  IonButton,
   IonChip,
   IonContent,
   IonHeader,
@@ -42,6 +43,7 @@ import {
   IonNote,
   IonPage,
   IonProgressBar,
+  IonSpinner,
   IonToast,
 } from '@ionic/react';
 import type { IonInfiniteScrollCustomEvent } from '@ionic/core';
@@ -138,6 +140,7 @@ const ReceiptsPage: React.FC = () => {
     reviewCount,
     isLoading,
     hasMore,
+    error,
     loadMore,
     reload,
     query,
@@ -195,6 +198,10 @@ const ReceiptsPage: React.FC = () => {
   } | null>(null);
   // "new" marker: auto-filed receipts stay marked until actually seen
   const pendingUploads = useRef(new Set<string>());
+  // A SINGLE foreground scan auto-opens its receipt detail the moment the
+  // parse lands (the natural next step is reviewing/clarifying it). Batches
+  // and multi-selects never auto-open - they end in the list / triage.
+  const autoOpenScanId = useRef<string | null>(null);
   // Pending uploads that have appeared in the list at least once. A later
   // disappearance then reads as a discard (a failed scan we no longer save),
   // not as the brief window before the receipt.created event lands.
@@ -210,6 +217,16 @@ const ReceiptsPage: React.FC = () => {
     return () => clearTimeout(timer);
   }, [autoLinkToast]);
 
+  // The one navigation primitive into a receipt (rows, review chip, auto-link
+  // "View", and the single-scan auto-open all route through here). Declared
+  // before the upload watcher below, which lists it as a dependency.
+  const openReceipt = useCallback(
+    (receiptId: string) => {
+      navigate(receiptDetailPath(budgetId, receiptId));
+    },
+    [navigate, budgetId],
+  );
+
   // Watch uploads complete: zero-touch toast for auto-linked receipts.
   // Parse completion and the auto-link land as SEPARATE SSE events
   // (pst 'C' first, attachment a moment later), so an unattached 'C'
@@ -222,6 +239,24 @@ const ReceiptsPage: React.FC = () => {
     for (const receipt of receipts) {
       if (!pendingUploads.current.has(receipt.id)) continue;
       seenUploads.current.add(receipt.id);
+
+      // A single foreground scan finished parsing: jump straight into the
+      // receipt (review/clarify is the natural next step). The auto-open
+      // REPLACES the list-side notifications for this receipt - the auto-link
+      // toast and the "new" row marker are redundant noise about a receipt
+      // the user is now looking at (and undo is the detail's own Unlink).
+      if (autoOpenScanId.current === receipt.id && receipt.pst === 'C') {
+        autoOpenScanId.current = null;
+        pendingUploads.current.delete(receipt.id);
+        const autoOpenGrace = autoLinkGraceTimers.current.get(receipt.id);
+        if (autoOpenGrace) {
+          clearTimeout(autoOpenGrace);
+          autoLinkGraceTimers.current.delete(receipt.id);
+        }
+        openReceipt(receipt.id);
+        continue;
+      }
+
       if (receipt.pst === 'P') continue;
 
       if (receipt.pst === 'C' && receipt.schId && !receipt.review) {
@@ -279,7 +314,7 @@ const ReceiptsPage: React.FC = () => {
         duration: 6000,
       });
     }
-  }, [receipts, present]);
+  }, [receipts, present, openReceipt]);
 
   const handleUndoAutoLink = useCallback(
     async (receiptId: string) => {
@@ -351,6 +386,10 @@ const ReceiptsPage: React.FC = () => {
   const uploadAll = useCallback(
     async (prepared: PreparedReceipt[]) => {
       if (prepared.length === 0) return;
+      // Exactly ONE receipt uploading -> auto-open its detail when the parse
+      // lands; any multi-select supersedes a still-pending single auto-open.
+      const single = prepared.length === 1;
+      if (!single) autoOpenScanId.current = null;
       let uploaded = 0;
       let duplicates = 0;
       for (const receipt of prepared) {
@@ -372,6 +411,7 @@ const ReceiptsPage: React.FC = () => {
                 uploaded += 1;
                 if (response.duplicateWarning) duplicates += 1;
                 pendingUploads.current.add(response.receipt.id);
+                if (single) autoOpenScanId.current = response.receipt.id;
                 return response;
               }),
           {
@@ -411,6 +451,8 @@ const ReceiptsPage: React.FC = () => {
       // Bulk backfill is only for many independent single photos (a large
       // multi-select). PDFs and multi-segment receipts always upload one by one.
       if (shouldUseBatchUpload(prepared, RECEIPT_BATCH_MIN_FILES)) {
+        // Batches end in the list/triage, never in an auto-opened detail.
+        autoOpenScanId.current = null;
         const images = prepared.map((receipt) => receipt.images[0]);
         const result = await batchUpload.startBatch(images);
         if (result) {
@@ -450,6 +492,8 @@ const ReceiptsPage: React.FC = () => {
           )
           .then((response) => {
             pendingUploads.current.add(response.receipt.id);
+            // A long receipt is one scan: auto-open it when the parse lands.
+            autoOpenScanId.current = response.receipt.id;
             return response;
           }),
       {
@@ -564,14 +608,6 @@ const ReceiptsPage: React.FC = () => {
 
   // Opening a receipt navigates to its full-page detail (slice 5a). Every open
   // site on this page - the list row, the review chip, and the post-upload
-  // auto-link toast's "View" (migrated in slice 5d-3) - routes through here, so
-  // there is one navigation primitive and no receipt-review modal left.
-  const openReceipt = useCallback(
-    (receiptId: string) => {
-      navigate(receiptDetailPath(budgetId, receiptId));
-    },
-    [navigate, budgetId],
-  );
 
   // Secondary toolbar actions (Reports, Filter, Tax report), left-aligned via
   // EBToolbar's leftItems. They may collapse into the "More options" menu on
@@ -740,7 +776,25 @@ const ReceiptsPage: React.FC = () => {
           </IonChip>
         )}
 
-        {receipts.length === 0 && !isLoading ? (
+        {receipts.length === 0 && isLoading ? (
+          // The initial page-0 fetch: without this branch the page rendered an
+          // empty IonList (no rows, no spinner, no empty-state) for the whole
+          // load window, which read as "the list does not render".
+          <div className="receipts-list-loading" data-testid="receipts-loading">
+            <IonSpinner />
+          </div>
+        ) : receipts.length === 0 && error ? (
+          <div className="receipts-list-error" data-testid="receipts-error">
+            <IonNote color="danger">{error}</IonNote>
+            <IonButton
+              fill="outline"
+              size="small"
+              onClick={() => void reload()}
+            >
+              Try again
+            </IonButton>
+          </div>
+        ) : receipts.length === 0 ? (
           <EmptyListMessage
             listName="Receipts"
             title={

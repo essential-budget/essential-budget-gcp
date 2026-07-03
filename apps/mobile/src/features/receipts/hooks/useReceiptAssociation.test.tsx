@@ -56,7 +56,8 @@ it('loads the proposal on mount and clears loading', async () => {
   await waitFor(() => expect(result.current.loading).toBe(false));
   expect(result.current.proposal).toBe(proposal);
   expect(result.current.error).toBeNull();
-  expect(mockGetProposal).toHaveBeenCalledWith('b-1', 'r-1');
+  // The initial load never carries draft mapping picks.
+  expect(mockGetProposal).toHaveBeenCalledWith('b-1', 'r-1', undefined);
 });
 
 it('surfaces a load failure as an error and stops loading', async () => {
@@ -76,7 +77,20 @@ it('reload refetches the proposal', async () => {
   await act(async () => {
     await result.current.reload();
   });
-  expect(mockGetProposal).toHaveBeenCalledWith('b-1', 'r-1');
+  expect(mockGetProposal).toHaveBeenCalledWith('b-1', 'r-1', undefined);
+});
+
+it('reload passes draft mapping picks through for a drafted preview', async () => {
+  const { result } = renderHook(() => useReceiptAssociation('b-1', 'r-1'));
+  await waitFor(() => expect(result.current.loading).toBe(false));
+  mockGetProposal.mockClear();
+  const draft = [
+    { prod: 'milk', taxonomyVer: 4, itemId: 'i-9', src: 'M' as const },
+  ];
+  await act(async () => {
+    await result.current.reload(draft);
+  });
+  expect(mockGetProposal).toHaveBeenCalledWith('b-1', 'r-1', draft);
 });
 
 it('confirm passes the overrides + opts through request, then refetches', async () => {
@@ -95,8 +109,8 @@ it('confirm passes the overrides + opts through request, then refetches', async 
   expect(mockConfirm).toHaveBeenCalledWith('b-1', 'r-1', events, {
     correlationId: 'cid-1',
   });
-  // onSuccess refetched the recomputed split.
-  expect(mockGetProposal).toHaveBeenCalledWith('b-1', 'r-1');
+  // onSuccess refetched the recomputed split (persisted rules only).
+  expect(mockGetProposal).toHaveBeenCalledWith('b-1', 'r-1', undefined);
   // awaitSSEConfirmation is set for this money-moving mutation.
   expect(mockRequest.mock.calls[0][1]).toMatchObject({
     awaitSSEConfirmation: true,
@@ -144,7 +158,7 @@ describe('reset on receipt id change', () => {
     mockGetProposal.mockClear();
     rerender({ id: 'r-2' });
     await waitFor(() =>
-      expect(mockGetProposal).toHaveBeenCalledWith('b-1', 'r-2'),
+      expect(mockGetProposal).toHaveBeenCalledWith('b-1', 'r-2', undefined),
     );
   });
 });

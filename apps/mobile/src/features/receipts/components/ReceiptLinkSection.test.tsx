@@ -155,3 +155,63 @@ describe('ReceiptLinkSection Record-mode retired (D6)', () => {
     });
   });
 });
+
+describe('ReceiptLinkSection edit-session gating', () => {
+  // Link/unlink are immediate mutations, so (like the toolbar Delete) they
+  // stay usable from the read-only view and lock only WHILE an edit session
+  // is open - an attach/detach version bump must never collide with the
+  // pending combined Save.
+  it('locks the suggestion Link action while an edit session is open', async () => {
+    mockGetSuggestions.mockResolvedValue({
+      suggestions: [MERCHANT_SUGGESTION],
+    });
+
+    const { container } = render(
+      <ReceiptLinkSection
+        receipt={makeReceipt()}
+        editing
+        onChanged={() => {}}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(
+        container.querySelector('[data-testid="accept-suggestion"]'),
+      ).toBeTruthy();
+    });
+    expect(
+      (
+        container.querySelector(
+          '[data-testid="accept-suggestion"]',
+        ) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
+  });
+
+  it('keeps Unlink usable in the read-only view and locks it while editing', () => {
+    const linked = makeReceipt({ schId: 's-1', pos: 0, mode: 'A', tot: 1299 });
+
+    const readOnly = render(
+      <ReceiptLinkSection receipt={linked} onChanged={() => {}} />,
+    );
+    expect(
+      (
+        readOnly.container.querySelector(
+          '[data-testid="unlink-button"]',
+        ) as HTMLButtonElement
+      ).disabled,
+    ).toBe(false);
+    readOnly.unmount();
+
+    const whileEditing = render(
+      <ReceiptLinkSection receipt={linked} editing onChanged={() => {}} />,
+    );
+    expect(
+      (
+        whileEditing.container.querySelector(
+          '[data-testid="unlink-button"]',
+        ) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
+  });
+});

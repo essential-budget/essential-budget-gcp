@@ -15,8 +15,8 @@ import React from 'react';
 import { it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 
-const { mockNavigate, receiptsState, mockUpload, mockPresent } = vi.hoisted(
-  () => ({
+const { mockNavigate, receiptsState, mockUpload, mockPresent, libraryPick } =
+  vi.hoisted(() => ({
     mockNavigate: vi.fn(),
     mockUpload: vi.fn(),
     mockPresent: vi.fn(),
@@ -26,8 +26,14 @@ const { mockNavigate, receiptsState, mockUpload, mockPresent } = vi.hoisted(
         reviewCount: 0,
       },
     },
-  }),
-);
+    // What "Choose from Library" returns: one photo by default; the
+    // multi-select test swaps in two.
+    libraryPick: {
+      current: [
+        { images: [{ base64: 'img', mimeType: 'image/jpeg' }], src: 'library' },
+      ] as Array<Record<string, unknown>>,
+    },
+  }));
 
 vi.mock('react-router', () => ({
   useParams: () => ({ budgetId: 'b1' }),
@@ -51,11 +57,7 @@ vi.mock('../hooks/useReceipts', () => ({
 vi.mock('../hooks/useReceiptCapture', () => ({
   useReceiptCapture: () => ({
     captureFromCamera: vi.fn(),
-    pickFromLibrary: vi
-      .fn()
-      .mockResolvedValue([
-        { images: [{ base64: 'img', mimeType: 'image/jpeg' }], src: 'library' },
-      ]),
+    pickFromLibrary: vi.fn(() => Promise.resolve(libraryPick.current)),
     pickFiles: vi.fn(),
     captureLongReceipt: vi.fn(),
   }),
@@ -236,6 +238,9 @@ beforeEach(() => {
     duplicateWarning: false,
   });
   receiptsState.current = { receipts: [], reviewCount: 0 };
+  libraryPick.current = [
+    { images: [{ base64: 'img', mimeType: 'image/jpeg' }], src: 'library' },
+  ];
 });
 
 /** Find the most recent toast whose message starts with `prefix`. */
@@ -246,17 +251,55 @@ function findToast(prefix: string) {
   return call?.[0];
 }
 
-it('navigates to the receipt detail page from the auto-link toast "View"', async () => {
+it('navigates to the receipt detail page from the auto-link toast "View" (multi-upload)', async () => {
+  // Two photos: a multi-select never auto-opens, so the auto-linked receipt
+  // announces itself via the zero-touch toast (the single-scan case is
+  // covered by the auto-open tests below, which REPLACES the toast).
+  libraryPick.current = [
+    { images: [{ base64: 'a', mimeType: 'image/jpeg' }], src: 'library' },
+    { images: [{ base64: 'b', mimeType: 'image/jpeg' }], src: 'library' },
+  ];
+  mockUpload
+    .mockReset()
+    .mockResolvedValueOnce({ receipt: { id: 'r1' }, duplicateWarning: false })
+    .mockResolvedValueOnce({ receipt: { id: 'r2' }, duplicateWarning: false });
   const { rerender } = render(<ReceiptsPage />);
 
-  // Open the capture sheet and pick a photo from the library -> one upload.
+  fireEvent.click(screen.getByTestId('scan-fab'));
+  fireEvent.click(await screen.findByTestId('as-Choose from Library'));
+  await waitFor(() => expect(mockUpload).toHaveBeenCalledTimes(2));
+
+  // The parses land: r1 auto-linked to an event, r2 plain. The page's watch
+  // effect raises the "Saved and linked" toast for r1.
+  receiptsState.current = {
+    receipts: [
+      {
+        id: 'r1',
+        pst: 'C',
+        schId: 'sch1',
+        review: false,
+        ver: 1,
+        mer: 'Store A',
+      },
+      { id: 'r2', pst: 'C', review: false, ver: 1, mer: 'Store B' },
+    ],
+    reviewCount: 0,
+  };
+  rerender(<ReceiptsPage />);
+
+  // The declarative auto-link toast appears (it survives the receipts SSE
+  // re-render burst where an imperative present() does not); tap "View".
+  const view = await screen.findByTestId('auto-link-toast-View');
+  fireEvent.click(view);
+  expect(mockNavigate).toHaveBeenCalledWith('/tracker/budget/b1/receipts/r1');
+});
+
+it('a single scan that auto-links auto-opens instead of raising the toast', async () => {
+  const { rerender } = render(<ReceiptsPage />);
   fireEvent.click(screen.getByTestId('scan-fab'));
   fireEvent.click(await screen.findByTestId('as-Choose from Library'));
   await waitFor(() => expect(mockUpload).toHaveBeenCalledTimes(1));
 
-  // The parse lands: the receipt is now present, parsed clean, and auto-linked
-  // to an event. Re-render so the page's watch effect sees it and raises the
-  // "Saved and linked" toast for the just-uploaded receipt.
   receiptsState.current = {
     receipts: [
       {
@@ -272,11 +315,72 @@ it('navigates to the receipt detail page from the auto-link toast "View"', async
   };
   rerender(<ReceiptsPage />);
 
-  // The declarative auto-link toast appears (it survives the receipts SSE
-  // re-render burst where an imperative present() does not); tap "View".
-  const view = await screen.findByTestId('auto-link-toast-View');
-  fireEvent.click(view);
-  expect(mockNavigate).toHaveBeenCalledWith('/tracker/budget/b1/receipts/r1');
+  // Auto-open replaces the list-side notification: the user is ON the
+  // receipt, so the "Saved and linked" toast would be redundant noise.
+  await waitFor(() =>
+    expect(mockNavigate).toHaveBeenCalledWith('/tracker/budget/b1/receipts/r1'),
+  );
+  expect(screen.queryByTestId('auto-link-toast')).toBeNull();
+});
+
+it('auto-opens the receipt detail when a single scan finishes parsing', async () => {
+  const { rerender } = render(<ReceiptsPage />);
+  fireEvent.click(screen.getByTestId('scan-fab'));
+  fireEvent.click(await screen.findByTestId('as-Choose from Library'));
+  await waitFor(() => expect(mockUpload).toHaveBeenCalledTimes(1));
+
+  // Still parsing: no navigation yet.
+  receiptsState.current = {
+    receipts: [{ id: 'r1', pst: 'P', ver: 1 }],
+    reviewCount: 0,
+  };
+  rerender(<ReceiptsPage />);
+  expect(mockNavigate).not.toHaveBeenCalled();
+
+  // The parse lands: the page jumps straight into the receipt (review /
+  // clarify is the natural next step for a single foreground scan).
+  receiptsState.current = {
+    receipts: [{ id: 'r1', pst: 'C', review: false, ver: 1, mer: 'Store A' }],
+    reviewCount: 0,
+  };
+  rerender(<ReceiptsPage />);
+  await waitFor(() =>
+    expect(mockNavigate).toHaveBeenCalledWith('/tracker/budget/b1/receipts/r1'),
+  );
+
+  // Once only: later list churn must not re-navigate.
+  mockNavigate.mockClear();
+  receiptsState.current = {
+    receipts: [{ id: 'r1', pst: 'C', review: false, ver: 2, mer: 'Store A' }],
+    reviewCount: 0,
+  };
+  rerender(<ReceiptsPage />);
+  expect(mockNavigate).not.toHaveBeenCalled();
+});
+
+it('a multi-select scan never auto-opens a detail page', async () => {
+  libraryPick.current = [
+    { images: [{ base64: 'a', mimeType: 'image/jpeg' }], src: 'library' },
+    { images: [{ base64: 'b', mimeType: 'image/jpeg' }], src: 'library' },
+  ];
+  mockUpload
+    .mockReset()
+    .mockResolvedValueOnce({ receipt: { id: 'r1' }, duplicateWarning: false })
+    .mockResolvedValueOnce({ receipt: { id: 'r2' }, duplicateWarning: false });
+  const { rerender } = render(<ReceiptsPage />);
+  fireEvent.click(screen.getByTestId('scan-fab'));
+  fireEvent.click(await screen.findByTestId('as-Choose from Library'));
+  await waitFor(() => expect(mockUpload).toHaveBeenCalledTimes(2));
+
+  receiptsState.current = {
+    receipts: [
+      { id: 'r1', pst: 'C', review: false, ver: 1 },
+      { id: 'r2', pst: 'C', review: false, ver: 1 },
+    ],
+    reviewCount: 0,
+  };
+  rerender(<ReceiptsPage />);
+  expect(mockNavigate).not.toHaveBeenCalled();
 });
 
 it('toasts when a scan that failed to read is discarded (vanishes from the list)', async () => {

@@ -73,7 +73,8 @@ ion-list.eb-form.item-event-edit-form ion-item {
   }
 
   .transaction-edit-button,
-  .transaction-delete-button {
+  .transaction-delete-button,
+  .transaction-view-receipt-button {
     display: flex;
     align-items: center;
     justify-content: center;
@@ -88,7 +89,8 @@ ion-list.eb-form.item-event-edit-form ion-item {
     }
   }
 
-  .transaction-edit-button {
+  .transaction-edit-button,
+  .transaction-view-receipt-button {
     color: var(--ion-color-primary);
   }
 

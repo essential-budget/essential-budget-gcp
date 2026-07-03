@@ -54,6 +54,14 @@ test.describe('Receipt linking (stubbed parse)', () => {
 
     // --- 1st upload: parses, stays unattached (matcher is one-tap only) ---
     const firstId = await uploadFixture(authedPage, FIXTURE_A);
+    // The single-scan auto-open jumps into the parsed receipt; return to the
+    // list this section exercises.
+    const detailToolbar = authedPage.locator(
+      '[data-testid="receipt-detail-toolbar"]:visible',
+    );
+    await expect(detailToolbar).toBeVisible({ timeout: 15000 });
+    await authedPage.goBack();
+    await expect(detailToolbar).not.toBeVisible();
     const firstRow = authedPage
       .locator('[data-testid="receipt-row"]:visible')
       .first();
@@ -65,9 +73,6 @@ test.describe('Receipt linking (stubbed parse)', () => {
     // Unattached -> Link flow: open the detail page, accept the matcher
     // suggestion. Slice 5a made the detail a full-page route, not a modal.
     await firstRow.getByRole('button', { name: /^Open / }).click();
-    const detailToolbar = authedPage.locator(
-      '[data-testid="receipt-detail-toolbar"]:visible',
-    );
     await expect(detailToolbar).toBeVisible();
     const suggestionCard = authedPage.locator(
       '[data-testid="suggestion-card"]:visible',
@@ -89,16 +94,23 @@ test.describe('Receipt linking (stubbed parse)', () => {
         .locator('[data-testid="badge-attachment"]'),
     ).toContainText('Linked', { timeout: 10000 });
 
-    // --- 2nd upload: merchant learning auto-links; undo via toast ---
+    // --- 2nd upload: merchant learning auto-links. The single-scan auto-open
+    // lands ON the receipt (no toast when you are already looking at it), so
+    // "undo" IS the detail's own Unlink. ---
     const secondId = await uploadFixture(authedPage, FIXTURE_B);
     expect(secondId).not.toBe(firstId);
-    const autoToast = authedPage.locator(
-      'ion-toast[data-testid="auto-link-toast"]',
-    );
-    await expect(autoToast).toBeVisible({ timeout: 20000 });
-    await autoToast.locator('button', { hasText: 'Undo' }).click();
+    await expect(detailToolbar).toBeVisible({ timeout: 15000 });
+    await expect(
+      authedPage.locator('[data-testid="link-section-linked"]:visible'),
+    ).toBeVisible({ timeout: 10000 });
+    await authedPage.locator('[data-testid="unlink-button"]:visible').click();
+    await expect(
+      authedPage.locator('[data-testid="link-section-unattached"]:visible'),
+    ).toBeVisible({ timeout: 10000 });
+    await authedPage.goBack();
+    await expect(detailToolbar).not.toBeVisible();
 
-    // Undo restores the unlinked state
+    // Unlinking restored the unattached state on the list too.
     const secondRow = authedPage
       .locator('[data-testid="receipt-row"]:visible')
       .first();

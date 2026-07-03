@@ -107,6 +107,7 @@ function deps(over: Partial<ProposalDeps> = {}): ProposalDeps {
     resolveMappings: async () => [mapping()],
     loadEvents: async () => events,
     hasPostings: async () => false,
+    resolvedPostingItemIds: async () => [],
     ...over,
   };
 }
@@ -220,6 +221,32 @@ describe('computeProposedAssociation', () => {
     );
     expect(posted!.associated).toBe(true);
   });
+
+  it('stamps the filed Item ids and forces canConfirm off when the receipt is filed', async () => {
+    // Fully mapped receipt (canConfirm would be true) whose posting to Item A
+    // resolved into History: the split is locked - the UI must not offer a
+    // re-confirm - and the ids name which card carries the filed badge.
+    const filed = await computeProposedAssociation(
+      OPTS,
+      undefined,
+      deps({
+        hasPostings: async () => true,
+        resolvedPostingItemIds: async () => ['A'],
+      }),
+    );
+    expect(filed!.resolvedPostings).toBe(true);
+    expect(filed!.resolvedItemIds).toEqual(['A']);
+    expect(filed!.canConfirm).toBe(false);
+
+    // Open postings only: the flag is off and canConfirm keeps its built value.
+    const open = await computeProposedAssociation(
+      OPTS,
+      undefined,
+      deps({ resolvedPostingItemIds: async () => [] }),
+    );
+    expect(open!.resolvedPostings).toBe(false);
+    expect(open!.resolvedItemIds).toEqual([]);
+  });
 });
 
 // A pure builder input the confirm orchestration is exercised against. The commit
@@ -259,6 +286,7 @@ function confirmDeps(over: Partial<ConfirmDeps> = {}): ConfirmDeps {
       description: 'Test Mart',
       bankMatched: false,
     }),
+    hasResolvedPostings: async () => false,
     commit: async () => ({ posted: 1, resolved: 0 }),
     ...over,
   };
@@ -272,6 +300,28 @@ describe('confirmAssociation', () => {
       confirmDeps({ loadInput: async () => null }),
     );
     expect(result).toBeNull();
+  });
+
+  it('rejects with resolved-postings when part of the receipt is filed to History', async () => {
+    // History is immutable: the reversal cannot move a resolved actual, so a
+    // re-confirm would double-count. The commit must never run.
+    const commit = mock(async (..._a: unknown[]) => ({
+      posted: 1,
+      resolved: 0,
+    }));
+    const result = await confirmAssociation(
+      OPTS,
+      undefined,
+      confirmDeps({
+        hasResolvedPostings: async () => true,
+        commit: commit as never,
+      }),
+    );
+    expect(result).toEqual({
+      status: 'rejected',
+      reason: 'resolved-postings',
+    });
+    expect(commit).not.toHaveBeenCalled();
   });
 
   it('commits a valid plan and reports what posted + which Items were tracked', async () => {

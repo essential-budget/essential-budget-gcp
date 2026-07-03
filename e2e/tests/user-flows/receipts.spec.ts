@@ -47,6 +47,16 @@ test.describe('Receipt capture (stubbed parse)', () => {
     expect(uploadResponse.status()).toBe(201);
     const firstReceiptId = (await uploadResponse.json()).receipt.id as string;
 
+    // The single-scan auto-open (post-scan clarify flow) jumps straight into
+    // the parsed receipt; verify it landed, then return to the list this spec
+    // exercises.
+    const autoOpenedToolbar = authedPage.locator(
+      '[data-testid="receipt-detail-toolbar"]:visible',
+    );
+    await expect(autoOpenedToolbar).toBeVisible({ timeout: 15000 });
+    await authedPage.goBack();
+    await expect(autoOpenedToolbar).not.toBeVisible();
+
     // Parse completion lands via SSE: the row shows the stub fixture's
     // merchant and total. (Processing card may flash by too fast to pin.)
     // :visible scoping: Ionic keeps prior page instances mounted, so
@@ -103,6 +113,12 @@ test.describe('Receipt capture (stubbed parse)', () => {
     const secondUpload = await secondUploadPromise;
     expect(secondUpload.status()).toBe(201);
     expect((await secondUpload.json()).duplicateWarning).toBe(true);
+
+    // The duplicate still parses ('C' + review), so the single-scan auto-open
+    // fires again; return to the list for the review-chip assertions.
+    await expect(autoOpenedToolbar).toBeVisible({ timeout: 15000 });
+    await authedPage.goBack();
+    await expect(autoOpenedToolbar).not.toBeVisible();
 
     // The re-upload is detected as a duplicate: it still counts toward review
     // (so the pinned chip appears) and its row carries the Possible duplicate

@@ -21,7 +21,10 @@ import {
   receiptSegmentPaths,
 } from '../services/receipt-image.service';
 import { enqueueStorageDeletions } from './storage-deletion.repository';
-import { reverseReceiptPostings } from '../services/receipt-posting-reversal';
+import {
+  reverseReceiptPostings,
+  queueVacatedEventsComposite,
+} from '../services/receipt-posting-reversal';
 
 /**
  * ReceiptRepository - receipt plan 1 sections 5 and 6.
@@ -1395,6 +1398,67 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
   }
 
   /**
+   * Post-scan product clarification (the clarify dialog): update the given
+   * lines' display names, and re-point canonicals where the AI matched one
+   * (COALESCE keeps the existing canonical when there is no match). Atomic +
+   * RLS + optimistic concurrency exactly like replaceLineItems; marks the
+   * receipt user-corrected - which also keeps it out of community
+   * contribution (user-entered names must never feed community pricing) - and
+   * bumps the version.
+   */
+  async clarifyLineProducts(
+    pgUserId: string,
+    budgetId: string,
+    receiptId: string,
+    updates: Array<{ id: string; nm: string; prod?: string }>,
+    expectedVersion?: number,
+  ): Promise<Receipt | null> {
+    return this.executeInTransaction(async () => {
+      const [current] = await this.sqlClient<ReceiptRow[]>`
+        SELECT r.* FROM receipts r
+        INNER JOIN budget_access ba ON ba.budget_id = r.budget_id
+        WHERE r.id = ${receiptId}::uuid
+          AND r.budget_id = ${budgetId}::uuid
+          AND ba.shared_with_user_id = ${pgUserId}::uuid
+          AND ba.accepted_at IS NOT NULL
+          AND ba.permission IN ('edit', 'owner')
+        FOR UPDATE OF r
+      `;
+      if (!current) return null;
+      if (
+        expectedVersion !== undefined &&
+        current.version !== expectedVersion
+      ) {
+        throw new VersionConflictError(
+          'Receipt was modified by another user. Please refresh and try again.',
+          current.version,
+          this.transformToFrontend(current),
+        );
+      }
+
+      for (const u of updates) {
+        // row-security-ignore: receipt locked above with RLS in this transaction
+        await this.sqlClient`
+          UPDATE receipt_line_items
+          SET name_normalized = ${u.nm},
+              product_canonical = COALESCE(${u.prod ?? null}, product_canonical)
+          WHERE id = ${u.id}::uuid AND receipt_id = ${receiptId}::uuid
+        `;
+      }
+
+      // toctou-ignore: row locked above in the same transaction
+      const [row] = await this.sqlClient<ReceiptRow[]>`
+        UPDATE receipts r
+        SET user_corrected = true, version = r.version + 1
+        WHERE r.id = ${receiptId}::uuid AND r.budget_id = ${budgetId}::uuid
+        RETURNING r.*
+      `;
+      await this.publishReceiptUpdates(pgUserId, budgetId, [row]);
+      return this.transformToFrontend(row);
+    });
+  }
+
+  /**
    * Plan 5 (R1/R5): link this receipt as a refund/credit for `targetId` (the
    * original it adjusts), or unlink with `targetId = null`. Atomic + RLS: both
    * receipts must be in this budget under edit/owner permission; they must
@@ -1822,6 +1886,18 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
         eventQueue: this.eventQueue,
       });
       if (reversed.removed > 0) removedTransaction = true;
+      // A detach re-posts nothing, so EVERY reversed event is vacated: refresh
+      // their change records so clients drop the removed transactions.
+      await queueVacatedEventsComposite({
+        pgUserId,
+        budgetId,
+        receiptId,
+        sql: this.sqlClient,
+        firebaseUid: this.firebaseUid,
+        correlationId: this.correlationId,
+        eventQueue: this.eventQueue,
+        vacated: reversed.reversedEvents,
+      });
 
       // toctou-ignore: row locked above in this transaction
       const [row] = await this.sqlClient<ReceiptRow[]>`
@@ -2300,7 +2376,9 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
         // them, so neither delete path mutates history. The per-line composition
         // snapshots (receipt_transaction_lines) cascade with the receipt below.
         // toctou-ignore: UPDATE with atomic RLS EXISTS; receipt locked above.
-        await this.sqlClient`
+        const unlinked = await this.sqlClient<
+          Array<{ item_id: string; position: number }>
+        >`
           UPDATE transactions t
           SET receipt_id = NULL
           WHERE t.budget_id = ${budgetId}::uuid
@@ -2313,7 +2391,24 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
                 AND ba.accepted_at IS NOT NULL
                 AND ba.permission IN ('edit', 'owner')
             )
+          RETURNING t.item_id, t.position
         `;
+        // The kept transactions just lost their receipt link (rcptId): refresh
+        // their change records so clients unlock the rows in the event editor
+        // instead of still linking to the deleted receipt.
+        await queueVacatedEventsComposite({
+          pgUserId,
+          budgetId,
+          receiptId,
+          sql: this.sqlClient,
+          firebaseUid: this.firebaseUid,
+          correlationId: this.correlationId,
+          eventQueue: this.eventQueue,
+          vacated: unlinked.map((u) => ({
+            itemId: u.item_id,
+            position: u.position,
+          })),
+        });
       } else {
         if (isRecordMode && receipt.matched_transaction_hash) {
           // Remove the receipt-generated transaction (active partition only)
@@ -2349,7 +2444,7 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
         // reverseReceiptPostings also reverses the bank-balance impact (D8) unless
         // the receipt is bank-matched, reading each posting's balance_applied flag.
         // receipt_id has no FK, so this must be explicit, not a cascade.
-        await reverseReceiptPostings({
+        const reversed = await reverseReceiptPostings({
           pgUserId,
           budgetId,
           receiptId,
@@ -2359,6 +2454,18 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
           firebaseUid: this.firebaseUid,
           correlationId: this.correlationId,
           eventQueue: this.eventQueue,
+        });
+        // A delete re-posts nothing, so EVERY reversed event is vacated:
+        // refresh their change records so clients drop the removed rows.
+        await queueVacatedEventsComposite({
+          pgUserId,
+          budgetId,
+          receiptId,
+          sql: this.sqlClient,
+          firebaseUid: this.firebaseUid,
+          correlationId: this.correlationId,
+          eventQueue: this.eventQueue,
+          vacated: reversed.reversedEvents,
         });
       }
 

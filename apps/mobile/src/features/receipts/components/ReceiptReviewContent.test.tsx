@@ -2,8 +2,9 @@
  * ReceiptReviewContent: the host-agnostic receipt review/edit body hosted by the
  * full-page ReceiptDetailPage (the only host after slice 5d-3). Covers the load
  * + reset guard, every render branch (clean / needs-review / parse-failed /
- * image / deductible), the imperative save (incl. the before-load no-op), the
- * retry-scan leave, and the re-itemize refresh.
+ * image / deductible), the imperative save (incl. the before-load no-op and the
+ * lines-then-fields version chaining for itemize drafts), the retry-scan leave,
+ * and revert() dropping both field edits and line drafts.
  */
 
 import React from 'react';
@@ -20,16 +21,19 @@ const {
   mockGetDetail,
   mockGetImageUrl,
   mockUpdateFields,
+  mockReplaceLines,
   mockRetryParse,
   mockRequest,
   mockRequestOrThrow,
   mockShowFullscreen,
   allocationRef,
-  itemizeUpdatedRef,
+  itemizeDraftRef,
+  clarifySavedRef,
 } = vi.hoisted(() => ({
   mockGetDetail: vi.fn(),
   mockGetImageUrl: vi.fn(),
   mockUpdateFields: vi.fn(),
+  mockReplaceLines: vi.fn(),
   mockRetryParse: vi.fn(),
   mockRequest: vi.fn(),
   mockRequestOrThrow: vi.fn(),
@@ -43,7 +47,10 @@ const {
       deductibleTax: 0,
     } as Record<string, unknown>,
   },
-  itemizeUpdatedRef: { current: {} as Record<string, unknown> },
+  // The draft rows the stubbed Itemize dialog reports up via onLinesChange.
+  itemizeDraftRef: { current: [] as Array<Record<string, unknown>> },
+  // The receipt the stubbed Clarify dialog reports via onSaved.
+  clarifySavedRef: { current: {} as Record<string, unknown> },
 }));
 
 vi.mock('@/core/hooks/useApiRequest', () => ({
@@ -57,6 +64,7 @@ vi.mock('../services/ReceiptApiService', () => ({
     getDetail: mockGetDetail,
     getImageUrl: mockGetImageUrl,
     updateFields: mockUpdateFields,
+    replaceLines: mockReplaceLines,
     retryParse: mockRetryParse,
   },
 }));
@@ -67,16 +75,16 @@ vi.mock('../utils/taxAllocation', () => ({
 }));
 vi.mock('./ItemizeReceiptDialog', () => ({
   default: ({
-    onSaved,
+    onLinesChange,
     onClose,
   }: {
-    onSaved: (r: unknown) => void;
+    onLinesChange: (lines: unknown[]) => void;
     onClose: () => void;
   }) => (
     <>
       <button
-        data-testid="itemize-saved"
-        onClick={() => onSaved(itemizeUpdatedRef.current)}
+        data-testid="itemize-edit"
+        onClick={() => onLinesChange(itemizeDraftRef.current)}
       >
         itemize
       </button>
@@ -86,6 +94,27 @@ vi.mock('./ItemizeReceiptDialog', () => ({
     </>
   ),
   formatCents: (c?: number) => `$${((c ?? 0) / 100).toFixed(2)}`,
+}));
+// Stubbed to its contract: auto-present visibility, close, and onSaved with a
+// controllable receipt; `isUnclearLine` mirrors the real predicate (the
+// component imports it from this module for the banner + auto-present).
+vi.mock('./ClarifyProductsDialog', () => ({
+  default: ({ isOpen, onSaved, onClose }: any) =>
+    isOpen ? (
+      <div data-testid="clarify-dialog">
+        <button
+          data-testid="clarify-saved"
+          onClick={() => onSaved(clarifySavedRef.current)}
+        >
+          save
+        </button>
+        <button data-testid="clarify-close" onClick={onClose}>
+          close
+        </button>
+      </div>
+    ) : null,
+  isUnclearLine: (l: { disc?: boolean; prod?: string }) =>
+    !l.disc && (!l.prod || l.prod === 'other'),
 }));
 vi.mock('./ReceiptLinkSection', () => ({ default: () => null }));
 vi.mock('./RefundLinkSection', () => ({ default: () => null }));
@@ -112,8 +141,12 @@ vi.mock('@/core/components/AiPigLoader', () => ({
   ),
 }));
 vi.mock('@ionic/react', () => ({
-  IonButton: ({ children, onClick, ...p }: any) => (
-    <button onClick={onClick} data-testid={p['data-testid']}>
+  IonButton: ({ children, disabled, onClick, ...p }: any) => (
+    <button
+      disabled={disabled}
+      onClick={onClick}
+      data-testid={p['data-testid']}
+    >
       {children}
     </button>
   ),
@@ -163,6 +196,7 @@ beforeEach(() => {
     .mockResolvedValue({ receipt: cleanReceipt, lines: [] });
   mockGetImageUrl.mockReset().mockResolvedValue(null);
   mockUpdateFields.mockReset().mockResolvedValue(updatedReceipt);
+  mockReplaceLines.mockReset().mockResolvedValue({ ...cleanReceipt, ver: 7 });
   mockRetryParse.mockReset().mockResolvedValue(cleanReceipt);
   mockShowFullscreen.mockReset();
   mockRequest
@@ -189,7 +223,10 @@ beforeEach(() => {
     deductibleSubtotal: 0,
     deductibleTax: 0,
   };
-  itemizeUpdatedRef.current = { ...cleanReceipt, lineCount: 3 };
+  itemizeDraftRef.current = [
+    { id: 'l1', line: 1, raw: 'RAW 1', nm: 'Apple', tot: 250, ded: true },
+  ];
+  clarifySavedRef.current = { ...cleanReceipt, ver: 9 };
 });
 
 it('renders nothing and reports not-loaded until the detail resolves', async () => {
@@ -209,9 +246,9 @@ it('renders nothing and reports not-loaded until the detail resolves', async () 
   await waitFor(() => expect(onLoadedChange).toHaveBeenCalledWith(false));
 });
 
-it('renders the editable fields once loaded and reports loaded', async () => {
+it('renders read-only labels by default; the host editing prop switches to inputs', async () => {
   const onLoadedChange = vi.fn();
-  render(
+  const { rerender } = render(
     <ReceiptReviewContent
       budgetId="b1"
       receiptId="r1"
@@ -219,12 +256,35 @@ it('renders the editable fields once loaded and reports loaded', async () => {
       onLoadedChange={onLoadedChange}
     />,
   );
-  const merchant = await screen.findByLabelText('Merchant');
-  expect((merchant as HTMLInputElement).value).toBe('Store');
+  // Read-only by default: the values render as labels, not inputs.
+  const merchantValue = await screen.findByTestId('merchant-value');
+  expect(merchantValue.textContent).toBe('Store');
+  expect(screen.queryByLabelText('Merchant')).toBeNull();
+  expect(screen.getByTestId('subtotal-value').textContent).toBe('$9.00');
   await waitFor(() => expect(onLoadedChange).toHaveBeenCalledWith(true));
   expect(screen.getByTestId('image-placeholder')).toBeTruthy();
   // No image means no maximize affordance.
   expect(screen.queryByTestId('receipt-image-expand')).toBeNull();
+  expect(
+    (screen.getByTestId('open-itemize') as HTMLButtonElement).disabled,
+  ).toBe(true);
+
+  // The host (page-toolbar pencil) turns on edit mode -> inputs, seeded.
+  rerender(
+    <ReceiptReviewContent
+      budgetId="b1"
+      receiptId="r1"
+      editing
+      onDone={vi.fn()}
+      onLoadedChange={onLoadedChange}
+    />,
+  );
+  const merchant = screen.getByLabelText('Merchant') as HTMLInputElement;
+  expect(merchant.value).toBe('Store');
+  expect(screen.queryByTestId('merchant-value')).toBeNull();
+  expect(
+    (screen.getByTestId('open-itemize') as HTMLButtonElement).disabled,
+  ).toBe(false);
 
   // Drive each field handler (covers the setX onIonInput bodies).
   for (const label of [
@@ -351,20 +411,24 @@ it('save() persists the edited fields with the current version and stays (no nav
       ref={ref}
       budgetId="b1"
       receiptId="r1"
+      editing
       onDone={onDone}
       onLoadedChange={vi.fn()}
     />,
   );
-  await screen.findByLabelText('Merchant');
+  const merchant = await screen.findByLabelText('Merchant');
+  fireEvent.change(merchant, { target: { value: 'Edited' } });
   await act(async () => {
     await ref.current!.save();
   });
   expect(mockUpdateFields).toHaveBeenCalledWith(
     'b1',
     'r1',
-    expect.objectContaining({ ver: 2, mer: 'Store', sub: 900, tot: 1000 }),
+    expect.objectContaining({ ver: 2, mer: 'Edited', sub: 900, tot: 1000 }),
     expect.anything(),
   );
+  // No line draft -> no line save.
+  expect(mockReplaceLines).not.toHaveBeenCalled();
   // Navigation is the page's call now (Save stays in place to commit the split).
   expect(onDone).not.toHaveBeenCalled();
 });
@@ -377,6 +441,7 @@ it('reports dirty when a field changes and clean again after save', async () => 
       ref={ref}
       budgetId="b1"
       receiptId="r1"
+      editing
       onDone={vi.fn()}
       onDirtyChange={onDirtyChange}
     />,
@@ -389,9 +454,9 @@ it('reports dirty when a field changes and clean again after save', async () => 
   fireEvent.change(merchant, { target: { value: 'Edited' } });
   await waitFor(() => expect(onDirtyChange).toHaveBeenLastCalledWith(true));
 
-  // Saving swaps in the server row (updatedReceipt has mer 'Store Renamed'); the
-  // edited field still differs from it, so it stays dirty until the value matches.
-  fireEvent.change(merchant, { target: { value: 'Store Renamed' } });
+  // Saving swaps in the server row AND re-seeds the fields from it, so the form
+  // reads clean immediately (an entry like "5" versus the server's "5.00" can
+  // no longer strand the dirty flag).
   await act(async () => {
     await ref.current!.save();
   });
@@ -418,7 +483,146 @@ it('save() is a no-op before the detail has loaded', async () => {
   expect(onDone).not.toHaveBeenCalled();
 });
 
-it('re-itemizing refreshes the line items', async () => {
+it('revert() (the host cancel) re-seeds the fields from the loaded row', async () => {
+  const ref = React.createRef<ReceiptReviewContentHandle>();
+  render(
+    <ReceiptReviewContent
+      ref={ref}
+      budgetId="b1"
+      receiptId="r1"
+      editing
+      onDone={vi.fn()}
+      onLoadedChange={vi.fn()}
+    />,
+  );
+  const merchant = (await screen.findByLabelText(
+    'Merchant',
+  )) as HTMLInputElement;
+  fireEvent.change(merchant, { target: { value: 'Edited' } });
+  expect(merchant.value).toBe('Edited');
+
+  act(() => ref.current!.revert());
+  expect((screen.getByLabelText('Merchant') as HTMLInputElement).value).toBe(
+    'Store',
+  );
+  expect(mockUpdateFields).not.toHaveBeenCalled();
+});
+
+it('reports the parse state after each load (failed -> the host auto-edits)', async () => {
+  mockGetDetail.mockResolvedValue({
+    receipt: { ...cleanReceipt, pst: 'F' },
+    lines: [],
+  });
+  const onParseFailedChange = vi.fn();
+  render(
+    <ReceiptReviewContent
+      budgetId="b1"
+      receiptId="r1"
+      onDone={vi.fn()}
+      onLoadedChange={vi.fn()}
+      onParseFailedChange={onParseFailedChange}
+    />,
+  );
+  await screen.findByTestId('merchant-value');
+  expect(onParseFailedChange).toHaveBeenLastCalledWith(true);
+});
+
+it('reports a clean parse as not-failed', async () => {
+  const onParseFailedChange = vi.fn();
+  render(
+    <ReceiptReviewContent
+      budgetId="b1"
+      receiptId="r1"
+      onDone={vi.fn()}
+      onLoadedChange={vi.fn()}
+      onParseFailedChange={onParseFailedChange}
+    />,
+  );
+  await screen.findByTestId('merchant-value');
+  expect(onParseFailedChange).toHaveBeenLastCalledWith(false);
+});
+
+it('itemize drafts ride the toolbar save: lines first, then fields, version chained', async () => {
+  const ref = React.createRef<ReceiptReviewContentHandle>();
+  const onDirtyChange = vi.fn();
+  render(
+    <ReceiptReviewContent
+      ref={ref}
+      budgetId="b1"
+      receiptId="r1"
+      editing
+      onDone={vi.fn()}
+      onDirtyChange={onDirtyChange}
+    />,
+  );
+  const merchant = await screen.findByLabelText('Merchant');
+  expect(mockGetDetail).toHaveBeenCalledTimes(1);
+
+  // Line edits arrive as a draft (no API call yet) and report dirty.
+  fireEvent.click(screen.getByTestId('itemize-edit'));
+  await waitFor(() => expect(onDirtyChange).toHaveBeenLastCalledWith(true));
+  expect(mockReplaceLines).not.toHaveBeenCalled();
+
+  // Edit a field too, so both steps of the combined save run.
+  fireEvent.change(merchant, { target: { value: 'Edited' } });
+
+  await act(async () => {
+    await ref.current!.save();
+  });
+  // The draft lines persist first, against the loaded version...
+  expect(mockReplaceLines).toHaveBeenCalledTimes(1);
+  const [bgt, rid, savedLines, ver] = mockReplaceLines.mock.calls[0];
+  expect(bgt).toBe('b1');
+  expect(rid).toBe('r1');
+  expect(ver).toBe(2);
+  expect(savedLines[0]).toMatchObject({ nm: 'Apple', tot: 250, ded: true });
+  // ...then the fields, with the version replaceLines returned.
+  expect(mockUpdateFields).toHaveBeenCalledWith(
+    'b1',
+    'r1',
+    expect.objectContaining({ mer: 'Edited', ver: 7 }),
+    expect.anything(),
+  );
+  // The regenerated rows refetch in the background.
+  await waitFor(() => expect(mockGetDetail).toHaveBeenCalledTimes(2));
+});
+
+it('revert() also drops a pending line draft', async () => {
+  const ref = React.createRef<ReceiptReviewContentHandle>();
+  const onDirtyChange = vi.fn();
+  render(
+    <ReceiptReviewContent
+      ref={ref}
+      budgetId="b1"
+      receiptId="r1"
+      editing
+      onDone={vi.fn()}
+      onDirtyChange={onDirtyChange}
+    />,
+  );
+  await screen.findByLabelText('Merchant');
+  fireEvent.click(screen.getByTestId('itemize-edit'));
+  await waitFor(() => expect(onDirtyChange).toHaveBeenLastCalledWith(true));
+
+  act(() => ref.current!.revert());
+  await waitFor(() => expect(onDirtyChange).toHaveBeenLastCalledWith(false));
+
+  // A save after the revert has nothing to persist.
+  await act(async () => {
+    await ref.current!.save();
+  });
+  expect(mockReplaceLines).not.toHaveBeenCalled();
+  expect(mockUpdateFields).not.toHaveBeenCalled();
+});
+
+it('auto-presents the clarify dialog when a parsed receipt loads with unclear products', async () => {
+  mockGetDetail.mockResolvedValue({
+    receipt: cleanReceipt,
+    lines: [
+      { id: 'u1', nm: 'MISC ITEM', prod: 'other', disc: false },
+      { id: 'c1', nm: 'Bananas', prod: 'bananas', disc: false },
+    ],
+  });
   render(
     <ReceiptReviewContent
       budgetId="b1"
@@ -427,11 +631,72 @@ it('re-itemizing refreshes the line items', async () => {
       onLoadedChange={vi.fn()}
     />,
   );
-  await screen.findByLabelText('Merchant');
+  expect(await screen.findByTestId('clarify-dialog')).toBeTruthy();
+  // The banner shows the unclear count as the re-entry point.
+  expect(screen.getByTestId('clarify-banner').textContent).toContain(
+    '1 product needs a clearer name',
+  );
+});
+
+it('the banner reopens the clarify dialog after closing it', async () => {
+  mockGetDetail.mockResolvedValue({
+    receipt: cleanReceipt,
+    lines: [{ id: 'u1', nm: 'MISC ITEM', prod: 'other', disc: false }],
+  });
+  render(
+    <ReceiptReviewContent
+      budgetId="b1"
+      receiptId="r1"
+      onDone={vi.fn()}
+      onLoadedChange={vi.fn()}
+    />,
+  );
+  fireEvent.click(await screen.findByTestId('clarify-close'));
+  expect(screen.queryByTestId('clarify-dialog')).toBeNull();
+  fireEvent.click(screen.getByTestId('clarify-open'));
+  expect(screen.getByTestId('clarify-dialog')).toBeTruthy();
+});
+
+it('neither auto-presents nor shows the banner when every product is clear', async () => {
+  mockGetDetail.mockResolvedValue({
+    receipt: cleanReceipt,
+    lines: [{ id: 'c1', nm: 'Bananas', prod: 'bananas', disc: false }],
+  });
+  render(
+    <ReceiptReviewContent
+      budgetId="b1"
+      receiptId="r1"
+      onDone={vi.fn()}
+      onLoadedChange={vi.fn()}
+    />,
+  );
+  await screen.findByTestId('merchant-value');
+  expect(screen.queryByTestId('clarify-dialog')).toBeNull();
+  expect(screen.queryByTestId('clarify-banner')).toBeNull();
+});
+
+it('a clarify save refreshes the rows and notifies the host', async () => {
+  mockGetDetail.mockResolvedValue({
+    receipt: cleanReceipt,
+    lines: [{ id: 'u1', nm: 'MISC ITEM', prod: 'other', disc: false }],
+  });
+  const onProductsClarified = vi.fn();
+  render(
+    <ReceiptReviewContent
+      budgetId="b1"
+      receiptId="r1"
+      onDone={vi.fn()}
+      onLoadedChange={vi.fn()}
+      onProductsClarified={onProductsClarified}
+    />,
+  );
+  await screen.findByTestId('clarify-dialog');
   expect(mockGetDetail).toHaveBeenCalledTimes(1);
   await act(async () => {
-    fireEvent.click(screen.getByTestId('itemize-saved'));
+    fireEvent.click(screen.getByTestId('clarify-saved'));
   });
-  // onSaved re-fetches the detail to refresh the line list.
+  // Canonicals may have changed: the rows refetch and the host is told so it
+  // can refresh the split preview.
   await waitFor(() => expect(mockGetDetail).toHaveBeenCalledTimes(2));
+  expect(onProductsClarified).toHaveBeenCalled();
 });

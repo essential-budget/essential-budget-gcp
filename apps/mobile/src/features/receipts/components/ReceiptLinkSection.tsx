@@ -27,11 +27,20 @@ import { attachmentState } from './ReceiptListItem';
 interface ReceiptLinkSectionProps {
   receipt: Receipt;
   onChanged: (receipt: Receipt) => void;
+  /**
+   * The host page's edit-mode flag. Link/unlink/offer are IMMEDIATE
+   * mutations (not drafts), so - like the toolbar Delete - they stay usable
+   * from the read-only view and lock only WHILE an edit session is open:
+   * they bump the receipt version, which must never collide with the pending
+   * combined Save.
+   */
+  editing?: boolean;
 }
 
 const ReceiptLinkSection: React.FC<ReceiptLinkSectionProps> = ({
   receipt,
   onChanged,
+  editing = false,
 }) => {
   const { request } = useApiRequest();
   const [suggestions, setSuggestions] = useState<ReceiptSuggestion[]>([]);
@@ -147,7 +156,7 @@ const ReceiptLinkSection: React.FC<ReceiptLinkSectionProps> = ({
           size="small"
           fill="outline"
           className="receipt-link-action"
-          disabled={busy || state === 'resolved'}
+          disabled={busy || state === 'resolved' || editing}
           data-testid="unlink-button"
           onClick={() => void handleUnlink()}
         >
@@ -180,7 +189,7 @@ const ReceiptLinkSection: React.FC<ReceiptLinkSectionProps> = ({
             slot="end"
             size="small"
             className="receipt-link-action"
-            disabled={busy}
+            disabled={busy || editing}
             onClick={handleAccept}
             data-testid="accept-suggestion"
           >
@@ -189,7 +198,11 @@ const ReceiptLinkSection: React.FC<ReceiptLinkSectionProps> = ({
         </IonItem>
       )}
       {bnkOffer && (
-        <IonChip onClick={handleBnkOffer} data-testid="bnk-offer-chip">
+        <IonChip
+          disabled={editing}
+          onClick={editing ? undefined : handleBnkOffer}
+          data-testid="bnk-offer-chip"
+        >
           <IonLabel>
             Always match {bnkOffer.merchant} to {bnkOffer.itemName}?
           </IonLabel>

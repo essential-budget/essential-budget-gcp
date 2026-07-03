@@ -243,6 +243,7 @@ export interface CompositeChangeEvent extends BaseChangeEvent {
       | 'restore-budget'
       | 'ai-transaction-match'
       | 'batch-resolve'
+      | 'receipt-reverse'
       | 'batch-edit'
       | 'data-retention-cleanup'
       | 'budget-cascade-delete'

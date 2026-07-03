@@ -33,6 +33,8 @@ import type {
   ProposedAssociation,
   AssociationEventChoice,
   ConfirmAssociationResponse,
+  SetProductMapping,
+  ClarifyReceiptProductResult,
 } from '@my-eb-app/shared/schemas/budget-tracker';
 import type { ApiCallOptions } from '@/core/hooks/useApiRequest';
 
@@ -541,13 +543,23 @@ export class ReceiptApiService {
   async getProposedAssociation(
     budgetId: string,
     receiptId: string,
+    draft?: SetProductMapping[],
   ): Promise<ProposedAssociation> {
-    const { proposal } = await this.apiClient.request<{
-      proposal: ProposedAssociation;
-    }>(
-      'GET',
-      `/api/budgets/${budgetId}/receipts/${receiptId}/proposed-association`,
-    );
+    const url = `/api/budgets/${budgetId}/receipts/${receiptId}/proposed-association`;
+    // With un-saved draft mapping picks, POST them for a preview computed as if
+    // they were saved (nothing persists; the drafts flow through the bulk
+    // mapping save when the user hits the page's Save).
+    const { proposal } =
+      draft && draft.length > 0
+        ? await this.apiClient.request<{ proposal: ProposedAssociation }>(
+            'POST',
+            url,
+            { draft },
+          )
+        : await this.apiClient.request<{ proposal: ProposedAssociation }>(
+            'GET',
+            url,
+          );
     return proposal;
   }
 
@@ -873,6 +885,32 @@ export class ReceiptApiService {
     );
     this.mergeFull(response.receipt);
     return response.receipt;
+  }
+
+  /**
+   * Post-scan product clarification (clarify dialog): persist the user's
+   * clearer names and let AI re-match the UNCLEAR lines (canonical `other` or
+   * none) onto the taxonomy. Returns the updated receipt plus one outcome per
+   * unclear line ({ id, prod|null }) so the caller reports "matched X of Y".
+   */
+  async clarifyProducts(
+    budgetId: string,
+    receiptId: string,
+    products: Array<{ id: string; nm: string }>,
+    ver: number,
+    opts?: ApiCallOptions,
+  ): Promise<{ receipt: Receipt; results: ClarifyReceiptProductResult[] }> {
+    const response = await this.apiClient.request<{
+      receipt: Receipt;
+      results: ClarifyReceiptProductResult[];
+    }>(
+      'POST',
+      `/api/budgets/${budgetId}/receipts/${receiptId}/clarify-products`,
+      { products, ver },
+      { correlationId: opts?.correlationId },
+    );
+    this.mergeFull(response.receipt);
+    return response;
   }
 
   /**

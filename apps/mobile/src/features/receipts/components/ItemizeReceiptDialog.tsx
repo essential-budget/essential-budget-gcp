@@ -3,30 +3,28 @@
  * line items. Per-line name/price editing, the printed taxability code,
  * and the deductible checkbox, with a running deductible total in the
  * footer. Tax allocation is computed at render time and never persisted.
+ *
+ * Edits are DRAFTS, exactly like typing in the receipt-fields form: every
+ * change reports up via `onLinesChange` and the page toolbar's single Save
+ * persists them with the rest of the receipt, so this dialog has no Save of
+ * its own and closing it keeps the edits (the page toolbar's cancel-editing
+ * undo arrow discards them).
+ * The dialog is reachable only inside the page's edit mode.
  */
 
-import React, {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   IonCheckbox,
   IonInput,
   IonItem,
   IonLabel,
   IonList,
-  useIonAlert,
 } from '@ionic/react';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
-import { useApiRequest } from '@/core/hooks/useApiRequest';
 import type {
   Receipt,
   ReceiptLineItem,
 } from '@my-eb-app/shared/schemas/budget-tracker';
-import { receiptApiService } from '../services/ReceiptApiService';
 import { computeTaxAllocation } from '../utils/taxAllocation';
 import { NumberUtils } from '@/core/utils/NumberUtils';
 import '../receipts.scss';
@@ -35,8 +33,10 @@ interface ItemizeReceiptDialogProps {
   isOpen: boolean;
   onClose: () => void;
   receipt: Receipt;
+  /** The rows to edit: the host passes its draft when one exists. */
   lines: ReceiptLineItem[];
-  onSaved?: (receipt: Receipt) => void;
+  /** Fires the full merged draft rows on every edit; the host holds them. */
+  onLinesChange?: (lines: ReceiptLineItem[]) => void;
 }
 
 interface EditableLine {
@@ -90,21 +90,21 @@ const ItemizeReceiptDialog: React.FC<ItemizeReceiptDialogProps> = ({
   onClose,
   receipt,
   lines,
-  onSaved,
+  onLinesChange,
 }) => {
-  const { requestOrThrow } = useApiRequest();
-  const [presentAlert] = useIonAlert();
   const [editableLines, setEditableLines] = useState<EditableLine[]>([]);
-  // True while a save-triggered close is in flight, so the discard guard does not
-  // prompt on the programmatic close that follows a successful save.
-  const isClosingRef = useRef(false);
+  // Seed ONCE per open, never on a `lines` identity change while open: every
+  // edit reports up and flows back down as the new `lines` prop, and a
+  // re-seed on that echo would reshuffle rows and reset fields mid-typing.
+  const seededRef = useRef(false);
 
   useEffect(() => {
-    if (isOpen) isClosingRef.current = false;
-  }, [isOpen]);
-
-  useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      seededRef.current = false;
+      return;
+    }
+    if (seededRef.current) return;
+    seededRef.current = true;
     // Sort alphabetically by name once, at open. Sorting the loaded source (not
     // the live editable state) fixes the display order so editing a line's name
     // never reshuffles the rows out from under the user. Each row keeps its own
@@ -167,89 +167,28 @@ const ItemizeReceiptDialog: React.FC<ItemizeReceiptDialogProps> = ({
   const isRefund = !!receipt.adj;
   const deductibleLabel = isRefund ? 'Reduces deduction' : 'Deductible';
 
+  // Apply the edit locally AND report the full merged draft rows up, so the
+  // host's state (and everything derived from it: the deductible summary, the
+  // dirty flag, the eventual toolbar Save) tracks every keystroke.
   const updateLine = (id: string, patch: Partial<EditableLine>) => {
-    setEditableLines((current) =>
-      current.map((l) => (l.id === id ? { ...l, ...patch } : l)),
+    const next = editableLines.map((l) =>
+      l.id === id ? { ...l, ...patch } : l,
     );
-  };
-
-  // Any per-line edit (name, price, credit, or deductible) vs the loaded lines.
-  // The tax marker is read-only, so it is not part of the comparison.
-  const isDirty = useMemo(
-    () =>
-      editableLines.some((el) => {
+    setEditableLines(next);
+    onLinesChange?.(
+      next.flatMap((el) => {
         const orig = lines.find((l) => l.id === el.id);
-        if (!orig) return true;
-        return (
-          el.nm !== (orig.nm ?? orig.raw) ||
-          el.totDollars !== centsToDollars(orig.tot) ||
-          el.disc !== orig.disc ||
-          el.ded !== orig.ded
-        );
-      }),
-    [editableLines, lines],
-  );
-
-  // Warn before discarding unsaved edits (matches the app's modal discard flow).
-  const confirmDiscard = useCallback(async (): Promise<boolean> => {
-    if (isClosingRef.current || !isDirty) return true;
-    return new Promise((resolve) => {
-      presentAlert({
-        header: 'Discard Changes?',
-        message:
-          'You have unsaved changes. Are you sure you want to discard them?',
-        buttons: [
-          { text: 'Cancel', role: 'cancel', handler: () => resolve(false) },
+        if (!orig) return [];
+        return [
           {
-            text: 'Discard',
-            role: 'destructive',
-            handler: () => resolve(true),
+            ...orig,
+            nm: el.nm || undefined,
+            tot: dollarsToCents(el.totDollars),
+            ded: el.ded,
           },
-        ],
-      });
-    });
-  }, [isDirty, presentAlert]);
-
-  const handleSave = async () => {
-    isClosingRef.current = true;
-    try {
-      const updated = await requestOrThrow(
-        (opts) =>
-          receiptApiService.replaceLines(
-            receipt.bgt,
-            receipt.id,
-            editableLines.map((l) => ({
-              line: l.line,
-              raw: l.raw,
-              nm: l.nm || undefined,
-              brand: l.brand,
-              prod: l.prod,
-              qty: l.qty,
-              unit: l.unit,
-              unitPrice: l.unitPrice,
-              tot: dollarsToCents(l.totDollars),
-              disc: l.disc,
-              catHint: l.catHint,
-              taxable: l.taxable,
-              ded: l.ded,
-              taxonomyVer: l.taxonomyVer,
-            })),
-            receipt.ver,
-            opts,
-          ),
-        {
-          context: 'save receipt line items',
-          awaitSSEConfirmation: true,
-          showErrorToast: false,
-        },
-      );
-      if (updated) onSaved?.(updated);
-      onClose();
-    } catch (e) {
-      // Save failed: re-arm the discard guard so a later close still prompts.
-      isClosingRef.current = false;
-      throw e;
-    }
+        ];
+      }),
+    );
   };
 
   return (
@@ -257,8 +196,6 @@ const ItemizeReceiptDialog: React.FC<ItemizeReceiptDialogProps> = ({
       isOpen={isOpen}
       onClose={onClose}
       title="Itemize Receipt"
-      onSave={handleSave}
-      canDismiss={confirmDiscard}
     >
       <IonList data-testid="itemize-lines">
         {editableLines.length > 0 ? (

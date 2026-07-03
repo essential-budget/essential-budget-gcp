@@ -70,13 +70,24 @@ export async function reverseReceiptPostings(opts: {
   firebaseUid?: string;
   correlationId?: string;
   eventQueue?: DataChangeEvent[];
-}): Promise<{ removed: number; balanceChanges: AccountBalanceChange[] }> {
+}): Promise<{
+  removed: number;
+  balanceChanges: AccountBalanceChange[];
+  /**
+   * The (item, position) event tuples whose transactions were removed. The
+   * caller must tell clients about the ones it does NOT re-post (the vacated
+   * events), or their UIs keep showing the deleted transaction - the posting
+   * engine's composite only carries the events it posts to.
+   */
+  reversedEvents: Array<{ itemId: string; position: number }>;
+}> {
   const sql = opts.sql ?? defaultSql;
   const { pgUserId, budgetId, receiptId } = opts;
   // toctou-ignore: DELETE with atomic RLS EXISTS; open-event rows only.
   const deleted = await sql<
     Array<{
       item_id: string;
+      position: number;
       hash: string | null;
       amount: number;
       balance_applied: boolean | null;
@@ -93,14 +104,16 @@ export async function reverseReceiptPostings(opts: {
           AND ba.accepted_at IS NOT NULL
           AND ba.permission IN ('edit', 'owner')
       )
-    RETURNING t.item_id, t.hash, t.amount, t.balance_applied
+    RETURNING t.item_id, t.position, t.hash, t.amount, t.balance_applied
   `;
-  if (deleted.length === 0) return { removed: 0, balanceChanges: [] };
+  if (deleted.length === 0)
+    return { removed: 0, balanceChanges: [], reversedEvents: [] };
   const hashed = deleted.filter(
     (
       r,
     ): r is {
       item_id: string;
+      position: number;
       hash: string;
       amount: number;
       balance_applied: boolean | null;
@@ -175,5 +188,100 @@ export async function reverseReceiptPostings(opts: {
       );
     }
   }
-  return { removed: deleted.length, balanceChanges };
+  return {
+    removed: deleted.length,
+    balanceChanges,
+    reversedEvents: deleted.map((r) => ({
+      itemId: r.item_id,
+      position: r.position,
+    })),
+  };
+}
+
+/**
+ * Queue a composite SSE refresh for VACATED events: (item, position) tuples
+ * whose receipt-posted transactions were just removed (reversal on re-confirm /
+ * detach / delete) or unlinked (delete keepTransactions) and that nothing
+ * re-posts to. The posting engine's own composite only carries the events it
+ * posts to, so without this every connected client keeps showing the removed
+ * (or still receipt-locked) transaction until a full refetch.
+ *
+ * The event mirrors the bulk-resolve composite the client already applies
+ * (`SSEBatchSync`): `data.items` + `data.updatedChangeRecords` upsert, and a
+ * bare `affectedEntities.changeRecords` key ("itemId|pos") removes a record
+ * that no longer exists. Own-action only (firebaseUid gates it, like the
+ * balance broadcast above); queued into the caller's transaction so a rollback
+ * publishes nothing. Lazy repository imports keep this module a leaf (see the
+ * file header).
+ */
+export async function queueVacatedEventsComposite(opts: {
+  pgUserId: string;
+  budgetId: string;
+  receiptId: string;
+  sql: Sql;
+  firebaseUid?: string;
+  correlationId?: string;
+  eventQueue?: DataChangeEvent[];
+  vacated: Array<{ itemId: string; position: number }>;
+}): Promise<void> {
+  const { pgUserId, budgetId, receiptId, vacated } = opts;
+  if (vacated.length === 0 || !opts.eventQueue || !opts.firebaseUid) return;
+
+  const repoOptions = {
+    transactionClient: opts.sql as postgres.TransactionSql,
+    correlationId: opts.correlationId,
+    firebaseUid: opts.firebaseUid,
+    eventQueue: opts.eventQueue,
+  };
+  const [
+    { createItemRepository },
+    { createItemEventChangeRepository },
+    { createCompositeChangeEvent },
+  ] = await Promise.all([
+    import('../repositories/item.repository'),
+    import('../repositories/item-event-change.repository'),
+    import('../types/events'),
+  ]);
+
+  const vacatedItemIds = [...new Set(vacated.map((v) => v.itemId))];
+  const itemRepository = createItemRepository(repoOptions);
+  const items = (
+    await Promise.all(
+      vacatedItemIds.map((id) =>
+        itemRepository.findById(pgUserId, id, budgetId),
+      ),
+    )
+  ).filter(Boolean);
+  const changeRepository = createItemEventChangeRepository(repoOptions);
+  const changeRecords = await changeRepository.findByItemPositions(
+    pgUserId,
+    budgetId,
+    vacated.map((v) => ({ itemId: v.itemId, position: v.position })),
+  );
+  const returnedKeys = new Set(
+    changeRecords.map((r) => `${r.itemId}|${r.pos}`),
+  );
+  const removedKeys = vacated
+    .map((v) => `${v.itemId}|${v.position}`)
+    .filter((k) => !returnedKeys.has(k));
+
+  const event = createCompositeChangeEvent(
+    'updated',
+    { items: vacatedItemIds, changeRecords: removedKeys, history: [] },
+    {
+      action: 'receipt-reverse',
+      primaryEntityId: receiptId,
+      description: `Receipt change vacated ${vacated.length} event(s)`,
+    },
+    opts.firebaseUid,
+    budgetId,
+    undefined,
+    opts.correlationId,
+  );
+  (
+    event as typeof event & {
+      data: { items: unknown[]; updatedChangeRecords: unknown[] };
+    }
+  ).data = { items, updatedChangeRecords: changeRecords };
+  opts.eventQueue.push(event);
 }

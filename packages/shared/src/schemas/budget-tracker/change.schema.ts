@@ -16,6 +16,10 @@ import { ItemEventStatusSchema } from './history.schema';
  * - `amount`: Actual transaction amount
  * - `date`: Date object or ISO string
  * - `description`: Optional user-provided description
+ * - `rcptId`: Receipt this transaction was posted from, if any. A
+ *   receipt-linked transaction is read-only in the event editor: edits belong
+ *   on the receipt (re-confirm re-posts it), and a direct amount/date change
+ *   here would silently diverge from the receipt's lines.
  *
  * **Note**: This is different from the Transaction type in transaction.schema.ts,
  * which represents bank statement imports with hash/type/balance/raw fields.
@@ -25,6 +29,7 @@ const TransactionSchema = z.object({
   amount: z.number(),
   date: z.date().or(z.string().transform((val) => new Date(val))),
   description: z.string().optional(),
+  rcptId: z.string().optional(),
 });
 
 // Base change schema (for backups - no ID, no budgetId)

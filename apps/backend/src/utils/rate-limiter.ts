@@ -148,6 +148,16 @@ export const RATE_LIMITS = {
     windowSeconds: 86400,
   } as RateLimitConfig,
   /**
+   * Post-scan product clarification (clarify dialog): ALL tiers - bundled with
+   * the scanned receipt for free users, drawing the unified AI budget for
+   * premium. One small text-only Gemini call per dialog save. 100/day per
+   * user, matching PRODUCT_MAPPING_SUGGEST.
+   */
+  RECEIPT_PRODUCT_CLARIFY: {
+    maxRequests: 100,
+    windowSeconds: 86400,
+  } as RateLimitConfig,
+  /**
    * Recipe URL import (FREE; shopping-list plan section 8.5): each call triggers
    * one outbound page fetch (the only user-supplied-URL fetch in the app, an
    * SSRF/abuse surface). No AI cost, so the cap is generous but bounds a fetch

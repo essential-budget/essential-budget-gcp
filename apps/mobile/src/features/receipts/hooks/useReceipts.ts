@@ -149,10 +149,14 @@ export function useReceipts(budgetId: string) {
     }
   }, [budgetId, query, hasMore, isLoading]);
 
-  // Refetch the whole loaded range and replace it in place (SSE-driven). Does
-  // NOT flip `isLoading` or clear rows - it is a background refresh that keeps
-  // the user's scroll depth. Page-aligns the limit so a short result correctly
-  // ends the list.
+  // Refetch the whole loaded range and replace it in place (SSE-driven). It
+  // does not RAISE `isLoading` (it is a background refresh that keeps rows and
+  // scroll depth in place), but it must still SETTLE the loading flags when it
+  // holds the latest token: bumping the token invalidates an in-flight
+  // loadPage0, whose finally then skips its own cleanup - without the finally
+  // below, an SSE event racing the initial load stranded `isLoading` true
+  // forever (blank list, empty-state never shown, infinite scroll disabled).
+  // Page-aligns the limit so a short result correctly ends the list.
   const refetchLoaded = useCallback(async () => {
     const token = ++fetchToken.current;
     const currentLen = receiptsRef.current.length;
@@ -167,8 +171,24 @@ export function useReceipts(budgetId: string) {
       setReceipts(rows);
       setReviewCount(rc);
       setHasMore(rows.length === limit);
-    } catch {
-      // Keep the current range; reconnect/focus healing is the backstop.
+    } catch (refetchError) {
+      if (token !== fetchToken.current) return;
+      // With rows on screen, stay silent (reconnect/focus healing is the
+      // backstop). With NO rows yet (this refetch displaced the initial load),
+      // surface the failure so the page offers a retry instead of a false
+      // "no receipts" empty state.
+      if (receiptsRef.current.length === 0) {
+        setError(
+          refetchError instanceof Error
+            ? refetchError.message
+            : 'Failed to load receipts',
+        );
+      }
+    } finally {
+      if (token === fetchToken.current) {
+        setIsLoading(false);
+        setIsLoadingMore(false);
+      }
     }
   }, [budgetId, query]);
 

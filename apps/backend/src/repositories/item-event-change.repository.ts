@@ -85,6 +85,35 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
   }
 
   /**
+   * Transform a transactions row to the frontend `txs` entry shape.
+   * Extracted from the per-find duplicates. `receipt_id` maps to `rcptId`:
+   * the event editor renders receipt-linked transactions read-only (edits
+   * belong on the receipt) and `updateTransactions` refuses to touch them.
+   */
+  private mapTxRowToFrontend(
+    row: object,
+  ): NonNullable<ItemEventChange['txs']>[number] {
+    // postgres.js untyped rows arrive as `Row`; one cast here beats a generic
+    // annotation on every SELECT that feeds this mapper.
+    const tx = row as {
+      id: string;
+      amount: number | string;
+      date: Date | string;
+      description?: string | null;
+      receipt_id?: string | null;
+    };
+    return {
+      id: tx.id,
+      amount: Number(tx.amount),
+      date: this.normalizeDateToNoonUTC(tx.date)!,
+      ...(tx.description !== null && tx.description !== undefined
+        ? { description: tx.description }
+        : {}),
+      ...(tx.receipt_id ? { rcptId: tx.receipt_id } : {}),
+    };
+  }
+
+  /**
    * Get all changes for a budget
    * Defense-in-depth: RLS via INNER JOIN budget_access
    */
@@ -161,7 +190,8 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
         c.id as change_id,
         t.amount,
         t.date,
-        t.description
+        t.description,
+        t.receipt_id
       FROM transactions t
       INNER JOIN item_event_changes c ON t.schedule_id = c.schedule_id AND t.position = c.position
       WHERE c.id = ANY(${changeIds})
@@ -176,12 +206,9 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
       if (!transactionsByChangeId.has(tx.change_id)) {
         transactionsByChangeId.set(tx.change_id, []);
       }
-      transactionsByChangeId.get(tx.change_id).push({
-        id: tx.id,
-        amount: Number(tx.amount),
-        date: this.normalizeDateToNoonUTC(tx.date),
-        description: tx.description,
-      });
+      transactionsByChangeId
+        .get(tx.change_id)
+        .push(this.mapTxRowToFrontend(tx));
     }
 
     // Transform to frontend format - cast needed because postgres.js doesn't infer column types from SQL
@@ -254,7 +281,8 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
         c.id as change_id,
         t.amount,
         t.date,
-        t.description
+        t.description,
+        t.receipt_id
       FROM transactions t
       INNER JOIN item_event_changes c ON t.schedule_id = c.schedule_id AND t.position = c.position
       WHERE c.id = ANY(${changeIds})
@@ -268,12 +296,9 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
       if (!transactionsByChangeId.has(tx.change_id)) {
         transactionsByChangeId.set(tx.change_id, []);
       }
-      transactionsByChangeId.get(tx.change_id).push({
-        id: tx.id,
-        amount: Number(tx.amount),
-        date: this.normalizeDateToNoonUTC(tx.date),
-        description: tx.description,
-      });
+      transactionsByChangeId
+        .get(tx.change_id)
+        .push(this.mapTxRowToFrontend(tx));
     }
 
     const result = changes.map((change) => {
@@ -386,7 +411,8 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
         t.id,
         t.amount,
         t.date,
-        t.description
+        t.description,
+        t.receipt_id
       FROM transactions t
       WHERE t.schedule_id = ${change.schId}
         AND t.position = ${change.pos}
@@ -399,14 +425,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
     );
 
     if (transactions.length > 0) {
-      result.txs = transactions.map((tx) => ({
-        id: tx.id,
-        amount: Number(tx.amount),
-        date: this.normalizeDateToNoonUTC(tx.date)!,
-        ...(tx.description !== null && tx.description !== undefined
-          ? { description: tx.description }
-          : {}),
-      }));
+      result.txs = transactions.map((tx) => this.mapTxRowToFrontend(tx));
     }
 
     return result;
@@ -462,7 +481,8 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
         t.id,
         t.amount,
         t.date,
-        t.description
+        t.description,
+        t.receipt_id
       FROM transactions t
       WHERE t.schedule_id = ${change.schId}
         AND t.position = ${change.pos}
@@ -475,14 +495,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
     );
 
     if (transactions.length > 0) {
-      result.txs = transactions.map((tx) => ({
-        id: tx.id,
-        amount: Number(tx.amount),
-        date: this.normalizeDateToNoonUTC(tx.date)!,
-        ...(tx.description !== null && tx.description !== undefined
-          ? { description: tx.description }
-          : {}),
-      }));
+      result.txs = transactions.map((tx) => this.mapTxRowToFrontend(tx));
     }
 
     return result;
@@ -551,7 +564,8 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
         t.position,
         t.amount,
         t.date,
-        t.description
+        t.description,
+        t.receipt_id
       FROM transactions t
       WHERE t.in_history = false
         AND EXISTS (
@@ -581,14 +595,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
       );
 
       if (txs.length > 0) {
-        result.txs = txs.map((tx) => ({
-          id: tx.id,
-          amount: Number(tx.amount),
-          date: this.normalizeDateToNoonUTC(tx.date)!,
-          ...(tx.description !== null && tx.description !== undefined
-            ? { description: tx.description }
-            : {}),
-        }));
+        result.txs = txs.map((tx) => this.mapTxRowToFrontend(tx));
       }
 
       return result;
@@ -658,7 +665,8 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
         t.position,
         t.amount,
         t.date,
-        t.description
+        t.description,
+        t.receipt_id
       FROM transactions t
       WHERE t.in_history = false
         AND EXISTS (
@@ -688,14 +696,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
       );
 
       if (txs.length > 0) {
-        result.txs = txs.map((tx) => ({
-          id: tx.id,
-          amount: Number(tx.amount),
-          date: this.normalizeDateToNoonUTC(tx.date)!,
-          ...(tx.description !== null && tx.description !== undefined
-            ? { description: tx.description }
-            : {}),
-        }));
+        result.txs = txs.map((tx) => this.mapTxRowToFrontend(tx));
       }
 
       return result;
@@ -872,9 +873,10 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
               amount: number;
               date: string;
               description?: string;
+              receipt_id?: string | null;
             }>
           >`
-          SELECT t.id, t.amount, t.date, t.description
+          SELECT t.id, t.amount, t.date, t.description, t.receipt_id
           FROM transactions t
           WHERE t.schedule_id = ${change.schId}
             AND t.position = ${change.pos}
@@ -886,14 +888,9 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
         });
 
       if (existingTransactions.length > 0) {
-        transformed.txs = existingTransactions.map((tx) => ({
-          id: tx.id,
-          amount: Number(tx.amount),
-          date: this.normalizeDateToNoonUTC(tx.date)!,
-          ...(tx.description !== null && tx.description !== undefined
-            ? { description: tx.description }
-            : {}),
-        }));
+        transformed.txs = existingTransactions.map((tx) =>
+          this.mapTxRowToFrontend(tx),
+        );
       }
 
       this.emit('change:updated', transformed);
@@ -1015,7 +1012,8 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
         t.id,
         t.amount,
         t.date,
-        t.description
+        t.description,
+        t.receipt_id
       FROM transactions t
       WHERE t.schedule_id = ${change.schedule_id}
         AND t.position = ${change.position}
@@ -1057,14 +1055,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
     } as ItemEventChange;
 
     if (transactions.length > 0) {
-      result.txs = transactions.map((tx) => ({
-        id: tx.id,
-        amount: Number(tx.amount),
-        date: this.normalizeDateToNoonUTC(tx.date)!,
-        ...(tx.description !== null && tx.description !== undefined
-          ? { description: tx.description }
-          : {}),
-      }));
+      result.txs = transactions.map((tx) => this.mapTxRowToFrontend(tx));
     }
 
     return result;
@@ -1342,40 +1333,40 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
       `;
       if (!changeRow) throw new Error('Change not found or access denied');
 
-      // First, get existing hashes for this change's transactions (if any)
-      // toctou-ignore: Read operation within authorized transaction
-      // row-security-ignore: Called after route-level authorization verifies budget access
-      const existingTransactionHashes = await this.sqlClient<
-        { hash: string }[]
-      >`
-        SELECT DISTINCT th.hash
-        FROM transaction_hashes th
-        WHERE th.item_id = ${changeRow.item_id}
-      `;
-      const existingHashSet = new Set(
-        existingTransactionHashes.map((h) => h.hash),
-      );
-
       // Diff-based update: fetch the current rows in full, then partition
       // the incoming array into INSERT / UPDATE / DELETE groups by id.
       // Rows whose id matches an existing UUID and whose fields are
       // unchanged are left alone — preserving their UUIDs across saves so
       // unrelated field edits (nm, sts, sort, payOn) don't churn tx IDs.
       // row-security-ignore: Called after route-level authorization verifies budget access
-      const existingRows = await this.sqlClient<
+      const allRows = await this.sqlClient<
         Array<{
           id: string;
           amount: string;
           date: Date;
           description: string | null;
+          hash: string | null;
+          receipt_id: string | null;
         }>
       >`
-        SELECT id, amount, date, description
+        SELECT id, amount, date, description, hash, receipt_id
         FROM transactions
         WHERE schedule_id = ${changeRow.schedule_id}
           AND position = ${changeRow.position}
           AND in_history = false
       `;
+
+      // Receipt-posted rows are READ-ONLY here: their amounts come from the
+      // receipt's lines (edits belong on the receipt; re-confirm re-posts),
+      // so the event-save diff never updates or deletes them and their
+      // amounts stay out of both balance sums. An incoming row claiming a
+      // protected id is dropped; an omitted protected row is retained.
+      const protectedRows = allRows.filter((r) => r.receipt_id !== null);
+      const protectedIds = new Set(protectedRows.map((r) => r.id));
+      const existingRows = allRows.filter((r) => r.receipt_id === null);
+      const editableIncoming = transactions.filter(
+        (t) => !t.id || !protectedIds.has(t.id),
+      );
 
       const existingById = new Map<string, (typeof existingRows)[0]>();
       for (const r of existingRows) existingById.set(r.id, r);
@@ -1397,7 +1388,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
         description: string;
       }> = [];
 
-      for (const t of transactions) {
+      for (const t of editableIncoming) {
         const existing = t.id ? existingById.get(t.id) : undefined;
         if (existing) {
           claimedIds.add(existing.id);
@@ -1429,7 +1420,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
         (s, r) => s + Math.abs(Number(r.amount)),
         0,
       );
-      const newSumAbs = transactions.reduce(
+      const newSumAbs = editableIncoming.reduce(
         (s, t) => s + Math.abs(Number(t.amount)),
         0,
       );
@@ -1442,11 +1433,14 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
             AND schedule_id = ${changeRow.schedule_id}
             AND position = ${changeRow.position}
             AND in_history = false
+            AND receipt_id IS NULL
         `;
       }
 
       if (rowsToInsert.length > 0) {
-        // Set source based on whether transaction has a hash (bank-reconciled) or not (manual)
+        // Set source based on whether transaction has a hash (bank-reconciled) or not (manual).
+        // The hash is stored ON the row: the row is the durable ledger the
+        // registry (and any undo restore) is derived from.
         // row-security-ignore: Called after route-level authorization verifies budget access
         await this.sqlClient`
           INSERT INTO transactions ${this.sqlClient(
@@ -1458,6 +1452,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
               amount: t.amount,
               date: t.date,
               description: t.description || null,
+              hash: t.hash || null,
               source: t.hash ? 'bank-reconciled' : 'manual',
             })),
           )}
@@ -1476,6 +1471,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
             AND schedule_id = ${changeRow.schedule_id}
             AND position = ${changeRow.position}
             AND in_history = false
+            AND receipt_id IS NULL
         `;
       }
 
@@ -1490,22 +1486,25 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
         ]);
       }
 
-      // Determine which hashes to add and which to remove
-      const newHashSet = new Set(
-        transactions.filter((t) => t.hash).map((t) => t.hash!),
-      );
+      // ROW-SCOPED registry maintenance: the registry (transaction_hashes) is
+      // a derived index over the transaction rows, so this save removes
+      // exactly the hashes of the rows it deleted (read off those rows) and
+      // adds exactly the hashes of the rows it inserted. The previous
+      // item-wide diff (all registry hashes for the item vs this ONE event's
+      // incoming array) silently dropped guards belonging to the item's OTHER
+      // events and to receipt postings, letting the bank feed re-match the
+      // same bank transaction twice and a receipt re-confirm double-post.
+      const deletedIdSet = new Set(idsToDelete);
+      const hashesToRemove = [
+        ...new Set(
+          existingRows
+            .filter((r) => deletedIdSet.has(r.id) && r.hash)
+            .map((r) => r.hash!),
+        ),
+      ];
+      const hashRowsToAdd = rowsToInsert.filter((t) => t.hash);
 
-      // Hashes to remove: exist in DB but not in new transactions
-      const hashesToRemove = [...existingHashSet].filter(
-        (h) => !newHashSet.has(h),
-      );
-
-      // Hashes to add: exist in new transactions but not in DB
-      const hashesToAdd = [...newHashSet].filter(
-        (h) => !existingHashSet.has(h),
-      );
-
-      // Remove orphaned hashes
+      // Remove the deleted rows' hashes
       // Join with items table to verify budget ownership (defense-in-depth)
       if (hashesToRemove.length > 0) {
         // row-security-ignore: Called after route-level authorization verifies budget access
@@ -1519,17 +1518,22 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
         `;
       }
 
-      // Add new hashes
+      // Register the inserted rows' hashes (idempotent via the (item_id, hash)
+      // unique key). processed_date is the transaction date, matching the
+      // engine's bulkInsertHashes, so the 90-day retention window lines up.
       // Verify item belongs to budget before inserting (defense-in-depth)
-      if (hashesToAdd.length > 0) {
+      if (hashRowsToAdd.length > 0) {
         // row-security-ignore: Called after route-level authorization verifies budget access
         await this.sqlClient`
-          INSERT INTO transaction_hashes (item_id, hash)
-          SELECT v.item_id, v.hash
-          FROM (VALUES ${this.sqlClient(hashesToAdd.map((hash) => [changeRow.item_id, hash]))}) AS v(item_id, hash) /* sql-injection-ignore: postgres.js helper - safe */
+          INSERT INTO transaction_hashes (item_id, hash, processed_date)
+          SELECT
+            unnest(${hashRowsToAdd.map(() => changeRow.item_id)}::uuid[]),
+            unnest(${hashRowsToAdd.map((t) => t.hash!)}::text[]),
+            unnest(${hashRowsToAdd.map((t) => t.date)}::date[])
           WHERE EXISTS (
-            SELECT 1 FROM items WHERE id = v.item_id AND budget_id = ${budgetId}
+            SELECT 1 FROM items WHERE id = ${changeRow.item_id} AND budget_id = ${budgetId}
           )
+          ON CONFLICT (item_id, hash) DO NOTHING
         `;
       }
     });
@@ -1887,7 +1891,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
       // toctou-ignore: Read operation within authorized transaction
       // row-security-ignore: Called after route-level authorization verifies budget access
       const allTransactions = await this.sqlClient`
-        SELECT t.id, t.schedule_id, t.position, t.amount, t.date, t.description
+        SELECT t.id, t.schedule_id, t.position, t.amount, t.date, t.description, t.receipt_id
         FROM transactions t
         WHERE t.schedule_id = ANY(${scheduleIds})
           AND t.position = ANY(${positions})
@@ -1903,6 +1907,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
         amount: number;
         date: Date;
         description: string | null;
+        receipt_id: string | null;
       };
       const txsByKey = new Map<string, TxRow[]>();
       for (const tx of allTransactions) {
@@ -1918,14 +1923,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
         const key = `${result.schId}|${result.pos}`;
         const txs = txsByKey.get(key);
         if (txs && txs.length > 0) {
-          result.txs = txs.map((tx) => ({
-            id: tx.id,
-            amount: Number(tx.amount),
-            date: this.normalizeDateToNoonUTC(tx.date)!,
-            ...(tx.description !== null && tx.description !== undefined
-              ? { description: tx.description }
-              : {}),
-          }));
+          result.txs = txs.map((tx) => this.mapTxRowToFrontend(tx));
         }
       }
     }

@@ -73,6 +73,7 @@ const receiptRow = {
 // One cash posting (balance_applied=true) the reversal removes, restoring +1900.
 const cashPosting = {
   item_id: ITEM,
+  position: 1,
   hash: null,
   amount: 1900,
   balance_applied: true,
@@ -87,7 +88,11 @@ function stubSql(): postgres.TransactionSql {
     if (/DELETE FROM transaction_hashes/.test(q)) return Promise.resolve([]);
     if (/DELETE FROM receipt_transaction_lines/.test(q))
       return Promise.resolve([]);
-    if (/FROM\s+items\s+i/.test(q))
+    // applyTransactionBalanceImpact's item read (joins categories for the
+    // per-item sign). The vacated-composite's item findById (`SELECT i.*`)
+    // deliberately returns no row below, so that composite carries bare
+    // removal keys - full-item hydration is integration territory.
+    if (/INNER JOIN categories c/.test(q))
       return Promise.resolve([
         {
           id: ITEM,
@@ -96,6 +101,7 @@ function stubSql(): postgres.TransactionSql {
           category_type: 'E',
         },
       ]);
+    if (/SELECT i\.\* FROM items i/.test(q)) return Promise.resolve([]);
     if (/UPDATE\s+accounts\s+a/.test(q))
       return Promise.resolve([{ balance: 0 }]); // -1900 reversed -> 0
     if (/budget_row/.test(q))
@@ -147,6 +153,19 @@ function accountEvents(queue: DataChangeEvent[]): QueuedAccountEvent[] {
   );
 }
 
+type QueuedCompositeEvent = DataChangeEvent & {
+  affectedEntities?: { items?: string[]; changeRecords?: string[] };
+  context?: { action?: string };
+};
+
+/** The vacated-event refresh queued when reversed postings are not re-posted. */
+function vacatedComposites(queue: DataChangeEvent[]): QueuedCompositeEvent[] {
+  return (queue as QueuedCompositeEvent[]).filter(
+    (e) =>
+      e.eventType === 'composite' && e.context?.action === 'receipt-reverse',
+  );
+}
+
 describe('ReceiptRepository balance-reversal broadcast (D9 / slice 7b-3)', () => {
   it('delete broadcasts the restored balance as a receipt-sourced account event', async () => {
     const queue: DataChangeEvent[] = [];
@@ -159,6 +178,14 @@ describe('ReceiptRepository balance-reversal broadcast (D9 / slice 7b-3)', () =>
     expect(accts[0].balanceChange).toEqual({ before: -1900, after: 0 });
     expect(accts[0].balanceSource).toBe('receipt');
     expect(accts[0].correlationId).toBe('cid-own');
+
+    // Nothing re-posts on delete, so the reversed event is vacated: a
+    // composite tells clients to drop its (now-recordless) change record.
+    const composites = vacatedComposites(queue);
+    expect(composites).toHaveLength(1);
+    expect(composites[0].affectedEntities?.changeRecords).toEqual([
+      `${ITEM}|1`,
+    ]);
   });
 
   it('detachReceipt broadcasts the restored balance as a receipt-sourced account event', async () => {
@@ -171,6 +198,13 @@ describe('ReceiptRepository balance-reversal broadcast (D9 / slice 7b-3)', () =>
     expect(accts[0].entityId).toBe(ACC);
     expect(accts[0].balanceChange).toEqual({ before: -1900, after: 0 });
     expect(accts[0].balanceSource).toBe('receipt');
+
+    // Detach re-posts nothing either: the vacated-event refresh rides along.
+    const composites = vacatedComposites(queue);
+    expect(composites).toHaveLength(1);
+    expect(composites[0].affectedEntities?.changeRecords).toEqual([
+      `${ITEM}|1`,
+    ]);
   });
 });
 

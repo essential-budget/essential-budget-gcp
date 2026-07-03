@@ -1,21 +1,28 @@
 /**
- * Collapse duplicate receipt product lines into one display row per
- * (product, unit price), carrying a quantity. A grocery receipt that rang the
- * same item up several times arrives as several separate `ProposedLine`s, each a
- * single unit at the same price (the parser does not merge them). Showing each
- * copy on its own row is noisy; this groups the copies so the UI can render
- * "Organic Avocado / 2 x $4.36 ... $8.72" instead of two identical rows.
+ * Collapse receipt product lines into display rows, in one of two modes:
  *
- * Grouping key = the product identity (`prod` when present, else the display
- * `nm`) AND the per-line price `tot`. Two copies merge only when they are the
- * same item at the same price, so the "count x unit" math is always exact and a
- * genuine price difference (one copy on sale) stays on its own row rather than
- * hiding behind a single, wrong unit price.
+ * - `'product'` (the page's EDIT mode): one row per PRODUCT (the canonical
+ *   `prod` + taxonomy version when present, else the display `nm`). The
+ *   mapping rule is per-product, so one row = one rule: every line of a
+ *   canonical maps and moves together, and the row carrying the Map/Move
+ *   dropdown must say so. Two lines the scanner canonicalized to the same
+ *   product ("Face Tissue" and "Great Value 250 Family Facial Tissue" ->
+ *   `facial tissue`) therefore merge into ONE group even at different prices.
+ *
+ * - `'printed'` (read-only): one row per printed line as the receipt shows it
+ *   (display name + price). No mapping affordances exist read-only, so there
+ *   is nothing for a canonical group to be honest about; only literal
+ *   duplicates (same name, same price - the rang-up-twice case) merge into a
+ *   "2 x $4.36" row.
+ *
+ * `unit` is the shared per-line price when every member costs the same, and
+ * null when prices differ (possible only in `'product'` mode); callers then
+ * list the member `lines` under the group row instead.
  *
  * Money stays in integer cents end to end (the app-wide rule): the combined
- * `total` is the SUM of the members' `tot`, never `unit * count`. They are equal
- * by construction here, but summing the stored cents is the form that can never
- * drift, so the collapsed total reconciles to the bucket total exactly.
+ * `total` is the SUM of the members' `tot`, never `unit * count` - summing the
+ * stored cents is the form that can never drift, so the collapsed total
+ * reconciles to the bucket total exactly.
  *
  * First-seen order is preserved (a group emits at the position of its first
  * member), so collapsing never reshuffles the list the caller passed in.
@@ -32,8 +39,8 @@ export interface CollapsedReceiptLine {
   prod?: string;
   /** Taxonomy version, from the first member (needed to persist a mapping). */
   taxonomyVer: number;
-  /** Per-unit price in cents (the shared `tot` of every member). */
-  unit: number;
+  /** Shared per-line price in cents; null when the members' prices differ. */
+  unit: number | null;
   /** How many source lines merged into this group (>= 1). */
   count: number;
   /** Combined price in cents = sum of the members' `tot`. */
@@ -44,23 +51,33 @@ export interface CollapsedReceiptLine {
   lines: ProposedLine[];
 }
 
+export type CollapseReceiptLinesMode = 'product' | 'printed';
+
 export function collapseReceiptLines(
   lines: ProposedLine[],
+  mode: CollapseReceiptLinesMode = 'product',
 ): CollapsedReceiptLine[] {
   const groups = new Map<string, CollapsedReceiptLine>();
   const order: string[] = [];
 
   for (const line of lines) {
-    // Prefer the canonical product key (also the mapping key); fall back to the
-    // display name so lines the parser never canonicalized still collapse when
-    // they look identical. A JSON tuple keeps the identity and the numeric price
-    // unambiguous without a hand-picked separator char.
-    const identity = line.prod ?? line.nm ?? '';
-    const key = JSON.stringify([identity, line.tot]);
+    // 'product': the canonical (with its taxonomy version, the rule identity)
+    // when present, else the display name. The namespace tag keeps a
+    // prod-tagged line and a name-only lookalike apart - the name-only copy
+    // has no mapping key to ride the other's rule.
+    // 'printed': the literal display row (name + price), so only true
+    // duplicates merge.
+    const key =
+      mode === 'product'
+        ? line.prod
+          ? JSON.stringify(['p', line.prod, line.taxonomyVer])
+          : JSON.stringify(['n', line.nm ?? ''])
+        : JSON.stringify(['d', line.nm ?? line.prod ?? '', line.tot]);
     const existing = groups.get(key);
     if (existing) {
       existing.count += 1;
       existing.total += line.tot;
+      if (existing.unit !== line.tot) existing.unit = null;
       existing.ids.push(line.id);
       existing.lines.push(line);
     } else {

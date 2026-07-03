@@ -7,12 +7,25 @@
  * link/refund, retry); below it sits `ReceiptAssociation` (the event-grouped
  * itemized split + needs-mapping section).
  *
- * The page owns the single commit. There is ONE Save (in the toolbar): it
- * persists the field edits AND posts the itemized split to the budget, then
- * STAYS on the page so the user sees it land as "Added to budget". Save is gated
- * until every product is mapped (the split is ready). Back is guarded: leaving
- * with unsaved field edits or an uncommitted split prompts a discard confirm,
- * mirroring the StandardModalLayout "Discard Changes?" flow the modals use.
+ * The page opens read-only and owns ONE edit mode for everything on it: the
+ * toolbar pencil enables the receipt fields' inputs AND the split card's
+ * controls (checkboxes, map/move pickers, AI suggest, event re-targeting);
+ * the toolbar undo arrow cancels (reverting un-saved edits and un-posted
+ * split state).
+ * Delete sits last in the toolbar, usable from the read-only view and
+ * disabled while editing (deleting never competes with an edit session); the
+ * single toolbar Save persists the field edits, any drafted line-item edits
+ * (the Itemize dialog is a draft editor with no save of its own), any drafted
+ * mapping picks (map/move/bulk/AI picks are drafts too - nothing writes until
+ * Save), AND posts the itemized split together, then STAYS on the page so the
+ * user sees it land as "Added to
+ * budget", dropping back to read-only. Save is gated until every product is
+ * mapped (the split is ready). A parse-failed receipt auto-enters edit mode
+ * (its fields must be typed in). Back is guarded: leaving with unsaved field
+ * edits, or with split changes made this session that are postable but not
+ * posted, prompts a discard confirm (mirroring the StandardModalLayout
+ * "Discard Changes?" flow). Auto-persisted mapping rules and an untouched
+ * auto-mapped receipt do NOT count as unsaved changes.
  */
 
 import React, {
@@ -24,7 +37,11 @@ import React, {
 } from 'react';
 import { useLocation, useParams } from 'react-router';
 import { IonContent, IonHeader, IonPage, useIonAlert } from '@ionic/react';
-import { chevronBackOutline, saveOutline } from 'ionicons/icons';
+import {
+  arrowUndoOutline,
+  chevronBackOutline,
+  saveOutline,
+} from 'ionicons/icons';
 import { EBToolbar, type EBToolbarItem } from '@/core/components/EBToolbar';
 import { IconButton } from '@/core/components/IconButton';
 import { useNavigation } from '@/core/hooks/useNavigation';
@@ -53,7 +70,9 @@ const INITIAL_ASSOC: AssociationCommitState = {
   unmappedCount: 0,
   canCommit: false,
   dirty: false,
+  hasDrafts: false,
   posted: false,
+  resolvedPostings: false,
   reason: null,
 };
 
@@ -84,11 +103,39 @@ const ReceiptDetailPage: React.FC = () => {
   const assocRef = useRef<ReceiptAssociationHandle>(null);
   const [loaded, setLoaded] = useState(false);
   const [saving, setSaving] = useState(false);
+  // The page-wide edit mode: read-only until the toolbar pencil turns it on.
+  // It enables the fields' inputs AND the split card's controls together; Save
+  // (or the toolbar undo arrow) drops back to read-only. Reset per receipt.
+  const [editing, setEditing] = useState(false);
   // Uncommitted work, reported up by the two children: edited fields and the
   // split's commit-readiness. Together they drive Save enablement + the guard.
   const [fieldsDirty, setFieldsDirty] = useState(false);
   const [assoc, setAssoc] = useState<AssociationCommitState>(INITIAL_ASSOC);
   const [showDelete, setShowDelete] = useState(false);
+
+  // A new receipt on a reused page instance starts read-only again. Skip the
+  // initial mount (functional-updater bail-out is not enough here): this effect
+  // runs AFTER the children's, so an unconditional reset would clobber the
+  // parse-failed auto-edit that a child reports during mount.
+  const prevReceiptIdRef = useRef(receiptId);
+  useEffect(() => {
+    if (prevReceiptIdRef.current !== receiptId) {
+      prevReceiptIdRef.current = receiptId;
+      setEditing(false);
+    }
+  }, [receiptId]);
+
+  // A parse-failed receipt has nothing to read: auto-enter edit mode so manual
+  // entry is not an extra tap away.
+  const handleParseFailedChange = useCallback((failed: boolean) => {
+    if (failed) setEditing(true);
+  }, []);
+
+  // Clarify-products re-pointed line canonicals: the split preview is computed
+  // from them, so refresh it (pending draft picks stay overlaid).
+  const handleProductsClarified = useCallback(() => {
+    assocRef.current?.refresh();
+  }, []);
 
   useEffect(() => {
     setConfig({ featureName: 'Receipts', contextName: 'Review Receipt' });
@@ -98,13 +145,24 @@ const ReceiptDetailPage: React.FC = () => {
   // The single commit: persist field edits, then post (or re-post) the split to
   // the budget. Stays on the page so the user sees it settle as "Added to budget".
   const handleSave = useCallback(async () => {
+    // Read BEFORE the commit: a re-post of an already-posted receipt (e.g. the
+    // user only moved some products to another Item) is an update, not a first
+    // add - the toast must not claim the receipt was just "added".
+    const wasPosted = assoc.posted;
     setSaving(true);
     try {
       if (fieldsDirty) await contentRef.current?.save();
       const posted = (await assocRef.current?.commit()) ?? false;
       presentSuccess(
-        posted ? 'Receipt added to your budget.' : 'Receipt saved.',
+        posted
+          ? wasPosted
+            ? 'Budget updated.'
+            : 'Receipt added to your budget.'
+          : 'Receipt saved.',
       );
+      // Everything landed: drop back to read-only. A failure stays in edit
+      // mode so the user's changes remain on screen for a retry.
+      setEditing(false);
     } catch (e) {
       presentError(
         e instanceof Error ? e.message : 'Could not save the receipt',
@@ -112,43 +170,64 @@ const ReceiptDetailPage: React.FC = () => {
     } finally {
       setSaving(false);
     }
-  }, [fieldsDirty, presentSuccess, presentError]);
+  }, [fieldsDirty, assoc.posted, presentSuccess, presentError]);
 
-  // Save is offered once loaded and enabled only when there is something to
-  // commit AND the split is ready: every product mapped (D-choice: disabled until
-  // mapped), plus either edited fields or a postable split.
+  // Save is offered once loaded and enabled whenever there is ANYTHING to
+  // persist: edited fields (which include drafted line-item edits), drafted
+  // mapping picks (savable even while the split is not postable yet, so
+  // partial mapping progress is never trapped), or a postable split.
   const canSave =
-    !saving && assoc.unmappedCount === 0 && (fieldsDirty || assoc.canCommit);
+    !saving && (fieldsDirty || assoc.hasDrafts || assoc.canCommit);
 
-  // Anything the user would lose by leaving now (edited fields OR a postable split
-  // that has not been saved yet OR a changed-since-posted split). Mirrors `canSave`
-  // so that whenever Save is offered, Back warns - a freshly scanned receipt whose
-  // products auto-map has canCommit=true / dirty=false, which the old dirty-only
-  // guard let slip past with no prompt. Gates the discard confirm on Back.
-  const hasUnsavedChanges = fieldsDirty || assoc.dirty || assoc.canCommit;
+  // Anything the user would ACTUALLY lose by leaving now: edited fields (incl.
+  // line drafts), drafted mapping picks, or split changes they made this
+  // session that are ready to post but not posted. Deliberately narrower than
+  // "anything at all": `assoc.canCommit` alone is an untouched receipt whose
+  // products auto-mapped on open; prompting "discard changes?" there claimed
+  // changes the user never made, so opening a receipt and pressing Back stays
+  // silent.
+  const hasUnsavedChanges =
+    fieldsDirty || assoc.hasDrafts || (assoc.dirty && assoc.canCommit);
+
+  // The ONE discard prompt: Back and the toolbar undo arrow throw away the
+  // same unsaved work (field edits, drafted mapping picks, unposted split
+  // changes), so they must warn identically. Resolves true when there is
+  // nothing to lose or the user confirms the discard.
+  const confirmDiscard = useCallback(async (): Promise<boolean> => {
+    if (!hasUnsavedChanges) return true;
+    return new Promise<boolean>((resolve) => {
+      presentAlert({
+        header: 'Discard Changes?',
+        message:
+          'You have unsaved changes. Are you sure you want to discard them?',
+        buttons: [
+          { text: 'Cancel', role: 'cancel', handler: () => resolve(false) },
+          {
+            text: 'Discard',
+            role: 'destructive',
+            handler: () => resolve(true),
+          },
+        ],
+      });
+    });
+  }, [hasUnsavedChanges, presentAlert]);
+
+  // The toolbar undo arrow: throw away un-saved edits (fields re-seed from the
+  // loaded row, the split drops un-posted re-targets/selection) and leave edit
+  // mode. Guarded by the same discard prompt as Back: a moved product or an
+  // edited field is real work, and cancel must never destroy it silently.
+  const handleCancelEdit = useCallback(async () => {
+    if (!(await confirmDiscard())) return;
+    contentRef.current?.revert();
+    assocRef.current?.reset();
+    setEditing(false);
+  }, [confirmDiscard]);
 
   const handleBack = useCallback(async () => {
     if (saving) return;
-    if (hasUnsavedChanges) {
-      const discard = await new Promise<boolean>((resolve) => {
-        presentAlert({
-          header: 'Discard Changes?',
-          message:
-            'You have unsaved changes. Are you sure you want to discard them?',
-          buttons: [
-            { text: 'Cancel', role: 'cancel', handler: () => resolve(false) },
-            {
-              text: 'Discard',
-              role: 'destructive',
-              handler: () => resolve(true),
-            },
-          ],
-        });
-      });
-      if (!discard) return;
-    }
+    if (!(await confirmDiscard())) return;
     goBack();
-  }, [saving, hasUnsavedChanges, presentAlert, goBack]);
+  }, [saving, confirmDiscard, goBack]);
 
   // Delete the receipt. keepTransactions chooses whether its posted budget
   // transactions survive (balance unchanged) or are reversed (balance restored).
@@ -177,15 +256,30 @@ const ReceiptDetailPage: React.FC = () => {
     () =>
       loaded
         ? [
-            {
-              id: 'delete',
-              icon: 'Trash',
-              isLucideIcon: true,
-              label: 'Delete receipt',
-              testId: 'receipt-detail-delete',
-              disabled: saving,
-              onClick: () => setShowDelete(true),
-            },
+            // The pencil turns on the page-wide edit mode; while editing, the
+            // same slot becomes an UNDO arrow (cancel = revert the drafts).
+            // Deliberately not an X: next to the trash icon an X reads as
+            // another destructive/delete action, and undo matches the History
+            // toolbar's revert affordance.
+            editing
+              ? {
+                  id: 'cancel-edit',
+                  icon: arrowUndoOutline,
+                  label: 'Cancel editing',
+                  testId: 'receipt-detail-cancel-edit',
+                  disabled: saving,
+                  onClick: () => void handleCancelEdit(),
+                }
+              : {
+                  id: 'edit',
+                  // The same pencil the planner toolbar's Edit uses, so the
+                  // action reads identically across the app.
+                  icon: '/assets/icons/pencil.svg',
+                  label: 'Edit receipt',
+                  testId: 'receipt-detail-edit',
+                  disabled: saving,
+                  onClick: () => setEditing(true),
+                },
             {
               id: 'save',
               icon: saveOutline,
@@ -194,9 +288,22 @@ const ReceiptDetailPage: React.FC = () => {
               disabled: !canSave,
               onClick: () => void handleSave(),
             },
+            // Delete sits LAST (far right), always visible: usable from the
+            // read-only view (deleting needs no edit mode), disabled while
+            // editing so the destructive action never competes with an
+            // in-progress edit session.
+            {
+              id: 'delete',
+              icon: 'Trash',
+              isLucideIcon: true,
+              label: 'Delete receipt',
+              testId: 'receipt-detail-delete',
+              disabled: saving || editing,
+              onClick: () => setShowDelete(true),
+            },
           ]
         : [],
-    [loaded, canSave, saving, handleSave],
+    [loaded, canSave, saving, editing, handleCancelEdit, handleSave],
   );
 
   return (
@@ -222,15 +329,19 @@ const ReceiptDetailPage: React.FC = () => {
             key={receiptId}
             budgetId={budgetId}
             receiptId={receiptId}
+            editing={editing}
             onDone={goBack}
             onLoadedChange={setLoaded}
             onDirtyChange={setFieldsDirty}
+            onParseFailedChange={handleParseFailedChange}
+            onProductsClarified={handleProductsClarified}
           />
           <ReceiptAssociation
             ref={assocRef}
             key={`assoc-${receiptId}`}
             budgetId={budgetId}
             receiptId={receiptId}
+            editing={editing}
             targetEvent={targetEvent}
             onStateChange={setAssoc}
           />

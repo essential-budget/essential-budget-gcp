@@ -54,8 +54,12 @@ vi.mock('../services/ReceiptApiService', () => ({
 }));
 
 vi.mock('@ionic/react', () => ({
-  IonButton: ({ children, onClick, ...p }: any) => (
-    <button onClick={onClick} data-testid={p['data-testid']}>
+  IonButton: ({ children, disabled, onClick, ...p }: any) => (
+    <button
+      disabled={disabled}
+      onClick={onClick}
+      data-testid={p['data-testid']}
+    >
       {children}
     </button>
   ),
@@ -153,6 +157,31 @@ describe('RefundLinkSection', () => {
     );
     expect(onChanged).toHaveBeenCalledWith(
       expect.objectContaining({ adj: 'orig' }),
+    );
+  });
+
+  it('locks the mark-as-refund action while an edit session is open', async () => {
+    // Refund linking is an immediate mutation (like the toolbar Delete): it
+    // stays usable read-only and locks only during an edit session, whose
+    // pending Save its version bump must never collide with.
+    const subject = r({ id: 'sub', ver: 2, mer: 'Desk Co', tot: 3000 });
+    setList([subject, original]);
+
+    render(
+      <RefundLinkSection
+        receipt={subject}
+        budgetId="bud"
+        editing
+        onChanged={vi.fn()}
+      />,
+    );
+
+    const open = screen.getByTestId('refund-link-open') as HTMLButtonElement;
+    expect(open.disabled).toBe(true);
+    fireEvent.click(open);
+    expect(screen.queryByTestId('picker-modal')).toBeNull();
+    await waitFor(() =>
+      expect(mockGetRefundSuggestion).toHaveBeenCalledWith('bud', 'sub'),
     );
   });
 

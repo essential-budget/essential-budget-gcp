@@ -2,28 +2,18 @@
  * ItemizeReceiptDialog tests: the table layout (Item / Price / Tax headers and
  * the Price/Tax column totals), the read-only display of a scan-detected
  * reduction (a leading minus, kept out of the totals, deductible disabled; the
- * per-line Credit toggle was removed), the refund relabel, and the discard
- * guard.
+ * per-line Credit toggle was removed), the refund relabel, and the draft
+ * contract (edits report up via onLinesChange, no Save of its own, closing
+ * keeps the edits; the page toolbar persists or discards them).
  */
 
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import {
-  render,
-  screen,
-  fireEvent,
-  waitFor,
-  act,
-} from '@testing-library/react';
+import { render, screen, fireEvent, act } from '@testing-library/react';
 import type {
   Receipt,
   ReceiptLineItem,
 } from '@my-eb-app/shared/schemas/budget-tracker';
-
-const { mockReplaceLines, mockPresentAlert } = vi.hoisted(() => ({
-  mockReplaceLines: vi.fn(),
-  mockPresentAlert: vi.fn(),
-}));
 
 vi.mock('@/core/components/StandardModalLayout', () => ({
   default: ({
@@ -34,13 +24,18 @@ vi.mock('@/core/components/StandardModalLayout', () => ({
     onClose,
     canDismiss,
     title,
+    hideSave,
   }: any) =>
     isOpen ? (
       <div data-testid="modal">
         <h1>{title}</h1>
-        <button data-testid="save-btn" onClick={onSave}>
-          Save
-        </button>
+        {/* Mirrors the real layout: the Save action exists only when a handler
+            is provided (and not hidden). */}
+        {onSave && !hideSave && (
+          <button data-testid="save-btn" onClick={onSave}>
+            Save
+          </button>
+        )}
         <button
           data-testid="close-btn"
           onClick={async () => {
@@ -67,19 +62,6 @@ vi.mock('@/core/components/InfoPopover', () => ({
       data-content={typeof content === 'string' ? content : ''}
     />
   ),
-}));
-
-vi.mock('@/core/hooks/useApiRequest', () => ({
-  useApiRequest: () => ({
-    request: vi.fn(),
-    // Invoke the service factory with an opts stub and return its result, so
-    // the real replaceLines payload (incl. disc) flows through to the mock.
-    requestOrThrow: (fn: any) => fn({}),
-  }),
-}));
-
-vi.mock('../services/ReceiptApiService', () => ({
-  receiptApiService: { replaceLines: mockReplaceLines },
 }));
 
 // Real disc-exclusion logic, deterministic: a credit never counts toward the
@@ -137,7 +119,6 @@ vi.mock('@ionic/react', () => ({
       {children}
     </span>
   ),
-  useIonAlert: () => [mockPresentAlert],
 }));
 
 import ItemizeReceiptDialog from './ItemizeReceiptDialog';
@@ -171,9 +152,7 @@ function line(overrides: Partial<ReceiptLineItem> & { line: number }) {
 const noop = () => {};
 
 beforeEach(() => {
-  mockReplaceLines.mockReset();
-  mockReplaceLines.mockResolvedValue(receipt);
-  mockPresentAlert.mockReset();
+  vi.clearAllMocks();
 });
 
 describe('ItemizeReceiptDialog - reduction lines (scan-detected, read-only)', () => {
@@ -233,25 +212,29 @@ describe('ItemizeReceiptDialog - reduction lines (scan-detected, read-only)', ()
     expect(screen.getByTestId('itemize-total-ded').textContent).toBe('$200.00');
   });
 
-  it('passes a scan-detected reduction through replaceLines on save (read-only)', async () => {
+  it('passes a scan-detected reduction through the draft rows (read-only)', () => {
+    const onLinesChange = vi.fn();
     render(
       <ItemizeReceiptDialog
         isOpen
         onClose={noop}
         receipt={receipt}
-        lines={[line({ line: 1, tot: 20000, disc: true })]}
+        lines={[
+          line({ line: 1, tot: 20000, disc: true }),
+          line({ line: 2, tot: 500 }),
+        ]}
+        onLinesChange={onLinesChange}
       />,
     );
 
-    fireEvent.click(screen.getByTestId('save-btn'));
-
-    await waitFor(() => expect(mockReplaceLines).toHaveBeenCalledTimes(1));
-    const [budgetId, receiptId, savedLines, ver] =
-      mockReplaceLines.mock.calls[0];
-    expect(budgetId).toBe('bud');
-    expect(receiptId).toBe('r1');
-    expect(ver).toBe(3);
-    expect(savedLines[0].disc).toBe(true);
+    // Edit the normal line; the reported draft keeps the untouched reduction
+    // line intact (disc + amount preserved for the eventual replaceLines).
+    fireEvent.change(screen.getByLabelText('Item name line 2'), {
+      target: { value: 'Edited' },
+    });
+    const draft = onLinesChange.mock.calls[0][0] as ReceiptLineItem[];
+    const reduction = draft.find((l) => l.line === 1);
+    expect(reduction).toMatchObject({ disc: true, tot: 20000 });
   });
 });
 
@@ -281,6 +264,87 @@ describe('ItemizeReceiptDialog - refund receipt labeling (Plan 5 Phase 1)', () =
 });
 
 describe('ItemizeReceiptDialog - field clarity and editing', () => {
+  it('has no Save of its own (drafts persist via the page toolbar Save)', () => {
+    render(
+      <ItemizeReceiptDialog
+        isOpen
+        onClose={noop}
+        receipt={receipt}
+        lines={[line({ line: 1, nm: 'Apple', taxable: true })]}
+      />,
+    );
+
+    expect(screen.queryByTestId('save-btn')).toBeNull();
+    expect(screen.getByTestId('close-btn')).toBeTruthy();
+  });
+
+  it('reports the merged draft rows on every edit', () => {
+    const onLinesChange = vi.fn();
+    render(
+      <ItemizeReceiptDialog
+        isOpen
+        onClose={noop}
+        receipt={receipt}
+        lines={[line({ line: 1, nm: 'Apple', tot: 1000 })]}
+        onLinesChange={onLinesChange}
+      />,
+    );
+
+    fireEvent.change(screen.getByLabelText('Price line 1'), {
+      target: { value: '4.36' },
+    });
+    const draft = onLinesChange.mock.calls.at(-1)![0] as ReceiptLineItem[];
+    expect(draft[0]).toMatchObject({ id: 'l1', nm: 'Apple', tot: 436 });
+    // Untouched schema fields ride along unchanged.
+    expect(draft[0].raw).toBe('RAW 1');
+
+    fireEvent.click(
+      screen.getByRole('checkbox', { name: 'Deductible line 1' }),
+    );
+    const draft2 = onLinesChange.mock.calls.at(-1)![0] as ReceiptLineItem[];
+    expect(draft2[0]).toMatchObject({ tot: 436, ded: true });
+  });
+
+  it('does not re-seed (reshuffle) when the edited draft echoes back as new lines', () => {
+    const onLinesChange = vi.fn();
+    const original = [
+      line({ line: 1, nm: 'Apple' }),
+      line({ line: 2, nm: 'Mango' }),
+    ];
+    const { rerender } = render(
+      <ItemizeReceiptDialog
+        isOpen
+        onClose={noop}
+        receipt={receipt}
+        lines={original}
+        onLinesChange={onLinesChange}
+      />,
+    );
+
+    // Rename Apple to something that would sort LAST if the rows re-seeded.
+    fireEvent.change(screen.getByLabelText('Item name line 1'), {
+      target: { value: 'Zzz' },
+    });
+    const draft = onLinesChange.mock.calls.at(-1)![0] as ReceiptLineItem[];
+
+    // The host echoes the draft back down while the dialog stays open.
+    rerender(
+      <ItemizeReceiptDialog
+        isOpen
+        onClose={noop}
+        receipt={receipt}
+        lines={draft}
+        onLinesChange={onLinesChange}
+      />,
+    );
+
+    // No re-seed: the row keeps its edited value and its position.
+    const names = screen
+      .getAllByLabelText(/^Item name line/)
+      .map((el) => (el as HTMLInputElement).value);
+    expect(names).toEqual(['Zzz', 'Mango']);
+  });
+
   it('shows Item, Price, Tax, and Ded column headers', () => {
     render(
       <ItemizeReceiptDialog
@@ -421,68 +485,26 @@ describe('ItemizeReceiptDialog - field clarity and editing', () => {
     expect(names).toEqual(['Apple', 'Mango', 'Zucchini']);
   });
 
-  it('warns before discarding unsaved line edits, and closes on Discard', async () => {
-    mockPresentAlert.mockImplementation((opts: any) =>
-      opts.buttons.find((b: any) => b.text === 'Discard')?.handler?.(),
-    );
+  it('closing keeps the edits with no prompt (the page toolbar owns discard)', async () => {
     const onClose = vi.fn();
+    const onLinesChange = vi.fn();
     render(
       <ItemizeReceiptDialog
         isOpen
         onClose={onClose}
         receipt={receipt}
         lines={[line({ line: 1 })]}
+        onLinesChange={onLinesChange}
       />,
     );
     fireEvent.change(screen.getByLabelText('Item name line 1'), {
       target: { value: 'Edited' },
     });
+    // The edit already lives with the host; closing is just closing.
+    expect(onLinesChange).toHaveBeenCalled();
     await act(async () => {
       fireEvent.click(screen.getByTestId('close-btn'));
     });
-    expect(mockPresentAlert).toHaveBeenCalledWith(
-      expect.objectContaining({ header: 'Discard Changes?' }),
-    );
-    expect(onClose).toHaveBeenCalled();
-  });
-
-  it('keeps the dialog open when the discard prompt is cancelled', async () => {
-    mockPresentAlert.mockImplementation((opts: any) =>
-      opts.buttons.find((b: any) => b.text === 'Cancel')?.handler?.(),
-    );
-    const onClose = vi.fn();
-    render(
-      <ItemizeReceiptDialog
-        isOpen
-        onClose={onClose}
-        receipt={receipt}
-        lines={[line({ line: 1 })]}
-      />,
-    );
-    fireEvent.change(screen.getByLabelText('Item name line 1'), {
-      target: { value: 'Edited' },
-    });
-    await act(async () => {
-      fireEvent.click(screen.getByTestId('close-btn'));
-    });
-    expect(mockPresentAlert).toHaveBeenCalled();
-    expect(onClose).not.toHaveBeenCalled();
-  });
-
-  it('closes without a prompt when there are no unsaved edits', async () => {
-    const onClose = vi.fn();
-    render(
-      <ItemizeReceiptDialog
-        isOpen
-        onClose={onClose}
-        receipt={receipt}
-        lines={[line({ line: 1 })]}
-      />,
-    );
-    await act(async () => {
-      fireEvent.click(screen.getByTestId('close-btn'));
-    });
-    expect(mockPresentAlert).not.toHaveBeenCalled();
     expect(onClose).toHaveBeenCalled();
   });
 });

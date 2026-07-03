@@ -10,6 +10,7 @@
  */
 
 import { Hono } from 'hono';
+import { HTTPException } from 'hono/http-exception';
 import { z } from 'zod';
 import { authMiddleware } from '../middleware/auth';
 import { requireBudgetAccess } from '../utils/access-control';
@@ -66,8 +67,11 @@ import {
   RECEIPT_PRECHECK_MAX_HASHES,
   RECEIPT_BULK_EVENT_MAX_IDS,
   ConfirmAssociationRequestSchema,
+  ProposedAssociationPreviewRequestSchema,
+  ClarifyReceiptProductsSchema,
   type CommunityGeoLevel,
 } from '@my-eb-app/shared/schemas/budget-tracker';
+import { clarifyReceiptProducts } from '../services/receipt/product-clarify.service';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 
 // Scan allowance: FREE users get a fixed monthly scan COUNT on-ramp (free 5/mo
@@ -924,6 +928,35 @@ receiptsApp.get(
   },
 );
 
+// POST .../proposed-association - the same PREVIEW computed with the caller's
+// un-saved draft mapping picks overlaid on the persisted rules, so the page's
+// edit mode can show the split its drafts would produce WITHOUT persisting
+// anything. Still read-only (nothing is written; 'view' access suffices); the
+// drafts persist later through the bulk mapping save when the user hits Save,
+// and the confirm commit always recomputes from persisted rules.
+receiptsApp.post(
+  '/budgets/:budgetId/receipts/:receiptId{[0-9a-fA-F-]{36}}/proposed-association',
+  requireBudgetAccess('view'),
+  async (c) => {
+    const budgetId = c.req.param('budgetId');
+    const receiptId = c.req.param('receiptId');
+    const pgUserId = c.get('pgUserId') as string;
+    const options = getRepositoryOptions(c);
+
+    const parsed = ProposedAssociationPreviewRequestSchema.safeParse(
+      await c.req.json().catch(() => ({})),
+    );
+    if (!parsed.success) return c.json({ error: 'Invalid request body' }, 400);
+
+    const proposal = await computeProposedAssociation(
+      { pgUserId, budgetId, receiptId, draftRules: parsed.data.draft },
+      options,
+    );
+    if (!proposal) return c.json({ error: 'Receipt not found' }, 404);
+    return c.json({ proposal });
+  },
+);
+
 // POST /api/budgets/:budgetId/receipts/:receiptId/confirm-association - COMMIT the
 // itemized split (slice 3b). Posts one transaction per mapped Item toward its
 // chosen event, turns tracking ON for every involved Item (D4), and is rejected
@@ -1115,6 +1148,99 @@ receiptsApp.put(
       if (isVersionConflictError(error)) throw error;
       console.error('[Receipts] Line replace failed:', error);
       return c.json({ error: 'Failed to update line items' }, 500);
+    }
+  },
+);
+
+// POST /api/budgets/:budgetId/receipts/:receiptId/clarify-products - the
+// post-scan clarify dialog. The user typed clearer names; every submitted name
+// persists as its line's display name, and the UNCLEAR lines (canonical
+// `other` or none) are re-matched onto the taxonomy by AI. No premium gate:
+// free users get this bundled with the scanned receipt itself, premium draws
+// the unified AI budget through the tracked provider; the daily rate limit
+// bounds volume for everyone. User-typed names never feed community pricing -
+// the repo marks the receipt user-corrected, which excludes it from
+// contribution entirely.
+receiptsApp.post(
+  '/budgets/:budgetId/receipts/:receiptId{[0-9a-fA-F-]{36}}/clarify-products',
+  requireBudgetAccess('edit'),
+  jsonValidator(ClarifyReceiptProductsSchema),
+  async (c) => {
+    const budgetId = c.req.param('budgetId');
+    const receiptId = c.req.param('receiptId');
+    const pgUserId = c.get('pgUserId') as string;
+    const { products, ver } = c.req.valid('json');
+    const options = getRepositoryOptions(c);
+    const receiptRepository = createReceiptRepository(options);
+
+    try {
+      const rl = await checkRateLimit(
+        `receipt-product-clarify:${pgUserId}`,
+        RATE_LIMITS.RECEIPT_PRODUCT_CLARIFY,
+      );
+      if (!rl.allowed) {
+        return c.json(
+          {
+            error: `Too many requests. Try again in ${Math.ceil(rl.resetInSeconds / 60)} minutes.`,
+          },
+          429,
+        );
+      }
+
+      // Only lines that exist on THIS receipt (RLS via the repository read),
+      // split into the AI re-match candidates (unclear canonical) and plain
+      // renames.
+      const lines = await receiptRepository.getLineItems(
+        pgUserId,
+        budgetId,
+        receiptId,
+      );
+      const lineById = new Map(lines.map((l) => [l.id, l]));
+      const submitted = products.filter((p) => lineById.has(p.id));
+      if (submitted.length === 0) {
+        return c.json({ error: 'Receipt not found' }, 404);
+      }
+      const unclear = submitted.filter((p) => {
+        const prod = lineById.get(p.id)!.prod;
+        return !prod || prod === 'other';
+      });
+
+      const matches = await clarifyReceiptProducts({
+        pgUserId,
+        firebaseUid: (c.get('user') as DecodedIdToken).uid,
+        products: unclear.map((p) => ({ id: p.id, nm: p.nm })),
+        correlationId: options.correlationId,
+        options,
+      });
+      const matchById = new Map(matches.map((m) => [m.id, m.prod]));
+
+      const updated = await receiptRepository.clarifyLineProducts(
+        pgUserId,
+        budgetId,
+        receiptId,
+        submitted.map((p) => ({
+          id: p.id,
+          nm: p.nm,
+          prod: matchById.get(p.id) ?? undefined,
+        })),
+        ver,
+      );
+      if (!updated) return c.json({ error: 'Receipt not found' }, 404);
+
+      return c.json({
+        receipt: updated,
+        // One outcome per UNCLEAR line, so the client can report "matched
+        // X of Y" honestly; renames carry no outcome.
+        results: unclear.map((p) => ({
+          id: p.id,
+          prod: matchById.get(p.id) ?? null,
+        })),
+      });
+    } catch (error) {
+      if (isVersionConflictError(error)) throw error;
+      if (error instanceof HTTPException) throw error; // AI budget 429s
+      console.error('[Receipts] Clarify products failed:', error);
+      return c.json({ error: 'Failed to clarify products' }, 500);
     }
   },
 );

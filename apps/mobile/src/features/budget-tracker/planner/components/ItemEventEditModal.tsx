@@ -17,7 +17,7 @@ import { lockClosedOutline } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
 import EventReceiptsStrip from '@/features/receipts/components/EventReceiptsStrip';
 import { useOpenReceiptDetail } from '@/features/receipts/hooks/useOpenReceiptDetail';
-import { Pencil, Trash } from 'lucide-react';
+import { Pencil, Receipt, Trash } from 'lucide-react';
 import { IconButton } from '@/core/components/IconButton';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import {
@@ -59,6 +59,13 @@ interface Transaction {
   amount: number;
   date: Date;
   description?: string;
+  /**
+   * Receipt this transaction was posted from, if any. Receipt-linked rows are
+   * read-only here: their amounts come from the receipt's lines, so edits
+   * belong on the receipt (the row links there instead). The server enforces
+   * the same rule (updateTransactions never touches receipt-linked rows).
+   */
+  rcptId?: string;
 }
 
 interface TransactionFormData {
@@ -745,6 +752,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
   };
 
   const handleEditTransaction = (transaction: Transaction) => {
+    if (transaction.rcptId) return; // Receipt-linked: edits belong on the receipt
     setEditingTransactionId(transaction.id);
     setIsAddingTransaction(false);
     setTransactionFormData({
@@ -767,7 +775,9 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
   };
 
   const handleDeleteTransaction = (transactionId: string) => {
-    setTransactions((prev) => prev.filter((t) => t.id !== transactionId));
+    setTransactions((prev) =>
+      prev.filter((t) => t.id !== transactionId || t.rcptId),
+    );
   };
 
   const validateTransactionForm = (): boolean => {
@@ -1510,8 +1520,15 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
                                   // Double-tap detection for iOS (300ms threshold)
                                   // Native dblclick doesn't work reliably on iOS touch devices
                                   if (isSameTx && timeSinceLastTap < 300) {
-                                    // Double-tap detected
-                                    handleEditTransaction(tx);
+                                    // Double-tap detected. Receipt-linked rows
+                                    // are read-only here - open the receipt
+                                    // (where edits belong) instead of the
+                                    // inline editor.
+                                    if (tx.rcptId) {
+                                      openReceiptDetail(tx.rcptId);
+                                    } else {
+                                      handleEditTransaction(tx);
+                                    }
                                     // Reset to prevent triple-tap triggering another double-tap
                                     lastTapTime.current = 0;
                                     lastTapTxId.current = null;
@@ -1577,38 +1594,64 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
                                     </strong>
                                   </IonText>
                                 </div>
-                                {!isReadOnly && (
+                                {tx.rcptId ? (
+                                  /* Receipt-linked: read-only row. The only
+                                     action is opening the source receipt -
+                                     re-confirming it there is how these
+                                     amounts change. Safe in read-only
+                                     budgets too (pure navigation). */
                                   <div className="transaction-row-actions">
                                     <span
-                                      className="transaction-edit-button"
+                                      className="transaction-view-receipt-button"
                                       role="button"
-                                      aria-label="Edit transaction"
+                                      aria-label="View receipt"
+                                      title="From a receipt - edit there"
                                       onClick={(e) => {
                                         e.stopPropagation();
-                                        if (!isSaving) {
-                                          handleEditTransaction(tx);
+                                        if (!isSaving && tx.rcptId) {
+                                          openReceiptDetail(tx.rcptId);
                                         }
                                       }}
                                     >
-                                      <Pencil size={18} />
-                                    </span>
-                                    <span
-                                      className="transaction-delete-button"
-                                      role="button"
-                                      aria-label="Delete transaction"
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        if (!isSaving) {
-                                          // Don't delete immediately —
-                                          // swap the row content for an
-                                          // inline confirmation prompt.
-                                          setPendingDeleteTransactionId(tx.id);
-                                        }
-                                      }}
-                                    >
-                                      <Trash size={18} />
+                                      <Receipt size={18} />
                                     </span>
                                   </div>
+                                ) : (
+                                  !isReadOnly && (
+                                    <div className="transaction-row-actions">
+                                      <span
+                                        className="transaction-edit-button"
+                                        role="button"
+                                        aria-label="Edit transaction"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          if (!isSaving) {
+                                            handleEditTransaction(tx);
+                                          }
+                                        }}
+                                      >
+                                        <Pencil size={18} />
+                                      </span>
+                                      <span
+                                        className="transaction-delete-button"
+                                        role="button"
+                                        aria-label="Delete transaction"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          if (!isSaving) {
+                                            // Don't delete immediately —
+                                            // swap the row content for an
+                                            // inline confirmation prompt.
+                                            setPendingDeleteTransactionId(
+                                              tx.id,
+                                            );
+                                          }
+                                        }}
+                                      >
+                                        <Trash size={18} />
+                                      </span>
+                                    </div>
+                                  )
                                 )}
                               </div>
                             )}

@@ -131,6 +131,15 @@ test.describe('Electronic receipt (PDF) import', () => {
     expect(typeof body.pdfBase64).toBe('string');
     expect(body.src).toBe('file');
 
+    // The single-scan auto-open jumps into the parsed receipt; return to the
+    // list to assert the row.
+    const autoOpened = authedPage.locator(
+      '[data-testid="receipt-detail-toolbar"]:visible',
+    );
+    await expect(autoOpened).toBeVisible({ timeout: 15000 });
+    await authedPage.goBack();
+    await expect(autoOpened).not.toBeVisible();
+
     // The stubbed parse lands the Walmart fixture.
     const row = authedPage
       .locator('[data-testid="receipt-row"]:visible')

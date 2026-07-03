@@ -27,6 +27,24 @@
   }
 }
 
+// Receipts list initial load: a centered spinner in the list area (the rows
+// keep their place during background refetches, so this only ever shows while
+// page 0 is loading with nothing on screen yet).
+.receipts-list-loading {
+  display: flex;
+  justify-content: center;
+  padding: $r-space-6 0;
+}
+
+// Receipts list load failure with nothing on screen: message + retry.
+.receipts-list-error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: $r-space-3;
+  padding: $r-space-6 $r-space-4;
+}
+
 // Triage screen: a duplicate's keep/discard row sits under its group header.
 .triage-duplicate-row {
   --padding-start: #{$r-space-6};
@@ -89,6 +107,31 @@
   padding: $r-space-6 0;
 }
 
+// Post-scan clarify banner (products the scan left unclear): a quiet nudge row
+// above the receipt card, with the re-entry button for the clarify dialog.
+.receipt-review__clarify-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: $r-space-2;
+
+  ion-button {
+    flex-shrink: 0;
+  }
+}
+
+// Clarify dialog: a section head per group, and the printed receipt text as
+// muted context above each rename input.
+.receipt-clarify__head {
+  padding: $r-space-2 $r-space-2 0;
+}
+
+.receipt-clarify__raw {
+  display: block;
+  font-size: $r-text-sub;
+  color: $r-muted;
+}
+
 // Receipt detail PAGE: a centered reading column (not an edge-to-edge dialog),
 // with the receipt and the itemized split as distinct cards stacked in the column.
 .receipt-detail {
@@ -119,6 +162,16 @@
       > .receipt-review {
         flex: 3 1 0;
         min-width: 0;
+        // Pin the receipt card while the split cards scroll: the receipt is
+        // the reference the user maps AGAINST, so it must stay in the
+        // viewport. Sticky needs the parent's align-items: flex-start (set
+        // above) so the card keeps its own height. Capped to the visible
+        // area below the toolbar so a pinned tall card scrolls internally
+        // instead of hiding its bottom.
+        position: sticky;
+        top: $r-space-4;
+        max-height: calc(100dvh - 4rem - #{$r-space-4 * 2});
+        overflow-y: auto;
       }
 
       > .receipt-association {
@@ -234,9 +287,21 @@
   align-items: center;
   gap: $r-space-2;
 
-  .receipt-field__input {
+  .receipt-field__input,
+  .receipt-field__value {
     flex: 1 1 auto;
   }
+}
+
+// Read-only value cell (page edit mode off): the same footprint as the input
+// (min-height + padding) so toggling edit mode never shifts the layout, minus
+// the filled "editable" affordance.
+.receipt-field__value {
+  min-height: 38px;
+  display: flex;
+  align-items: center;
+  padding: $r-space-2;
+  overflow-wrap: anywhere;
 }
 
 .receipt-field__hint {
@@ -539,6 +604,15 @@ ion-chip.receipts-review-chip {
   padding: 0 $r-space-2 0 $r-space-4;
 }
 
+// In-flight indicator for a manual map (single, move, or bulk): a small spinner
+// in the needs-head while the rule saves and the split refetches, so the tap
+// always has visible feedback. Sized to the head row so it never shifts layout.
+.receipt-association__map-busy {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+}
+
 // The bulk map-many dropdown (slice 6): sits in the select-all row's end slot,
 // to the right of "Select all", shown only while products are multi-selected.
 .receipt-association__bulk-select {
@@ -658,6 +732,19 @@ ion-chip.receipts-review-chip {
   align-items: center;
 }
 
+// A canonical group's member lines (printed names/prices that differ): quiet,
+// indented rows under the group row that carries the mapping dropdown, so the
+// dropdown visibly speaks for all of them.
+.receipt-association__subline {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: $r-space-2;
+  padding-left: $r-space-3;
+  font-size: $r-text-sub;
+  color: $r-muted;
+}
+
 .receipt-association__line-end {
   display: flex;
   align-items: center;
@@ -715,6 +802,59 @@ ion-chip.receipts-review-chip {
 .receipt-association__track-note {
   font-size: $r-text-sub;
   color: $r-muted;
+}
+
+// Map/Move picker group headers: disabled IonSelectOptions acting as section
+// labels inside the select's alert interface ("Tracking transactions" /
+// "Selecting turns on transaction tracking"). The className rides from the
+// IonSelectOption onto the alert's option row, which lives at the app root,
+// so these selectors are global on purpose. Full opacity overrides the
+// disabled fade (a header is a label, not an unavailable choice), and the
+// radio circle hides so the row does not read as pickable.
+.receipt-association__picker-group {
+  opacity: 1 !important;
+
+  .alert-radio-label {
+    font-size: $r-text-eyebrow;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: $r-muted;
+  }
+
+  .alert-radio-icon {
+    display: none;
+  }
+}
+
+// Per-card "Filed to History" badge: names exactly which Item's amounts the
+// lock banner is about. Same warning tint as the banner so the two read as
+// one message.
+.receipt-association__filed-chip {
+  display: inline-block;
+  margin-left: $r-space-2;
+  padding: 1px $r-space-2;
+  font-size: $r-text-eyebrow;
+  font-weight: normal;
+  color: var(--ion-color-warning-shade);
+  background: rgba(var(--ion-color-warning-rgb), 0.12);
+  border: 1px solid rgba(var(--ion-color-warning-rgb), 0.35);
+  border-radius: 999px;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+// Filed-to-History lock banner: part of the receipt's postings are resolved,
+// so the split is read-only until those events are undone. Warning-tinted so
+// the disabled controls read as deliberate, not broken.
+.receipt-association__filed-note {
+  display: block;
+  font-size: $r-text-sub;
+  color: var(--ion-color-warning-shade);
+  background: rgba(var(--ion-color-warning-rgb), 0.12);
+  border: 1px solid rgba(var(--ion-color-warning-rgb), 0.35);
+  border-radius: 8px;
+  padding: $r-space-2 $r-space-3;
+  margin-bottom: $r-space-3;
 }
 
 // Scan capture dialog (desktop): the drop-zone + camera options that replace the

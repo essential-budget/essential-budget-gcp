@@ -130,6 +130,7 @@ async function processUpsert(
           AND r.receipt_date IS NOT NULL
           AND r.store_country IS NOT NULL      -- must be placeable at >= national
           AND rli.product_canonical IS NOT NULL
+          AND rli.product_canonical <> 'other' -- catch-all never feeds pricing (103)
           AND rli.is_discount = false
           AND CASE
                 WHEN rli.unit_price IS NOT NULL AND rli.unit_price > 0

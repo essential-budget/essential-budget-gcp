@@ -46,6 +46,37 @@ export class TransactionRepository extends BaseRepository<unknown> {
   }
 
   /**
+   * The budget Item ids of this receipt's posted transactions that have been
+   * RESOLVED into History (in_history = true). History is immutable, so a
+   * receipt with any such posting cannot be re-confirmed/re-split until those
+   * events are undone: the reversal skips archived rows, and a re-post would
+   * double-count the spend. The ids drive the per-card "Filed to History"
+   * badge so the lock names exactly which parts of the split are frozen.
+   * Queried off the transactions table (the durable ledger), NOT the TTL'd
+   * transaction_hashes registry, so the answer never expires.
+   * Defense-in-depth: RLS via INNER JOIN budget_access
+   */
+  async resolvedReceiptPostingItemIds(
+    pgUserId: string,
+    budgetId: string,
+    receiptId: string,
+  ): Promise<string[]> {
+    // toctou-ignore: Read-only check; the confirm flow re-runs it server-side
+    // on every attempt.
+    const rows = await this.sqlClient<Array<{ item_id: string }>>`
+      SELECT DISTINCT t.item_id
+      FROM transactions t
+      INNER JOIN budget_access ba ON ba.budget_id = t.budget_id
+      WHERE t.budget_id = ${budgetId}::uuid
+        AND t.receipt_id = ${receiptId}::uuid
+        AND t.in_history = true
+        AND ba.shared_with_user_id = ${pgUserId}::uuid
+        AND ba.accepted_at IS NOT NULL
+    `;
+    return rows.map((r) => r.item_id);
+  }
+
+  /**
    * Bulk insert transactions.
    *
    * Idempotent against both partitions of the `transactions` table:

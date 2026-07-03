@@ -22,13 +22,14 @@ const ITEM = '44444444-4444-4444-8444-444444444444';
 
 /**
  * Dispatches the reversal's queries. `deletedRows` is what the open-posting DELETE
- * returns (item_id/hash/amount/balance_applied); the items SELECT maps ITEM to an
- * expense on ACC; the accounts UPDATE returns `afterBal`; the access CTE returns one
- * recipient; the accounts SELECT returns the account row.
+ * returns (item_id/position/hash/amount/balance_applied); the items SELECT maps
+ * ITEM to an expense on ACC; the accounts UPDATE returns `afterBal`; the access CTE
+ * returns one recipient; the accounts SELECT returns the account row.
  */
 function stubSql(
   deletedRows: Array<{
     item_id: string;
+    position: number;
     hash: string | null;
     amount: number;
     balance_applied: boolean | null;
@@ -84,6 +85,7 @@ type QueuedAccountEvent = DataChangeEvent & {
 
 const cashRow = {
   item_id: ITEM,
+  position: 3,
   hash: null,
   amount: 1900,
   balance_applied: true,
@@ -107,6 +109,9 @@ describe('reverseReceiptPostings - balance broadcast (D9 / slice 7b-3)', () => {
     expect(out.balanceChanges).toEqual([
       { accountId: ACC, before: -1900, after: 0 },
     ]);
+    // The caller needs the emptied (item, position) tuples to tell clients
+    // about events it does not re-post (the vacated-event composite).
+    expect(out.reversedEvents).toEqual([{ itemId: ITEM, position: 3 }]);
     expect(queue).toHaveLength(1);
     const ev = queue[0] as QueuedAccountEvent;
     expect(ev.eventType).toBe('account');
@@ -159,7 +164,7 @@ describe('reverseReceiptPostings - balance broadcast (D9 / slice 7b-3)', () => {
       firebaseUid: 'fb-uid',
       eventQueue: queue,
     });
-    expect(out).toEqual({ removed: 0, balanceChanges: [] });
+    expect(out).toEqual({ removed: 0, balanceChanges: [], reversedEvents: [] });
     expect(queue).toHaveLength(0);
   });
 });
