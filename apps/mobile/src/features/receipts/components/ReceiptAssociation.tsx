@@ -778,11 +778,11 @@ const ReceiptAssociation = forwardRef<
                   data-testid="map-busy"
                 />
               )}
-              {mappableLineIds.length > 0 && (
+              {canEdit && mappableLineIds.length > 0 && (
                 <IonButton
                   fill="outline"
                   size="small"
-                  disabled={suggesting || mapBusy || !canEdit}
+                  disabled={suggesting || mapBusy}
                   onClick={() => handleAiTap(mappableLines)}
                   data-testid="ai-suggest"
                 >
@@ -790,7 +790,7 @@ const ReceiptAssociation = forwardRef<
                 </IonButton>
               )}
             </div>
-            {!isPremium && mappableLineIds.length > 0 && (
+            {canEdit && !isPremium && mappableLineIds.length > 0 && (
               <div className="receipt-association__ai">
                 <IonNote
                   className="receipt-association__ai-note"
@@ -800,7 +800,7 @@ const ReceiptAssociation = forwardRef<
                 </IonNote>
               </div>
             )}
-            {mappableLineIds.length > 0 && (
+            {canEdit && mappableLineIds.length > 0 && (
               <IonItem
                 lines="none"
                 className="receipt-association__select-all"
@@ -811,7 +811,6 @@ const ReceiptAssociation = forwardRef<
                   aria-label="Select all products"
                   checked={allSelected}
                   indeterminate={selectedLines.length > 0 && !allSelected}
-                  disabled={!canEdit}
                   onIonChange={(e) =>
                     setSelectedLineIds(
                       e.detail.checked ? new Set(mappableLineIds) : new Set(),
@@ -820,7 +819,7 @@ const ReceiptAssociation = forwardRef<
                   data-testid="select-all-checkbox"
                 />
                 <IonLabel>Select all</IonLabel>
-                {canEdit && selectedGroupCount > 0 && (
+                {selectedGroupCount > 0 && (
                   <IonSelect
                     slot="end"
                     className="receipt-association__bulk-select"
@@ -831,7 +830,7 @@ const ReceiptAssociation = forwardRef<
                     // select keeps the picked value, and picking the SAME item again
                     // (retry after a failure / a second batch) never fires ionChange.
                     value={null}
-                    disabled={mapBusy || !canEdit}
+                    disabled={mapBusy}
                     onIonChange={(e) => {
                       const itemId = e.detail.value as string;
                       if (itemId) void handleBulkMap(itemId, selectedLines);
@@ -847,12 +846,11 @@ const ReceiptAssociation = forwardRef<
                 const d = groupDisplay(g, canEdit);
                 return (
                   <IonItem key={g.key} lines="none">
-                    {g.prod && (
+                    {canEdit && g.prod && (
                       <IonCheckbox
                         slot="start"
                         aria-label={`Select ${d.label}`}
                         checked={g.ids.every((id) => selectedLineIds.has(id))}
-                        disabled={!canEdit}
                         onIonChange={() => toggleGroup(g.ids)}
                       />
                     )}
@@ -883,7 +881,7 @@ const ReceiptAssociation = forwardRef<
                         aria-label={`Map ${d.label}`}
                         placeholder="Map to..."
                         value={null}
-                        disabled={mapBusy || !canEdit}
+                        disabled={mapBusy}
                         onIonChange={(e) => {
                           const itemId = e.detail.value as string;
                           if (itemId && g.prod) {
@@ -983,7 +981,7 @@ const ReceiptAssociation = forwardRef<
                             aria-label={`Move ${d.label} to a different item`}
                             placeholder="Move to..."
                             value={null}
-                            disabled={mapBusy || !canEdit}
+                            disabled={mapBusy}
                             onIonChange={(e) => {
                               const itemId = e.detail.value as string;
                               if (itemId && g.prod) {

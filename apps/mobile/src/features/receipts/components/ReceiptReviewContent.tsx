@@ -37,16 +37,11 @@ import React, {
   useEffect,
   useImperativeHandle,
   useMemo,
-  useRef,
   useState,
 } from 'react';
 import { IonButton, IonInput, IonNote } from '@ionic/react';
-import { expandOutline } from 'ionicons/icons';
-import { IconButton } from '@/core/components/IconButton';
 import FieldLabel from '@/core/components/FieldLabel';
 import AiPigLoader from '@/core/components/AiPigLoader';
-import ZoomableImage from '@/core/components/ZoomableImage';
-import { useFullscreenOverlay } from '@/core/contexts/FullscreenOverlayContext';
 import { useApiRequest } from '@/core/hooks/useApiRequest';
 import type {
   Receipt,
@@ -56,6 +51,7 @@ import { receiptApiService } from '../services/ReceiptApiService';
 import { computeTaxAllocation, formatRate } from '../utils/taxAllocation';
 import ItemizeReceiptDialog, { formatCents } from './ItemizeReceiptDialog';
 import ClarifyProductsDialog, { isUnclearLine } from './ClarifyProductsDialog';
+import ReceiptImageViewer from './ReceiptImageViewer';
 import ReceiptLinkSection from './ReceiptLinkSection';
 import RefundLinkSection from './RefundLinkSection';
 import { NumberUtils } from '@/core/utils/NumberUtils';
@@ -157,8 +153,6 @@ const ReceiptReviewContent = forwardRef<
     ref,
   ) => {
     const { request, requestOrThrow } = useApiRequest();
-    const { showFullscreen } = useFullscreenOverlay();
-    const imageWrapRef = useRef<HTMLDivElement>(null);
     const [receipt, setReceipt] = useState<Receipt | null>(null);
     const [lines, setLines] = useState<ReceiptLineItem[]>([]);
     // Un-saved line edits from the Itemize dialog (null = none). They ride the
@@ -166,7 +160,10 @@ const ReceiptReviewContent = forwardRef<
     const [draftLines, setDraftLines] = useState<ReceiptLineItem[] | null>(
       null,
     );
-    const [imageUrl, setImageUrl] = useState<string | null>(null);
+    // One object URL per image segment (index 0 = the primary photo). A long
+    // receipt captured as several overlapping photos has more than one; the
+    // viewer renders a single image or a swipeable carousel accordingly.
+    const [imageUrls, setImageUrls] = useState<string[]>([]);
     const [showItemize, setShowItemize] = useState(false);
     // The post-scan clarify dialog: auto-presented once per open when the scan
     // left unclear products, re-enterable from the banner.
@@ -195,13 +192,16 @@ const ReceiptReviewContent = forwardRef<
 
     useEffect(() => {
       let cancelled = false;
+      // Object URLs created this run, revoked on cleanup (receiptId change /
+      // unmount) so a long receipt's several blobs never leak.
+      let createdUrls: string[] = [];
       // Reset all per-receipt state BEFORE fetching, so when the receiptId advances
       // on a single instance the form never shows (or saves) the previous receipt's
       // fields and version during the load window.
       setReceipt(null);
       setLines([]);
       setDraftLines(null);
-      setImageUrl(null);
+      setImageUrls([]);
       setShowClarify(false);
       setMerchant('');
       setDate('');
@@ -224,11 +224,28 @@ const ReceiptReviewContent = forwardRef<
         if (detail.receipt.pst === 'C' && detail.lines.some(isUnclearLine)) {
           setShowClarify(true);
         }
-        const url = await receiptApiService.getImageUrl(budgetId, receiptId);
-        if (!cancelled) setImageUrl(url);
+        // Fetch every segment (segment 1 = the primary photo). Long receipts
+        // store each captured photo as its own object; a single scan just
+        // resolves one URL. Missing/failed segments drop out so the viewer
+        // shows what exists.
+        const segCount = detail.receipt.segs || 1;
+        const urls = (
+          await Promise.all(
+            Array.from({ length: segCount }, (_, i) =>
+              receiptApiService.getImageUrl(budgetId, receiptId, i + 1),
+            ),
+          )
+        ).filter((u): u is string => u !== null);
+        if (cancelled) {
+          urls.forEach((u) => URL.revokeObjectURL(u));
+          return;
+        }
+        createdUrls = urls;
+        setImageUrls(urls);
       })();
       return () => {
         cancelled = true;
+        createdUrls.forEach((u) => URL.revokeObjectURL(u));
       };
       // onParseFailedChange is a host callback, deliberately not a dependency:
       // a new identity must not refetch the receipt.
@@ -416,6 +433,16 @@ const ReceiptReviewContent = forwardRef<
     // onLoadedChange, so there is never a second spinner stacked under the page's.
     if (!receipt) return null;
 
+    // The clarify/rename entry point. Any parsed receipt with renameable
+    // product lines (everything except discount lines) can open the dialog:
+    // when the scan left unclear lines the banner nudges a fix ("N need a
+    // clearer name" + Clarify); otherwise it is a standing "rename anything"
+    // affordance (+ Rename) so a fully-recognized scan is still reachable. Only
+    // unclear lines AUTO-open the dialog (the load effect above) - a clean scan
+    // is never interrupted by a modal, just offered the banner.
+    const unclearCount = lines.filter(isUnclearLine).length;
+    const hasRenameableLines = lines.some((l) => !l.disc);
+
     return (
       <div className="receipt-review">
         {retrying && (
@@ -445,16 +472,15 @@ const ReceiptReviewContent = forwardRef<
             Check the highlighted details; this scan needs a quick look.
           </IonNote>
         )}
-        {receipt.pst === 'C' && lines.some(isUnclearLine) && (
+        {receipt.pst === 'C' && hasRenameableLines && (
           <div
             className="receipt-review__clarify-banner"
             data-testid="clarify-banner"
           >
             <IonNote>
-              {(() => {
-                const n = lines.filter(isUnclearLine).length;
-                return `${n} ${n === 1 ? 'product needs' : 'products need'} a clearer name.`;
-              })()}
+              {unclearCount > 0
+                ? `${unclearCount} ${unclearCount === 1 ? 'product needs' : 'products need'} a clearer name.`
+                : 'Rename any product for a clearer name.'}
             </IonNote>
             <IonButton
               size="small"
@@ -462,44 +488,13 @@ const ReceiptReviewContent = forwardRef<
               onClick={() => setShowClarify(true)}
               data-testid="clarify-open"
             >
-              Clarify
+              {unclearCount > 0 ? 'Clarify' : 'Rename'}
             </IonButton>
           </div>
         )}
         <div className="receipt-review__body">
           <div className="receipt-review__media">
-            {imageUrl ? (
-              <div className="receipt-review-image-wrap" ref={imageWrapRef}>
-                <img
-                  src={imageUrl}
-                  alt="Receipt"
-                  className="receipt-review-image"
-                />
-                <IconButton
-                  ionIcon={expandOutline}
-                  onClick={() =>
-                    showFullscreen(
-                      <ZoomableImage
-                        src={imageUrl}
-                        alt="Receipt"
-                        testId="receipt-fullscreen-zoom"
-                      />,
-                      imageWrapRef.current,
-                    )
-                  }
-                  ariaLabel="View receipt fullscreen"
-                  className="receipt-review-image-expand"
-                  testId="receipt-image-expand"
-                />
-              </div>
-            ) : (
-              <div
-                className="receipt-review-image-placeholder"
-                data-testid="image-placeholder"
-              >
-                Image unavailable
-              </div>
-            )}
+            <ReceiptImageViewer urls={imageUrls} />
           </div>
           <div className="receipt-review__form">
             <div className="receipt-fields">

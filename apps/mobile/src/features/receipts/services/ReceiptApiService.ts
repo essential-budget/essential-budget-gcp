@@ -1201,10 +1201,15 @@ export class ReceiptApiService {
   async getImageUrl(
     budgetId: string,
     receiptId: string,
+    segment?: number,
   ): Promise<string | null> {
     try {
+      // Long receipts store each captured photo as its own object; segment > 1
+      // selects a later one. Segment 1 keeps the bare URL so its cache key (and
+      // every existing caller) is unchanged.
+      const qs = segment && segment > 1 ? `?segment=${segment}` : '';
       const response = await fetchWithAuth(
-        `/api/budgets/${budgetId}/receipts/${receiptId}/image`,
+        `/api/budgets/${budgetId}/receipts/${receiptId}/image${qs}`,
         { method: 'GET' },
       );
       if (!response.ok) return null;

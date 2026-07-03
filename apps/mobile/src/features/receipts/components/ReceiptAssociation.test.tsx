@@ -1345,14 +1345,12 @@ it('locks the split read-only when part of the receipt is filed to History', () 
   expect(screen.queryByTestId('settled-note')).toBeNull();
   expect(screen.queryByTestId('confirm-reason')).toBeNull();
 
-  // Controls read-only despite edit mode: printed rows, no Map/Move pickers,
-  // no event re-target, disabled selection + AI suggest.
-  expect(
-    (screen.getByTestId('select-all-checkbox') as HTMLInputElement).disabled,
-  ).toBe(true);
-  expect((screen.getByTestId('ai-suggest') as HTMLButtonElement).disabled).toBe(
-    true,
-  );
+  // Controls read-only despite edit mode: printed rows, and NONE of the
+  // selection/mapping chrome renders at all (no Select all, no AI suggest, no
+  // Map/Move pickers, no event re-target) - a locked split offers no
+  // affordances rather than a half-disabled edit view.
+  expect(screen.queryByTestId('select-all-checkbox')).toBeNull();
+  expect(screen.queryByTestId('ai-suggest')).toBeNull();
   expect(screen.queryByLabelText(/^Map /)).toBeNull();
   expect(screen.queryByTestId('change-event-i-9')).toBeNull();
   expect(screen.queryByLabelText(/^Move /)).toBeNull();
@@ -1383,20 +1381,20 @@ it('editing=false renders the split read-only without mapping pickers', () => {
     canConfirm: false,
   });
   render(<ReceiptAssociation budgetId="b-1" receiptId="r-1" editing={false} />);
-  expect(
-    (screen.getByTestId('select-all-checkbox') as HTMLInputElement).disabled,
-  ).toBe(true);
-  // Read-only rows carry the PRINTED names (canonical grouping is an
-  // edit-mode concept), so the row labels are the receipt's own text.
-  expect(
-    (screen.getByLabelText('Select EGGS') as HTMLInputElement).disabled,
-  ).toBe(true);
-  expect((screen.getByTestId('ai-suggest') as HTMLButtonElement).disabled).toBe(
-    true,
-  );
+  // Read-only shows NO selection/mapping chrome: no Select all, no per-row
+  // checkbox, no AI suggest, no Map/Move pickers, no event re-target. Showing
+  // disabled checkboxes with no mapping picker is the "half-edit" state this
+  // guards against; the pencil (edit mode) is what reveals the edit view.
+  expect(screen.queryByTestId('select-all-checkbox')).toBeNull();
+  expect(screen.queryByLabelText('Select EGGS')).toBeNull();
+  expect(screen.queryByTestId('ai-suggest')).toBeNull();
   expect(screen.queryByLabelText(/^Map /)).toBeNull();
   expect(screen.queryByTestId('change-event-i-9')).toBeNull();
   expect(screen.queryByLabelText(/^Move /)).toBeNull();
+  // The unmapped product still lists as a printed read-only row (its PRINTED
+  // name, since canonical grouping is an edit-mode concept), so the user can
+  // still see what remains to be mapped.
+  expect(screen.getByText('EGGS')).toBeTruthy();
 });
 
 it('read-only shows printed lines; canonical grouping applies only in edit mode', () => {

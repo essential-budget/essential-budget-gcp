@@ -196,6 +196,25 @@ export function receiptSegmentPaths(
   return paths;
 }
 
+/**
+ * The Storage object path for a requested image segment. `segmentParam` is the
+ * raw 1-based `?segment=` query value; anything non-integer or outside
+ * [1, segmentCount] falls back to segment 1 (the primary photo). The path is
+ * DERIVED from the count, so a bad or hostile value can only ever address this
+ * receipt's own objects, never a foreign path.
+ */
+export function receiptSegmentObjectPath(
+  budgetId: string,
+  receiptId: string,
+  segmentCount: number,
+  segmentParam?: string,
+): string {
+  const raw = Number(segmentParam ?? '1');
+  const segment =
+    Number.isInteger(raw) && raw >= 1 && raw <= segmentCount ? raw : 1;
+  return receiptSegmentPaths(budgetId, receiptId, segmentCount)[segment - 1];
+}
+
 async function getBucket() {
   const { getStorage } = await import('firebase-admin/storage');
   return getStorage().bucket(getReceiptStorageBucketName());

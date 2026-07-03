@@ -2,9 +2,11 @@
  * Post-scan product clarification dialog: the scan left some lines without a
  * confident taxonomy canonical (`other` or none). The user types clearer
  * names; Save persists every submitted name as its line's display name and
- * asks AI to re-match the UNCLEAR lines onto the taxonomy. Presented
- * automatically (once) when a freshly scanned receipt opens with unclear
- * lines, and re-enterable from the banner on the receipt page.
+ * asks AI to re-match the UNCLEAR lines onto the taxonomy. Auto-presented
+ * (once) when a freshly scanned receipt opens with unclear lines; also opened
+ * manually from the receipt page's banner, which is available for ANY receipt
+ * with product lines so a fully-recognized scan can still be renamed (the
+ * dialog reads "Rename Products" with no Group 1 when nothing is unclear).
  *
  * Its own mutation, deliberately OUTSIDE the page's edit/draft session:
  * clarifying is part of finishing the scan, not editing the receipt.
@@ -133,7 +135,7 @@ const ClarifyProductsDialog: React.FC<ClarifyProductsDialogProps> = ({
     <StandardModalLayout
       isOpen={isOpen}
       onClose={onClose}
-      title="Clarify Products"
+      title={unclear.length > 0 ? 'Clarify Products' : 'Rename Products'}
       onSave={handleSave}
     >
       <IonList>
@@ -170,7 +172,11 @@ const ClarifyProductsDialog: React.FC<ClarifyProductsDialogProps> = ({
           <>
             <div className="receipt-clarify__head">
               <FieldLabel
-                label="Rename other products (optional)"
+                label={
+                  unclear.length > 0
+                    ? 'Rename other products (optional)'
+                    : 'Rename products (optional)'
+                }
                 info="These were recognized. You can still give any of them a friendlier display name; renaming never changes what product it is."
               />
             </div>

@@ -401,6 +401,73 @@
   font-size: $r-text-sub;
 }
 
+// Long-receipt carousel: the captured photos as a dependency-free scroll-snap
+// deck (the recap-deck swipe pattern) with tappable dots + an N/total counter.
+.receipt-carousel {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+
+  &__track {
+    display: flex;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    -webkit-overflow-scrolling: touch;
+    // Hide the scrollbar; the dots + counter carry the position affordance.
+    scrollbar-width: none;
+
+    &::-webkit-scrollbar {
+      display: none;
+    }
+  }
+
+  &__slide {
+    position: relative;
+    flex: 0 0 100%;
+    scroll-snap-align: center;
+
+    // Uniform slide height across viewports: the single-image desktop rule
+    // stretches to fill its column, which would make the deck's slides ragged.
+    .receipt-review-image {
+      height: auto;
+      max-height: 260px;
+    }
+  }
+
+  &__nav {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: $r-space-2;
+    margin-top: $r-space-2;
+  }
+
+  &__dots {
+    display: flex;
+    gap: 6px;
+  }
+
+  &__dot {
+    width: 8px;
+    height: 8px;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    background: var(--ion-color-medium, #92949c);
+    opacity: 0.35;
+    cursor: pointer;
+
+    &.is-active {
+      opacity: 1;
+    }
+  }
+
+  &__counter {
+    font-size: $r-text-sub;
+    color: var(--ion-color-medium, #92949c);
+  }
+}
+
 // The Itemize table is ONE four-column grid: a flexible Item (name) column, then
 // fixed Price, Tax, and Ded columns. The header, every line, and the Total row
 // are `display: contents`, so all of their cells are items of this single grid

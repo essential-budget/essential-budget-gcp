@@ -29,6 +29,7 @@ import {
   receiptImagePaths,
   receiptPdfPath,
   receiptSegmentPaths,
+  receiptSegmentObjectPath,
   uploadReceiptImages,
   uploadReceiptObject,
   downloadReceiptImage,
@@ -1000,7 +1001,10 @@ receiptsApp.post(
 // change, no signed URLs). Cacheable: the object content is immutable.
 function makeImageStreamHandler(variant: 'image' | 'thumbnail') {
   return async (c: {
-    req: { param: (key: string) => string };
+    req: {
+      param: (key: string) => string;
+      query: (key: string) => string | undefined;
+    };
     get: (key: 'pgUserId') => string;
     json: (body: unknown, status: 404) => Response;
     body: (
@@ -1025,8 +1029,21 @@ function makeImageStreamHandler(variant: 'image' | 'thumbnail') {
     // means we can only ever read this receipt's own object.
     const has = variant === 'image' ? receipt?.img : receipt?.thumb;
     if (!receipt || !has) return c.json({ error: 'Image not found' }, 404);
-    const { imagePath, thumbnailPath } = receiptImagePaths(budgetId, receiptId);
-    const path = variant === 'image' ? imagePath : thumbnailPath;
+
+    // A long receipt stores each captured photo as its own object; the image
+    // variant serves any 1-based segment up to the stored count (segment 1 is
+    // the canonical image_path). Thumbnails exist only for segment 1. The
+    // segment path is DERIVED from the count too, so it can only ever address
+    // this receipt's own objects (same guarantee as the primary above).
+    const path =
+      variant === 'image'
+        ? receiptSegmentObjectPath(
+            budgetId,
+            receiptId,
+            receipt.segs,
+            c.req.query('segment'),
+          )
+        : receiptImagePaths(budgetId, receiptId).thumbnailPath;
     try {
       const buffer = await downloadReceiptImage(path);
       return c.body(new Uint8Array(buffer), 200, {

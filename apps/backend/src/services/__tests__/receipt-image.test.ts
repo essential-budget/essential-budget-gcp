@@ -109,3 +109,46 @@ describe('receiptSegmentPaths (long receipts)', () => {
     ]);
   });
 });
+
+describe('receiptSegmentObjectPath (segment selection)', () => {
+  it('selects a valid in-range segment', async () => {
+    const { receiptSegmentObjectPath } = await import(
+      '../receipt-image.service'
+    );
+    expect(receiptSegmentObjectPath('b-1', 'r-1', 3, '1')).toBe(
+      'receipts/b-1/r-1.jpg',
+    );
+    expect(receiptSegmentObjectPath('b-1', 'r-1', 3, '2')).toBe(
+      'receipts/b-1/r-1_seg2.jpg',
+    );
+    expect(receiptSegmentObjectPath('b-1', 'r-1', 3, '3')).toBe(
+      'receipts/b-1/r-1_seg3.jpg',
+    );
+  });
+
+  it('defaults to the primary photo when no segment is requested', async () => {
+    const { receiptSegmentObjectPath } = await import(
+      '../receipt-image.service'
+    );
+    expect(receiptSegmentObjectPath('b-1', 'r-1', 3, undefined)).toBe(
+      'receipts/b-1/r-1.jpg',
+    );
+  });
+
+  it('clamps out-of-range, non-integer, and hostile values to segment 1', async () => {
+    const { receiptSegmentObjectPath } = await import(
+      '../receipt-image.service'
+    );
+    const primary = 'receipts/b-1/r-1.jpg';
+    // Beyond the stored count, zero/negative, non-integer, and garbage all fall
+    // back to the primary rather than deriving an out-of-bounds or foreign path.
+    expect(receiptSegmentObjectPath('b-1', 'r-1', 2, '3')).toBe(primary);
+    expect(receiptSegmentObjectPath('b-1', 'r-1', 3, '0')).toBe(primary);
+    expect(receiptSegmentObjectPath('b-1', 'r-1', 3, '-1')).toBe(primary);
+    expect(receiptSegmentObjectPath('b-1', 'r-1', 3, '2.5')).toBe(primary);
+    expect(receiptSegmentObjectPath('b-1', 'r-1', 3, 'abc')).toBe(primary);
+    expect(receiptSegmentObjectPath('b-1', 'r-1', 3, '../../etc')).toBe(
+      primary,
+    );
+  });
+});

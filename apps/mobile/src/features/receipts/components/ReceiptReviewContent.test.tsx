@@ -340,6 +340,32 @@ it('maximizes the receipt image to fullscreen via the expand button', async () =
   expect(content.props.testId).toBe('receipt-fullscreen-zoom');
 });
 
+it('fetches every segment and shows a carousel for a long receipt', async () => {
+  mockGetDetail.mockResolvedValue({
+    receipt: { ...cleanReceipt, segs: 2 },
+    lines: [],
+  });
+  mockGetImageUrl.mockImplementation(
+    async (_b: string, _r: string, seg?: number) =>
+      `https://example.test/r1-seg${seg}.jpg`,
+  );
+  render(
+    <ReceiptReviewContent
+      budgetId="b1"
+      receiptId="r1"
+      onDone={vi.fn()}
+      onLoadedChange={vi.fn()}
+    />,
+  );
+  // Both segments are fetched (1-based), and the two photos render as a
+  // swipeable carousel with a position counter.
+  expect(await screen.findByTestId('receipt-image-carousel')).toBeTruthy();
+  expect(mockGetImageUrl).toHaveBeenCalledWith('b1', 'r1', 1);
+  expect(mockGetImageUrl).toHaveBeenCalledWith('b1', 'r1', 2);
+  expect(screen.getAllByAltText(/^Receipt photo/)).toHaveLength(2);
+  expect(screen.getByTestId('carousel-counter').textContent).toBe('1 / 2');
+});
+
 it('shows the needs-review note for a flagged scan', async () => {
   mockGetDetail.mockResolvedValue({
     receipt: { ...cleanReceipt, review: true, pst: 'C' },
@@ -657,10 +683,38 @@ it('the banner reopens the clarify dialog after closing it', async () => {
   expect(screen.getByTestId('clarify-dialog')).toBeTruthy();
 });
 
-it('neither auto-presents nor shows the banner when every product is clear', async () => {
+it('shows a Rename banner (but does not auto-present) when every product is clear', async () => {
   mockGetDetail.mockResolvedValue({
     receipt: cleanReceipt,
     lines: [{ id: 'c1', nm: 'Bananas', prod: 'bananas', disc: false }],
+  });
+  render(
+    <ReceiptReviewContent
+      budgetId="b1"
+      receiptId="r1"
+      onDone={vi.fn()}
+      onLoadedChange={vi.fn()}
+    />,
+  );
+  await screen.findByTestId('merchant-value');
+  // A clean scan is never interrupted by a forced modal...
+  expect(screen.queryByTestId('clarify-dialog')).toBeNull();
+  // ...but the rename affordance is available (broadened entry point) and reads
+  // as a rename rather than a "needs a clearer name" nudge.
+  expect(screen.getByTestId('clarify-banner').textContent).toContain(
+    'Rename any product',
+  );
+  expect(screen.getByTestId('clarify-open').textContent).toContain('Rename');
+  // Tapping it opens the same dialog on demand.
+  fireEvent.click(screen.getByTestId('clarify-open'));
+  expect(screen.getByTestId('clarify-dialog')).toBeTruthy();
+});
+
+it('shows no banner when there are no renameable product lines', async () => {
+  mockGetDetail.mockResolvedValue({
+    receipt: cleanReceipt,
+    // A discount-only line is never renamable, so there is nothing to offer.
+    lines: [{ id: 'd1', nm: 'COUPON', disc: true }],
   });
   render(
     <ReceiptReviewContent

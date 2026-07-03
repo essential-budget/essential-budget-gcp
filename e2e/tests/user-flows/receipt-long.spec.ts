@@ -23,6 +23,13 @@ const STORAGE_DIR = '/tmp/eb-e2e-receipt-storage';
 const FIXTURE_A = resolve(__dirname, '../../fixtures/receipt-sample.jpg');
 const FIXTURE_B = resolve(__dirname, '../../fixtures/receipt-sample-2.jpg');
 
+// Three real photos of ONE long receipt (top / middle / bottom), pre-downscaled
+// to fit the upload caps (the real capture downscales before upload too), so
+// they upload raw like the small single-scan fixtures.
+const THREE_PART = [1, 2, 3].map((n) =>
+  resolve(__dirname, `../../fixtures/3-part-receipt-${n}.jpg`),
+);
+
 test.describe('Long receipt (multi-segment upload)', () => {
   test('three overlapping photos upload as one receipt, parse merged, delete sweeps all segments', async ({
     authedPage,
@@ -97,6 +104,87 @@ test.describe('Long receipt (multi-segment upload)', () => {
         { timeout: 10000 },
       )
       .toBe(0);
+
+    await client.dispose();
+  });
+
+  test('the detail view shows every segment as a swipeable carousel', async ({
+    authedPage,
+  }) => {
+    const client = await createApiClient();
+    const budget = await createBudget(client, 'Long Receipt Carousel');
+
+    // Upload the three real photos as one long receipt (primary + 2 segments).
+    const [primary, seg2, seg3] = THREE_PART.map((p) =>
+      readFileSync(p).toString('base64'),
+    );
+    // Guard: the fixtures fit the combined upload cap - if one is swapped for a
+    // heavier image this fails here, not as an opaque 400.
+    expect(primary.length + seg2.length + seg3.length).toBeLessThan(1_900_000);
+
+    const uploadResponse = await client.api.post(
+      `/api/budgets/${budget.id}/receipts`,
+      {
+        data: {
+          imageBase64: primary,
+          mimeType: 'image/jpeg',
+          additionalImagesBase64: [seg2, seg3],
+        },
+      },
+    );
+    expect(uploadResponse.status()).toBe(201);
+    const { receipt } = await uploadResponse.json();
+    expect(receipt.segs).toBe(3);
+
+    // Parse completes so the detail opens with its fields populated.
+    await expect
+      .poll(
+        async () =>
+          (
+            await (
+              await client.api.get(
+                `/api/budgets/${budget.id}/receipts/${receipt.id}`,
+              )
+            ).json()
+          ).receipt.pst,
+        { timeout: 15000 },
+      )
+      .toBe('C');
+
+    // --- Open the receipt detail from the list ---
+    await authedPage.goto(`/tracker/budget/${budget.id}/receipts`);
+    const row = authedPage.locator('[data-testid="receipt-row"]:visible');
+    await expect(row).toHaveCount(1, { timeout: 15000 });
+    await row.getByRole('button', { name: /^Open / }).click();
+    await expect(
+      authedPage.locator('[data-testid="receipt-detail-toolbar"]:visible'),
+    ).toBeVisible();
+
+    // --- The carousel shows one image per segment, each actually loaded ---
+    const carousel = authedPage.locator(
+      '[data-testid="receipt-image-carousel"]:visible',
+    );
+    await expect(carousel).toBeVisible();
+    const images = carousel.locator('img');
+    await expect(images).toHaveCount(3);
+    const counter = authedPage.locator('[data-testid="carousel-counter"]');
+    await expect(counter).toHaveText('1 / 3');
+    // Every segment loaded: pre-fix, segments 2 and 3 were never requested (the
+    // route couldn't serve them) so only segment 1 rendered. naturalWidth > 0
+    // proves the ?segment=N fetch reached storage for all three.
+    for (let i = 0; i < 3; i++) {
+      await expect
+        .poll(() =>
+          images.nth(i).evaluate((el) => (el as HTMLImageElement).naturalWidth),
+        )
+        .toBeGreaterThan(0);
+    }
+
+    // --- Dot navigation advances to the last photo (scroll-snap deck) ---
+    await carousel
+      .getByRole('button', { name: 'Go to receipt photo 3' })
+      .click();
+    await expect(counter).toHaveText('3 / 3');
 
     await client.dispose();
   });

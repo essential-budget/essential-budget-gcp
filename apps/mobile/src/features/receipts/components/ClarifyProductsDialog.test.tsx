@@ -134,6 +134,8 @@ function renderDialog(onSaved = vi.fn(), onClose = vi.fn()) {
 
 it('splits the lines into clarify (unclear) and optional rename groups, excluding discounts', () => {
   renderDialog();
+  // With unclear lines present it reads as a clarify dialog.
+  expect(screen.getByRole('heading').textContent).toBe('Clarify Products');
   expect(screen.getByTestId('clarify-input-u1')).toBeTruthy();
   expect(screen.getByTestId('clarify-input-u2')).toBeTruthy();
   expect(screen.getByTestId('rename-input-c1')).toBeTruthy();
@@ -223,6 +225,29 @@ it('toasts honestly when nothing matched (names still saved)', async () => {
   expect(mockPresentInfo).toHaveBeenCalledWith(
     "Couldn't match these to known products yet. The names were saved - try different words.",
   );
+});
+
+it('reads as a plain rename dialog (no clarify group) when every product is recognized', () => {
+  render(
+    <ClarifyProductsDialog
+      isOpen
+      onClose={vi.fn()}
+      budgetId="b1"
+      receipt={receipt}
+      lines={[
+        line({ id: 'c1', nm: 'Organic Bananas', prod: 'bananas' }),
+        line({ id: 'c2', nm: 'Whole Milk', prod: 'milk' }),
+      ]}
+      onSaved={vi.fn()}
+    />,
+  );
+  // Broadened entry point: a fully-recognized receipt still opens the dialog,
+  // which drops Group 1 and reframes as a rename.
+  expect(screen.getByRole('heading').textContent).toBe('Rename Products');
+  expect(screen.getByText('Rename products (optional)')).toBeTruthy();
+  expect(screen.queryByTestId('clarify-input-c1')).toBeNull();
+  expect(screen.getByTestId('rename-input-c1')).toBeTruthy();
+  expect(screen.getByTestId('rename-input-c2')).toBeTruthy();
 });
 
 it('save with nothing to submit just closes (no API call)', async () => {
