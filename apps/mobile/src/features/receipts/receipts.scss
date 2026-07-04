@@ -126,10 +126,25 @@
   padding: $r-space-2 $r-space-2 0;
 }
 
+.receipt-clarify__row {
+  width: 100%;
+  padding: $r-space-1 0;
+}
+
 .receipt-clarify__raw {
   display: block;
   font-size: $r-text-sub;
   color: $r-muted;
+}
+
+// Keep the standard filled-input affordance inside the dialog: main.scss
+// flattens EVERY ion-input background inside modals for dark/custom themes
+// (--background: transparent !important), which left these rows reading as
+// bare text instead of editable fields. Same tint as .receipt-field__input;
+// the higher-specificity selector wins the !important tie.
+.ion-palette-dark ion-modal ion-input.receipt-field__input,
+.eb-custom-theme ion-modal ion-input.receipt-field__input {
+  --background: rgba(var(--ion-color-medium-rgb), 0.1) !important;
 }
 
 // Receipt detail PAGE: a centered reading column (not an edge-to-edge dialog),
@@ -324,8 +339,36 @@
   border-radius: $r-radius-sm;
 }
 
-// Itemize row and deductible note below the field grid. Also reused by the
-// refund prompt, so its action button matches Itemize exactly.
+// Read-only "Receipt Line Items" list: the scanned products with their
+// prices (edit mode swaps this for the inline line-items editor table).
+// Indented like the read-only value cells above so the columns line up.
+.receipt-review__items {
+  list-style: none;
+  margin: 0;
+  padding: 0 $r-space-2;
+  display: flex;
+  flex-direction: column;
+  gap: $r-space-1;
+}
+
+.receipt-review__item {
+  display: flex;
+  justify-content: space-between;
+  gap: $r-space-2;
+  min-width: 0;
+}
+
+.receipt-review__item-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.receipt-review__item-amt {
+  flex-shrink: 0;
+}
+
+// Action row below the field grid (used by the refund prompt): text on the
+// left, a small outline action button pinned right.
 .receipt-review__row {
   display: flex;
   align-items: center;
@@ -468,11 +511,11 @@
   }
 }
 
-// The Itemize table is ONE four-column grid: a flexible Item (name) column, then
-// fixed Price, Tax, and Ded columns. The header, every line, and the Total row
-// are `display: contents`, so all of their cells are items of this single grid
-// and the columns line up exactly. (Separate per-row grids drift, because each
-// ion-item sizes its own content box differently.)
+// The line-items editor table is ONE four-column grid: a flexible Item (name)
+// column, then fixed Price, Tax, and Ded columns. The header, every line, and
+// the Total row are `display: contents`, so all of their cells are items of
+// this single grid and the columns line up exactly. (Separate per-row grids
+// drift, because each row sizes its own content box differently.)
 .receipt-itemize-table {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 5em 5em 5em;
@@ -614,18 +657,6 @@
   margin: $r-space-2 $r-space-4;
 }
 
-// `ion-chip.` prefix outranks Ionic's `.ion-color-warning`, so the override sticks.
-ion-chip.receipts-review-chip {
-  margin: $r-space-2 $r-space-4;
-  // color="warning" defaults to warning-colored TEXT on a pale tint of itself
-  // (gold-on-gold, unreadable under gold-warning themes). Use the solid warning
-  // background paired with its theme-defined contrast color so it stays legible
-  // in any theme.
-  --background: var(--ion-color-warning);
-  --color: var(--ion-color-warning-contrast);
-  font-weight: $r-weight-medium;
-}
-
 .tax-report-exports {
   display: flex;
   flex-wrap: wrap;
@@ -718,12 +749,6 @@ ion-chip.receipts-review-chip {
   }
 }
 
-.receipt-association__line-amt {
-  display: block;
-  font-size: $r-text-sub;
-  color: $r-muted;
-}
-
 // Collapsed-duplicate rows stack the product name over a muted "2 x $4.36"
 // quantity line; the combined price sits on the row's right via the flex parent.
 .receipt-association__line-name {
@@ -733,6 +758,11 @@ ion-chip.receipts-review-chip {
 }
 
 .receipt-association__line-qty {
+  // Block, not inline: in the needs-mapping list the qty span sits directly
+  // inside IonLabel after the product name, so inline it runs into the name
+  // ("Pink Salmon6 x $5.38"). Block stacks it on its own line there and is a
+  // no-op inside the card's flex-column line-name wrapper.
+  display: block;
   font-size: $r-text-sub;
   color: $r-muted;
 }

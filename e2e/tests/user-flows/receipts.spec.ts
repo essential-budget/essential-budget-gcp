@@ -17,9 +17,9 @@ import { clickToolbarAction } from '../../utils/test-helpers';
 const FIXTURE_IMAGE = resolve(__dirname, '../../fixtures/receipt-sample.jpg');
 
 test.describe('Receipt capture (stubbed parse)', () => {
-  test('upload parses to a Walmart row; re-upload lands in review as a duplicate', async ({
+  test('upload parses to a Walmart row; re-upload is flagged as a duplicate', async ({
     authedPage,
-  }, testInfo) => {
+  }) => {
     await authedPage.goto(`/tracker/budget/${TEST_BUDGET_ID}/receipts`);
 
     // Empty state with the capture CTA
@@ -114,26 +114,16 @@ test.describe('Receipt capture (stubbed parse)', () => {
     expect(secondUpload.status()).toBe(201);
     expect((await secondUpload.json()).duplicateWarning).toBe(true);
 
-    // The duplicate still parses ('C' + review), so the single-scan auto-open
-    // fires again; return to the list for the review-chip assertions.
+    // The duplicate still parses ('C'), so the single-scan auto-open fires
+    // again; return to the list for the duplicate-badge assertion.
     await expect(autoOpenedToolbar).toBeVisible({ timeout: 15000 });
     await authedPage.goBack();
     await expect(autoOpenedToolbar).not.toBeVisible();
 
-    // The re-upload is detected as a duplicate: it still counts toward review
-    // (so the pinned chip appears) and its row carries the Possible duplicate
-    // badge. dupeOf takes display precedence over the generic review badge -
-    // the server-driven list reflects the post-parse duplicate_of fingerprint
-    // match (the old SSE-summary path omitted dupeOf and showed only "Review").
-    const reviewChip = authedPage.locator(
-      '[data-testid="review-chip"]:visible',
-    );
-    await expect(reviewChip).toBeVisible({ timeout: 15000 });
-    // Capture the chip so the themed run proves it stays legible (solid warning
-    // background + the theme's contrast text, not gold-on-gold).
-    await reviewChip.screenshot({
-      path: testInfo.outputPath('review-chip.png'),
-    });
+    // The re-upload is detected as a duplicate: its row carries the Possible
+    // duplicate badge, driven by the server list's post-parse duplicate_of
+    // fingerprint match. (The review chip/badge surfaces were removed - the
+    // duplicate badge is the only flag a duplicate row shows.)
     // Active route page: under the cross-project matrix sequence, firefox can
     // briefly keep a cached Ionic page instance mounted that :visible does not
     // suppress, which inflates a global row query. Scoping to the non-hidden
@@ -144,7 +134,7 @@ test.describe('Receipt capture (stubbed parse)', () => {
     );
     await expect(
       activePage.locator('[data-testid="badge-duplicate"]:visible').first(),
-    ).toBeVisible();
+    ).toBeVisible({ timeout: 15000 });
 
     // Both receipts visible chronologically (unattached is a first-class
     // state, never an error). DB reset between runs keeps reruns clean;
@@ -154,8 +144,8 @@ test.describe('Receipt capture (stubbed parse)', () => {
     ).toHaveCount(2);
 
     // --- Tax report (D12 allocation) + CSV export download ---
-    // Mark the first receipt's first line deductible via the Itemize
-    // dialog's save endpoint, so the report has one deductible line.
+    // Mark the first receipt's first line deductible via the line-items
+    // save endpoint, so the report has one deductible line.
     const { idToken } = await getFirebaseAuthData(
       TEST_USER.EMAIL,
       TEST_USER.PASSWORD,

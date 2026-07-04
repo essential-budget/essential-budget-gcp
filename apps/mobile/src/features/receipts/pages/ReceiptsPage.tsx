@@ -13,11 +13,10 @@
  *
  * Scan/upload FAB opens an action sheet (camera / photo library / file
  * picker - multi-select IS the batch flow); uploads run sequentially in
- * the background while parsed receipts land via SSE. A pinned chip above
- * the list opens the review flow when any receipts need review. The
- * remaining scan allowance is always visible in the toolbar row (warning
- * color at <=20%, danger at 0) and repeated in the capture sheet header
- * once low; it refreshes live as uploads land and parses settle.
+ * the background while parsed receipts land via SSE. The remaining scan
+ * allowance is always visible in the toolbar row (warning color at <=20%,
+ * danger at 0) and repeated in the capture sheet header once low; it
+ * refreshes live as uploads land and parses settle.
  */
 
 import React, {
@@ -33,12 +32,10 @@ import { ROUTES } from '@/core/features/app/Routes';
 import {
   IonActionSheet,
   IonButton,
-  IonChip,
   IonContent,
   IonHeader,
   IonInfiniteScroll,
   IonInfiniteScrollContent,
-  IonLabel,
   IonList,
   IonNote,
   IonPage,
@@ -139,7 +136,6 @@ const ReceiptsPage: React.FC = () => {
   const { navigate } = useNavigation();
   const {
     receipts,
-    reviewCount,
     isLoading,
     hasMore,
     error,
@@ -225,8 +221,8 @@ const ReceiptsPage: React.FC = () => {
     return () => clearTimeout(timer);
   }, [autoLinkToast]);
 
-  // The one navigation primitive into a receipt (rows, review chip, auto-link
-  // "View", and the single-scan auto-open all route through here). Declared
+  // The one navigation primitive into a receipt (rows, auto-link "View", and
+  // the single-scan auto-open all route through here). Declared
   // before the upload watcher below, which lists it as a dependency.
   const openReceipt = useCallback(
     (receiptId: string) => {
@@ -636,7 +632,7 @@ const ReceiptsPage: React.FC = () => {
   );
 
   // Opening a receipt navigates to its full-page detail (slice 5a). Every open
-  // site on this page - the list row, the review chip, and the post-upload
+  // site on this page - the list row and the post-upload auto-open -
 
   // Secondary toolbar actions (Reports, Filter, Tax report), left-aligned via
   // EBToolbar's leftItems. They may collapse into the "More options" menu on
@@ -784,25 +780,6 @@ const ReceiptsPage: React.FC = () => {
                   : `Uploading ${batchUpload.progress.uploaded} of ${batchUpload.progress.total}`}
             </IonNote>
           </div>
-        )}
-
-        {reviewCount > 0 && (
-          // No `color="warning"`: that paints the chip background/text directly
-          // inside the shadow DOM (gold-on-gold). The colors come from the CSS
-          // --background/--color custom props instead (solid warning + contrast).
-          <IonChip
-            className="receipts-review-chip"
-            data-testid="review-chip"
-            onClick={() => {
-              const next = receipts.find((r) => r.review);
-              if (next) openReceipt(next.id);
-            }}
-          >
-            <IonLabel>
-              {reviewCount} receipt{reviewCount === 1 ? '' : 's'} need
-              {reviewCount === 1 ? 's' : ''} review →
-            </IonLabel>
-          </IonChip>
         )}
 
         {receipts.length === 0 && isLoading ? (

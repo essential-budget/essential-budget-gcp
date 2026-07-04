@@ -23,7 +23,6 @@ const { mockNavigate, receiptsState, mockUpload, mockPresent, libraryPick } =
     receiptsState: {
       current: {
         receipts: [] as Array<Record<string, unknown>>,
-        reviewCount: 0,
       },
     },
     // What "Choose from Library" returns: one photo by default; the
@@ -44,7 +43,6 @@ vi.mock('@/core/hooks/useNavigation', () => ({
 vi.mock('../hooks/useReceipts', () => ({
   useReceipts: () => ({
     receipts: receiptsState.current.receipts,
-    reviewCount: receiptsState.current.reviewCount,
     isLoading: false,
     hasMore: false,
     loadMore: vi.fn(),
@@ -237,7 +235,7 @@ beforeEach(() => {
     receipt: { id: 'r1' },
     duplicateWarning: false,
   });
-  receiptsState.current = { receipts: [], reviewCount: 0 };
+  receiptsState.current = { receipts: [] };
   libraryPick.current = [
     { images: [{ base64: 'img', mimeType: 'image/jpeg' }], src: 'library' },
   ];
@@ -283,7 +281,6 @@ it('navigates to the receipt detail page from the auto-link toast "View" (multi-
       },
       { id: 'r2', pst: 'C', review: false, ver: 1, mer: 'Store B' },
     ],
-    reviewCount: 0,
   };
   rerender(<ReceiptsPage />);
 
@@ -311,7 +308,6 @@ it('a single scan that auto-links auto-opens instead of raising the toast', asyn
         mer: 'Store A',
       },
     ],
-    reviewCount: 0,
   };
   rerender(<ReceiptsPage />);
 
@@ -332,7 +328,6 @@ it('auto-opens the receipt detail when a single scan finishes parsing', async ()
   // Still parsing: no navigation yet.
   receiptsState.current = {
     receipts: [{ id: 'r1', pst: 'P', ver: 1 }],
-    reviewCount: 0,
   };
   rerender(<ReceiptsPage />);
   expect(mockNavigate).not.toHaveBeenCalled();
@@ -341,7 +336,6 @@ it('auto-opens the receipt detail when a single scan finishes parsing', async ()
   // clarify is the natural next step for a single foreground scan).
   receiptsState.current = {
     receipts: [{ id: 'r1', pst: 'C', review: false, ver: 1, mer: 'Store A' }],
-    reviewCount: 0,
   };
   rerender(<ReceiptsPage />);
   await waitFor(() =>
@@ -352,7 +346,6 @@ it('auto-opens the receipt detail when a single scan finishes parsing', async ()
   mockNavigate.mockClear();
   receiptsState.current = {
     receipts: [{ id: 'r1', pst: 'C', review: false, ver: 2, mer: 'Store A' }],
-    reviewCount: 0,
   };
   rerender(<ReceiptsPage />);
   expect(mockNavigate).not.toHaveBeenCalled();
@@ -377,7 +370,6 @@ it('a multi-select scan never auto-opens a detail page', async () => {
       { id: 'r1', pst: 'C', review: false, ver: 1 },
       { id: 'r2', pst: 'C', review: false, ver: 1 },
     ],
-    reviewCount: 0,
   };
   rerender(<ReceiptsPage />);
   expect(mockNavigate).not.toHaveBeenCalled();
@@ -394,14 +386,13 @@ it('toasts when a scan that failed to read is discarded (vanishes from the list)
   // The receipt appears as processing: the page records it as seen in the list.
   receiptsState.current = {
     receipts: [{ id: 'r1', pst: 'P', ver: 1 }],
-    reviewCount: 0,
   };
   rerender(<ReceiptsPage />);
   expect(findToast("We couldn't read this receipt")).toBeUndefined();
 
   // The parse fails: the backend discards the receipt, so it vanishes from the
   // list. The page tells the user nothing was saved.
-  receiptsState.current = { receipts: [], reviewCount: 0 };
+  receiptsState.current = { receipts: [] };
   rerender(<ReceiptsPage />);
   await waitFor(() =>
     expect(findToast("We couldn't read this receipt")).toBeTruthy(),

@@ -77,6 +77,15 @@ ion-toast.app-toast-top-left {
   --start: 56px;
   --end: auto;
 
+  // Stacking: each simultaneous toast is shifted down by the summed heights
+  // of the toasts above it (useAppToast sets the var and re-packs the stack
+  // on every toast present/dismiss), so toasts never cover each other. The
+  // transform sits on the overlay HOST (full-viewport, pointer-events: none)
+  // so it composes with Ionic's own wrapper enter/leave animation, and the
+  // transition slides survivors up when an earlier toast expires.
+  transform: translateY(var(--app-toast-stack-offset, 0px));
+  transition: transform 0.2s ease-out;
+
   &::part(container) {
     max-width: 400px;
   }

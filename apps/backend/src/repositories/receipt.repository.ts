@@ -1248,7 +1248,7 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
   }
 
   // ==========================================================================
-  // User edits (review screen + Itemize dialog, plan 7.4/7.9)
+  // User edits (review screen + line-items editor, plan 7.4/7.9)
   // ==========================================================================
 
   /**
@@ -1327,7 +1327,7 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
   }
 
   /**
-   * Replace all line items (Itemize dialog save). One transaction; bumps
+   * Replace all line items (the line-items editor's save). One transaction; bumps
    * the receipt version and refreshes the denormalized count.
    */
   async replaceLineItems(
@@ -1384,7 +1384,8 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
       // toctou-ignore: row locked above in the same transaction
       const [row] = await this.sqlClient<ReceiptRow[]>`
         UPDATE receipts r
-        SET user_corrected = true, version = r.version + 1,
+        SET user_corrected = true, needs_review = false,
+            version = r.version + 1,
             line_item_count = (
               SELECT COUNT(*) FROM receipt_line_items rli
               WHERE rli.receipt_id = r.id
@@ -1449,13 +1450,50 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
       // toctou-ignore: row locked above in the same transaction
       const [row] = await this.sqlClient<ReceiptRow[]>`
         UPDATE receipts r
-        SET user_corrected = true, version = r.version + 1
+        SET user_corrected = true, needs_review = false,
+            version = r.version + 1
         WHERE r.id = ${receiptId}::uuid AND r.budget_id = ${budgetId}::uuid
         RETURNING r.*
       `;
       await this.publishReceiptUpdates(pgUserId, budgetId, [row]);
       return this.transformToFrontend(row);
     });
+  }
+
+  /**
+   * Clear the needs-review flag without any correction: the user looked at
+   * the parse from the review page and saved it as-is. Deliberately does NOT
+   * set user_corrected - a confirmed-correct parse stays eligible for
+   * community contribution. Idempotent: re-saving an already-reviewed receipt
+   * returns the current row unchanged (no version bump, no SSE).
+   */
+  async markReviewed(
+    pgUserId: string,
+    budgetId: string,
+    receiptId: string,
+  ): Promise<Receipt | null> {
+    const [row] = await this.sqlClient<ReceiptRow[]>`
+      UPDATE receipts r
+      SET needs_review = false, version = r.version + 1
+      WHERE r.id = ${receiptId}::uuid
+        AND r.budget_id = ${budgetId}::uuid
+        AND r.needs_review = true
+        AND EXISTS (
+          SELECT 1 FROM budget_access ba
+          WHERE ba.budget_id = r.budget_id
+            AND ba.shared_with_user_id = ${pgUserId}::uuid
+            AND ba.accepted_at IS NOT NULL
+            AND ba.permission IN ('edit', 'owner')
+        )
+      RETURNING r.*
+    `;
+    if (!row) {
+      // Nothing to clear (already reviewed) - or not accessible. Distinguish
+      // via a read so the route can 404 honestly on the latter.
+      return this.findById(pgUserId, budgetId, receiptId);
+    }
+    await this.publishReceiptUpdates(pgUserId, budgetId, [row]);
+    return this.transformToFrontend(row);
   }
 
   /**

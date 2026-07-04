@@ -64,7 +64,7 @@ import {
   collapseReceiptLines,
   type CollapsedReceiptLine,
 } from '../utils/collapseReceiptLines';
-import { formatCents } from './ItemizeReceiptDialog';
+import { formatCents } from '../utils/receiptMoney';
 import ReceiptEventPickerDialog from './ReceiptEventPickerDialog';
 import '../receipts.scss';
 
@@ -855,15 +855,22 @@ const ReceiptAssociation = forwardRef<
                       />
                     )}
                     <IonLabel>
-                      {d.label}
-                      {!d.showMembers && g.count > 1 && g.unit !== null && (
-                        <span className="receipt-association__line-qty">
-                          {`${g.count} × ${formatCents(g.unit)}`}
+                      {/* Same row anatomy as the Item bucket cards below:
+                          name (with the collapsed-qty note under it) on the
+                          left, the amount right-aligned on the same row. */}
+                      <div className="receipt-association__line">
+                        <span className="receipt-association__line-name">
+                          {d.label}
+                          {!d.showMembers && g.count > 1 && g.unit !== null && (
+                            <span className="receipt-association__line-qty">
+                              {`${g.count} × ${formatCents(g.unit)}`}
+                            </span>
+                          )}
                         </span>
-                      )}
-                      <IonNote className="receipt-association__line-amt">
-                        {formatCents(g.total)}
-                      </IonNote>
+                        <span className="receipt-association__line-end">
+                          <span>{formatCents(g.total)}</span>
+                        </span>
+                      </div>
                       {d.showMembers &&
                         d.entries.map((e) => (
                           <span

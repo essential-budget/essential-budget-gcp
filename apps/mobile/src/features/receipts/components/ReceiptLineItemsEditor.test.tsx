@@ -1,68 +1,19 @@
 /**
- * ItemizeReceiptDialog tests: the table layout (Item / Price / Tax headers and
- * the Price/Tax column totals), the read-only display of a scan-detected
- * reduction (a leading minus, kept out of the totals, deductible disabled; the
- * per-line Credit toggle was removed), the refund relabel, and the draft
- * contract (edits report up via onLinesChange, no Save of its own, closing
- * keeps the edits; the page toolbar persists or discards them).
+ * ReceiptLineItemsEditor tests: the inline edit-mode table for the "Receipt
+ * Line Items" section (Item / Price / Tax headers and the Price/Tax column
+ * totals), the read-only display of a scan-detected reduction (a leading
+ * minus, kept out of the totals, deductible disabled), the refund relabel,
+ * and the draft contract (edits report up via onLinesChange with no save of
+ * its own; the page toolbar persists or discards them).
  */
 
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, act } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import type {
   Receipt,
   ReceiptLineItem,
 } from '@my-eb-app/shared/schemas/budget-tracker';
-
-vi.mock('@/core/components/StandardModalLayout', () => ({
-  default: ({
-    isOpen,
-    children,
-    footer,
-    onSave,
-    onClose,
-    canDismiss,
-    title,
-    hideSave,
-  }: any) =>
-    isOpen ? (
-      <div data-testid="modal">
-        <h1>{title}</h1>
-        {/* Mirrors the real layout: the Save action exists only when a handler
-            is provided (and not hidden). */}
-        {onSave && !hideSave && (
-          <button data-testid="save-btn" onClick={onSave}>
-            Save
-          </button>
-        )}
-        <button
-          data-testid="close-btn"
-          onClick={async () => {
-            const ok =
-              typeof canDismiss === 'function'
-                ? await canDismiss()
-                : canDismiss !== false;
-            if (ok) onClose?.();
-          }}
-        >
-          Close
-        </button>
-        {children}
-        <div data-testid="footer">{footer}</div>
-      </div>
-    ) : null,
-}));
-
-vi.mock('@/core/components/InfoPopover', () => ({
-  default: ({ content }: any) => (
-    <span
-      role="note"
-      data-testid="info-popover"
-      data-content={typeof content === 'string' ? content : ''}
-    />
-  ),
-}));
 
 // Real disc-exclusion logic, deterministic: a credit never counts toward the
 // deductible total regardless of its ded flag (mirrors the shared util).
@@ -104,24 +55,9 @@ vi.mock('@ionic/react', () => ({
       onChange={(e) => p.onIonInput?.({ detail: { value: e.target.value } })}
     />
   ),
-  IonItem: ({ children }: any) => <div>{children}</div>,
-  IonLabel: ({ children }: any) => <div>{children}</div>,
-  IonList: ({ children, ...p }: any) => (
-    <div data-testid={p['data-testid']}>{children}</div>
-  ),
-  IonNote: ({ children, ...p }: any) => (
-    <span
-      data-testid={p['data-testid']}
-      className={p.className}
-      aria-label={p['aria-label']}
-      title={p.title}
-    >
-      {children}
-    </span>
-  ),
 }));
 
-import ItemizeReceiptDialog from './ItemizeReceiptDialog';
+import ReceiptLineItemsEditor from './ReceiptLineItemsEditor';
 
 const receipt = {
   id: 'r1',
@@ -149,18 +85,14 @@ function line(overrides: Partial<ReceiptLineItem> & { line: number }) {
   } as ReceiptLineItem;
 }
 
-const noop = () => {};
-
 beforeEach(() => {
   vi.clearAllMocks();
 });
 
-describe('ItemizeReceiptDialog - reduction lines (scan-detected, read-only)', () => {
+describe('ReceiptLineItemsEditor - reduction lines (scan-detected, read-only)', () => {
   it('renders a reduction line distinctly and disables its deductible control', () => {
     render(
-      <ItemizeReceiptDialog
-        isOpen
-        onClose={noop}
+      <ReceiptLineItemsEditor
         receipt={receipt}
         lines={[
           line({ line: 1, tot: 20000 }),
@@ -187,19 +119,12 @@ describe('ItemizeReceiptDialog - reduction lines (scan-detected, read-only)', ()
         }) as HTMLInputElement
       ).disabled,
     ).toBe(false);
-
-    // The per-line Credit toggle was removed: no Credit checkbox renders.
-    expect(
-      screen.queryByRole('checkbox', { name: 'Credit line 2' }),
-    ).toBeNull();
   });
 
   it('excludes a scan-detected reduction from the deductible total', () => {
     // A reduction flagged ded=true must STILL not count (allocation excludes disc).
     render(
-      <ItemizeReceiptDialog
-        isOpen
-        onClose={noop}
+      <ReceiptLineItemsEditor
         receipt={receipt}
         lines={[
           line({ line: 1, tot: 20000, ded: true }),
@@ -215,9 +140,7 @@ describe('ItemizeReceiptDialog - reduction lines (scan-detected, read-only)', ()
   it('passes a scan-detected reduction through the draft rows (read-only)', () => {
     const onLinesChange = vi.fn();
     render(
-      <ItemizeReceiptDialog
-        isOpen
-        onClose={noop}
+      <ReceiptLineItemsEditor
         receipt={receipt}
         lines={[
           line({ line: 1, tot: 20000, disc: true }),
@@ -238,13 +161,11 @@ describe('ItemizeReceiptDialog - reduction lines (scan-detected, read-only)', ()
   });
 });
 
-describe('ItemizeReceiptDialog - refund receipt labeling (Plan 5 Phase 1)', () => {
+describe('ReceiptLineItemsEditor - refund receipt labeling (Plan 5 Phase 1)', () => {
   it('labels the Deductible column "Reduces deduction" on a refund receipt', () => {
     const refundReceipt = { ...receipt, adj: 'orig-1' } as unknown as Receipt;
     render(
-      <ItemizeReceiptDialog
-        isOpen
-        onClose={noop}
+      <ReceiptLineItemsEditor
         receipt={refundReceipt}
         lines={[line({ line: 1, tot: 3000, ded: true })]}
       />,
@@ -263,27 +184,11 @@ describe('ItemizeReceiptDialog - refund receipt labeling (Plan 5 Phase 1)', () =
   });
 });
 
-describe('ItemizeReceiptDialog - field clarity and editing', () => {
-  it('has no Save of its own (drafts persist via the page toolbar Save)', () => {
-    render(
-      <ItemizeReceiptDialog
-        isOpen
-        onClose={noop}
-        receipt={receipt}
-        lines={[line({ line: 1, nm: 'Apple', taxable: true })]}
-      />,
-    );
-
-    expect(screen.queryByTestId('save-btn')).toBeNull();
-    expect(screen.getByTestId('close-btn')).toBeTruthy();
-  });
-
+describe('ReceiptLineItemsEditor - field clarity and editing', () => {
   it('reports the merged draft rows on every edit', () => {
     const onLinesChange = vi.fn();
     render(
-      <ItemizeReceiptDialog
-        isOpen
-        onClose={noop}
+      <ReceiptLineItemsEditor
         receipt={receipt}
         lines={[line({ line: 1, nm: 'Apple', tot: 1000 })]}
         onLinesChange={onLinesChange}
@@ -312,9 +217,7 @@ describe('ItemizeReceiptDialog - field clarity and editing', () => {
       line({ line: 2, nm: 'Mango' }),
     ];
     const { rerender } = render(
-      <ItemizeReceiptDialog
-        isOpen
-        onClose={noop}
+      <ReceiptLineItemsEditor
         receipt={receipt}
         lines={original}
         onLinesChange={onLinesChange}
@@ -327,11 +230,9 @@ describe('ItemizeReceiptDialog - field clarity and editing', () => {
     });
     const draft = onLinesChange.mock.calls.at(-1)![0] as ReceiptLineItem[];
 
-    // The host echoes the draft back down while the dialog stays open.
+    // The host echoes the draft back down while the edit session stays open.
     rerender(
-      <ItemizeReceiptDialog
-        isOpen
-        onClose={noop}
+      <ReceiptLineItemsEditor
         receipt={receipt}
         lines={draft}
         onLinesChange={onLinesChange}
@@ -347,9 +248,7 @@ describe('ItemizeReceiptDialog - field clarity and editing', () => {
 
   it('shows Item, Price, Tax, and Ded column headers', () => {
     render(
-      <ItemizeReceiptDialog
-        isOpen
-        onClose={noop}
+      <ReceiptLineItemsEditor
         receipt={receipt}
         lines={[line({ line: 1, nm: 'Apple', taxable: true })]}
       />,
@@ -364,9 +263,7 @@ describe('ItemizeReceiptDialog - field clarity and editing', () => {
 
   it('explains the Ded column in a hint above the table', () => {
     render(
-      <ItemizeReceiptDialog
-        isOpen
-        onClose={noop}
+      <ReceiptLineItemsEditor
         receipt={receipt}
         lines={[line({ line: 1, nm: 'Apple', taxable: true })]}
       />,
@@ -378,9 +275,7 @@ describe('ItemizeReceiptDialog - field clarity and editing', () => {
 
   it('puts the Deductible checkbox in each row, not on a second row', () => {
     render(
-      <ItemizeReceiptDialog
-        isOpen
-        onClose={noop}
+      <ReceiptLineItemsEditor
         receipt={receipt}
         lines={[line({ line: 1, nm: 'Apple', taxable: true })]}
       />,
@@ -388,7 +283,7 @@ describe('ItemizeReceiptDialog - field clarity and editing', () => {
     // The checkbox lives in the line's single row alongside the name/price/tax,
     // not in a separate meta row below it.
     const row = screen
-      .getByTestId('itemize-lines')
+      .getByTestId('line-items-editor')
       .querySelector('.receipt-itemize-line') as HTMLElement;
     expect(row.querySelector('.receipt-itemize-line__meta')).toBeNull();
     expect(
@@ -398,9 +293,7 @@ describe('ItemizeReceiptDialog - field clarity and editing', () => {
 
   it("shows each line's allocated tax under the Tax column ($0.00 when none)", () => {
     render(
-      <ItemizeReceiptDialog
-        isOpen
-        onClose={noop}
+      <ReceiptLineItemsEditor
         receipt={receipt}
         lines={[
           line({ line: 1, nm: 'Apple', taxable: true }),
@@ -417,9 +310,7 @@ describe('ItemizeReceiptDialog - field clarity and editing', () => {
 
   it('totals the Price and Tax columns under the list', () => {
     render(
-      <ItemizeReceiptDialog
-        isOpen
-        onClose={noop}
+      <ReceiptLineItemsEditor
         receipt={receipt}
         lines={[
           line({ line: 1, nm: 'Apple', tot: 1000, taxable: true }),
@@ -437,9 +328,7 @@ describe('ItemizeReceiptDialog - field clarity and editing', () => {
 
   it('nets a reduction out of the price total', () => {
     render(
-      <ItemizeReceiptDialog
-        isOpen
-        onClose={noop}
+      <ReceiptLineItemsEditor
         receipt={receipt}
         lines={[
           line({ line: 1, nm: 'Item', tot: 2000 }),
@@ -455,9 +344,7 @@ describe('ItemizeReceiptDialog - field clarity and editing', () => {
 
   it('has no separate footer summary; the totals live in the Total row', () => {
     render(
-      <ItemizeReceiptDialog
-        isOpen
-        onClose={noop}
+      <ReceiptLineItemsEditor
         receipt={receipt}
         lines={[line({ line: 1, nm: 'Apple', taxable: true })]}
       />,
@@ -468,9 +355,7 @@ describe('ItemizeReceiptDialog - field clarity and editing', () => {
 
   it('renders the line items alphabetically by name, not in receipt order', () => {
     render(
-      <ItemizeReceiptDialog
-        isOpen
-        onClose={noop}
+      <ReceiptLineItemsEditor
         receipt={receipt}
         lines={[
           line({ line: 1, nm: 'Zucchini' }),
@@ -483,28 +368,5 @@ describe('ItemizeReceiptDialog - field clarity and editing', () => {
       .getAllByLabelText(/^Item name line/)
       .map((el) => (el as HTMLInputElement).value);
     expect(names).toEqual(['Apple', 'Mango', 'Zucchini']);
-  });
-
-  it('closing keeps the edits with no prompt (the page toolbar owns discard)', async () => {
-    const onClose = vi.fn();
-    const onLinesChange = vi.fn();
-    render(
-      <ItemizeReceiptDialog
-        isOpen
-        onClose={onClose}
-        receipt={receipt}
-        lines={[line({ line: 1 })]}
-        onLinesChange={onLinesChange}
-      />,
-    );
-    fireEvent.change(screen.getByLabelText('Item name line 1'), {
-      target: { value: 'Edited' },
-    });
-    // The edit already lives with the host; closing is just closing.
-    expect(onLinesChange).toHaveBeenCalled();
-    await act(async () => {
-      fireEvent.click(screen.getByTestId('close-btn'));
-    });
-    expect(onClose).toHaveBeenCalled();
   });
 });

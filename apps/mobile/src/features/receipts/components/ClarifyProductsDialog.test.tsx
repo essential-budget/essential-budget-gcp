@@ -1,40 +1,27 @@
 /**
- * ClarifyProductsDialog: the post-scan clarify surface. Covers the two groups
- * (unclear lines with clarify inputs vs. clear lines with optional rename
- * inputs, discounts excluded), the save payload (ALL unclear lines + only the
- * CHANGED renames, with the receipt version), the outcome toasts (all / some /
- * none matched), the nothing-to-submit close, and onSaved with the updated
- * receipt.
+ * ClarifyProductsDialog: the post-scan clarify surface, now a DRAFT editor
+ * (the Itemize pattern). Covers the two groups (unclear lines with clarify
+ * inputs vs. clear lines with optional rename inputs, discounts excluded),
+ * that it has NO Save of its own (the page toolbar persists the draft),
+ * draft reporting via onNamesChange, reopen re-seeding from the host draft,
+ * and no re-seed on the prop echo while typing.
  */
 
 import React from 'react';
-import { it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, act } from '@testing-library/react';
-import type {
-  Receipt,
-  ReceiptLineItem,
-} from '@my-eb-app/shared/schemas/budget-tracker';
-
-const {
-  mockClarifyProducts,
-  mockRequestOrThrow,
-  mockPresentSuccess,
-  mockPresentInfo,
-} = vi.hoisted(() => ({
-  mockClarifyProducts: vi.fn(),
-  mockRequestOrThrow: vi.fn(),
-  mockPresentSuccess: vi.fn(),
-  mockPresentInfo: vi.fn(),
-}));
+import { it, expect, vi } from 'vitest';
+import { render, screen, fireEvent } from '@testing-library/react';
+import type { ReceiptLineItem } from '@my-eb-app/shared/schemas/budget-tracker';
 
 vi.mock('@/core/components/StandardModalLayout', () => ({
   default: ({ isOpen, children, onSave, onClose, title }: any) =>
     isOpen ? (
       <div data-testid="modal">
         <h1>{title}</h1>
-        <button data-testid="save-btn" onClick={onSave}>
-          Save
-        </button>
+        {onSave && (
+          <button data-testid="save-btn" onClick={onSave}>
+            Save
+          </button>
+        )}
         <button data-testid="close-btn" onClick={onClose}>
           Close
         </button>
@@ -44,18 +31,6 @@ vi.mock('@/core/components/StandardModalLayout', () => ({
 }));
 vi.mock('@/core/components/FieldLabel', () => ({
   default: ({ label }: any) => <span>{label}</span>,
-}));
-vi.mock('@/core/hooks/useApiRequest', () => ({
-  useApiRequest: () => ({ requestOrThrow: mockRequestOrThrow }),
-}));
-vi.mock('@/core/hooks/useAppToast', () => ({
-  useAppToast: () => ({
-    presentSuccess: mockPresentSuccess,
-    presentInfo: mockPresentInfo,
-  }),
-}));
-vi.mock('../services/ReceiptApiService', () => ({
-  receiptApiService: { clarifyProducts: mockClarifyProducts },
 }));
 vi.mock('@ionic/react', () => ({
   IonInput: (p: any) => (
@@ -67,7 +42,6 @@ vi.mock('@ionic/react', () => ({
     />
   ),
   IonItem: ({ children }: any) => <div>{children}</div>,
-  IonLabel: ({ children }: any) => <div>{children}</div>,
   IonList: ({ children }: any) => <div>{children}</div>,
   IonNote: ({ children, ...p }: any) => (
     <span className={p.className}>{children}</span>
@@ -75,8 +49,6 @@ vi.mock('@ionic/react', () => ({
 }));
 
 import ClarifyProductsDialog from './ClarifyProductsDialog';
-
-const receipt = { id: 'r1', ver: 3 } as unknown as Receipt;
 
 function line(
   overrides: Partial<ReceiptLineItem> & { id: string },
@@ -102,34 +74,22 @@ const LINES = [
   line({ id: 'd1', nm: 'COUPON', prod: 'other', disc: true }), // discount: excluded
 ];
 
-const updatedReceipt = { ...receipt, ver: 4 } as unknown as Receipt;
-
-beforeEach(() => {
-  vi.clearAllMocks();
-  mockRequestOrThrow.mockImplementation((fn: (opts: unknown) => unknown) =>
-    fn({ correlationId: 'c' }),
-  );
-  mockClarifyProducts.mockResolvedValue({
-    receipt: updatedReceipt,
-    results: [
-      { id: 'u1', prod: 'facial tissue' },
-      { id: 'u2', prod: 'toilet paper' },
-    ],
-  });
-});
-
-function renderDialog(onSaved = vi.fn(), onClose = vi.fn()) {
-  render(
+function renderDialog(
+  props: Partial<React.ComponentProps<typeof ClarifyProductsDialog>> = {},
+) {
+  const onNamesChange = vi.fn();
+  const onClose = vi.fn();
+  const view = render(
     <ClarifyProductsDialog
       isOpen
       onClose={onClose}
-      budgetId="b1"
-      receipt={receipt}
       lines={LINES}
-      onSaved={onSaved}
+      names={null}
+      onNamesChange={onNamesChange}
+      {...props}
     />,
   );
-  return { onSaved, onClose };
+  return { onNamesChange, onClose, view };
 }
 
 it('splits the lines into clarify (unclear) and optional rename groups, excluding discounts', () => {
@@ -148,99 +108,70 @@ it('splits the lines into clarify (unclear) and optional rename groups, excludin
   ).toBe('MISC ITEM');
 });
 
-it('submits ALL unclear lines plus only the CHANGED renames, with the version', async () => {
-  const { onSaved, onClose } = renderDialog();
+it('has no Save of its own: edits are drafts the page toolbar persists', () => {
+  renderDialog();
+  expect(screen.queryByTestId('save-btn')).toBeNull();
+  expect(screen.getByTestId('close-btn')).toBeTruthy();
+});
+
+it('reports the full name draft up on every edit', () => {
+  const { onNamesChange } = renderDialog();
   fireEvent.change(screen.getByTestId('clarify-input-u1'), {
     target: { value: 'shower curtain rings' },
   });
-  // c1 rename left untouched -> not submitted; u2 untouched -> still submitted.
-  await act(async () => {
-    fireEvent.click(screen.getByTestId('save-btn'));
+  expect(onNamesChange).toHaveBeenLastCalledWith({
+    u1: 'shower curtain rings',
+    u2: 'UNKNOWN 12CT',
+    c1: 'Organic Bananas',
   });
-  expect(mockClarifyProducts).toHaveBeenCalledWith(
-    'b1',
-    'r1',
-    [
-      { id: 'u1', nm: 'shower curtain rings' },
-      { id: 'u2', nm: 'UNKNOWN 12CT' },
-    ],
-    3,
-    expect.anything(),
-  );
-  expect(onSaved).toHaveBeenCalledWith(updatedReceipt);
-  expect(onClose).toHaveBeenCalled();
-});
-
-it('includes a changed rename in the payload (display name only)', async () => {
-  renderDialog();
   fireEvent.change(screen.getByTestId('rename-input-c1'), {
     target: { value: 'Bananas' },
   });
-  await act(async () => {
-    fireEvent.click(screen.getByTestId('save-btn'));
+  expect(onNamesChange).toHaveBeenLastCalledWith({
+    u1: 'shower curtain rings',
+    u2: 'UNKNOWN 12CT',
+    c1: 'Bananas',
   });
-  const submitted = mockClarifyProducts.mock.calls[0][2] as Array<{
-    id: string;
-  }>;
-  expect(submitted.map((p) => p.id)).toEqual(['u1', 'u2', 'c1']);
 });
 
-it('toasts "matched all" when every unclear line matched', async () => {
-  renderDialog();
-  await act(async () => {
-    fireEvent.click(screen.getByTestId('save-btn'));
-  });
-  expect(mockPresentSuccess).toHaveBeenCalledWith('Matched 2 products.');
+it('re-seeds a reopen from the host draft overlaid on the display names', () => {
+  renderDialog({ names: { u1: 'shower curtain rings' } });
+  expect(
+    (screen.getByTestId('clarify-input-u1') as HTMLInputElement).value,
+  ).toBe('shower curtain rings');
+  // Lines absent from the draft fall back to their display name.
+  expect(
+    (screen.getByTestId('rename-input-c1') as HTMLInputElement).value,
+  ).toBe('Organic Bananas');
 });
 
-it('toasts "matched X of Y" on a partial match', async () => {
-  mockClarifyProducts.mockResolvedValue({
-    receipt: updatedReceipt,
-    results: [
-      { id: 'u1', prod: 'facial tissue' },
-      { id: 'u2', prod: null },
-    ],
+it('never re-seeds on the prop echo while open (typing survives)', () => {
+  const { view } = renderDialog();
+  fireEvent.change(screen.getByTestId('clarify-input-u1'), {
+    target: { value: 'shower cu' },
   });
-  renderDialog();
-  await act(async () => {
-    fireEvent.click(screen.getByTestId('save-btn'));
-  });
-  expect(mockPresentSuccess).toHaveBeenCalledWith(
-    'Matched 1 of 2. The other names were saved - try different words.',
-  );
-});
-
-it('toasts honestly when nothing matched (names still saved)', async () => {
-  mockClarifyProducts.mockResolvedValue({
-    receipt: updatedReceipt,
-    results: [
-      { id: 'u1', prod: null },
-      { id: 'u2', prod: null },
-    ],
-  });
-  renderDialog();
-  await act(async () => {
-    fireEvent.click(screen.getByTestId('save-btn'));
-  });
-  expect(mockPresentInfo).toHaveBeenCalledWith(
-    "Couldn't match these to known products yet. The names were saved - try different words.",
-  );
-});
-
-it('reads as a plain rename dialog (no clarify group) when every product is recognized', () => {
-  render(
+  // The host holds the draft and echoes it back down as `names`.
+  view.rerender(
     <ClarifyProductsDialog
       isOpen
       onClose={vi.fn()}
-      budgetId="b1"
-      receipt={receipt}
-      lines={[
-        line({ id: 'c1', nm: 'Organic Bananas', prod: 'bananas' }),
-        line({ id: 'c2', nm: 'Whole Milk', prod: 'milk' }),
-      ]}
-      onSaved={vi.fn()}
+      lines={LINES}
+      names={{ u1: 'shower cu', u2: 'UNKNOWN 12CT', c1: 'Organic Bananas' }}
+      onNamesChange={vi.fn()}
     />,
   );
+  expect(
+    (screen.getByTestId('clarify-input-u1') as HTMLInputElement).value,
+  ).toBe('shower cu');
+});
+
+it('reads as a plain rename dialog (no clarify group) when every product is recognized', () => {
+  renderDialog({
+    lines: [
+      line({ id: 'c1', nm: 'Organic Bananas', prod: 'bananas' }),
+      line({ id: 'c2', nm: 'Whole Milk', prod: 'milk' }),
+    ],
+  });
   // Broadened entry point: a fully-recognized receipt still opens the dialog,
   // which drops Group 1 and reframes as a rename.
   expect(screen.getByRole('heading').textContent).toBe('Rename Products');
@@ -248,25 +179,4 @@ it('reads as a plain rename dialog (no clarify group) when every product is reco
   expect(screen.queryByTestId('clarify-input-c1')).toBeNull();
   expect(screen.getByTestId('rename-input-c1')).toBeTruthy();
   expect(screen.getByTestId('rename-input-c2')).toBeTruthy();
-});
-
-it('save with nothing to submit just closes (no API call)', async () => {
-  const onSaved = vi.fn();
-  const onClose = vi.fn();
-  render(
-    <ClarifyProductsDialog
-      isOpen
-      onClose={onClose}
-      budgetId="b1"
-      receipt={receipt}
-      lines={[line({ id: 'c1', nm: 'Organic Bananas', prod: 'bananas' })]}
-      onSaved={onSaved}
-    />,
-  );
-  await act(async () => {
-    fireEvent.click(screen.getByTestId('save-btn'));
-  });
-  expect(mockClarifyProducts).not.toHaveBeenCalled();
-  expect(onSaved).not.toHaveBeenCalled();
-  expect(onClose).toHaveBeenCalled();
 });

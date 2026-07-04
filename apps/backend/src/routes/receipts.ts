@@ -1138,7 +1138,7 @@ receiptsApp.patch(
   },
 );
 
-// PUT /api/budgets/:budgetId/receipts/:receiptId/lines - Itemize dialog save
+// PUT /api/budgets/:budgetId/receipts/:receiptId/lines - line-items editor save
 receiptsApp.put(
   '/budgets/:budgetId/receipts/:receiptId/lines',
   requireBudgetAccess('edit'),
@@ -1258,6 +1258,36 @@ receiptsApp.post(
       if (error instanceof HTTPException) throw error; // AI budget 429s
       console.error('[Receipts] Clarify products failed:', error);
       return c.json({ error: 'Failed to clarify products' }, 500);
+    }
+  },
+);
+
+// POST /api/budgets/:budgetId/receipts/:receiptId/mark-reviewed - the review
+// page's Save on a receipt with nothing to correct: the user looked at the
+// parse and it was right. Clears needs_review WITHOUT marking user_corrected
+// (a confirmed-correct parse stays eligible for community contribution).
+// Saves that DO change something clear the flag in their own mutations.
+receiptsApp.post(
+  '/budgets/:budgetId/receipts/:receiptId{[0-9a-fA-F-]{36}}/mark-reviewed',
+  requireBudgetAccess('edit'),
+  async (c) => {
+    const budgetId = c.req.param('budgetId');
+    const receiptId = c.req.param('receiptId');
+    const pgUserId = c.get('pgUserId') as string;
+    const options = getRepositoryOptions(c);
+    const receiptRepository = createReceiptRepository(options);
+
+    try {
+      const updated = await receiptRepository.markReviewed(
+        pgUserId,
+        budgetId,
+        receiptId,
+      );
+      if (!updated) return c.json({ error: 'Receipt not found' }, 404);
+      return c.json({ receipt: updated });
+    } catch (error) {
+      console.error('[Receipts] Mark reviewed failed:', error);
+      return c.json({ error: 'Failed to mark the receipt reviewed' }, 500);
     }
   },
 );

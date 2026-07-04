@@ -115,7 +115,7 @@ export function buildParseMessages(
     'You extract structured data from retail receipts (a photo, a scanned image, or a PDF document).',
     'Return ONLY the JSON object described by the schema. Rules:',
     '- All money fields are integer CENTS (e.g. $3.48 -> 348), never decimals of dollars.',
-    '- rawText is the line EXACTLY as printed; name is your readable expansion.',
+    '- rawText is the line EXACTLY as printed. name is the human-readable product name you derive from it: expand receipt shorthand into full words with normal capitalization (e.g. "GV 2% MLK GAL" -> "Great Value 2% Milk, 1 Gallon", "KLX FCL TISS 4X" -> "Kleenex Facial Tissue, 4 Pack") and drop UPC/PLU digits, taxability codes, and prices. Never echo the printed abbreviation as the name; when you cannot tell what a line is, set name null.',
     `- canonicalProduct MUST be one of this taxonomy (or "other"): ${taxonomyPromptBlock()}`,
     '- Reduction lines (a discount, coupon, rebate, return or returned item, store credit, account or subscription credit, or a proration such as an unused-time credit): anything that REDUCES the amount owed. Set isDiscount true and totalPriceCents to the positive magnitude of the reduction. A normal purchased item is never a reduction, even a cheap one.',
     '- taxabilityCode: the printed per-line tax code (T = taxable, F = not), null when the receipt prints none.',

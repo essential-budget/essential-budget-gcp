@@ -115,7 +115,7 @@ afterEach(() => {
 });
 
 describe('useReceipts page-0 load', () => {
-  it('loads the first page on mount with reviewCount and hasMore', async () => {
+  it('loads the first page on mount with hasMore', async () => {
     mockService.queryList.mockResolvedValueOnce(result(page(50), 3));
     const { result: hook } = renderHook(() => useReceipts('b-1'));
     await flush();
@@ -127,7 +127,6 @@ describe('useReceipts page-0 load', () => {
       0,
     );
     expect(hook.current.receipts).toHaveLength(50);
-    expect(hook.current.reviewCount).toBe(3);
     expect(hook.current.hasMore).toBe(true); // a full page may have more
     expect(hook.current.isLoading).toBe(false);
     expect(hook.current.isFiltered).toBe(false);
@@ -265,7 +264,6 @@ describe('useReceipts SSE-driven refetch', () => {
     // Refetched the whole loaded range, page-aligned (ceil(80/50)*50 = 100).
     expect(mockService.queryList).toHaveBeenNthCalledWith(3, 'b-1', {}, 100, 0);
     expect(hook.current.receipts).toHaveLength(79); // a delete reflected
-    expect(hook.current.reviewCount).toBe(2);
   });
 
   it('coalesces a burst of receipt changes into a single refetch', async () => {

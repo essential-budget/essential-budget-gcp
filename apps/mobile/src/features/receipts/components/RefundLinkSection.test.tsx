@@ -39,7 +39,7 @@ vi.mock('@/core/hooks/useApiRequest', () => ({
   }),
 }));
 
-vi.mock('./ItemizeReceiptDialog', () => ({
+vi.mock('../utils/receiptMoney', () => ({
   default: () => null,
   formatCents: (n: number) => `$${(n / 100).toFixed(2)}`,
 }));
@@ -137,6 +137,7 @@ describe('RefundLinkSection', () => {
       <RefundLinkSection
         receipt={subject}
         budgetId="bud"
+        editing
         onChanged={onChanged}
       />,
     );
@@ -160,14 +161,27 @@ describe('RefundLinkSection', () => {
     );
   });
 
-  it('locks the mark-as-refund action while an edit session is open', async () => {
-    // Refund linking is an immediate mutation (like the toolbar Delete): it
-    // stays usable read-only and locks only during an edit session, whose
-    // pending Save its version bump must never collide with.
+  it('the manual actions render only inside the edit session', async () => {
+    // Read-only shows STATUS only: an unlinked purchase shows nothing here,
+    // and a linked refund shows its "Refund or credit for X" label without
+    // the Remove button. The Mark-as-refund / Remove buttons exist only in
+    // edit mode, like every other form action on the page.
     const subject = r({ id: 'sub', ver: 2, mer: 'Desk Co', tot: 3000 });
     setList([subject, original]);
 
-    render(
+    const { rerender, unmount } = render(
+      <RefundLinkSection
+        receipt={subject}
+        budgetId="bud"
+        onChanged={vi.fn()}
+      />,
+    );
+    await waitFor(() =>
+      expect(mockGetRefundSuggestion).toHaveBeenCalledWith('bud', 'sub'),
+    );
+    expect(screen.queryByTestId('refund-link-open')).toBeNull();
+
+    rerender(
       <RefundLinkSection
         receipt={subject}
         budgetId="bud"
@@ -175,14 +189,19 @@ describe('RefundLinkSection', () => {
         onChanged={vi.fn()}
       />,
     );
+    expect(screen.getByTestId('refund-link-open')).toBeTruthy();
+    unmount();
 
-    const open = screen.getByTestId('refund-link-open') as HTMLButtonElement;
-    expect(open.disabled).toBe(true);
-    fireEvent.click(open);
-    expect(screen.queryByTestId('picker-modal')).toBeNull();
-    await waitFor(() =>
-      expect(mockGetRefundSuggestion).toHaveBeenCalledWith('bud', 'sub'),
+    // Linked refund, read-only: the info line without the Remove action.
+    const linked = r({ id: 'sub2', ver: 4, adj: 'orig', tot: 3000 });
+    setList([linked, original]);
+    render(
+      <RefundLinkSection receipt={linked} budgetId="bud" onChanged={vi.fn()} />,
     );
+    expect(screen.getByTestId('refund-for-label').textContent).toContain(
+      'Desk Co',
+    );
+    expect(screen.queryByTestId('refund-unlink')).toBeNull();
   });
 
   it('the picker excludes self, existing refunds, and other currencies', async () => {
@@ -198,6 +217,7 @@ describe('RefundLinkSection', () => {
       <RefundLinkSection
         receipt={subject}
         budgetId="bud"
+        editing
         onChanged={vi.fn()}
       />,
     );
@@ -218,6 +238,7 @@ describe('RefundLinkSection', () => {
       <RefundLinkSection
         receipt={subject}
         budgetId="bud"
+        editing
         onChanged={onChanged}
       />,
     );
@@ -308,8 +329,9 @@ describe('RefundLinkSection', () => {
     await waitFor(() =>
       expect(screen.queryByTestId('refund-suggestion-banner')).toBeNull(),
     );
-    // The manual path stays; nothing was linked.
-    expect(screen.getByTestId('refund-link-open')).toBeTruthy();
+    // Nothing was linked; the manual path lives in edit mode, so read-only
+    // shows no Mark-as-refund either.
+    expect(screen.queryByTestId('refund-link-open')).toBeNull();
     expect(mockSetAdjusts).not.toHaveBeenCalled();
   });
 

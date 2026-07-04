@@ -15,7 +15,8 @@
  * Delete sits last in the toolbar, usable from the read-only view and
  * disabled while editing (deleting never competes with an edit session); the
  * single toolbar Save persists the field edits, any drafted line-item edits
- * (the Itemize dialog is a draft editor with no save of its own), any drafted
+ * (the inline line-items editor is a draft editor with no save of its own),
+ * any drafted
  * mapping picks (map/move/bulk/AI picks are drafts too - nothing writes until
  * Save), AND posts the itemized split together, then STAYS on the page so the
  * user sees it land as "Added to
@@ -111,6 +112,11 @@ const ReceiptDetailPage: React.FC = () => {
   // split's commit-readiness. Together they drive Save enablement + the guard.
   const [fieldsDirty, setFieldsDirty] = useState(false);
   const [assoc, setAssoc] = useState<AssociationCommitState>(INITIAL_ASSOC);
+  // Whether the receipt still carries the parse's needs-review flag. It keeps
+  // Save offered even with nothing else to persist: saving an untouched
+  // needs-review receipt IS the review ("everything is right"), and clears
+  // the flag (and the Receipts page's yellow review chip) via the save.
+  const [needsReview, setNeedsReview] = useState(false);
   const [showDelete, setShowDelete] = useState(false);
 
   // A new receipt on a reused page instance starts read-only again. Skip the
@@ -130,6 +136,11 @@ const ReceiptDetailPage: React.FC = () => {
   const handleParseFailedChange = useCallback((failed: boolean) => {
     if (failed) setEditing(true);
   }, []);
+
+  // The clarify/rename dialog's first name edit while the page is read-only:
+  // pull the page into its single edit session so the draft is cancelable
+  // (undo arrow) and guarded (discard prompt) like every other draft.
+  const handleRequestEditing = useCallback(() => setEditing(true), []);
 
   // Clarify-products re-pointed line canonicals: the split preview is computed
   // from them, so refresh it (pending draft picks stay overlaid).
@@ -151,7 +162,10 @@ const ReceiptDetailPage: React.FC = () => {
     const wasPosted = assoc.posted;
     setSaving(true);
     try {
-      if (fieldsDirty) await contentRef.current?.save();
+      // Unconditional: save() no-ops each of its steps when clean, and on a
+      // needs-review receipt with nothing else to persist it still marks the
+      // review saved (clearing the flag).
+      await contentRef.current?.save();
       const posted = (await assocRef.current?.commit()) ?? false;
       presentSuccess(
         posted
@@ -170,14 +184,16 @@ const ReceiptDetailPage: React.FC = () => {
     } finally {
       setSaving(false);
     }
-  }, [fieldsDirty, assoc.posted, presentSuccess, presentError]);
+  }, [assoc.posted, presentSuccess, presentError]);
 
   // Save is offered once loaded and enabled whenever there is ANYTHING to
-  // persist: edited fields (which include drafted line-item edits), drafted
-  // mapping picks (savable even while the split is not postable yet, so
-  // partial mapping progress is never trapped), or a postable split.
+  // persist: edited fields (which include drafted line-item and rename
+  // edits), drafted mapping picks (savable even while the split is not
+  // postable yet, so partial mapping progress is never trapped), a postable
+  // split, or an un-reviewed receipt (saving it as-is marks it reviewed).
   const canSave =
-    !saving && (fieldsDirty || assoc.hasDrafts || assoc.canCommit);
+    !saving &&
+    (fieldsDirty || assoc.hasDrafts || assoc.canCommit || needsReview);
 
   // Anything the user would ACTUALLY lose by leaving now: edited fields (incl.
   // line drafts), drafted mapping picks, or split changes they made this
@@ -335,6 +351,8 @@ const ReceiptDetailPage: React.FC = () => {
             onDirtyChange={setFieldsDirty}
             onParseFailedChange={handleParseFailedChange}
             onProductsClarified={handleProductsClarified}
+            onNeedsReviewChange={setNeedsReview}
+            onRequestEditing={handleRequestEditing}
           />
           <ReceiptAssociation
             ref={assocRef}

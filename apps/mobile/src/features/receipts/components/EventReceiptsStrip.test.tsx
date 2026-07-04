@@ -49,7 +49,7 @@ vi.mock('../services/ReceiptApiService', () => ({
     receiptsChanged$: mockReceiptsChanged,
   },
 }));
-vi.mock('./ItemizeReceiptDialog', () => ({
+vi.mock('../utils/receiptMoney', () => ({
   formatCents: (cents?: number) => `$${((cents ?? 0) / 100).toFixed(2)}`,
 }));
 vi.mock('@/core/components/Icon', () => ({

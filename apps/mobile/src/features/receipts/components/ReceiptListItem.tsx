@@ -1,7 +1,7 @@
 /**
  * One receipt row (receipt plan 1, 7.4): merchant, date, total, thumbnail,
  * parse-state indicator, item-count chip ("12 items" / "Not itemized"),
- * attachment badge (attached / resolved / unattached), review badge.
+ * attachment badge (attached / resolved / unattached).
  * Rendered from list data only - zero extra fetches per row except the
  * lazily loaded thumbnail object URL.
  */
@@ -12,7 +12,7 @@ import { chevronForwardOutline } from 'ionicons/icons';
 import { IconButton } from '@/core/components/IconButton';
 import type { Receipt } from '@my-eb-app/shared/schemas/budget-tracker';
 import { receiptApiService } from '../services/ReceiptApiService';
-import { formatCents } from './ItemizeReceiptDialog';
+import { formatCents } from '../utils/receiptMoney';
 import '../receipts.scss';
 
 export type ReceiptAttachmentState = 'resolved' | 'attached' | 'unattached';
@@ -129,15 +129,6 @@ const ReceiptListItem: React.FC<ReceiptListItemProps> = ({
               data-testid="badge-duplicate"
             >
               Possible duplicate
-            </IonBadge>
-          )}
-          {receipt.pst === 'C' && receipt.review && !receipt.dupeOf && (
-            <IonBadge
-              color="warning"
-              className="receipt-badge"
-              data-testid="badge-review"
-            >
-              Review
             </IonBadge>
           )}
           {/* The default "Not linked" state carries no Ionic color so the muted

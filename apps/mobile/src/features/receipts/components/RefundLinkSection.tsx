@@ -26,7 +26,7 @@ import {
   receiptApiService,
   type RefundSuggestion,
 } from '../services/ReceiptApiService';
-import { formatCents } from './ItemizeReceiptDialog';
+import { formatCents } from '../utils/receiptMoney';
 import '../receipts.scss';
 
 interface RefundLinkSectionProps {
@@ -34,11 +34,12 @@ interface RefundLinkSectionProps {
   budgetId: string;
   onChanged: (receipt: Receipt) => void;
   /**
-   * The host page's edit-mode flag. Refund link/unlink are IMMEDIATE
-   * mutations (not drafts), so - like the toolbar Delete - they stay usable
-   * from the read-only view and lock only WHILE an edit session is open:
-   * they bump the receipt version, which must never collide with the pending
-   * combined Save.
+   * The host page's edit-mode flag. The manual actions (Mark as refund,
+   * Remove) render only inside the edit session, like every other form
+   * action; read-only shows just the "Refund or credit for X" status. The
+   * matcher's suggestion banner stays a one-tap confirm in both modes. The
+   * mutations are immediate (not drafts) and report the bumped version back
+   * via onChanged, so a pending combined Save always uses the fresh version.
    */
   editing?: boolean;
 }
@@ -172,16 +173,17 @@ const RefundLinkSection: React.FC<RefundLinkSectionProps> = ({
               year only.
             </IonNote>
           </IonLabel>
-          <IonButton
-            slot="end"
-            size="small"
-            fill="clear"
-            disabled={editing}
-            onClick={() => void link(null)}
-            data-testid="refund-unlink"
-          >
-            Remove
-          </IonButton>
+          {editing && (
+            <IonButton
+              slot="end"
+              size="small"
+              fill="clear"
+              onClick={() => void link(null)}
+              data-testid="refund-unlink"
+            >
+              Remove
+            </IonButton>
+          )}
         </IonItem>
       ) : (
         <>
@@ -208,7 +210,6 @@ const RefundLinkSection: React.FC<RefundLinkSectionProps> = ({
                 slot="end"
                 size="small"
                 className="receipt-link-action"
-                disabled={editing}
                 onClick={() => void link(suggestion.originalId)}
                 data-testid="refund-suggestion-apply"
               >
@@ -229,21 +230,23 @@ const RefundLinkSection: React.FC<RefundLinkSectionProps> = ({
               above (a plain flex row, size="small" fill="outline", no width
               class), so the two actions read as one consistent set: same size,
               font, and right edge. An IonItem slot here rendered the button at a
-              different height/width and broke that match. */}
-          <div className="receipt-review__row">
-            <span>
-              Is this a refund, return, or credit for an earlier purchase?
-            </span>
-            <IonButton
-              size="small"
-              fill="outline"
-              disabled={editing}
-              onClick={() => setPickerOpen(true)}
-              data-testid="refund-link-open"
-            >
-              Mark as refund
-            </IonButton>
-          </div>
+              different height/width and broke that match. Edit-mode only, like
+              Itemize: an unlinked purchase shows nothing in the read-only view. */}
+          {editing && (
+            <div className="receipt-review__row">
+              <span>
+                Is this a refund, return, or credit for an earlier purchase?
+              </span>
+              <IonButton
+                size="small"
+                fill="outline"
+                onClick={() => setPickerOpen(true)}
+                data-testid="refund-link-open"
+              >
+                Mark as refund
+              </IonButton>
+            </div>
+          )}
         </>
       )}
 

@@ -29,6 +29,7 @@ const {
   mockDelete,
   locationState,
   parseFailedRef,
+  needsReviewRef,
   assocStateRef,
   fieldsDirtyRef,
 } = vi.hoisted(() => ({
@@ -44,6 +45,7 @@ const {
   mockDelete: vi.fn(),
   locationState: { search: '' },
   parseFailedRef: { current: false },
+  needsReviewRef: { current: false },
   assocStateRef: {
     current: {
       itemized: false,
@@ -172,6 +174,8 @@ vi.mock('../components/ReceiptReviewContent', () => ({
         onLoadedChange,
         onDirtyChange,
         onParseFailedChange,
+        onNeedsReviewChange,
+        onRequestEditing,
         onDone,
         editing,
       }: any,
@@ -185,14 +189,24 @@ vi.mock('../components/ReceiptReviewContent', () => ({
         onLoadedChange?.(true);
         onDirtyChange?.(fieldsDirtyRef.current);
         onParseFailedChange?.(parseFailedRef.current);
-      }, [onLoadedChange, onDirtyChange, onParseFailedChange]);
+        onNeedsReviewChange?.(needsReviewRef.current);
+      }, [
+        onLoadedChange,
+        onDirtyChange,
+        onParseFailedChange,
+        onNeedsReviewChange,
+      ]);
       return (
-        <div
-          data-testid="review-content"
-          data-editing={String(!!editing)}
-          onClick={onDone}
-        >
-          content
+        <div data-testid="review-content" data-editing={String(!!editing)}>
+          <button data-testid="review-content-done" onClick={onDone}>
+            done
+          </button>
+          <button
+            data-testid="review-request-editing"
+            onClick={onRequestEditing}
+          >
+            request editing
+          </button>
         </div>
       );
     },
@@ -204,9 +218,11 @@ import ReceiptDetailPage from './ReceiptDetailPage';
 /** Set the children's reported state for the next render. */
 function setState(opts: {
   fieldsDirty?: boolean;
+  needsReview?: boolean;
   assoc?: Partial<typeof assocStateRef.current>;
 }) {
   fieldsDirtyRef.current = opts.fieldsDirty ?? false;
+  needsReviewRef.current = opts.needsReview ?? false;
   assocStateRef.current = {
     itemized: false,
     unmappedCount: 0,
@@ -319,10 +335,52 @@ it('Save with no field edits posts only the split', async () => {
   await act(async () => {
     fireEvent.click(save);
   });
-  expect(mockSave).not.toHaveBeenCalled(); // fields were clean
+  // save() is invoked unconditionally (it no-ops internally when clean, and
+  // owns the mark-reviewed step), then the split posts.
+  expect(mockSave).toHaveBeenCalled();
   expect(mockCommit).toHaveBeenCalled();
   expect(mockPresentSuccess).toHaveBeenCalledWith(
     'Receipt added to your budget.',
+  );
+});
+
+it('a needs-review receipt keeps Save enabled with nothing else to persist', async () => {
+  // Saving it as-is IS the review: save() marks it reviewed and the yellow
+  // review chip clears. Without this, an untouched flagged receipt had no way
+  // to leave the review queue.
+  setState({ needsReview: true });
+  render(<ReceiptDetailPage />);
+  const save = await screen.findByTestId('receipt-detail-save');
+  await waitFor(() => expect(save.hasAttribute('disabled')).toBe(false));
+  await act(async () => {
+    fireEvent.click(save);
+  });
+  expect(mockSave).toHaveBeenCalled();
+  expect(mockPresentSuccess).toHaveBeenCalledWith('Receipt saved.');
+});
+
+it('Back does NOT prompt on an untouched needs-review receipt (nothing to lose)', async () => {
+  setState({ needsReview: true });
+  render(<ReceiptDetailPage />);
+  await screen.findByTestId('receipt-detail-save');
+  await act(async () => {
+    fireEvent.click(screen.getByLabelText('Back to receipts'));
+  });
+  expect(mockPresentAlert).not.toHaveBeenCalled();
+  expect(mockGoBack).toHaveBeenCalled();
+});
+
+it('the review body can pull the page into edit mode (clarify draft typing)', async () => {
+  render(<ReceiptDetailPage />);
+  await screen.findByTestId('receipt-detail-save');
+  expect(
+    screen.getByTestId('review-content').getAttribute('data-editing'),
+  ).toBe('false');
+  fireEvent.click(screen.getByTestId('review-request-editing'));
+  await waitFor(() =>
+    expect(
+      screen.getByTestId('review-content').getAttribute('data-editing'),
+    ).toBe('true'),
   );
 });
 

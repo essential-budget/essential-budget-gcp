@@ -29,7 +29,7 @@ import { useBudgetPermission } from '@/features/budget-tracker/hooks/useBudgetPe
 import type { Receipt } from '@my-eb-app/shared/schemas/budget-tracker';
 import { receiptApiService } from '../services/ReceiptApiService';
 import { useReceiptCapture } from '../hooks/useReceiptCapture';
-import { formatCents } from './ItemizeReceiptDialog';
+import { formatCents } from '../utils/receiptMoney';
 import '../receipts.scss';
 
 /**

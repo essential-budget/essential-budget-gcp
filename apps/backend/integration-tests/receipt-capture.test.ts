@@ -416,6 +416,144 @@ describe('user edits', () => {
     expect(lines.map((l) => l.raw)).toEqual(['NEW A', 'NEW B']);
     expect(lines[0].ded).toBe(true);
   });
+
+  // Every save from the review page IS the review: each corrective mutation
+  // clears the flag itself, so the yellow "needs review" chip cannot outlive
+  // the user's engagement with the receipt.
+  test('replaceLineItems clears the review flag', async () => {
+    const receipt = await createPending();
+    await repo().completeParse(
+      userId,
+      budgetId,
+      receipt.id,
+      {
+        mer: 'Walmart',
+        merN: 'WALMART',
+        dt: '2026-06-08',
+        tot: 100,
+        model: 'test',
+        conf: 0.5,
+        fp: `fp-lines-review-${RUN_ID}`,
+        review: true,
+      },
+      [{ line: 1, raw: 'OLD LINE', tot: 100 }],
+    );
+
+    const updated = await repo().replaceLineItems(
+      userId,
+      budgetId,
+      receipt.id,
+      [{ line: 1, raw: 'NEW LINE', tot: 200 }],
+    );
+    expect(updated!.review).toBe(false);
+    expect(updated!.corrected).toBe(true);
+  });
+
+  test('clarifyLineProducts renames + re-points, clears review, marks corrected', async () => {
+    const receipt = await createPending();
+    await repo().completeParse(
+      userId,
+      budgetId,
+      receipt.id,
+      {
+        mer: 'Walmart',
+        merN: 'WALMART',
+        dt: '2026-06-08',
+        tot: 100,
+        model: 'test',
+        conf: 0.5,
+        fp: `fp-clarify-${RUN_ID}`,
+        review: true,
+      },
+      [{ line: 1, raw: 'MISC ITEM', tot: 100, prod: 'other' }],
+    );
+    const [line] = await repo().getLineItems(userId, budgetId, receipt.id);
+
+    const updated = await repo().clarifyLineProducts(
+      userId,
+      budgetId,
+      receipt.id,
+      [{ id: line.id, nm: 'shower curtain rings', prod: 'curtain rings' }],
+    );
+    expect(updated!.review).toBe(false);
+    expect(updated!.corrected).toBe(true);
+    const [after] = await repo().getLineItems(userId, budgetId, receipt.id);
+    expect(after.nm).toBe('shower curtain rings');
+    expect(after.prod).toBe('curtain rings');
+  });
+
+  test('markReviewed clears the flag WITHOUT marking corrected; idempotent', async () => {
+    const receipt = await createPending();
+    await repo().completeParse(
+      userId,
+      budgetId,
+      receipt.id,
+      {
+        mer: 'Walmart',
+        merN: 'WALMART',
+        dt: '2026-06-08',
+        tot: 100,
+        model: 'test',
+        conf: 0.5,
+        fp: `fp-reviewed-${RUN_ID}`,
+        review: true,
+      },
+      [],
+    );
+
+    const reviewed = await repo().markReviewed(userId, budgetId, receipt.id);
+    expect(reviewed!.review).toBe(false);
+    // The parse was RIGHT - a mere "looks good" must not exclude the receipt
+    // from community contribution the way a correction does.
+    expect(reviewed!.corrected).toBe(false);
+    expect(reviewed!.ver).toBe(3); // create(1) -> complete(2) -> reviewed(3)
+
+    // Second call: nothing to clear; returns the row unchanged (no bump).
+    const again = await repo().markReviewed(userId, budgetId, receipt.id);
+    expect(again!.review).toBe(false);
+    expect(again!.ver).toBe(3);
+  });
+
+  test('markReviewed denies read-only members (RLS)', async () => {
+    const receipt = await createPending();
+    await repo().completeParse(
+      userId,
+      budgetId,
+      receipt.id,
+      {
+        mer: 'Walmart',
+        merN: 'WALMART',
+        dt: '2026-06-08',
+        tot: 100,
+        model: 'test',
+        conf: 0.5,
+        fp: `fp-reviewed-rls-${RUN_ID}`,
+        review: true,
+      },
+      [],
+    );
+    const readerId = randomUUID();
+    await sql`
+      INSERT INTO users (id, firebase_uid, email)
+      VALUES (${readerId}, ${FIREBASE_UID(readerId)}, ${`receipt-reader-${RUN_ID}@example.com`})
+    `;
+    await sql`
+      INSERT INTO budget_access (budget_id, shared_with_user_id, shared_with_email, permission, accepted_at)
+      VALUES (${budgetId}, ${readerId}, ${`receipt-reader-${RUN_ID}@example.com`}, 'view', NOW())
+    `;
+    try {
+      const denied = await createReceiptRepository({
+        firebaseUid: FIREBASE_UID(readerId),
+      }).markReviewed(readerId, budgetId, receipt.id);
+      // The UPDATE is blocked; the read-only fallback still sees the row, so
+      // the flag must be untouched.
+      expect(denied!.review).toBe(true);
+      const row = await repo().findById(userId, budgetId, receipt.id);
+      expect(row!.review).toBe(true);
+    } finally {
+      await sql`DELETE FROM users WHERE id = ${readerId}`;
+    }
+  });
 });
 
 describe('long receipts (multi-segment)', () => {

@@ -914,6 +914,26 @@ export class ReceiptApiService {
   }
 
   /**
+   * Clear the needs-review flag with no correction: the user looked at the
+   * parse from the review page and saved it as-is. Idempotent; never marks
+   * the receipt user-corrected.
+   */
+  async markReviewed(
+    budgetId: string,
+    receiptId: string,
+    opts?: ApiCallOptions,
+  ): Promise<Receipt> {
+    const response = await this.apiClient.request<{ receipt: Receipt }>(
+      'POST',
+      `/api/budgets/${budgetId}/receipts/${receiptId}/mark-reviewed`,
+      undefined,
+      { correlationId: opts?.correlationId },
+    );
+    this.mergeFull(response.receipt);
+    return response.receipt;
+  }
+
+  /**
    * Plan 5 (R1/R5): mark this receipt as a refund/credit for `adj` (the
    * original it adjusts), or unlink with `adj = null`. The tax report nets at
    * query time; the changed row comes back to merge + confirm over SSE.

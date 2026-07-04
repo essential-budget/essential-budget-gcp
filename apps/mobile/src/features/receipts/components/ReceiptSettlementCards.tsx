@@ -20,7 +20,7 @@ import {
   receiptApiService,
   type ReceiptSettlementCandidate,
 } from '../services/ReceiptApiService';
-import { formatCents } from './ItemizeReceiptDialog';
+import { formatCents } from '../utils/receiptMoney';
 import '../receipts.scss';
 
 interface ReceiptSettlementCardsProps {

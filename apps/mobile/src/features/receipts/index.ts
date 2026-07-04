@@ -4,7 +4,6 @@
  */
 
 export { default as ReceiptsPage } from './pages/ReceiptsPage';
-export { default as ItemizeReceiptDialog } from './components/ItemizeReceiptDialog';
 export { default as ReceiptListItem } from './components/ReceiptListItem';
 export { attachmentState } from './components/ReceiptListItem';
 export { useReceipts } from './hooks/useReceipts';

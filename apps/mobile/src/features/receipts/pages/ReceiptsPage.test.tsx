@@ -1,7 +1,7 @@
 /**
- * ReceiptsPage navigation (slice 5a): opening a receipt from the list row, and
- * jumping to the first needs-review receipt via the review chip, both navigate
- * to the full-page receipt detail route (replacing the old in-place modal open).
+ * ReceiptsPage navigation (slice 5a): opening a receipt from the list row
+ * navigates to the full-page receipt detail route (replacing the old in-place
+ * modal open).
  */
 
 import React from 'react';
@@ -26,10 +26,8 @@ const {
   receiptsState: {
     current: {
       receipts: [],
-      reviewCount: 0,
     } as {
       receipts: Array<Record<string, unknown>>;
-      reviewCount: number;
       isLoading?: boolean;
       error?: string | null;
     },
@@ -54,7 +52,6 @@ vi.mock('@/core/hooks/useNavigation', () => ({
 vi.mock('../hooks/useReceipts', () => ({
   useReceipts: () => ({
     receipts: receiptsState.current.receipts,
-    reviewCount: receiptsState.current.reviewCount,
     isLoading: receiptsState.current.isLoading ?? false,
     error: receiptsState.current.error ?? null,
     hasMore: false,
@@ -188,7 +185,7 @@ const detailPath = (id: string) => `/tracker/budget/b1/receipts/${id}`;
 beforeEach(() => {
   mockNavigate.mockReset();
   mockReload.mockReset();
-  receiptsState.current = { receipts: [], reviewCount: 0 };
+  receiptsState.current = { receipts: [] };
   mockPrepareReceiptFiles.mockReset().mockResolvedValue([]);
   quotaState.current = {
     limit: null,
@@ -207,7 +204,7 @@ const dropFile = () => {
 };
 
 it('shows the loading spinner (not a blank list) during the initial load', () => {
-  receiptsState.current = { receipts: [], reviewCount: 0, isLoading: true };
+  receiptsState.current = { receipts: [], isLoading: true };
   render(<ReceiptsPage />);
   expect(screen.getByTestId('receipts-loading')).toBeTruthy();
   // Neither the empty-state nor an empty bare list renders while loading.
@@ -217,7 +214,6 @@ it('shows the loading spinner (not a blank list) during the initial load', () =>
 it('shows the error with a Try again retry when the list failed with nothing loaded', () => {
   receiptsState.current = {
     receipts: [],
-    reviewCount: 0,
     error: 'Failed to load receipts',
   };
   render(<ReceiptsPage />);
@@ -228,7 +224,7 @@ it('shows the error with a Try again retry when the list failed with nothing loa
 });
 
 it('shows the empty message only when loaded and error-free', () => {
-  receiptsState.current = { receipts: [], reviewCount: 0 };
+  receiptsState.current = { receipts: [] };
   render(<ReceiptsPage />);
   expect(screen.getByTestId('empty')).toBeTruthy();
   expect(screen.queryByTestId('receipts-loading')).toBeNull();
@@ -237,24 +233,10 @@ it('shows the empty message only when loaded and error-free', () => {
 it('navigates to the receipt detail page when a list row is tapped', () => {
   receiptsState.current = {
     receipts: [{ id: 'r1', pst: 'C', review: false, ver: 1 }],
-    reviewCount: 0,
   };
   render(<ReceiptsPage />);
   fireEvent.click(screen.getByTestId('row-r1'));
   expect(mockNavigate).toHaveBeenCalledWith(detailPath('r1'));
-});
-
-it('navigates to the first needs-review receipt when the review chip is tapped', () => {
-  receiptsState.current = {
-    receipts: [
-      { id: 'r1', pst: 'C', review: false, ver: 1 },
-      { id: 'r2', pst: 'C', review: true, ver: 1 },
-    ],
-    reviewCount: 1,
-  };
-  render(<ReceiptsPage />);
-  fireEvent.click(screen.getByTestId('review-chip'));
-  expect(mockNavigate).toHaveBeenCalledWith(detailPath('r2'));
 });
 
 it('prepares a file dropped onto the page for upload', async () => {

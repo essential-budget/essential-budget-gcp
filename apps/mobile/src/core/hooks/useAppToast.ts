@@ -15,6 +15,82 @@ const apiErrorHandler = new ApiErrorHandler();
 export const APP_TOAST_POSITION = 'top' as const;
 export const APP_TOAST_CSS_CLASS = 'app-toast-top-left';
 
+// ============================================================================
+// Toast stacking
+// ============================================================================
+//
+// Every Ionic toast is its own fixed overlay anchored at the same spot, so
+// simultaneous toasts render on top of each other. Stacking is retrofitted
+// here: each open app toast gets a translateY offset (a CSS var the class in
+// global.scss applies to the overlay host) equal to the summed heights of the
+// toasts above it. Offsets are recomputed when any toast presents or
+// dismisses, so the stack collapses upward as toasts expire. Declarative
+// <IonToast> instances participate too: the document-level listeners fire on
+// THEIR lifecycle events as well, as long as they carry APP_TOAST_CSS_CLASS.
+
+/** Vertical gap between stacked toasts, in px. */
+const TOAST_STACK_GAP = 8;
+
+/** CSS var read by ion-toast.app-toast-top-left in global.scss. */
+export const TOAST_STACK_OFFSET_VAR = '--app-toast-stack-offset';
+
+/**
+ * Pure offset math: given the rendered heights of the open toasts in display
+ * order, the translateY each should get. A zero-height entry (not yet
+ * measurable) occupies no slot, so followers do not leave a hole for it.
+ */
+export function computeToastStackOffsets(heights: number[]): number[] {
+  const offsets: number[] = [];
+  let offset = 0;
+  for (const height of heights) {
+    offsets.push(offset);
+    if (height > 0) offset += height + TOAST_STACK_GAP;
+  }
+  return offsets;
+}
+
+/** The open (not dismissing) app toasts, in presentation (DOM) order. */
+function openAppToasts(): HTMLElement[] {
+  return Array.from(
+    document.querySelectorAll<HTMLElement>(`ion-toast.${APP_TOAST_CSS_CLASS}`),
+  ).filter((el) => el.isConnected && !el.classList.contains('overlay-hidden'));
+}
+
+/** A toast's rendered height (the positioned wrapper inside its shadow root). */
+function toastHeight(el: HTMLElement): number {
+  const wrapper = el.shadowRoot?.querySelector('.toast-wrapper');
+  return wrapper ? wrapper.getBoundingClientRect().height : 0;
+}
+
+function restackAppToasts(): void {
+  const toasts = openAppToasts();
+  const offsets = computeToastStackOffsets(toasts.map(toastHeight));
+  toasts.forEach((el, i) => {
+    el.style.setProperty(TOAST_STACK_OFFSET_VAR, `${offsets[i]}px`);
+  });
+}
+
+/** The offset a NEW toast should open at: below everything already open. */
+function nextToastStackOffset(): number {
+  const heights = openAppToasts().map(toastHeight);
+  const offsets = computeToastStackOffsets([...heights, 0]);
+  return offsets[offsets.length - 1];
+}
+
+// One document-level listener pair keeps the stack packed. Ionic lifecycle
+// events are composed and bubble, so this covers imperative AND declarative
+// toasts. The dismissed element is torn down right after its event, so the
+// recompute waits a frame to see the post-teardown DOM.
+let stackListenersInstalled = false;
+function ensureToastStackListeners(): void {
+  if (stackListenersInstalled || typeof document === 'undefined') return;
+  stackListenersInstalled = true;
+  document.addEventListener('ionToastDidPresent', () => restackAppToasts());
+  document.addEventListener('ionToastDidDismiss', () => {
+    requestAnimationFrame(restackAppToasts);
+  });
+}
+
 /**
  * Format error message with optional context.
  * Produces: "Failed to {context}: {message}" or just "{message}"
@@ -66,6 +142,7 @@ function extractMessage(errorOrMessage: unknown): string {
  */
 export function useAppToast() {
   const [presentIonToast, dismissIonToast] = useIonToast();
+  ensureToastStackListeners();
 
   const present = useCallback(
     (
@@ -73,7 +150,7 @@ export function useAppToast() {
         cssClass?: string;
       },
     ) => {
-      const { cssClass, buttons, ...rest } = options;
+      const { cssClass, buttons, htmlAttributes, ...rest } = options;
       // Add X close button if no buttons provided, or append to existing buttons
       const closeButton = { text: '✕', role: 'cancel' };
       const toastButtons = buttons ? [...buttons, closeButton] : [closeButton];
@@ -84,6 +161,18 @@ export function useAppToast() {
         position: APP_TOAST_POSITION,
         cssClass: `${APP_TOAST_CSS_CLASS} ${cssClass || ''}`.trim(),
         duration: options.duration ?? 3000,
+        // Open already slotted below the toasts on screen, so the entry
+        // animation never plays on top of them (the did-present restack is
+        // then a no-op correction).
+        htmlAttributes: {
+          ...htmlAttributes,
+          style: [
+            (htmlAttributes as Record<string, unknown> | undefined)?.style,
+            `${TOAST_STACK_OFFSET_VAR}: ${nextToastStackOffset()}px`,
+          ]
+            .filter(Boolean)
+            .join('; '),
+        },
       });
     },
     [presentIonToast],

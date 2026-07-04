@@ -28,7 +28,7 @@ vi.mock('@/services/api/ApiClient', () => ({
 vi.mock('@/services/api/fetchWithAuth', () => ({ fetchWithAuth: vi.fn() }));
 vi.mock('file-saver', () => ({ saveAs: vi.fn() }));
 
-vi.mock('./ItemizeReceiptDialog', () => ({
+vi.mock('../utils/receiptMoney', () => ({
   default: () => null,
   formatCents: (n: number) => `$${(n / 100).toFixed(2)}`,
 }));

@@ -17,7 +17,7 @@ vi.mock('../services/ReceiptApiService', () => ({
   receiptApiService: { getThumbnailUrl: mockGetThumbnailUrl },
 }));
 
-vi.mock('./ItemizeReceiptDialog', () => ({
+vi.mock('../utils/receiptMoney', () => ({
   formatCents: (cents?: number, cur = 'USD') =>
     cents === undefined ? '' : `${cur} ${(cents / 100).toFixed(2)}`,
 }));
@@ -140,7 +140,7 @@ describe('badge matrix', () => {
     expect(screen.queryByTestId('badge-review')).not.toBeInTheDocument();
   });
 
-  it('failed parse shows "Scan failed" and never the review badge', () => {
+  it('failed parse shows "Scan failed"', () => {
     render(
       <ReceiptListItem
         receipt={makeReceipt({ pst: 'F', review: true })}
@@ -148,20 +148,19 @@ describe('badge matrix', () => {
       />,
     );
     expect(screen.getByTestId('badge-failed')).toHaveTextContent('Scan failed');
-    expect(screen.queryByTestId('badge-review')).not.toBeInTheDocument();
   });
 
-  it('needs-review completed parse shows the Review badge', () => {
+  it('a needs-review parse carries no badge (the review badge was removed)', () => {
     render(
       <ReceiptListItem
         receipt={makeReceipt({ review: true })}
         onClick={vi.fn()}
       />,
     );
-    expect(screen.getByTestId('badge-review')).toHaveTextContent('Review');
+    expect(screen.queryByTestId('badge-review')).not.toBeInTheDocument();
   });
 
-  it('fingerprint-flagged row shows "Possible duplicate" instead of Review', () => {
+  it('fingerprint-flagged row shows "Possible duplicate"', () => {
     render(
       <ReceiptListItem
         receipt={makeReceipt({ review: true, dupeOf: 'orig-1' })}
@@ -171,8 +170,6 @@ describe('badge matrix', () => {
     expect(screen.getByTestId('badge-duplicate')).toHaveTextContent(
       'Possible duplicate',
     );
-    // The duplicate decision supersedes the generic review badge.
-    expect(screen.queryByTestId('badge-review')).not.toBeInTheDocument();
   });
 
   it('isNew shows the New badge (auto-filed until seen, 7.1)', () => {

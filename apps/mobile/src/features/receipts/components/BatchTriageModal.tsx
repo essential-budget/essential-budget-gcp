@@ -43,7 +43,7 @@ import {
   defaultSelectedMatchIds,
   groupBatchReceipts,
 } from '../utils/batchTriage';
-import { formatCents } from './ItemizeReceiptDialog';
+import { formatCents } from '../utils/receiptMoney';
 import { useOpenReceiptDetail } from '../hooks/useOpenReceiptDetail';
 import '../receipts.scss';
 

@@ -43,7 +43,6 @@ export const RECEIPT_LIST_REFETCH_DEBOUNCE_MS = 250;
 
 export function useReceipts(budgetId: string) {
   const [receipts, setReceipts] = useState<Receipt[]>([]);
-  const [reviewCount, setReviewCount] = useState(0);
   const [hasMore, setHasMore] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
@@ -78,16 +77,14 @@ export function useReceipts(budgetId: string) {
     setIsLoading(true);
     setError(null);
     try {
-      const { receipts: rows, reviewCount: rc } =
-        await receiptApiService.queryList(
-          budgetId,
-          query,
-          RECEIPT_LIST_PAGE_SIZE,
-          0,
-        );
+      const { receipts: rows } = await receiptApiService.queryList(
+        budgetId,
+        query,
+        RECEIPT_LIST_PAGE_SIZE,
+        0,
+      );
       if (token !== fetchToken.current) return;
       setReceipts(rows);
-      setReviewCount(rc);
       setHasMore(rows.length === RECEIPT_LIST_PAGE_SIZE);
     } catch (loadError) {
       if (token !== fetchToken.current) return;
@@ -165,11 +162,14 @@ export function useReceipts(budgetId: string) {
       Math.ceil(currentLen / RECEIPT_LIST_PAGE_SIZE) * RECEIPT_LIST_PAGE_SIZE,
     );
     try {
-      const { receipts: rows, reviewCount: rc } =
-        await receiptApiService.queryList(budgetId, query, limit, 0);
+      const { receipts: rows } = await receiptApiService.queryList(
+        budgetId,
+        query,
+        limit,
+        0,
+      );
       if (token !== fetchToken.current) return;
       setReceipts(rows);
-      setReviewCount(rc);
       setHasMore(rows.length === limit);
     } catch (refetchError) {
       if (token !== fetchToken.current) return;
@@ -270,8 +270,6 @@ export function useReceipts(budgetId: string) {
 
   return {
     receipts,
-    // Budget-wide needs-review count for the chip (independent of the filter).
-    reviewCount,
     isLoading,
     isLoadingMore,
     hasMore,

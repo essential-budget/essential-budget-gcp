@@ -20,7 +20,7 @@ vi.mock('../services/ReceiptApiService', () => ({
 vi.mock('@/core/hooks/useApiRequest', () => ({
   useApiRequest: () => ({ request: vi.fn() }),
 }));
-vi.mock('./ItemizeReceiptDialog', () => ({
+vi.mock('../utils/receiptMoney', () => ({
   formatCents: (cents?: number) => `$${((cents ?? 0) / 100).toFixed(2)}`,
 }));
 

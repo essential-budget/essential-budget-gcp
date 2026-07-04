@@ -6,8 +6,9 @@
  * Exception-based review: confident parses never reach this screen. Editable
  * parsed fields, a computed effective tax rate next to the tax line (a 31% rate
  * is a parse error the user can eyeball), a one-line deductible summary when
- * lines are flagged, and the Itemize dialog as the line-editing surface. Saving
- * an edit marks the receipt corrected and clears its review flag (deterministic
+ * lines are flagged, and the "Receipt Line Items" section (a read-only list
+ * that becomes the inline `ReceiptLineItemsEditor` in edit mode). Saving an
+ * edit marks the receipt corrected and clears its review flag (deterministic
  * recompute, no AI re-parse).
  *
  * The body is host-agnostic: it owns all field state, the load, and the save,
@@ -22,13 +23,15 @@
  *
  * The parsed fields render as read-only labels until the HOST turns on edit
  * mode (the `editing` prop; the page toolbar owns the pencil/cancel/save).
- * The Itemize dialog is a draft editor: its line edits report back here via
- * `onLinesChange` and persist with everything else on the host's save (lines
- * first, then fields, each step advancing the receipt version). `revert()` on
- * the imperative handle throws the in-progress edits away (re-seeds the
- * fields, drops the line draft) for the host's cancel. A parse-failed receipt
- * reports itself via `onParseFailedChange` so the host can auto-enter edit
- * mode (the fields must be typed in).
+ * The inline line-items editor and the Clarify/Rename dialog are draft
+ * editors: their edits report back here (`onLinesChange` / the name-draft
+ * map) and persist with everything else on the host's save (clarify first,
+ * then lines, then fields, each step advancing the receipt version; an
+ * untouched needs-review receipt is marked reviewed last). `revert()` on the
+ * imperative handle throws the in-progress edits away (re-seeds the fields,
+ * drops both drafts) for the host's cancel. A parse-failed receipt reports
+ * itself via `onParseFailedChange` so the host can auto-enter edit mode (the
+ * fields must be typed in).
  */
 
 import React, {
@@ -43,13 +46,19 @@ import { IonButton, IonInput, IonNote } from '@ionic/react';
 import FieldLabel from '@/core/components/FieldLabel';
 import AiPigLoader from '@/core/components/AiPigLoader';
 import { useApiRequest } from '@/core/hooks/useApiRequest';
+import { useAppToast } from '@/core/hooks/useAppToast';
 import type {
   Receipt,
   ReceiptLineItem,
 } from '@my-eb-app/shared/schemas/budget-tracker';
 import { receiptApiService } from '../services/ReceiptApiService';
+import {
+  markClarifyPrompted,
+  wasClarifyPrompted,
+} from '../utils/clarifyPromptRegistry';
 import { computeTaxAllocation, formatRate } from '../utils/taxAllocation';
-import ItemizeReceiptDialog, { formatCents } from './ItemizeReceiptDialog';
+import ReceiptLineItemsEditor from './ReceiptLineItemsEditor';
+import { formatCents } from '../utils/receiptMoney';
 import ClarifyProductsDialog, { isUnclearLine } from './ClarifyProductsDialog';
 import ReceiptImageViewer from './ReceiptImageViewer';
 import ReceiptLinkSection from './ReceiptLinkSection';
@@ -95,6 +104,18 @@ interface ReceiptReviewContentProps {
    * changed), so the host can refresh the itemized split preview.
    */
   onProductsClarified?: () => void;
+  /**
+   * Fires with whether the receipt currently carries the needs-review flag,
+   * so the host can offer Save even with nothing else to persist (saving an
+   * untouched needs-review receipt marks it reviewed).
+   */
+  onNeedsReviewChange?: (needsReview: boolean) => void;
+  /**
+   * Asks the host to enter its edit mode. Fired when the clarify dialog's
+   * first name edit lands while the page is read-only, so every draft always
+   * lives inside the page's single edit session (undo arrow, discard guard).
+   */
+  onRequestEditing?: () => void;
 }
 
 function centsToDollars(cents: number | undefined): string {
@@ -114,8 +135,7 @@ function dollarsToCentsOrNull(value: string): number | null {
   }
 }
 
-// The replaceLines wire row for a (possibly drafted) line item. Mirrors what
-// the Itemize dialog's own save used to send.
+// The replaceLines wire row for a (possibly drafted) line item.
 function toLinePayload(l: ReceiptLineItem): Record<string, unknown> {
   return {
     line: l.line,
@@ -149,22 +169,31 @@ const ReceiptReviewContent = forwardRef<
       onDirtyChange,
       onParseFailedChange,
       onProductsClarified,
+      onNeedsReviewChange,
+      onRequestEditing,
     },
     ref,
   ) => {
     const { request, requestOrThrow } = useApiRequest();
+    const { presentInfo } = useAppToast();
     const [receipt, setReceipt] = useState<Receipt | null>(null);
     const [lines, setLines] = useState<ReceiptLineItem[]>([]);
-    // Un-saved line edits from the Itemize dialog (null = none). They ride the
-    // toolbar Save with everything else and are dropped by revert()/cancel.
+    // Un-saved line edits from the inline line-items editor (null = none).
+    // They ride the toolbar Save with everything else and are dropped by
+    // revert()/cancel.
     const [draftLines, setDraftLines] = useState<ReceiptLineItem[] | null>(
+      null,
+    );
+    // Un-saved product names from the clarify/rename dialog (null = none),
+    // keyed by line id. They ride the toolbar Save too: changed names persist
+    // via the clarify endpoint (unclear lines get an AI re-match there).
+    const [draftNames, setDraftNames] = useState<Record<string, string> | null>(
       null,
     );
     // One object URL per image segment (index 0 = the primary photo). A long
     // receipt captured as several overlapping photos has more than one; the
     // viewer renders a single image or a swipeable carousel accordingly.
     const [imageUrls, setImageUrls] = useState<string[]>([]);
-    const [showItemize, setShowItemize] = useState(false);
     // The post-scan clarify dialog: auto-presented once per open when the scan
     // left unclear products, re-enterable from the banner.
     const [showClarify, setShowClarify] = useState(false);
@@ -201,6 +230,7 @@ const ReceiptReviewContent = forwardRef<
       setReceipt(null);
       setLines([]);
       setDraftLines(null);
+      setDraftNames(null);
       setImageUrls([]);
       setShowClarify(false);
       setMerchant('');
@@ -219,10 +249,16 @@ const ReceiptReviewContent = forwardRef<
         // edit mode (filling the fields by hand is not an extra tap away).
         onParseFailedChange?.(detail.receipt.pst === 'F');
         // The best moment to clarify unclear products is right after the scan:
-        // auto-present the clarify dialog when a parsed receipt opens with
-        // lines the scan could not confidently place (the banner re-enters).
+        // auto-present the clarify dialog the FIRST time a parsed receipt
+        // opens with lines the scan could not confidently place - and never
+        // again (per device). Later opens reach it through the banner's
+        // edit-mode Clarify/Rename button instead of being re-interrupted.
         if (detail.receipt.pst === 'C' && detail.lines.some(isUnclearLine)) {
-          setShowClarify(true);
+          const prompted = await wasClarifyPrompted(receiptId);
+          if (!cancelled && !prompted) {
+            setShowClarify(true);
+            void markClarifyPrompted(receiptId);
+          }
         }
         // Fetch every segment (segment 1 = the primary photo). Long receipts
         // store each captured photo as its own object; a single scan just
@@ -256,6 +292,12 @@ const ReceiptReviewContent = forwardRef<
     useEffect(() => {
       onLoadedChange?.(receipt !== null);
     }, [receipt, onLoadedChange]);
+
+    // Report the needs-review flag so the host offers Save on an untouched
+    // needs-review receipt ("everything is right" is a saveable review too).
+    useEffect(() => {
+      onNeedsReviewChange?.(receipt?.review === true);
+    }, [receipt, onNeedsReviewChange]);
 
     // Whether any editable field diverges from the saved receipt. Compared against
     // the loaded receipt the same way the load seeds each field, so a freshly
@@ -291,9 +333,26 @@ const ReceiptReviewContent = forwardRef<
       });
     }, [draftLines, lines]);
 
+    // The clarify/rename draft reduced to what would actually be submitted:
+    // typed names that differ from the line's current display name (empty
+    // input = unchanged). Unclear lines among these get an AI re-match at
+    // save; the rest are display renames.
+    const clarifyChanges = useMemo(() => {
+      if (!draftNames) return [];
+      const changes: Array<{ id: string; nm: string }> = [];
+      for (const l of lines) {
+        const typed = draftNames[l.id];
+        if (typed === undefined) continue;
+        const nm = typed.trim();
+        if (nm && nm !== (l.nm ?? l.raw)) changes.push({ id: l.id, nm });
+      }
+      return changes;
+    }, [draftNames, lines]);
+    const clarifyDirty = clarifyChanges.length > 0;
+
     useEffect(() => {
-      onDirtyChange?.(isDirty || linesDirty);
-    }, [isDirty, linesDirty, onDirtyChange]);
+      onDirtyChange?.(isDirty || linesDirty || clarifyDirty);
+    }, [isDirty, linesDirty, clarifyDirty, onDirtyChange]);
 
     // Everything derived from the rows previews the draft when one exists, so
     // the card (deductible summary, tax-rate hint) tracks the dialog live.
@@ -330,21 +389,76 @@ const ReceiptReviewContent = forwardRef<
     };
 
     // Persist the edits (the host toolbar's combined save, via the imperative
-    // handle): drafted line edits first (replaceLines bumps the version the
-    // field save must then use), then the field edits. Throws on failure
-    // (requestOrThrow is toast-silent by design) so the host surfaces the
-    // error exactly once in its own chrome; a lines-saved/fields-failed retry
-    // is safe because the draft clears and the version advances step by step.
+    // handle), each step advancing the receipt version the next must use:
+    // clarify/rename names first (it UPDATEs rows in place, so the line
+    // draft's ids stay valid), then drafted line edits, then the field edits,
+    // and finally mark-reviewed when nothing else already cleared the flag.
+    // Throws on failure (requestOrThrow is toast-silent by design) so the
+    // host surfaces the error exactly once in its own chrome; a partial-save
+    // retry is safe because each draft clears as its step lands.
     const saveFields = useCallback(async () => {
       if (!receipt) return;
       let current = receipt;
-      if (linesDirty && draftLines) {
+      // The line draft as a local so the clarify step can patch it before the
+      // replaceLines step reads it (setState wouldn't be visible in time).
+      let draftRows = draftLines;
+      if (clarifyDirty) {
+        const { receipt: afterClarify, results } = await requestOrThrow(
+          (opts) =>
+            receiptApiService.clarifyProducts(
+              budgetId,
+              receiptId,
+              clarifyChanges,
+              current.ver,
+              opts,
+            ),
+          {
+            context: 'clarify products',
+            awaitSSEConfirmation: true,
+            showErrorToast: false,
+          },
+        );
+        current = afterClarify;
+        setReceipt(afterClarify);
+        setDraftNames(null);
+        // A pending line draft still carries the pre-clarify name and
+        // canonical for these rows; patch it so the replaceLines step below
+        // can never clobber the AI re-match it just paid for.
+        if (draftRows) {
+          const nameById = new Map(clarifyChanges.map((p) => [p.id, p.nm]));
+          const prodById = new Map(
+            results.filter((r) => r.prod !== null).map((r) => [r.id, r.prod!]),
+          );
+          draftRows = draftRows.map((l) => ({
+            ...l,
+            nm: nameById.get(l.id) ?? l.nm,
+            prod: prodById.get(l.id) ?? l.prod,
+          }));
+          setDraftLines(draftRows);
+        }
+        // The happy path is covered by the host's success toast; only the
+        // "AI still couldn't place some" outcome needs its own guidance.
+        const matched = results.filter((r) => r.prod !== null).length;
+        if (results.length > 0 && matched < results.length) {
+          presentInfo(
+            "Couldn't match every product to a known item yet. The names were saved - try different words.",
+          );
+        }
+        // Canonicals may have changed: refresh the rows (display-only) and
+        // let the host refresh the itemized split preview.
+        void receiptApiService
+          .getDetail(budgetId, receiptId)
+          .then((d) => setLines(d.lines))
+          .catch(() => {});
+        onProductsClarified?.();
+      }
+      if (linesDirty && draftRows) {
         const afterLines = await requestOrThrow(
           (opts) =>
             receiptApiService.replaceLines(
               budgetId,
               receiptId,
-              draftLines.map(toLinePayload),
+              draftRows.map(toLinePayload),
               current.ver,
               opts,
             ),
@@ -390,6 +504,7 @@ const ReceiptReviewContent = forwardRef<
           },
         );
         if (updated) {
+          current = updated;
           setReceipt(updated);
           // Re-seed from the server row so the form reads clean: a raw entry
           // like "5" versus the server's "5.00" would otherwise leave isDirty
@@ -397,8 +512,25 @@ const ReceiptReviewContent = forwardRef<
           seedFields(updated);
         }
       }
+      // Every corrective save above already cleared needs_review server-side
+      // (visible on the row it returned). Still flagged means the user saved
+      // an untouched needs-review receipt: that IS the review ("everything is
+      // right"), so clear the flag - without marking it user-corrected.
+      if (current.review) {
+        const reviewed = await requestOrThrow(
+          (opts) => receiptApiService.markReviewed(budgetId, receiptId, opts),
+          {
+            context: 'mark receipt reviewed',
+            awaitSSEConfirmation: true,
+            showErrorToast: false,
+          },
+        );
+        if (reviewed) setReceipt(reviewed);
+      }
     }, [
       receipt,
+      clarifyDirty,
+      clarifyChanges,
       linesDirty,
       draftLines,
       isDirty,
@@ -412,10 +544,13 @@ const ReceiptReviewContent = forwardRef<
       total,
       requestOrThrow,
       seedFields,
+      presentInfo,
+      onProductsClarified,
     ]);
 
     // revert: the host's cancel-editing throws the in-progress edits away by
-    // re-seeding every field from the loaded row and dropping any line draft.
+    // re-seeding every field from the loaded row and dropping any drafts
+    // (line edits and clarify/rename names).
     useImperativeHandle(
       ref,
       () => ({
@@ -423,6 +558,7 @@ const ReceiptReviewContent = forwardRef<
         revert: () => {
           if (receipt) seedFields(receipt);
           setDraftLines(null);
+          setDraftNames(null);
         },
       }),
       [saveFields, receipt, seedFields],
@@ -437,11 +573,26 @@ const ReceiptReviewContent = forwardRef<
     // product lines (everything except discount lines) can open the dialog:
     // when the scan left unclear lines the banner nudges a fix ("N need a
     // clearer name" + Clarify); otherwise it is a standing "rename anything"
-    // affordance (+ Rename) so a fully-recognized scan is still reachable. Only
-    // unclear lines AUTO-open the dialog (the load effect above) - a clean scan
-    // is never interrupted by a modal, just offered the banner.
+    // affordance (+ Rename) so a fully-recognized scan is still reachable.
+    // The BUTTON lives in the page's edit mode only (like every other form
+    // action); read-only shows just the unclear-count note as status, and no
+    // banner at all when nothing is unclear. Only unclear lines AUTO-open the
+    // dialog (the load effect above) - a clean scan is never interrupted by a
+    // modal, just offered the banner.
     const unclearCount = lines.filter(isUnclearLine).length;
     const hasRenameableLines = lines.some((l) => !l.disc);
+
+    // The Total Items field counts every unit of a multi-quantity line
+    // (integer quantities only - a weighed line is one item); reductions
+    // are excluded.
+    const productLines = effectiveLines.filter((l) => !l.disc);
+    const totalItemCount = productLines.reduce((sum, l) => {
+      const qty = l.qty;
+      return (
+        sum +
+        (typeof qty === 'number' && Number.isInteger(qty) && qty > 0 ? qty : 1)
+      );
+    }, 0);
 
     return (
       <div className="receipt-review">
@@ -466,31 +617,6 @@ const ReceiptReviewContent = forwardRef<
               Retry Scan
             </IonButton>
           </>
-        )}
-        {receipt.review && receipt.pst === 'C' && (
-          <IonNote data-testid="needs-review-note">
-            Check the highlighted details; this scan needs a quick look.
-          </IonNote>
-        )}
-        {receipt.pst === 'C' && hasRenameableLines && (
-          <div
-            className="receipt-review__clarify-banner"
-            data-testid="clarify-banner"
-          >
-            <IonNote>
-              {unclearCount > 0
-                ? `${unclearCount} ${unclearCount === 1 ? 'product needs' : 'products need'} a clearer name.`
-                : 'Rename any product for a clearer name.'}
-            </IonNote>
-            <IonButton
-              size="small"
-              fill="outline"
-              onClick={() => setShowClarify(true)}
-              data-testid="clarify-open"
-            >
-              {unclearCount > 0 ? 'Clarify' : 'Rename'}
-            </IonButton>
-          </div>
         )}
         <div className="receipt-review__body">
           <div className="receipt-review__media">
@@ -650,21 +776,93 @@ const ReceiptReviewContent = forwardRef<
                 )}
               </div>
             </div>
-            <div className="receipt-review__row">
-              <span>
-                {receipt.lineCount > 0
-                  ? `${receipt.lineCount} items`
-                  : 'Not itemized'}
-              </span>
-              <IonButton
-                size="small"
-                fill="outline"
-                disabled={!editing}
-                onClick={() => setShowItemize(true)}
-                data-testid="open-itemize"
-              >
-                Itemize
-              </IonButton>
+            {/* The clarify/rename nudge sits right above the item fields it
+                acts on. Read-only shows only the unclear-count status; the
+                button lives in the edit session. */}
+            {receipt.pst === 'C' &&
+              hasRenameableLines &&
+              (editing || unclearCount > 0) && (
+                <div
+                  className="receipt-review__clarify-banner"
+                  data-testid="clarify-banner"
+                >
+                  <IonNote>
+                    {unclearCount > 0
+                      ? `${unclearCount} ${unclearCount === 1 ? 'product needs' : 'products need'} a clearer name.`
+                      : 'Rename any product for a clearer name.'}
+                  </IonNote>
+                  {editing && (
+                    <IonButton
+                      size="small"
+                      fill="outline"
+                      onClick={() => setShowClarify(true)}
+                      data-testid="clarify-open"
+                    >
+                      {unclearCount > 0 ? 'Clarify' : 'Rename'}
+                    </IonButton>
+                  )}
+                </div>
+              )}
+            {/* The line-items section, in both modes: the derived Total Items
+                count, then the "Receipt Line Items" list. Read-only lists
+                name + price; edit mode renders the inline editor (name/price
+                inputs, per-line tax share, deductible checkbox, totals). */}
+            <div className="receipt-fields">
+              <div className="receipt-field">
+                <FieldLabel
+                  label="Total Items"
+                  info="How many items are on this receipt, counting every unit of a multi-quantity line (reductions excluded)."
+                  stacked
+                />
+                <div
+                  className="receipt-field__value"
+                  data-testid="total-items-value"
+                >
+                  {totalItemCount}
+                </div>
+              </div>
+              <div className="receipt-field receipt-field--full">
+                <FieldLabel
+                  label="Receipt Line Items"
+                  info="The product lines the scan read off this receipt. Start editing to correct names and prices or mark lines tax-deductible."
+                  stacked
+                />
+                {effectiveLines.length === 0 ? (
+                  <div
+                    className="receipt-field__value"
+                    data-testid="line-items-empty"
+                  >
+                    None
+                  </div>
+                ) : editing ? (
+                  <ReceiptLineItemsEditor
+                    receipt={receipt}
+                    lines={draftLines ?? lines}
+                    onLinesChange={setDraftLines}
+                  />
+                ) : (
+                  <ul
+                    className="receipt-review__items"
+                    data-testid="line-items-list"
+                  >
+                    {effectiveLines.map((l) => (
+                      <li
+                        key={l.id}
+                        className="receipt-review__item"
+                        data-testid={`line-item-${l.id}`}
+                      >
+                        <span className="receipt-review__item-name">
+                          {l.nm ?? l.raw}
+                        </span>
+                        <span className="receipt-review__item-amt">
+                          {l.disc ? '-' : ''}
+                          {formatCents(l.tot, receipt.cur)}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
             </div>
             {deductibleCount > 0 && (
               <IonNote
@@ -690,28 +888,16 @@ const ReceiptReviewContent = forwardRef<
             />
           </div>
         </div>
-        <ItemizeReceiptDialog
-          isOpen={showItemize}
-          onClose={() => setShowItemize(false)}
-          receipt={receipt}
-          lines={draftLines ?? lines}
-          onLinesChange={setDraftLines}
-        />
         <ClarifyProductsDialog
           isOpen={showClarify}
           onClose={() => setShowClarify(false)}
-          budgetId={budgetId}
-          receipt={receipt}
           lines={lines}
-          onSaved={(updated) => {
-            setReceipt(updated);
-            // The canonicals may have changed: refresh the rows and let the
-            // host refresh the split preview.
-            void receiptApiService
-              .getDetail(budgetId, receiptId)
-              .then((d) => setLines(d.lines))
-              .catch(() => {});
-            onProductsClarified?.();
+          names={draftNames}
+          onNamesChange={(next) => {
+            setDraftNames(next);
+            // A name edit is real drafting: pull the page into its single
+            // edit session so the draft gets the undo arrow + discard guard.
+            if (!editing) onRequestEditing?.();
           }}
         />
       </div>

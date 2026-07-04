@@ -24,7 +24,7 @@ import StandardModalLayout from '@/core/components/StandardModalLayout';
 import InfoPopover from '@/core/components/InfoPopover';
 import { ApiClient } from '@/services/api/ApiClient';
 import { fetchWithAuth } from '@/services/api/fetchWithAuth';
-import { formatCents } from './ItemizeReceiptDialog';
+import { formatCents } from '../utils/receiptMoney';
 import '../receipts.scss';
 
 interface TaxReportGroup {

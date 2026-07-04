@@ -78,7 +78,7 @@ vi.mock(
       ) : null,
   }),
 );
-vi.mock('./ItemizeReceiptDialog', () => ({
+vi.mock('../utils/receiptMoney', () => ({
   formatCents: (c: number) => `$${(c / 100).toFixed(2)}`,
 }));
 vi.mock('@/core/components/InfoPopover', () => ({

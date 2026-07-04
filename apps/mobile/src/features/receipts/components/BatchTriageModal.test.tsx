@@ -55,7 +55,7 @@ vi.mock('../services/ReceiptApiService', () => ({
     batchUpdates$: { subscribe: () => ({ unsubscribe: vi.fn() }) },
   },
 }));
-vi.mock('./ItemizeReceiptDialog', () => ({
+vi.mock('../utils/receiptMoney', () => ({
   formatCents: (n: number) => `$${n}`,
 }));
 vi.mock('@ionic/react', () => ({
