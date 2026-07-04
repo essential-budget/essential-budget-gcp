@@ -12,6 +12,7 @@
 import { describe, it, expect } from 'bun:test';
 import {
   coverageExemptLines,
+  isBranchFreeTemplateLine,
   isDeclarativeRouteShellLine,
 } from './diff-coverage-check';
 
@@ -50,6 +51,71 @@ describe('coverageExemptLines', () => {
     ]);
     const exempt = coverageExemptLines(src, cov);
     expect(exempt.has(3)).toBe(true);
+  });
+
+  it('exempts branch-free MIDDLE lines of an EXECUTED template that V8 zeroes', () => {
+    // Observed on history.repository.ts: within ONE executed sql template V8
+    // credited some `${...}` lines and zeroed others (plain-text SQL lines and
+    // a bare-identifier interpolation). Those middles provably ran with the
+    // tag call, so they are exempt; the map()-bearing line keeps its own DA.
+    const src = [
+      '  await this.sqlClient`', //                          1 covered open
+      '    INSERT INTO t (a, b, c)', //                      2 text, DA:0
+      '    SELECT unnest(${rows.map((r) => r.id)}::uuid[])', // 3 call interp (has own DA)
+      '    WHERE x = ${budgetId}::uuid', //                  4 simple interp, DA:0
+      '      AND y IS NOT NULL', //                          5 text, DA:0
+      '    ON CONFLICT DO NOTHING', //                       6 text, DA:0
+      '  `;', //                                             7 close
+    ];
+    const cov = new Map<number, number>([
+      [1, 3],
+      [2, 0],
+      [3, 5],
+      [4, 0],
+      [5, 0],
+      [6, 0],
+    ]);
+    const exempt = coverageExemptLines(src, cov);
+    expect(exempt.has(2)).toBe(true);
+    expect(exempt.has(4)).toBe(true);
+    expect(exempt.has(5)).toBe(true);
+    expect(exempt.has(6)).toBe(true);
+    // The call-bearing interpolation line is NOT exempted: it must earn its
+    // own DA (V8 attributes the closure execution to it).
+    expect(exempt.has(3)).toBe(false);
+  });
+
+  it('does NOT exempt a middle line with a TERNARY/nested-template interpolation', () => {
+    const src = [
+      '  await this.sqlClient`', //                            1 covered open
+      '    SELECT 1', //                                       2
+      '    ${flag ? this.sqlClient`AND a = 1` : this.sqlClient``}', // 3 branch arm
+      '  `;', //                                               4 close
+    ];
+    const cov = new Map<number, number>([
+      [1, 2],
+      [3, 0], // the arm never ran - a REAL gap
+    ]);
+    const exempt = coverageExemptLines(src, cov);
+    expect(exempt.has(2)).toBe(true); // plain text middle
+    expect(exempt.has(3)).toBe(false); // the branch line stays flagged
+  });
+
+  it('does NOT exempt middle lines of a template that never executed', () => {
+    const src = [
+      '  const rows = await this.sqlClient`', // 1 open NOT covered
+      '    SELECT 1', //                         2
+      '    WHERE x = ${budgetId}', //            3
+      '  `;', //                                 4
+    ];
+    const cov = new Map<number, number>([
+      [1, 0],
+      [2, 0],
+      [3, 0],
+    ]);
+    const exempt = coverageExemptLines(src, cov);
+    expect(exempt.has(2)).toBe(false);
+    expect(exempt.has(3)).toBe(false);
   });
 
   it('does NOT exempt the continuation when the template never executed', () => {
@@ -395,5 +461,33 @@ describe('isDeclarativeRouteShellLine', () => {
     // so it must stay gated (a no-op expression statement still needs a test).
     expect(isDeclarativeRouteShellLine('  someBareStatement;')).toBe(false);
     expect(isDeclarativeRouteShellLine('  doWork()')).toBe(false);
+  });
+});
+
+describe('isBranchFreeTemplateLine', () => {
+  it('accepts plain SQL text and bare identifier / member-path interpolations', () => {
+    expect(isBranchFreeTemplateLine('    AND ba.accepted_at IS NOT NULL')).toBe(
+      true,
+    );
+    expect(
+      isBranchFreeTemplateLine(
+        '    AND ba.shared_with_user_id = ${pgUserId}::uuid',
+      ),
+    ).toBe(true);
+    expect(isBranchFreeTemplateLine('    WHERE x = ${t.date}')).toBe(true);
+    expect(isBranchFreeTemplateLine('    ON CONFLICT DO NOTHING')).toBe(true);
+  });
+
+  it('rejects interpolations that can hide unexecuted code', () => {
+    // A call - its execution must be proven by its own DA record.
+    expect(
+      isBranchFreeTemplateLine('    unnest(${rows.map((r) => r.id)}::uuid[])'),
+    ).toBe(false);
+    // A ternary / nested-template branch arm.
+    expect(
+      isBranchFreeTemplateLine('    ${flag ? sql`AND a = 1` : sql``}'),
+    ).toBe(false);
+    // An interpolation spanning lines (unbalanced on this line).
+    expect(isBranchFreeTemplateLine('    ${someExpr(')).toBe(false);
   });
 });

@@ -63,6 +63,10 @@ async function seedReceipt(
     pst: 'C',
     mer: 'Kroger',
     merN: 'KROGER',
+    // Placeable: getCommunityAccess mirrors the contribution job and requires
+    // store_country IS NOT NULL (PR #510); without it the geo-fallback test's
+    // "recent legit receipt" gate fails and the community path is never taken.
+    country: 'US',
     dt: receiptDate,
     tot: unitPrice,
     fp: `fp-${randomUUID().slice(0, 8)}`,

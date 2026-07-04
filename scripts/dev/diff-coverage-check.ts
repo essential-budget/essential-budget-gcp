@@ -112,6 +112,24 @@ function templateOpenStatementCovered(
   return false;
 }
 
+/**
+ * A line INSIDE an executed multi-line tagged template is provably executed
+ * when every `${...}` interpolation on it is a branch-free simple expression
+ * (a bare identifier or member path like `pgUserId` / `t.date`): the template
+ * text and such interpolations evaluate atomically with the tag call and
+ * cannot hide an unexecuted arm. Anything else on the line (a call, a
+ * ternary, a nested template, or an interpolation spanning lines) disqualifies
+ * it, so those lines keep the normal DA requirement. Exported for direct unit
+ * testing (diff-coverage-check.test.ts).
+ */
+export function isBranchFreeTemplateLine(line: string): boolean {
+  const stripped = line.replace(
+    /\$\{\s*[A-Za-z_$][\w$]*(?:\s*\.\s*[A-Za-z_$][\w$]*)*\s*\}/g,
+    '',
+  );
+  return !stripped.includes('${');
+}
+
 export function coverageExemptLines(
   src: string[],
   cov: Map<number, number>,
@@ -156,6 +174,20 @@ export function coverageExemptLines(
             tmplOpen < closeLine &&
             templateOpenStatementCovered(src, cov, tmplOpen)
           ) {
+            // MIDDLE lines of the executed template: template text evaluates
+            // atomically with the tag call, so a middle line whose
+            // interpolations are all branch-free simple expressions provably
+            // ran; a DA:0 there is bun's false-negative (observed: V8 credits
+            // some `${...}` lines of an executed sql template and zeroes
+            // others in the same template). Lines with any non-trivial
+            // interpolation (a call, a ternary, a nested template) keep the
+            // normal DA requirement, so an unexecuted `${cond ? sql`A` :
+            // sql`B`}` arm still fails.
+            for (let mid = tmplOpen + 1; mid < closeLine; mid++) {
+              if (isBranchFreeTemplateLine(src[mid - 1] ?? '')) {
+                exempt.add(mid);
+              }
+            }
             exempt.add(closeLine);
             const next = (src[closeLine] ?? '').trim(); // line after the close
             if (/^return\b/.test(next)) exempt.add(closeLine + 1);

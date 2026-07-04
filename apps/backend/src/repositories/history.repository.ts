@@ -143,6 +143,19 @@ interface HistoryTransactionRow {
   source: string;
 }
 
+/** An archived transaction row restored by the undo paths (in_history flag
+ * cleared); `hash`-carrying rows also re-assert their registry guards via
+ * reassertRestoredHashGuards. */
+interface RestoredTxRow {
+  item_id: string;
+  position: number;
+  amount: number;
+  date: Date | string;
+  description: string | null;
+  source: string | null;
+  hash: string | null;
+}
+
 /**
  * HistoryRepository - Backend repository for history operations
  * Returns data in exact frontend format for compatibility
@@ -1912,7 +1925,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       // Restore transactions: Clear in_history flag to make them active again
       // This restores the event to its original state with all transaction data
       // Defense-in-depth: RLS check via budget_access
-      const archivedTransactions = await this.sqlClient`
+      const archivedTransactions = await this.sqlClient<RestoredTxRow[]>`
         SELECT t.item_id, t.position, t.amount, t.date, t.description, t.source, t.hash
         FROM transactions t
         INNER JOIN budget_access ba ON ba.budget_id = t.budget_id
@@ -1949,25 +1962,11 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         // bank-reconciled rows). For a RESOLVED event resolve kept the
         // guards, but the 90-day retention may have expired them - this
         // idempotent upsert self-heals that.
-        // Defense-in-depth: RLS check via budget_access
-        const restoredWithHashes = archivedTransactions.filter((t) => t.hash);
-        if (restoredWithHashes.length > 0) {
-          await this.sqlClient`
-            INSERT INTO transaction_hashes (item_id, hash, processed_date)
-            SELECT
-              unnest(${restoredWithHashes.map((t) => t.item_id)}::uuid[]),
-              unnest(${restoredWithHashes.map((t) => t.hash)}::text[]),
-              unnest(${restoredWithHashes.map((t) => t.date)}::date[])
-            WHERE EXISTS (
-              SELECT 1 FROM budget_access ba
-              WHERE ba.budget_id = ${budgetId}::uuid
-                AND ba.shared_with_user_id = ${pgUserId}::uuid
-                AND ba.accepted_at IS NOT NULL
-                AND ba.permission IN ('edit', 'owner')
-            )
-            ON CONFLICT (item_id, hash) DO NOTHING
-          `;
-        }
+        await this.reassertRestoredHashGuards(
+          pgUserId,
+          budgetId,
+          archivedTransactions,
+        );
 
         // Ensure an item_event_change record exists for these transactions
         // The frontend displays transactions via item_event_changes, so we need a change record
@@ -2123,6 +2122,44 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
 
       return result;
     });
+  }
+
+  /**
+   * Re-assert restored transactions' hash guards in the registry (the undo
+   * paths above restore archived transactions; their hashes must guard
+   * against re-import). Idempotent via the (item_id, hash) unique key; rows
+   * without a hash are skipped.
+   *
+   * Dates are bound through toDateArrayParam: the postgres client binds a JS
+   * Date[] as a single scalar timestamptz, which Postgres refuses to cast to
+   * date[] (SQLSTATE 42846) and the WHOLE undo transaction aborts - the exact
+   * regression that shipped in PR #514 and broke every undo of an event whose
+   * archived transactions carried hashes.
+   *
+   * Defense-in-depth: budget_access RLS embedded in the INSERT.
+   */
+  async reassertRestoredHashGuards(
+    pgUserId: string,
+    budgetId: string,
+    rows: RestoredTxRow[],
+  ): Promise<void> {
+    const withHashes = rows.filter((t) => t.hash);
+    if (withHashes.length === 0) return;
+    await this.sqlClient`
+      INSERT INTO transaction_hashes (item_id, hash, processed_date)
+      SELECT
+        unnest(${withHashes.map((t) => t.item_id)}::uuid[]),
+        unnest(${withHashes.map((t) => t.hash)}::text[]),
+        unnest(${withHashes.map((t) => this.toDateArrayParam(t.date))}::date[])
+      WHERE EXISTS (
+        SELECT 1 FROM budget_access ba
+        WHERE ba.budget_id = ${budgetId}::uuid
+          AND ba.shared_with_user_id = ${pgUserId}::uuid
+          AND ba.accepted_at IS NOT NULL
+          AND ba.permission IN ('edit', 'owner')
+      )
+      ON CONFLICT (item_id, hash) DO NOTHING
+    `;
   }
 
   /**
