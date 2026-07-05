@@ -56,6 +56,7 @@ import ReceiptAssociation, {
   type ReceiptAssociationHandle,
   type AssociationCommitState,
 } from '../components/ReceiptAssociation';
+import { type ReceiptLineItemsView } from '../components/ReceiptLineItemsCard';
 import ReceiptDeleteDialog from '../components/ReceiptDeleteDialog';
 import DelayedSpinner from '@/core/components/DelayedSpinner';
 import { receiptApiService } from '../services/ReceiptApiService';
@@ -118,6 +119,10 @@ const ReceiptDetailPage: React.FC = () => {
   // the flag (and the Receipts page's yellow review chip) via the save.
   const [needsReview, setNeedsReview] = useState(false);
   const [showDelete, setShowDelete] = useState(false);
+  // The effective line items the review body reports up (Track 3 D7 state
+  // lift), handed to the association column's unified line-items card so it
+  // can join them with the proposal's mapping state.
+  const [lineItems, setLineItems] = useState<ReceiptLineItemsView | null>(null);
 
   // A new receipt on a reused page instance starts read-only again. Skip the
   // initial mount (functional-updater bail-out is not enough here): this effect
@@ -353,6 +358,7 @@ const ReceiptDetailPage: React.FC = () => {
             onProductsClarified={handleProductsClarified}
             onNeedsReviewChange={setNeedsReview}
             onRequestEditing={handleRequestEditing}
+            onLineItemsViewChange={setLineItems}
           />
           <ReceiptAssociation
             ref={assocRef}
@@ -362,6 +368,7 @@ const ReceiptDetailPage: React.FC = () => {
             editing={editing}
             targetEvent={targetEvent}
             onStateChange={setAssoc}
+            lineItems={lineItems}
           />
         </div>
         {/* One centered spinner for the whole page while the receipt loads (the

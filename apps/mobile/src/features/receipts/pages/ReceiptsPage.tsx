@@ -140,6 +140,7 @@ const ReceiptsPage: React.FC = () => {
     hasMore,
     error,
     loadMore,
+    insertReceipt,
     reload,
     query,
     setQuery,
@@ -416,6 +417,13 @@ const ReceiptsPage: React.FC = () => {
                 if (response.duplicateWarning) duplicates += 1;
                 pendingUploads.current.add(response.receipt.id);
                 if (single) autoOpenScanId.current = response.receipt.id;
+                // Instant processing row (Track 2, D12): the 201 returns the
+                // real persisted receipt (pst 'P'), so show it NOW rather than
+                // after the receipt.created SSE round-trip. This .then fires
+                // at HTTP time, before awaitSSEConfirmation gates the outer
+                // promise. Held near-duplicates are excluded from the main
+                // list, so they are never inserted.
+                if (!response.held) insertReceipt(response.receipt);
                 return response;
               }),
           {
@@ -443,7 +451,14 @@ const ReceiptsPage: React.FC = () => {
         maybePromptShare();
       }
     },
-    [budgetId, request, present, handleScanError, maybePromptShare],
+    [
+      budgetId,
+      request,
+      present,
+      handleScanError,
+      maybePromptShare,
+      insertReceipt,
+    ],
   );
 
   // A large multi-select enters the bulk-backfill flow (Plan 3): client-side
@@ -508,6 +523,9 @@ const ReceiptsPage: React.FC = () => {
               pendingUploads.current.add(response.receipt.id);
               // A long receipt is one scan: auto-open it when the parse lands.
               autoOpenScanId.current = response.receipt.id;
+              // Instant processing row (Track 2, D12): same HTTP-time insert
+              // as uploadAll - the 'P' card shows the moment the 201 lands.
+              if (!response.held) insertReceipt(response.receipt);
               return response;
             }),
         {
@@ -530,7 +548,14 @@ const ReceiptsPage: React.FC = () => {
         maybePromptShare();
       }
     },
-    [budgetId, request, present, handleScanError, maybePromptShare],
+    [
+      budgetId,
+      request,
+      present,
+      handleScanError,
+      maybePromptShare,
+      insertReceipt,
+    ],
   );
 
   const uploadLongReceipt = useCallback(async () => {

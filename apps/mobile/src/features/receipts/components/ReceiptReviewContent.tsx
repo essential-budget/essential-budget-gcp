@@ -5,11 +5,14 @@
  *
  * Exception-based review: confident parses never reach this screen. Editable
  * parsed fields, a computed effective tax rate next to the tax line (a 31% rate
- * is a parse error the user can eyeball), a one-line deductible summary when
- * lines are flagged, and the "Receipt Line Items" section (a read-only list
- * that becomes the inline `ReceiptLineItemsEditor` in edit mode). Saving an
- * edit marks the receipt corrected and clears its review flag (deterministic
- * recompute, no AI re-parse).
+ * is a parse error the user can eyeball), and the inline
+ * `ReceiptLineItemsEditor` in edit mode. The read-only line-items list, the
+ * "Total Items" field, and the deductible note moved to the unified
+ * `ReceiptLineItemsCard` in the association column (Track 3 slice C1 /
+ * D13-D15): this body reports the effective lines up via
+ * `onLineItemsViewChange` so that card can render them with mapping status.
+ * Saving an edit marks the receipt corrected and clears its review flag
+ * (deterministic recompute, no AI re-parse).
  *
  * The body is host-agnostic: it owns all field state, the load, and the save,
  * and exposes `save()` via an imperative handle so each host renders Save in its
@@ -59,7 +62,9 @@ import {
 import { computeTaxAllocation, formatRate } from '../utils/taxAllocation';
 import ReceiptLineItemsEditor from './ReceiptLineItemsEditor';
 import { formatCents } from '../utils/receiptMoney';
-import ClarifyProductsDialog, { isUnclearLine } from './ClarifyProductsDialog';
+import { isUnclearLine } from '../utils/receiptLines';
+import type { ReceiptLineItemsView } from './ReceiptLineItemsCard';
+import ClarifyProductsDialog from './ClarifyProductsDialog';
 import ReceiptImageViewer from './ReceiptImageViewer';
 import ReceiptLinkSection from './ReceiptLinkSection';
 import RefundLinkSection from './RefundLinkSection';
@@ -116,6 +121,13 @@ interface ReceiptReviewContentProps {
    * lives inside the page's single edit session (undo arrow, discard guard).
    */
   onRequestEditing?: () => void;
+  /**
+   * Reports the effective line items (edit-session draft when one exists,
+   * else the saved rows) plus the receipt fields the unified line-items card
+   * needs (Track 3 D7 state lift). Null while a receipt is loading, so the
+   * card never shows a previous receipt's lines.
+   */
+  onLineItemsViewChange?: (view: ReceiptLineItemsView | null) => void;
 }
 
 function centsToDollars(cents: number | undefined): string {
@@ -171,6 +183,7 @@ const ReceiptReviewContent = forwardRef<
       onProductsClarified,
       onNeedsReviewChange,
       onRequestEditing,
+      onLineItemsViewChange,
     },
     ref,
   ) => {
@@ -366,9 +379,22 @@ const ReceiptReviewContent = forwardRef<
         }),
       [tax, receipt?.country, effectiveLines],
     );
-    const deductibleCount = effectiveLines.filter(
-      (l) => l.ded && !l.disc,
-    ).length;
+    // Report the effective lines (plus the money fields the card's allocation
+    // math needs) up to the page, which hands them to the unified line-items
+    // card in the association column (D7 state lift). Tracks the edit-session
+    // drafts live, so an editor Ded toggle previews in the card's footer.
+    useEffect(() => {
+      onLineItemsViewChange?.(
+        receipt
+          ? {
+              lines: effectiveLines,
+              taxCents: dollarsToCentsOrNull(tax),
+              cur: receipt.cur,
+              country: receipt.country,
+            }
+          : null,
+      );
+    }, [receipt, effectiveLines, tax, onLineItemsViewChange]);
 
     const handleRetry = async () => {
       setRetrying(true);
@@ -582,18 +608,6 @@ const ReceiptReviewContent = forwardRef<
     const unclearCount = lines.filter(isUnclearLine).length;
     const hasRenameableLines = lines.some((l) => !l.disc);
 
-    // The Total Items field counts every unit of a multi-quantity line
-    // (integer quantities only - a weighed line is one item); reductions
-    // are excluded.
-    const productLines = effectiveLines.filter((l) => !l.disc);
-    const totalItemCount = productLines.reduce((sum, l) => {
-      const qty = l.qty;
-      return (
-        sum +
-        (typeof qty === 'number' && Number.isInteger(qty) && qty > 0 ? qty : 1)
-      );
-    }, 0);
-
     return (
       <div className="receipt-review">
         {retrying && (
@@ -803,77 +817,34 @@ const ReceiptReviewContent = forwardRef<
                   )}
                 </div>
               )}
-            {/* The line-items section, in both modes: the derived Total Items
-                count, then the "Receipt Line Items" list. Read-only lists
-                name + price; edit mode renders the inline editor (name/price
-                inputs, per-line tax share, deductible checkbox, totals). */}
-            <div className="receipt-fields">
-              <div className="receipt-field">
-                <FieldLabel
-                  label="Total Items"
-                  info="How many items are on this receipt, counting every unit of a multi-quantity line (reductions excluded)."
-                  stacked
-                />
-                <div
-                  className="receipt-field__value"
-                  data-testid="total-items-value"
-                >
-                  {totalItemCount}
+            {/* The line-items editor, edit mode only. The read-only list (and
+                the Total Items field + deductible note) moved to the unified
+                ReceiptLineItemsCard in the association column (Track 3 C1);
+                slice C3 folds this editor into that card too. */}
+            {editing && (
+              <div className="receipt-fields">
+                <div className="receipt-field receipt-field--full">
+                  <FieldLabel
+                    label="Receipt Line Items"
+                    info="The product lines the scan read off this receipt. Correct names and prices or mark lines tax-deductible."
+                    stacked
+                  />
+                  {effectiveLines.length === 0 ? (
+                    <div
+                      className="receipt-field__value"
+                      data-testid="line-items-empty"
+                    >
+                      None
+                    </div>
+                  ) : (
+                    <ReceiptLineItemsEditor
+                      receipt={receipt}
+                      lines={draftLines ?? lines}
+                      onLinesChange={setDraftLines}
+                    />
+                  )}
                 </div>
               </div>
-              <div className="receipt-field receipt-field--full">
-                <FieldLabel
-                  label="Receipt Line Items"
-                  info="The product lines the scan read off this receipt. Start editing to correct names and prices or mark lines tax-deductible."
-                  stacked
-                />
-                {effectiveLines.length === 0 ? (
-                  <div
-                    className="receipt-field__value"
-                    data-testid="line-items-empty"
-                  >
-                    None
-                  </div>
-                ) : editing ? (
-                  <ReceiptLineItemsEditor
-                    receipt={receipt}
-                    lines={draftLines ?? lines}
-                    onLinesChange={setDraftLines}
-                  />
-                ) : (
-                  <ul
-                    className="receipt-review__items"
-                    data-testid="line-items-list"
-                  >
-                    {effectiveLines.map((l) => (
-                      <li
-                        key={l.id}
-                        className="receipt-review__item"
-                        data-testid={`line-item-${l.id}`}
-                      >
-                        <span className="receipt-review__item-name">
-                          {l.nm ?? l.raw}
-                        </span>
-                        <span className="receipt-review__item-amt">
-                          {l.disc ? '-' : ''}
-                          {formatCents(l.tot, receipt.cur)}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            </div>
-            {deductibleCount > 0 && (
-              <IonNote
-                className="receipt-review__deductible"
-                data-testid="deductible-summary-line"
-              >
-                Deductible:{' '}
-                {formatCents(allocation.deductibleSubtotal, receipt.cur)}
-                {allocation.deductibleTax > 0 &&
-                  ` (incl. ${formatCents(allocation.deductibleTax, receipt.cur)}${allocation.isEstimate ? ' est.' : ''} tax)`}
-              </IonNote>
             )}
             <ReceiptLinkSection
               receipt={receipt}

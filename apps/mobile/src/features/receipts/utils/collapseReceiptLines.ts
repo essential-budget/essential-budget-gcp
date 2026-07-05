@@ -29,6 +29,7 @@
  */
 
 import type { ProposedLine } from '@my-eb-app/shared/schemas/budget-tracker';
+import { formatCents } from './receiptMoney';
 
 export interface CollapsedReceiptLine {
   /** Stable React key: the first member line's id. */
@@ -97,4 +98,76 @@ export function collapseReceiptLines(
   }
 
   return order.map((k) => groups.get(k)!);
+}
+
+/**
+ * Alphabetical ordering by product identity (canonical first, then printed
+ * name). Sorting the source lines with this BEFORE collapsing yields groups
+ * in a predictable, scannable order (collapse preserves first-seen order) AND
+ * keeps same-product lines adjacent for the canonical grouping. Shared by the
+ * association lists and the unified `ReceiptLineItemsCard` (D14b: the
+ * alphabetical order is mandatory).
+ */
+export function byLineName(a: ProposedLine, b: ProposedLine): number {
+  return (
+    (a.prod ?? a.nm ?? '').localeCompare(b.prod ?? b.nm ?? '') ||
+    (a.nm ?? a.prod ?? '').localeCompare(b.nm ?? b.prod ?? '')
+  );
+}
+
+/** One printed-line entry under a group row: distinct (name, price) + count. */
+export interface GroupMemberEntry {
+  key: string;
+  nm: string;
+  count: number;
+  unit: number;
+}
+
+/**
+ * How a collapsed group presents:
+ *
+ * - CANONICAL (`byCanonical` true): the group row leads with the canonical
+ *   name (the identity a mapping rule moves; the printed name only when the
+ *   parser never canonicalized the line). The printed receipt lines render
+ *   beneath, collapsed per distinct (name, price): quantities live there
+ *   ("2 x $4.36"), and prices show only for multi-line groups (a lone line's
+ *   price already sits on the group row). Members hide only when they would
+ *   repeat the label verbatim.
+ *
+ * - PRINTED (`byCanonical` false): the row IS the printed line (name + price;
+ *   identical duplicates carry a quantity), with no canonical labels and no
+ *   member rows.
+ */
+export function groupDisplay(g: CollapsedReceiptLine, byCanonical: boolean) {
+  if (!byCanonical) {
+    return {
+      label: g.nm ?? g.prod ?? 'Item',
+      entries: [] as GroupMemberEntry[],
+      showMembers: false,
+    };
+  }
+  const label = g.prod ?? g.nm ?? 'Item';
+  const entries: GroupMemberEntry[] = [];
+  for (const l of g.lines) {
+    const nm = l.nm ?? l.prod ?? 'Item';
+    const existing = entries.find((e) => e.nm === nm && e.unit === l.tot);
+    if (existing) existing.count += 1;
+    else entries.push({ key: l.id, nm, count: 1, unit: l.tot });
+  }
+  const showMembers = !(
+    entries.length === 1 &&
+    entries[0].count === 1 &&
+    entries[0].nm === label
+  );
+  return { label, entries, showMembers };
+}
+
+/** The member entry's right-hand text (see groupDisplay's display rules). */
+export function memberAmount(
+  e: GroupMemberEntry,
+  groupCount: number,
+  cur?: string,
+): string {
+  if (e.count > 1) return `${e.count} × ${formatCents(e.unit, cur)}`;
+  return groupCount > 1 ? formatCents(e.unit, cur) : '';
 }

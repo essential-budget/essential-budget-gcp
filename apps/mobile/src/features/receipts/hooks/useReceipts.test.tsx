@@ -560,3 +560,121 @@ describe('useReceipts processing-card poll', () => {
     expect(mockService.refreshOne).not.toHaveBeenCalled();
   });
 });
+
+describe('useReceipts instant insert on upload 201 (Track 2, D12)', () => {
+  it('prepends the processing row immediately, before any SSE event', async () => {
+    mockService.queryList.mockResolvedValueOnce(result(page(3, 'a')));
+    const { result: hook } = renderHook(() => useReceipts('b-1'));
+    await flush();
+    expect(mockService.queryList).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      hook.current.insertReceipt(makeReceipt({ id: 'r-new', pst: 'P' }));
+    });
+
+    // The 'P' row is on screen with NO further fetch and NO SSE round-trip.
+    expect(hook.current.receipts[0].id).toBe('r-new');
+    expect(hook.current.receipts[0].pst).toBe('P');
+    expect(hook.current.receipts).toHaveLength(4);
+    expect(mockService.queryList).toHaveBeenCalledTimes(1);
+  });
+
+  it('a refetch landing after the insert contains the row exactly once', async () => {
+    mockService.queryList
+      .mockResolvedValueOnce(result(page(3, 'a'))) // page 0
+      .mockResolvedValueOnce(
+        // The receipt.created refetch: the server list now includes the row.
+        result([makeReceipt({ id: 'r-new', pst: 'P' }), ...page(3, 'a')]),
+      );
+    const { result: hook } = renderHook(() => useReceipts('b-1'));
+    await flush();
+
+    act(() => {
+      hook.current.insertReceipt(makeReceipt({ id: 'r-new', pst: 'P' }));
+    });
+    act(() => changedSubject.next('b-1'));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(RECEIPT_LIST_REFETCH_DEBOUNCE_MS + 5);
+    });
+
+    const occurrences = hook.current.receipts.filter(
+      (r) => r.id === 'r-new',
+    ).length;
+    expect(occurrences).toBe(1);
+    expect(hook.current.receipts).toHaveLength(4);
+  });
+
+  it('an in-flight fetch started before the insert cannot clobber the row (D12a)', async () => {
+    const heldPage0 = deferred();
+    mockService.queryList.mockReturnValueOnce(heldPage0.promise);
+    const { result: hook } = renderHook(() => useReceipts('b-1'));
+    expect(hook.current.isLoading).toBe(true);
+
+    // Upload 201 lands while page 0 is still in flight.
+    act(() => {
+      hook.current.insertReceipt(makeReceipt({ id: 'r-new', pst: 'P' }));
+    });
+    expect(hook.current.receipts.map((r) => r.id)).toEqual(['r-new']);
+    // The insert settles the flags the displaced fetch can no longer settle.
+    expect(hook.current.isLoading).toBe(false);
+
+    // The stale page 0 resolves WITHOUT the new receipt: it must be dropped,
+    // not applied over the prepended row.
+    await act(async () => {
+      heldPage0.resolve(result(page(5, 'a')));
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(hook.current.receipts.map((r) => r.id)).toEqual(['r-new']);
+  });
+
+  it('drops an in-flight loadMore append that started before the insert', async () => {
+    mockService.queryList.mockResolvedValueOnce(result(page(50, 'a')));
+    const heldPage1 = deferred();
+    const { result: hook } = renderHook(() => useReceipts('b-1'));
+    await flush();
+    mockService.queryList.mockReturnValueOnce(heldPage1.promise);
+
+    let loadMorePromise!: Promise<void>;
+    act(() => {
+      loadMorePromise = hook.current.loadMore();
+    });
+    act(() => {
+      hook.current.insertReceipt(makeReceipt({ id: 'r-new', pst: 'P' }));
+    });
+
+    await act(async () => {
+      heldPage1.resolve(result(page(50, 'b')));
+      await loadMorePromise;
+    });
+    // The stale append is dropped: prepended row + page 0 only. The SSE-driven
+    // refetch (receipt.created) re-syncs the range moments later.
+    expect(hook.current.receipts).toHaveLength(51);
+    expect(hook.current.receipts[0].id).toBe('r-new');
+  });
+
+  it('inserting an id already on screen is a no-op (defensive dedup)', async () => {
+    mockService.queryList.mockResolvedValueOnce(
+      result([makeReceipt({ id: 'r-dup', pst: 'P' })]),
+    );
+    const { result: hook } = renderHook(() => useReceipts('b-1'));
+    await flush();
+
+    act(() => {
+      hook.current.insertReceipt(makeReceipt({ id: 'r-dup', pst: 'P' }));
+    });
+    expect(hook.current.receipts).toHaveLength(1);
+  });
+
+  it('clears a failed-list error once a row is on screen', async () => {
+    mockService.queryList.mockRejectedValueOnce(new Error('net down'));
+    const { result: hook } = renderHook(() => useReceipts('b-1'));
+    await flush();
+    expect(hook.current.error).toBe('net down');
+
+    act(() => {
+      hook.current.insertReceipt(makeReceipt({ id: 'r-new', pst: 'P' }));
+    });
+    expect(hook.current.error).toBeNull();
+    expect(hook.current.receipts.map((r) => r.id)).toEqual(['r-new']);
+  });
+});

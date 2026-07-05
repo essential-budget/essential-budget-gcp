@@ -32,6 +32,7 @@ const {
   needsReviewRef,
   assocStateRef,
   fieldsDirtyRef,
+  lineItemsViewRef,
 } = vi.hoisted(() => ({
   mockGoBack: vi.fn(),
   mockSetConfig: vi.fn(),
@@ -59,6 +60,10 @@ const {
     },
   },
   fieldsDirtyRef: { current: false },
+  // The line-items view the review-content stub reports up (null = loading).
+  lineItemsViewRef: {
+    current: null as { lines: Array<{ id: string }> } | null,
+  },
 }));
 
 vi.mock('react-router', () => ({
@@ -143,7 +148,14 @@ vi.mock('../components/ReceiptDeleteDialog', () => ({
 vi.mock('../components/ReceiptAssociation', () => ({
   default: React.forwardRef(
     (
-      { budgetId, receiptId, targetEvent, onStateChange, editing }: any,
+      {
+        budgetId,
+        receiptId,
+        targetEvent,
+        onStateChange,
+        editing,
+        lineItems,
+      }: any,
       ref: React.Ref<unknown>,
     ) => {
       React.useImperativeHandle(ref, () => ({
@@ -157,6 +169,7 @@ vi.mock('../components/ReceiptAssociation', () => ({
         <div
           data-testid="receipt-association-stub"
           data-editing={String(!!editing)}
+          data-line-count={lineItems ? String(lineItems.lines.length) : 'none'}
         >
           {budgetId}:{receiptId}
           {targetEvent
@@ -176,6 +189,7 @@ vi.mock('../components/ReceiptReviewContent', () => ({
         onParseFailedChange,
         onNeedsReviewChange,
         onRequestEditing,
+        onLineItemsViewChange,
         onDone,
         editing,
       }: any,
@@ -190,11 +204,13 @@ vi.mock('../components/ReceiptReviewContent', () => ({
         onDirtyChange?.(fieldsDirtyRef.current);
         onParseFailedChange?.(parseFailedRef.current);
         onNeedsReviewChange?.(needsReviewRef.current);
+        onLineItemsViewChange?.(lineItemsViewRef.current);
       }, [
         onLoadedChange,
         onDirtyChange,
         onParseFailedChange,
         onNeedsReviewChange,
+        onLineItemsViewChange,
       ]);
       return (
         <div data-testid="review-content" data-editing={String(!!editing)}>
@@ -252,7 +268,22 @@ beforeEach(() => {
     opts.buttons.find((b: any) => b.text === 'Discard')?.handler?.();
   });
   locationState.search = '';
+  lineItemsViewRef.current = null;
   setState({});
+});
+
+it("hands the review body's reported line items to the association column (D7 lift)", async () => {
+  // Loading: nothing reported yet -> the association gets no lineItems.
+  const { unmount } = render(<ReceiptDetailPage />);
+  const stub = await screen.findByTestId('receipt-association-stub');
+  expect(stub.getAttribute('data-line-count')).toBe('none');
+  unmount();
+  // The review body reports its (effective) lines; the page pipes the SAME
+  // view object through to the association's unified line-items card.
+  lineItemsViewRef.current = { lines: [{ id: 'l1' }, { id: 'l2' }] };
+  render(<ReceiptDetailPage />);
+  const fed = await screen.findByTestId('receipt-association-stub');
+  await waitFor(() => expect(fed.getAttribute('data-line-count')).toBe('2'));
 });
 
 it('sets the header and gates Save until the split is committable', async () => {

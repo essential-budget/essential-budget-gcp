@@ -114,9 +114,9 @@ vi.mock('./ReceiptLineItemsEditor', () => ({
   ),
 }));
 // Stubbed to its contract: auto-present visibility, close, and the name draft
-// reported up via onNamesChange (a controllable map); `isUnclearLine` mirrors
-// the real predicate (the component imports it from this module for the
-// banner + auto-present).
+// reported up via onNamesChange (a controllable map). The `isUnclearLine`
+// predicate the banner + auto-present use now lives in utils/receiptLines and
+// runs REAL here.
 vi.mock('./ClarifyProductsDialog', () => ({
   default: ({ isOpen, onNamesChange, onClose }: any) =>
     isOpen ? (
@@ -132,8 +132,6 @@ vi.mock('./ClarifyProductsDialog', () => ({
         </button>
       </div>
     ) : null,
-  isUnclearLine: (l: { disc?: boolean; prod?: string }) =>
-    !l.disc && (!l.prod || l.prod === 'other'),
 }));
 vi.mock('./ReceiptLinkSection', () => ({ default: () => null }));
 vi.mock('./RefundLinkSection', () => ({ default: () => null }));
@@ -295,9 +293,10 @@ it('renders read-only labels by default; the host editing prop switches to input
   expect(screen.getByTestId('image-placeholder')).toBeTruthy();
   // No image means no maximize affordance.
   expect(screen.queryByTestId('receipt-image-expand')).toBeNull();
-  // No lines on this receipt: the Receipt Line Items field reads "None".
-  expect(screen.getByText('Receipt Line Items')).toBeTruthy();
-  expect(screen.getByTestId('line-items-empty').textContent).toBe('None');
+  // Read-only renders NO line-items surface at all: the unified card in the
+  // association column owns the read-only list now (Track 3 C1 / D13).
+  expect(screen.queryByText('Receipt Line Items')).toBeNull();
+  expect(screen.queryByTestId('line-items-empty')).toBeNull();
 
   // The host (page-toolbar pencil) turns on edit mode -> inputs, seeded.
   rerender(
@@ -312,7 +311,8 @@ it('renders read-only labels by default; the host editing prop switches to input
   const merchant = screen.getByLabelText('Merchant') as HTMLInputElement;
   expect(merchant.value).toBe('Store');
   expect(screen.queryByTestId('merchant-value')).toBeNull();
-  // With no lines there is nothing to edit inline: the field stays "None".
+  // The edit session hosts the inline editor; with no lines it reads "None".
+  expect(screen.getByText('Receipt Line Items')).toBeTruthy();
   expect(screen.getByTestId('line-items-empty').textContent).toBe('None');
 
   // Drive each field handler (covers the setX onIonInput bodies).
@@ -330,39 +330,48 @@ it('renders read-only labels by default; the host editing prop switches to input
   }
 });
 
-it('shows Total Items and the Receipt Line Items list read-only; the inline editor in edit mode', async () => {
+it('renders no line-items list or Total Items itself; reports the lines up for the unified card', async () => {
+  const lines = [
+    { id: 'l1', nm: 'Great Value 2% Milk', raw: 'GV MLK', tot: 250, qty: 2 },
+    { id: 'l2', raw: 'BANANAS', tot: 119, qty: 0.878 },
+    { id: 'l3', nm: 'Coupon', raw: 'COUPON', tot: 50, disc: true },
+  ];
   mockGetDetail.mockResolvedValue({
     receipt: { ...cleanReceipt, lineCount: 3 },
-    lines: [
-      // qty 2 -> counts as two items on the receipt, one line row.
-      { id: 'l1', nm: 'Great Value 2% Milk', raw: 'GV MLK', tot: 250, qty: 2 },
-      { id: 'l2', raw: 'BANANAS', tot: 119, qty: 0.878 }, // weighed -> 1 item
-      { id: 'l3', nm: 'Coupon', raw: 'COUPON', tot: 50, disc: true },
-    ],
+    lines,
   });
+  const onLineItemsViewChange = vi.fn();
   const { rerender } = render(
     <ReceiptReviewContent
       budgetId="b1"
       receiptId="r1"
       onDone={vi.fn()}
       onLoadedChange={vi.fn()}
+      onLineItemsViewChange={onLineItemsViewChange}
     />,
   );
+  // While the detail loads there is nothing to hand the card.
+  expect(onLineItemsViewChange).toHaveBeenCalledWith(null);
   await screen.findByTestId('merchant-value');
-  // The derived total (units, reductions excluded)...
-  expect(screen.getByText('Total Items')).toBeTruthy();
-  expect(screen.getByTestId('total-items-value').textContent).toBe('3');
-  // ...then the labeled list of line items with prices.
-  expect(screen.getByText('Receipt Line Items')).toBeTruthy();
-  const list = screen.getByTestId('line-items-list');
-  expect(list.textContent).toContain('Great Value 2% Milk');
-  expect(list.textContent).toContain('BANANAS'); // no display name -> raw
-  // A reduction line reads with its minus, like the edit-mode table.
-  expect(screen.getByTestId('line-item-l3').textContent).toContain('-$0.50');
-  // The editor exists only inside the edit session.
+  // The read-only list, the Total Items field, and the line-item rows all
+  // moved to the unified ReceiptLineItemsCard (Track 3 C1 / D13): this body
+  // renders none of them...
+  expect(screen.queryByText('Total Items')).toBeNull();
+  expect(screen.queryByTestId('total-items-value')).toBeNull();
+  expect(screen.queryByTestId('line-items-list')).toBeNull();
   expect(screen.queryByTestId('line-editor-edit')).toBeNull();
+  // ...and instead reports the loaded lines (with the money fields the card's
+  // allocation needs) up to the host page.
+  await waitFor(() =>
+    expect(onLineItemsViewChange).toHaveBeenCalledWith({
+      lines,
+      taxCents: 100,
+      cur: 'USD',
+      country: 'US',
+    }),
+  );
 
-  // Edit mode swaps the list for the inline editor under the same label.
+  // Edit mode hosts the inline editor under the Receipt Line Items label.
   rerender(
     <ReceiptReviewContent
       budgetId="b1"
@@ -370,11 +379,21 @@ it('shows Total Items and the Receipt Line Items list read-only; the inline edit
       editing
       onDone={vi.fn()}
       onLoadedChange={vi.fn()}
+      onLineItemsViewChange={onLineItemsViewChange}
     />,
   );
   expect(screen.getByText('Receipt Line Items')).toBeTruthy();
   expect(screen.getByTestId('line-editor-edit')).toBeTruthy();
   expect(screen.queryByTestId('line-items-list')).toBeNull();
+
+  // An editor draft re-reports: the card previews unsaved line edits live.
+  onLineItemsViewChange.mockClear();
+  fireEvent.click(screen.getByTestId('line-editor-edit'));
+  await waitFor(() =>
+    expect(onLineItemsViewChange).toHaveBeenCalledWith(
+      expect.objectContaining({ lines: itemizeDraftRef.current }),
+    ),
+  );
 });
 
 it('renders the receipt image when a URL is available', async () => {
@@ -462,7 +481,7 @@ it('shows the parse-failed note + retry, and leaving fires onDone', async () => 
   expect(onDone).toHaveBeenCalled();
 });
 
-it('shows the deductible summary when lines are flagged', async () => {
+it('renders no deductible summary of its own (it moved to the unified card, D5)', async () => {
   mockGetDetail.mockResolvedValue({
     receipt: cleanReceipt,
     lines: [{ id: 'l1', ded: true, disc: false }],
@@ -482,8 +501,8 @@ it('shows the deductible summary when lines are flagged', async () => {
       onLoadedChange={vi.fn()}
     />,
   );
-  const line = await screen.findByTestId('deductible-summary-line');
-  expect(line.textContent).toContain('Deductible');
+  await screen.findByTestId('merchant-value');
+  expect(screen.queryByTestId('deductible-summary-line')).toBeNull();
 });
 
 it('save() persists the edited fields with the current version and stays (no navigation)', async () => {

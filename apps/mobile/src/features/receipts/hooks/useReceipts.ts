@@ -192,6 +192,28 @@ export function useReceipts(budgetId: string) {
     }
   }, [budgetId, query]);
 
+  // Instant processing row (async-offload plan Track 2, D12): prepend the real
+  // receipt the upload 201 returned so its 'P' card shows at HTTP time instead
+  // of after the receipt.created SSE round-trip. No rollback machinery: the
+  // row already exists server-side, and the next SSE-driven refetchLoaded
+  // replaces the paged state wholesale, which also dedupes the insert. Bumping
+  // the fetch token invalidates any in-flight page fetch so a stale result
+  // cannot clobber the prepend (D12a); the flags are settled here for the same
+  // reason refetchLoaded's finally settles them - the displaced in-flight
+  // fetch skips its own cleanup once its token no longer matches.
+  const insertReceipt = useCallback((receipt: Receipt) => {
+    fetchToken.current += 1;
+    loadingMoreRef.current = false;
+    setReceipts((prev) =>
+      prev.some((r) => r.id === receipt.id) ? prev : [receipt, ...prev],
+    );
+    setIsLoading(false);
+    setIsLoadingMore(false);
+    // A row on screen supersedes a failed-list error state; the SSE-driven
+    // refetch (receipt.created is moments away) restores the full list.
+    setError(null);
+  }, []);
+
   // Keep the list live: a receipt SSE event for this budget (or a reconnect
   // invalidation, signalled as null) refetches the loaded range. Debounced so a
   // burst (multi-scan, a finished backfill) collapses into one refetch.
@@ -275,6 +297,8 @@ export function useReceipts(budgetId: string) {
     hasMore,
     error,
     loadMore,
+    // Instant processing row: prepend the receipt an upload 201 just returned.
+    insertReceipt,
     // Reset to page 0 with the current query (post-batch refresh, manual retry).
     reload: loadPage0,
     query,

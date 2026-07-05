@@ -56,6 +56,7 @@ vi.mock('../hooks/useReceipts', () => ({
     error: receiptsState.current.error ?? null,
     hasMore: false,
     loadMore: vi.fn(),
+    insertReceipt: vi.fn(),
     reload: mockReload,
     query: {},
     setQuery: vi.fn(),

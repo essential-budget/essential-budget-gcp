@@ -32,7 +32,13 @@ while [ -f "$MARK" ]; do
     continue
   fi
   echo "loop infra: emulator not answering on 9099 - (re)starting (auth, project $PROJECT)"
-  firebase emulators:start --only auth --project "$PROJECT" || true   # blocks until it exits/crashes
+  # The bare `firebase` CLI is not installed on every machine; fall back to npx
+  # (firebase-tools) so the supervisor works from a clean checkout.
+  if command -v firebase >/dev/null 2>&1; then
+    firebase emulators:start --only auth --project "$PROJECT" || true # blocks until it exits/crashes
+  else
+    npx -y firebase-tools emulators:start --only auth --project "$PROJECT" || true
+  fi
   [ -f "$MARK" ] || break                          # teardown removed the marker - stop
   sleep 2                                          # debounce before the next supervision tick
 done

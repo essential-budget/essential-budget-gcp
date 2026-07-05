@@ -221,6 +221,29 @@ const julyEvent = {
   label: 'July groceries',
 };
 
+// A receipt DETAIL line (what the page lifts out of the review body) for the
+// unified line-items card; the proposal's ProposedLine rows only carry the
+// mapping fields, so the card joins the two by line id.
+function detailLine(
+  over: Record<string, unknown> & { id: string; tot: number },
+) {
+  return {
+    rcptId: 'r-1',
+    bgt: 'b-1',
+    cre: '2026-07-01T00:00:00.000Z',
+    line: 1,
+    raw: 'RAW',
+    disc: false,
+    ded: false,
+    taxonomyVer: 4,
+    ...over,
+  };
+}
+
+function lineItemsView(lines: ReturnType<typeof detailLine>[]) {
+  return { lines, taxCents: null, cur: 'USD', country: 'US' } as any;
+}
+
 function setProposal(proposal: any) {
   mockUseAssoc.mockReturnValue({
     proposal,
@@ -288,6 +311,73 @@ it('renders nothing for an un-itemized receipt (no products)', () => {
   expect(
     container.querySelector('[data-testid="receipt-association"]'),
   ).toBeNull();
+});
+
+it('renders the unified line-items card (and no footer) when only lines exist', () => {
+  // Every line unclear/reduction -> the proposal is empty, but the receipt
+  // HAS lines: the card must still render them (the pre-C1 left list is
+  // gone, so hiding the whole column would lose the only line-items surface).
+  setProposal({
+    receiptId: 'r-1',
+    buckets: [],
+    needsMapping: [],
+    totals: { attributed: 0 },
+    canConfirm: false,
+  });
+  render(
+    <ReceiptAssociation
+      budgetId="b-1"
+      receiptId="r-1"
+      lineItems={lineItemsView([
+        detailLine({ id: 'x-1', raw: 'MYSTERY', tot: 199 }),
+      ])}
+    />,
+  );
+  expect(screen.getByTestId('receipt-line-items-card')).toBeTruthy();
+  expect(screen.getByText('MYSTERY')).toBeTruthy();
+  // No itemizable split -> no "Added to Budget" footer to speak for it.
+  expect(screen.queryByTestId('association-footer')).toBeNull();
+});
+
+it('joins the proposal mapping into the card: mapped chips carry the bucket item name', () => {
+  setProposal({
+    receiptId: 'r-1',
+    buckets: [
+      {
+        itemId: 'i-9',
+        itemNm: 'Groceries',
+        trk: true,
+        event: juneEvent,
+        events: [juneEvent],
+        lines: [
+          { id: 'l-1', nm: 'MILK', prod: 'milk', taxonomyVer: 4, tot: 399 },
+        ],
+        prodSub: 399,
+        fee: { label: 'Receipt taxes/fees', amt: 0 },
+        amt: 399,
+      },
+    ],
+    needsMapping: [
+      { id: 'n-1', nm: 'EGGS', prod: 'eggs', taxonomyVer: 4, tot: 250 },
+    ],
+    totals: { attributed: 399 },
+    canConfirm: false,
+  });
+  render(
+    <ReceiptAssociation
+      budgetId="b-1"
+      receiptId="r-1"
+      lineItems={lineItemsView([
+        detailLine({ id: 'l-1', nm: 'MILK', prod: 'milk', tot: 399 }),
+        detailLine({ id: 'n-1', nm: 'EGGS', prod: 'eggs', tot: 250 }),
+      ])}
+    />,
+  );
+  // The card leads the column with every product: the mapped one keeps its
+  // row (D15) with the bucket's item name on the chip, the unmapped one
+  // carries the muted chip.
+  expect(screen.getByTestId('chip-mapped-l-1').textContent).toBe('→ Groceries');
+  expect(screen.getByTestId('chip-unmapped-n-1').textContent).toBe('Unmapped');
 });
 
 it('"Map to" lists expense items split by tracking, income excluded', () => {
@@ -1380,21 +1470,34 @@ it('editing=false renders the split read-only without mapping pickers', () => {
     totals: { attributed: 399 },
     canConfirm: false,
   });
-  render(<ReceiptAssociation budgetId="b-1" receiptId="r-1" editing={false} />);
+  render(
+    <ReceiptAssociation
+      budgetId="b-1"
+      receiptId="r-1"
+      editing={false}
+      lineItems={lineItemsView([
+        detailLine({ id: 'l-1', nm: 'MILK', prod: 'milk', tot: 399 }),
+        detailLine({ id: 'n-1', nm: 'EGGS', prod: 'eggs', tot: 250 }),
+      ])}
+    />,
+  );
   // Read-only shows NO selection/mapping chrome: no Select all, no per-row
   // checkbox, no AI suggest, no Map/Move pickers, no event re-target. Showing
   // disabled checkboxes with no mapping picker is the "half-edit" state this
   // guards against; the pencil (edit mode) is what reveals the edit view.
+  // The whole "Transaction mapping" checklist is edit-mode chrome now (D16):
+  // read-only, the unified card's chips say what remains unmapped.
+  expect(screen.queryByTestId('needs-mapping')).toBeNull();
   expect(screen.queryByTestId('select-all-checkbox')).toBeNull();
   expect(screen.queryByLabelText('Select EGGS')).toBeNull();
   expect(screen.queryByTestId('ai-suggest')).toBeNull();
   expect(screen.queryByLabelText(/^Map /)).toBeNull();
   expect(screen.queryByTestId('change-event-i-9')).toBeNull();
   expect(screen.queryByLabelText(/^Move /)).toBeNull();
-  // The unmapped product still lists as a printed read-only row (its PRINTED
-  // name, since canonical grouping is an edit-mode concept), so the user can
-  // still see what remains to be mapped.
-  expect(screen.getByText('EGGS')).toBeTruthy();
+  // The unmapped product still shows: as the unified card's Unmapped-chipped
+  // row, so the user can see what remains to be mapped without edit mode.
+  expect(screen.getByText('eggs')).toBeTruthy();
+  expect(screen.getByTestId('chip-unmapped-n-1').textContent).toBe('Unmapped');
 });
 
 it('read-only shows printed lines; canonical grouping applies only in edit mode', () => {

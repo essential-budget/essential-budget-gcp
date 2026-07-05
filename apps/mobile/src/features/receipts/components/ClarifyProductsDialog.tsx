@@ -25,6 +25,7 @@ import { IonInput, IonItem, IonList, IonNote } from '@ionic/react';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import FieldLabel from '@/core/components/FieldLabel';
 import type { ReceiptLineItem } from '@my-eb-app/shared/schemas/budget-tracker';
+import { isUnclearLine } from '../utils/receiptLines';
 import '../receipts.scss';
 
 interface ClarifyProductsDialogProps {
@@ -35,11 +36,6 @@ interface ClarifyProductsDialogProps {
   names: Record<string, string> | null;
   /** Fires the full lineId -> typed name map on every edit; the host holds it. */
   onNamesChange: (names: Record<string, string>) => void;
-}
-
-/** A line the scan could not confidently place on the taxonomy. */
-export function isUnclearLine(l: ReceiptLineItem): boolean {
-  return !l.disc && (!l.prod || l.prod === 'other');
 }
 
 const ClarifyProductsDialog: React.FC<ClarifyProductsDialogProps> = ({

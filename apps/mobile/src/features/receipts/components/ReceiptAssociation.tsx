@@ -1,12 +1,18 @@
 /**
- * Receipt itemized-association panel (association plan, D7 / slice 5b).
+ * Receipt itemized-association panel (association plan, D7 / slice 5b;
+ * unified line-items card per Track 3 slice C1, D13-D16).
  *
- * The association workspace on the receipt detail page: a pinned "Needs mapping"
- * section (single-product map), one event-grouped card per budget Item (its
- * product lines + the synthetic "Receipt taxes/fees" line + a card total), and a
- * sticky footer with the running itemized total, the Q-c "tracking will turn on"
- * note, and the Confirm action (disabled with a visible reason until every real
- * product line is mapped, D4). Confirm commits the split into event transactions.
+ * The association workspace on the receipt detail page. First in the column
+ * sits the unified `ReceiptLineItemsCard` (every product with its mapping
+ * status, joined from the lines the page lifted out of the review body and
+ * the lineId -> Item lookup derived from the proposal here). Below it, EDIT
+ * MODE ONLY, the "Transaction mapping" checklist (single-product map, bulk
+ * map, AI suggest) - read-only mapping status lives on the card's chips, so
+ * the checklist renders no read-only copy of itself (D16). Then one
+ * event-grouped card per budget Item (its product lines + the synthetic
+ * "Receipt taxes/fees" line + a card total), and a sticky footer with the
+ * running itemized total and the not-committable reason (the page's toolbar
+ * Save commits the split into event transactions).
  *
  * Mapping picks are DRAFTS (the page edit-mode contract: nothing persists until
  * the toolbar Save): a pick lands in local draft state and the split preview
@@ -61,11 +67,16 @@ import { subscriptionService } from '@/core/features/subscription/services/Subsc
 import { SubscribeToPremiumModal } from '@/core/features/subscription/components/SubscribeToPremiumModal';
 import { useReceiptAssociation } from '../hooks/useReceiptAssociation';
 import {
+  byLineName,
   collapseReceiptLines,
-  type CollapsedReceiptLine,
+  groupDisplay,
+  memberAmount,
 } from '../utils/collapseReceiptLines';
 import { formatCents } from '../utils/receiptMoney';
 import ReceiptEventPickerDialog from './ReceiptEventPickerDialog';
+import ReceiptLineItemsCard, {
+  type ReceiptLineItemsView,
+} from './ReceiptLineItemsCard';
 import '../receipts.scss';
 
 interface ReceiptAssociationProps {
@@ -91,6 +102,13 @@ interface ReceiptAssociationProps {
    * use stays interactive.
    */
   editing?: boolean;
+  /**
+   * The receipt's effective line items, lifted out of the review body by the
+   * host page (Track 3 D7). Joined here with the proposal's lineId -> Item
+   * mapping and rendered as the unified `ReceiptLineItemsCard` at the top of
+   * this column. Null/absent while the receipt detail loads.
+   */
+  lineItems?: ReceiptLineItemsView | null;
 }
 
 /** The split's commit-readiness, surfaced to the host page's toolbar Save. */
@@ -161,65 +179,19 @@ const FILED_LOCK_MESSAGE =
   'below. No action is needed, but the split can no longer be changed. To ' +
   'change it, first undo those events in History.';
 
-/** One printed-line entry under a group row: distinct (name, price) + count. */
-interface GroupMemberEntry {
-  key: string;
-  nm: string;
-  count: number;
-  unit: number;
-}
-
-/**
- * How a collapsed group presents, by the page's edit mode:
- *
- * - EDITING (canonical grouping): the group row leads with the canonical name
- *   (the identity the mapping rule moves; the printed name only when the
- *   parser never canonicalized the line), so every Map/Move dropdown sits on
- *   a canonical row. The printed receipt lines render beneath, collapsed per
- *   distinct (name, price): quantities live there ("2 x $4.36"), and prices
- *   show only for multi-line groups (a lone line's price already sits on the
- *   group row). Members hide only when they would repeat the label verbatim.
- *
- * - READ-ONLY (printed grouping): the row IS the printed line (name + price;
- *   identical duplicates carry a quantity), with no canonical labels and no
- *   member rows - there are no mapping affordances to be honest about.
- */
-function groupDisplay(g: CollapsedReceiptLine, byCanonical: boolean) {
-  if (!byCanonical) {
-    return {
-      label: g.nm ?? g.prod ?? 'Item',
-      entries: [] as GroupMemberEntry[],
-      showMembers: false,
-    };
-  }
-  const label = g.prod ?? g.nm ?? 'Item';
-  const entries: GroupMemberEntry[] = [];
-  for (const l of g.lines) {
-    const nm = l.nm ?? l.prod ?? 'Item';
-    const existing = entries.find((e) => e.nm === nm && e.unit === l.tot);
-    if (existing) existing.count += 1;
-    else entries.push({ key: l.id, nm, count: 1, unit: l.tot });
-  }
-  const showMembers = !(
-    entries.length === 1 &&
-    entries[0].count === 1 &&
-    entries[0].nm === label
-  );
-  return { label, entries, showMembers };
-}
-
-/** The member entry's right-hand text (see groupDisplay's display rules). */
-function memberAmount(e: GroupMemberEntry, groupCount: number): string {
-  if (e.count > 1) return `${e.count} × ${formatCents(e.unit)}`;
-  return groupCount > 1 ? formatCents(e.unit) : '';
-}
-
 const ReceiptAssociation = forwardRef<
   ReceiptAssociationHandle,
   ReceiptAssociationProps
 >(
   (
-    { budgetId, receiptId, targetEvent, onStateChange, editing = true },
+    {
+      budgetId,
+      receiptId,
+      targetEvent,
+      onStateChange,
+      editing = true,
+      lineItems,
+    },
     ref,
   ) => {
     const { proposal, loading, error, reload, confirm } = useReceiptAssociation(
@@ -551,6 +523,18 @@ const ReceiptAssociation = forwardRef<
       };
     }, [proposal, dirty, effectiveEvent]);
 
+    // lineId -> mapped budget Item name, for the unified line-items card's
+    // status chips (D15). Derived from the proposal's buckets, which already
+    // have any draft picks overlaid (the preview refetches with them), so a
+    // drafted map updates the chip instantly without persisting anything.
+    const mappedItemByLineId = useMemo(() => {
+      const byId = new Map<string, string>();
+      for (const b of proposal?.buckets ?? []) {
+        for (const l of b.lines) byId.set(l.id, b.itemNm);
+      }
+      return byId;
+    }, [proposal]);
+
     // The page toolbar's Save: persist the draft picks FIRST (Save saves
     // everything, even when the split is not postable yet), then post the
     // split if it is ready. A failed rule save throws so the page toasts it
@@ -684,8 +668,13 @@ const ReceiptAssociation = forwardRef<
     if (!proposal) return null;
     const { buckets, needsMapping, totals } = proposal;
 
-    // No itemizable products (un-itemized receipt): nothing to associate.
-    if (buckets.length === 0 && needsMapping.length === 0) return null;
+    // Lines exist -> the unified card renders them even when nothing is
+    // itemizable (e.g. every line is unclear or a reduction, so the proposal
+    // is empty); without lines an un-itemized receipt renders nothing.
+    const hasLines = !!lineItems && lineItems.lines.length > 0;
+    if (buckets.length === 0 && needsMapping.length === 0 && !hasLines) {
+      return null;
+    }
 
     // Split status comes from `derived` (the single source the host page also
     // reads). The in-component confirm button is gone - the page's toolbar Save
@@ -701,14 +690,6 @@ const ReceiptAssociation = forwardRef<
     // split is locked read-only (the server rejects a confirm too) until the
     // resolved event(s) are undone.
     const canEdit = editing && !splitLocked;
-
-    // Alphabetical ordering by product identity (canonical first, then printed
-    // name), applied to every product list so the needs-mapping checklist and
-    // each card's rows read in a predictable, scannable order AND same-product
-    // lines sit adjacent for the canonical grouping below.
-    const byLineName = (a: ProposedLine, b: ProposedLine) =>
-      (a.prod ?? a.nm ?? '').localeCompare(b.prod ?? b.nm ?? '') ||
-      (a.nm ?? a.prod ?? '').localeCompare(b.nm ?? b.prod ?? '');
 
     // Cards sort alphabetically by budget item name (the server emits them in
     // first-mapped order, which reads as random), matching the pickers' A-Z
@@ -762,7 +743,20 @@ const ReceiptAssociation = forwardRef<
             {FILED_LOCK_MESSAGE}
           </IonNote>
         )}
-        {needsMapping.length > 0 && (
+        {/* The unified line-items card leads the column (D13): every product,
+            alphabetical, with its mapping status chip. */}
+        {hasLines && (
+          <ReceiptLineItemsCard
+            lines={lineItems.lines}
+            taxCents={lineItems.taxCents}
+            cur={lineItems.cur}
+            country={lineItems.country}
+            mappedItemByLineId={mappedItemByLineId}
+          />
+        )}
+        {/* The mapping checklist is an edit-mode workspace (D16): read-only,
+            the unified card's chips already say what remains unmapped. */}
+        {canEdit && needsMapping.length > 0 && (
           <div
             className="receipt-association__needs"
             data-testid="needs-mapping"
@@ -1036,35 +1030,39 @@ const ReceiptAssociation = forwardRef<
           );
         })}
 
-        <div
-          className="receipt-association__footer"
-          data-testid="association-footer"
-        >
-          <div className="receipt-association__total-row">
-            <span>Added to Budget</span>
-            <span data-testid="attributed-total">
-              {formatCents(totals.attributed)}
-            </span>
+        {/* The footer speaks for the itemized split; a receipt whose card-only
+            lines have nothing itemizable has no split to report. */}
+        {derived.itemized && (
+          <div
+            className="receipt-association__footer"
+            data-testid="association-footer"
+          >
+            <div className="receipt-association__total-row">
+              <span>Added to Budget</span>
+              <span data-testid="attributed-total">
+                {formatCents(totals.attributed)}
+              </span>
+            </div>
+            {settled && !splitLocked && (
+              <IonNote
+                className="receipt-association__track-note"
+                data-testid="settled-note"
+              >
+                This receipt is in your budget. Change a group to update it.
+              </IonNote>
+            )}
+            {confirmReason && !splitLocked && (
+              /* The locked message renders once, as the banner up top - a
+                 second copy in the footer is noise. */
+              <IonNote
+                className="receipt-association__track-note"
+                data-testid="confirm-reason"
+              >
+                {confirmReason}
+              </IonNote>
+            )}
           </div>
-          {settled && !splitLocked && (
-            <IonNote
-              className="receipt-association__track-note"
-              data-testid="settled-note"
-            >
-              This receipt is in your budget. Change a group to update it.
-            </IonNote>
-          )}
-          {confirmReason && !splitLocked && (
-            /* The locked message renders once, as the banner up top - a
-               second copy in the footer is noise. */
-            <IonNote
-              className="receipt-association__track-note"
-              data-testid="confirm-reason"
-            >
-              {confirmReason}
-            </IonNote>
-          )}
-        </div>
+        )}
 
         {canEdit && pickerBucket && (
           <ReceiptEventPickerDialog

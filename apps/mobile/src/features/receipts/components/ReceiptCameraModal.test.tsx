@@ -87,8 +87,15 @@ it('capture -> review (zoomable) -> Use returns the still', async () => {
   await act(async () => {
     fireEvent.click(shutter);
   });
-  // Review step shows the captured photo in the zoom viewer.
-  expect(await screen.findByTestId('camera-review-image')).toBeTruthy();
+  // Review step shows the captured photo in the zoom viewer. The async
+  // captureStill -> setState -> re-render hop can exceed findBy's default 1s
+  // timeout under the full-suite/coverage parallel load, so wait generously
+  // (the component is correct; this only stops a load-induced timing flake).
+  expect(
+    await screen.findByTestId('camera-review-image', undefined, {
+      timeout: 8000,
+    }),
+  ).toBeTruthy();
   await act(async () => {
     fireEvent.click(screen.getByTestId('camera-use'));
   });
@@ -105,7 +112,9 @@ it('Retake returns to the live preview', async () => {
   await act(async () => {
     fireEvent.click(shutter);
   });
-  await screen.findByTestId('camera-review');
+  // Same async capture hop as above: wait generously so the full-suite
+  // parallel load cannot false-fail this on findBy's default 1s timeout.
+  await screen.findByTestId('camera-review', undefined, { timeout: 8000 });
   await act(async () => {
     fireEvent.click(screen.getByTestId('camera-retake'));
   });

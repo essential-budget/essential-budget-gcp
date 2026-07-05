@@ -95,6 +95,10 @@ export interface ReceiptListState {
 interface UploadResponse {
   receipt: Receipt;
   duplicateWarning: boolean;
+  /** True when the row was HELD as a near-duplicate (pst 'H', not parsed).
+   * Held rows are excluded from the main list, so callers must not insert
+   * them optimistically (async-offload plan Track 2, D12b). */
+  held?: boolean;
   quota: { used: number; limit: number; isPremium: boolean };
 }
 
