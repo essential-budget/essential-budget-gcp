@@ -142,6 +142,19 @@ export class RedisService {
     return this.eventBus.getConnectionStats();
   }
 
+  // ── Client Liveness (delegated) ───────────────────────────────
+
+  /** Write a liveness presence key (SSE ping route). No-op when Redis is disabled. */
+  public async setLiveness(key: string, ttlSeconds: number): Promise<void> {
+    if (REDIS_DISABLED) return;
+    return this.eventBus.setLiveness(key, ttlSeconds);
+  }
+
+  public async getLivenessPresence(keys: string[]): Promise<boolean[]> {
+    if (REDIS_DISABLED) return keys.map(() => false);
+    return this.eventBus.getLivenessPresence(keys);
+  }
+
   // ── Instance Tracking (delegated) ─────────────────────────────
 
   public async updateInstanceStats(

@@ -15,6 +15,7 @@ import { fetchEventSource } from '@microsoft/fetch-event-source';
 import { auth } from '@/core/config/firebase-config';
 import { getApiBaseUrl } from '@/config/api';
 import { eventAckService } from './EventAckService';
+import { fetchWithAuth } from '@/services/api/fetchWithAuth';
 
 // Re-export event types so existing importers don't change paths
 export type {
@@ -84,6 +85,15 @@ export class DataSyncSSEService {
       },
       onAcknowledge: (id) => eventAckService.queueAck(id),
       onFlushAcknowledgments: () => eventAckService.flush(),
+      // Keep an idle-but-viewed stream from being falsely reaped by the
+      // backend. Same Firebase-auth path as /ack; failures are inert (the
+      // SSEClient swallows them and never reconnects/refetches on a ping).
+      onLivenessPing: async (connectionId: string) => {
+        await fetchWithAuth('/api/sse/ping', {
+          method: 'POST',
+          body: JSON.stringify({ connectionId }),
+        });
+      },
     });
   }
 

@@ -60,6 +60,18 @@ export interface SSEConnection {
   stream: StreamWriter;
   lastActivity: Date;
   connectionId: string;
+  /**
+   * Redis liveness key for this connection, computed once in addConnection
+   * (connectionId and userId are immutable). The reaper batch-reads these
+   * keys to distinguish an idle-but-alive client (pinging) from a gone one.
+   */
+  livenessKey: string;
+  /**
+   * Last time this connection's liveness key was observed present in Redis
+   * (i.e. the client pinged recently). Advanced only for present keys during
+   * the heartbeat sweep; never advanced by outbound heartbeats.
+   */
+  lastLivePresentAt?: Date;
 }
 
 /** SSE Connection Manager configuration */
@@ -97,6 +109,17 @@ export interface EventBus {
   refreshConnection(connectionId: string): Promise<void>;
   unregisterConnection(connectionId: string): Promise<void>;
   getConnectionStats(): Promise<{ total: number; uniqueUsers: number }>;
+
+  // Client liveness (idle-but-alive detection via periodic pings)
+  /** Write a short-TTL liveness presence key (called by the ping route). */
+  setLiveness(key: string, ttlSeconds: number): Promise<void>;
+  /**
+   * Batch-read liveness presence for the given keys. Returns a boolean per
+   * key in the same order: true if the key exists, false if absent. Rejects
+   * if the underlying read fails, so the reaper can treat that as
+   * indeterminate and skip timeout reaping rather than infer dead clients.
+   */
+  getLivenessPresence(keys: string[]): Promise<boolean[]>;
 
   // Instance tracking
   updateInstanceStats(

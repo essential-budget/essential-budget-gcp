@@ -38,6 +38,8 @@ export class SSEClient {
   private currentState: ConnectionState = 'disconnected';
   private readonly notifyThresholdMs: number;
   private pendingReconnect = false;
+  private livenessPingTimer: ReturnType<typeof setTimeout> | null = null;
+  private readonly livenessPingIntervalMs: number;
   private readonly connectionTracker = new ConnectionReadyTracker();
   private readonly heartbeatMonitor: HeartbeatMonitor;
   private readonly circuitBreaker: SSECircuitBreaker;
@@ -49,6 +51,7 @@ export class SSEClient {
     this.maxReconnectDelay = config.reconnectBackoff?.max ?? 30000;
     this.reconnectMultiplier = config.reconnectBackoff?.multiplier ?? 2;
     this.notifyThresholdMs = config.connectionStateNotifyThresholdMs ?? 120_000;
+    this.livenessPingIntervalMs = config.livenessPingIntervalMs ?? 25_000;
     this.heartbeatMonitor = new HeartbeatMonitor({
       stalenessThresholdMs: config.heartbeatStaleThresholdMs,
       checkIntervalMs: config.heartbeatIntervalMs,
@@ -259,6 +262,7 @@ export class SSEClient {
     this.disconnectReason = reason ?? 'user-action';
     this.connectionTracker.onDisconnected();
     this.heartbeatMonitor.stop();
+    this.stopLivenessPing();
     this.currentState = 'disconnected';
 
     this.config.onFlushAcknowledgments?.().catch(() => {});
@@ -437,6 +441,9 @@ export class SSEClient {
   ): void {
     if (eventType === 'connected' || data.type === 'connected') {
       this.connectionId = (data.connectionId as string) || null;
+      // Start pinging only now that we have a server-assigned id (onopen is
+      // too early — the id arrives on this event).
+      this.startLivenessPing();
       this.notifyListeners('system.connected', data);
       return;
     }
@@ -482,6 +489,7 @@ export class SSEClient {
     switch (type) {
       case 'connected':
         this.connectionId = (event.connectionId as string) || null;
+        this.startLivenessPing();
         break;
       case 'shutdown':
         this.disconnect();
@@ -530,6 +538,9 @@ export class SSEClient {
       this.abortController = null;
       this.connectionId = null;
     }
+    // The connection (and its id) is gone; stop pinging until the next
+    // 'connected' event restarts the loop with the new id.
+    this.stopLivenessPing();
 
     if (this.reconnectTimer) return;
     if (typeof navigator !== 'undefined' && !navigator.onLine) return;
@@ -615,5 +626,58 @@ export class SSEClient {
       }
       this.connect();
     }, waitMs + jitterMs);
+  }
+
+  // --- Liveness ping ---
+  //
+  // On an idle solo budget there are no data events, so the server's
+  // time-since-last-event reap would false-positive a healthy stream every 5
+  // minutes. This periodic ping gives the backend a signal it can trust that
+  // the client is still here. It is deliberately decoupled from reconnect and
+  // circuit-breaker logic: a failed ping (network blip, or a 404 from an old
+  // backend revision mid-deploy) must never trigger a reconnect, refetch, or
+  // breaker trip. Client-side staleness detection stays owned by
+  // HeartbeatMonitor; this does not duplicate that.
+
+  private startLivenessPing(): void {
+    if (!this.config.onLivenessPing) return;
+    this.stopLivenessPing();
+    this.scheduleNextLivenessPing();
+  }
+
+  private scheduleNextLivenessPing(): void {
+    // Small jitter (±10%) so mass (re)connections do not align their pings.
+    const jitter = 0.9 + Math.random() * 0.2;
+    const delay = Math.floor(this.livenessPingIntervalMs * jitter);
+    this.livenessPingTimer = setTimeout(() => {
+      this.livenessPingTimer = null;
+      void this.sendLivenessPing();
+    }, delay);
+  }
+
+  private async sendLivenessPing(): Promise<void> {
+    // Read the id fresh each tick: a reconnect mints a new id, and a stale id
+    // must never be pinged. If there's no live connection, stop quietly — the
+    // next 'connected' event restarts the loop.
+    const connectionId = this.connectionId;
+    if (!connectionId || !this.connectedFlag) return;
+
+    try {
+      await this.config.onLivenessPing?.(connectionId);
+    } catch {
+      // Non-fatal by design (see block comment above).
+    }
+
+    // Reschedule only while still connected with a live id.
+    if (this.connectedFlag && this.connectionId) {
+      this.scheduleNextLivenessPing();
+    }
+  }
+
+  private stopLivenessPing(): void {
+    if (this.livenessPingTimer) {
+      clearTimeout(this.livenessPingTimer);
+      this.livenessPingTimer = null;
+    }
   }
 }

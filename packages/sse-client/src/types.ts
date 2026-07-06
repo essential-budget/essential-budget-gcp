@@ -121,6 +121,16 @@ export interface SSEClientConfig {
   onFlushAcknowledgments?: () => Promise<void>;
   /** Called on connection errors (for logging) */
   onError?: (error: unknown) => void;
+  /**
+   * Periodic liveness ping. When set, the client POSTs the current
+   * connectionId to the app (which forwards it to the backend) so an
+   * idle-but-viewed stream is not falsely reaped. The app owns the transport
+   * (this package must not import app helpers). Failures are non-fatal: the
+   * client never reconnects, refetches, or trips the breaker on a failed ping.
+   */
+  onLivenessPing?: (connectionId: string) => void | Promise<void>;
+  /** Liveness ping cadence in milliseconds (default: 25000 = 25s). */
+  livenessPingIntervalMs?: number;
 }
 
 export type SSEEventHandler = (event: SSEEvent) => void;

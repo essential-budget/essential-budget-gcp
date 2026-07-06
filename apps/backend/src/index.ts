@@ -44,6 +44,7 @@ import publishingApp from './routes/publishing';
 import publishedApp from './routes/published';
 import productMappingsApp from './routes/product-mappings';
 import sseApp from './routes/sse';
+import ssePingApp from './routes/sse-ping';
 import aiUsageApp from './routes/ai-usage';
 import cronJobsApp from './routes/cron-jobs';
 import usersApp from './routes/users';
@@ -178,8 +179,13 @@ app.route('/api', publishingApp); // Routes are /api/budgets/:budgetId/{shopping
 app.route('/api', productMappingsApp); // Routes are /api/budgets/:budgetId/product-mappings
 app.route('/api', bulkResolutionApp); // Routes are /api/budgets/bulk-resolve-transactions
 
-// Mount SSE for real-time updates
-app.route('/api/sse', sseApp); // Routes are /api/sse/stream
+// Mount SSE for real-time updates.
+// The liveness ping app MUST be mounted before sseApp: it carries a
+// lightweight Firebase-only auth on its /ping route, so a high-frequency ping
+// never runs sseApp's DB-backed authMiddleware. Requests for /stream and /ack
+// fall through to sseApp (the ping app has no matching route for them).
+app.route('/api/sse', ssePingApp); // Route is /api/sse/ping
+app.route('/api/sse', sseApp); // Routes are /api/sse/stream, /api/sse/ack
 
 // Mount cron job routes (for Cloud Scheduler automated tasks)
 app.route('/cron', cronJobsApp); // Routes are /cron/*

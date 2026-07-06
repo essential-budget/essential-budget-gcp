@@ -19,20 +19,24 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
 // ── Hoisted mocks ────────────────────────────────────────────────
 
-const { mockFetchEventSource, mockAuth, mockEventAckService } = vi.hoisted(
-  () => ({
-    mockFetchEventSource: vi.fn(),
-    mockAuth: {
-      currentUser: { getIdToken: vi.fn().mockResolvedValue('test-token') } as {
-        getIdToken: ReturnType<typeof vi.fn>;
-      } | null,
-    },
-    mockEventAckService: {
-      queueAck: vi.fn(),
-      flush: vi.fn().mockResolvedValue(undefined),
-    },
-  }),
-);
+const {
+  mockFetchEventSource,
+  mockAuth,
+  mockEventAckService,
+  mockFetchWithAuth,
+} = vi.hoisted(() => ({
+  mockFetchEventSource: vi.fn(),
+  mockAuth: {
+    currentUser: { getIdToken: vi.fn().mockResolvedValue('test-token') } as {
+      getIdToken: ReturnType<typeof vi.fn>;
+    } | null,
+  },
+  mockEventAckService: {
+    queueAck: vi.fn(),
+    flush: vi.fn().mockResolvedValue(undefined),
+  },
+  mockFetchWithAuth: vi.fn().mockResolvedValue({ ok: true, status: 204 }),
+}));
 
 // Mock Firebase
 vi.mock('firebase/app', () => ({
@@ -65,6 +69,10 @@ vi.mock('@microsoft/fetch-event-source', () => ({
 
 vi.mock('./EventAckService', () => ({
   eventAckService: mockEventAckService,
+}));
+
+vi.mock('@/services/api/fetchWithAuth', () => ({
+  fetchWithAuth: mockFetchWithAuth,
 }));
 
 // ── Import after mocks ──────────────────────────────────────────
@@ -822,6 +830,90 @@ describe('DataSyncSSEService - Characterization Tests', () => {
       // The onAcknowledge callback is wired to eventAckService.queueAck
       // We verify the wiring by checking the constructor config
       expect(mockEventAckService.queueAck).toBeDefined();
+    });
+  });
+
+  // ─── Liveness ping wiring ─────────────────────────────────────
+
+  describe('liveness ping wiring', () => {
+    // The other tests use real timers and finish in ms, so the ~25s ping
+    // never fires. This one drives fake timers to prove DataSyncSSEService
+    // actually supplies onLivenessPing and forwards the current connectionId
+    // to POST /api/sse/ping via fetchWithAuth.
+    it('POSTs the connection id to /api/sse/ping once the connected event arrives', async () => {
+      vi.useFakeTimers();
+      try {
+        mockFetchEventSource.mockImplementation(
+          async (_url: string, opts: Record<string, any>) => {
+            await opts.onopen({ ok: true, status: 200 });
+            return new Promise(() => {}); // connection stays open
+          },
+        );
+
+        const svc = new DataSyncSSEService('http://test-api');
+        void svc.connect();
+        await vi.advanceTimersByTimeAsync(0); // flush getToken + onopen
+
+        const cbs = captureFESCallbacks();
+        cbs.onmessage({
+          event: 'connected',
+          data: JSON.stringify({
+            type: 'connected',
+            connectionId: 'test-uid_1_abc',
+          }),
+        });
+
+        // No ping before the first interval elapses.
+        expect(mockFetchWithAuth).not.toHaveBeenCalled();
+
+        // Past the max jittered interval (~27.5s).
+        await vi.advanceTimersByTimeAsync(28_000);
+
+        expect(mockFetchWithAuth).toHaveBeenCalledWith(
+          '/api/sse/ping',
+          expect.objectContaining({
+            method: 'POST',
+            body: JSON.stringify({ connectionId: 'test-uid_1_abc' }),
+          }),
+        );
+
+        svc.disconnect();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('stops pinging after disconnect', async () => {
+      vi.useFakeTimers();
+      try {
+        mockFetchEventSource.mockImplementation(
+          async (_url: string, opts: Record<string, any>) => {
+            await opts.onopen({ ok: true, status: 200 });
+            return new Promise(() => {});
+          },
+        );
+
+        const svc = new DataSyncSSEService('http://test-api');
+        void svc.connect();
+        await vi.advanceTimersByTimeAsync(0);
+        captureFESCallbacks().onmessage({
+          event: 'connected',
+          data: JSON.stringify({
+            type: 'connected',
+            connectionId: 'test-uid_2_def',
+          }),
+        });
+
+        await vi.advanceTimersByTimeAsync(28_000);
+        expect(mockFetchWithAuth).toHaveBeenCalledTimes(1);
+
+        svc.disconnect();
+        mockFetchWithAuth.mockClear();
+        await vi.advanceTimersByTimeAsync(120_000);
+        expect(mockFetchWithAuth).not.toHaveBeenCalled();
+      } finally {
+        vi.useRealTimers();
+      }
     });
   });
 

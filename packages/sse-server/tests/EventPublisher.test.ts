@@ -25,6 +25,8 @@ function createMockEventBus(): EventBus {
     refreshConnection: vi.fn().mockResolvedValue(undefined),
     unregisterConnection: vi.fn().mockResolvedValue(undefined),
     getConnectionStats: vi.fn().mockResolvedValue({ total: 0, uniqueUsers: 0 }),
+    setLiveness: vi.fn().mockResolvedValue(undefined),
+    getLivenessPresence: vi.fn(async (keys: string[]) => keys.map(() => false)),
     updateInstanceStats: vi.fn().mockResolvedValue(undefined),
     getInstanceStats: vi.fn().mockResolvedValue([]),
     initialize: vi.fn().mockResolvedValue(undefined),

@@ -6,6 +6,7 @@ import type {
   StreamWriter,
 } from '../src/types.js';
 import { SSEConnectionManager } from '../src/core/SSEConnectionManager.js';
+import { livenessKey } from '../src/core/liveness.js';
 
 function createMockEventBus(): EventBus {
   return {
@@ -20,6 +21,8 @@ function createMockEventBus(): EventBus {
     refreshConnection: vi.fn().mockResolvedValue(undefined),
     unregisterConnection: vi.fn().mockResolvedValue(undefined),
     getConnectionStats: vi.fn().mockResolvedValue({ total: 0, uniqueUsers: 0 }),
+    setLiveness: vi.fn().mockResolvedValue(undefined),
+    getLivenessPresence: vi.fn(async (keys: string[]) => keys.map(() => false)),
     updateInstanceStats: vi.fn().mockResolvedValue(undefined),
     getInstanceStats: vi.fn().mockResolvedValue([]),
     isHealthy: vi.fn().mockResolvedValue(true),
@@ -588,6 +591,101 @@ describe('SSEConnectionManager', () => {
       expect(managerWithTimeout.getStats().totalConnections).toBe(0);
 
       await managerWithTimeout.shutdown();
+    });
+  });
+
+  describe('liveness-aware reaping (idle-but-alive clients)', () => {
+    it('reads liveness keys via the event bus during the heartbeat sweep', async () => {
+      const mgr = createManager(mockEventBus, {
+        heartbeatFrequencyMs: 1000,
+        connectionTimeoutMs: 60_000,
+      });
+      const id = mgr.addConnection('user-1', createMockStream());
+
+      await vi.advanceTimersByTimeAsync(1000);
+
+      expect(mockEventBus.getLivenessPresence).toHaveBeenCalledWith([
+        livenessKey(id, 'user-1'),
+      ]);
+      await mgr.shutdown();
+    });
+
+    it('keeps an idle connection alive while its liveness key is present', async () => {
+      // No real events (solo idle budget) but the client keeps pinging, so
+      // the key is always present. lastActivity never advances, yet the
+      // connection must survive well past the reap timeout.
+      vi.mocked(mockEventBus.getLivenessPresence).mockImplementation(
+        async (keys) => keys.map(() => true),
+      );
+      const mgr = createManager(mockEventBus, {
+        heartbeatFrequencyMs: 1000,
+        connectionTimeoutMs: 2000,
+      });
+      mgr.addConnection('user-1', createMockStream());
+
+      await vi.advanceTimersByTimeAsync(10_000); // 5x the timeout
+
+      expect(mgr.getStats().totalConnections).toBe(1);
+      await mgr.shutdown();
+    });
+
+    it('still reaps a connection whose liveness key is absent (old client)', async () => {
+      // Default mock reports all keys absent — an old client that never pings.
+      // Behavior must be identical to the pre-liveness reap.
+      const mgr = createManager(mockEventBus, {
+        heartbeatFrequencyMs: 1000,
+        connectionTimeoutMs: 2000,
+      });
+      mgr.addConnection('user-1', createMockStream());
+
+      await vi.advanceTimersByTimeAsync(3000);
+
+      expect(mgr.getStats().totalConnections).toBe(0);
+      await mgr.shutdown();
+    });
+
+    it('skips timeout reaping for the sweep when the liveness read errors (fail open)', async () => {
+      vi.mocked(mockEventBus.getLivenessPresence).mockRejectedValue(
+        new Error('redis read failed'),
+      );
+      const consoleSpy = vi
+        .spyOn(console, 'error')
+        .mockImplementation(() => {});
+      const mgr = createManager(mockEventBus, {
+        heartbeatFrequencyMs: 1000,
+        connectionTimeoutMs: 2000,
+      });
+      mgr.addConnection('user-1', createMockStream());
+
+      // Past the timeout across several sweeps: an indeterminate read must not
+      // be treated as "client gone".
+      await vi.advanceTimersByTimeAsync(6000);
+
+      expect(mgr.getStats().totalConnections).toBe(1);
+      consoleSpy.mockRestore();
+      await mgr.shutdown();
+    });
+
+    it('advances liveness only for the present connection (MGET index alignment)', async () => {
+      const mgr = createManager(mockEventBus, {
+        heartbeatFrequencyMs: 1000,
+        connectionTimeoutMs: 2000,
+      });
+      const aliveId = mgr.addConnection('user-1', createMockStream());
+      mgr.addConnection('user-2', createMockStream());
+
+      const aliveKey = livenessKey(aliveId, 'user-1');
+      vi.mocked(mockEventBus.getLivenessPresence).mockImplementation(
+        async (keys) => keys.map((k) => k === aliveKey),
+      );
+
+      await vi.advanceTimersByTimeAsync(5000);
+
+      const stats = mgr.getStats();
+      // user-1 keeps pinging -> kept; user-2 absent + stale -> reaped.
+      expect(stats.connectionsByUser.get('user-1')).toBe(1);
+      expect(stats.connectionsByUser.has('user-2')).toBe(false);
+      await mgr.shutdown();
     });
   });
 

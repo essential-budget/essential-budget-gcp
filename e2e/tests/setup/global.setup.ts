@@ -72,6 +72,41 @@ function isPortInUse(port: number): boolean {
 }
 
 /**
+ * Pinned firebase-tools version for the npx fallback below. Pinned (not
+ * "latest") so a machine without a global `firebase` gets a deterministic
+ * emulator version instead of whatever npm publishes that day. Bump
+ * intentionally. (firebase-tools is deliberately NOT a repo devDependency: e2e
+ * is a local/manual gate, and adding this heavy package would tax every
+ * `bun install`, including the unit-test CI jobs that never run e2e.)
+ */
+const FIREBASE_TOOLS_VERSION = '15.22.4';
+
+/**
+ * Resolve the command used to launch the Firebase emulator.
+ *
+ * `firebase-tools` is not a repo dependency, so a bare `spawn('firebase', ...)`
+ * fails with `spawn firebase ENOENT` on any machine without a global install
+ * (the exact failure that used to require manually pre-starting the emulator).
+ * Prefer a global `firebase` when it is on PATH (fast path; CI deploy jobs and
+ * dev machines install it globally), and otherwise fall back to a
+ * version-pinned `npx firebase-tools`, which resolves a cached copy or fetches
+ * that exact version on first use. The resulting process command line still
+ * contains "firebase...emulators", so global.teardown's
+ * `pkill -f "firebase.*emulators"` matches it either way.
+ */
+function resolveFirebaseLauncher(): { command: string; prefixArgs: string[] } {
+  try {
+    execSync('command -v firebase', { stdio: 'ignore' });
+    return { command: 'firebase', prefixArgs: [] };
+  } catch {
+    return {
+      command: 'npx',
+      prefixArgs: ['--yes', `firebase-tools@${FIREBASE_TOOLS_VERSION}`],
+    };
+  }
+}
+
+/**
  * Create a user in Firebase Auth Emulator and return the generated UID
  */
 async function createFirebaseUser(
@@ -236,11 +271,21 @@ setup('setup infrastructure', async () => {
   if (isPortInUse(emulatorPort)) {
     console.log('  ✓ Firebase Auth Emulator already running');
   } else {
-    console.log('  Starting Firebase Auth Emulator...');
+    const { command, prefixArgs } = resolveFirebaseLauncher();
+    console.log(
+      `  Starting Firebase Auth Emulator (via ${command === 'npx' ? 'npx firebase-tools' : 'firebase'})...`,
+    );
     // Start in background with 'your-firebase-app' to match backend
     const emulator = spawn(
-      'firebase',
-      ['emulators:start', '--only', 'auth', '--project', 'your-firebase-app'],
+      command,
+      [
+        ...prefixArgs,
+        'emulators:start',
+        '--only',
+        'auth',
+        '--project',
+        'your-firebase-app',
+      ],
       {
         cwd: PROJECT_ROOT,
         detached: true,
@@ -249,8 +294,9 @@ setup('setup infrastructure', async () => {
     );
     emulator.unref();
 
-    // Wait for emulator to be ready
-    await waitForHttp(`http://${FIREBASE_AUTH_EMULATOR_HOST}`, 30);
+    // Wait for emulator to be ready. Allow extra time for the npx fallback,
+    // whose first run may fetch firebase-tools before the emulator binds.
+    await waitForHttp(`http://${FIREBASE_AUTH_EMULATOR_HOST}`, 60);
     console.log('  ✓ Firebase Auth Emulator started');
   }
 

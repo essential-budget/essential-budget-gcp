@@ -13,6 +13,7 @@ import type {
   EventBus,
   StreamWriter,
 } from '../types.js';
+import { livenessKey } from './liveness.js';
 
 export class SSEConnectionManager {
   private connections = new Map<string, Set<SSEConnection>>();
@@ -109,6 +110,9 @@ export class SSEConnectionManager {
       stream,
       lastActivity: new Date(),
       connectionId,
+      // Precomputed once — connectionId and userId are immutable — so the
+      // heartbeat sweep can MGET liveness keys without re-hashing per sweep.
+      livenessKey: livenessKey(connectionId, userId),
     };
 
     if (!this.connections.has(userId)) {
@@ -420,8 +424,41 @@ export class SSEConnectionManager {
     const heartbeatTimeoutIds = new Set<string>();
     const now = Date.now();
 
+    // Read client-liveness presence before any timeout decision. A present
+    // key means the client pinged recently (idle-but-alive: someone is
+    // viewing a solo budget with no events), so advance its marker and the
+    // timeout check below treats the connection as fresh. Three-state:
+    //   present  -> advance lastLivePresentAt
+    //   absent   -> leave it (old clients that never ping fall through to the
+    //               lastActivity check, i.e. unchanged 5-minute reap)
+    //   read err -> indeterminate; skip timeout reaping this sweep (fail
+    //               open). onAbort and heartbeat write failures still reap
+    //               genuinely-gone connections.
+    let timeoutReapEnabled = true;
+    const livenessSnapshot = [...this.connectionById.values()];
+    if (livenessSnapshot.length > 0) {
+      try {
+        const present = await this.eventBus.getLivenessPresence(
+          livenessSnapshot.map((c) => c.livenessKey),
+        );
+        for (let i = 0; i < livenessSnapshot.length; i++) {
+          if (present[i]) livenessSnapshot[i].lastLivePresentAt = new Date(now);
+        }
+      } catch (error) {
+        timeoutReapEnabled = false;
+        console.error(
+          '[SSE] Liveness read failed; skipping timeout reap this sweep:',
+          error,
+        );
+      }
+    }
+
     for (const [connectionId, connection] of this.connectionById) {
-      if (now - connection.lastActivity.getTime() > this.connectionTimeoutMs) {
+      const lastSeen = Math.max(
+        connection.lastActivity.getTime(),
+        connection.lastLivePresentAt?.getTime() ?? 0,
+      );
+      if (timeoutReapEnabled && now - lastSeen > this.connectionTimeoutMs) {
         heartbeatTimeoutIds.add(connectionId);
         deadConnections.add(connectionId);
         continue;
@@ -457,10 +494,16 @@ export class SSEConnectionManager {
         .catch(() => {});
 
       // Periodic stats snapshot (every 2 heartbeats = ~60s). Emits even when idle
-      // so diagnostic tools can see ambient state vs. spikes.
+      // so diagnostic tools can see ambient state vs. spikes. Age is measured
+      // from lastSeen (max of last event and last liveness ping), so an
+      // idle-but-alive connection kept fresh by pings does not read as "old".
       let oldestAgeMs = 0;
       for (const conn of this.connectionById.values()) {
-        const age = now - conn.lastActivity.getTime();
+        const lastSeen = Math.max(
+          conn.lastActivity.getTime(),
+          conn.lastLivePresentAt?.getTime() ?? 0,
+        );
+        const age = now - lastSeen;
         if (age > oldestAgeMs) oldestAgeMs = age;
       }
       console.log(

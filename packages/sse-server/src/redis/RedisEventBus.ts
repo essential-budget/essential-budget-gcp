@@ -235,6 +235,30 @@ export class RedisEventBus implements EventBus {
     await this.publisher.del(`sse:conn:${connectionId}`);
   }
 
+  // === Client Liveness ===
+
+  /**
+   * Write a liveness presence key. Value is a constant marker ('1'); only the
+   * key's existence matters. Short TTL (set by caller, ~90s) so a client that
+   * stops pinging is quickly indistinguishable from one that never pinged.
+   */
+  async setLiveness(key: string, ttlSeconds: number): Promise<void> {
+    if (!this.initialized) await this.initialize();
+    await this.publisher.set(key, '1', 'EX', ttlSeconds);
+  }
+
+  /**
+   * Batch-read presence for liveness keys, index-aligned with the input.
+   * MGET returns null for missing keys, so a non-null entry means present.
+   * Propagates Redis errors so the reaper can fail open.
+   */
+  async getLivenessPresence(keys: string[]): Promise<boolean[]> {
+    if (keys.length === 0) return [];
+    if (!this.initialized) await this.initialize();
+    const values = await this.publisher.mget(keys);
+    return values.map((v) => v !== null);
+  }
+
   async getConnectionStats(): Promise<{ total: number; uniqueUsers: number }> {
     if (!this.initialized) await this.initialize();
 
