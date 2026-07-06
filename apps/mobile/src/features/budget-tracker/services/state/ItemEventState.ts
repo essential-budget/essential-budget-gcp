@@ -310,6 +310,19 @@ export class ItemEventState {
   }
 
   /**
+   * Number of entity-stream emissions observed so far. Every emission from the
+   * accounts/categories/items/changes combineLatest bumps this (see
+   * setupSubscriptions). A caller can capture it before a hydration and compare
+   * after: an unchanged count means none of the recalc inputs actually changed,
+   * so a same-data refetch can skip the redundant explicit recalculation (S3).
+   * This works because the store setters (S1/S2) suppress the emit when a slice
+   * is unchanged.
+   */
+  getEntityEmissionCount(): number {
+    return this.emissionCounter;
+  }
+
+  /**
    * Cancel any in-flight calculation
    */
   cancelCurrentCalculation(): void {

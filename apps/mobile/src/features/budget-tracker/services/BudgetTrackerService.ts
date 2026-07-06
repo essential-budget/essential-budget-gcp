@@ -710,6 +710,12 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       );
     }
 
+    // Capture the entity-emission count before hydration. The store setters
+    // (S1/S2) only emit when a slice actually changed, so if this count is
+    // unchanged after hydration, none of the recalc inputs (accounts,
+    // categories, items, changes) changed (S3).
+    const emissionsBefore = this.itemEventState.getEntityEmissionCount();
+
     this.apiService.hydrateBudgetBootstrap({
       budget: bootstrap.budget,
       accounts: bootstrap.accounts,
@@ -727,11 +733,20 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     // Clear loading flag before recalculation
     this.isLoadingBudget = false;
 
-    // After all data is loaded, recalculate events
-    await this.itemEventState.recalculateItemEvents(
-      this.headerTypeState.getCurrentHeaderType(),
-      this.forecastMonthsState.getEffectiveForecastMonths(),
-    );
+    // Recalculate item events unless this was a same-budget refetch that
+    // changed nothing (S3). Only skip on the preserveExistingEvents path: the
+    // budget-switch path (preserveExistingEvents=false) cleared events above,
+    // so it must always recalculate to repopulate them. When nothing emitted,
+    // the existing planner events are still valid, so recalculating would just
+    // reproduce them and flash the planner for no reason.
+    const entitiesUnchanged =
+      this.itemEventState.getEntityEmissionCount() === emissionsBefore;
+    if (!(preserveExistingEvents && entitiesUnchanged)) {
+      await this.itemEventState.recalculateItemEvents(
+        this.headerTypeState.getCurrentHeaderType(),
+        this.forecastMonthsState.getEffectiveForecastMonths(),
+      );
+    }
 
     // move into promise.all above when implemented and returns a promise
     this.historyRepository.setBudgetId(this.userId!, budgetId);

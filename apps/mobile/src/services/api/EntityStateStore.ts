@@ -23,6 +23,7 @@ import {
   normalizeChangeDates,
   normalizeHistoryDates,
 } from './dateNormalizers';
+import { reconcileById } from './entityReconcile';
 
 /**
  * Supported entity types for optimistic updates
@@ -277,7 +278,13 @@ export class EntityStateStore {
   }
 
   setAccounts(accounts: Account[] | null): void {
-    this.accountsSubject.next(accounts);
+    // Reconcile against the stored slice (S1/S2): skip the emit when nothing
+    // changed, and when something did, reuse the existing object reference for
+    // every unchanged row so only changed rows re-render. Otherwise every
+    // reconnect refetch re-renders (and repaints) everything.
+    const reconciled = reconcileById(this.accountsSubject.value, accounts);
+    if (reconciled === this.accountsSubject.value) return;
+    this.accountsSubject.next(reconciled);
   }
 
   setSelectedAccount(account: Account | null): void {
@@ -285,7 +292,9 @@ export class EntityStateStore {
   }
 
   setCategories(categories: Category[] | null): void {
-    this.categoriesSubject.next(categories);
+    const reconciled = reconcileById(this.categoriesSubject.value, categories);
+    if (reconciled === this.categoriesSubject.value) return;
+    this.categoriesSubject.next(reconciled);
   }
 
   setSelectedCategory(category: Category | null): void {
@@ -294,7 +303,13 @@ export class EntityStateStore {
 
   setItems(items: Item[] | null): void {
     const normalized = items ? items.map(normalizeItemDates) : null;
-    this.itemsSubject.next(normalized);
+    // Reconcile the NORMALIZED value against the stored (also normalized) one,
+    // so an identical refetch is a no-op and a partial change keeps unchanged
+    // items' references. hydrateServerItems funnels through here, so this
+    // covers the reconnect/bootstrap refetch path too (S1/S2).
+    const reconciled = reconcileById(this.itemsSubject.value, normalized);
+    if (reconciled === this.itemsSubject.value) return;
+    this.itemsSubject.next(reconciled);
   }
 
   private optimisticPositionKey(
@@ -411,7 +426,9 @@ export class EntityStateStore {
 
   setChanges(changes: ItemEventChange[] | null): void {
     const normalized = changes ? changes.map(normalizeChangeDates) : null;
-    this.changesSubject.next(normalized);
+    const reconciled = reconcileById(this.changesSubject.value, normalized);
+    if (reconciled === this.changesSubject.value) return;
+    this.changesSubject.next(reconciled);
   }
 
   setSelectedHistoryItem(historyItem: HistoryItem | null): void {

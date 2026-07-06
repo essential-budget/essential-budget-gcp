@@ -189,6 +189,170 @@ describe('EntityStateStore - Optimistic Updates', () => {
     stateManager.clearAllData();
   });
 
+  describe('skip-if-equal emit suppression (S1)', () => {
+    // A refetch delivers new array/object references with (usually) identical
+    // content. The setters must NOT re-emit in that case, or every reconnect
+    // refetch re-renders every subscriber. Each test seeds a value, subscribes
+    // (BehaviorSubject replays once -> emission count starts at 1), then
+    // re-sets a shallow copy (new refs, same content).
+    const account: Account = {
+      id: 'a1',
+      nm: 'Checking',
+      bgt: 'b1',
+      bal: 0,
+      sort: 1,
+      typ: 'checking',
+      upd: '2026-01-01T00:00:00.000Z',
+    };
+    const category: Category = {
+      id: 'c1',
+      nm: 'Expenses',
+      bgt: 'b1',
+      typ: 'E',
+      sort: 1,
+      children: [],
+      upd: '2026-01-01T00:00:00.000Z',
+    };
+    const item = createTestItem({
+      id: 'i1',
+      nm: 'Rent',
+      bgt: 'b1',
+      act: 'a1',
+      cat: 'c1',
+    });
+    const change = createTestChange({ itemId: 'i1', schId: 's1', pos: 0 });
+
+    it('setAccounts: suppresses a deep-equal re-set, emits on change', () => {
+      stateManager.setAccounts([account]);
+      let emissions = 0;
+      const sub = stateManager.accounts$.subscribe(() => emissions++);
+      expect(emissions).toBe(1); // replay of current value
+
+      stateManager.setAccounts([{ ...account }]); // new refs, same content
+      expect(emissions).toBe(1); // suppressed
+
+      stateManager.setAccounts([{ ...account, nm: 'Renamed' }]);
+      expect(emissions).toBe(2); // real change emits
+      sub.unsubscribe();
+    });
+
+    it('setCategories: suppresses a deep-equal re-set, emits on change', () => {
+      stateManager.setCategories([category]);
+      let emissions = 0;
+      const sub = stateManager.categories$.subscribe(() => emissions++);
+      expect(emissions).toBe(1);
+
+      stateManager.setCategories([{ ...category }]);
+      expect(emissions).toBe(1);
+
+      stateManager.setCategories([{ ...category, nm: 'Renamed' }]);
+      expect(emissions).toBe(2);
+      sub.unsubscribe();
+    });
+
+    it('setItems: suppresses a deep-equal re-set, emits on change', () => {
+      stateManager.setItems([item]);
+      let emissions = 0;
+      const sub = stateManager.items$.subscribe(() => emissions++);
+      expect(emissions).toBe(1);
+
+      stateManager.setItems([{ ...item }]);
+      expect(emissions).toBe(1);
+
+      stateManager.setItems([{ ...item, nm: 'Rent (updated)' }]);
+      expect(emissions).toBe(2);
+      sub.unsubscribe();
+    });
+
+    it('setChanges: suppresses a deep-equal re-set, emits on change', () => {
+      stateManager.setChanges([change]);
+      let emissions = 0;
+      const sub = stateManager.changes$.subscribe(() => emissions++);
+      expect(emissions).toBe(1);
+
+      stateManager.setChanges([{ ...change }]);
+      expect(emissions).toBe(1);
+
+      stateManager.setChanges([{ ...change, pos: 1 }]);
+      expect(emissions).toBe(2);
+      sub.unsubscribe();
+    });
+
+    it('emits when a null slice becomes populated and vice versa', () => {
+      stateManager.setAccounts(null);
+      let emissions = 0;
+      const sub = stateManager.accounts$.subscribe(() => emissions++);
+      expect(emissions).toBe(1);
+
+      stateManager.setAccounts(null); // null -> null suppressed
+      expect(emissions).toBe(1);
+
+      stateManager.setAccounts([account]); // null -> populated emits
+      expect(emissions).toBe(2);
+
+      stateManager.setAccounts([]); // populated -> empty emits
+      expect(emissions).toBe(3);
+      sub.unsubscribe();
+    });
+  });
+
+  describe('reference preservation on partial change (S2)', () => {
+    it('setItems keeps the stored reference for an unchanged item across a refetch', () => {
+      const a = createTestItem({
+        id: 'i1',
+        nm: 'Rent',
+        bgt: 'b1',
+        act: 'a1',
+        cat: 'c1',
+      });
+      const b = createTestItem({
+        id: 'i2',
+        nm: 'Food',
+        bgt: 'b1',
+        act: 'a1',
+        cat: 'c1',
+      });
+      stateManager.setItems([a, b]);
+      const storedA = stateManager.currentItems![0];
+      const storedB = stateManager.currentItems![1];
+
+      // Refetch: fresh array + fresh objects; i1 unchanged, i2 renamed.
+      stateManager.setItems([{ ...a }, { ...b, nm: 'Groceries' }]);
+
+      const after = stateManager.currentItems!;
+      expect(after[0]).toBe(storedA); // unchanged item keeps its reference
+      expect(after[1]).not.toBe(storedB); // changed item is a new reference
+      expect(after[1].nm).toBe('Groceries');
+    });
+
+    it('setAccounts keeps unchanged account refs when one account changes', () => {
+      const acc = (id: string, nm: string, bal: number): Account => ({
+        id,
+        nm,
+        bgt: 'b1',
+        bal,
+        sort: 1,
+        typ: 'checking',
+        upd: '2026-01-01T00:00:00.000Z',
+      });
+      stateManager.setAccounts([
+        acc('a1', 'Checking', 0),
+        acc('a2', 'Savings', 0),
+      ]);
+      const stored = stateManager.currentAccounts!;
+      const storedA1 = stored[0];
+
+      stateManager.setAccounts([
+        acc('a1', 'Checking', 0), // unchanged
+        acc('a2', 'Savings', 500), // balance changed
+      ]);
+
+      const after = stateManager.currentAccounts!;
+      expect(after[0]).toBe(storedA1);
+      expect(after[1].bal).toBe(500);
+    });
+  });
+
   describe('trackOptimistic', () => {
     it('should track optimistic update with correlation ID', () => {
       const correlationId = 'test-123';
