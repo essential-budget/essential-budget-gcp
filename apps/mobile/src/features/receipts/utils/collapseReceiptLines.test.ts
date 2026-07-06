@@ -1,6 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import type { ProposedLine } from '@my-eb-app/shared/schemas/budget-tracker';
-import { collapseReceiptLines } from './collapseReceiptLines';
+import {
+  collapseReceiptLines,
+  memberAmount,
+  type GroupMemberEntry,
+} from './collapseReceiptLines';
 
 function line(
   p: Partial<ProposedLine> & { id: string; tot: number },
@@ -198,5 +202,31 @@ describe('collapseReceiptLines', () => {
       line({ id: '3', nm: 'Bananas', prod: 'bananas', tot: 360 }),
     ]);
     expect(out.map((g) => g.nm)).toEqual(['Avocado', 'Carrots', 'Bananas']);
+  });
+});
+
+describe('memberAmount', () => {
+  const entry = (over: Partial<GroupMemberEntry> = {}): GroupMemberEntry => ({
+    key: 'e',
+    nm: 'Item',
+    count: 1,
+    unit: 448,
+    ...over,
+  });
+
+  it('shows a "N × $x.xx" quantity for a merged duplicate member', () => {
+    const out = memberAmount(entry({ count: 2, unit: 436 }), 'USD');
+    expect(out).toContain('×');
+    expect(out).toContain('2');
+    expect(out).toContain('4.36');
+  });
+
+  it('shows a lone member its own amount, never blank (G1)', () => {
+    // Regression: a single-member subline (count 1) used to return '' when its
+    // group held only one line, so "KLX ML 4X" printed with no price.
+    expect(memberAmount(entry({ count: 1, unit: 448 }), 'USD')).toContain(
+      '4.48',
+    );
+    expect(memberAmount(entry({ count: 1, unit: 448 }), 'USD')).not.toBe('');
   });
 });

@@ -162,12 +162,14 @@ export function groupDisplay(g: CollapsedReceiptLine, byCanonical: boolean) {
   return { label, entries, showMembers };
 }
 
-/** The member entry's right-hand text (see groupDisplay's display rules). */
-export function memberAmount(
-  e: GroupMemberEntry,
-  groupCount: number,
-  cur?: string,
-): string {
+/**
+ * The member entry's right-hand text (see groupDisplay's display rules): a
+ * "N × $x.xx" quantity for a merged duplicate, else the lone line's amount.
+ * Every printed subline shows its amount - a single-member subline (e.g. a
+ * canonical group with one differently-printed line like "KLX ML 4X") must
+ * carry its price too, not render blank.
+ */
+export function memberAmount(e: GroupMemberEntry, cur?: string): string {
   if (e.count > 1) return `${e.count} × ${formatCents(e.unit, cur)}`;
-  return groupCount > 1 ? formatCents(e.unit, cur) : '';
+  return formatCents(e.unit, cur);
 }

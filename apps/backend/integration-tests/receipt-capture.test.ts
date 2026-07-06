@@ -49,6 +49,38 @@ async function createPending(
   return receipt!;
 }
 
+/**
+ * A d585d0c6-shaped under-parse: a $157.83 subtotal + $1.08 tax = $158.91
+ * total, but only 3 line items summing $12.64 were read - so the lines do not
+ * reconcile to the subtotal and the parse flags the receipt for review.
+ */
+async function createUnderParse(fp: string) {
+  const receipt = await createPending();
+  await repo().completeParse(
+    userId,
+    budgetId,
+    receipt.id,
+    {
+      mer: 'Walmart',
+      merN: 'WALMART',
+      dt: '2026-06-08',
+      sub: 15783,
+      tax: 108,
+      tot: 15891,
+      model: 'gemini-3.5-flash',
+      conf: 0.5,
+      fp,
+      review: true,
+    },
+    [
+      { line: 1, raw: 'GV WATER', tot: 400 },
+      { line: 2, raw: 'KLX ML 4X', tot: 400 },
+      { line: 3, raw: 'BANANAS', tot: 464 },
+    ],
+  );
+  return receipt;
+}
+
 beforeAll(async () => {
   process.env.E2E_STUB_PARSE = '1';
   userId = randomUUID();
@@ -349,6 +381,10 @@ describe('stubbed parse worker end-to-end', () => {
 });
 
 describe('user edits', () => {
+  // A pure-metadata edit (rename / date / fingerprint, no money or line change)
+  // clears review as before - it is not a math change, so the reconciliation
+  // guard does not run. This receipt has no line items and a $14.93 total that
+  // could never reconcile, proving the carve-out: review still clears.
   test('updateReceiptFields marks corrected, clears review, bumps version', async () => {
     const receipt = await createPending();
     await repo().completeParse(
@@ -394,6 +430,58 @@ describe('user edits', () => {
     ).rejects.toThrow(/modified by another user/);
   });
 
+  // A money-field edit re-runs the reconciliation guard against the receipt's
+  // current line items: editing the totals into a state whose lines no longer
+  // sum flags the receipt for review even if it was clear before.
+  test('updateReceiptFields flags review when a money edit breaks reconciliation', async () => {
+    const receipt = await createPending();
+    await repo().completeParse(
+      userId,
+      budgetId,
+      receipt.id,
+      {
+        mer: 'Walmart',
+        merN: 'WALMART',
+        dt: '2026-06-08',
+        sub: 200,
+        tot: 200,
+        model: 'test',
+        conf: 0.95,
+        fp: `fp-money-break-${RUN_ID}`,
+        review: false,
+      },
+      [{ line: 1, raw: 'ONE ITEM', tot: 200 }],
+    );
+
+    // Raise the total to $9.99 while the lone line still reads $2.00 -> the
+    // receipt no longer sums -> review is (re)raised.
+    const updated = await repo().updateReceiptFields(
+      userId,
+      budgetId,
+      receipt.id,
+      { tot: 999 },
+    );
+    expect(updated!.review).toBe(true);
+    expect(updated!.corrected).toBe(true);
+  });
+
+  // The under-parse can also be resolved by correcting the totals: dropping the
+  // subtotal/total to match the read lines reconciles the receipt and clears review.
+  test('updateReceiptFields clears review when a money edit reconciles the totals (d585d0c6)', async () => {
+    const receipt = await createUnderParse(`fp-money-fix-${RUN_ID}`);
+
+    // Correct the printed totals down to the 3 lines that were actually read
+    // ($12.64, no tax) -> lines now sum to the subtotal/total -> review clears.
+    const updated = await repo().updateReceiptFields(
+      userId,
+      budgetId,
+      receipt.id,
+      { sub: 1264, tax: 0, tot: 1264 },
+    );
+    expect(updated!.review).toBe(false);
+    expect(updated!.corrected).toBe(true);
+  });
+
   test('replaceLineItems swaps lines and refreshes the count (Itemize save)', async () => {
     const receipt = await createPending();
     await repo().insertLineItems(userId, budgetId, receipt.id, [
@@ -417,10 +505,10 @@ describe('user edits', () => {
     expect(lines[0].ded).toBe(true);
   });
 
-  // Every save from the review page IS the review: each corrective mutation
-  // clears the flag itself, so the yellow "needs review" chip cannot outlive
-  // the user's engagement with the receipt.
-  test('replaceLineItems clears the review flag', async () => {
+  // A line-items save re-runs the parse path's reconciliation guard on the
+  // resulting lines + totals: it clears the review flag only when the receipt
+  // actually sums, so a save cannot hide broken math.
+  test('replaceLineItems clears review when the edited lines reconcile', async () => {
     const receipt = await createPending();
     await repo().completeParse(
       userId,
@@ -430,7 +518,8 @@ describe('user edits', () => {
         mer: 'Walmart',
         merN: 'WALMART',
         dt: '2026-06-08',
-        tot: 100,
+        sub: 200,
+        tot: 200,
         model: 'test',
         conf: 0.5,
         fp: `fp-lines-review-${RUN_ID}`,
@@ -439,11 +528,54 @@ describe('user edits', () => {
       [{ line: 1, raw: 'OLD LINE', tot: 100 }],
     );
 
+    // The replacement line sums to the subtotal/total -> reconciles -> clears.
     const updated = await repo().replaceLineItems(
       userId,
       budgetId,
       receipt.id,
       [{ line: 1, raw: 'NEW LINE', tot: 200 }],
+    );
+    expect(updated!.review).toBe(false);
+    expect(updated!.corrected).toBe(true);
+  });
+
+  // The under-parse guard (d585d0c6): the parser read only 3 lines summing
+  // $12.64 against a printed $157.83 subtotal ($158.91 total). A user edit that
+  // re-saves line items still not summing to the subtotal must KEEP the review
+  // flag - the edit path must not blindly clear it the way it used to.
+  test('replaceLineItems keeps review when the edited lines do not sum to the subtotal (d585d0c6)', async () => {
+    const receipt = await createUnderParse(`fp-underparse-lines-${RUN_ID}`);
+
+    // The user renames the 3 read lines but they still sum to $12.64, far short
+    // of the $157.83 subtotal -> cannot reconcile -> stays flagged for review.
+    const updated = await repo().replaceLineItems(
+      userId,
+      budgetId,
+      receipt.id,
+      [
+        { line: 1, raw: 'GREAT VALUE WATER', tot: 400 },
+        { line: 2, raw: 'KLEENEX', tot: 400 },
+        { line: 3, raw: 'BANANAS', tot: 464 },
+      ],
+    );
+    expect(updated!.review).toBe(true);
+    expect(updated!.corrected).toBe(true);
+  });
+
+  test('replaceLineItems clears review once the edited lines reconcile to the subtotal (d585d0c6)', async () => {
+    const receipt = await createUnderParse(`fp-underparse-fixed-${RUN_ID}`);
+
+    // The user enters the full basket, so the lines now sum to the $157.83
+    // subtotal (and subtotal + $1.08 tax = the $158.91 total) -> review clears.
+    const updated = await repo().replaceLineItems(
+      userId,
+      budgetId,
+      receipt.id,
+      [
+        { line: 1, raw: 'GV WATER', tot: 5000 },
+        { line: 2, raw: 'KLX ML 4X', tot: 5000 },
+        { line: 3, raw: 'BANANAS', tot: 5783 },
+      ],
     );
     expect(updated!.review).toBe(false);
     expect(updated!.corrected).toBe(true);
@@ -480,6 +612,30 @@ describe('user edits', () => {
     const [after] = await repo().getLineItems(userId, budgetId, receipt.id);
     expect(after.nm).toBe('shower curtain rings');
     expect(after.prod).toBe('curtain rings');
+  });
+
+  // Clarify only renames lines (never their amounts), so clarifying an
+  // under-parse leaves the math still broken - the review flag must survive
+  // (the clarify path re-runs the reconciliation guard too).
+  test('clarifyLineProducts keeps review on an under-parse it cannot reconcile (d585d0c6)', async () => {
+    const receipt = await createUnderParse(`fp-clarify-underparse-${RUN_ID}`);
+    const lines = await repo().getLineItems(userId, budgetId, receipt.id);
+    const target = lines.find((l) => l.raw === 'KLX ML 4X')!;
+
+    const updated = await repo().clarifyLineProducts(
+      userId,
+      budgetId,
+      receipt.id,
+      [{ id: target.id, nm: 'Kleenex Ultra Soft', prod: 'facial tissue' }],
+    );
+    // Renamed, marked corrected, but the 3 lines still total $12.64 vs the
+    // $157.83 subtotal -> the receipt stays flagged for review.
+    expect(updated!.review).toBe(true);
+    expect(updated!.corrected).toBe(true);
+    const after = await repo().getLineItems(userId, budgetId, receipt.id);
+    expect(after.find((l) => l.id === target.id)!.nm).toBe(
+      'Kleenex Ultra Soft',
+    );
   });
 
   test('markReviewed clears the flag WITHOUT marking corrected; idempotent', async () => {

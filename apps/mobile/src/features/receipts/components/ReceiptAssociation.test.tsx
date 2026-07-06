@@ -80,6 +80,9 @@ vi.mock(
 );
 vi.mock('../utils/receiptMoney', () => ({
   formatCents: (c: number) => `$${(c / 100).toFixed(2)}`,
+  centsToDollars: (c: number) => (c / 100).toFixed(2),
+  dollarsToCents: (v: string) =>
+    Math.abs(Math.round(parseFloat(v || '0') * 100)),
 }));
 vi.mock('@/core/components/InfoPopover', () => ({
   default: () => null,
@@ -114,6 +117,13 @@ vi.mock('@ionic/react', () => ({
   IonList: ({ children }: any) => <div>{children}</div>,
   IonItem: ({ children }: any) => <div>{children}</div>,
   IonLabel: ({ children }: any) => <span>{children}</span>,
+  IonInput: (p: any) => (
+    <input
+      aria-label={p['aria-label']}
+      value={p.value ?? ''}
+      onChange={(e) => p.onIonInput?.({ detail: { value: e.target.value } })}
+    />
+  ),
   IonCheckbox: ({ checked, onIonChange, ...rest }: any) => (
     <input
       type="checkbox"
@@ -197,6 +207,7 @@ function renderWithHandle(
       ref={ref}
       budgetId="b-1"
       receiptId="r-1"
+      lineItems={proposalLineItems()}
       onStateChange={(s) => {
         state = s;
       }}
@@ -244,7 +255,26 @@ function lineItemsView(lines: ReturnType<typeof detailLine>[]) {
   return { lines, taxCents: null, cur: 'USD', country: 'US' } as any;
 }
 
+// The mapping controls now live in the unified card, which renders from the
+// lifted `lineItems`. This mirrors the page: every product the proposal knows
+// about (mapped bucket lines + unmapped needs-mapping lines) is a detail line
+// the card renders, so the card carries the per-product Map picker + AI
+// controls the association wires into it (mapping is per canonical product;
+// there is no bulk multi-select).
+let currentProposal: any = null;
+function proposalLineItems() {
+  const lines: ReturnType<typeof detailLine>[] = [];
+  for (const b of currentProposal?.buckets ?? []) {
+    for (const l of b.lines) lines.push(detailLine({ ...l }));
+  }
+  for (const l of currentProposal?.needsMapping ?? []) {
+    lines.push(detailLine({ ...l }));
+  }
+  return lineItemsView(lines);
+}
+
 function setProposal(proposal: any) {
+  currentProposal = proposal;
   mockUseAssoc.mockReturnValue({
     proposal,
     loading: false,
@@ -252,6 +282,19 @@ function setProposal(proposal: any) {
     reload: mockReload,
     confirm: mockConfirm,
   });
+}
+
+// Render with the card's line items derived from the current proposal (the
+// page-equivalent wiring), so the card renders its edit controls.
+function renderAssoc(props: Record<string, any> = {}) {
+  return render(
+    <ReceiptAssociation
+      budgetId="b-1"
+      receiptId="r-1"
+      lineItems={proposalLineItems()}
+      {...props}
+    />,
+  );
 }
 
 beforeEach(() => {
@@ -328,6 +371,7 @@ it('renders the unified line-items card (and no footer) when only lines exist', 
     <ReceiptAssociation
       budgetId="b-1"
       receiptId="r-1"
+      editing={false}
       lineItems={lineItemsView([
         detailLine({ id: 'x-1', raw: 'MYSTERY', tot: 199 }),
       ])}
@@ -367,17 +411,43 @@ it('joins the proposal mapping into the card: mapped chips carry the bucket item
     <ReceiptAssociation
       budgetId="b-1"
       receiptId="r-1"
+      editing={false}
       lineItems={lineItemsView([
         detailLine({ id: 'l-1', nm: 'MILK', prod: 'milk', tot: 399 }),
         detailLine({ id: 'n-1', nm: 'EGGS', prod: 'eggs', tot: 250 }),
       ])}
     />,
   );
-  // The card leads the column with every product: the mapped one keeps its
-  // row (D15) with the bucket's item name on the chip, the unmapped one
-  // carries the muted chip.
+  // View mode: the card leads the column with every product - the mapped one
+  // keeps its row (D15) with the bucket's item name on the chip, the unmapped
+  // one carries the muted chip.
   expect(screen.getByTestId('chip-mapped-l-1').textContent).toBe('→ Groceries');
   expect(screen.getByTestId('chip-unmapped-n-1').textContent).toBe('Unmapped');
+});
+
+it('forwards a card line edit (Deductible) to onEditLine (DF3)', () => {
+  setProposal({
+    receiptId: 'r-1',
+    buckets: [],
+    needsMapping: [
+      { id: 'l-1', nm: 'MILK', prod: 'milk', taxonomyVer: 4, tot: 399 },
+    ],
+    totals: { attributed: 0 },
+    canConfirm: false,
+  });
+  const onEditLine = vi.fn();
+  render(
+    <ReceiptAssociation
+      budgetId="b-1"
+      receiptId="r-1"
+      lineItems={proposalLineItems()}
+      onEditLine={onEditLine}
+    />,
+  );
+  // The card's per-line Deductible checkbox rides the page's onEditLine down
+  // to the review body's line draft.
+  fireEvent.click(screen.getByLabelText('Deductible line 1'));
+  expect(onEditLine).toHaveBeenCalledWith('l-1', { ded: true });
 });
 
 it('"Map to" lists expense items split by tracking, income excluded', () => {
@@ -390,7 +460,7 @@ it('"Map to" lists expense items split by tracking, income excluded', () => {
     totals: { attributed: 0 },
     canConfirm: false,
   });
-  render(<ReceiptAssociation budgetId="b-1" receiptId="r-1" />);
+  renderAssoc();
   const select = screen.getByLabelText('Map milk') as HTMLSelectElement;
   const options = Array.from(select.querySelectorAll('option')).filter(
     (o) => o.textContent,
@@ -420,10 +490,11 @@ it('lists unmapped products and maps one, then refetches the split', async () =>
     totals: { attributed: 0 },
     canConfirm: false,
   });
-  render(<ReceiptAssociation budgetId="b-1" receiptId="r-1" />);
-  expect(screen.getByTestId('needs-mapping').textContent).toContain(
-    'Transaction mapping',
-  );
+  renderAssoc();
+  // The mapping controls live INSIDE the unified card now - there is NO
+  // separate "Transaction mapping" card.
+  expect(screen.queryByTestId('needs-mapping')).toBeNull();
+  expect(screen.queryByText('Transaction mapping')).toBeNull();
   // No confirm button lives here now; the split reports as not-yet-committable
   // and shows the unmapped reason (the page's toolbar Save reads this).
   expect(screen.queryByTestId('confirm-association')).toBeNull();
@@ -683,14 +754,21 @@ it('orders products alphabetically in the needs-mapping list and the cards', () 
     totals: { attributed: 600 },
     canConfirm: false,
   });
-  render(<ReceiptAssociation budgetId="b-1" receiptId="r-1" />);
-  // Needs-mapping checklist is alphabetical regardless of receipt order.
-  const checks = screen
-    .getAllByLabelText(/^Select /)
-    .map((el) => el.getAttribute('aria-label'))
-    .filter((l) => l !== 'Select all products');
-  // Checklist rows are labeled by the canonical (the mapping identity).
-  expect(checks).toEqual(['Select bread', 'Select eggs', 'Select yogurt']);
+  renderAssoc();
+  // The card renders one Map picker per product, alphabetical by the canonical
+  // (the mapping identity), regardless of receipt order - mapped and unmapped
+  // alike (each product carries its own picker; there is no bulk select).
+  const maps = screen
+    .getAllByLabelText(/^Map /)
+    .map((el) => el.getAttribute('aria-label'));
+  expect(maps).toEqual([
+    'Map apple',
+    'Map bread',
+    'Map eggs',
+    'Map mango',
+    'Map yogurt',
+    'Map zucchini',
+  ]);
   // The card's mapped lines are alphabetical too.
   const card = screen.getByTestId('bucket-i-9').textContent ?? '';
   expect(card.indexOf('Apple')).toBeLessThan(card.indexOf('Mango'));
@@ -1055,59 +1133,22 @@ function twoUnmapped() {
   };
 }
 
-it('bulk multi-select: the master checkbox selects all, then clears (slice 6)', () => {
+it('per-product map: picking an Item on one unmapped product drafts just that rule', async () => {
   setProposal(twoUnmapped());
-  render(<ReceiptAssociation budgetId="b-1" receiptId="r-1" />);
-  // No bulk bar until something is selected.
+  renderAssoc();
+  // Mapping is per canonical product: each unmapped product has its OWN Map
+  // picker (no select-all, no bulk bar), and picking one drafts only its rule.
+  expect(screen.queryByTestId('select-all-checkbox')).toBeNull();
   expect(screen.queryByTestId('bulk-map-bar')).toBeNull();
-  const master = screen.getByTestId('select-all-checkbox');
-  // Check the master -> all selected, the Map-N bar appears.
-  fireEvent.click(master);
-  expect(screen.getByTestId('bulk-map-bar')).toBeTruthy();
-  expect(screen.getByLabelText('Map 2 selected products')).toBeTruthy();
-  // Uncheck the master -> the selection drops and the bar is gone.
-  fireEvent.click(master);
-  expect(screen.queryByTestId('bulk-map-bar')).toBeNull();
-});
-
-it('bulk multi-select: maps every checked product to one Item, then refetches (slice 6)', async () => {
-  setProposal(twoUnmapped());
-  render(<ReceiptAssociation budgetId="b-1" receiptId="r-1" />);
-  // Check each product individually; the running count tracks the selection.
-  fireEvent.click(screen.getByLabelText('Select milk'));
-  expect(screen.getByLabelText('Map 1 selected products')).toBeTruthy();
-  fireEvent.click(screen.getByLabelText('Select eggs'));
-  const bulk = screen.getByLabelText('Map 2 selected products');
-
-  // Pick Groceries in the bulk bar -> both selected products draft in one go.
-  fireEvent.change(bulk, { target: { value: 'i-9' } });
+  fireEvent.change(screen.getByLabelText('Map milk'), {
+    target: { value: 'i-9' },
+  });
   await waitFor(() =>
     expect(mockReload).toHaveBeenCalledWith([
       { prod: 'milk', taxonomyVer: 4, itemId: 'i-9', src: 'M' },
-      { prod: 'eggs', taxonomyVer: 4, itemId: 'i-9', src: 'M' },
     ]),
   );
-  // Drafts only: the atomic bulk save runs on the page's Save, not here.
   expect(mockSetMany).not.toHaveBeenCalled();
-  // Selection is cleared after the bulk draft -> the bar is gone.
-  expect(screen.queryByTestId('bulk-map-bar')).toBeNull();
-});
-
-it('bulk multi-select: the master checkbox shows even for a single product (not hidden)', () => {
-  setProposal({
-    receiptId: 'r-1',
-    buckets: [],
-    needsMapping: [
-      { id: 'l-1', nm: 'MILK 2%', prod: 'milk', taxonomyVer: 4, tot: 399 },
-    ],
-    totals: { attributed: 0 },
-    canConfirm: false,
-  });
-  render(<ReceiptAssociation budgetId="b-1" receiptId="r-1" />);
-  expect(screen.getByTestId('select-all-checkbox')).toBeTruthy();
-  // The lone product can still be checked, which opens the bulk bar.
-  fireEvent.click(screen.getByLabelText('Select milk'));
-  expect(screen.getByLabelText('Map 1 selected products')).toBeTruthy();
 });
 
 it('premium AI accept-all: suggests for unmapped products, saves only confident matches (src A), then refetches (slice 7)', async () => {
@@ -1121,7 +1162,7 @@ it('premium AI accept-all: suggests for unmapped products, saves only confident 
     ],
   });
   setProposal(twoUnmapped());
-  render(<ReceiptAssociation budgetId="b-1" receiptId="r-1" />);
+  renderAssoc();
 
   // The Suggest button shows for premium with no upsell note.
   expect(screen.getByTestId('ai-suggest')).toBeTruthy();
@@ -1161,7 +1202,7 @@ it('premium AI accept-all: no confident matches -> no bulk save, no refetch (sli
     ],
   });
   setProposal(twoUnmapped());
-  render(<ReceiptAssociation budgetId="b-1" receiptId="r-1" />);
+  renderAssoc();
   await act(async () => {
     fireEvent.click(screen.getByTestId('ai-suggest'));
   });
@@ -1183,7 +1224,7 @@ it('premium AI accept-all: a suggest failure maps nothing (slice 7)', async () =
     error: new Error('rate limited'),
   });
   setProposal(twoUnmapped());
-  render(<ReceiptAssociation budgetId="b-1" receiptId="r-1" />);
+  renderAssoc();
   await act(async () => {
     fireEvent.click(screen.getByTestId('ai-suggest'));
   });
@@ -1194,7 +1235,7 @@ it('premium AI accept-all: a suggest failure maps nothing (slice 7)', async () =
 it('free user: tapping "Suggest with AI" opens the upgrade paywall and never calls AI (slice 7)', async () => {
   mockIsPremium.mockReturnValue(false);
   setProposal(twoUnmapped());
-  render(<ReceiptAssociation budgetId="b-1" receiptId="r-1" />);
+  renderAssoc();
   // Free sees the upsell note alongside the banner.
   expect(screen.getByTestId('ai-premium-note')).toBeTruthy();
   await act(async () => {
@@ -1332,13 +1373,12 @@ it('collapses duplicate products in the needs-mapping checklist and maps the gro
     totals: { attributed: 0 },
     canConfirm: false,
   });
-  render(<ReceiptAssociation budgetId="b-1" receiptId="r-1" />);
-  // One checklist row per product, not per copy: 2 checkboxes for 3 lines.
-  const checks = screen
-    .getAllByLabelText(/^Select /)
-    .map((el) => el.getAttribute('aria-label'))
-    .filter((l) => l !== 'Select all products');
-  expect(checks).toEqual(['Select avocado', 'Select carrots']);
+  renderAssoc();
+  // One row per product, not per copy: 2 Map pickers for 3 lines.
+  const maps = screen
+    .getAllByLabelText(/^Map /)
+    .map((el) => el.getAttribute('aria-label'));
+  expect(maps).toEqual(['Map avocado', 'Map carrots']);
   // Mapping the collapsed avocado row drafts that product's rule a single time.
   fireEvent.change(screen.getByLabelText('Map avocado'), {
     target: { value: 'i-9' },
@@ -1349,31 +1389,6 @@ it('collapses duplicate products in the needs-mapping checklist and maps the gro
     ]),
   );
   expect(mockSetAlways).not.toHaveBeenCalled();
-});
-
-it('counts and bulk-maps collapsed duplicates by group, deduping the product rule', async () => {
-  setProposal({
-    receiptId: 'r-1',
-    buckets: [],
-    needsMapping: withDuplicates([]),
-    totals: { attributed: 0 },
-    canConfirm: false,
-  });
-  render(<ReceiptAssociation budgetId="b-1" receiptId="r-1" />);
-  // Select-all then the count reflects DISTINCT rows (2 groups), not 3 copies.
-  fireEvent.click(screen.getByTestId('select-all-checkbox'));
-  expect(screen.getByLabelText('Map 2 selected products')).toBeTruthy();
-  // Bulk map both groups -> one draft per product (the avocado copies dedupe).
-  fireEvent.change(screen.getByTestId('bulk-map-bar'), {
-    target: { value: 'i-9' },
-  });
-  await waitFor(() =>
-    expect(mockReload).toHaveBeenCalledWith([
-      { prod: 'avocado', taxonomyVer: 4, itemId: 'i-9', src: 'M' },
-      { prod: 'carrots', taxonomyVer: 4, itemId: 'i-9', src: 'M' },
-    ]),
-  );
-  expect(mockSetMany).not.toHaveBeenCalled();
 });
 
 // ---------------------------------------------------------------------------
@@ -1436,10 +1451,9 @@ it('locks the split read-only when part of the receipt is filed to History', () 
   expect(screen.queryByTestId('confirm-reason')).toBeNull();
 
   // Controls read-only despite edit mode: printed rows, and NONE of the
-  // selection/mapping chrome renders at all (no Select all, no AI suggest, no
-  // Map/Move pickers, no event re-target) - a locked split offers no
-  // affordances rather than a half-disabled edit view.
-  expect(screen.queryByTestId('select-all-checkbox')).toBeNull();
+  // mapping chrome renders at all (no AI suggest, no Map/Move pickers, no
+  // event re-target) - a locked split offers no affordances rather than a
+  // half-disabled edit view.
   expect(screen.queryByTestId('ai-suggest')).toBeNull();
   expect(screen.queryByLabelText(/^Map /)).toBeNull();
   expect(screen.queryByTestId('change-event-i-9')).toBeNull();
@@ -1481,15 +1495,11 @@ it('editing=false renders the split read-only without mapping pickers', () => {
       ])}
     />,
   );
-  // Read-only shows NO selection/mapping chrome: no Select all, no per-row
-  // checkbox, no AI suggest, no Map/Move pickers, no event re-target. Showing
-  // disabled checkboxes with no mapping picker is the "half-edit" state this
-  // guards against; the pencil (edit mode) is what reveals the edit view.
+  // Read-only shows NO mapping chrome: no AI suggest, no Map/Move pickers, no
+  // event re-target. The pencil (edit mode) is what reveals the edit view.
   // The whole "Transaction mapping" checklist is edit-mode chrome now (D16):
   // read-only, the unified card's chips say what remains unmapped.
   expect(screen.queryByTestId('needs-mapping')).toBeNull();
-  expect(screen.queryByTestId('select-all-checkbox')).toBeNull();
-  expect(screen.queryByLabelText('Select EGGS')).toBeNull();
   expect(screen.queryByTestId('ai-suggest')).toBeNull();
   expect(screen.queryByLabelText(/^Map /)).toBeNull();
   expect(screen.queryByTestId('change-event-i-9')).toBeNull();
@@ -1613,7 +1623,7 @@ it('shows the busy spinner and disables map controls while the drafted preview l
     }),
   );
   setProposal(twoUnmapped());
-  render(<ReceiptAssociation budgetId="b-1" receiptId="r-1" />);
+  renderAssoc();
   expect(screen.queryByTestId('map-busy')).toBeNull();
 
   fireEvent.change(screen.getByLabelText('Map milk'), {
@@ -1631,13 +1641,7 @@ it('shows the busy spinner and disables map controls while the drafted preview l
 });
 
 it('a map pick reports dirty + hasDrafts and persists nothing', async () => {
-  mockUseAssoc.mockReturnValue({
-    proposal: twoUnmapped(),
-    loading: false,
-    error: null,
-    reload: mockReload,
-    confirm: mockConfirm,
-  });
+  setProposal(twoUnmapped());
   const { getState } = renderWithHandle();
   await act(async () => {
     fireEvent.change(screen.getByLabelText('Map milk'), {
@@ -1837,7 +1841,7 @@ it('groups same-canonical lines under one canonical row whose Move moves both', 
   );
 });
 
-it('groups same-canonical unmapped lines under one checklist row (one Map, one checkbox)', () => {
+it('groups same-canonical unmapped lines under one checklist row (one Map picker)', () => {
   setProposal({
     receiptId: 'r-1',
     buckets: [],
@@ -1860,48 +1864,9 @@ it('groups same-canonical unmapped lines under one checklist row (one Map, one c
     totals: { attributed: 0 },
     canConfirm: false,
   });
-  render(<ReceiptAssociation budgetId="b-1" receiptId="r-1" />);
+  renderAssoc();
 
-  // One row for the canonical: one checkbox, one Map dropdown.
+  // One row for the canonical: a single Map picker moves BOTH underlying lines
+  // together (the rule is per canonical product).
   expect(screen.getAllByLabelText(/^Map facial/)).toHaveLength(1);
-  // Selecting the canonical row selects BOTH underlying lines as one group.
-  fireEvent.click(screen.getByLabelText('Select facial tissue'));
-  expect(screen.getByLabelText('Map 1 selected products')).toBeTruthy();
-  expect(
-    (screen.getByTestId('select-all-checkbox') as HTMLInputElement).checked,
-  ).toBe(true);
-});
-
-it('toggling one collapsed duplicate row selects all of its copies together', () => {
-  setProposal({
-    receiptId: 'r-1',
-    buckets: [],
-    needsMapping: [
-      {
-        id: 'a1',
-        nm: 'Organic Avocado',
-        prod: 'avocado',
-        taxonomyVer: 4,
-        tot: 436,
-      },
-      {
-        id: 'a2',
-        nm: 'Organic Avocado',
-        prod: 'avocado',
-        taxonomyVer: 4,
-        tot: 436,
-      },
-    ],
-    totals: { attributed: 0 },
-    canConfirm: false,
-  });
-  render(<ReceiptAssociation budgetId="b-1" receiptId="r-1" />);
-  // One click on the single avocado row stands for both copies: the bulk bar
-  // counts it as one selected group AND the master checkbox reads fully selected
-  // (which is only true when BOTH underlying copies are in the selection).
-  fireEvent.click(screen.getByLabelText('Select avocado'));
-  expect(screen.getByLabelText('Map 1 selected products')).toBeTruthy();
-  expect(
-    (screen.getByTestId('select-all-checkbox') as HTMLInputElement).checked,
-  ).toBe(true);
 });

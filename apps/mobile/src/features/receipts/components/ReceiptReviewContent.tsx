@@ -4,15 +4,16 @@
  * the page is now the only host).
  *
  * Exception-based review: confident parses never reach this screen. Editable
- * parsed fields, a computed effective tax rate next to the tax line (a 31% rate
- * is a parse error the user can eyeball), and the inline
- * `ReceiptLineItemsEditor` in edit mode. The read-only line-items list, the
- * "Total Items" field, and the deductible note moved to the unified
- * `ReceiptLineItemsCard` in the association column (Track 3 slice C1 /
- * D13-D15): this body reports the effective lines up via
- * `onLineItemsViewChange` so that card can render them with mapping status.
- * Saving an edit marks the receipt corrected and clears its review flag
- * (deterministic recompute, no AI re-parse).
+ * parsed fields and a computed effective tax rate next to the tax line (a 31%
+ * rate is a parse error the user can eyeball). NO line-items UI lives here in
+ * any mode: the unified `ReceiptLineItemsCard` in the association column is the
+ * SOLE line-items surface (Track 3 fold, DF1/DF2), for both the read-only list
+ * AND the edit controls. This body still OWNS the line draft: it reports the
+ * effective lines up via `onLineItemsViewChange` so the card can render them,
+ * and exposes `patchLine` so the card's edit controls (name / price /
+ * deductible) reach that draft and ride the toolbar Save. Saving an edit marks
+ * the receipt corrected and clears its review flag (deterministic recompute,
+ * no AI re-parse).
  *
  * The body is host-agnostic: it owns all field state, the load, and the save,
  * and exposes `save()` via an imperative handle so each host renders Save in its
@@ -26,8 +27,8 @@
  *
  * The parsed fields render as read-only labels until the HOST turns on edit
  * mode (the `editing` prop; the page toolbar owns the pencil/cancel/save).
- * The inline line-items editor and the Clarify/Rename dialog are draft
- * editors: their edits report back here (`onLinesChange` / the name-draft
+ * The card's line edits (via `patchLine`) and the Clarify/Rename dialog are
+ * draft editors: their edits report back here (the line draft / the name-draft
  * map) and persist with everything else on the host's save (clarify first,
  * then lines, then fields, each step advancing the receipt version; an
  * untouched needs-review receipt is marked reviewed last). `revert()` on the
@@ -60,10 +61,12 @@ import {
   wasClarifyPrompted,
 } from '../utils/clarifyPromptRegistry';
 import { computeTaxAllocation, formatRate } from '../utils/taxAllocation';
-import ReceiptLineItemsEditor from './ReceiptLineItemsEditor';
 import { formatCents } from '../utils/receiptMoney';
 import { isUnclearLine } from '../utils/receiptLines';
-import type { ReceiptLineItemsView } from './ReceiptLineItemsCard';
+import type {
+  ReceiptLineItemsView,
+  ReceiptLinePatch,
+} from './ReceiptLineItemsCard';
 import ClarifyProductsDialog from './ClarifyProductsDialog';
 import ReceiptImageViewer from './ReceiptImageViewer';
 import ReceiptLinkSection from './ReceiptLinkSection';
@@ -80,6 +83,14 @@ export interface ReceiptReviewContentHandle {
   save: () => Promise<void>;
   /** Throw away in-progress edits: re-seed every field from the loaded row. */
   revert: () => void;
+  /**
+   * Patch ONE line's name/price/deductible from the unified line-items card's
+   * edit controls (Track 3 fold): seeds the line draft from the saved rows on
+   * the first edit, merges the patch, and asks the host to enter its edit
+   * session so the change rides the toolbar Save with the undo-arrow / discard
+   * contract intact. Money stays in integer cents (the card converts).
+   */
+  patchLine: (id: string, patch: ReceiptLinePatch) => void;
 }
 
 interface ReceiptReviewContentProps {
@@ -418,7 +429,9 @@ const ReceiptReviewContent = forwardRef<
     // handle), each step advancing the receipt version the next must use:
     // clarify/rename names first (it UPDATEs rows in place, so the line
     // draft's ids stay valid), then drafted line edits, then the field edits,
-    // and finally mark-reviewed when nothing else already cleared the flag.
+    // and finally mark-reviewed ONLY when there was no corrective edit (an
+    // untouched flagged receipt); a corrective edit's server-recomputed
+    // needs_review is authoritative and must not be cleared here.
     // Throws on failure (requestOrThrow is toast-silent by design) so the
     // host surfaces the error exactly once in its own chrome; a partial-save
     // retry is safe because each draft clears as its step lands.
@@ -538,11 +551,18 @@ const ReceiptReviewContent = forwardRef<
           seedFields(updated);
         }
       }
-      // Every corrective save above already cleared needs_review server-side
-      // (visible on the row it returned). Still flagged means the user saved
-      // an untouched needs-review receipt: that IS the review ("everything is
-      // right"), so clear the flag - without marking it user-corrected.
-      if (current.review) {
+      // Mark-reviewed is the "everything is right" path: the user opened a
+      // flagged receipt and saved it WITHOUT changing anything, confirming the
+      // parse, so clear needs_review (without marking user_corrected - a
+      // confirmed-correct parse stays community-eligible). It must fire ONLY
+      // when there was no corrective edit. Once the user edited line items or
+      // the money totals, the edit paths above already recomputed needs_review
+      // from reconciliation (G4): an edit that leaves the receipt un-summable
+      // comes back STILL flagged, and that server verdict is authoritative.
+      // Clearing it here would silently defeat the under-parse guard, so we
+      // honour the flag the corrective save returned.
+      const madeCorrectiveEdit = clarifyDirty || linesDirty || isDirty;
+      if (current.review && !madeCorrectiveEdit) {
         const reviewed = await requestOrThrow(
           (opts) => receiptApiService.markReviewed(budgetId, receiptId, opts),
           {
@@ -574,6 +594,22 @@ const ReceiptReviewContent = forwardRef<
       onProductsClarified,
     ]);
 
+    // patchLine: the unified line-items card's edit controls reach this body's
+    // line draft here. Seed the draft from the saved rows on the first edit,
+    // merge the one line's patch, and (if the page is still read-only) ask the
+    // host to open its edit session so the change gets the undo-arrow / discard
+    // contract - exactly like the clarify dialog's first name edit does.
+    const patchLine = useCallback(
+      (id: string, patch: ReceiptLinePatch) => {
+        setDraftLines((prev) => {
+          const base = prev ?? lines;
+          return base.map((l) => (l.id === id ? { ...l, ...patch } : l));
+        });
+        if (!editing) onRequestEditing?.();
+      },
+      [lines, editing, onRequestEditing],
+    );
+
     // revert: the host's cancel-editing throws the in-progress edits away by
     // re-seeding every field from the loaded row and dropping any drafts
     // (line edits and clarify/rename names).
@@ -586,8 +622,9 @@ const ReceiptReviewContent = forwardRef<
           setDraftLines(null);
           setDraftNames(null);
         },
+        patchLine,
       }),
-      [saveFields, receipt, seedFields],
+      [saveFields, receipt, seedFields, patchLine],
     );
 
     // Render nothing while the detail loads. The host page shows ONE centered
@@ -817,35 +854,11 @@ const ReceiptReviewContent = forwardRef<
                   )}
                 </div>
               )}
-            {/* The line-items editor, edit mode only. The read-only list (and
-                the Total Items field + deductible note) moved to the unified
-                ReceiptLineItemsCard in the association column (Track 3 C1);
-                slice C3 folds this editor into that card too. */}
-            {editing && (
-              <div className="receipt-fields">
-                <div className="receipt-field receipt-field--full">
-                  <FieldLabel
-                    label="Receipt Line Items"
-                    info="The product lines the scan read off this receipt. Correct names and prices or mark lines tax-deductible."
-                    stacked
-                  />
-                  {effectiveLines.length === 0 ? (
-                    <div
-                      className="receipt-field__value"
-                      data-testid="line-items-empty"
-                    >
-                      None
-                    </div>
-                  ) : (
-                    <ReceiptLineItemsEditor
-                      receipt={receipt}
-                      lines={draftLines ?? lines}
-                      onLinesChange={setDraftLines}
-                    />
-                  )}
-                </div>
-              </div>
-            )}
+            {/* No line-items UI lives here in ANY mode now: the unified
+                ReceiptLineItemsCard in the association column is the SOLE
+                line-items surface (Track 3 fold, DF1/DF2). Its edit controls
+                reach this body's line draft through the page's `onEditLine`
+                -> `patchLine`. */}
             <ReceiptLinkSection
               receipt={receipt}
               editing={editing}

@@ -21,6 +21,7 @@ const {
   mockSetConfig,
   mockSave,
   mockRevert,
+  mockPatchLine,
   mockCommit,
   mockReset,
   mockPresentSuccess,
@@ -38,6 +39,7 @@ const {
   mockSetConfig: vi.fn(),
   mockSave: vi.fn(),
   mockRevert: vi.fn(),
+  mockPatchLine: vi.fn(),
   mockCommit: vi.fn(),
   mockReset: vi.fn(),
   mockPresentSuccess: vi.fn(),
@@ -155,6 +157,7 @@ vi.mock('../components/ReceiptAssociation', () => ({
         onStateChange,
         editing,
         lineItems,
+        onEditLine,
       }: any,
       ref: React.Ref<unknown>,
     ) => {
@@ -166,16 +169,26 @@ vi.mock('../components/ReceiptAssociation', () => ({
         onStateChange?.(assocStateRef.current);
       }, [onStateChange]);
       return (
-        <div
-          data-testid="receipt-association-stub"
-          data-editing={String(!!editing)}
-          data-line-count={lineItems ? String(lineItems.lines.length) : 'none'}
-        >
-          {budgetId}:{receiptId}
-          {targetEvent
-            ? `:${targetEvent.schId}:${targetEvent.pos}`
-            : ':no-target'}
-        </div>
+        <>
+          <div
+            data-testid="receipt-association-stub"
+            data-editing={String(!!editing)}
+            data-line-count={
+              lineItems ? String(lineItems.lines.length) : 'none'
+            }
+          >
+            {budgetId}:{receiptId}
+            {targetEvent
+              ? `:${targetEvent.schId}:${targetEvent.pos}`
+              : ':no-target'}
+          </div>
+          <button
+            data-testid="assoc-edit-line"
+            onClick={() => onEditLine?.('l1', { ded: true })}
+          >
+            edit line
+          </button>
+        </>
       );
     },
   ),
@@ -198,6 +211,7 @@ vi.mock('../components/ReceiptReviewContent', () => ({
       React.useImperativeHandle(ref, () => ({
         save: mockSave,
         revert: mockRevert,
+        patchLine: mockPatchLine,
       }));
       React.useEffect(() => {
         onLoadedChange?.(true);
@@ -257,6 +271,7 @@ beforeEach(() => {
   mockSetConfig.mockReset();
   mockSave.mockReset().mockResolvedValue(undefined);
   mockRevert.mockReset();
+  mockPatchLine.mockReset();
   mockCommit.mockReset().mockResolvedValue(false);
   mockReset.mockReset();
   parseFailedRef.current = false;
@@ -399,6 +414,15 @@ it('Back does NOT prompt on an untouched needs-review receipt (nothing to lose)'
   });
   expect(mockPresentAlert).not.toHaveBeenCalled();
   expect(mockGoBack).toHaveBeenCalled();
+});
+
+it("forwards the card's line edit to the review body's patchLine (DF3)", async () => {
+  render(<ReceiptDetailPage />);
+  await screen.findByTestId('receipt-detail-save');
+  // The unified card (rendered by the association) edits a line through the
+  // page's onEditLine, which threads straight to the review body's patchLine.
+  fireEvent.click(screen.getByTestId('assoc-edit-line'));
+  expect(mockPatchLine).toHaveBeenCalledWith('l1', { ded: true });
 });
 
 it('the review body can pull the page into edit mode (clarify draft typing)', async () => {

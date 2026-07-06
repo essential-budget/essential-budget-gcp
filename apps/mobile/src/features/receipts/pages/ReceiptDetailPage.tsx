@@ -56,7 +56,10 @@ import ReceiptAssociation, {
   type ReceiptAssociationHandle,
   type AssociationCommitState,
 } from '../components/ReceiptAssociation';
-import { type ReceiptLineItemsView } from '../components/ReceiptLineItemsCard';
+import {
+  type ReceiptLineItemsView,
+  type ReceiptLinePatch,
+} from '../components/ReceiptLineItemsCard';
 import ReceiptDeleteDialog from '../components/ReceiptDeleteDialog';
 import DelayedSpinner from '@/core/components/DelayedSpinner';
 import { receiptApiService } from '../services/ReceiptApiService';
@@ -151,6 +154,13 @@ const ReceiptDetailPage: React.FC = () => {
   // from them, so refresh it (pending draft picks stay overlaid).
   const handleProductsClarified = useCallback(() => {
     assocRef.current?.refresh();
+  }, []);
+
+  // The unified line-items card (rendered by the association) edits a line's
+  // name/price/deductible through here: forward it to the review body, which
+  // owns the line draft and rides the toolbar Save (Track 3 fold, DF3).
+  const handleEditLine = useCallback((id: string, patch: ReceiptLinePatch) => {
+    contentRef.current?.patchLine(id, patch);
   }, []);
 
   useEffect(() => {
@@ -369,6 +379,7 @@ const ReceiptDetailPage: React.FC = () => {
             targetEvent={targetEvent}
             onStateChange={setAssoc}
             lineItems={lineItems}
+            onEditLine={handleEditLine}
           />
         </div>
         {/* One centered spinner for the whole page while the receipt loads (the

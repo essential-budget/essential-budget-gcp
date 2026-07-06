@@ -104,7 +104,9 @@ it('capture -> review (zoomable) -> Use returns the still', async () => {
     base64: 'AAAA',
     mimeType: 'image/jpeg',
   });
-});
+  // Test-level timeout must exceed the 8s findBy above, or the test dies at
+  // vitest's 5s default before the generous wait can resolve under load.
+}, 15000);
 
 it('Retake returns to the live preview', async () => {
   render(<ReceiptCameraModal isOpen onResult={vi.fn()} />);
@@ -120,7 +122,8 @@ it('Retake returns to the live preview', async () => {
   });
   expect(await screen.findByTestId('camera-shutter')).toBeTruthy();
   expect(screen.queryByTestId('camera-review')).toBeNull();
-});
+  // Test-level timeout must exceed the 8s findBy above (see the capture test).
+}, 15000);
 
 it('sweep mode shows the segment counter and cancels with no segments', async () => {
   const onSweepResult = vi.fn();

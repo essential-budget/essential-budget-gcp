@@ -25,6 +25,7 @@ import {
   reverseReceiptPostings,
   queueVacatedEventsComposite,
 } from '../services/receipt-posting-reversal';
+import { reconcileReceiptTotals } from '../services/receipt-parse.schema';
 
 /**
  * ReceiptRepository - receipt plan 1 sections 5 and 6.
@@ -1252,9 +1253,40 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
   // ==========================================================================
 
   /**
+   * Whether an edit leaves the receipt still needing review: it does when the
+   * resulting line items + money totals do NOT reconcile (line sum != subtotal,
+   * or subtotal + tax (+ tip) != total, beyond RECONCILE_TOLERANCE_CENTS). This
+   * mirrors the parse path's `validateParseResult` -> `reconcileReceiptTotals`
+   * guard so a user edit that leaves the receipt un-summable (e.g. the
+   * d585d0c6 under-parse: 3 lines summing $12.64 against a $157.83 subtotal)
+   * stays flagged for review instead of silently clearing the flag.
+   */
+  private editLeavesReviewNeeded(
+    totals: {
+      subtotal_amount: number | null;
+      tax_amount: number | null;
+      tip_amount: number | null;
+      total_amount: number | null;
+    },
+    lineItems: Array<{ totalPriceCents: number; isDiscount: boolean }>,
+  ): boolean {
+    return !reconcileReceiptTotals({
+      subtotalCents: totals.subtotal_amount,
+      taxCents: totals.tax_amount,
+      tipCents: totals.tip_amount,
+      totalCents: totals.total_amount,
+      lineItems,
+    });
+  }
+
+  /**
    * Edit parsed receipt fields. The caller passes recomputed merN/fp when
    * merchant/date/total changed (deterministic recompute, no AI re-parse).
-   * Saving an edit marks user_corrected and clears needs_review.
+   * Saving an edit marks user_corrected. A money-field edit (subtotal / tax /
+   * tip / total) re-runs the reconciliation guard so an edit into a state that
+   * does not sum keeps its review flag; a pure-metadata edit (rename / date
+   * only) clears review as before (a confirmed-correct rename is not a math
+   * change).
    */
   async updateReceiptFields(
     pgUserId: string,
@@ -1303,20 +1335,59 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
             : null
           : current.receipt_date;
 
+      const nextSubtotal =
+        patch.sub !== undefined ? patch.sub : current.subtotal_amount;
+      const nextTax = patch.tax !== undefined ? patch.tax : current.tax_amount;
+      const nextTip = patch.tip !== undefined ? patch.tip : current.tip_amount;
+      const nextTotal =
+        patch.tot !== undefined ? patch.tot : current.total_amount;
+
+      // A money-field edit re-runs the parse path's reconciliation guard on the
+      // resulting totals + the receipt's current line items, so an edit that
+      // leaves the receipt un-summable keeps its review flag. A pure-metadata
+      // edit (rename / date only) is not a math change and clears review.
+      const touchesMoney =
+        patch.sub !== undefined ||
+        patch.tax !== undefined ||
+        patch.tip !== undefined ||
+        patch.tot !== undefined;
+      let needsReview = false;
+      if (touchesMoney) {
+        // row-security-ignore: receipt locked above with RLS in this transaction
+        const lineRows = await this.sqlClient<
+          { total_price: number; is_discount: boolean }[]
+        >`
+          SELECT total_price, is_discount FROM receipt_line_items
+          WHERE receipt_id = ${receiptId}::uuid
+        `;
+        needsReview = this.editLeavesReviewNeeded(
+          {
+            subtotal_amount: nextSubtotal,
+            tax_amount: nextTax,
+            tip_amount: nextTip,
+            total_amount: nextTotal,
+          },
+          lineRows.map((r) => ({
+            totalPriceCents: Number(r.total_price),
+            isDiscount: r.is_discount,
+          })),
+        );
+      }
+
       // toctou-ignore: row locked above in the same transaction
       const [row] = await this.sqlClient<ReceiptRow[]>`
         UPDATE receipts r
         SET merchant_raw = ${patch.mer !== undefined ? patch.mer : current.merchant_raw},
             merchant_normalized = ${patch.merN !== undefined ? patch.merN : current.merchant_normalized},
             receipt_date = ${receiptDate},
-            subtotal_amount = ${patch.sub !== undefined ? patch.sub : current.subtotal_amount},
-            tax_amount = ${patch.tax !== undefined ? patch.tax : current.tax_amount},
-            tip_amount = ${patch.tip !== undefined ? patch.tip : current.tip_amount},
-            total_amount = ${patch.tot !== undefined ? patch.tot : current.total_amount},
+            subtotal_amount = ${nextSubtotal},
+            tax_amount = ${nextTax},
+            tip_amount = ${nextTip},
+            total_amount = ${nextTotal},
             currency = ${patch.cur ?? current.currency},
             fingerprint = ${patch.fp !== undefined ? patch.fp : current.fingerprint},
             user_corrected = true,
-            needs_review = false,
+            needs_review = ${needsReview},
             version = r.version + 1
         WHERE r.id = ${receiptId}::uuid AND r.budget_id = ${budgetId}::uuid
         RETURNING r.*
@@ -1327,8 +1398,11 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
   }
 
   /**
-   * Replace all line items (the line-items editor's save). One transaction; bumps
-   * the receipt version and refreshes the denormalized count.
+   * Replace all line items (the line-items editor's save). One transaction;
+   * bumps the receipt version and refreshes the denormalized count. Marks
+   * user_corrected and re-runs the reconciliation guard on the NEW lines
+   * against the receipt's money totals: an edit whose lines still do not sum to
+   * the subtotal keeps its review flag rather than silently clearing it.
    */
   async replaceLineItems(
     pgUserId: string,
@@ -1381,10 +1455,20 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
       `;
       await this.insertLineItems(pgUserId, budgetId, receiptId, lines);
 
+      // The new lines are the resulting rows; reconcile them against the
+      // receipt's (unchanged) money totals so an under-parse edit stays flagged.
+      const needsReview = this.editLeavesReviewNeeded(
+        current,
+        lines.map((l) => ({
+          totalPriceCents: l.tot,
+          isDiscount: !!l.disc,
+        })),
+      );
+
       // toctou-ignore: row locked above in the same transaction
       const [row] = await this.sqlClient<ReceiptRow[]>`
         UPDATE receipts r
-        SET user_corrected = true, needs_review = false,
+        SET user_corrected = true, needs_review = ${needsReview},
             version = r.version + 1,
             line_item_count = (
               SELECT COUNT(*) FROM receipt_line_items rli
@@ -1447,10 +1531,28 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
         `;
       }
 
+      // Clarify renames lines but never changes their amounts; still re-run the
+      // reconciliation guard on the resulting rows + totals so clarifying an
+      // under-parse (money still broken) does not clear its review flag.
+      // row-security-ignore: receipt locked above with RLS in this transaction
+      const lineRows = await this.sqlClient<
+        { total_price: number; is_discount: boolean }[]
+      >`
+        SELECT total_price, is_discount FROM receipt_line_items
+        WHERE receipt_id = ${receiptId}::uuid
+      `;
+      const needsReview = this.editLeavesReviewNeeded(
+        current,
+        lineRows.map((r) => ({
+          totalPriceCents: Number(r.total_price),
+          isDiscount: r.is_discount,
+        })),
+      );
+
       // toctou-ignore: row locked above in the same transaction
       const [row] = await this.sqlClient<ReceiptRow[]>`
         UPDATE receipts r
-        SET user_corrected = true, needs_review = false,
+        SET user_corrected = true, needs_review = ${needsReview},
             version = r.version + 1
         WHERE r.id = ${receiptId}::uuid AND r.budget_id = ${budgetId}::uuid
         RETURNING r.*

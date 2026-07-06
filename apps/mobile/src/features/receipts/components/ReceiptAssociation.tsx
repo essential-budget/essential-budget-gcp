@@ -3,16 +3,19 @@
  * unified line-items card per Track 3 slice C1, D13-D16).
  *
  * The association workspace on the receipt detail page. First in the column
- * sits the unified `ReceiptLineItemsCard` (every product with its mapping
- * status, joined from the lines the page lifted out of the review body and
- * the lineId -> Item lookup derived from the proposal here). Below it, EDIT
- * MODE ONLY, the "Transaction mapping" checklist (single-product map, bulk
- * map, AI suggest) - read-only mapping status lives on the card's chips, so
- * the checklist renders no read-only copy of itself (D16). Then one
- * event-grouped card per budget Item (its product lines + the synthetic
- * "Receipt taxes/fees" line + a card total), and a sticky footer with the
- * running itemized total and the not-committable reason (the page's toolbar
- * Save commits the split into event transactions).
+ * sits the unified `ReceiptLineItemsCard` - the SOLE line-items surface (Track
+ * 3 fold, DF1). It shows every product with its mapping status (joined from the
+ * lines the page lifted out of the review body and the lineId -> Item lookup
+ * derived from the proposal here), and in EDIT mode it carries the folded-in
+ * controls: a per-group Map picker, per-line name / price / Deductible inputs,
+ * and a Suggest-with-AI toolbar. Mapping is per canonical product only (no
+ * bulk multi-select). This component still OWNS the proposal, the mapping
+ * handlers, and the draft state; it passes them into the card (`edit`). There
+ * is NO separate "Transaction mapping" card. Below the
+ * card sit the event-grouped bucket cards per budget Item (its product lines +
+ * the synthetic "Receipt taxes/fees" line + a card total), and a sticky footer
+ * with the running itemized total and the not-committable reason (the page's
+ * toolbar Save commits the split into event transactions).
  *
  * Mapping picks are DRAFTS (the page edit-mode contract: nothing persists until
  * the toolbar Save): a pick lands in local draft state and the split preview
@@ -23,7 +26,7 @@
  * undo arrow / Back-discard) drops them.
  * Each card's event can be re-targeted to another of the Item's open events via
  * the "Change" picker (D3 / slice 5c); the chosen overrides ride the Confirm.
- * Slice 6 adds multi-select bulk map. Slice 7 adds a one-tap "Suggest with AI"
+ * Slice 7 adds a one-tap "Suggest with AI"
  * that (premium) asks the model where every unmapped product belongs and saves
  * the confident matches via the same atomic bulk path; free users tap into the
  * upgrade paywall instead. Slice 8 (D5): an optional `targetEvent` (set when the
@@ -40,17 +43,7 @@ import React, {
   useMemo,
   useState,
 } from 'react';
-import {
-  IonButton,
-  IonCheckbox,
-  IonItem,
-  IonLabel,
-  IonList,
-  IonNote,
-  IonSelect,
-  IonSelectOption,
-  IonSpinner,
-} from '@ionic/react';
+import { IonButton, IonNote, IonSelect, IonSelectOption } from '@ionic/react';
 import type {
   AssociationEventChoice,
   ProposedBucket,
@@ -60,7 +53,6 @@ import type {
 } from '@my-eb-app/shared/schemas/budget-tracker';
 import { DateUtils, PRODUCT_TAXONOMY_VERSION } from '@my-eb-app/shared';
 import { useProductMappings } from '@/features/shopping/hooks/useProductMappings';
-import FieldLabel from '@/core/components/FieldLabel';
 import AiPigLoader from '@/core/components/AiPigLoader';
 import { useAppToast } from '@/core/hooks/useAppToast';
 import { subscriptionService } from '@/core/features/subscription/services/SubscriptionService';
@@ -76,6 +68,7 @@ import { formatCents } from '../utils/receiptMoney';
 import ReceiptEventPickerDialog from './ReceiptEventPickerDialog';
 import ReceiptLineItemsCard, {
   type ReceiptLineItemsView,
+  type ReceiptLinePatch,
 } from './ReceiptLineItemsCard';
 import '../receipts.scss';
 
@@ -109,6 +102,12 @@ interface ReceiptAssociationProps {
    * this column. Null/absent while the receipt detail loads.
    */
   lineItems?: ReceiptLineItemsView | null;
+  /**
+   * Edit ONE line's name/price/deductible from the card's edit controls (Track
+   * 3 fold, DF3): the page forwards this to the review body's `patchLine`, so
+   * the edit rides the toolbar Save. Absent in standalone use.
+   */
+  onEditLine?: (lineId: string, patch: ReceiptLinePatch) => void;
 }
 
 /** The split's commit-readiness, surfaced to the host page's toolbar Save. */
@@ -191,6 +190,7 @@ const ReceiptAssociation = forwardRef<
       onStateChange,
       editing = true,
       lineItems,
+      onEditLine,
     },
     ref,
   ) => {
@@ -287,12 +287,6 @@ const ReceiptAssociation = forwardRef<
     >({});
     // The bucket whose event picker is open (null = closed).
     const [pickerItemId, setPickerItemId] = useState<string | null>(null);
-    // Slice 6: receipt-line ids the user has multi-selected for a bulk map. Reset
-    // per receipt by the page `key`; stale ids (a line already mapped away) are
-    // ignored because every read intersects with the current Needs-mapping lines.
-    const [selectedLineIds, setSelectedLineIds] = useState<Set<string>>(
-      () => new Set(),
-    );
     // The page edit-mode's DRAFT mapping picks, keyed per canonical. Nothing
     // persists until the page's Save: the preview refetches with these overlaid
     // server-side, commit() saves them through the atomic bulk endpoint, and
@@ -328,47 +322,6 @@ const ReceiptAssociation = forwardRef<
     const handleMap = useCallback(
       (prod: string, taxonomyVer: number, itemId: string) =>
         applyDraftPicks([{ prod, taxonomyVer, itemId, src: 'M' }]),
-      [applyDraftPicks],
-    );
-
-    // Duplicate products now render as one collapsed row, so selection is
-    // group-level: toggling a row flips ALL of that group's underlying line ids
-    // together (checked only when every copy is already selected).
-    const toggleGroup = useCallback((ids: string[]) => {
-      setSelectedLineIds((prev) => {
-        const next = new Set(prev);
-        const allOn = ids.every((id) => next.has(id));
-        for (const id of ids) {
-          if (allOn) next.delete(id);
-          else next.add(id);
-        }
-        return next;
-      });
-    }, []);
-
-    // Draft every selected product to ONE Item (D7 bulk-manual-map), deduped by
-    // product key (a collapsed duplicate row contributes several same-`prod`
-    // lines), then preview. The picks are local, so the selection clears
-    // immediately; persistence happens in one atomic bulk save on the page's
-    // Save.
-    const handleBulkMap = useCallback(
-      async (itemId: string, lines: ProposedLine[]) => {
-        const seen = new Set<string>();
-        const picks: SetProductMapping[] = [];
-        for (const l of lines) {
-          if (!l.prod || seen.has(l.prod)) continue;
-          seen.add(l.prod);
-          picks.push({
-            prod: l.prod,
-            taxonomyVer: l.taxonomyVer,
-            itemId,
-            src: 'M',
-          });
-        }
-        if (picks.length === 0) return;
-        setSelectedLineIds(new Set());
-        await applyDraftPicks(picks);
-      },
       [applyDraftPicks],
     );
 
@@ -421,7 +374,6 @@ const ReceiptAssociation = forwardRef<
             );
             return;
           }
-          setSelectedLineIds(new Set());
           // Await the drafted preview so the pig overlay covers the whole
           // operation - the rows visibly move before the loader drops.
           await applyDraftPicks(picks);
@@ -523,14 +475,22 @@ const ReceiptAssociation = forwardRef<
       };
     }, [proposal, dirty, effectiveEvent]);
 
-    // lineId -> mapped budget Item name, for the unified line-items card's
-    // status chips (D15). Derived from the proposal's buckets, which already
-    // have any draft picks overlaid (the preview refetches with them), so a
-    // drafted map updates the chip instantly without persisting anything.
+    // lineId -> mapped budget Item name (chip text) AND lineId -> Item id (the
+    // card's Map-picker value), both for the unified line-items card (D15).
+    // Derived from the proposal's buckets, which already have any draft picks
+    // overlaid (the preview refetches with them), so a drafted map updates the
+    // chip and the picker instantly without persisting anything.
     const mappedItemByLineId = useMemo(() => {
       const byId = new Map<string, string>();
       for (const b of proposal?.buckets ?? []) {
         for (const l of b.lines) byId.set(l.id, b.itemNm);
+      }
+      return byId;
+    }, [proposal]);
+    const mappedItemIdByLineId = useMemo(() => {
+      const byId = new Map<string, string>();
+      for (const b of proposal?.buckets ?? []) {
+        for (const l of b.lines) byId.set(l.id, b.itemId);
       }
       return byId;
     }, [proposal]);
@@ -579,7 +539,6 @@ const ReceiptAssociation = forwardRef<
     // were pending).
     const reset = useCallback(() => {
       setOverrides({});
-      setSelectedLineIds(new Set());
       setDirty(false);
       if (hasDrafts) {
         setDraftRules({});
@@ -700,31 +659,35 @@ const ReceiptAssociation = forwardRef<
 
     const pickerBucket = buckets.find((b) => b.itemId === pickerItemId) ?? null;
 
-    // Slice 6 bulk multi-select: the mappable Needs-mapping lines and the subset the
-    // user has selected (intersected with the current lines so a stale id is a no-op).
+    // The unmapped product lines the card's "Suggest with AI" asks the model
+    // about (its canonical + display name). This list stays here because the AI
+    // accept-all reads from the authoritative proposal, not the lifted display
+    // lines.
     const mappableLines = needsMapping.filter((l) => !!l.prod);
-    const mappableLineIds = mappableLines.map((l) => l.id);
-    const selectedLines = mappableLines.filter((l) =>
-      selectedLineIds.has(l.id),
-    );
-    const allSelected =
-      mappableLineIds.length > 0 &&
-      mappableLineIds.every((id) => selectedLineIds.has(id));
 
-    // EDITING: one row per PRODUCT canonical, so the checklist row (and its
-    // Map dropdown) speaks for exactly what the rule maps - every line of that
-    // product. READ-ONLY: the printed lines as the receipt shows them (only
-    // identical duplicates merge). Selection + bulk map still ride the
-    // underlying line ids; the count shown to the user is the number of
-    // distinct rows selected.
+    // Bucket cards collapse per PRODUCT canonical in edit mode (one Move
+    // dropdown per rule) and per PRINTED line read-only (only true duplicates
+    // merge).
     const collapseMode = canEdit ? 'product' : 'printed';
-    const needsGroups = collapseReceiptLines(
-      [...needsMapping].sort(byLineName),
-      collapseMode,
-    );
-    const selectedGroupCount = needsGroups.filter(
-      (g) => g.prod && g.ids.every((id) => selectedLineIds.has(id)),
-    ).length;
+
+    // The card's edit-mode wiring, delegated here (the association owns the
+    // proposal + handlers; the page owns the line draft via onEditLine). Passed
+    // only when there ARE lines to render controls on.
+    const cardEdit = hasLines
+      ? {
+          editing: canEdit,
+          mappedItemIdByLineId,
+          itemPickerOptions,
+          onMap: (prod: string, taxonomyVer: number, itemId: string) => {
+            void handleMap(prod, taxonomyVer, itemId);
+          },
+          onSuggestAI: () => handleAiTap(mappableLines),
+          onEditLine: (lineId: string, patch: ReceiptLinePatch) =>
+            onEditLine?.(lineId, patch),
+          mapBusy,
+          showAiNote: !isPremium,
+        }
+      : undefined;
 
     return (
       <div className="receipt-association" data-testid="receipt-association">
@@ -743,8 +706,11 @@ const ReceiptAssociation = forwardRef<
             {FILED_LOCK_MESSAGE}
           </IonNote>
         )}
-        {/* The unified line-items card leads the column (D13): every product,
-            alphabetical, with its mapping status chip. */}
+        {/* The unified line-items card is the SOLE line-items surface (DF1):
+            every product alphabetically, with its mapping status chip in view
+            mode, and the Map picker + name/price/Deductible controls + bulk /
+            AI toolbar folded IN for edit mode. There is no separate
+            "Transaction mapping" card. */}
         {hasLines && (
           <ReceiptLineItemsCard
             lines={lineItems.lines}
@@ -752,152 +718,8 @@ const ReceiptAssociation = forwardRef<
             cur={lineItems.cur}
             country={lineItems.country}
             mappedItemByLineId={mappedItemByLineId}
+            edit={cardEdit}
           />
-        )}
-        {/* The mapping checklist is an edit-mode workspace (D16): read-only,
-            the unified card's chips already say what remains unmapped. */}
-        {canEdit && needsMapping.length > 0 && (
-          <div
-            className="receipt-association__needs"
-            data-testid="needs-mapping"
-          >
-            <div className="receipt-association__needs-head">
-              <FieldLabel
-                label="Transaction mapping"
-                info="Match each scanned item to a budget item so its cost is added to your budget. Use Suggest with AI to fill these in, or pick from the list, then confirm to post them."
-              />
-              {mapBusy && (
-                <IonSpinner
-                  className="receipt-association__map-busy"
-                  data-testid="map-busy"
-                />
-              )}
-              {canEdit && mappableLineIds.length > 0 && (
-                <IonButton
-                  fill="outline"
-                  size="small"
-                  disabled={suggesting || mapBusy}
-                  onClick={() => handleAiTap(mappableLines)}
-                  data-testid="ai-suggest"
-                >
-                  Suggest with AI
-                </IonButton>
-              )}
-            </div>
-            {canEdit && !isPremium && mappableLineIds.length > 0 && (
-              <div className="receipt-association__ai">
-                <IonNote
-                  className="receipt-association__ai-note"
-                  data-testid="ai-premium-note"
-                >
-                  Premium maps every product in one tap.
-                </IonNote>
-              </div>
-            )}
-            {canEdit && mappableLineIds.length > 0 && (
-              <IonItem
-                lines="none"
-                className="receipt-association__select-all"
-                data-testid="select-all-row"
-              >
-                <IonCheckbox
-                  slot="start"
-                  aria-label="Select all products"
-                  checked={allSelected}
-                  indeterminate={selectedLines.length > 0 && !allSelected}
-                  onIonChange={(e) =>
-                    setSelectedLineIds(
-                      e.detail.checked ? new Set(mappableLineIds) : new Set(),
-                    )
-                  }
-                  data-testid="select-all-checkbox"
-                />
-                <IonLabel>Select all</IonLabel>
-                {selectedGroupCount > 0 && (
-                  <IonSelect
-                    slot="end"
-                    className="receipt-association__bulk-select"
-                    aria-label={`Map ${selectedGroupCount} selected products`}
-                    placeholder={`Map ${selectedGroupCount} to...`}
-                    data-testid="bulk-map-bar"
-                    // Controlled-null so the select always re-fires: an uncontrolled
-                    // select keeps the picked value, and picking the SAME item again
-                    // (retry after a failure / a second batch) never fires ionChange.
-                    value={null}
-                    disabled={mapBusy}
-                    onIonChange={(e) => {
-                      const itemId = e.detail.value as string;
-                      if (itemId) void handleBulkMap(itemId, selectedLines);
-                    }}
-                  >
-                    {itemPickerOptions()}
-                  </IonSelect>
-                )}
-              </IonItem>
-            )}
-            <IonList>
-              {needsGroups.map((g) => {
-                const d = groupDisplay(g, canEdit);
-                return (
-                  <IonItem key={g.key} lines="none">
-                    {canEdit && g.prod && (
-                      <IonCheckbox
-                        slot="start"
-                        aria-label={`Select ${d.label}`}
-                        checked={g.ids.every((id) => selectedLineIds.has(id))}
-                        onIonChange={() => toggleGroup(g.ids)}
-                      />
-                    )}
-                    <IonLabel>
-                      {/* Same row anatomy as the Item bucket cards below:
-                          name (with the collapsed-qty note under it) on the
-                          left, the amount right-aligned on the same row. */}
-                      <div className="receipt-association__line">
-                        <span className="receipt-association__line-name">
-                          {d.label}
-                          {!d.showMembers && g.count > 1 && g.unit !== null && (
-                            <span className="receipt-association__line-qty">
-                              {`${g.count} × ${formatCents(g.unit)}`}
-                            </span>
-                          )}
-                        </span>
-                        <span className="receipt-association__line-end">
-                          <span>{formatCents(g.total)}</span>
-                        </span>
-                      </div>
-                      {d.showMembers &&
-                        d.entries.map((e) => (
-                          <span
-                            key={e.key}
-                            className="receipt-association__subline"
-                          >
-                            <span>{e.nm}</span>
-                            <span>{memberAmount(e, g.count)}</span>
-                          </span>
-                        ))}
-                    </IonLabel>
-                    {canEdit && g.prod && (
-                      <IonSelect
-                        slot="end"
-                        aria-label={`Map ${d.label}`}
-                        placeholder="Map to..."
-                        value={null}
-                        disabled={mapBusy}
-                        onIonChange={(e) => {
-                          const itemId = e.detail.value as string;
-                          if (itemId && g.prod) {
-                            void handleMap(g.prod, g.taxonomyVer, itemId);
-                          }
-                        }}
-                      >
-                        {itemPickerOptions()}
-                      </IonSelect>
-                    )}
-                  </IonItem>
-                );
-              })}
-            </IonList>
-          </div>
         )}
 
         {orderedBuckets.map((b) => {
@@ -1002,7 +824,7 @@ const ReceiptAssociation = forwardRef<
                           className="receipt-association__subline"
                         >
                           <span>{e.nm}</span>
-                          <span>{memberAmount(e, g.count)}</span>
+                          <span>{memberAmount(e)}</span>
                         </div>
                       ))}
                   </React.Fragment>

@@ -113,9 +113,18 @@ describe('ProductDetailModal', () => {
     // No receipt link until a point is selected.
     expect(screen.queryByTestId('detail-view-receipt')).toBeNull();
 
-    // Tap the first purchase dot (point 0 -> receipt rc-1).
-    const dot = container.querySelector('.insight-chart__dot');
-    expect(dot).not.toBeNull();
+    // Tap the first purchase dot (point 0 -> receipt rc-1). The D3 chart draws
+    // its dots asynchronously (layout + ResizeObserver), so wait for the dot
+    // instead of querying synchronously - a sync query flakes under the
+    // full-suite parallel load when the dot has not been drawn yet.
+    const dot = await waitFor(
+      () => {
+        const d = container.querySelector('.insight-chart__dot');
+        expect(d).not.toBeNull();
+        return d;
+      },
+      { timeout: 8000 },
+    );
     fireEvent.click(dot!);
 
     const view = await screen.findByTestId('detail-view-receipt');
@@ -131,7 +140,9 @@ describe('ProductDetailModal', () => {
         '/tracker/budget/b1/receipts/rc-1',
       ),
     );
-  });
+    // Test-level timeout above vitest's 5s default: the async chart-dot wait
+    // plus the navigation wait can exceed 5s under full-suite parallel load.
+  }, 15000);
 
   it('does not fetch when no product is open', () => {
     render(

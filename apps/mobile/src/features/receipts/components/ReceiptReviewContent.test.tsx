@@ -33,7 +33,6 @@ const {
   mockPresentInfo,
   mockShowFullscreen,
   allocationRef,
-  itemizeDraftRef,
   clarifyDraftRef,
 } = vi.hoisted(() => ({
   mockGetDetail: vi.fn(),
@@ -58,8 +57,6 @@ const {
       deductibleTax: 0,
     } as Record<string, unknown>,
   },
-  // The draft rows the stubbed Itemize dialog reports up via onLinesChange.
-  itemizeDraftRef: { current: [] as Array<Record<string, unknown>> },
   // The name draft the stubbed Clarify dialog reports via onNamesChange.
   clarifyDraftRef: { current: {} as Record<string, string> },
 }));
@@ -96,22 +93,6 @@ vi.mock('../utils/taxAllocation', () => ({
   computeTaxAllocation: () => allocationRef.current,
   formatRate: (r: number | null) =>
     r === null ? 'n/a' : `${Math.round(r * 100)}%`,
-}));
-// Stubbed to its draft contract: renders only in edit mode (the host gates
-// it), reports the controllable draft rows up via onLinesChange.
-vi.mock('./ReceiptLineItemsEditor', () => ({
-  default: ({
-    onLinesChange,
-  }: {
-    onLinesChange: (lines: unknown[]) => void;
-  }) => (
-    <button
-      data-testid="line-editor-edit"
-      onClick={() => onLinesChange(itemizeDraftRef.current)}
-    >
-      edit lines
-    </button>
-  ),
 }));
 // Stubbed to its contract: auto-present visibility, close, and the name draft
 // reported up via onNamesChange (a controllable map). The `isUnclearLine`
@@ -240,9 +221,6 @@ beforeEach(() => {
     deductibleSubtotal: 0,
     deductibleTax: 0,
   };
-  itemizeDraftRef.current = [
-    { id: 'l1', line: 1, raw: 'RAW 1', nm: 'Apple', tot: 250, ded: true },
-  ];
   clarifyDraftRef.current = { u1: 'shower curtain rings' };
   mockClarifyProducts.mockReset().mockResolvedValue({
     receipt: { ...cleanReceipt, ver: 9 },
@@ -311,9 +289,9 @@ it('renders read-only labels by default; the host editing prop switches to input
   const merchant = screen.getByLabelText('Merchant') as HTMLInputElement;
   expect(merchant.value).toBe('Store');
   expect(screen.queryByTestId('merchant-value')).toBeNull();
-  // The edit session hosts the inline editor; with no lines it reads "None".
-  expect(screen.getByText('Receipt Line Items')).toBeTruthy();
-  expect(screen.getByTestId('line-items-empty').textContent).toBe('None');
+  // No line-items UI in edit mode either: the unified card owns it (DF1/DF2).
+  expect(screen.queryByText('Receipt Line Items')).toBeNull();
+  expect(screen.queryByTestId('line-items-empty')).toBeNull();
 
   // Drive each field handler (covers the setX onIonInput bodies).
   for (const label of [
@@ -330,7 +308,7 @@ it('renders read-only labels by default; the host editing prop switches to input
   }
 });
 
-it('renders no line-items list or Total Items itself; reports the lines up for the unified card', async () => {
+it('renders NO line-items UI in any mode; reports the lines up for the unified card', async () => {
   const lines = [
     { id: 'l1', nm: 'Great Value 2% Milk', raw: 'GV MLK', tot: 250, qty: 2 },
     { id: 'l2', raw: 'BANANAS', tot: 119, qty: 0.878 },
@@ -353,13 +331,13 @@ it('renders no line-items list or Total Items itself; reports the lines up for t
   // While the detail loads there is nothing to hand the card.
   expect(onLineItemsViewChange).toHaveBeenCalledWith(null);
   await screen.findByTestId('merchant-value');
-  // The read-only list, the Total Items field, and the line-item rows all
-  // moved to the unified ReceiptLineItemsCard (Track 3 C1 / D13): this body
-  // renders none of them...
+  // The read-only list, the Total Items field, and the whole line-items editor
+  // moved to the unified ReceiptLineItemsCard (Track 3 fold, DF1/DF2): this
+  // body renders none of them, read-only...
   expect(screen.queryByText('Total Items')).toBeNull();
   expect(screen.queryByTestId('total-items-value')).toBeNull();
-  expect(screen.queryByTestId('line-items-list')).toBeNull();
-  expect(screen.queryByTestId('line-editor-edit')).toBeNull();
+  expect(screen.queryByText('Receipt Line Items')).toBeNull();
+  expect(screen.queryByTestId('line-items-empty')).toBeNull();
   // ...and instead reports the loaded lines (with the money fields the card's
   // allocation needs) up to the host page.
   await waitFor(() =>
@@ -371,7 +349,7 @@ it('renders no line-items list or Total Items itself; reports the lines up for t
     }),
   );
 
-  // Edit mode hosts the inline editor under the Receipt Line Items label.
+  // Edit mode ALSO renders no line-items surface here (DF2).
   rerender(
     <ReceiptReviewContent
       budgetId="b1"
@@ -382,16 +360,52 @@ it('renders no line-items list or Total Items itself; reports the lines up for t
       onLineItemsViewChange={onLineItemsViewChange}
     />,
   );
-  expect(screen.getByText('Receipt Line Items')).toBeTruthy();
-  expect(screen.getByTestId('line-editor-edit')).toBeTruthy();
-  expect(screen.queryByTestId('line-items-list')).toBeNull();
+  expect(screen.queryByText('Receipt Line Items')).toBeNull();
+  expect(screen.queryByTestId('line-items-empty')).toBeNull();
+});
 
-  // An editor draft re-reports: the card previews unsaved line edits live.
+it('patchLine seeds the draft from the saved rows, merges the edit, and re-reports it', async () => {
+  const lines = [
+    { id: 'l1', line: 1, raw: 'GV MLK', nm: 'Milk', tot: 250, ded: false },
+    { id: 'l2', line: 2, raw: 'BANANAS', tot: 119, ded: false },
+  ];
+  mockGetDetail.mockResolvedValue({
+    receipt: { ...cleanReceipt, lineCount: 2 },
+    lines,
+  });
+  const ref = React.createRef<ReceiptReviewContentHandle>();
+  const onLineItemsViewChange = vi.fn();
+  const onRequestEditing = vi.fn();
+  const onDirtyChange = vi.fn();
+  render(
+    <ReceiptReviewContent
+      ref={ref}
+      budgetId="b1"
+      receiptId="r1"
+      onDone={vi.fn()}
+      onLoadedChange={vi.fn()}
+      onLineItemsViewChange={onLineItemsViewChange}
+      onRequestEditing={onRequestEditing}
+      onDirtyChange={onDirtyChange}
+    />,
+  );
+  await screen.findByTestId('merchant-value');
   onLineItemsViewChange.mockClear();
-  fireEvent.click(screen.getByTestId('line-editor-edit'));
+
+  // The card's Ded toggle flows in through patchLine while the page is still
+  // read-only: it seeds the draft, merges the flag, pulls the page into edit
+  // mode, and turns dirty.
+  act(() => ref.current!.patchLine('l1', { ded: true }));
+  expect(onRequestEditing).toHaveBeenCalled();
+  await waitFor(() => expect(onDirtyChange).toHaveBeenLastCalledWith(true));
   await waitFor(() =>
-    expect(onLineItemsViewChange).toHaveBeenCalledWith(
-      expect.objectContaining({ lines: itemizeDraftRef.current }),
+    expect(onLineItemsViewChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        lines: [
+          expect.objectContaining({ id: 'l1', ded: true }),
+          expect.objectContaining({ id: 'l2', ded: false }),
+        ],
+      }),
     ),
   );
 });
@@ -664,8 +678,8 @@ it('line drafts ride the toolbar save: lines first, then fields, version chained
   const merchant = await screen.findByLabelText('Merchant');
   expect(mockGetDetail).toHaveBeenCalledTimes(1);
 
-  // Line edits arrive as a draft (no API call yet) and report dirty.
-  fireEvent.click(screen.getByTestId('line-editor-edit'));
+  // Line edits arrive as a draft via patchLine (no API call yet) + report dirty.
+  act(() => ref.current!.patchLine('l1', { nm: 'Apple', tot: 250, ded: true }));
   await waitFor(() => expect(onDirtyChange).toHaveBeenLastCalledWith(true));
   expect(mockReplaceLines).not.toHaveBeenCalled();
 
@@ -711,7 +725,7 @@ it('revert() also drops a pending line draft', async () => {
     />,
   );
   await screen.findByLabelText('Merchant');
-  fireEvent.click(screen.getByTestId('line-editor-edit'));
+  act(() => ref.current!.patchLine('l1', { nm: 'Apple' }));
   await waitFor(() => expect(onDirtyChange).toHaveBeenLastCalledWith(true));
 
   act(() => ref.current!.revert());
@@ -1027,8 +1041,8 @@ it('a corrective save does not double-clear: the field save already cleared the 
     receipt: { ...cleanReceipt, review: true },
     lines: [],
   });
-  // The server clears needs_review on every corrective save; the returned row
-  // reflects it.
+  // A corrective save that reconciles clears needs_review server-side; the
+  // returned row reflects it, so the client never needs the mark-reviewed step.
   mockUpdateFields.mockResolvedValue({ ...updatedReceipt, review: false });
   const ref = React.createRef<ReceiptReviewContentHandle>();
   render(
@@ -1048,4 +1062,84 @@ it('a corrective save does not double-clear: the field save already cleared the 
   });
   expect(mockUpdateFields).toHaveBeenCalled();
   expect(mockMarkReviewed).not.toHaveBeenCalled();
+});
+
+it('a corrective edit that stays un-summable keeps the review flag (honours the G4 guard)', async () => {
+  // The d585d0c6-shaped under-parse: a flagged receipt whose line items do not
+  // sum to the subtotal. The user edits it on the review page, but the edit
+  // does NOT reconcile, so the server's edit path recomputes needs_review=true
+  // (the G4 backend guard). The client must honour that verdict and NOT fall
+  // through to markReviewed, which would clear the flag the backend correctly
+  // kept - defeating the guard end-to-end.
+  mockGetDetail.mockResolvedValue({
+    receipt: { ...cleanReceipt, review: true },
+    lines: [],
+  });
+  // The field-edit save returns the receipt STILL flagged (reconciliation
+  // failed on the resulting totals + lines).
+  mockUpdateFields.mockResolvedValue({ ...updatedReceipt, review: true });
+  const ref = React.createRef<ReceiptReviewContentHandle>();
+  const onNeedsReviewChange = vi.fn();
+  render(
+    <ReceiptReviewContent
+      ref={ref}
+      budgetId="b1"
+      receiptId="r1"
+      editing
+      onDone={vi.fn()}
+      onLoadedChange={vi.fn()}
+      onNeedsReviewChange={onNeedsReviewChange}
+    />,
+  );
+  const merchant = await screen.findByLabelText('Merchant');
+  fireEvent.change(merchant, { target: { value: 'Edited' } });
+  await act(async () => {
+    await ref.current!.save();
+  });
+  expect(mockUpdateFields).toHaveBeenCalled();
+  // The corrective edit made needs_review the server's call; the mark-reviewed
+  // fallback must NOT fire and silently clear it.
+  expect(mockMarkReviewed).not.toHaveBeenCalled();
+  // The still-flagged state reports up, so the host keeps the receipt in review.
+  await waitFor(() =>
+    expect(onNeedsReviewChange).toHaveBeenLastCalledWith(true),
+  );
+});
+
+it('a line-item edit that stays un-summable also keeps the flag (no mark-reviewed fallback)', async () => {
+  // Same guard via the line-items path: editing a line's name/amount leaves the
+  // receipt un-summable, replaceLines returns needs_review=true, and the client
+  // must not clear it. Covers the linesDirty leg of the corrective-edit gate.
+  mockGetDetail.mockResolvedValue({
+    receipt: { ...cleanReceipt, review: true, lineCount: 1 },
+    lines: [{ id: 'l1', line: 1, raw: 'KLX ML 4X', nm: 'Aple', tot: 200 }],
+  });
+  mockReplaceLines.mockResolvedValue({
+    ...cleanReceipt,
+    ver: 7,
+    review: true,
+  });
+  const ref = React.createRef<ReceiptReviewContentHandle>();
+  const onNeedsReviewChange = vi.fn();
+  render(
+    <ReceiptReviewContent
+      ref={ref}
+      budgetId="b1"
+      receiptId="r1"
+      editing
+      onDone={vi.fn()}
+      onLoadedChange={vi.fn()}
+      onNeedsReviewChange={onNeedsReviewChange}
+    />,
+  );
+  await screen.findByLabelText('Merchant');
+  act(() => ref.current!.patchLine('l1', { nm: 'Apple', tot: 250 }));
+  await act(async () => {
+    await ref.current!.save();
+  });
+  expect(mockReplaceLines).toHaveBeenCalled();
+  expect(mockMarkReviewed).not.toHaveBeenCalled();
+  await waitFor(() =>
+    expect(onNeedsReviewChange).toHaveBeenLastCalledWith(true),
+  );
 });
