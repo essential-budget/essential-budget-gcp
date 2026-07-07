@@ -104,13 +104,10 @@
   transition: color 0.2s ease;
 }
 
-.receipt-camera__hint--good {
-  color: #2fd072;
-}
-
-// Framing guide (prototype): a target frame to line the receipt up inside. Its
-// colour reflects the live width check - amber to nudge, green when the width
-// looks right. Advisory only; it never gates the shutter.
+// Framing guide (sweep mode only): a target frame to line the receipt up inside.
+// Its colour reflects the sweep gate - amber to nudge, green while the pan is
+// advancing. Advisory only; it never gates capture. Single-capture mode has no
+// guide overlay.
 .receipt-camera__guide {
   position: absolute;
   top: 12%;

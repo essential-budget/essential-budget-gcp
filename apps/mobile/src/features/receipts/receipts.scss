@@ -107,36 +107,6 @@
   padding: $r-space-6 0;
 }
 
-// Post-scan clarify banner (products the scan left unclear): a quiet nudge row
-// above the receipt card, with the re-entry button for the clarify dialog.
-.receipt-review__clarify-banner {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: $r-space-2;
-
-  ion-button {
-    flex-shrink: 0;
-  }
-}
-
-// Clarify dialog: a section head per group, and the printed receipt text as
-// muted context above each rename input.
-.receipt-clarify__head {
-  padding: $r-space-2 $r-space-2 0;
-}
-
-.receipt-clarify__row {
-  width: 100%;
-  padding: $r-space-1 0;
-}
-
-.receipt-clarify__raw {
-  display: block;
-  font-size: $r-text-sub;
-  color: $r-muted;
-}
-
 // Keep the standard filled-input affordance inside the dialog: main.scss
 // flattens EVERY ion-input background inside modals for dark/custom themes
 // (--background: transparent !important), which left these rows reading as
@@ -214,7 +184,9 @@
   background: var(--ion-card-background, var(--ion-item-background, #fff));
   border-radius: $r-radius;
   box-shadow: $r-card-shadow;
-  padding: $r-space-3;
+  // 16px all round, matching the line-items and event cards so the stacked
+  // detail cards share one padding.
+  padding: $r-space-4;
   display: flex;
   flex-direction: column;
   gap: $r-space-1;
@@ -265,24 +237,25 @@
   gap: $r-space-3;
 }
 
-// Field grid: one column on phones, two on wider screens, so each label pairs
-// tightly with its value and the desktop fills its width.
+// Field grid: two columns at EVERY width so the short money fields pair up
+// (Subtotal | Sales Tax, Tip | Total) and use the horizontal space, instead of
+// stacking into one tall, sparse column on phones. Merchant and Date span both
+// columns (.receipt-field--full). Only the narrowest phones fall back to a
+// single column so the paired money cells never crush.
 .receipt-fields {
   display: grid;
-  grid-template-columns: 1fr;
-  column-gap: $r-space-5;
+  grid-template-columns: 1fr 1fr;
+  column-gap: $r-space-4;
   row-gap: $r-space-3;
 
-  @media (min-width: 540px) {
-    grid-template-columns: 1fr 1fr;
+  @media (max-width: 359px) {
+    grid-template-columns: 1fr;
   }
 }
 
-// Long values (merchant, date) span the full width even in two-column mode.
+// Long values (merchant, date) span the full width of the two-column grid.
 .receipt-field--full {
-  @media (min-width: 540px) {
-    grid-column: 1 / -1;
-  }
+  grid-column: 1 / -1;
 }
 
 // Label sits directly above its value with a tight gap, so the two always read
@@ -294,14 +267,15 @@
   min-width: 0;
 }
 
-// The Sales Tax value with its computed effective rate beside it.
+// Edit mode: the Sales Tax input fills the row with its effective-rate note
+// pinned to the right. (Read mode shows the rate inline inside the value cell -
+// see .receipt-field__hint--inline - so it never needs this row.)
 .receipt-field__inputrow {
   display: flex;
   align-items: center;
   gap: $r-space-2;
 
-  .receipt-field__input,
-  .receipt-field__value {
+  .receipt-field__input {
     flex: 1 1 auto;
   }
 }
@@ -324,6 +298,13 @@
   white-space: nowrap;
 }
 
+// Inline variant: the effective rate sits right after the amount in the
+// read-only value cell ("$1.47 (7.0%)"), a hair's space apart so the two read as
+// one figure instead of drifting to opposite edges of the cell.
+.receipt-field__hint--inline {
+  margin-left: $r-space-1;
+}
+
 // The value cell: a quiet filled input so each value reads as an editable field,
 // not text floating in open space. Themed (medium tint, no hex) so it adapts to
 // light, dark, and custom themes.
@@ -341,10 +322,16 @@
 // the association column. Compact rows at the old left-list density (D14c),
 // one collapsed canonical group per row with status chips beneath the name.
 .receipt-line-items {
+  // A size container so the name/badge rows restack based on THIS card's width
+  // (it can be narrow inside a wide split layout), not the viewport.
+  container-type: inline-size;
+  container-name: receipt-line-items;
   background: var(--ion-card-background, var(--ion-item-background, #fff));
   border-radius: $r-radius;
   box-shadow: $r-card-shadow;
-  padding: $r-space-3 $r-space-4;
+  // 16px all round: matches the receipt and event cards (was a tighter 12px
+  // top/bottom, which read as a thin, inconsistent bottom edge).
+  padding: $r-space-4;
 }
 
 .receipt-line-items__head {
@@ -397,7 +384,9 @@
 .receipt-line-items__viewline {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 6em 3em;
-  align-items: center;
+  // Top-align so the price + Ded stay level with the canonical name even when its
+  // mapping badge wraps onto a second line under it.
+  align-items: start;
   column-gap: $r-space-2;
 }
 
@@ -407,9 +396,12 @@
   font-size: $r-text-sub;
 }
 
-// First column of the head: the canonical name with its mapping badge. The name
-// grows (like the edit head's flex:1 name) so every badge lands at the same
-// right edge - a tidy column, just as the edit-mode Map pickers line up.
+// First column of the head: the canonical name with its mapping badge. On a wide
+// enough card the name grows so every badge lands at the same right edge (a tidy
+// column, like the edit-mode Map pickers). Below a card-width breakpoint the
+// WHOLE column restacks at once (see the @container rule): every row drops its
+// badge onto a line under the name together, so the list never reads as a ragged
+// mix of inline and wrapped rows (per-row `flex-wrap` did exactly that).
 .receipt-line-items__namechip {
   display: flex;
   align-items: center;
@@ -419,10 +411,25 @@
   .receipt-line-items__canonical {
     flex: 1;
     min-width: 0;
+    overflow-wrap: anywhere;
   }
 
   .receipt-line-items__chip {
     flex-shrink: 0;
+  }
+
+  // Narrow card: all rows stack together (the badge under the name). Keyed off
+  // the card's content width, so short and long rows switch in lockstep at the
+  // same breakpoint instead of each wrapping on its own.
+  @container receipt-line-items (max-width: 480px) {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: $r-space-1;
+
+    .receipt-line-items__canonical {
+      flex: none;
+      width: 100%;
+    }
   }
 }
 
@@ -484,14 +491,6 @@
   }
 }
 
-// The card footer's deductible summary (old plan D5): replaces the retired
-// left-card note.
-.receipt-line-items__deductible {
-  display: block;
-  margin-top: $r-space-2;
-  font-size: $r-text-sub;
-}
-
 // ---- Edit mode: the folded-in mapping + line editors (Track 3 fold) --------
 
 // The header toolbar: Suggest-with-AI, with the free upsell note and the
@@ -537,11 +536,39 @@
     flex: 1;
     min-width: 0;
   }
+
+  // Narrow card: match the read-only rows - the Map picker (or reduction chip)
+  // drops onto its own line under the name, every row together, instead of the
+  // picker squeezing the name into a mid-word wrap.
+  @container receipt-line-items (max-width: 480px) {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: $r-space-1;
+
+    .receipt-line-items__name {
+      flex: none;
+      width: 100%;
+    }
+
+    // With its own line the picker no longer has to yield room to the name.
+    .receipt-line-items__map {
+      max-width: 100%;
+    }
+  }
 }
 
 .receipt-line-items__map {
   max-width: 55%;
   font-size: $r-text-sub;
+}
+
+// Both map pickers read as plain dropdowns: no underline and no blue bottom
+// highlight on focus (matching the borderless editline inputs) - the chevron is
+// the only dropdown affordance needed.
+.receipt-line-items__map,
+.receipt-line-items__map-all {
+  --border-width: 0;
+  --highlight-height: 0;
 }
 
 // A member line's editable row: a flexible name input, a fixed-width price
@@ -568,6 +595,15 @@
   // The name input shrinks within its column instead of forcing overflow.
   .receipt-line-items__name-input {
     min-width: 0;
+
+    // ion-input is a SCOPED component, so its inner field is in the light DOM and
+    // stylable: ellipsize an over-long product name instead of hard-cropping it at
+    // the price column. Ionic defaults this to `inherit` (resolves to clip); this
+    // 3-class selector outranks that. The "..." shows when the field is not
+    // focused and it scrolls normally while the user is typing in it.
+    .native-input {
+      text-overflow: ellipsis;
+    }
   }
 
   // The "N x $unit" note drops to grid row 2 under the name, so it never lifts

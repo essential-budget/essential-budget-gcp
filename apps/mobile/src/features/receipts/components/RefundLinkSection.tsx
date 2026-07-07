@@ -159,6 +159,17 @@ const RefundLinkSection: React.FC<RefundLinkSectionProps> = ({
     setPickerOpen(false);
   };
 
+  // Render nothing (not an empty, margin'd wrapper) when there is nothing to act
+  // on: a plain purchase in the read-only view with no refund link, no suggestion,
+  // and no refunds pointing back at it. Editing always shows the "Mark as refund"
+  // row, so the section never collapses mid-edit.
+  const hasRefundContent =
+    Boolean(receipt.adj) ||
+    (Boolean(suggestion) && !suggestionDismissed) ||
+    refundsHere.length > 0 ||
+    editing;
+  if (!hasRefundContent) return null;
+
   return (
     <div className="receipt-refund-link" data-testid="refund-link-section">
       {receipt.adj ? (

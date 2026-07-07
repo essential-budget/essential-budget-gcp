@@ -148,6 +148,18 @@ it('sweep mode shows the segment counter and cancels with no segments', async ()
   expect(onSweepResult).toHaveBeenCalledWith([]);
 });
 
+it('single mode has no framing guide and keeps the shutter enabled', async () => {
+  render(<ReceiptCameraModal isOpen onResult={vi.fn()} />);
+  // Wait until the live preview is up (shutter present and enabled).
+  await waitFor(() => {
+    const shutter = screen.getByTestId('camera-shutter') as HTMLButtonElement;
+    expect(shutter.disabled).toBe(false);
+  });
+  // The yellow framing square is sweep-only now; single capture is unassisted
+  // and framing never gates the shutter.
+  expect(screen.queryByTestId('camera-guide')).toBeNull();
+});
+
 it('Close cancels with a null result', async () => {
   const onResult = vi.fn();
   render(<ReceiptCameraModal isOpen onResult={onResult} />);

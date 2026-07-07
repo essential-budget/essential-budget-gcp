@@ -265,7 +265,7 @@ it('renders reductions as credits with a Reduction chip, never Unmapped', () => 
   expect(screen.queryByTestId('chip-unmapped-c1')).toBeNull();
 });
 
-it('tags deductible lines with a Ded-column check and totals them in the footer (old plan D5)', () => {
+it('tags deductible lines with a Ded-column check and totals them in the header (old plan D5)', () => {
   renderCard();
   // Deductible lines carry a check in the Ded column (not a chip).
   expect(screen.getByTestId('chip-ded-m1').textContent).toBe('✓');
@@ -275,15 +275,15 @@ it('tags deductible lines with a Ded-column check and totals them in the footer 
   );
 });
 
-it('omits the footer when nothing is flagged deductible', () => {
+it('omits the deductible summary when nothing is flagged deductible', () => {
   renderCard({ lines: fixture.map((l) => ({ ...l, ded: false })) });
   expect(screen.queryByTestId('deductible-summary-line')).toBeNull();
 });
 
-it('counts units, mapped groups, and unclear names in the header (old plan D4)', () => {
+it('counts units and mapped groups, then appends the deductible total (old plan D4)', () => {
   renderCard();
   expect(screen.getByTestId('line-items-status').textContent).toBe(
-    '7 items · 2 of 4 mapped · 1 needs a clearer name',
+    '7 items · 2 of 4 mapped · Deductible: $3.99',
   );
 });
 

@@ -3,9 +3,9 @@
  * full-page ReceiptDetailPage (the only host after slice 5d-3). Covers the load
  * + reset guard, every render branch (clean / needs-review / parse-failed /
  * image / deductible), the imperative save (incl. the before-load no-op, the
- * lines-then-fields version chaining for itemize drafts, the clarify name
- * draft riding first, and mark-reviewed on an untouched flagged receipt), the
- * retry-scan leave, and revert() dropping field edits and both drafts.
+ * lines-then-fields version chaining for itemize drafts, and mark-reviewed on an
+ * untouched flagged receipt), the retry-scan leave, and revert() dropping field
+ * edits and the line draft.
  */
 
 import React from 'react';
@@ -23,31 +23,22 @@ const {
   mockGetImageUrl,
   mockUpdateFields,
   mockReplaceLines,
-  mockClarifyProducts,
   mockMarkReviewed,
-  mockWasClarifyPrompted,
-  mockMarkClarifyPrompted,
   mockRetryParse,
   mockRequest,
   mockRequestOrThrow,
-  mockPresentInfo,
   mockShowFullscreen,
   allocationRef,
-  clarifyDraftRef,
 } = vi.hoisted(() => ({
   mockGetDetail: vi.fn(),
   mockGetImageUrl: vi.fn(),
   mockUpdateFields: vi.fn(),
   mockReplaceLines: vi.fn(),
-  mockClarifyProducts: vi.fn(),
   mockMarkReviewed: vi.fn(),
   mockRetryParse: vi.fn(),
   mockRequest: vi.fn(),
   mockRequestOrThrow: vi.fn(),
-  mockPresentInfo: vi.fn(),
   mockShowFullscreen: vi.fn(),
-  mockWasClarifyPrompted: vi.fn(),
-  mockMarkClarifyPrompted: vi.fn(),
   allocationRef: {
     current: {
       vatInclusive: false,
@@ -57,8 +48,6 @@ const {
       deductibleTax: 0,
     } as Record<string, unknown>,
   },
-  // The name draft the stubbed Clarify dialog reports via onNamesChange.
-  clarifyDraftRef: { current: {} as Record<string, string> },
 }));
 
 vi.mock('@/core/hooks/useApiRequest', () => ({
@@ -73,7 +62,6 @@ vi.mock('../services/ReceiptApiService', () => ({
     getImageUrl: mockGetImageUrl,
     updateFields: mockUpdateFields,
     replaceLines: mockReplaceLines,
-    clarifyProducts: mockClarifyProducts,
     markReviewed: mockMarkReviewed,
     retryParse: mockRetryParse,
   },
@@ -82,37 +70,13 @@ vi.mock('@/core/hooks/useAppToast', () => ({
   useAppToast: () => ({
     presentSuccess: vi.fn(),
     presentError: vi.fn(),
-    presentInfo: mockPresentInfo,
+    presentInfo: vi.fn(),
   }),
-}));
-vi.mock('../utils/clarifyPromptRegistry', () => ({
-  wasClarifyPrompted: mockWasClarifyPrompted,
-  markClarifyPrompted: mockMarkClarifyPrompted,
 }));
 vi.mock('../utils/taxAllocation', () => ({
   computeTaxAllocation: () => allocationRef.current,
   formatRate: (r: number | null) =>
     r === null ? 'n/a' : `${Math.round(r * 100)}%`,
-}));
-// Stubbed to its contract: auto-present visibility, close, and the name draft
-// reported up via onNamesChange (a controllable map). The `isUnclearLine`
-// predicate the banner + auto-present use now lives in utils/receiptLines and
-// runs REAL here.
-vi.mock('./ClarifyProductsDialog', () => ({
-  default: ({ isOpen, onNamesChange, onClose }: any) =>
-    isOpen ? (
-      <div data-testid="clarify-dialog">
-        <button
-          data-testid="clarify-type"
-          onClick={() => onNamesChange(clarifyDraftRef.current)}
-        >
-          type
-        </button>
-        <button data-testid="clarify-close" onClick={onClose}>
-          close
-        </button>
-      </div>
-    ) : null,
 }));
 vi.mock('./ReceiptLinkSection', () => ({ default: () => null }));
 vi.mock('./RefundLinkSection', () => ({ default: () => null }));
@@ -221,18 +185,9 @@ beforeEach(() => {
     deductibleSubtotal: 0,
     deductibleTax: 0,
   };
-  clarifyDraftRef.current = { u1: 'shower curtain rings' };
-  mockClarifyProducts.mockReset().mockResolvedValue({
-    receipt: { ...cleanReceipt, ver: 9 },
-    results: [{ id: 'u1', prod: 'shower curtain rings' }],
-  });
   mockMarkReviewed
     .mockReset()
     .mockResolvedValue({ ...cleanReceipt, ver: 3, review: false });
-  mockPresentInfo.mockReset();
-  // Default: this device has never prompted for this receipt.
-  mockWasClarifyPrompted.mockReset().mockResolvedValue(false);
-  mockMarkClarifyPrompted.mockReset().mockResolvedValue(undefined);
 });
 
 it('renders nothing and reports not-loaded until the detail resolves', async () => {
@@ -737,270 +692,6 @@ it('revert() also drops a pending line draft', async () => {
   });
   expect(mockReplaceLines).not.toHaveBeenCalled();
   expect(mockUpdateFields).not.toHaveBeenCalled();
-});
-
-it('auto-presents the clarify dialog on the FIRST open with unclear products and records the prompt', async () => {
-  mockGetDetail.mockResolvedValue({
-    receipt: cleanReceipt,
-    lines: [
-      { id: 'u1', nm: 'MISC ITEM', prod: 'other', disc: false },
-      { id: 'c1', nm: 'Bananas', prod: 'bananas', disc: false },
-    ],
-  });
-  render(
-    <ReceiptReviewContent
-      budgetId="b1"
-      receiptId="r1"
-      onDone={vi.fn()}
-      onLoadedChange={vi.fn()}
-    />,
-  );
-  expect(await screen.findByTestId('clarify-dialog')).toBeTruthy();
-  // Recorded so this receipt never auto-interrupts again.
-  expect(mockMarkClarifyPrompted).toHaveBeenCalledWith('r1');
-  // The banner still shows the unclear count as read-only status.
-  expect(screen.getByTestId('clarify-banner').textContent).toContain(
-    '1 product needs a clearer name',
-  );
-  // Read-only carries no button: the Clarify entry lives in edit mode.
-  expect(screen.queryByTestId('clarify-open')).toBeNull();
-});
-
-it('never auto-presents again once the receipt has been prompted', async () => {
-  mockGetDetail.mockResolvedValue({
-    receipt: cleanReceipt,
-    lines: [{ id: 'u1', nm: 'MISC ITEM', prod: 'other', disc: false }],
-  });
-  mockWasClarifyPrompted.mockResolvedValue(true);
-  render(
-    <ReceiptReviewContent
-      budgetId="b1"
-      receiptId="r1"
-      onDone={vi.fn()}
-      onLoadedChange={vi.fn()}
-    />,
-  );
-  await screen.findByTestId('merchant-value');
-  expect(screen.queryByTestId('clarify-dialog')).toBeNull();
-  expect(mockMarkClarifyPrompted).not.toHaveBeenCalled();
-});
-
-it('the edit-mode banner button reopens the clarify dialog after closing it', async () => {
-  mockGetDetail.mockResolvedValue({
-    receipt: cleanReceipt,
-    lines: [{ id: 'u1', nm: 'MISC ITEM', prod: 'other', disc: false }],
-  });
-  render(
-    <ReceiptReviewContent
-      budgetId="b1"
-      receiptId="r1"
-      editing
-      onDone={vi.fn()}
-      onLoadedChange={vi.fn()}
-    />,
-  );
-  fireEvent.click(await screen.findByTestId('clarify-close'));
-  expect(screen.queryByTestId('clarify-dialog')).toBeNull();
-  fireEvent.click(screen.getByTestId('clarify-open'));
-  expect(screen.getByTestId('clarify-dialog')).toBeTruthy();
-});
-
-it('offers Rename only in edit mode when every product is clear (no banner read-only)', async () => {
-  mockGetDetail.mockResolvedValue({
-    receipt: cleanReceipt,
-    lines: [{ id: 'c1', nm: 'Bananas', prod: 'bananas', disc: false }],
-  });
-  const { rerender } = render(
-    <ReceiptReviewContent
-      budgetId="b1"
-      receiptId="r1"
-      onDone={vi.fn()}
-      onLoadedChange={vi.fn()}
-    />,
-  );
-  await screen.findByTestId('merchant-value');
-  // A clean scan is never interrupted by a forced modal, and read-only shows
-  // no rename affordance at all (nothing is unclear, so no status either).
-  expect(screen.queryByTestId('clarify-dialog')).toBeNull();
-  expect(screen.queryByTestId('clarify-banner')).toBeNull();
-
-  // Edit mode offers the standing rename entry point.
-  rerender(
-    <ReceiptReviewContent
-      budgetId="b1"
-      receiptId="r1"
-      editing
-      onDone={vi.fn()}
-      onLoadedChange={vi.fn()}
-    />,
-  );
-  expect(screen.getByTestId('clarify-banner').textContent).toContain(
-    'Rename any product',
-  );
-  expect(screen.getByTestId('clarify-open').textContent).toContain('Rename');
-  fireEvent.click(screen.getByTestId('clarify-open'));
-  expect(screen.getByTestId('clarify-dialog')).toBeTruthy();
-});
-
-it('shows no banner when there are no renameable product lines', async () => {
-  mockGetDetail.mockResolvedValue({
-    receipt: cleanReceipt,
-    // A discount-only line is never renamable, so there is nothing to offer.
-    lines: [{ id: 'd1', nm: 'COUPON', disc: true }],
-  });
-  render(
-    <ReceiptReviewContent
-      budgetId="b1"
-      receiptId="r1"
-      onDone={vi.fn()}
-      onLoadedChange={vi.fn()}
-    />,
-  );
-  await screen.findByTestId('merchant-value');
-  expect(screen.queryByTestId('clarify-dialog')).toBeNull();
-  expect(screen.queryByTestId('clarify-banner')).toBeNull();
-});
-
-it('clarify name edits are drafts: dirty + edit-mode request, persisted by save()', async () => {
-  mockGetDetail.mockResolvedValue({
-    receipt: cleanReceipt,
-    lines: [
-      { id: 'u1', nm: 'MISC ITEM', prod: 'other', disc: false },
-      { id: 'c1', nm: 'Bananas', prod: 'bananas', disc: false },
-    ],
-  });
-  const ref = React.createRef<ReceiptReviewContentHandle>();
-  const onDirtyChange = vi.fn();
-  const onRequestEditing = vi.fn();
-  const onProductsClarified = vi.fn();
-  render(
-    <ReceiptReviewContent
-      ref={ref}
-      budgetId="b1"
-      receiptId="r1"
-      onDone={vi.fn()}
-      onLoadedChange={vi.fn()}
-      onDirtyChange={onDirtyChange}
-      onRequestEditing={onRequestEditing}
-      onProductsClarified={onProductsClarified}
-    />,
-  );
-  await screen.findByTestId('clarify-dialog');
-  expect(mockGetDetail).toHaveBeenCalledTimes(1);
-
-  // Typing reports a draft (no API call yet), turns dirty, and pulls the
-  // read-only page into its edit session.
-  fireEvent.click(screen.getByTestId('clarify-type'));
-  await waitFor(() => expect(onDirtyChange).toHaveBeenLastCalledWith(true));
-  expect(onRequestEditing).toHaveBeenCalled();
-  expect(mockClarifyProducts).not.toHaveBeenCalled();
-
-  // The toolbar save persists only the CHANGED names, with the version.
-  await act(async () => {
-    await ref.current!.save();
-  });
-  expect(mockClarifyProducts).toHaveBeenCalledWith(
-    'b1',
-    'r1',
-    [{ id: 'u1', nm: 'shower curtain rings' }],
-    2,
-    expect.anything(),
-  );
-  // Canonicals may have changed: the rows refetch and the host is told so it
-  // can refresh the split preview.
-  await waitFor(() => expect(mockGetDetail).toHaveBeenCalledTimes(2));
-  expect(onProductsClarified).toHaveBeenCalled();
-  // Nothing else was dirty, and the clarify save already cleared any review
-  // flag server-side, so no other mutation fires.
-  expect(mockReplaceLines).not.toHaveBeenCalled();
-  expect(mockUpdateFields).not.toHaveBeenCalled();
-  expect(mockMarkReviewed).not.toHaveBeenCalled();
-  await waitFor(() => expect(onDirtyChange).toHaveBeenLastCalledWith(false));
-});
-
-it('a typed name identical to the current one is NOT dirty (nothing to submit)', async () => {
-  mockGetDetail.mockResolvedValue({
-    receipt: cleanReceipt,
-    lines: [{ id: 'u1', nm: 'MISC ITEM', prod: 'other', disc: false }],
-  });
-  clarifyDraftRef.current = { u1: 'MISC ITEM' };
-  const ref = React.createRef<ReceiptReviewContentHandle>();
-  const onDirtyChange = vi.fn();
-  render(
-    <ReceiptReviewContent
-      ref={ref}
-      budgetId="b1"
-      receiptId="r1"
-      onDone={vi.fn()}
-      onLoadedChange={vi.fn()}
-      onDirtyChange={onDirtyChange}
-    />,
-  );
-  await screen.findByTestId('clarify-dialog');
-  fireEvent.click(screen.getByTestId('clarify-type'));
-  await waitFor(() => expect(onDirtyChange).toHaveBeenLastCalledWith(false));
-  await act(async () => {
-    await ref.current!.save();
-  });
-  expect(mockClarifyProducts).not.toHaveBeenCalled();
-});
-
-it('warns (info toast) when the AI could not match every clarified product', async () => {
-  mockGetDetail.mockResolvedValue({
-    receipt: cleanReceipt,
-    lines: [{ id: 'u1', nm: 'MISC ITEM', prod: 'other', disc: false }],
-  });
-  mockClarifyProducts.mockResolvedValue({
-    receipt: { ...cleanReceipt, ver: 9 },
-    results: [{ id: 'u1', prod: null }],
-  });
-  const ref = React.createRef<ReceiptReviewContentHandle>();
-  render(
-    <ReceiptReviewContent
-      ref={ref}
-      budgetId="b1"
-      receiptId="r1"
-      onDone={vi.fn()}
-      onLoadedChange={vi.fn()}
-    />,
-  );
-  await screen.findByTestId('clarify-dialog');
-  fireEvent.click(screen.getByTestId('clarify-type'));
-  await act(async () => {
-    await ref.current!.save();
-  });
-  expect(mockPresentInfo).toHaveBeenCalledWith(
-    expect.stringContaining('try different words'),
-  );
-});
-
-it('revert() also drops a pending clarify name draft', async () => {
-  mockGetDetail.mockResolvedValue({
-    receipt: cleanReceipt,
-    lines: [{ id: 'u1', nm: 'MISC ITEM', prod: 'other', disc: false }],
-  });
-  const ref = React.createRef<ReceiptReviewContentHandle>();
-  const onDirtyChange = vi.fn();
-  render(
-    <ReceiptReviewContent
-      ref={ref}
-      budgetId="b1"
-      receiptId="r1"
-      onDone={vi.fn()}
-      onLoadedChange={vi.fn()}
-      onDirtyChange={onDirtyChange}
-    />,
-  );
-  await screen.findByTestId('clarify-dialog');
-  fireEvent.click(screen.getByTestId('clarify-type'));
-  await waitFor(() => expect(onDirtyChange).toHaveBeenLastCalledWith(true));
-
-  act(() => ref.current!.revert());
-  await waitFor(() => expect(onDirtyChange).toHaveBeenLastCalledWith(false));
-  await act(async () => {
-    await ref.current!.save();
-  });
-  expect(mockClarifyProducts).not.toHaveBeenCalled();
 });
 
 it('reports needs-review to the host, and saving an untouched flagged receipt marks it reviewed', async () => {

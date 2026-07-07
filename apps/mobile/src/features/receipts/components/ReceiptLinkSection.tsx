@@ -166,6 +166,11 @@ const ReceiptLinkSection: React.FC<ReceiptLinkSectionProps> = ({
     );
   }
 
+  // Unattached with nothing to offer (no suggestion, no merchant-match): render
+  // nothing rather than an empty box, so the review form carries no dead trailing
+  // space beneath the fields in the read-only view.
+  if (!top && !bnkOffer) return null;
+
   return (
     <div data-testid="link-section-unattached">
       {top && (

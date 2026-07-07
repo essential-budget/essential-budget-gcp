@@ -71,31 +71,12 @@ const SWEEP_HINT: Record<SweepAction, string> = {
   snap: 'Captured.',
 };
 
-/** Live framing guidance copy, keyed by the detector's status. */
-const FRAMING_HINT: Record<FramingStatus, string> = {
-  closer: 'Move closer so the receipt fills the width.',
-  back: 'Move back so both side edges are in frame.',
-  good: 'Looks good. Hold steady, then press the button.',
-  unknown: 'Tap the receipt to focus, then press the button.',
-};
-
-/** Most frequent status across the recent window, requiring at least two
- * matching reads before it is trusted - keeps the on-screen hint from
- * flickering as the detector wobbles frame to frame. */
-function dominantFraming(history: FramingStatus[]): FramingStatus {
-  const counts = new Map<FramingStatus, number>();
-  let best: FramingStatus = 'unknown';
-  let bestCount = 0;
-  for (const status of history) {
-    const next = (counts.get(status) ?? 0) + 1;
-    counts.set(status, next);
-    if (next > bestCount) {
-      bestCount = next;
-      best = status;
-    }
-  }
-  return bestCount >= 2 ? best : 'unknown';
-}
+/** Static single-mode instruction. The live "move closer / move back" framing
+ * nudge was removed: it drove users too close (clipping the receipt's top out of
+ * frame) and the width guide it coloured was misleading, so single capture is now
+ * unassisted - tap to focus, then shoot. Framing detection lives on only inside
+ * the sweep gate. */
+const SINGLE_HINT = 'Tap the receipt to focus, then press the button.';
 
 const ReceiptCameraModal: React.FC<ReceiptCameraModalProps> = ({
   isOpen,
@@ -108,12 +89,10 @@ const ReceiptCameraModal: React.FC<ReceiptCameraModalProps> = ({
   const reviewUrlRef = useRef<string | null>(null);
   const reviewBlobRef = useRef<Blob | null>(null);
   const analysisCanvasRef = useRef<HTMLCanvasElement | null>(null);
-  const framingHistoryRef = useRef<FramingStatus[]>([]);
   const [phase, setPhase] = useState<Phase>('starting');
   const [reviewUrl, setReviewUrl] = useState<string | null>(null);
   const [reticle, setReticle] = useState<{ x: number; y: number } | null>(null);
   const [busy, setBusy] = useState(false);
-  const [framing, setFraming] = useState<FramingStatus>('unknown');
 
   // Sweep-mode state: the captured segments, the profile of the last snapped
   // frame (the reference the advance is measured from), a rolling sharpness peak
@@ -205,7 +184,8 @@ const ReceiptCameraModal: React.FC<ReceiptCameraModalProps> = ({
   }, [phase]);
 
   // Draw a small downscaled copy of the FULL preview frame (what actually gets
-  // captured) for the framing + sweep analyzers. Reuses one offscreen canvas.
+  // captured) for the sweep gate's per-frame analysis (framing + sharpness +
+  // advance). Reuses one offscreen canvas.
   const readAnalysisFrame = useCallback((): ImageData | null => {
     const v = videoRef.current;
     if (!v || !v.videoWidth || !v.videoHeight) return null;
@@ -226,26 +206,6 @@ const ReceiptCameraModal: React.FC<ReceiptCameraModalProps> = ({
       return null;
     }
   }, []);
-
-  // Single mode: live framing hint. Analyze the preview a few times a second and
-  // nudge the user closer or back so the receipt fills the width. Advisory only.
-  useEffect(() => {
-    if (mode !== 'single' || phase !== 'preview') {
-      framingHistoryRef.current = [];
-      setFraming('unknown');
-      return;
-    }
-    const tick = () => {
-      const frame = readAnalysisFrame();
-      if (!frame) return;
-      const history = framingHistoryRef.current;
-      history.push(analyzeReceiptFraming(frame).status);
-      if (history.length > 4) history.shift();
-      setFraming(dominantFraming(history));
-    };
-    const id = window.setInterval(tick, 220);
-    return () => window.clearInterval(id);
-  }, [mode, phase, readAnalysisFrame]);
 
   // Sweep mode: auto-capture overlapping segments as the user pans down. Every
   // candidate frame must pass three gates - sharpness (reject motion blur),
@@ -387,16 +347,15 @@ const ReceiptCameraModal: React.FC<ReceiptCameraModalProps> = ({
 
   if (!isOpen) return null;
 
-  // Colour the width guide: framing status in single mode; in sweep mode map the
-  // gate action onto the same green/amber/neutral styling.
+  // Colour the sweep width guide: green while advancing, neutral while aligning,
+  // amber when moving too fast / too far. Sweep mode only - single capture has no
+  // guide overlay.
   const guideStatus: FramingStatus =
-    mode === 'single'
-      ? framing
-      : sweepAction === 'advance' || sweepAction === 'snap'
-        ? 'good'
-        : sweepAction === 'align'
-          ? 'unknown'
-          : 'closer';
+    sweepAction === 'advance' || sweepAction === 'snap'
+      ? 'good'
+      : sweepAction === 'align'
+        ? 'unknown'
+        : 'closer';
 
   return (
     <div className="receipt-camera" data-testid="receipt-camera">
@@ -465,7 +424,7 @@ const ReceiptCameraModal: React.FC<ReceiptCameraModalProps> = ({
               <IonSpinner />
             </div>
           )}
-          {phase === 'preview' && (
+          {mode === 'sweep' && phase === 'preview' && (
             <div
               className={`receipt-camera__guide receipt-camera__guide--${guideStatus}`}
               data-testid="camera-guide"
@@ -507,13 +466,8 @@ const ReceiptCameraModal: React.FC<ReceiptCameraModalProps> = ({
             </>
           ) : (
             <>
-              <div
-                className={`receipt-camera__hint receipt-camera__hint--${framing}`}
-                data-testid="camera-hint"
-              >
-                {phase === 'preview'
-                  ? FRAMING_HINT[framing]
-                  : FRAMING_HINT.unknown}
+              <div className="receipt-camera__hint" data-testid="camera-hint">
+                {SINGLE_HINT}
               </div>
               <button
                 className="receipt-camera__shutter"

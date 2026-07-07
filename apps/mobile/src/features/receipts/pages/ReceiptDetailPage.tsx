@@ -145,16 +145,10 @@ const ReceiptDetailPage: React.FC = () => {
     if (failed) setEditing(true);
   }, []);
 
-  // The clarify/rename dialog's first name edit while the page is read-only:
-  // pull the page into its single edit session so the draft is cancelable
-  // (undo arrow) and guarded (discard prompt) like every other draft.
+  // A line-items card edit made while the page is read-only pulls the page into
+  // its single edit session so the draft is cancelable (undo arrow) and guarded
+  // (discard prompt) like every other draft.
   const handleRequestEditing = useCallback(() => setEditing(true), []);
-
-  // Clarify-products re-pointed line canonicals: the split preview is computed
-  // from them, so refresh it (pending draft picks stay overlaid).
-  const handleProductsClarified = useCallback(() => {
-    assocRef.current?.refresh();
-  }, []);
 
   // The unified line-items card (rendered by the association) edits a line's
   // name/price/deductible through here: forward it to the review body, which
@@ -374,7 +368,6 @@ const ReceiptDetailPage: React.FC = () => {
             onLoadedChange={setLoaded}
             onDirtyChange={setFieldsDirty}
             onParseFailedChange={handleParseFailedChange}
-            onProductsClarified={handleProductsClarified}
             onNeedsReviewChange={setNeedsReview}
             onRequestEditing={handleRequestEditing}
             onLineItemsViewChange={setLineItems}

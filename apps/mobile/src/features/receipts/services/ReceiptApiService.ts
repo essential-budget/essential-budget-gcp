@@ -34,7 +34,6 @@ import type {
   AssociationEventChoice,
   ConfirmAssociationResponse,
   SetProductMapping,
-  ClarifyReceiptProductResult,
 } from '@my-eb-app/shared/schemas/budget-tracker';
 import type { ApiCallOptions } from '@/core/hooks/useApiRequest';
 
@@ -889,32 +888,6 @@ export class ReceiptApiService {
     );
     this.mergeFull(response.receipt);
     return response.receipt;
-  }
-
-  /**
-   * Post-scan product clarification (clarify dialog): persist the user's
-   * clearer names and let AI re-match the UNCLEAR lines (canonical `other` or
-   * none) onto the taxonomy. Returns the updated receipt plus one outcome per
-   * unclear line ({ id, prod|null }) so the caller reports "matched X of Y".
-   */
-  async clarifyProducts(
-    budgetId: string,
-    receiptId: string,
-    products: Array<{ id: string; nm: string }>,
-    ver: number,
-    opts?: ApiCallOptions,
-  ): Promise<{ receipt: Receipt; results: ClarifyReceiptProductResult[] }> {
-    const response = await this.apiClient.request<{
-      receipt: Receipt;
-      results: ClarifyReceiptProductResult[];
-    }>(
-      'POST',
-      `/api/budgets/${budgetId}/receipts/${receiptId}/clarify-products`,
-      { products, ver },
-      { correlationId: opts?.correlationId },
-    );
-    this.mergeFull(response.receipt);
-    return response;
   }
 
   /**

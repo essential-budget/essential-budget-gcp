@@ -53,7 +53,6 @@ import {
   type GroupMemberEntry,
 } from '../utils/collapseReceiptLines';
 import { computeTaxAllocation } from '../utils/taxAllocation';
-import { isUnclearLine } from '../utils/receiptLines';
 import {
   centsToDollars,
   dollarsToCents,
@@ -189,21 +188,16 @@ const ReceiptLineItemsCard: React.FC<ReceiptLineItemsCardProps> = ({
       );
     }, 0);
   const mappedGroupCount = productGroups.filter(isGroupMapped).length;
-  const unclearCount = lines.filter(isUnclearLine).length;
   const statusParts = [
     `${totalItemCount} ${totalItemCount === 1 ? 'item' : 'items'}`,
   ];
   if (productGroups.length > 0) {
     statusParts.push(`${mappedGroupCount} of ${productGroups.length} mapped`);
   }
-  if (unclearCount > 0) {
-    statusParts.push(
-      `${unclearCount} ${unclearCount === 1 ? 'needs' : 'need'} a clearer name`,
-    );
-  }
 
-  // Deductible footer (old plan D5): the same allocation the retired left-card
-  // note computed, from the effective tax + lines this card was handed.
+  // Deductible total (old plan D5): the same allocation the retired left-card
+  // note computed, from the effective tax + lines this card was handed. Appended
+  // to the header status line (was a bottom footer).
   const allocation = computeTaxAllocation({
     taxAmount: taxCents ?? undefined,
     storeCountry: country,
@@ -448,6 +442,14 @@ const ReceiptLineItemsCard: React.FC<ReceiptLineItemsCardProps> = ({
             data-testid="line-items-status"
           >
             {statusParts.join(' · ')}
+            {deductibleCount > 0 && (
+              <>
+                {' · '}
+                <span data-testid="deductible-summary-line">
+                  Deductible: {formatCents(allocation.deductibleSubtotal, cur)}
+                </span>
+              </>
+            )}
           </IonNote>
           {/* "Map all" (D4): a value-less ACTION picker (never bound, so it
               returns to reading "Map all" after a pick) that maps every
@@ -522,16 +524,6 @@ const ReceiptLineItemsCard: React.FC<ReceiptLineItemsCardProps> = ({
         {productGroups.map((g) => renderGroup(g, false))}
         {reductionGroups.map((g) => renderGroup(g, true))}
       </ul>
-      {deductibleCount > 0 && (
-        <IonNote
-          className="receipt-line-items__deductible"
-          data-testid="deductible-summary-line"
-        >
-          Deductible: {formatCents(allocation.deductibleSubtotal, cur)}
-          {allocation.deductibleTax > 0 &&
-            ` (incl. ${formatCents(allocation.deductibleTax, cur)}${allocation.isEstimate ? ' est.' : ''} tax)`}
-        </IonNote>
-      )}
     </div>
   );
 };
