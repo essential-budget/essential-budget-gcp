@@ -11,13 +11,19 @@
  * and a "Reduction" chip on discount rows (not mappable, shown as a credit).
  *
  * EDIT mode (this fold absorbed the old inline editor AND the separate
- * "Transaction mapping" checklist): each product group gets its OWN Map picker
- * (the group's mapping rule) and each member line gets name / price inputs and
- * a Deductible checkbox; a header toolbar carries Suggest-with-AI and the
- * premium note. Mapping is per canonical product only - there is no bulk
- * multi-select (no select-all, no per-row selection checkbox, no "Map N to..."
- * bar). Reductions show their amount as a credit with the Deductible control
- * disabled and no mapping (a reduction is never a deduction). The controls are
+ * "Transaction mapping" checklist): a compact Product / Price / Ded column
+ * header sits above the list; each product group gets a themed canonical label
+ * and its OWN Map picker (the group's mapping rule); identical printed member
+ * lines collapse to one editable row (name / price inputs, a Deductible
+ * checkbox, and a "N x $unit" quantity) whose edits fan out to every line the
+ * row stands for. A header toolbar carries an Auto-map-with-AI action (one tap
+ * maps every product the model is confident about) and the premium note, and a
+ * "Map all" picker beside the counts maps every still-unmapped product to one
+ * chosen item in a tap. Mapping is still per canonical product -
+ * there is no per-row multi-select (no select-all, no per-row selection
+ * checkbox). Reductions show their amount as a credit with the Deductible
+ * control disabled and no mapping (a reduction is never a deduction). The
+ * controls are
  * DELEGATED: the association owns the proposal, the mapping handlers, and the
  * draft state; the review body owns the line drafts (via the page's
  * `onEditLine` -> `patchLine`). This card is pure presentation - no fetches,
@@ -39,10 +45,12 @@ import type { ReceiptLineItem } from '@my-eb-app/shared/schemas/budget-tracker';
 import FieldLabel from '@/core/components/FieldLabel';
 import {
   byLineName,
+  collapseMembers,
   collapseReceiptLines,
   groupDisplay,
   memberAmount,
   type CollapsedReceiptLine,
+  type GroupMemberEntry,
 } from '../utils/collapseReceiptLines';
 import { computeTaxAllocation } from '../utils/taxAllocation';
 import { isUnclearLine } from '../utils/receiptLines';
@@ -90,6 +98,8 @@ export interface ReceiptLineItemsEdit {
   itemPickerOptions: () => React.ReactNode;
   /** Map a whole product group (its canonical rule) to a budget Item. */
   onMap: (prod: string, taxonomyVer: number, itemId: string) => void;
+  /** Map every still-unmapped canonical product to one Item (the "Map all"). */
+  onMapAll: (itemId: string) => void;
   /** Ask the model to map every unmapped product (premium) / open the paywall. */
   onSuggestAI: () => void;
   /** A per-line field edit (name / price / deductible) rides the toolbar Save. */
@@ -208,125 +218,141 @@ const ReceiptLineItemsCard: React.FC<ReceiptLineItemsCardProps> = ({
     (g) => !!g.prod && !isGroupMapped(g),
   );
 
+  // A read-only Deductible mark for the Ded column (a check, not a chip).
+  const dedMark = (key: string, on: boolean) => (
+    <span className="receipt-line-items__ded-mark">
+      {on && (
+        <span data-testid={`chip-ded-${key}`} aria-label="Deductible">
+          ✓
+        </span>
+      )}
+    </span>
+  );
+
+  // Read-only group: mirrors the edit layout so both modes read the same. The
+  // head carries the canonical name, its mapping badge (to the right of the
+  // name, where edit mode puts the Map picker), and the group subtotal; member
+  // rows sit in the same Product / Price / Ded columns with a check for
+  // deductible lines.
   const renderViewGroup = (g: CollapsedReceiptLine, reduction: boolean) => {
     const d = groupDisplay(g, !reduction);
     const mappedTo = reduction
       ? undefined
       : mappedItemByLineId.get(g.ids[0] ?? '');
-    const deductible = g.ids.some((id) => dedLineIds.has(id));
+    const groupDed = !reduction && g.ids.some((id) => dedLineIds.has(id));
+    const statusChip = reduction ? (
+      <span
+        className="receipt-line-items__chip receipt-line-items__chip--reduction"
+        data-testid={`chip-reduction-${g.key}`}
+      >
+        Reduction
+      </span>
+    ) : mappedTo ? (
+      <span
+        className="receipt-line-items__chip receipt-line-items__chip--mapped"
+        data-testid={`chip-mapped-${g.key}`}
+      >
+        {`→ ${mappedTo}`}
+      </span>
+    ) : (
+      <span
+        className="receipt-line-items__chip receipt-line-items__chip--unmapped"
+        data-testid={`chip-unmapped-${g.key}`}
+      >
+        Unmapped
+      </span>
+    );
     return (
       <li
         key={g.key}
         className="receipt-line-items__row"
         data-testid={`line-group-${g.key}`}
       >
-        <div className="receipt-line-items__line">
-          <span className="receipt-line-items__name">
-            {d.label}
-            {!d.showMembers && g.count > 1 && g.unit !== null && (
-              <span className="receipt-line-items__qty">
-                {`${g.count} × ${formatCents(g.unit, cur)}`}
-              </span>
-            )}
+        <div className="receipt-line-items__viewhead">
+          <span className="receipt-line-items__namechip">
+            <span className="receipt-line-items__canonical">
+              {d.displayLabel}
+            </span>
+            {statusChip}
           </span>
           <span className="receipt-line-items__amt">
             {reduction ? '-' : ''}
             {formatCents(g.total, cur)}
           </span>
+          {/* When a single-member group hides its member row, the check rides
+              the head; otherwise it rides the member rows below. */}
+          {dedMark(g.key, !d.showMembers && groupDed)}
         </div>
         {d.showMembers &&
           d.entries.map((e) => (
-            <span key={e.key} className="receipt-line-items__subline">
-              <span>{e.nm}</span>
-              <span>{memberAmount(e, cur)}</span>
-            </span>
+            <div key={e.key} className="receipt-line-items__viewline">
+              <span className="receipt-line-items__subname">{e.nm}</span>
+              <span className="receipt-line-items__amt">
+                {memberAmount(e, cur)}
+              </span>
+              {dedMark(
+                e.key,
+                e.ids.some((id) => dedLineIds.has(id)),
+              )}
+            </div>
           ))}
-        <div className="receipt-line-items__chips">
-          {reduction ? (
-            <span
-              className="receipt-line-items__chip receipt-line-items__chip--reduction"
-              data-testid={`chip-reduction-${g.key}`}
-            >
-              Reduction
-            </span>
-          ) : mappedTo ? (
-            <span
-              className="receipt-line-items__chip receipt-line-items__chip--mapped"
-              data-testid={`chip-mapped-${g.key}`}
-            >
-              {`→ ${mappedTo}`}
-            </span>
-          ) : (
-            <span
-              className="receipt-line-items__chip receipt-line-items__chip--unmapped"
-              data-testid={`chip-unmapped-${g.key}`}
-            >
-              Unmapped
-            </span>
-          )}
-          {deductible && (
-            <span
-              className="receipt-line-items__chip receipt-line-items__chip--ded"
-              data-testid={`chip-ded-${g.key}`}
-            >
-              Deductible
-            </span>
-          )}
-        </div>
       </li>
     );
   };
 
-  // One editable member line: name + price inputs and a Deductible checkbox.
-  const renderMemberEdit = (line: DisplayLine, reduction: boolean) => {
-    const nameValue = nameBuffers[line.id] ?? line.nm;
-    const priceValue = priceBuffers[line.id] ?? centsToDollars(line.tot, cur);
+  // One editable member row. Identical printed lines collapse into a single
+  // row (D2): each name / price / Ded edit fans out to EVERY source line the
+  // row stands for, and the input buffers + aria-labels key off the first
+  // member id (stable across the edit -> patchLine -> re-render round trip, so
+  // typing focus holds). A merged row carries the view-mode "N x $unit" note.
+  const renderMemberEdit = (m: GroupMemberEntry) => {
+    const nameValue = nameBuffers[m.key] ?? m.nm;
+    const priceValue = priceBuffers[m.key] ?? centsToDollars(m.unit, cur);
+    const lineNo = lineById.get(m.key)?.line ?? m.key;
+    const fanOut = (patch: ReceiptLinePatch) => {
+      for (const id of m.ids) edit!.onEditLine(id, patch);
+    };
     return (
-      <div
-        key={line.id}
-        className={`receipt-line-items__editline${reduction ? ' receipt-line-items__editline--credit' : ''}`}
-      >
+      <div key={m.key} className="receipt-line-items__editline">
         <IonInput
           className="receipt-line-items__name-input"
-          aria-label={`Item name line ${line.line}`}
+          aria-label={`Item name line ${lineNo}`}
           value={nameValue}
           onIonInput={(e) => {
             const v = e.detail.value ?? '';
-            setNameBuffers((prev) => ({ ...prev, [line.id]: v }));
-            edit!.onEditLine(line.id, { nm: v });
+            setNameBuffers((prev) => ({ ...prev, [m.key]: v }));
+            fanOut({ nm: v });
           }}
         />
         <div className="receipt-line-items__price">
-          {reduction && (
-            <span
-              className="receipt-line-items__price-sign"
-              data-testid={`credit-sign-${line.line}`}
-              aria-hidden="true"
-            >
-              -
-            </span>
-          )}
           <IonInput
-            aria-label={`Price line ${line.line}`}
+            aria-label={`Price line ${lineNo}`}
             inputmode="decimal"
             value={priceValue}
             onIonInput={(e) => {
               const v = e.detail.value ?? '0';
-              setPriceBuffers((prev) => ({ ...prev, [line.id]: v }));
-              edit!.onEditLine(line.id, { tot: dollarsToCents(v, cur) });
+              setPriceBuffers((prev) => ({ ...prev, [m.key]: v }));
+              fanOut({ tot: dollarsToCents(v, cur) });
             }}
           />
         </div>
         <span className="receipt-line-items__ded">
           <IonCheckbox
-            aria-label={`Deductible line ${line.line}`}
-            checked={!!line.ded && !reduction}
-            disabled={reduction}
-            onIonChange={(e) =>
-              edit!.onEditLine(line.id, { ded: e.detail.checked })
-            }
+            aria-label={`Deductible line ${lineNo}`}
+            checked={!!m.ded}
+            onIonChange={(e) => fanOut({ ded: e.detail.checked })}
           />
         </span>
+        {/* Drops to grid row 2 under the name, so it never lifts the name off
+            the price / checkbox line (they share grid row 1). */}
+        {m.count > 1 && (
+          <span
+            className="receipt-line-items__qty"
+            data-testid={`member-qty-${m.key}`}
+          >
+            {`${m.count} × ${formatCents(m.unit, cur)}`}
+          </span>
+        )}
       </div>
     );
   };
@@ -336,13 +362,17 @@ const ReceiptLineItemsCard: React.FC<ReceiptLineItemsCardProps> = ({
     const mappable = !reduction && !!g.prod;
     // Every product group carries its own Map picker (mapped shows its item,
     // unmapped shows the "Map" placeholder). Mapping is per canonical product
-    // only - there is no bulk multi-select.
+    // only - the header's "Map all" is the sole bulk action, never a per-row
+    // multi-select.
     const currentItemId = mappable
       ? edit!.mappedItemIdByLineId.get(g.ids[0] ?? '')
       : undefined;
     const memberLines = g.ids
       .map((id) => lineById.get(id))
       .filter((l): l is DisplayLine => !!l);
+    // Collapse identical printed lines (name + price + deductible state) into
+    // one editable row; edits fan out to every merged id (D2).
+    const memberEntries = collapseMembers(memberLines, { byDeductible: true });
     return (
       <li
         key={g.key}
@@ -350,7 +380,9 @@ const ReceiptLineItemsCard: React.FC<ReceiptLineItemsCardProps> = ({
         data-testid={`line-group-${g.key}`}
       >
         <div className="receipt-line-items__edithead">
-          <span className="receipt-line-items__name">{d.label}</span>
+          <span className="receipt-line-items__name receipt-line-items__canonical">
+            {d.displayLabel}
+          </span>
           {mappable ? (
             <IonSelect
               className="receipt-line-items__map"
@@ -377,8 +409,12 @@ const ReceiptLineItemsCard: React.FC<ReceiptLineItemsCardProps> = ({
           ) : null}
         </div>
         {reduction ? (
+          // A reduction is display-only here: its credit amount sits under the
+          // Price column and the disabled Ded under the Ded column, so the grid
+          // header lines up over reduction and product rows alike.
           <div className="receipt-line-items__editline receipt-line-items__editline--credit">
-            <span className="receipt-line-items__amt">
+            <span aria-hidden="true" />
+            <span className="receipt-line-items__credit-amt">
               -{formatCents(g.total, cur)}
             </span>
             <span className="receipt-line-items__ded">
@@ -390,7 +426,7 @@ const ReceiptLineItemsCard: React.FC<ReceiptLineItemsCardProps> = ({
             </span>
           </div>
         ) : (
-          memberLines.map((line) => renderMemberEdit(line, false))
+          memberEntries.map((m) => renderMemberEdit(m))
         )}
       </li>
     );
@@ -406,12 +442,34 @@ const ReceiptLineItemsCard: React.FC<ReceiptLineItemsCardProps> = ({
           label="Receipt Line Items"
           info="Every product the scan read off this receipt, with its mapping status. Start editing to map products to budget items or mark lines tax-deductible."
         />
-        <IonNote
-          className="receipt-line-items__status"
-          data-testid="line-items-status"
-        >
-          {statusParts.join(' · ')}
-        </IonNote>
+        <div className="receipt-line-items__status-row">
+          <IonNote
+            className="receipt-line-items__status"
+            data-testid="line-items-status"
+          >
+            {statusParts.join(' · ')}
+          </IonNote>
+          {/* "Map all" (D4): a value-less ACTION picker (never bound, so it
+              returns to reading "Map all" after a pick) that maps every
+              still-unmapped canonical product to the chosen Item in one tap.
+              Shown only in edit mode while something is still unmapped. */}
+          {editMode && mappableGroups.length > 0 && (
+            <IonSelect
+              className="receipt-line-items__map-all"
+              aria-label="Map all remaining products"
+              placeholder="Map all"
+              value={null}
+              disabled={edit!.mapBusy}
+              data-testid="map-all"
+              onIonChange={(e) => {
+                const itemId = e.detail.value as string;
+                if (itemId) edit!.onMapAll(itemId);
+              }}
+            >
+              {edit!.itemPickerOptions()}
+            </IonSelect>
+          )}
+        </div>
       </div>
       {editMode && mappableGroups.length > 0 && (
         <div
@@ -427,7 +485,7 @@ const ReceiptLineItemsCard: React.FC<ReceiptLineItemsCardProps> = ({
               disabled={edit!.mapBusy}
               onClick={() => edit!.onSuggestAI()}
             >
-              Suggest with AI
+              Auto-map with AI
             </IonButton>
           </div>
           {edit!.showAiNote && (
@@ -448,6 +506,18 @@ const ReceiptLineItemsCard: React.FC<ReceiptLineItemsCardProps> = ({
           )}
         </div>
       )}
+      {/* Column header (D1): same grid template as the rows in BOTH modes, so
+          "Price" / "Ded" sit exactly over their columns. Decorative
+          (aria-hidden) - every control / mark keeps its own label. */}
+      <div
+        className="receipt-line-items__colhead"
+        data-testid="line-items-colhead"
+        aria-hidden="true"
+      >
+        <span>Product</span>
+        <span className="receipt-line-items__colhead-price">Price</span>
+        <span className="receipt-line-items__colhead-ded">Ded</span>
+      </div>
       <ul className="receipt-line-items__list">
         {productGroups.map((g) => renderGroup(g, false))}
         {reductionGroups.map((g) => renderGroup(g, true))}

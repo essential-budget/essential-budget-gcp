@@ -81,8 +81,15 @@
 
 .fullscreen-overlay-close-button {
   position: absolute;
-  top: 16px;
-  right: 16px;
+  // Offset by the safe-area inset so the control clears the notch / status bar
+  // (and the rounded corner) on iPhone. Reuses the app's --ion-safe-area-* vars
+  // (main.scss) with the raw env() as the fallback the camera modal also uses;
+  // the viewport is viewport-fit=cover, so these resolve to non-zero on notched
+  // devices and to +16px everywhere else.
+  top: calc(var(--ion-safe-area-top, env(safe-area-inset-top, 0px)) + 16px);
+  right: calc(
+    var(--ion-safe-area-right, env(safe-area-inset-right, 0px)) + 16px
+  );
   z-index: 1;
   --padding-start: 12px;
   --padding-end: 12px;
@@ -105,6 +112,10 @@
   // Fill viewport minus 16px padding on each side
   width: calc(100vw - 32px);
   height: calc(100vh - 32px);
+  // Dynamic viewport height where supported, so mobile browser-chrome show/hide
+  // never pushes content (or the close button's reference box) out of the
+  // visible area. Declared after the vh fallback for engines without dvh.
+  height: calc(100dvh - 32px);
   display: flex;
   align-items: center;
   justify-content: center;

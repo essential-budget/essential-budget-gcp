@@ -175,6 +175,7 @@ function makeEdit(
       </>
     ),
     onMap: vi.fn(),
+    onMapAll: vi.fn(),
     onSuggestAI: vi.fn(),
     onEditLine: vi.fn(),
     mapBusy: false,
@@ -226,15 +227,16 @@ it('collapses identical duplicates into one row with a quantity note', () => {
 it('lists printed-name sublines under a canonical group whose members differ', () => {
   renderCard();
   const row = screen.getByTestId('line-group-t1');
-  expect(row.textContent).toContain('facial tissue');
+  // Canonical header is shown sentence-cased ("facial tissue" -> "Facial tissue").
+  expect(row.textContent).toContain('Facial tissue');
   expect(row.textContent).toContain('Face Tissue');
   expect(row.textContent).toContain('GV Tissue 250');
   expect(row.textContent).toContain('$4.50');
 });
 
-it('shows the amount on a single-member printed subline (G1: KLX ML 4X)', () => {
+it('shows the amount on a single-member printed row (G1: KLX ML 4X)', () => {
   // A canonical group with ONE printed line whose name differs from the
-  // canonical label: the subline renders (name != label) and must carry its
+  // canonical label: the member row renders (name != label) and must carry its
   // own amount, not render blank the way a lone member used to.
   const solo: ReceiptLineItem[] = [
     line({
@@ -249,10 +251,10 @@ it('shows the amount on a single-member printed subline (G1: KLX ML 4X)', () => 
     lines: solo,
     mappedItemByLineId: new Map(),
   });
-  const subline = container.querySelector('.receipt-line-items__subline');
-  expect(subline).not.toBeNull();
-  expect(subline!.textContent).toContain('KLX ML 4X');
-  expect(subline!.textContent).toContain('$4.48');
+  const member = container.querySelector('.receipt-line-items__viewline');
+  expect(member).not.toBeNull();
+  expect(member!.textContent).toContain('KLX ML 4X');
+  expect(member!.textContent).toContain('$4.48');
 });
 
 it('renders reductions as credits with a Reduction chip, never Unmapped', () => {
@@ -263,9 +265,10 @@ it('renders reductions as credits with a Reduction chip, never Unmapped', () => 
   expect(screen.queryByTestId('chip-unmapped-c1')).toBeNull();
 });
 
-it('tags deductible groups and totals them in the footer (old plan D5)', () => {
+it('tags deductible lines with a Ded-column check and totals them in the footer (old plan D5)', () => {
   renderCard();
-  expect(screen.getByTestId('chip-ded-m1').textContent).toBe('Deductible');
+  // Deductible lines carry a check in the Ded column (not a chip).
+  expect(screen.getByTestId('chip-ded-m1').textContent).toBe('✓');
   expect(screen.queryByTestId('chip-ded-a1')).toBeNull();
   expect(screen.getByTestId('deductible-summary-line').textContent).toBe(
     'Deductible: $3.99',
@@ -426,4 +429,153 @@ it('mapBusy disables the pickers and shows the busy note', () => {
     (screen.getByLabelText('Map avocados') as HTMLSelectElement).disabled,
   ).toBe(true);
   expect(screen.getByTestId('map-busy')).toBeTruthy();
+});
+
+// ---------------------------------------------------------------------------
+// Follow-ups: D1 column header, D2 collapsed member rows, D3 canonical header,
+// D4 "Map all".
+// ---------------------------------------------------------------------------
+
+it('shows a Product / Price / Ded column header in edit mode (D1)', () => {
+  renderCard({ edit: makeEdit() });
+  const head = screen.getByTestId('line-items-colhead');
+  expect(head.textContent).toContain('Product');
+  expect(head.textContent).toContain('Price');
+  expect(head.textContent).toContain('Ded');
+});
+
+it('shows the same column header in read-only view (D1)', () => {
+  renderCard();
+  const head = screen.getByTestId('line-items-colhead');
+  expect(head.textContent).toContain('Product');
+  expect(head.textContent).toContain('Price');
+  expect(head.textContent).toContain('Ded');
+});
+
+it('gives each canonical edit label the themed header class (D3)', () => {
+  const { container } = renderCard({ edit: makeEdit() });
+  const labels = Array.from(
+    container.querySelectorAll('.receipt-line-items__canonical'),
+  ).map((el) => el.textContent);
+  // The canonical (mapping identity) leads each product's edit group, shown
+  // sentence-cased.
+  expect(labels).toContain('Milk');
+  expect(labels).toContain('Avocados');
+});
+
+const beans: ReceiptLineItem[] = [
+  line({ id: 'b1', nm: 'Black Beans', prod: 'beans', tot: 228, line: 1 }),
+  line({ id: 'b2', nm: 'Black Beans', prod: 'beans', tot: 228, line: 2 }),
+  line({ id: 'b3', nm: 'Black Beans', prod: 'beans', tot: 228, line: 3 }),
+];
+
+function renderBeans(over: Partial<ReceiptLineItemsEdit> = {}) {
+  return renderCard({
+    lines: beans,
+    mappedItemByLineId: new Map(),
+    edit: makeEdit({ mappedItemIdByLineId: new Map(), ...over }),
+  });
+}
+
+it('collapses identical member lines into one editable row with a quantity note (D2)', () => {
+  renderBeans();
+  // One name input for the whole collapsed group, keyed by the first id (line 1).
+  expect(screen.getByLabelText('Item name line 1')).toBeTruthy();
+  expect(screen.queryByLabelText('Item name line 2')).toBeNull();
+  expect(screen.queryByLabelText('Item name line 3')).toBeNull();
+  // ...carrying the same quantity note as view mode.
+  expect(screen.getByTestId('member-qty-b1').textContent).toBe('3 × $2.28');
+  // The price input shows the per-unit price (edits fan out to all members).
+  expect(
+    (screen.getByLabelText('Price line 1') as HTMLInputElement).value,
+  ).toBe('2.28');
+});
+
+it('fans a collapsed-row name / price / Ded edit out to every source id (D2)', () => {
+  const edit = makeEdit({ mappedItemIdByLineId: new Map() });
+  renderCard({ lines: beans, mappedItemByLineId: new Map(), edit });
+
+  fireEvent.change(screen.getByLabelText('Item name line 1'), {
+    target: { value: 'Refried Beans' },
+  });
+  for (const id of ['b1', 'b2', 'b3']) {
+    expect(edit.onEditLine).toHaveBeenCalledWith(id, { nm: 'Refried Beans' });
+  }
+  fireEvent.change(screen.getByLabelText('Price line 1'), {
+    target: { value: '2.50' },
+  });
+  for (const id of ['b1', 'b2', 'b3']) {
+    expect(edit.onEditLine).toHaveBeenCalledWith(id, { tot: 250 });
+  }
+  fireEvent.click(screen.getByLabelText('Deductible line 1'));
+  for (const id of ['b1', 'b2', 'b3']) {
+    expect(edit.onEditLine).toHaveBeenCalledWith(id, { ded: true });
+  }
+});
+
+it('does NOT collapse members with mixed deductible states (D2)', () => {
+  // Same name + price but different ded -> two rows, so neither checkbox hides
+  // the other's state.
+  const mixed: ReceiptLineItem[] = [
+    line({
+      id: 'x1',
+      nm: 'Black Beans',
+      prod: 'beans',
+      tot: 228,
+      ded: true,
+      line: 1,
+    }),
+    line({
+      id: 'x2',
+      nm: 'Black Beans',
+      prod: 'beans',
+      tot: 228,
+      ded: false,
+      line: 2,
+    }),
+  ];
+  renderCard({
+    lines: mixed,
+    mappedItemByLineId: new Map(),
+    edit: makeEdit({ mappedItemIdByLineId: new Map() }),
+  });
+  expect(
+    (screen.getByLabelText('Deductible line 1') as HTMLInputElement).checked,
+  ).toBe(true);
+  expect(
+    (screen.getByLabelText('Deductible line 2') as HTMLInputElement).checked,
+  ).toBe(false);
+});
+
+it('shows a value-less "Map all" in edit mode and calls onMapAll on a pick (D4)', () => {
+  const edit = makeEdit();
+  renderCard({ edit });
+  const mapAll = screen.getByTestId('map-all');
+  expect(mapAll.getAttribute('data-placeholder')).toBe('Map all');
+  // Value-less action trigger: never bound, so it keeps reading "Map all".
+  expect(mapAll.getAttribute('data-value')).toBe('');
+  fireEvent.change(mapAll, { target: { value: 'i-groc' } });
+  expect(edit.onMapAll).toHaveBeenCalledWith('i-groc');
+  expect(mapAll.getAttribute('data-value')).toBe('');
+});
+
+it('hides "Map all" in view mode and once every product is mapped (D4)', () => {
+  const { unmount } = renderCard();
+  expect(screen.queryByTestId('map-all')).toBeNull();
+  unmount();
+  // Edit mode with everything already mapped -> nothing left to bulk-map.
+  const allMapped = fixture.filter((l) => ['m1', 't1', 't2'].includes(l.id));
+  renderCard({
+    lines: allMapped,
+    mappedItemByLineId: mapped,
+    edit: makeEdit(),
+  });
+  expect(screen.queryByTestId('map-all')).toBeNull();
+});
+
+it('disables "Map all" while a map is in flight (D4)', () => {
+  renderCard({ edit: makeEdit({ mapBusy: true }) });
+  expect((screen.getByTestId('map-all') as HTMLSelectElement).disabled).toBe(
+    true,
+  );
 });

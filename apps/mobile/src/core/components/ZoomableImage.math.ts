@@ -104,3 +104,26 @@ export function midpoint(
 ): { x: number; y: number } {
   return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
 }
+
+/**
+ * Whether a single-pointer drag from `start` to `end` (at resting scale) is a
+ * deliberate downward swipe-to-close: it travels at least `threshold` px DOWN
+ * and drifts no more than `horizontalGuard` px sideways, so a horizontal swipe,
+ * a short nudge, or a diagonal pan never counts. The caller gates on scale and
+ * pointer count; this is only the geometry.
+ */
+export function isSwipeDown(
+  start: { x: number; y: number },
+  end: { x: number; y: number },
+  {
+    threshold = 80,
+    horizontalGuard = 60,
+  }: {
+    threshold?: number;
+    horizontalGuard?: number;
+  } = {},
+): boolean {
+  const dy = end.y - start.y;
+  const dx = Math.abs(end.x - start.x);
+  return dy >= threshold && dx <= horizontalGuard;
+}

@@ -175,6 +175,10 @@ const ReceiptDetailPage: React.FC = () => {
     // user only moved some products to another Item) is an update, not a first
     // add - the toast must not claim the receipt was just "added".
     const wasPosted = assoc.posted;
+    // Saving line-item edits regenerates the receipt's line rows server-side
+    // (new ids), which stales the split proposal's line-id -> Item join, so the
+    // mapped badges would all drop to "Unmapped" until a manual refresh.
+    const editedFields = fieldsDirty;
     setSaving(true);
     try {
       // Unconditional: save() no-ops each of its steps when clean, and on a
@@ -182,6 +186,11 @@ const ReceiptDetailPage: React.FC = () => {
       // review saved (clearing the flag).
       await contentRef.current?.save();
       const posted = (await assocRef.current?.commit()) ?? false;
+      // commit() only refetches the proposal when it actually posts or persists
+      // a mapping; a plain line edit (e.g. toggling Ded) leaves it stale against
+      // the regenerated line ids, so refresh explicitly to keep the mapped
+      // badges from dropping to Unmapped.
+      if (editedFields) assocRef.current?.refresh();
       presentSuccess(
         posted
           ? wasPosted
@@ -199,7 +208,7 @@ const ReceiptDetailPage: React.FC = () => {
     } finally {
       setSaving(false);
     }
-  }, [assoc.posted, presentSuccess, presentError]);
+  }, [assoc.posted, fieldsDirty, presentSuccess, presentError]);
 
   // Save is offered once loaded and enabled whenever there is ANYTHING to
   // persist: edited fields (which include drafted line-item and rename

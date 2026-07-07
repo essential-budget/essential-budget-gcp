@@ -45,7 +45,16 @@ describe('analyzeReceiptFraming', () => {
   it('reports "closer" when the receipt is a small band in the middle', () => {
     const result = analyzeReceiptFraming(frame(100, 100, [40, 60]));
     expect(result.status).toBe('closer');
-    expect(result.widthFraction).toBeLessThan(0.5);
+    expect(result.widthFraction).toBeLessThan(0.3);
+  });
+
+  it('reports "good" once the receipt spans about a third of the width (relaxed threshold)', () => {
+    // ~0.41 of the width, both side edges margined: too small under the old 0.5
+    // target (would clip a portrait receipt), comfortably "good" at 0.3 so the
+    // user can hold the phone back far enough to fit the whole receipt.
+    const result = analyzeReceiptFraming(frame(100, 100, [30, 70]));
+    expect(result.status).toBe('good');
+    expect(result.widthFraction).toBeCloseTo(0.41, 1);
   });
 
   it('reports "back" when the receipt runs off the left edge (no left margin)', () => {

@@ -15,7 +15,6 @@ import { createItemRepository } from '../../repositories/item.repository';
 import { createTrackedAIProvider } from '../../lib/services/ai-provider-tracked.service';
 import { stripBoundsForGemini } from '../receipt-parse.schema';
 import { MONTHLY_AI_BUDGET_CENTS } from '../../lib/config/ai-pricing.config';
-import { SuggestProductMappingsResponseSchema } from '@my-eb-app/shared/schemas/budget-tracker';
 import type {
   ProductMappingSuggestion,
   SuggestProductMappings,
@@ -25,14 +24,16 @@ import type { RepositoryOptions } from '../../repositories/base.repository';
 import {
   buildSuggestMessages,
   parseAndValidateSuggestions,
+  SuggestModelResponseSchema,
 } from './product-mapping-suggest.core';
 
 /** Usage label (analytics only; all metered AI draws the unified budget). */
 export const PRODUCT_MAPPING_SUGGEST_ENDPOINT = 'product-mapping-suggest';
 
-/** The model's output shape, bounds stripped for Gemini structured output. */
+/** The model's output shape (index-based), bounds stripped for Gemini
+ * structured output. */
 const suggestJsonSchema = stripBoundsForGemini(
-  z.toJSONSchema(SuggestProductMappingsResponseSchema),
+  z.toJSONSchema(SuggestModelResponseSchema),
 ) as Record<string, unknown>;
 
 export async function suggestProductMappings(opts: {
@@ -55,28 +56,32 @@ export async function suggestProductMappings(opts: {
     return products.map((p) => ({ prod: p.prod, itemId: null, confidence: 0 }));
   }
 
-  const validItemIds = new Set(items.map((i) => i.id));
-  const messages = buildSuggestMessages(
-    items.map((i) => ({
-      id: i.id,
-      nm: i.nm,
-      catNm: i.category.nm,
-      typ: i.category.typ,
-    })),
-    products,
-  );
+  const candidateItems = items.map((i) => ({
+    id: i.id,
+    nm: i.nm,
+    catNm: i.category.nm,
+    typ: i.category.typ,
+  }));
+  const messages = buildSuggestMessages(candidateItems, products);
 
   const tracked = createTrackedAIProvider(options);
   const response = await tracked.getCompletion(
     pgUserId,
     PRODUCT_MAPPING_SUGGEST_ENDPOINT,
     messages,
-    'low', // a classification; low reasoning keeps the cost down
+    // A premium feature that must actually land its matches: a mid-tier model
+    // classifies far better than the cheapest, and the request is small (a
+    // numbered list in, a few integers out), so the cost stays low.
+    'medium',
     0.2, // deterministic
     correlationId,
     suggestJsonSchema,
     { firebaseUid, limitCents: MONTHLY_AI_BUDGET_CENTS },
   );
 
-  return parseAndValidateSuggestions(response.content, validItemIds, products);
+  return parseAndValidateSuggestions(
+    response.content,
+    candidateItems,
+    products,
+  );
 }

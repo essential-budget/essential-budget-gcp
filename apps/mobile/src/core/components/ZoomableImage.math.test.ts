@@ -7,6 +7,7 @@ import {
   zoomToPoint,
   distance,
   midpoint,
+  isSwipeDown,
   IDENTITY,
 } from './ZoomableImage.math';
 
@@ -56,4 +57,30 @@ it('zoomToPoint centered (point 0,0) just scales in place', () => {
 it('distance / midpoint compute pinch span and focus', () => {
   expect(distance({ x: 0, y: 0 }, { x: 3, y: 4 })).toBe(5);
   expect(midpoint({ x: 0, y: 0 }, { x: 10, y: 20 })).toEqual({ x: 5, y: 10 });
+});
+
+it('isSwipeDown accepts a long, mostly-vertical downward drag', () => {
+  expect(isSwipeDown({ x: 100, y: 100 }, { x: 108, y: 220 })).toBe(true);
+});
+
+it('isSwipeDown rejects a short downward drag (below threshold)', () => {
+  expect(isSwipeDown({ x: 100, y: 100 }, { x: 100, y: 150 })).toBe(false);
+});
+
+it('isSwipeDown rejects a mostly-horizontal swipe even when far', () => {
+  // Drifts 120px sideways -> past the horizontal guard, so not a close gesture.
+  expect(isSwipeDown({ x: 100, y: 100 }, { x: 220, y: 190 })).toBe(false);
+});
+
+it('isSwipeDown rejects an upward drag', () => {
+  expect(isSwipeDown({ x: 100, y: 200 }, { x: 100, y: 80 })).toBe(false);
+});
+
+it('isSwipeDown honors custom threshold / guard', () => {
+  expect(isSwipeDown({ x: 0, y: 0 }, { x: 0, y: 50 }, { threshold: 40 })).toBe(
+    true,
+  );
+  expect(
+    isSwipeDown({ x: 0, y: 0 }, { x: 30, y: 100 }, { horizontalGuard: 20 }),
+  ).toBe(false);
 });

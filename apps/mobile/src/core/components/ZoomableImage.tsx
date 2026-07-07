@@ -17,6 +17,7 @@ import {
   clampPan,
   zoomToPoint,
   distance,
+  isSwipeDown,
 } from './ZoomableImage.math';
 import './ZoomableImage.scss';
 
@@ -28,6 +29,13 @@ interface ZoomableImageProps {
   maxScale?: number;
   doubleTapScale?: number;
   testId?: string;
+  /**
+   * Opt-in: a single-pointer downward swipe at resting scale (not zoomed, not a
+   * pinch) fires this - the fullscreen receipt viewer passes `hideFullscreen`
+   * so a flick-down closes it. Omitted elsewhere (e.g. capture review), so pan
+   * and pinch stay the only gestures there.
+   */
+  onSwipeDown?: () => void;
 }
 
 const ZoomableImage: React.FC<ZoomableImageProps> = ({
@@ -38,6 +46,7 @@ const ZoomableImage: React.FC<ZoomableImageProps> = ({
   maxScale = 6,
   doubleTapScale = 2.5,
   testId,
+  onSwipeDown,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const imgRef = useRef<HTMLImageElement>(null);
@@ -50,6 +59,9 @@ const ZoomableImage: React.FC<ZoomableImageProps> = ({
   } | null>(null);
   const lastPan = useRef<{ x: number; y: number } | null>(null);
   const lastTap = useRef<{ t: number; x: number; y: number } | null>(null);
+  // Where a single-pointer, resting-scale drag began (null when a swipe-close
+  // is not a candidate: no handler, zoomed in, or a second finger is down).
+  const swipeStart = useRef<{ x: number; y: number } | null>(null);
 
   const apply = useCallback((animate = false) => {
     const img = imgRef.current;
@@ -107,7 +119,7 @@ const ZoomableImage: React.FC<ZoomableImageProps> = ({
 
   const onPointerDown = useCallback(
     (e: React.PointerEvent) => {
-      containerRef.current?.setPointerCapture(e.pointerId);
+      containerRef.current?.setPointerCapture?.(e.pointerId);
       pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
       const pts = [...pointers.current.values()];
       if (pts.length === 2) {
@@ -120,9 +132,16 @@ const ZoomableImage: React.FC<ZoomableImageProps> = ({
           startT: { ...transformRef.current },
         };
         lastPan.current = null;
+        // A second finger turns this into a pinch, never a swipe-close.
+        swipeStart.current = null;
         return;
       }
       lastPan.current = { x: e.clientX, y: e.clientY };
+      // A resting-scale single-pointer drag is a swipe-close candidate.
+      swipeStart.current =
+        onSwipeDown && transformRef.current.scale <= 1.01
+          ? { x: e.clientX, y: e.clientY }
+          : null;
       // Double-tap: two quick taps close together toggle zoom.
       const now = Date.now();
       const prev = lastTap.current;
@@ -137,7 +156,7 @@ const ZoomableImage: React.FC<ZoomableImageProps> = ({
         lastTap.current = { t: now, x: e.clientX, y: e.clientY };
       }
     },
-    [toCenter, toggleDoubleTap],
+    [toCenter, toggleDoubleTap, onSwipeDown],
   );
 
   const onPointerMove = useCallback(
@@ -186,12 +205,26 @@ const ZoomableImage: React.FC<ZoomableImageProps> = ({
       if (pts.length === 1) lastPan.current = { x: pts[0].x, y: pts[0].y };
       if (pts.length === 0) {
         lastPan.current = null;
+        // Downward swipe-to-close (opt-in): the last pointer lifted after a
+        // deliberate downward drag at resting scale. Checked before the
+        // snap-back so a close gesture never doubles as a pan reset.
+        const start = swipeStart.current;
+        swipeStart.current = null;
+        if (
+          start &&
+          onSwipeDown &&
+          transformRef.current.scale <= 1.01 &&
+          isSwipeDown(start, { x: e.clientX, y: e.clientY })
+        ) {
+          onSwipeDown();
+          return;
+        }
         if (transformRef.current.scale < minScale) {
           setTransform({ ...IDENTITY }, true);
         }
       }
     },
-    [setTransform, minScale],
+    [setTransform, minScale, onSwipeDown],
   );
 
   // Wheel zoom (desktop). A non-passive listener so preventDefault stops the page

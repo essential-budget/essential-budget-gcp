@@ -8,14 +8,15 @@ import React from 'react';
 import { it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 
-const { mockShowFullscreen } = vi.hoisted(() => ({
+const { mockShowFullscreen, mockHideFullscreen } = vi.hoisted(() => ({
   mockShowFullscreen: vi.fn(),
+  mockHideFullscreen: vi.fn(),
 }));
 
 vi.mock('@/core/contexts/FullscreenOverlayContext', () => ({
   useFullscreenOverlay: () => ({
     showFullscreen: mockShowFullscreen,
-    hideFullscreen: vi.fn(),
+    hideFullscreen: mockHideFullscreen,
     isVisible: false,
   }),
 }));
@@ -57,8 +58,12 @@ it('renders a single image (no carousel) and expands it to fullscreen', () => {
   expect(mockShowFullscreen).toHaveBeenCalledTimes(1);
   const el = mockShowFullscreen.mock.calls[0][0] as React.ReactElement<{
     src: string;
+    onSwipeDown?: () => void;
   }>;
   expect(el.props.src).toBe('blob:one');
+  // The fullscreen viewer gets hideFullscreen as its swipe-down-to-close, so a
+  // downward flick dismisses it (D5).
+  expect(el.props.onSwipeDown).toBe(mockHideFullscreen);
 });
 
 it('renders a swipeable carousel for a long receipt (one image + expand per segment)', () => {

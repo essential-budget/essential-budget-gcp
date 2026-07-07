@@ -115,12 +115,81 @@ export function byLineName(a: ProposedLine, b: ProposedLine): number {
   );
 }
 
-/** One printed-line entry under a group row: distinct (name, price) + count. */
+/**
+ * One member row under a group: distinct (name, price) - and, when collapsed
+ * ded-aware for edit mode, distinct deductible state too - with the merged
+ * source line `ids` so an editor can fan a change out to every line the row
+ * stands for.
+ */
 export interface GroupMemberEntry {
+  /** Stable React key: the first merged line's id. */
   key: string;
+  /** Display name (printed name, else canonical, else "Item"). */
   nm: string;
+  /** How many source lines merged into this entry (>= 1). */
   count: number;
+  /** Shared per-line price in cents (members of an entry share one price). */
   unit: number;
+  /** The merged source line ids, in order (edit fans out to all of them). */
+  ids: string[];
+  /** Deductible state; present only when grouped ded-aware (edit mode). */
+  ded?: boolean;
+}
+
+/**
+ * Collapse lines into member rows by (display name, price), preserving
+ * first-seen order and collecting each entry's source `ids`. With
+ * `byDeductible` (edit mode) the deductible state joins the key too, so a
+ * mixed-deductible pair never hides behind one checkbox. Generic over the line
+ * shape so it serves both the mapping-only `ProposedLine` (view sublines) and
+ * the full receipt detail line (the card's editable rows).
+ */
+export function collapseMembers(
+  lines: ReadonlyArray<{
+    id: string;
+    tot: number;
+    nm?: string;
+    prod?: string;
+    ded?: boolean;
+  }>,
+  opts: { byDeductible?: boolean } = {},
+): GroupMemberEntry[] {
+  const entries: GroupMemberEntry[] = [];
+  for (const l of lines) {
+    const nm = l.nm ?? l.prod ?? 'Item';
+    const ded = !!l.ded;
+    const existing = entries.find(
+      (e) =>
+        e.nm === nm &&
+        e.unit === l.tot &&
+        (!opts.byDeductible || e.ded === ded),
+    );
+    if (existing) {
+      existing.count += 1;
+      existing.ids.push(l.id);
+    } else {
+      entries.push({
+        key: l.id,
+        nm,
+        count: 1,
+        unit: l.tot,
+        ids: [l.id],
+        ...(opts.byDeductible ? { ded } : {}),
+      });
+    }
+  }
+  return entries;
+}
+
+/**
+ * Sentence-case a canonical key for display: "facial tissue" -> "Facial
+ * tissue". Canonicals are stored lowercase, so only the first character is
+ * uppercased and the rest is left as-is (a lowercase key stays lowercase past
+ * the first letter). Used for the display label only - the raw canonical stays
+ * the mapping identity.
+ */
+export function sentenceCase(s: string): string {
+  return s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
 }
 
 /**
@@ -140,26 +209,30 @@ export interface GroupMemberEntry {
  */
 export function groupDisplay(g: CollapsedReceiptLine, byCanonical: boolean) {
   if (!byCanonical) {
+    const label = g.nm ?? g.prod ?? 'Item';
     return {
-      label: g.nm ?? g.prod ?? 'Item',
+      label,
+      displayLabel: label,
       entries: [] as GroupMemberEntry[],
       showMembers: false,
     };
   }
   const label = g.prod ?? g.nm ?? 'Item';
-  const entries: GroupMemberEntry[] = [];
-  for (const l of g.lines) {
-    const nm = l.nm ?? l.prod ?? 'Item';
-    const existing = entries.find((e) => e.nm === nm && e.unit === l.tot);
-    if (existing) existing.count += 1;
-    else entries.push({ key: l.id, nm, count: 1, unit: l.tot });
-  }
+  const entries = collapseMembers(g.lines);
   const showMembers = !(
     entries.length === 1 &&
     entries[0].count === 1 &&
     entries[0].nm === label
   );
-  return { label, entries, showMembers };
+  // Canonicals are stored as lowercase keys; show them sentence-cased. `label`
+  // stays raw for the member comparison above and for the callers' aria-labels;
+  // a printed-name fallback (a line with no canonical) is shown as printed.
+  return {
+    label,
+    displayLabel: g.prod ? sentenceCase(g.prod) : label,
+    entries,
+    showMembers,
+  };
 }
 
 /**

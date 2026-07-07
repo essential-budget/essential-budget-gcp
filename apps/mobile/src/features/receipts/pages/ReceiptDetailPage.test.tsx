@@ -24,6 +24,7 @@ const {
   mockPatchLine,
   mockCommit,
   mockReset,
+  mockRefresh,
   mockPresentSuccess,
   mockPresentError,
   mockPresentAlert,
@@ -42,6 +43,7 @@ const {
   mockPatchLine: vi.fn(),
   mockCommit: vi.fn(),
   mockReset: vi.fn(),
+  mockRefresh: vi.fn(),
   mockPresentSuccess: vi.fn(),
   mockPresentError: vi.fn(),
   mockPresentAlert: vi.fn(),
@@ -164,6 +166,7 @@ vi.mock('../components/ReceiptAssociation', () => ({
       React.useImperativeHandle(ref, () => ({
         commit: mockCommit,
         reset: mockReset,
+        refresh: mockRefresh,
       }));
       React.useEffect(() => {
         onStateChange?.(assocStateRef.current);
@@ -274,6 +277,7 @@ beforeEach(() => {
   mockPatchLine.mockReset();
   mockCommit.mockReset().mockResolvedValue(false);
   mockReset.mockReset();
+  mockRefresh.mockReset();
   parseFailedRef.current = false;
   mockPresentSuccess.mockReset();
   mockPresentError.mockReset();
@@ -330,6 +334,32 @@ it('Save commits field edits + the split, announces it, and stays on the page', 
     'Receipt added to your budget.',
   );
   expect(mockGoBack).not.toHaveBeenCalled(); // stays on the page
+});
+
+it('refreshes the split after a line-item save so mapped badges stay mapped', async () => {
+  // A line edit (e.g. toggling Ded) regenerates the receipt's line rows
+  // server-side (new ids), staling the proposal's line-id -> Item join. When
+  // the split is already settled, commit() does NOT reload, so the page must
+  // refresh it explicitly - otherwise every mapped badge drops to "Unmapped"
+  // until a manual refresh.
+  setState({
+    fieldsDirty: true,
+    assoc: {
+      itemized: true,
+      unmappedCount: 0,
+      canCommit: false,
+      posted: true,
+    },
+  });
+  mockCommit.mockResolvedValue(false); // settled: commit does not refetch
+  render(<ReceiptDetailPage />);
+  const save = await screen.findByTestId('receipt-detail-save');
+  await waitFor(() => expect(save.hasAttribute('disabled')).toBe(false));
+  await act(async () => {
+    fireEvent.click(save);
+  });
+  expect(mockSave).toHaveBeenCalled(); // the line edit persisted
+  expect(mockRefresh).toHaveBeenCalled(); // proposal re-synced to the new ids
 });
 
 it('Save that RE-posts an already-posted receipt announces an update, not an add', async () => {

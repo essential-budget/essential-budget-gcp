@@ -325,6 +325,37 @@ const ReceiptAssociation = forwardRef<
       [applyDraftPicks],
     );
 
+    // "Map all" (D4): one draft rule per UNIQUE still-unmapped canonical
+    // product, every one pointed at the chosen Item. Read from the proposal's
+    // needsMapping (the authoritative unmapped set, the same source the AI
+    // accept-all uses), so already-mapped products are left untouched. Runs
+    // through the same draft path: the preview moves now, nothing persists
+    // until the page's Save.
+    const handleMapAll = useCallback(
+      (itemId: string) => {
+        if (!proposal) return;
+        const seen = new Set<string>();
+        const picks: SetProductMapping[] = [];
+        for (const l of proposal.needsMapping) {
+          if (!l.prod) continue;
+          const key = draftKey(
+            l.prod,
+            l.taxonomyVer ?? PRODUCT_TAXONOMY_VERSION,
+          );
+          if (seen.has(key)) continue;
+          seen.add(key);
+          picks.push({
+            prod: l.prod,
+            taxonomyVer: l.taxonomyVer,
+            itemId,
+            src: 'M',
+          });
+        }
+        if (picks.length > 0) void applyDraftPicks(picks);
+      },
+      [proposal, applyDraftPicks],
+    );
+
     // Slice 7 (premium): ask the model where every unmapped product belongs;
     // the confident matches (the model returns itemId=null when it is unsure,
     // so a non-null id IS the confidence signal) become DRAFT picks tagged src
@@ -681,6 +712,7 @@ const ReceiptAssociation = forwardRef<
           onMap: (prod: string, taxonomyVer: number, itemId: string) => {
             void handleMap(prod, taxonomyVer, itemId);
           },
+          onMapAll: (itemId: string) => handleMapAll(itemId),
           onSuggestAI: () => handleAiTap(mappableLines),
           onEditLine: (lineId: string, patch: ReceiptLinePatch) =>
             onEditLine?.(lineId, patch),
@@ -784,7 +816,7 @@ const ReceiptAssociation = forwardRef<
                   <React.Fragment key={g.key}>
                     <div className="receipt-association__line">
                       <span className="receipt-association__line-name">
-                        {d.label}
+                        {d.displayLabel}
                         {!d.showMembers && g.count > 1 && g.unit !== null && (
                           <span className="receipt-association__line-qty">
                             {`${g.count} × ${formatCents(g.unit)}`}

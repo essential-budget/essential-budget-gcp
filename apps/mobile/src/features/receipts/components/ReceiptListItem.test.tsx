@@ -47,6 +47,7 @@ vi.mock('@/core/components/IconButton', () => ({
 }));
 
 import ReceiptListItem, { attachmentState } from './ReceiptListItem';
+import { createUploadPlaceholder } from '../utils/uploadPlaceholder';
 
 function makeReceipt(overrides: Partial<Receipt> = {}): Receipt {
   return {
@@ -111,6 +112,21 @@ describe('processing card (pst = P)', () => {
       />,
     );
     expect(mockGetThumbnailUrl).not.toHaveBeenCalled();
+  });
+
+  // Instant-upload plan IP3: the synthetic client placeholder must render as
+  // the exact same "Reading receipt…" processing card, so the pre-POST feedback
+  // is visually identical to a real processing row (no component divergence).
+  it('a synthetic upload placeholder renders as the "Reading receipt…" card', () => {
+    render(
+      <ReceiptListItem
+        receipt={createUploadPlaceholder(0, 'b-1', 'camera')}
+        onClick={vi.fn()}
+      />,
+    );
+    expect(screen.getByTestId('receipt-processing-card')).toBeInTheDocument();
+    expect(screen.getByText('Reading receipt…')).toBeInTheDocument();
+    expect(screen.queryByTestId('receipt-row')).not.toBeInTheDocument();
   });
 });
 

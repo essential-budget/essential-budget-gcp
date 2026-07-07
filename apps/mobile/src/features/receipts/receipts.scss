@@ -361,6 +361,22 @@
   color: $r-muted;
 }
 
+// The counts and the edit-only "Map all" action share one row (D4): counts to
+// the left, the bulk picker pinned right (it wraps under on a narrow width).
+.receipt-line-items__status-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: $r-space-1 $r-space-2;
+}
+
+.receipt-line-items__map-all {
+  flex-shrink: 0;
+  max-width: 55%;
+  font-size: $r-text-sub;
+}
+
 .receipt-line-items__list {
   list-style: none;
   margin: 0;
@@ -374,19 +390,51 @@
   min-width: 0;
 }
 
-.receipt-line-items__line {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: $r-space-2;
-  min-width: 0;
+// The read-only head (canonical + mapping badge + subtotal) and member rows use
+// the SAME Product | Price | Ded grid as the edit rows and the column header, so
+// all three line up.
+.receipt-line-items__viewhead,
+.receipt-line-items__viewline {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 6em 3em;
+  align-items: center;
+  column-gap: $r-space-2;
 }
 
-// Collapsed-duplicate rows stack the group name over a muted "6 x $5.38"
-// quantity note; the combined price sits right-aligned via the flex parent.
+// Member rows read as quiet detail under the canonical head.
+.receipt-line-items__viewline {
+  color: $r-muted;
+  font-size: $r-text-sub;
+}
+
+// First column of the head: the canonical name with its mapping badge. The name
+// grows (like the edit head's flex:1 name) so every badge lands at the same
+// right edge - a tidy column, just as the edit-mode Map pickers line up.
+.receipt-line-items__namechip {
+  display: flex;
+  align-items: center;
+  gap: $r-space-2;
+  min-width: 0;
+
+  .receipt-line-items__canonical {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .receipt-line-items__chip {
+    flex-shrink: 0;
+  }
+}
+
+// The head name (also the edit head's label; column layout is harmless there).
 .receipt-line-items__name {
   display: flex;
   flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.receipt-line-items__subname {
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -396,32 +444,17 @@
   color: $r-muted;
 }
 
+// Amounts (group subtotal + per-line amounts) right-align under the Price column.
 .receipt-line-items__amt {
   flex-shrink: 0;
+  text-align: right;
 }
 
-// A canonical group's member lines (printed names/prices that differ): quiet,
-// indented rows under the group row, exactly like the association sublines.
-.receipt-line-items__subline {
+// The Ded column's read-only mark: a centered check on deductible lines.
+.receipt-line-items__ded-mark {
   display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: $r-space-2;
-  padding-left: $r-space-3;
-  font-size: $r-text-sub;
-  color: $r-muted;
-}
-
-// Status chips (D15): mapped ("-> Item") reads as settled (quiet success
-// tint), Unmapped as a muted outline (work remaining, not an error), and
-// Deductible/Reduction as informational tags. View mode shows chips ONLY -
-// the mapping dropdowns and Ded checkboxes live behind edit mode.
-.receipt-line-items__chips {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: $r-space-1;
-  margin-top: 2px;
+  justify-content: center;
+  color: var(--ion-color-success, #2fd072);
 }
 
 .receipt-line-items__chip {
@@ -487,11 +520,12 @@
 }
 
 // An edit group: the head row (canonical name + Map picker) over one editable
-// member row per line.
+// member row per line. Rows stack tightly - the visual grouping comes from the
+// themed canonical header, so the members underneath can be dense.
 .receipt-line-items__row--edit {
   display: flex;
   flex-direction: column;
-  gap: $r-space-1;
+  gap: 2px;
 }
 
 .receipt-line-items__edithead {
@@ -517,6 +551,30 @@
   grid-template-columns: minmax(0, 1fr) 6em 3em;
   align-items: center;
   column-gap: $r-space-2;
+
+  // Ionic's default ion-input is tall (a full touch target). In this dense
+  // editing grid, pin a short min-height and tight vertical padding so member
+  // rows stack compactly instead of each taking a ~48px slab. No underline:
+  // zero both the static border and the blue focus highlight so the name/price
+  // read as plain editable text, not underlined fields.
+  ion-input {
+    --min-height: 32px;
+    --padding-top: 2px;
+    --padding-bottom: 2px;
+    --border-width: 0;
+    --highlight-height: 0;
+  }
+
+  // The name input shrinks within its column instead of forcing overflow.
+  .receipt-line-items__name-input {
+    min-width: 0;
+  }
+
+  // The "N x $unit" note drops to grid row 2 under the name, so it never lifts
+  // the name off the price / checkbox line (grid row 1).
+  .receipt-line-items__qty {
+    grid-column: 1;
+  }
 }
 
 // A reduction's amount reads as a credit (leading "-", success color).
@@ -551,6 +609,47 @@
     flex: 0 0 auto;
     width: auto;
   }
+}
+
+// Edit-mode column header (D1): the SAME grid template as the member rows so
+// "Price" / "Ded" sit exactly over their controls and cannot drift at mobile
+// widths. Decorative (aria-hidden); the controls keep their own aria-labels.
+.receipt-line-items__colhead {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 6em 3em;
+  column-gap: $r-space-2;
+  margin-bottom: $r-space-1;
+  font-size: $r-text-eyebrow;
+  font-weight: $r-weight-medium;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: $r-muted;
+}
+
+.receipt-line-items__colhead-price {
+  text-align: right;
+}
+
+.receipt-line-items__colhead-ded {
+  text-align: center;
+}
+
+// The canonical group label reads as a header in edit mode (D3): the primary
+// accent + heading font of FieldLabel, so it stands above its printed member
+// rows instead of blending into them.
+.receipt-line-items__canonical {
+  color: var(--ion-color-primary);
+  font-family: var(
+    --eb-theme-font-heading,
+    var(--ion-font-family, system-ui, sans-serif)
+  );
+  font-weight: var(--eb-theme-font-heading-weight, 600);
+}
+
+// A reduction's credit amount, right-aligned under the Price column (its Ded
+// checkbox sits under the Ded column, keeping the 3-col grid aligned).
+.receipt-line-items__credit-amt {
+  text-align: right;
 }
 
 // Action row below the field grid (used by the refund prompt): text on the

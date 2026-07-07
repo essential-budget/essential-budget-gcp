@@ -1,8 +1,12 @@
 import { describe, it, expect } from 'vitest';
 import type { ProposedLine } from '@my-eb-app/shared/schemas/budget-tracker';
 import {
+  collapseMembers,
   collapseReceiptLines,
+  groupDisplay,
   memberAmount,
+  sentenceCase,
+  type CollapsedReceiptLine,
   type GroupMemberEntry,
 } from './collapseReceiptLines';
 
@@ -205,12 +209,132 @@ describe('collapseReceiptLines', () => {
   });
 });
 
+describe('collapseMembers', () => {
+  const m = (
+    id: string,
+    tot: number,
+    over: Partial<{ nm: string; prod: string; ded: boolean }> = {},
+  ) => ({ id, tot, ...over });
+
+  it('merges identical (name, price) lines and collects their ids in order', () => {
+    const out = collapseMembers([
+      m('a', 228, { nm: 'Black Beans' }),
+      m('b', 228, { nm: 'Black Beans' }),
+      m('c', 228, { nm: 'Black Beans' }),
+    ]);
+    expect(out).toHaveLength(1);
+    expect(out[0]).toMatchObject({
+      key: 'a',
+      nm: 'Black Beans',
+      unit: 228,
+      count: 3,
+      ids: ['a', 'b', 'c'],
+    });
+  });
+
+  it('keeps different prices as separate member rows', () => {
+    const out = collapseMembers([
+      m('a', 228, { nm: 'Beans' }),
+      m('b', 250, { nm: 'Beans' }),
+    ]);
+    expect(out.map((e) => [e.unit, e.ids])).toEqual([
+      [228, ['a']],
+      [250, ['b']],
+    ]);
+  });
+
+  it('does NOT carry a deductible flag in view mode (default)', () => {
+    const out = collapseMembers([m('a', 228, { nm: 'X', ded: true })]);
+    expect(out[0].ded).toBeUndefined();
+  });
+
+  it('byDeductible splits a mixed-deductible pair so no checkbox hides state', () => {
+    const out = collapseMembers(
+      [
+        m('a', 228, { nm: 'X', ded: true }),
+        m('b', 228, { nm: 'X', ded: false }),
+      ],
+      { byDeductible: true },
+    );
+    expect(out).toHaveLength(2);
+    expect(out.map((e) => [e.ded, e.ids])).toEqual([
+      [true, ['a']],
+      [false, ['b']],
+    ]);
+  });
+
+  it('byDeductible merges same-ded duplicates and carries the flag + ids', () => {
+    const out = collapseMembers(
+      [
+        m('a', 228, { nm: 'X', ded: true }),
+        m('b', 228, { nm: 'X', ded: true }),
+      ],
+      { byDeductible: true },
+    );
+    expect(out).toHaveLength(1);
+    expect(out[0]).toMatchObject({ ded: true, count: 2, ids: ['a', 'b'] });
+  });
+
+  it('falls back to prod then "Item" for the display name', () => {
+    expect(collapseMembers([m('a', 100, { prod: 'milk' })])[0].nm).toBe('milk');
+    expect(collapseMembers([m('a', 100)])[0].nm).toBe('Item');
+  });
+});
+
+describe('sentenceCase', () => {
+  it('uppercases the first letter of a lowercase canonical, leaving the rest', () => {
+    expect(sentenceCase('facial tissue')).toBe('Facial tissue');
+    expect(sentenceCase('milk')).toBe('Milk');
+  });
+
+  it('handles empty input and a non-letter first character', () => {
+    expect(sentenceCase('')).toBe('');
+    expect(sentenceCase('2% milk')).toBe('2% milk');
+  });
+});
+
+describe('groupDisplay displayLabel', () => {
+  const cg = (over: Partial<CollapsedReceiptLine>): CollapsedReceiptLine => ({
+    key: 'k',
+    taxonomyVer: 1,
+    unit: 100,
+    count: 1,
+    total: 100,
+    ids: ['a'],
+    lines: [],
+    ...over,
+  });
+
+  it('sentence-cases the canonical for display, keeping the raw label for logic/aria', () => {
+    const d = groupDisplay(
+      cg({ prod: 'facial tissue', nm: 'Face Tissue' }),
+      true,
+    );
+    expect(d.displayLabel).toBe('Facial tissue');
+    expect(d.label).toBe('facial tissue'); // raw canonical: mapping identity + aria
+  });
+
+  it('shows a no-canonical line by its printed name, unchanged', () => {
+    const d = groupDisplay(cg({ prod: undefined, nm: 'MYSTERY ITEM' }), true);
+    expect(d.displayLabel).toBe('MYSTERY ITEM');
+  });
+
+  it('printed mode (read-only) shows the printed name, not the canonical', () => {
+    const d = groupDisplay(
+      cg({ prod: 'facial tissue', nm: 'Face Tissue' }),
+      false,
+    );
+    expect(d.displayLabel).toBe('Face Tissue');
+  });
+});
+
 describe('memberAmount', () => {
   const entry = (over: Partial<GroupMemberEntry> = {}): GroupMemberEntry => ({
     key: 'e',
     nm: 'Item',
     count: 1,
     unit: 448,
+    ids: ['e'],
     ...over,
   });
 

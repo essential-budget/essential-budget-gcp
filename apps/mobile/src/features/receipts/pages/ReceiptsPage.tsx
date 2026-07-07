@@ -70,7 +70,10 @@ import {
   segmentsFitUploadCaps,
   type PreparedReceipt,
   type CapturedReceiptImage,
+  type ReceiptCaptureSource,
 } from '../hooks/useReceiptCapture';
+import { createUploadPlaceholder } from '../utils/uploadPlaceholder';
+import type { Receipt } from '@my-eb-app/shared/schemas/budget-tracker';
 import { useReceiptFileDrop } from '../hooks/useReceiptFileDrop';
 import {
   buildReceiptUploadArgs,
@@ -388,6 +391,32 @@ const ReceiptsPage: React.FC = () => {
     }
   }, [sharing.settings]);
 
+  // Instant "Reading receipt…" placeholders (IP1-IP7): synthetic pst:'P'
+  // receipts shown the moment an image is picked, BEFORE the upload POST is
+  // sent, so the feedback never waits on the backend. Held HERE (not in
+  // useReceipts) so a concurrent SSE-driven refetchLoaded cannot wipe an
+  // in-flight upload's card (IP2). Each is dropped on handoff to the real 201
+  // row (IP4) or on upload error (IP5). Rendered ABOVE the useReceipts rows.
+  const [uploadingPlaceholders, setUploadingPlaceholders] = useState<Receipt[]>(
+    [],
+  );
+  const placeholderCounter = useRef(0);
+  const addUploadingPlaceholder = useCallback(
+    (src: ReceiptCaptureSource): string => {
+      const placeholder = createUploadPlaceholder(
+        placeholderCounter.current++,
+        budgetId,
+        src,
+      );
+      setUploadingPlaceholders((prev) => [placeholder, ...prev]);
+      return placeholder.id;
+    },
+    [budgetId],
+  );
+  const removeUploadingPlaceholder = useCallback((tempId: string) => {
+    setUploadingPlaceholders((prev) => prev.filter((p) => p.id !== tempId));
+  }, []);
+
   const uploadAll = useCallback(
     async (prepared: PreparedReceipt[]) => {
       if (prepared.length === 0) return;
@@ -400,6 +429,9 @@ const ReceiptsPage: React.FC = () => {
       for (const receipt of prepared) {
         const args = buildReceiptUploadArgs(receipt);
         if (!args) continue;
+        // IP1: show the "Reading receipt…" card NOW, before the POST is sent -
+        // the feedback never waits on the network.
+        const tempId = addUploadingPlaceholder(receipt.src);
         await request(
           (opts) =>
             receiptApiService
@@ -417,12 +449,14 @@ const ReceiptsPage: React.FC = () => {
                 if (response.duplicateWarning) duplicates += 1;
                 pendingUploads.current.add(response.receipt.id);
                 if (single) autoOpenScanId.current = response.receipt.id;
-                // Instant processing row (Track 2, D12): the 201 returns the
-                // real persisted receipt (pst 'P'), so show it NOW rather than
-                // after the receipt.created SSE round-trip. This .then fires
-                // at HTTP time, before awaitSSEConfirmation gates the outer
-                // promise. Held near-duplicates are excluded from the main
-                // list, so they are never inserted.
+                // IP4 atomic handoff: in ONE batched update drop the temp
+                // placeholder AND insert the real persisted receipt (pst 'P',
+                // Track 2 D12) the 201 returned. Both render the same "Reading
+                // receipt…" card, so the swap is invisible - no gap, no lasting
+                // duplicate. Held near-duplicates are excluded from the main
+                // list, so their placeholder is just removed (keep the !held
+                // guard).
+                removeUploadingPlaceholder(tempId);
                 if (!response.held) insertReceipt(response.receipt);
                 return response;
               }),
@@ -433,7 +467,11 @@ const ReceiptsPage: React.FC = () => {
             // A free user can race past the cap mid multi-select: route the
             // scan-cap 429 to the paywall, everything else to a toast.
             showErrorToast: false,
-            onError: handleScanError,
+            // IP5 rollback: drop the placeholder, then route the error.
+            onError: (error) => {
+              removeUploadingPlaceholder(tempId);
+              handleScanError(error);
+            },
           },
         );
       }
@@ -458,6 +496,8 @@ const ReceiptsPage: React.FC = () => {
       handleScanError,
       maybePromptShare,
       insertReceipt,
+      addUploadingPlaceholder,
+      removeUploadingPlaceholder,
     ],
   );
 
@@ -508,6 +548,9 @@ const ReceiptsPage: React.FC = () => {
         return;
       }
       const [first, ...rest] = segments;
+      // IP1: instant "Reading receipt…" card before the POST is sent. A long
+      // receipt is always a camera capture.
+      const tempId = addUploadingPlaceholder('camera');
       const result = await request(
         (opts) =>
           receiptApiService
@@ -523,8 +566,11 @@ const ReceiptsPage: React.FC = () => {
               pendingUploads.current.add(response.receipt.id);
               // A long receipt is one scan: auto-open it when the parse lands.
               autoOpenScanId.current = response.receipt.id;
-              // Instant processing row (Track 2, D12): same HTTP-time insert
-              // as uploadAll - the 'P' card shows the moment the 201 lands.
+              // IP4 atomic handoff: drop the placeholder AND insert the real
+              // 'P' row the 201 returned in one batched update (same as
+              // uploadAll). Held rows are excluded from the list, so only the
+              // placeholder is removed.
+              removeUploadingPlaceholder(tempId);
               if (!response.held) insertReceipt(response.receipt);
               return response;
             }),
@@ -532,7 +578,11 @@ const ReceiptsPage: React.FC = () => {
           context: 'upload long receipt',
           awaitSSEConfirmation: true,
           showErrorToast: false,
-          onError: handleScanError,
+          // IP5 rollback: drop the placeholder, then route the error.
+          onError: (error) => {
+            removeUploadingPlaceholder(tempId);
+            handleScanError(error);
+          },
         },
       );
       // Only confirm on success - a long receipt is one scan, so the cap 429
@@ -555,6 +605,8 @@ const ReceiptsPage: React.FC = () => {
       handleScanError,
       maybePromptShare,
       insertReceipt,
+      addUploadingPlaceholder,
+      removeUploadingPlaceholder,
     ],
   );
 
@@ -807,14 +859,21 @@ const ReceiptsPage: React.FC = () => {
           </div>
         )}
 
-        {receipts.length === 0 && isLoading ? (
+        {/* An in-flight instant placeholder counts as content: it must show
+            even before the first real row exists, so the loading/empty/error
+            branches only apply when BOTH lists are empty (IP2). */}
+        {receipts.length === 0 &&
+        uploadingPlaceholders.length === 0 &&
+        isLoading ? (
           // The initial page-0 fetch: without this branch the page rendered an
           // empty IonList (no rows, no spinner, no empty-state) for the whole
           // load window, which read as "the list does not render".
           <div className="receipts-list-loading" data-testid="receipts-loading">
             <IonSpinner />
           </div>
-        ) : receipts.length === 0 && error ? (
+        ) : receipts.length === 0 &&
+          uploadingPlaceholders.length === 0 &&
+          error ? (
           <div className="receipts-list-error" data-testid="receipts-error">
             <IonNote color="danger">{error}</IonNote>
             <IonButton
@@ -825,7 +884,7 @@ const ReceiptsPage: React.FC = () => {
               Try again
             </IonButton>
           </div>
-        ) : receipts.length === 0 ? (
+        ) : receipts.length === 0 && uploadingPlaceholders.length === 0 ? (
           <EmptyListMessage
             listName="Receipts"
             title={
@@ -847,6 +906,16 @@ const ReceiptsPage: React.FC = () => {
           />
         ) : (
           <IonList data-testid="receipts-list">
+            {/* Instant "Reading receipt…" placeholders (IP1-IP3), newest first,
+                rendered ABOVE the real rows. They carry no real receipt to open,
+                so their chevron is inert. */}
+            {uploadingPlaceholders.map((placeholder) => (
+              <ReceiptListItem
+                key={placeholder.id}
+                receipt={placeholder}
+                onClick={() => {}}
+              />
+            ))}
             {receipts.map((receipt) => (
               <ReceiptListItem
                 key={receipt.id}

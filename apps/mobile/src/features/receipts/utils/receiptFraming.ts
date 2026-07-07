@@ -50,7 +50,12 @@ export function analyzeReceiptFraming(
   frame: Frame,
   options: FramingOptions = {},
 ): FramingResult {
-  const tooFar = options.tooFar ?? 0.5;
+  // A third of the frame width is plenty, not half: the capture is downscaled to
+  // 1600px on the longest edge at upload, and a portrait receipt in a (usually
+  // landscape) camera frame fills the HEIGHT at only ~a third of the width, so
+  // demanding half nudged the user so close the receipt's top/bottom clipped out
+  // of frame. Advisory only - this never gates the shutter.
+  const tooFar = options.tooFar ?? 0.3;
   const minContrast = options.minContrast ?? 45;
   const marginFraction = options.marginFraction ?? 0.04;
   const sampleRows = options.sampleRows ?? 7;

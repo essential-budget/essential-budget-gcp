@@ -760,7 +760,10 @@ it('orders products alphabetically in the needs-mapping list and the cards', () 
   // alike (each product carries its own picker; there is no bulk select).
   const maps = screen
     .getAllByLabelText(/^Map /)
-    .map((el) => el.getAttribute('aria-label'));
+    .map((el) => el.getAttribute('aria-label'))
+    // The card header's edit-only "Map all" picker also matches /^Map /; it is
+    // the bulk action (D4), not a per-product picker, so exclude it here.
+    .filter((l) => l !== 'Map all remaining products');
   expect(maps).toEqual([
     'Map apple',
     'Map bread',
@@ -1377,7 +1380,10 @@ it('collapses duplicate products in the needs-mapping checklist and maps the gro
   // One row per product, not per copy: 2 Map pickers for 3 lines.
   const maps = screen
     .getAllByLabelText(/^Map /)
-    .map((el) => el.getAttribute('aria-label'));
+    .map((el) => el.getAttribute('aria-label'))
+    // The card header's edit-only "Map all" picker also matches /^Map /; it is
+    // the bulk action (D4), not a per-product picker, so exclude it here.
+    .filter((l) => l !== 'Map all remaining products');
   expect(maps).toEqual(['Map avocado', 'Map carrots']);
   // Mapping the collapsed avocado row drafts that product's rule a single time.
   fireEvent.change(screen.getByLabelText('Map avocado'), {
@@ -1505,8 +1511,9 @@ it('editing=false renders the split read-only without mapping pickers', () => {
   expect(screen.queryByTestId('change-event-i-9')).toBeNull();
   expect(screen.queryByLabelText(/^Move /)).toBeNull();
   // The unmapped product still shows: as the unified card's Unmapped-chipped
-  // row, so the user can see what remains to be mapped without edit mode.
-  expect(screen.getByText('eggs')).toBeTruthy();
+  // row (canonical shown sentence-cased), so the user can see what remains to
+  // be mapped without edit mode.
+  expect(screen.getByText('Eggs')).toBeTruthy();
   expect(screen.getByTestId('chip-unmapped-n-1').textContent).toBe('Unmapped');
 });
 
@@ -1828,7 +1835,9 @@ it('groups same-canonical lines under one canonical row whose Move moves both', 
     'Move facial tissue to a different item',
   );
   const card = screen.getByTestId('bucket-i-9').textContent ?? '';
-  expect(card).toContain('facial tissue');
+  // Canonical row header shown sentence-cased; the printed member lines keep
+  // their original casing.
+  expect(card).toContain('Facial tissue');
   expect(card).toContain('Face Tissue');
   expect(card).toContain('Great Value 250 Family Facial Tissue');
 
@@ -1869,4 +1878,53 @@ it('groups same-canonical unmapped lines under one checklist row (one Map picker
   // One row for the canonical: a single Map picker moves BOTH underlying lines
   // together (the rule is per canonical product).
   expect(screen.getAllByLabelText(/^Map facial/)).toHaveLength(1);
+});
+
+// ---------------------------------------------------------------------------
+// "Map all" (D4): the header bulk picker drafts one rule per unique unmapped
+// canonical, pointed at the chosen Item, without touching already-mapped ones.
+// ---------------------------------------------------------------------------
+
+it('"Map all" drafts one rule per UNIQUE unmapped canonical, leaving mapped products untouched', async () => {
+  setProposal({
+    receiptId: 'r-1',
+    buckets: [
+      {
+        itemId: 'i-9',
+        itemNm: 'Groceries',
+        trk: true,
+        event: juneEvent,
+        events: [juneEvent],
+        lines: [
+          { id: 'm-1', nm: 'MILK', prod: 'milk', taxonomyVer: 4, tot: 399 },
+        ],
+        prodSub: 399,
+        fee: { label: 'Receipt taxes/fees', amt: 0 },
+        amt: 399,
+      },
+    ],
+    needsMapping: [
+      { id: 'e-1', nm: 'EGGS', prod: 'eggs', taxonomyVer: 4, tot: 250 },
+      { id: 'b-1', nm: 'Beans', prod: 'beans', taxonomyVer: 4, tot: 228 },
+      // A duplicate of the beans canonical: "Map all" must draft it ONCE.
+      { id: 'b-2', nm: 'Beans', prod: 'beans', taxonomyVer: 4, tot: 228 },
+    ],
+    totals: { attributed: 399 },
+    canConfirm: false,
+  });
+  renderAssoc();
+
+  fireEvent.change(screen.getByLabelText('Map all remaining products'), {
+    target: { value: 'i-9' },
+  });
+  // One draft per UNIQUE unmapped canonical (eggs, then beans once), each
+  // pointed at the chosen item; the already-mapped milk is NOT re-drafted.
+  await waitFor(() =>
+    expect(mockReload).toHaveBeenCalledWith([
+      { prod: 'eggs', taxonomyVer: 4, itemId: 'i-9', src: 'M' },
+      { prod: 'beans', taxonomyVer: 4, itemId: 'i-9', src: 'M' },
+    ]),
+  );
+  // Drafts only: nothing persists until the page's Save.
+  expect(mockSetMany).not.toHaveBeenCalled();
 });

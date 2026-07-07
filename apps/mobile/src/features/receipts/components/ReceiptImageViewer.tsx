@@ -24,7 +24,7 @@ interface ReceiptImageViewerProps {
 }
 
 const ReceiptImageViewer: React.FC<ReceiptImageViewerProps> = ({ urls }) => {
-  const { showFullscreen } = useFullscreenOverlay();
+  const { showFullscreen, hideFullscreen } = useFullscreenOverlay();
   const wrapRef = useRef<HTMLDivElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
   // The segment currently snapped into view (drives the dots + counter),
@@ -48,6 +48,7 @@ const ReceiptImageViewer: React.FC<ReceiptImageViewerProps> = ({ urls }) => {
         src={url}
         alt="Receipt"
         testId="receipt-fullscreen-zoom"
+        onSwipeDown={hideFullscreen}
       />,
       wrapRef.current,
     );
