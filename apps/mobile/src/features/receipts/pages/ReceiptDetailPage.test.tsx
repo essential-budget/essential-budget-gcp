@@ -340,8 +340,8 @@ it('refreshes the split after a line-item save so mapped badges stay mapped', as
   // A line edit (e.g. toggling Ded) regenerates the receipt's line rows
   // server-side (new ids), staling the proposal's line-id -> Item join. When
   // the split is already settled, commit() does NOT reload, so the page must
-  // refresh it explicitly - otherwise every mapped badge drops to "Unmapped"
-  // until a manual refresh.
+  // refresh it explicitly - otherwise every mapped "-> Item" badge disappears
+  // (rows reading as unmapped) until a manual refresh.
   setState({
     fieldsDirty: true,
     assoc: {
@@ -630,6 +630,27 @@ it('starts read-only; the toolbar pencil enables edit mode for both children', a
   expect(
     screen.getByTestId('receipt-detail-delete').hasAttribute('disabled'),
   ).toBe(true);
+});
+
+it('the header subtitle reads "Review Receipt", then "Edit Receipt" in edit mode', async () => {
+  render(<ReceiptDetailPage />);
+  await screen.findByTestId('receipt-detail-edit');
+  // Read-only: the header context chip frames the page as a review.
+  expect(mockSetConfig).toHaveBeenCalledWith(
+    expect.objectContaining({
+      featureName: 'Receipts',
+      contextName: 'Review Receipt',
+    }),
+  );
+
+  // The pencil flips the page into edit mode; the subtitle follows suit.
+  fireEvent.click(screen.getByTestId('receipt-detail-edit'));
+  expect(mockSetConfig).toHaveBeenCalledWith(
+    expect.objectContaining({
+      featureName: 'Receipts',
+      contextName: 'Edit Receipt',
+    }),
+  );
 });
 
 it('the toolbar X cancels edit mode, reverting the fields and resetting the split', async () => {

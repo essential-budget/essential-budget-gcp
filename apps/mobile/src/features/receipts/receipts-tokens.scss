@@ -46,6 +46,13 @@ $r-border-color: var(--ion-color-step-100, rgba(0, 0, 0, 0.08));
 // Receipts panel and the mode segment now match it instead of stretching).
 $r-column: 720px;
 
+// The line-items card's shared Product | Price | Ded grid. The Price/Ded tracks
+// are REM, not em, on purpose: the column header (eyebrow-sized), the member
+// rows (sub-sized), and the group heads (default-sized) all render this grid, so
+// em widths would resolve against each row's own font-size and drift the columns
+// out of alignment. One rem-based token keeps every row's columns pixel-identical.
+$r-line-items-grid: minmax(0, 1fr) 6rem 3rem;
+
 // Semantic color story --------------------------------------------------------
 // Price direction: up = more expensive = danger, down = cheaper = success.
 // Charts read the same Ionic tokens at runtime, so SCSS and D3 stay in lockstep.

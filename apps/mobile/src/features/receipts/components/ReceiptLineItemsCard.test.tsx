@@ -3,8 +3,9 @@
  *
  * VIEW mode: mandatory alphabetical canonical ordering (D14b, against a
  * shuffled fixture), rows never leaving the list when mapped (D15), the
- * collapsed quantity note + printed-name sublines, the Unmapped / Deductible /
- * Reduction chips, the header counts line (D4), and the deductible footer (D5).
+ * collapsed quantity note + printed-name sublines, the Deductible / Reduction
+ * chips (an unmapped product shows no badge), the header counts line (D4), and
+ * the deductible footer (D5).
  *
  * EDIT mode (the Track 3 fold): the per-group Map picker (value = the current
  * item, placeholder "Map"), the per-line name / price / Deductible controls
@@ -202,12 +203,14 @@ it('renders every group alphabetically by canonical, reductions last (D14b)', ()
   ]);
 });
 
-it('keeps mapped groups in the list with a "-> Item" chip; unmapped get a muted chip (D15)', () => {
+it('keeps mapped groups in the list with a "-> Item" chip; unmapped groups show no badge (D15)', () => {
   renderCard();
   expect(screen.getByTestId('chip-mapped-m1').textContent).toBe('→ Groceries');
   expect(screen.getByTestId('chip-mapped-t1').textContent).toBe('→ Household');
-  expect(screen.getByTestId('chip-unmapped-a1').textContent).toBe('Unmapped');
-  expect(screen.getByTestId('chip-unmapped-u1').textContent).toBe('Unmapped');
+  // Unmapped products keep their row (D15) but carry no badge.
+  expect(screen.getByTestId('line-group-a1')).toBeTruthy();
+  expect(screen.queryByTestId('chip-unmapped-a1')).toBeNull();
+  expect(screen.queryByTestId('chip-unmapped-u1')).toBeNull();
   // No mapping controls exist in view mode (status only): no select, no
   // checkbox, no name/price inputs.
   expect(screen.queryByRole('combobox')).toBeNull();

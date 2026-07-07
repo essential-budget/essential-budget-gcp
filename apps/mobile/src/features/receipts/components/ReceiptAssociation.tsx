@@ -43,7 +43,14 @@ import React, {
   useMemo,
   useState,
 } from 'react';
-import { IonButton, IonNote, IonSelect, IonSelectOption } from '@ionic/react';
+import {
+  IonButton,
+  IonIcon,
+  IonNote,
+  IonSelect,
+  IonSelectOption,
+} from '@ionic/react';
+import { chevronDownOutline, chevronForwardOutline } from 'ionicons/icons';
 import type {
   AssociationEventChoice,
   ProposedBucket,
@@ -287,6 +294,20 @@ const ReceiptAssociation = forwardRef<
     >({});
     // The bucket whose event picker is open (null = closed).
     const [pickerItemId, setPickerItemId] = useState<string | null>(null);
+    // Bucket cards open COLLAPSED (head + total only): this set holds the itemIds
+    // the user has expanded to reveal the line detail. Empty = every card
+    // collapsed, so the split reads as a short summary until a card is opened.
+    const [expandedBuckets, setExpandedBuckets] = useState<ReadonlySet<string>>(
+      () => new Set(),
+    );
+    const toggleBucket = useCallback((itemId: string) => {
+      setExpandedBuckets((prev) => {
+        const next = new Set(prev);
+        if (next.has(itemId)) next.delete(itemId);
+        else next.add(itemId);
+        return next;
+      });
+    }, []);
     // The page edit-mode's DRAFT mapping picks, keyed per canonical. Nothing
     // persists until the page's Save: the preview refetches with these overlaid
     // server-side, commit() saves them through the atomic bulk endpoint, and
@@ -756,6 +777,7 @@ const ReceiptAssociation = forwardRef<
 
         {orderedBuckets.map((b) => {
           const ev = effectiveEvent(b);
+          const isExpanded = expandedBuckets.has(b.itemId);
           return (
             <div
               key={b.itemId}
@@ -763,30 +785,50 @@ const ReceiptAssociation = forwardRef<
               data-testid={`bucket-${b.itemId}`}
             >
               <div className="receipt-association__card-head">
-                <span className="receipt-association__card-item">
-                  {b.itemNm}
-                  {(proposal.resolvedItemIds ?? []).includes(b.itemId) && (
-                    /* This Item's amount from the receipt sits in a completed
-                       event: the badge names exactly which part of the split
-                       the filed-to-History lock is about. */
-                    <span
-                      className="receipt-association__filed-chip"
-                      data-testid={`filed-badge-${b.itemId}`}
-                    >
-                      Filed to History
-                    </span>
-                  )}
-                </span>
+                <button
+                  type="button"
+                  className="receipt-association__card-toggle"
+                  aria-expanded={isExpanded}
+                  aria-label={`${isExpanded ? 'Collapse' : 'Expand'} ${
+                    b.itemNm
+                  }`}
+                  data-testid={`bucket-toggle-${b.itemId}`}
+                  onClick={() => toggleBucket(b.itemId)}
+                >
+                  <IonIcon
+                    aria-hidden="true"
+                    className="receipt-association__card-caret"
+                    icon={
+                      isExpanded ? chevronDownOutline : chevronForwardOutline
+                    }
+                  />
+                  <span className="receipt-association__card-item">
+                    {b.itemNm}
+                    {(proposal.resolvedItemIds ?? []).includes(b.itemId) && (
+                      /* This Item's amount from the receipt sits in a completed
+                         event: the badge names exactly which part of the split
+                         the filed-to-History lock is about. */
+                      <span
+                        className="receipt-association__filed-chip"
+                        data-testid={`filed-badge-${b.itemId}`}
+                      >
+                        Filed to History
+                      </span>
+                    )}
+                  </span>
+                </button>
                 <div className="receipt-association__card-event">
                   <span data-testid={`bucket-event-${b.itemId}`}>
-                    {/* Three honest states when no event is selected: the
-                        item has no open events at all (dead end until one
-                        exists); no open event covers the receipt's date
-                        (NAMED, so "this date" never reads as "today" -
-                        Change can target any open event); or the receipt
-                        has no date to match against. */}
+                    {/* A chosen event shows its DUE DATE, not its display label:
+                        the label is "{item} ({n})", so next to the card's item
+                        title it read as a duplicate ("Groceries  Groceries (6)").
+                        Three honest states when no event is selected: the item
+                        has no open events at all (dead end until one exists); no
+                        open event covers the receipt's date (NAMED, so "this
+                        date" never reads as "today" - Change can target any open
+                        event); or the receipt has no date to match against. */}
                     {ev
-                      ? ev.label || ev.dueOn
+                      ? DateUtils.formatDate(DateUtils.toDateAtNoon(ev.dueOn))
                       : b.events.length === 0
                         ? 'No open events for this item'
                         : proposal.receiptDateIso
@@ -807,72 +849,82 @@ const ReceiptAssociation = forwardRef<
                   )}
                 </div>
               </div>
-              {collapseReceiptLines(
-                [...b.lines].sort(byLineName),
-                collapseMode,
-              ).map((g) => {
-                const d = groupDisplay(g, canEdit);
-                return (
-                  <React.Fragment key={g.key}>
-                    <div className="receipt-association__line">
-                      <span className="receipt-association__line-name">
-                        {d.displayLabel}
-                        {!d.showMembers && g.count > 1 && g.unit !== null && (
-                          <span className="receipt-association__line-qty">
-                            {`${g.count} × ${formatCents(g.unit)}`}
+              {isExpanded && (
+                <>
+                  {collapseReceiptLines(
+                    [...b.lines].sort(byLineName),
+                    collapseMode,
+                  ).map((g) => {
+                    const d = groupDisplay(g, canEdit);
+                    return (
+                      <React.Fragment key={g.key}>
+                        <div className="receipt-association__line">
+                          <span className="receipt-association__line-name">
+                            {d.displayLabel}
+                            {!d.showMembers &&
+                              g.count > 1 &&
+                              g.unit !== null && (
+                                <span className="receipt-association__line-qty">
+                                  {`${g.count} × ${formatCents(g.unit)}`}
+                                </span>
+                              )}
                           </span>
-                        )}
-                      </span>
-                      <span className="receipt-association__line-end">
-                        <span>{formatCents(g.total)}</span>
-                        {/* Re-map this PRODUCT to a different budget item (not
+                          <span className="receipt-association__line-end">
+                            <span>{formatCents(g.total)}</span>
+                            {/* Re-map this PRODUCT to a different budget item (not
                           just a different event). The rule is per-product, so
                           the dropdown sits on the canonical group row and moves
                           every member line together; the current item is
                           excluded from the choices. */}
-                        {canEdit && g.prod && (
-                          <IonSelect
-                            className="receipt-association__move"
-                            aria-label={`Move ${d.label} to a different item`}
-                            placeholder="Move to..."
-                            value={null}
-                            disabled={mapBusy}
-                            onIonChange={(e) => {
-                              const itemId = e.detail.value as string;
-                              if (itemId && g.prod) {
-                                void handleMap(g.prod, g.taxonomyVer, itemId);
-                              }
-                            }}
-                          >
-                            {itemPickerOptions(b.itemId)}
-                          </IonSelect>
-                        )}
-                      </span>
-                    </div>
-                    {d.showMembers &&
-                      d.entries.map((e) => (
-                        <div
-                          key={e.key}
-                          className="receipt-association__subline"
-                        >
-                          <span>{e.nm}</span>
-                          <span>{memberAmount(e)}</span>
+                            {canEdit && g.prod && (
+                              <IonSelect
+                                className="receipt-association__move"
+                                aria-label={`Move ${d.label} to a different item`}
+                                placeholder="Move"
+                                value={null}
+                                disabled={mapBusy}
+                                onIonChange={(e) => {
+                                  const itemId = e.detail.value as string;
+                                  if (itemId && g.prod) {
+                                    void handleMap(
+                                      g.prod,
+                                      g.taxonomyVer,
+                                      itemId,
+                                    );
+                                  }
+                                }}
+                              >
+                                {itemPickerOptions(b.itemId)}
+                              </IonSelect>
+                            )}
+                          </span>
                         </div>
-                      ))}
-                  </React.Fragment>
-                );
-              })}
-              <div className="receipt-association__fee">
-                <span>{b.fee.label}</span>
-                <span>{formatCents(b.fee.amt)}</span>
-              </div>
+                        {d.showMembers &&
+                          d.entries.map((e) => (
+                            <div
+                              key={e.key}
+                              className="receipt-association__subline"
+                            >
+                              <span>{e.nm}</span>
+                              <span>{memberAmount(e)}</span>
+                            </div>
+                          ))}
+                      </React.Fragment>
+                    );
+                  })}
+                  <div className="receipt-association__fee">
+                    <span>{b.fee.label}</span>
+                    <span>{formatCents(b.fee.amt)}</span>
+                  </div>
+                </>
+              )}
               <div className="receipt-association__card-total">
                 <span>Total</span>
                 <span data-testid={`bucket-total-${b.itemId}`}>
                   {formatCents(b.amt)}
                 </span>
               </div>
-              {!b.trk && (
+              {isExpanded && !b.trk && (
                 <IonNote
                   className="receipt-association__track-note"
                   data-testid={`track-note-${b.itemId}`}

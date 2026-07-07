@@ -100,6 +100,7 @@ vi.mock('@/core/hooks/useAppToast', () => ({
 }));
 vi.mock('@ionic/react', () => ({
   IonSpinner: (p: any) => <div data-testid={p['data-testid'] ?? 'spinner'} />,
+  IonIcon: (p: any) => <span className={p.className} aria-hidden="true" />,
   IonButton: ({ children, disabled, onClick, ...rest }: any) => (
     <button
       disabled={disabled}
@@ -138,6 +139,7 @@ vi.mock('@ionic/react', () => ({
     <select
       aria-label={rest['aria-label']}
       data-testid={rest['data-testid']}
+      data-placeholder={rest.placeholder ?? ''}
       disabled={rest.disabled}
       onChange={(e) => onIonChange?.({ detail: { value: e.target.value } })}
     >
@@ -231,6 +233,14 @@ const julyEvent = {
   dueOn: '2026-07-01',
   label: 'July groceries',
 };
+// The card head shows a chosen event by its DUE DATE (the label repeats the item
+// name), so these are what the June/July fixtures render to in a bucket head.
+const juneEventDate = DateUtils.formatDate(
+  DateUtils.toDateAtNoon('2026-06-01'),
+);
+const julyEventDate = DateUtils.formatDate(
+  DateUtils.toDateAtNoon('2026-07-01'),
+);
 
 // A receipt DETAIL line (what the page lifts out of the review body) for the
 // unified line-items card; the proposal's ProposedLine rows only carry the
@@ -295,6 +305,15 @@ function renderAssoc(props: Record<string, any> = {}) {
       {...props}
     />,
   );
+}
+
+// Bucket cards render collapsed by default (head + total only). Click every
+// bucket's chevron toggle to reveal the line detail (Move pickers, member rows,
+// fee) a test needs to read or act on.
+function expandAllBuckets() {
+  screen
+    .queryAllByTestId(/^bucket-toggle-/)
+    .forEach((toggle) => fireEvent.click(toggle));
 }
 
 beforeEach(() => {
@@ -420,9 +439,10 @@ it('joins the proposal mapping into the card: mapped chips carry the bucket item
   );
   // View mode: the card leads the column with every product - the mapped one
   // keeps its row (D15) with the bucket's item name on the chip, the unmapped
-  // one carries the muted chip.
+  // one keeps its row too (D15) but shows no badge.
   expect(screen.getByTestId('chip-mapped-l-1').textContent).toBe('→ Groceries');
-  expect(screen.getByTestId('chip-unmapped-n-1').textContent).toBe('Unmapped');
+  expect(screen.getByTestId('line-group-n-1')).toBeTruthy();
+  expect(screen.queryByTestId('chip-unmapped-n-1')).toBeNull();
 });
 
 it('forwards a card line edit (Deductible) to onEditLine (DF3)', () => {
@@ -552,9 +572,10 @@ it('renders an event-grouped card with lines, fee, total, and the missing-event 
     canConfirm: false,
   });
   render(<ReceiptAssociation budgetId="b-1" receiptId="r-1" />);
+  expandAllBuckets();
   const card = screen.getByTestId('bucket-i-9');
   expect(card.textContent).toContain('Groceries');
-  expect(card.textContent).toContain('June groceries');
+  expect(card.textContent).toContain(juneEventDate);
   expect(card.textContent).toContain('MILK');
   expect(card.textContent).toContain('Receipt taxes/fees');
   expect(screen.getByTestId('bucket-total-i-9').textContent).toBe('$4.29');
@@ -578,6 +599,59 @@ it('renders an event-grouped card with lines, fee, total, and the missing-event 
   expect(screen.getByTestId('track-note-i-9')).toBeTruthy();
   expect(screen.queryByTestId('track-note-i-8')).toBeNull();
   expect(screen.queryByTestId('tracking-note')).toBeNull();
+});
+
+it('renders bucket cards collapsed by default; the chevron toggles the line detail', () => {
+  setProposal({
+    receiptId: 'r-1',
+    buckets: [
+      {
+        itemId: 'i-9',
+        itemNm: 'Groceries',
+        trk: false,
+        event: juneEvent,
+        events: [juneEvent],
+        lines: [
+          { id: 'l-1', nm: 'MILK', prod: 'milk', taxonomyVer: 4, tot: 399 },
+        ],
+        prodSub: 399,
+        fee: { label: 'Receipt taxes/fees', amt: 30 },
+        amt: 429,
+      },
+    ],
+    needsMapping: [],
+    totals: { attributed: 429 },
+    canConfirm: true,
+  });
+  render(<ReceiptAssociation budgetId="b-1" receiptId="r-1" />);
+
+  // Collapsed by default: the head + total read as a summary, but the line
+  // detail (member rows, the Move picker, the fee, the tracking note) stays
+  // hidden until the card is opened.
+  const toggle = screen.getByTestId('bucket-toggle-i-9');
+  expect(toggle.getAttribute('aria-expanded')).toBe('false');
+  expect(screen.getByTestId('bucket-total-i-9').textContent).toBe('$4.29');
+  expect(screen.getByTestId('bucket-i-9').textContent).not.toContain('MILK');
+  expect(screen.queryByLabelText('Move milk to a different item')).toBeNull();
+  expect(screen.queryByTestId('track-note-i-9')).toBeNull();
+
+  // The chevron opens it: the line detail appears and aria-expanded flips. The
+  // re-map picker is labeled "Move" (not "Move to...").
+  fireEvent.click(toggle);
+  expect(
+    screen.getByTestId('bucket-toggle-i-9').getAttribute('aria-expanded'),
+  ).toBe('true');
+  expect(screen.getByTestId('bucket-i-9').textContent).toContain('MILK');
+  const move = screen.getByLabelText('Move milk to a different item');
+  expect(move.getAttribute('data-placeholder')).toBe('Move');
+  expect(screen.getByTestId('track-note-i-9')).toBeTruthy();
+
+  // Clicking the chevron again collapses it back.
+  fireEvent.click(screen.getByTestId('bucket-toggle-i-9'));
+  expect(
+    screen.getByTestId('bucket-toggle-i-9').getAttribute('aria-expanded'),
+  ).toBe('false');
+  expect(screen.queryByLabelText('Move milk to a different item')).toBeNull();
 });
 
 it('names the receipt date when open events exist but none covers it', () => {
@@ -669,7 +743,8 @@ it('re-maps a bucket product to a different budget item', async () => {
     canConfirm: true,
   });
   render(<ReceiptAssociation budgetId="b-1" receiptId="r-1" />);
-  // The mapped MILK line offers a "Move to..." select that excludes its current
+  expandAllBuckets();
+  // The mapped MILK line offers a "Move" select that excludes its current
   // item (Groceries) and re-maps it to another (Gifts), then refetches the split.
   fireEvent.change(screen.getByLabelText('Move milk to a different item'), {
     target: { value: 'i-8' },
@@ -682,7 +757,7 @@ it('re-maps a bucket product to a different budget item', async () => {
   expect(mockSetAlways).not.toHaveBeenCalled();
 });
 
-it('"Move to" excludes the current item and notes when a pick turns tracking on', () => {
+it('"Move" excludes the current item and notes when a pick turns tracking on', () => {
   setProposal({
     receiptId: 'r-1',
     buckets: [
@@ -705,6 +780,7 @@ it('"Move to" excludes the current item and notes when a pick turns tracking on'
     canConfirm: true,
   });
   render(<ReceiptAssociation budgetId="b-1" receiptId="r-1" />);
+  expandAllBuckets();
   const select = screen.getByLabelText(
     'Move milk to a different item',
   ) as HTMLSelectElement;
@@ -755,6 +831,7 @@ it('orders products alphabetically in the needs-mapping list and the cards', () 
     canConfirm: false,
   });
   renderAssoc();
+  expandAllBuckets();
   // The card renders one Map picker per product, alphabetical by the canonical
   // (the mapping identity), regardless of receipt order - mapped and unmapped
   // alike (each product carries its own picker; there is no bulk select).
@@ -964,7 +1041,7 @@ it('re-targets a card to a chosen event and sends the override on Confirm (5c)',
 
   // The card shows its default event; open the picker from the card header.
   expect(screen.getByTestId('bucket-event-i-9').textContent).toContain(
-    'June groceries',
+    juneEventDate,
   );
   fireEvent.click(screen.getByTestId('change-event-i-9'));
   // Picker is handed the bucket's item, default, and current selection.
@@ -976,7 +1053,7 @@ it('re-targets a card to a chosen event and sends the override on Confirm (5c)',
   fireEvent.click(screen.getByTestId('pick-s-1-2'));
   expect(screen.queryByTestId('event-picker')).toBeNull();
   expect(screen.getByTestId('bucket-event-i-9').textContent).toContain(
-    'July groceries',
+    julyEventDate,
   );
 
   // Commit carries the chosen override.
@@ -1016,7 +1093,7 @@ it('closing the picker without choosing leaves the card on its default (5c)', ()
   fireEvent.click(screen.getByTestId('picker-close'));
   expect(screen.queryByTestId('event-picker')).toBeNull();
   expect(screen.getByTestId('bucket-event-i-9').textContent).toContain(
-    'June groceries',
+    juneEventDate,
   );
 });
 
@@ -1045,7 +1122,7 @@ it('pre-selects the target event on the owning bucket and confirms toward it (sl
   // ...but the scan came from the July event, so that is pre-targeted.
   const { ref } = renderWithHandle({ targetEvent: { schId: 's-1', pos: 2 } });
   expect(screen.getByTestId('bucket-event-i-9').textContent).toContain(
-    'July groceries',
+    julyEventDate,
   );
   await act(async () => {
     await ref.current!.commit();
@@ -1082,7 +1159,7 @@ it('makes a no-default bucket confirmable when the target fills it (slice 8)', a
   });
   // The pre-target fills the bucket, so the card shows it and the split commits.
   expect(screen.getByTestId('bucket-event-i-9').textContent).toContain(
-    'July groceries',
+    julyEventDate,
   );
   expect(getState()?.canCommit).toBe(true);
   expect(screen.queryByTestId('confirm-reason')).toBeNull();
@@ -1119,7 +1196,7 @@ it('leaves a bucket on its default when the target is not one of its events (sli
     />,
   );
   expect(screen.getByTestId('bucket-event-i-9').textContent).toContain(
-    'June groceries',
+    juneEventDate,
   );
 });
 
@@ -1291,7 +1368,7 @@ it('lets a bucket with no default event become confirmable via the picker (5c)',
 
   // The bucket now has an event -> the split is committable and sends the override.
   expect(screen.getByTestId('bucket-event-i-9').textContent).toContain(
-    'June groceries',
+    juneEventDate,
   );
   expect(getState()?.canCommit).toBe(true);
   await act(async () => {
@@ -1355,6 +1432,7 @@ it('collapses duplicate card lines into one row with a quantity and the summed t
     canConfirm: true,
   });
   render(<ReceiptAssociation budgetId="b-1" receiptId="r-1" />);
+  expandAllBuckets();
   const text = screen.getByTestId('bucket-i-9').textContent ?? '';
   // The two identical avocado lines collapse to ONE row...
   expect((text.match(/Organic Avocado/g) ?? []).length).toBe(1);
@@ -1510,11 +1588,10 @@ it('editing=false renders the split read-only without mapping pickers', () => {
   expect(screen.queryByLabelText(/^Map /)).toBeNull();
   expect(screen.queryByTestId('change-event-i-9')).toBeNull();
   expect(screen.queryByLabelText(/^Move /)).toBeNull();
-  // The unmapped product still shows: as the unified card's Unmapped-chipped
-  // row (canonical shown sentence-cased), so the user can see what remains to
-  // be mapped without edit mode.
+  // The unmapped product still shows its row (canonical shown sentence-cased),
+  // just without a badge, so the user can still see it without edit mode.
   expect(screen.getByText('Eggs')).toBeTruthy();
-  expect(screen.getByTestId('chip-unmapped-n-1').textContent).toBe('Unmapped');
+  expect(screen.queryByTestId('chip-unmapped-n-1')).toBeNull();
 });
 
 it('read-only shows printed lines; canonical grouping applies only in edit mode', () => {
@@ -1568,6 +1645,7 @@ it('read-only shows printed lines; canonical grouping applies only in edit mode'
     canConfirm: true,
   });
   render(<ReceiptAssociation budgetId="b-1" receiptId="r-1" editing={false} />);
+  expandAllBuckets();
   const card = screen.getByTestId('bucket-i-9').textContent ?? '';
   // The two same-canonical tissues stay their own printed rows...
   expect(card).toContain('Face Tissue');
@@ -1605,14 +1683,14 @@ it('reset() (the host cancel) drops un-posted re-targets and the dirty flag', as
   fireEvent.click(screen.getByTestId('pick-s-1-2'));
   expect(getState()?.dirty).toBe(true);
   expect(screen.getByTestId('bucket-event-i-9').textContent).toContain(
-    'July groceries',
+    julyEventDate,
   );
 
   act(() => ref.current!.reset());
   expect(getState()?.dirty).toBe(false);
   // Back to the server default; nothing un-posted survives the cancel.
   expect(screen.getByTestId('bucket-event-i-9').textContent).toContain(
-    'June groceries',
+    juneEventDate,
   );
 });
 
@@ -1684,6 +1762,7 @@ it('commit persists the drafts in one atomic bulk save BEFORE posting', async ()
     canConfirm: true,
   });
   const { ref } = renderWithHandle();
+  expandAllBuckets();
   // Draft a move while the split is postable.
   await act(async () => {
     fireEvent.change(screen.getByLabelText('Move milk to a different item'), {
@@ -1827,6 +1906,7 @@ it('groups same-canonical lines under one canonical row whose Move moves both', 
     canConfirm: true,
   });
   render(<ReceiptAssociation budgetId="b-1" receiptId="r-1" />);
+  expandAllBuckets();
 
   // ONE canonical row with ONE Move dropdown; the printed lines sit under it.
   const moves = screen.getAllByLabelText(/^Move /);

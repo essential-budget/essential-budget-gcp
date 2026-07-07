@@ -158,9 +158,12 @@ const ReceiptDetailPage: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    setConfig({ featureName: 'Receipts', contextName: 'Review Receipt' });
+    setConfig({
+      featureName: 'Receipts',
+      contextName: editing ? 'Edit Receipt' : 'Review Receipt',
+    });
     return () => setConfig({});
-  }, [setConfig]);
+  }, [setConfig, editing]);
 
   // The single commit: persist field edits, then post (or re-post) the split to
   // the budget. Stays on the page so the user sees it settle as "Added to budget".
@@ -171,7 +174,8 @@ const ReceiptDetailPage: React.FC = () => {
     const wasPosted = assoc.posted;
     // Saving line-item edits regenerates the receipt's line rows server-side
     // (new ids), which stales the split proposal's line-id -> Item join, so the
-    // mapped badges would all drop to "Unmapped" until a manual refresh.
+    // mapped "-> Item" badges would all disappear (rows reading as unmapped)
+    // until a manual refresh.
     const editedFields = fieldsDirty;
     setSaving(true);
     try {
@@ -183,7 +187,7 @@ const ReceiptDetailPage: React.FC = () => {
       // commit() only refetches the proposal when it actually posts or persists
       // a mapping; a plain line edit (e.g. toggling Ded) leaves it stale against
       // the regenerated line ids, so refresh explicitly to keep the mapped
-      // badges from dropping to Unmapped.
+      // "-> Item" badges from disappearing (rows reading as unmapped).
       if (editedFields) assocRef.current?.refresh();
       presentSuccess(
         posted

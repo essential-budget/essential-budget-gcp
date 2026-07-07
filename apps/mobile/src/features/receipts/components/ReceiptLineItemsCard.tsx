@@ -6,8 +6,8 @@
  * only changes a row's status (D15).
  *
  * VIEW mode (chips only): name, the collapsed quantity note ("6 x $5.38"), a
- * right-aligned price, and status chips - a "-> {Item}" chip when mapped, a
- * muted "Unmapped" chip otherwise, a "Deductible" tag on flagged member lines,
+ * right-aligned price, and status chips - a "-> {Item}" chip when mapped (an
+ * unmapped product shows no badge), a "Deductible" tag on flagged member lines,
  * and a "Reduction" chip on discount rows (not mappable, shown as a credit).
  *
  * EDIT mode (this fold absorbed the old inline editor AND the separate
@@ -234,6 +234,9 @@ const ReceiptLineItemsCard: React.FC<ReceiptLineItemsCardProps> = ({
       ? undefined
       : mappedItemByLineId.get(g.ids[0] ?? '');
     const groupDed = !reduction && g.ids.some((id) => dedLineIds.has(id));
+    // Mapped rows carry a "→ {Item}" chip and reductions a "Reduction" chip; an
+    // unmapped product shows NO badge (the header's "N of M mapped" count already
+    // reports what remains, so a per-row "Unmapped" tag is just noise).
     const statusChip = reduction ? (
       <span
         className="receipt-line-items__chip receipt-line-items__chip--reduction"
@@ -248,14 +251,7 @@ const ReceiptLineItemsCard: React.FC<ReceiptLineItemsCardProps> = ({
       >
         {`→ ${mappedTo}`}
       </span>
-    ) : (
-      <span
-        className="receipt-line-items__chip receipt-line-items__chip--unmapped"
-        data-testid={`chip-unmapped-${g.key}`}
-      >
-        Unmapped
-      </span>
-    );
+    ) : null;
     return (
       <li
         key={g.key}

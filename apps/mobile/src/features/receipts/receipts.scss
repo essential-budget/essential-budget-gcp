@@ -383,7 +383,7 @@
 .receipt-line-items__viewhead,
 .receipt-line-items__viewline {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 6em 3em;
+  grid-template-columns: $r-line-items-grid;
   // Top-align so the price + Ded stay level with the canonical name even when its
   // mapping badge wraps onto a second line under it.
   align-items: start;
@@ -475,12 +475,6 @@
     color: var(--ion-color-success-shade);
     background: rgba(var(--ion-color-success-rgb), 0.12);
     border: 1px solid rgba(var(--ion-color-success-rgb), 0.35);
-  }
-
-  &--unmapped {
-    color: var(--ion-color-medium);
-    background: transparent;
-    border: 1px solid var(--ion-color-step-200, rgba(0, 0, 0, 0.12));
   }
 
   &--ded,
@@ -575,7 +569,7 @@
 // cell, and a centered Deductible checkbox.
 .receipt-line-items__editline {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 6em 3em;
+  grid-template-columns: $r-line-items-grid;
   align-items: center;
   column-gap: $r-space-2;
 
@@ -652,7 +646,7 @@
 // widths. Decorative (aria-hidden); the controls keep their own aria-labels.
 .receipt-line-items__colhead {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 6em 3em;
+  grid-template-columns: $r-line-items-grid;
   column-gap: $r-space-2;
   margin-bottom: $r-space-1;
   font-size: $r-text-eyebrow;
@@ -917,9 +911,33 @@
 .receipt-association__card-head {
   display: flex;
   justify-content: space-between;
-  align-items: baseline;
+  align-items: center;
   gap: $r-space-2;
   margin-bottom: $r-space-2;
+}
+
+// The head's left side is a toggle: a chevron + the item name that expands or
+// collapses the bucket's line detail (cards open collapsed). Plain-text styling
+// (no button chrome) so it still reads as a label; the chevron is the affordance.
+.receipt-association__card-toggle {
+  display: flex;
+  align-items: center;
+  gap: $r-space-1;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  border: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.receipt-association__card-caret {
+  flex-shrink: 0;
+  font-size: 1rem;
+  color: $r-muted;
 }
 
 .receipt-association__card-item {
