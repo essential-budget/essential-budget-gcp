@@ -801,7 +801,9 @@ const PlannerPage: React.FC = () => {
 
                           // 2. Persist to backend with SSE confirmation tracking
                           // UI already updated via optimistic update above
-                          // On timeout/error, SSE reconnect + refetch will restore correct state
+                          // On error the optimistic move is rolled back; a
+                          // genuinely dropped SSE stream is restored by the
+                          // heartbeat monitor's reconnect + refetch.
                           request(
                             (opts) =>
                               budgetTrackerService.reorderItemEventToDate(

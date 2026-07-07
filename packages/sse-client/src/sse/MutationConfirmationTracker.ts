@@ -1,10 +1,17 @@
 /**
  * MutationConfirmationTracker - Tracks SSE confirmations for API mutations
  *
- * When a mutation API call succeeds, we expect an SSE event with the same
- * correlation ID to arrive within a timeout period. If no confirmation
- * arrives, this indicates the SSE connection may be broken, so we trigger
- * a reconnection.
+ * When a mutation API call succeeds we expect an SSE event with the same
+ * correlation ID to echo back. A matching echo clears the pending entry; an
+ * echo that never arrives within the window is simply dropped. A missing echo
+ * is deliberately NOT treated as a broken stream: the mutation already
+ * succeeded over HTTP, and late or dropped echoes happen routinely (transport
+ * lag, Redis publish delay, an un-subscribed event type). Half-dead-stream
+ * detection is owned by HeartbeatMonitor (server heartbeats stop -> onStale ->
+ * disconnect + reconnect), not by this tracker. The only reconnection this
+ * still requests is when a mutation is issued while the stream is already known
+ * to be disconnected (isConnected() === false) - a genuine signal, not a slow
+ * echo.
  *
  * This is a generic version that accepts configurable entity types.
  */
@@ -161,8 +168,17 @@ export class MutationConfirmationTracker {
     const pending = this.pendingMutations.get(correlationId);
     if (!pending) return;
 
+    // A missed confirmation echo is NOT evidence the stream is dead. The
+    // mutation already succeeded over HTTP, and a late or dropped echo happens
+    // routinely (transport lag, Redis publish delay, an un-subscribed event
+    // type). Tearing the stream down + refetching here fired on every slow
+    // echo - a false-positive reconnect storm, and the biggest single source
+    // of the "spurious reconnect on every edit" churn. Half-dead-stream
+    // detection is owned by HeartbeatMonitor (server heartbeats stop -> onStale
+    // -> disconnect + reconnect), which reacts to the stream actually going
+    // silent instead of to one unconfirmed mutation. So just drop the entry
+    // (cleanup, no leak); never reconnect here.
     this.pendingMutations.delete(correlationId);
-    this.scheduleReconnection();
   }
 
   private scheduleReconnection(): void {

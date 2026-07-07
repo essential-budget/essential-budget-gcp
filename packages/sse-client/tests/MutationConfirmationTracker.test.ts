@@ -52,17 +52,18 @@ describe('MutationConfirmationTracker arm-after-response (C-H1)', () => {
     expect(tracker.pendingCount).toBe(1);
   });
 
-  it('times out the full window AFTER arming, then requests reconnection', () => {
+  it('drops the entry after the window WITHOUT reconnecting (a late echo is not a dead stream)', () => {
     const { tracker, reconnect } = makeTracker();
     tracker.trackMutation('corr-1', 2000);
 
     vi.advanceTimersByTime(5_000); // slow HTTP round-trip
     tracker.armTimeout('corr-1'); // response resolved
 
-    vi.advanceTimersByTime(1_999);
+    // The confirmation never arrives. Half-dead-stream detection is
+    // HeartbeatMonitor's job, so a missed echo must NOT tear down a healthy
+    // stream; the timeout only cleans up its own bookkeeping.
+    vi.advanceTimersByTime(2_001);
     expect(reconnect).not.toHaveBeenCalled();
-    vi.advanceTimersByTime(2);
-    expect(reconnect).toHaveBeenCalledTimes(1);
     expect(tracker.pendingCount).toBe(0);
   });
 
@@ -119,10 +120,13 @@ describe('MutationConfirmationTracker arm-after-response (C-H1)', () => {
     tracker.trackMutation('corr-1', 2000);
     vi.advanceTimersByTime(10_000); // old timer must not fire
     expect(reconnect).not.toHaveBeenCalled();
+    expect(tracker.pendingCount).toBe(1); // re-registered, new timer not armed yet
 
     tracker.armTimeout('corr-1');
     vi.advanceTimersByTime(2_001);
-    expect(reconnect).toHaveBeenCalledTimes(1);
+    // The new timer cleans up its entry; a timeout never reconnects.
+    expect(reconnect).not.toHaveBeenCalled();
+    expect(tracker.pendingCount).toBe(0);
   });
 
   it('reconnection handling still clears unarmed entries (no leak)', () => {

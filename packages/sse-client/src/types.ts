@@ -142,7 +142,8 @@ export interface MutationConfirmationConfig {
   scopedEntityTypes: string[];
   /** Entity types confirmed without scope context */
   globalEntityTypes?: string[];
-  /** Default timeout before triggering reconnection (default: 2000ms) */
+  /** Confirmation window before an unconfirmed entry is dropped; a missed echo
+   *  does NOT reconnect (half-dead detection is HeartbeatMonitor's) (default: 2000ms) */
   defaultTimeoutMs?: number;
   /** Minimum time between reconnection attempts (default: 5000ms) */
   reconnectionCooldownMs?: number;

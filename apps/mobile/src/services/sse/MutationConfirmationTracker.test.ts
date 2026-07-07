@@ -333,17 +333,19 @@ describe('MutationConfirmationTracker - Timeout Handling', () => {
     vi.useRealTimers();
   });
 
-  it('should trigger reconnection after timeout', () => {
+  it('does NOT reconnect after a confirmation timeout (a late echo is not a dead stream)', () => {
     mockIsConnected.mockReturnValue(true);
     mockBudgetId.mockReturnValue('budget-123');
 
     mutationConfirmationTracker.trackMutation('corr-1', 2000, true);
     mutationConfirmationTracker.armTimeout('corr-1');
 
-    // Advance time past timeout
+    // Advance time past the confirmation window with no echo.
     vi.advanceTimersByTime(2100);
 
-    expect(mockDisconnect).toHaveBeenCalledWith('error');
+    // Half-dead-stream detection is HeartbeatMonitor's job; the missed echo
+    // must not tear the stream down. The entry is still cleaned up (no leak).
+    expect(mockDisconnect).not.toHaveBeenCalled();
     expect(mutationConfirmationTracker.pendingCount).toBe(0);
   });
 
@@ -377,68 +379,6 @@ describe('MutationConfirmationTracker - Timeout Handling', () => {
   });
 });
 
-describe('MutationConfirmationTracker - Reconnection Cooldown', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    vi.useFakeTimers();
-    capturedHandlers.clear();
-    resetTrackerState();
-    initializeMutationConfirmationTracker();
-  });
-
-  afterEach(() => {
-    vi.useRealTimers();
-  });
-
-  it('should not reconnect if within cooldown period', () => {
-    mockIsConnected.mockReturnValue(true);
-    mockBudgetId.mockReturnValue('budget-123');
-
-    // First mutation times out - triggers reconnection
-    mutationConfirmationTracker.trackMutation('corr-1', 1000, true);
-    mutationConfirmationTracker.armTimeout('corr-1');
-    vi.advanceTimersByTime(1100);
-    expect(mockDisconnect).toHaveBeenCalledTimes(1);
-
-    // Wait for reconnection to complete
-    vi.advanceTimersByTime(200);
-    mockDisconnect.mockClear();
-
-    // Second mutation times out within cooldown (5 seconds)
-    mutationConfirmationTracker.trackMutation('corr-2', 1000, true);
-    mutationConfirmationTracker.armTimeout('corr-2');
-    vi.advanceTimersByTime(1100);
-
-    // Should NOT disconnect again (within cooldown)
-    expect(mockDisconnect).not.toHaveBeenCalled();
-  });
-
-  it('should reconnect after cooldown period expires', () => {
-    mockIsConnected.mockReturnValue(true);
-    mockBudgetId.mockReturnValue('budget-123');
-
-    // First timeout triggers reconnection
-    mutationConfirmationTracker.trackMutation('corr-1', 1000, true);
-    mutationConfirmationTracker.armTimeout('corr-1');
-    vi.advanceTimersByTime(1100);
-    expect(mockDisconnect).toHaveBeenCalledTimes(1);
-
-    // Wait for reconnection and cooldown
-    vi.advanceTimersByTime(200);
-    mockDisconnect.mockClear();
-
-    // Wait for cooldown to expire (5 seconds total from first reconnection)
-    vi.advanceTimersByTime(6000);
-
-    // Now another timeout should trigger reconnection
-    mutationConfirmationTracker.trackMutation('corr-2', 1000, true);
-    mutationConfirmationTracker.armTimeout('corr-2');
-    vi.advanceTimersByTime(1100);
-
-    expect(mockDisconnect).toHaveBeenCalledTimes(1);
-  });
-});
-
 describe('MutationConfirmationTracker - Rapid Sequential Mutations', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -452,7 +392,7 @@ describe('MutationConfirmationTracker - Rapid Sequential Mutations', () => {
     vi.useRealTimers();
   });
 
-  it('should handle many rapid mutations without reconnection storms', () => {
+  it('never reconnects on confirmation timeouts, even for many rapid mutations', () => {
     mockIsConnected.mockReturnValue(true);
     mockBudgetId.mockReturnValue('budget-123');
 
@@ -467,8 +407,8 @@ describe('MutationConfirmationTracker - Rapid Sequential Mutations', () => {
     // All timeout at roughly the same time
     vi.advanceTimersByTime(200);
 
-    // Only ONE reconnection should happen (coalesced)
-    expect(mockDisconnect).toHaveBeenCalledTimes(1);
+    // Timeouts only clean up now: no teardown, no reconnection storm.
+    expect(mockDisconnect).not.toHaveBeenCalled();
     expect(mutationConfirmationTracker.pendingCount).toBe(0);
   });
 
@@ -719,21 +659,5 @@ describe('MutationConfirmationTracker - Edge Cases', () => {
 
     // Should not throw, count should still be 0
     expect(mutationConfirmationTracker.pendingCount).toBe(0);
-  });
-
-  it('should reconnect and then call connect after small delay', () => {
-    mockIsConnected.mockReturnValue(true);
-    mockBudgetId.mockReturnValue('budget-123');
-
-    mutationConfirmationTracker.trackMutation('corr-1', 100, true);
-    mutationConfirmationTracker.armTimeout('corr-1');
-    vi.advanceTimersByTime(150);
-
-    expect(mockDisconnect).toHaveBeenCalledWith('error');
-
-    // Advance past the 100ms reconnection delay
-    vi.advanceTimersByTime(150);
-
-    expect(mockConnect).toHaveBeenCalled();
   });
 });
