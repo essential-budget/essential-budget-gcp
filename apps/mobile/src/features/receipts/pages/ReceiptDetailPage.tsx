@@ -37,7 +37,13 @@ import React, {
   useState,
 } from 'react';
 import { useLocation, useParams } from 'react-router';
-import { IonContent, IonHeader, IonPage, useIonAlert } from '@ionic/react';
+import {
+  IonContent,
+  IonHeader,
+  IonPage,
+  IonSpinner,
+  useIonAlert,
+} from '@ionic/react';
 import {
   arrowUndoOutline,
   chevronBackOutline,
@@ -318,14 +324,34 @@ const ReceiptDetailPage: React.FC = () => {
                   disabled: saving,
                   onClick: () => setEditing(true),
                 },
-            {
-              id: 'save',
-              icon: saveOutline,
-              label: 'Save',
-              testId: 'receipt-detail-save',
-              disabled: !canSave,
-              onClick: () => void handleSave(),
-            },
+            // While saving, the icon slot becomes a spinner: the commit chain
+            // (map -> confirm -> refetch) can run for several seconds, and a
+            // greyed-out toolbar alone gave no sign work was underway. Rendered
+            // via `render` so it stays visibly active even though every toolbar
+            // action is disabled during the save.
+            saving
+              ? {
+                  id: 'save',
+                  label: 'Saving',
+                  render: () => (
+                    <span
+                      className="receipt-detail__save-spinner"
+                      role="status"
+                      aria-label="Saving"
+                      data-testid="receipt-detail-saving"
+                    >
+                      <IonSpinner name="crescent" />
+                    </span>
+                  ),
+                }
+              : {
+                  id: 'save',
+                  icon: saveOutline,
+                  label: 'Save',
+                  testId: 'receipt-detail-save',
+                  disabled: !canSave,
+                  onClick: () => void handleSave(),
+                },
             // Delete sits LAST (far right), always visible: usable from the
             // read-only view (deleting needs no edit mode), disabled while
             // editing so the destructive action never competes with an

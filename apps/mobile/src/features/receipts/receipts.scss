@@ -178,6 +178,23 @@
   background: var(--ion-background-color);
 }
 
+// Save-in-progress spinner that replaces the toolbar Save icon. Sized to the
+// icon button's footprint (--eb-icon-button-size) so swapping icon <-> spinner
+// never shifts the toolbar layout.
+.receipt-detail__save-spinner {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--eb-icon-button-size, 3rem);
+  height: var(--eb-icon-button-size, 3rem);
+
+  ion-spinner {
+    width: 1.5rem;
+    height: 1.5rem;
+    color: var(--ion-color-primary);
+  }
+}
+
 // The receipt itself (image + editable header fields + link/refund) as ONE card.
 .receipt-review {
   position: relative; // Anchors the AI re-scan pig overlay.
