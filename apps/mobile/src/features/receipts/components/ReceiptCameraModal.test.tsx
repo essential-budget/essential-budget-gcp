@@ -8,19 +8,34 @@ import {
   act,
 } from '@testing-library/react';
 
-const { mockCaptureStill, mockBlobToBase64, mockFocusAt, mockGetUserMedia } =
-  vi.hoisted(() => ({
-    mockCaptureStill: vi.fn(),
-    mockBlobToBase64: vi.fn(),
-    mockFocusAt: vi.fn(),
-    mockGetUserMedia: vi.fn(),
-  }));
+const {
+  mockCaptureStill,
+  mockBlobToBase64,
+  mockFocusAt,
+  mockGetUserMedia,
+  mockCropBlob,
+} = vi.hoisted(() => ({
+  mockCaptureStill: vi.fn(),
+  mockBlobToBase64: vi.fn(),
+  mockFocusAt: vi.fn(),
+  mockGetUserMedia: vi.fn(),
+  mockCropBlob: vi.fn(),
+}));
 
 vi.mock('../utils/cameraCapture', () => ({
   captureStill: mockCaptureStill,
   blobToBase64: mockBlobToBase64,
   focusAt: mockFocusAt,
   enableContinuousFocus: vi.fn(),
+}));
+// Keep the real crop geometry (isFullCrop / FULL_CROP / DEFAULT_CROP_RECT); only
+// stub the canvas-backed cropBlob, which jsdom cannot run.
+vi.mock('../utils/cropImage', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../utils/cropImage')>()),
+  cropBlob: mockCropBlob,
+}));
+vi.mock('./ReceiptCropOverlay', () => ({
+  default: ({ testId }: any) => <div data-testid={testId} />,
 }));
 vi.mock('@/core/components/ZoomableImage', () => ({
   default: ({ src, testId }: any) => <img data-testid={testId} src={src} />,
@@ -64,6 +79,7 @@ beforeEach(() => {
     .mockResolvedValue({ base64: 'AAAA', mimeType: 'image/jpeg' });
   mockFocusAt.mockReset().mockResolvedValue(true);
   mockGetUserMedia.mockReset().mockResolvedValue(fakeStream());
+  mockCropBlob.mockReset().mockResolvedValue(new Blob(['cropped']));
   Object.defineProperty(navigator, 'mediaDevices', {
     configurable: true,
     value: { getUserMedia: mockGetUserMedia },
@@ -100,6 +116,9 @@ it('capture -> review (zoomable) -> Use returns the still', async () => {
     fireEvent.click(screen.getByTestId('camera-use'));
   });
   expect(mockBlobToBase64).toHaveBeenCalled();
+  // Plain "Use photo" keeps the full frame: the isFullCrop short-circuit means
+  // cropBlob is never called and the original bytes are what get returned.
+  expect(mockCropBlob).not.toHaveBeenCalled();
   expect(onResult).toHaveBeenCalledWith({
     base64: 'AAAA',
     mimeType: 'image/jpeg',
@@ -123,6 +142,32 @@ it('Retake returns to the live preview', async () => {
   expect(await screen.findByTestId('camera-shutter')).toBeTruthy();
   expect(screen.queryByTestId('camera-review')).toBeNull();
   // Test-level timeout must exceed the 8s findBy above (see the capture test).
+}, 15000);
+
+it('Crop -> Use crop crops the blob before returning the still', async () => {
+  const onResult = vi.fn();
+  render(<ReceiptCameraModal isOpen onResult={onResult} />);
+  const shutter = await screen.findByTestId('camera-shutter');
+  await act(async () => {
+    fireEvent.click(shutter);
+  });
+  // Same generous wait as the other capture tests (async captureStill hop).
+  await screen.findByTestId('camera-review', undefined, { timeout: 8000 });
+  await act(async () => {
+    fireEvent.click(screen.getByTestId('camera-crop-btn'));
+  });
+  expect(await screen.findByTestId('camera-crop')).toBeTruthy();
+  await act(async () => {
+    fireEvent.click(screen.getByTestId('camera-crop-use'));
+  });
+  // The default crop box is a real inset, so cropBlob runs and its output is what
+  // gets encoded and returned.
+  expect(mockCropBlob).toHaveBeenCalled();
+  expect(mockBlobToBase64).toHaveBeenCalled();
+  expect(onResult).toHaveBeenCalledWith({
+    base64: 'AAAA',
+    mimeType: 'image/jpeg',
+  });
 }, 15000);
 
 it('sweep mode shows the segment counter and cancels with no segments', async () => {

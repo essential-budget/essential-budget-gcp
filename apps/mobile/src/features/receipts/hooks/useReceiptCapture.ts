@@ -399,6 +399,12 @@ export function useReceiptCapture() {
    * bottom (max 3). The caller loops the camera; the user confirms each
    * additional part. Segments are downscaled harder than single shots so
    * the combined upload stays under the request cap.
+   *
+   * Each part opens the SAME single-mode web camera (openCamera), so the web
+   * review's optional crop is offered per part; a part cropped too tightly can
+   * lose the overlap the model needs to stitch the parts, so the crop UI keeps a
+   * "keep the overlap in the box" hint. Native parts use the system camera and are
+   * not cropped yet (2026-07-08-native-receipt-crop-slice-plan.md).
    */
   const captureLongReceipt = useCallback(
     async (
@@ -449,6 +455,10 @@ export function useReceiptCapture() {
    * the same overlap-merge as the manual flow and downscaled to fit the upload
    * caps. Returns [] with no web camera (native falls back to manual) or when
    * the sweep is cancelled.
+   *
+   * Unlike the manual several-photos flow, sweep never enters the review/crop
+   * phase (it auto-captures straight to onSweepResult), so sweep segments are
+   * uploaded uncropped. Adding crop here would fight the automatic capture cadence.
    */
   const captureLongReceiptSweep = useCallback(async (): Promise<
     CapturedReceiptImage[]
