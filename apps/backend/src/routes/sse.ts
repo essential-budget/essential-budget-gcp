@@ -1,5 +1,4 @@
 import { Hono } from 'hono';
-import { streamSSE } from 'hono/streaming';
 import { authMiddleware } from '../middleware/auth';
 import { sseManager } from '../services/sse-manager';
 import { redisService } from '../services/redis';
@@ -7,6 +6,7 @@ import { getCorrelationId } from '../middleware/correlationId';
 import { TraceLogger } from '../utils/logger';
 import { areValidUuids } from '@my-eb-app/shared';
 import type { DecodedIdToken } from 'firebase-admin/auth';
+import { createSseResponseWriter } from './sse-writer';
 
 const sseApp = new Hono<{
   Variables: { user: DecodedIdToken; pgUserId: string; correlationId?: string };
@@ -29,9 +29,10 @@ sseApp.get('/stream', async (c) => {
   const userId = user!.uid;
   const correlationId = getCorrelationId(c);
   const logger = TraceLogger.create(correlationId, 'sse.events');
+  const { response, writer } = createSseResponseWriter(c.req.raw.signal);
 
-  return streamSSE(c, async (stream) => {
-    const connectionId = sseManager.addConnection(userId, stream);
+  void (async () => {
+    const connectionId = sseManager.addConnection(userId, writer);
     const openedAt = Date.now();
     logger.info('[SSE] Connection established', {
       userId,
@@ -39,11 +40,10 @@ sseApp.get('/stream', async (c) => {
       activeConnections: sseManager.getStats().totalConnections,
     });
 
-    // Resolving on abort lets this handler return so Hono's outer run() calls
-    // stream.close(). Without that close, Cloud Run considers the response
-    // in-flight and keeps the concurrency slot held until --timeout fires.
+    // Resolving on abort lets this handler return so the stream closes and
+    // Cloud Run can release the concurrency slot promptly.
     await new Promise<void>((resolve) => {
-      stream.onAbort(() => {
+      writer.onAbort(() => {
         const durationMs = Date.now() - openedAt;
         sseManager.removeConnection(connectionId);
         logger.info('[SSE] Connection closed (client abort)', {
@@ -64,7 +64,11 @@ sseApp.get('/stream', async (c) => {
       userId,
       connectionId,
     });
+  })().catch((error) => {
+    logger.error('[SSE] Stream handler failed', { error });
   });
+
+  return response;
 });
 
 /**

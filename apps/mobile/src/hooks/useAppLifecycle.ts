@@ -32,7 +32,8 @@ const ACTIVITY_THROTTLE_MS = 1000; // 1 second
  * - Online/offline detection (disconnect when offline, reconnect when online)
  */
 export const useAppLifecycle = () => {
-  const { budgetTrackerService } = useApp();
+  const { budgetTrackerService, isPostgresUserReady, refreshStartupLanes } =
+    useApp();
   const lastHiddenTime = useRef<number>(0);
   const disconnectTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
     null,
@@ -66,7 +67,12 @@ export const useAppLifecycle = () => {
       // NOTE: Don't call refreshCurrentBudget() here - handleReconnection in
       // SSE handlers will automatically refresh data when SSE connects.
       // Calling both causes double data loading and UI issues (spinner stuck).
-      if (wasInactive && !dataSyncSSE.isConnected() && !document.hidden) {
+      if (
+        wasInactive &&
+        isPostgresUserReady &&
+        !dataSyncSSE.isConnected() &&
+        !document.hidden
+      ) {
         // Check circuit breaker first - prevents hammering when SSE is down
         if (!sseCircuitBreaker.canAttemptConnection()) {
           console.warn(
@@ -153,7 +159,10 @@ export const useAppLifecycle = () => {
       lastActivityTime.current = Date.now();
 
       // Reconnect SSE if it was disconnected (or a reconnect was deferred while hidden)
-      if (!dataSyncSSE.isConnected() || dataSyncSSE.hasPendingReconnect()) {
+      if (
+        isPostgresUserReady &&
+        (!dataSyncSSE.isConnected() || dataSyncSSE.hasPendingReconnect())
+      ) {
         // Check circuit breaker first
         if (!sseCircuitBreaker.canAttemptConnection()) {
           console.warn(
@@ -191,11 +200,14 @@ export const useAppLifecycle = () => {
       }
 
       // Always refresh when returning from background to ensure data freshness.
-      // If handleReconnection already triggered refreshCurrentBudget (via
-      // emitBudgetRefreshRequired), the isLoadingBudget guard inside
-      // refreshCurrentBudget prevents a redundant second load.
-      if (lastHiddenTime.current > 0) {
-        await budgetTrackerService.refreshCurrentBudget();
+      // Startup lanes use generation guards so stale pre-resume responses cannot
+      // overwrite newer lane state. Current-budget refresh keeps its existing
+      // isLoadingBudget guard to avoid duplicate loads.
+      if (isPostgresUserReady && lastHiddenTime.current > 0) {
+        await Promise.allSettled([
+          refreshStartupLanes(),
+          budgetTrackerService.refreshCurrentBudget(),
+        ]);
       }
     };
 
@@ -225,7 +237,7 @@ export const useAppLifecycle = () => {
      * Handle browser online event
      */
     const handleOnline = () => {
-      if (!dataSyncSSE.isConnected()) {
+      if (isPostgresUserReady && !dataSyncSSE.isConnected()) {
         dataSyncSSE.connect();
       }
     };
@@ -323,5 +335,5 @@ export const useAppLifecycle = () => {
         document.removeEventListener(eventName, updateActivityThrottled);
       });
     };
-  }, [budgetTrackerService]);
+  }, [budgetTrackerService, isPostgresUserReady, refreshStartupLanes]);
 };

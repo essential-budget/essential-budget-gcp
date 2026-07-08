@@ -41,6 +41,11 @@ interface HomeCardProps {
   emptyActionLabel?: string;
   /** Optional CTA button click handler for empty state */
   onEmptyAction?: () => void;
+  /** Optional error state shown instead of loading/empty/items */
+  errorTitle?: string;
+  errorMessage?: string;
+  /** Optional retry handler for error state */
+  onRetry?: () => void;
 }
 
 const HomeCard: React.FC<HomeCardProps> = ({
@@ -56,9 +61,13 @@ const HomeCard: React.FC<HomeCardProps> = ({
   onSettingsClick,
   emptyActionLabel,
   onEmptyAction,
+  errorTitle,
+  errorMessage,
+  onRetry,
 }) => {
   const isLoading = items === null;
   const isEmpty = items !== null && items.length === 0;
+  const hasError = Boolean(errorMessage);
 
   return (
     <IonCard className="home-card">
@@ -89,7 +98,14 @@ const HomeCard: React.FC<HomeCardProps> = ({
       </IonCardHeader>
       <IonCardContent>
         <div className="card-content-wrapper">
-          {isLoading ? (
+          {hasError ? (
+            <EmptyCardPlaceholder
+              title={errorTitle ?? 'Could not load'}
+              message={errorMessage!}
+              actionLabel={onRetry ? 'Try Again' : undefined}
+              onAction={onRetry}
+            />
+          ) : isLoading ? (
             <DelayedSpinner delay={200} inline />
           ) : isEmpty ? (
             <EmptyCardPlaceholder

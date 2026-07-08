@@ -560,20 +560,32 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     return this.budgetId;
   };
 
-  async setUser(fbUser: FirebaseUser): Promise<void> {
+  async ensureUserReady(fbUser: FirebaseUser): Promise<void> {
     try {
       const userId = fbUser.uid;
       this.userId = userId;
 
-      // Initialize all repositories
+      // Initialize user-scoped repositories without loading the budget list.
       this.errorRepository.setUserId(fbUser.uid);
       await this.userRepository.setUser(fbUser);
-      await this.budgetRepository.initialize();
       await this.accountRepository.setBudgetId(userId, null);
       await this.categoryRepository.setBudgetId(userId, null);
       await this.itemRepository.setBudgetId(userId, null);
       await this.itemChangeRepository.setBudgetId(userId, null);
       this.historyRepository.setBudgetId(userId, null);
+    } catch (error) {
+      await this.handleError(error as Error, {
+        operation: 'ensureUserReady',
+        entity: 'Service',
+        data: { userId: fbUser.uid },
+      });
+    }
+  }
+
+  async setUser(fbUser: FirebaseUser): Promise<void> {
+    try {
+      await this.ensureUserReady(fbUser);
+      await this.budgetRepository.initialize();
 
       // DO NOT auto-select any budget - let the user choose
       // Budgets list should load without any selection
@@ -871,6 +883,19 @@ export class BudgetTrackerService implements IBudgetTrackerService {
         operation: 'loadBudgets',
         entity: 'Budget',
       });
+      throw error;
+    }
+  }
+
+  async loadBudgetsOrThrow(): Promise<Budget[]> {
+    try {
+      return await this.budgetRepository.loadBudgetsOrThrow();
+    } catch (error) {
+      await this.handleError(error as Error, {
+        operation: 'loadBudgets',
+        entity: 'Budget',
+      });
+      throw error;
     }
   }
 

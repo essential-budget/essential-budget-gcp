@@ -88,6 +88,7 @@ export interface IBudgetTrackerService {
   readonly sseReconnected$: Observable<void>;
 
   // User Operations
+  ensureUserReady(fbUser: FirebaseUser): Promise<void>;
   setUser(fbUser: FirebaseUser): Promise<void>;
   updateUserProfile(user: User): Promise<void>;
 
@@ -114,6 +115,7 @@ export interface IBudgetTrackerService {
     opts?: ApiCallOptions,
   ): Promise<void>;
   loadBudgets(): Promise<void>;
+  loadBudgetsOrThrow(): Promise<Budget[]>;
   deleteBudget(budgetId: string, opts?: ApiCallOptions): Promise<void>;
   leaveBudget(budgetId: string, opts?: ApiCallOptions): Promise<void>;
   reorderBudgets(budgetId: string, newPosition: number): Promise<void>;

@@ -20,8 +20,6 @@ import type {
   IconSetListItem,
 } from '@my-eb-app/shared/schemas/budget-tracker';
 import AppHeader from '@/core/components/AppHeader/AppHeader';
-import DelayedSpinner from '@/core/components/DelayedSpinner';
-import OfflineMessage from '@/core/components/OfflineMessage';
 import { useOnlineStatus } from '@/core/hooks/useOnlineStatus';
 import { ROUTES } from '@/core/features/app/Routes';
 import { useNotifications } from '@/core/features/notifications/contexts/NotificationContext';
@@ -36,9 +34,10 @@ import './HomePage.scss';
 
 const HomePage: React.FC = () => {
   const history = useHistory();
-  const { budgets } = useApp();
+  const { budgets, budgetListState, retryBudgetList } = useApp();
   const isOnline = useOnlineStatus();
-  const { notifications } = useNotifications();
+  const { notifications, notificationError, refreshNotifications } =
+    useNotifications();
   const [themes, setThemes] = useState<ThemeListItem[] | null>(null);
   const [iconSets, setIconSets] = useState<IconSetListItem[] | null>(null);
   const [isBudgetSettingsOpen, setIsBudgetSettingsOpen] = useState(false);
@@ -196,6 +195,15 @@ const HomePage: React.FC = () => {
     }));
   }, [notifications]);
 
+  const showBudgetLoadError =
+    budgets === null && budgetListState.status === 'error';
+  const budgetLoadErrorMessage = !isOnline
+    ? 'Your budgets could not load while offline.'
+    : (budgetListState.error?.message ??
+      'Your budgets could not load. Try again.');
+  const showNotificationLoadError =
+    notifications === null && Boolean(notificationError);
+
   // Click handlers
   const handleBudgetClick = (item: HomeCardItem) => {
     const budgetId = item.id;
@@ -270,21 +278,6 @@ const HomePage: React.FC = () => {
     history.push(ROUTES.USER_NOTIFICATIONS);
   };
 
-  if (!budgets) {
-    return (
-      <IonPage>
-        <AppHeader contextName="Dashboard" />
-        <IonContent>
-          {!isOnline ? (
-            <OfflineMessage onRetry={() => window.location.reload()} />
-          ) : (
-            <DelayedSpinner delay={500} />
-          )}
-        </IonContent>
-      </IonPage>
-    );
-  }
-
   return (
     <IonPage>
       <AppHeader contextName="Dashboard" />
@@ -294,7 +287,7 @@ const HomePage: React.FC = () => {
             <HomeCard
               title="Budgets"
               icon={calculatorOutline}
-              count={budgets.length}
+              count={budgets?.length ?? 0}
               items={budgetItems}
               emptyTitle="No budgets yet"
               emptyMessage="Create a budget to start tracking your finances."
@@ -304,6 +297,11 @@ const HomePage: React.FC = () => {
               onSettingsClick={handleBudgetSettingsClick}
               emptyActionLabel="Create Budget"
               onEmptyAction={handleBudgetsHeaderClick}
+              errorTitle="Budgets unavailable"
+              errorMessage={
+                showBudgetLoadError ? budgetLoadErrorMessage : undefined
+              }
+              onRetry={showBudgetLoadError ? retryBudgetList : undefined}
             />
 
             <RecentHomeCard
@@ -395,6 +393,13 @@ const HomePage: React.FC = () => {
               onItemClick={handleNotificationClick}
               onHeaderClick={handleNotificationsHeaderClick}
               ariaLabel="Go to Notifications"
+              errorTitle="Notifications unavailable"
+              errorMessage={
+                showNotificationLoadError ? notificationError! : undefined
+              }
+              onRetry={
+                showNotificationLoadError ? refreshNotifications : undefined
+              }
             />
           </div>
         </div>

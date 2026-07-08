@@ -12,7 +12,6 @@ import {
   SSEConnectionManager as LibSSEConnectionManager,
   type StreamWriter,
 } from '@eb-app/sse-server';
-import type { SSEStreamingApi } from 'hono/streaming';
 import type { DataChangeEventWithMetadata } from '../types/events';
 import { redisService } from './redis';
 
@@ -33,16 +32,8 @@ export class SSEConnectionManager {
     return SSEConnectionManager.instance;
   }
 
-  /**
-   * Add a new SSE connection, adapting Hono's stream to the library's interface.
-   */
-  addConnection(userId: string, stream: SSEStreamingApi): string {
-    const writer: StreamWriter = {
-      writeSSE: (data) => stream.writeSSE(data),
-      onAbort: (cb) => stream.onAbort(cb),
-      close: () => stream.close(),
-    };
-    return this.manager.addConnection(userId, writer);
+  addConnection(userId: string, stream: StreamWriter): string {
+    return this.manager.addConnection(userId, stream);
   }
 
   removeConnection(connectionId: string): void {

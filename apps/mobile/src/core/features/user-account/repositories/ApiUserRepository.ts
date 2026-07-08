@@ -14,6 +14,8 @@ import {
 import { AuthService } from '../services/AuthService';
 import { StorageUtils } from '@/core/utils/StorageUtils';
 
+const STARTUP_LOGIN_TIMEOUT_MS = 30000;
+
 export class ApiUserRepository implements UserRepository {
   private userSubject = new BehaviorSubject<User | null>(null);
   private currentUserId: string | null = null;
@@ -27,6 +29,7 @@ export class ApiUserRepository implements UserRepository {
     method: string,
     path: string,
     body?: any,
+    options?: { timeoutMs?: number },
   ): Promise<T> {
     const url = buildApiUrl(path);
 
@@ -46,6 +49,7 @@ export class ApiUserRepository implements UserRepository {
       headers,
       body: body ? JSON.stringify(body) : undefined,
       correlationId,
+      timeoutMs: options?.timeoutMs,
     });
 
     if (!response.ok) {
@@ -128,7 +132,12 @@ export class ApiUserRepository implements UserRepository {
   async setUser(_fbUser: FirebaseUser): Promise<void> {
     try {
       // Call backend login endpoint to create/update user
-      const user = await this.request<User>('POST', '/api/users/login');
+      const user = await this.request<User>(
+        'POST',
+        '/api/users/login',
+        undefined,
+        { timeoutMs: STARTUP_LOGIN_TIMEOUT_MS },
+      );
       this.currentUserId = user.id;
       this.userSubject.next(user);
     } catch (error) {

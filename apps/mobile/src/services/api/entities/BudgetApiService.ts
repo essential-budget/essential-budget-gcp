@@ -39,21 +39,26 @@ export class BudgetApiService {
 
   async loadBudgets(): Promise<void> {
     try {
-      const response = await this.apiClient.request<{
-        budgets: Budget[];
-        budgetCreationUsage?: { used: number; limit: number };
-      }>('GET', '/api/budgets');
-      const sortedBudgets = response.budgets.sort(
-        (a, b) => (a.sort ?? 0) - (b.sort ?? 0),
-      );
-      this.stateManager.setBudgets(sortedBudgets);
-      if (response.budgetCreationUsage) {
-        this.stateManager.setBudgetCreationUsage(response.budgetCreationUsage);
-      }
+      await this.loadBudgetsOrThrow();
     } catch (error) {
       console.error('Failed to load budgets:', error);
       this.stateManager.setBudgets(null);
     }
+  }
+
+  async loadBudgetsOrThrow(): Promise<Budget[]> {
+    const response = await this.apiClient.request<{
+      budgets: Budget[];
+      budgetCreationUsage?: { used: number; limit: number };
+    }>('GET', '/api/budgets');
+    const sortedBudgets = response.budgets.sort(
+      (a, b) => (a.sort ?? 0) - (b.sort ?? 0),
+    );
+    this.stateManager.setBudgets(sortedBudgets);
+    if (response.budgetCreationUsage) {
+      this.stateManager.setBudgetCreationUsage(response.budgetCreationUsage);
+    }
+    return sortedBudgets;
   }
 
   async createBudget(budget: Budget, opts?: ApiCallOptions): Promise<Budget> {

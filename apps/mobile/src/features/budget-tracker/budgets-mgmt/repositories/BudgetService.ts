@@ -55,6 +55,12 @@ export interface BudgetService extends Repository<Budget> {
   loadBudgets(): Promise<void>;
 
   /**
+   * Loads budgets and returns the loaded list. Unlike loadBudgets(), failures
+   * are rethrown so startup lanes can surface retryable errors.
+   */
+  loadBudgetsOrThrow(): Promise<Budget[]>;
+
+  /**
    * Clears all cached data (called on logout)
    */
   clearAllData(): void;

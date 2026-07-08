@@ -6,8 +6,9 @@
  * honojs/hono#4041 — Hono's streamSSE helper sets Transfer-Encoding: chunked,
  * which HTTP/2 forbids and node:http2 rejects, breaking the stream silently.
  *
- * This test goes through nginx (TEST_BASE_URL) for the HTTP/1 case, and direct
- * to the backend in HTTP/2 mode (open-source nginx does not speak h2c upstream).
+ * This test goes through nginx (TEST_BASE_URL) for the HTTP/1 baseline case.
+ * In USE_HTTP2=1 dual-listener mode, it verifies HTTP/1.1 direct-to-backend
+ * health for Cloud Run probe parity and h2c direct-to-backend SSE.
  */
 import { describe, it, expect, beforeAll, afterAll } from 'bun:test';
 import { connect } from 'node:http2';
@@ -114,6 +115,15 @@ describe('SSE stream format', () => {
     } finally {
       controller.abort();
     }
+  }, 10000);
+
+  it('accepts HTTP/1.1 health checks in dual-listener mode', async () => {
+    if (!isHttp2Mode) {
+      return;
+    }
+
+    const res = await fetch('http://localhost:9000/api/health');
+    expect(res.status).toBe(200);
   }, 10000);
 
   it('returns valid h2c SSE stream without rejecting Transfer-Encoding (HTTP/2 path)', async () => {

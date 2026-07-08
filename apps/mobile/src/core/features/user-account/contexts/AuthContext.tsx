@@ -155,28 +155,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     }
   }, [user?.uid]);
 
-  const loadBootstrap = useCallback(async (userId: string) => {
-    try {
-      const bootstrap = await UserBootstrapService.load(userId);
-      setUsername(bootstrap.username);
-      setAiQuota(bootstrap.aiQuota);
-      setSubscriptionInfo(bootstrap.subscriptionInfo);
-      // Also hydrate the subscription singleton so the premium-feature gates
-      // (AISettings, SubscriptionManagement) don't fire a redundant
-      // `/api/subscription/status` on login — bootstrap already has the same
-      // fields.
-      subscriptionService.hydrateFromBootstrap(bootstrap.subscription);
-    } catch (error) {
-      console.debug('[AuthContext] Failed to fetch bootstrap:', error);
-      // Bootstrap failed — let the subscription service fall back to its
-      // own `/api/subscription/status` fetch so consumers don't get stuck
-      // with null state.
-      subscriptionService.refreshSubscriptionStatus().catch(() => {
-        /* already logged by the service */
-      });
-    }
-  }, []);
-
   // Subscribe to AI quota refresh events (triggered after icon generation via SSE)
   useEffect(() => {
     const subscription =
@@ -188,6 +166,23 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       subscription.unsubscribe();
     };
   }, [refreshAiQuota]);
+
+  // AuthContext observes bootstrap data, but AppContext owns when bootstrap
+  // loads so it cannot race ahead of backend-user readiness.
+  useEffect(() => {
+    if (!user?.uid) return;
+
+    return UserBootstrapService.subscribe((userId, data) => {
+      if (userId !== user.uid || !data) {
+        return;
+      }
+
+      setUsername(data.username);
+      setAiQuota(data.aiQuota);
+      setSubscriptionInfo(data.subscriptionInfo);
+      subscriptionService.hydrateFromBootstrap(data.subscription);
+    });
+  }, [user?.uid]);
 
   // Mirror the canonical subscription state into the AuthContext handle.
   // The web `subscriptionService` is hydrated from `/api/users/bootstrap` on
@@ -256,10 +251,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       setUser(user);
       setLoading(false);
 
-      // Fetch cached user data when user logs in
-      if (user) {
-        loadBootstrap(user.uid);
-      } else {
+      if (!user) {
         // Clear cached data when user logs out
         setUsername(null);
         setAiQuota(null);
@@ -292,7 +284,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       // Disconnect SSE when unmounting
       dataSyncSSE.disconnect();
     };
-  }, [loadBootstrap]);
+  }, []);
 
   // Memoized (R-H1): 19 consumer files re-rendered whenever this provider
   // rendered (aiQuota refresh, subscription refresh) because the value

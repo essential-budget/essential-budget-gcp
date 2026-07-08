@@ -15,6 +15,24 @@ vi.mock('@/core/config/firebase-config', () => ({
 
 import { fetchWithAuth, generateCorrelationId } from './fetchWithAuth';
 
+async function settlesWithin(
+  p: Promise<unknown>,
+  ms: number,
+): Promise<boolean> {
+  const pending = Symbol('pending');
+  const timer = new Promise<typeof pending>((resolve) =>
+    setTimeout(() => resolve(pending), ms),
+  );
+  const outcome = await Promise.race([
+    p.then(
+      () => 'settled' as const,
+      () => 'settled' as const,
+    ),
+    timer,
+  ]);
+  return outcome === 'settled';
+}
+
 describe('fetchWithAuth headers', () => {
   const fetchSpy = vi.fn();
 
@@ -90,5 +108,68 @@ describe('fetchWithAuth headers', () => {
 describe('generateCorrelationId re-export', () => {
   it('is the exact sse-client function, so all generators share one format', () => {
     expect(generateCorrelationId).toBe(sseClientGenerateCorrelationId);
+  });
+});
+
+describe('fetchWithAuth timeout containment', () => {
+  const fetchSpy = vi.fn();
+
+  beforeEach(() => {
+    mockAuth.currentUser = null;
+    fetchSpy.mockReset();
+    fetchSpy.mockResolvedValue(new Response('{}', { status: 200 }));
+    vi.stubGlobal('fetch', fetchSpy);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('does not add a timeout unless a caller opts in', async () => {
+    mockAuth.currentUser = {
+      getIdToken: vi.fn().mockReturnValue(new Promise<string>(() => {})),
+    };
+
+    const request = fetchWithAuth('https://api.test/api/startup');
+    void request.catch(() => {});
+
+    await expect(settlesWithin(request, 100)).resolves.toBe(false);
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('settles when token retrieval stalls and timeoutMs is provided', async () => {
+    mockAuth.currentUser = {
+      getIdToken: vi.fn().mockReturnValue(new Promise<string>(() => {})),
+    };
+
+    const request = fetchWithAuth('https://api.test/api/startup', {
+      timeoutMs: 50,
+    });
+
+    await expect(settlesWithin(request, 500)).resolves.toBe(true);
+    await expect(request).rejects.toMatchObject({ name: 'TimeoutError' });
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('aborts the in-flight fetch when timeoutMs is provided', async () => {
+    mockAuth.currentUser = {
+      getIdToken: vi.fn().mockResolvedValue('token-abc'),
+    };
+    fetchSpy.mockImplementation(
+      (_url, init?: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => {
+            reject(new DOMException('The operation was aborted', 'AbortError'));
+          });
+        }),
+    );
+
+    const request = fetchWithAuth('https://api.test/api/startup', {
+      timeoutMs: 50,
+    });
+
+    await expect(settlesWithin(request, 500)).resolves.toBe(true);
+    await expect(request).rejects.toMatchObject({ name: 'TimeoutError' });
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
   });
 });

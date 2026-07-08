@@ -11,7 +11,9 @@
 set -euo pipefail
 
 # Configuration
-DATABASE_NAME="my_eb_app_e2e"
+# Defaults to the Playwright E2E database, but integration harnesses can reuse
+# this safer reset path with an isolated database name.
+DATABASE_NAME="${E2E_DATABASE_NAME:-${1:-my_eb_app_e2e}}"
 
 # Detect CI environment and configure accordingly
 if [ -n "${CI:-}" ]; then

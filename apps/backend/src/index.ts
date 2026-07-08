@@ -356,26 +356,27 @@ const gracefulShutdown = createGracefulShutdown({
 process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
 process.on('SIGINT', () => gracefulShutdown('SIGINT'));
 
-// HTTP/2 (h2c) listener mode: when USE_HTTP2=1, run the listener via
-// @hono/node-server using node:http2.createServer. Used in two places:
+// Dual listener mode: when USE_HTTP2=1, accept both HTTP/1.1 probes and h2c
+// user traffic on the same plaintext port. Used in two places:
 //   - Local integration tests (TEST_PROTOCOL=http2 used to set this; the
 //     test harness now exports USE_HTTP2=1 instead)
 //   - Staging Cloud Run when var.use_http2 = true (Terraform sets USE_HTTP2=1
 //     in the service env vars, paired with --use-http2 on the service)
-// Production stays on Bun.serve via the default export below.
+// Production stays on Bun.serve via the default export below until the
+// dual-listener code has been deployed and verified over HTTP/1.1 first.
 const isHttp2Mode = process.env.USE_HTTP2 === '1';
 
 if (isHttp2Mode) {
-  const { serve } = await import('@hono/node-server');
-  const { createServer } = await import('node:http2');
-  serve(
+  const { serveDualProtocol } = await import('./server/dual-protocol-listener');
+  serveDualProtocol(
     {
       fetch: app.fetch,
       port,
-      createServer,
     },
     (info) => {
-      console.log(`🚀 (h2c) Server listening on port ${info.port}`);
+      console.log(
+        `🚀 (dual HTTP/1.1 + h2c) Server listening on port ${info.port}`,
+      );
     },
   );
 }

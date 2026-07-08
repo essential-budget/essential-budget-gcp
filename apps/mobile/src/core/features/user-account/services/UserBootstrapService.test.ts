@@ -15,6 +15,33 @@ vi.mock('@/services/api/ApiClient', () => ({
 
 import { UserBootstrapService } from './UserBootstrapService';
 
+function makeBootstrapResponse(username: string) {
+  return {
+    username,
+    settings: {},
+    aiQuota: {
+      percentUsed: 0,
+      usedCents: 0,
+      limitCents: 300,
+      remainingCents: 300,
+    },
+    subscription: {
+      isPremium: false,
+      subscriptionPeriodEnd: null,
+    },
+  };
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
 describe('UserBootstrapService', () => {
   beforeEach(() => {
     UserBootstrapService.clear();
@@ -85,6 +112,37 @@ describe('UserBootstrapService', () => {
     expect(mockRequest).toHaveBeenCalledTimes(1);
   });
 
+  it('notifies subscribers when bootstrap data loads and clears', async () => {
+    mockRequest.mockResolvedValue({
+      username: 'notified-user',
+      settings: {},
+      aiQuota: {
+        percentUsed: 0,
+        usedCents: 0,
+        limitCents: 300,
+        remainingCents: 300,
+      },
+      subscription: {
+        isPremium: false,
+        subscriptionPeriodEnd: null,
+      },
+    });
+    const listener = vi.fn();
+    const unsubscribe = UserBootstrapService.subscribe(listener);
+
+    await UserBootstrapService.load('user-1');
+    UserBootstrapService.clear();
+    unsubscribe();
+
+    expect(listener).toHaveBeenNthCalledWith(1, null, null);
+    expect(listener).toHaveBeenNthCalledWith(
+      2,
+      'user-1',
+      expect.objectContaining({ username: 'notified-user' }),
+    );
+    expect(listener).toHaveBeenNthCalledWith(3, null, null);
+  });
+
   it('marks past subscriptions as expired when there is no manual override', async () => {
     mockRequest.mockResolvedValue({
       username: 'expired-user',
@@ -106,5 +164,43 @@ describe('UserBootstrapService', () => {
     const result = await UserBootstrapService.load('user-1');
 
     expect(result.subscriptionInfo.status).toBe(SubscriptionStatus.Expired);
+  });
+
+  it('force-refreshes without letting stale in-flight bootstrap rewrite cache', async () => {
+    const stale = deferred<ReturnType<typeof makeBootstrapResponse>>();
+    const fresh = deferred<ReturnType<typeof makeBootstrapResponse>>();
+    mockRequest
+      .mockReturnValueOnce(stale.promise)
+      .mockReturnValueOnce(fresh.promise);
+
+    const listener = vi.fn();
+    const unsubscribe = UserBootstrapService.subscribe(listener);
+    const staleLoad = UserBootstrapService.load('user-1');
+    const freshLoad = UserBootstrapService.refresh('user-1');
+
+    expect(mockRequest).toHaveBeenCalledTimes(2);
+
+    fresh.resolve(makeBootstrapResponse('fresh-user'));
+    await expect(freshLoad).resolves.toMatchObject({
+      username: 'fresh-user',
+    });
+    expect(UserBootstrapService.getCached('user-1')?.username).toBe(
+      'fresh-user',
+    );
+
+    stale.resolve(makeBootstrapResponse('stale-user'));
+    await expect(staleLoad).resolves.toMatchObject({
+      username: 'stale-user',
+    });
+    expect(UserBootstrapService.getCached('user-1')?.username).toBe(
+      'fresh-user',
+    );
+    expect(listener).toHaveBeenCalledTimes(2);
+    expect(listener).toHaveBeenLastCalledWith(
+      'user-1',
+      expect.objectContaining({ username: 'fresh-user' }),
+    );
+
+    unsubscribe();
   });
 });

@@ -40,7 +40,10 @@ const {
     }),
     sseHandlers: handlers,
     mockUseAuth: vi.fn(() => ({ user: { uid: 'test-user' } })),
-    mockUseApp: vi.fn(() => ({ isUserSynced: true })),
+    mockUseApp: vi.fn(() => ({
+      isPostgresUserReady: true,
+      isUserSynced: true,
+    })),
     mockGetCurrentVersion: vi.fn(() => '1.0.0'),
     mockApplyUpdate: vi.fn(),
     mockUseRegisterSW: vi.fn(() => ({
@@ -227,6 +230,50 @@ describe('NotificationContext time-guarded refetch', () => {
       await flush();
     });
 
+    expect(mockGetNotifications).toHaveBeenCalledTimes(2);
+  });
+
+  it('surfaces a retryable load error and clears it after refresh succeeds', async () => {
+    const ErrorProbe: React.FC = () => {
+      const { notificationError, refreshNotifications } = useNotifications();
+      return (
+        <>
+          <div data-testid="notification-error">
+            {notificationError ?? 'none'}
+          </div>
+          <button type="button" onClick={refreshNotifications}>
+            Retry
+          </button>
+        </>
+      );
+    };
+
+    mockGetNotifications.mockRejectedValueOnce(new Error('network blip'));
+    const { getByRole, getByTestId } = render(
+      <NotificationProvider>
+        <ErrorProbe />
+      </NotificationProvider>,
+    );
+
+    await act(async () => {
+      await flush();
+    });
+
+    expect(getByTestId('notification-error').textContent).toBe(
+      'Notifications could not load. Try again.',
+    );
+
+    mockGetNotifications.mockResolvedValueOnce({
+      notifications: [],
+      unreadCount: 0,
+    });
+
+    await act(async () => {
+      getByRole('button', { name: 'Retry' }).click();
+      await flush();
+    });
+
+    expect(getByTestId('notification-error').textContent).toBe('none');
     expect(mockGetNotifications).toHaveBeenCalledTimes(2);
   });
 

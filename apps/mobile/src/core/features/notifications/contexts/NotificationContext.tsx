@@ -81,6 +81,11 @@ interface NotificationContextType {
   isLoading: boolean;
 
   /**
+   * Last notification load error. Cleared after a successful refresh.
+   */
+  notificationError: string | null;
+
+  /**
    * Open the notification panel
    */
   openPanel: () => void;
@@ -169,7 +174,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
   children,
 }) => {
   const { user } = useAuth();
-  const { isUserSynced } = useApp();
+  const { isPostgresUserReady } = useApp();
   // Use null to distinguish "not yet loaded" from "loaded but empty"
   const [notifications, setNotifications] = useState<Notification[] | null>(
     null,
@@ -179,6 +184,9 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
   const [shouldAnimateBadge, setShouldAnimateBadge] = useState(false);
   // isLoading only true for initial load, not background refreshes
   const [isLoading, setIsLoading] = useState(true);
+  const [notificationError, setNotificationError] = useState<string | null>(
+    null,
+  );
   // Alert preferences. The SSE handler reads them through a ref so the
   // subscription callback never holds a stale closure.
   const [prefs, setPrefs] = useState<NotificationPrefs | null>(null);
@@ -256,6 +264,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
 
           setNotifications(filteredNotifications);
           setUnreadCount(adjustedUnreadCount);
+          setNotificationError(null);
           lastSuccessfulRefreshAt.current = Date.now();
 
           // Check for app_update notification and trigger animation if requested
@@ -273,6 +282,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
             '[NotificationContext] Failed to fetch notifications:',
             error,
           );
+          setNotificationError('Notifications could not load. Try again.');
           return false;
         } finally {
           setIsLoading(false);
@@ -367,7 +377,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
 
   /**
    * Subscribe to SSE notifications when user logs in
-   * Wait for isUserSynced to ensure PostgreSQL user exists before making API calls
+   * Wait for isPostgresUserReady to ensure PostgreSQL user exists before making API calls
    */
   useEffect(() => {
     if (!user) {
@@ -383,7 +393,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
 
     // Wait for PostgreSQL user to be created/verified before fetching notifications
     // This prevents race conditions where notification fetch races with user creation
-    if (!isUserSynced) {
+    if (!isPostgresUserReady) {
       return;
     }
 
@@ -465,7 +475,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
       unsubscribeAppUpdate();
       unsubscribeConnected();
     };
-  }, [user, isUserSynced, refreshNotifications, handleNewNotification]);
+  }, [user, isPostgresUserReady, refreshNotifications, handleNewNotification]);
 
   /**
    * Service Worker update detection (backup mechanism)
@@ -493,10 +503,10 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
   // This fetches the app_update notification from the backend
   // Duplicates are automatically filtered by existing version comparison logic
   useEffect(() => {
-    if (needRefresh && user && isUserSynced) {
+    if (needRefresh && user && isPostgresUserReady) {
       refreshNotifications(true);
     }
-  }, [needRefresh, user, isUserSynced, refreshNotifications]);
+  }, [needRefresh, user, isPostgresUserReady, refreshNotifications]);
 
   /**
    * Open the notification panel
@@ -764,6 +774,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
       isPanelOpen,
       shouldAnimateBadge,
       isLoading,
+      notificationError,
       openPanel,
       closePanel,
       markAsRead,
@@ -783,6 +794,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
       isPanelOpen,
       shouldAnimateBadge,
       isLoading,
+      notificationError,
       openPanel,
       closePanel,
       markAsRead,

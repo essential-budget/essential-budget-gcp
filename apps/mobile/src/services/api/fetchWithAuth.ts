@@ -10,6 +10,7 @@
 import { generateCorrelationId } from '@eb-app/sse-client';
 import { DateUtils } from '@my-eb-app/shared';
 import { auth } from '@/core/config/firebase-config';
+import { withFetchTimeout } from '@/utils/asyncUtils';
 
 // Re-export for existing importers; the implementation lives in sse-client
 // so all correlation-ID generators share one format.
@@ -25,6 +26,39 @@ export interface FetchWithAuthOptions extends Omit<RequestInit, 'headers'> {
   skipAuth?: boolean;
   /** Custom correlation ID (auto-generated if not provided) */
   correlationId?: string;
+  /** Optional whole-operation timeout for startup/background reads. */
+  timeoutMs?: number;
+  /** Optional timeout error message. */
+  timeoutMessage?: string;
+}
+
+type FetchWithAuthOnceOptions = Omit<
+  FetchWithAuthOptions,
+  'timeoutMs' | 'timeoutMessage'
+>;
+
+function createMergedAbortSignal(
+  first?: AbortSignal | null,
+  second?: AbortSignal | null,
+): { signal?: AbortSignal; cleanup: () => void } {
+  if (!first) return { signal: second ?? undefined, cleanup: () => {} };
+  if (!second) return { signal: first, cleanup: () => {} };
+
+  if (first.aborted || second.aborted) {
+    return { signal: AbortSignal.abort(), cleanup: () => {} };
+  }
+
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  first.addEventListener('abort', abort, { once: true });
+  second.addEventListener('abort', abort, { once: true });
+  return {
+    signal: controller.signal,
+    cleanup: () => {
+      first.removeEventListener('abort', abort);
+      second.removeEventListener('abort', abort);
+    },
+  };
 }
 
 /**
@@ -60,6 +94,35 @@ export interface FetchWithAuthOptions extends Omit<RequestInit, 'headers'> {
 export async function fetchWithAuth(
   url: string,
   options: FetchWithAuthOptions = {},
+): Promise<Response> {
+  const { timeoutMs, timeoutMessage, ...fetchOptions } = options;
+
+  if (timeoutMs !== undefined) {
+    return withFetchTimeout(
+      async (timeoutSignal) => {
+        const merged = createMergedAbortSignal(
+          fetchOptions.signal,
+          timeoutSignal,
+        );
+        try {
+          return await fetchWithAuthOnce(url, {
+            ...fetchOptions,
+            signal: merged.signal,
+          });
+        } finally {
+          merged.cleanup();
+        }
+      },
+      { timeoutMs, timeoutMessage },
+    );
+  }
+
+  return fetchWithAuthOnce(url, fetchOptions);
+}
+
+async function fetchWithAuthOnce(
+  url: string,
+  options: FetchWithAuthOnceOptions = {},
 ): Promise<Response> {
   const {
     headers: customHeaders = {},

@@ -62,6 +62,10 @@ export class ApiBudgetService implements BudgetService {
     await this.apiService.loadBudgets();
   }
 
+  async loadBudgetsOrThrow(): Promise<Budget[]> {
+    return this.apiService.loadBudgetsOrThrow();
+  }
+
   clearAllData(): void {
     this.apiService.clearAllData();
   }

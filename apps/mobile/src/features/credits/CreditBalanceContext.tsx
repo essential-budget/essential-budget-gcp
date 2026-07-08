@@ -14,6 +14,8 @@ import type { CreditBalance } from '@my-eb-app/shared';
 import { CREDIT_CONSTANTS } from '@my-eb-app/shared';
 import { dataSyncSSE } from '@/services/DataSyncSSEService';
 
+const CREDIT_BALANCE_TIMEOUT_MS = 30000;
+
 // ============================================================================
 // TYPES
 // ============================================================================
@@ -62,6 +64,7 @@ export function CreditBalanceProvider({
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const initialLoadStartedRef = useRef(false);
+  const inFlightRefreshRef = useRef<Promise<void> | null>(null);
 
   /**
    * Fetch balance from API
@@ -74,23 +77,41 @@ export function CreditBalanceProvider({
       return;
     }
 
+    if (inFlightRefreshRef.current) {
+      return inFlightRefreshRef.current;
+    }
+
     initialLoadStartedRef.current = true;
     setError(null);
 
-    try {
-      const response = await fetchWithAuth('/api/credits/balance');
+    const refreshPromise = (async () => {
+      try {
+        const response = await fetchWithAuth('/api/credits/balance', {
+          timeoutMs: CREDIT_BALANCE_TIMEOUT_MS,
+        });
 
-      if (!response.ok) {
-        throw new Error('Failed to fetch credit balance');
+        if (!response.ok) {
+          throw new Error('Failed to fetch credit balance');
+        }
+
+        const data: CreditBalance = await response.json();
+        setBalance(data);
+      } catch (err) {
+        console.error('Failed to fetch credit balance:', err);
+        setError('Failed to load credit balance');
+      } finally {
+        setIsLoading(false);
       }
+    })();
 
-      const data: CreditBalance = await response.json();
-      setBalance(data);
-    } catch (err) {
-      console.error('Failed to fetch credit balance:', err);
-      setError('Failed to load credit balance');
+    inFlightRefreshRef.current = refreshPromise;
+
+    try {
+      await refreshPromise;
     } finally {
-      setIsLoading(false);
+      if (inFlightRefreshRef.current === refreshPromise) {
+        inFlightRefreshRef.current = null;
+      }
     }
   }, [isAuthenticated]);
 

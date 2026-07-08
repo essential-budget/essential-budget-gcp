@@ -32,6 +32,15 @@ import { UserBootstrapService } from '@/core/features/user-account/services/User
 import { subscriptionService } from '@/core/features/subscription/services/SubscriptionService';
 import { dataSyncSSE } from '@/services/DataSyncSSEService';
 import { initializeSSESync } from '@/services/api/sse-handlers';
+import {
+  createErrorLane,
+  createIdleLane,
+  createLoadingLane,
+  createReadyLane,
+  isCurrentGeneration,
+  startLaneRefresh,
+  type StartupLaneState,
+} from '../startup/StartupLoadState';
 
 const PREFERENCES_KEYS = {
   THEME: 'budgetAppTheme',
@@ -80,7 +89,12 @@ interface AppContextType {
   settings: Settings | null;
   refreshSettings: () => Promise<void>;
   /** True after PostgreSQL user record is created/verified. Wait for this before making authenticated API calls. */
+  isPostgresUserReady: boolean;
+  /** @deprecated Use isPostgresUserReady. Kept for compatibility while consumers migrate. */
   isUserSynced: boolean;
+  budgetListState: StartupLaneState<Budget[]>;
+  retryBudgetList: () => Promise<void>;
+  refreshStartupLanes: () => Promise<void>;
 }
 
 const checkForMobile = () => {
@@ -126,7 +140,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
   const [budgetCreationSuccess, setBudgetCreationSuccess] =
     useState<BudgetCreationSuccess | null>(null);
   const [settings, setSettings] = useState<Settings | null>(null);
-  const [isUserSynced, setIsUserSynced] = useState(false);
+  const [isPostgresUserReady, setIsPostgresUserReady] = useState(false);
+  const [, setBackendUserState] = useState<StartupLaneState<void>>(() =>
+    createIdleLane(),
+  );
+  const [budgetListState, setBudgetListState] = useState<
+    StartupLaneState<Budget[]>
+  >(() => createIdleLane());
+  const [, setBootstrapState] = useState<StartupLaneState<void>>(() =>
+    createIdleLane(),
+  );
+  const startupGenerationRef = useRef(0);
+  const startupRefreshInFlightRef = useRef<Promise<void> | null>(null);
   const { present: presentToast } = useAppToast();
   const { user } = useAuth();
 
@@ -183,13 +208,133 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
   }, [user, userRepository]);
 
   // Function to reset all user-specific state
-  const resetUserState = useCallback(() => {
-    setBudgets(null);
-    setSelectedBudget(undefined);
-    setSubscriptionInfo(null);
-    setSettings(null);
-    setIsUserSynced(false);
+  const resetUserState = useCallback(
+    (generation = startupGenerationRef.current) => {
+      setBudgets(null);
+      setSelectedBudget(undefined);
+      setSubscriptionInfo(null);
+      setSettings(null);
+      setIsPostgresUserReady(false);
+      setBackendUserState(createIdleLane(generation));
+      setBudgetListState(createIdleLane(generation));
+      setBootstrapState(createIdleLane(generation));
+    },
+    [],
+  );
+
+  const isActiveGeneration = useCallback((generation: number) => {
+    return isCurrentGeneration(startupGenerationRef.current, generation);
   }, []);
+
+  const loadBudgetListLane = useCallback(
+    async (generation: number, preserveExisting = false) => {
+      setBudgetListState((current) =>
+        preserveExisting
+          ? startLaneRefresh(current, generation)
+          : createLoadingLane(generation),
+      );
+
+      try {
+        const loadedBudgets = await budgetTrackerService.loadBudgetsOrThrow();
+        if (!isActiveGeneration(generation)) {
+          return;
+        }
+        setBudgetListState(createReadyLane(generation, loadedBudgets));
+      } catch (error) {
+        if (!isActiveGeneration(generation)) {
+          return;
+        }
+        setBudgetListState(createErrorLane(generation, error));
+      }
+    },
+    [budgetTrackerService, isActiveGeneration],
+  );
+
+  const loadBootstrapLane = useCallback(
+    async (
+      userId: string,
+      generation: number,
+      preserveExisting = false,
+      forceRefresh = false,
+    ) => {
+      setBootstrapState((current) =>
+        preserveExisting
+          ? startLaneRefresh(current, generation)
+          : createLoadingLane(generation),
+      );
+
+      try {
+        const bootstrap = forceRefresh
+          ? await UserBootstrapService.refresh(userId)
+          : await UserBootstrapService.load(userId);
+        if (!isActiveGeneration(generation)) {
+          return;
+        }
+
+        setSettings(bootstrap.settings);
+        setSubscriptionInfo(bootstrap.subscriptionInfo);
+        subscriptionService.hydrateFromBootstrap(bootstrap.subscription);
+        setBootstrapState(createReadyLane(generation, undefined));
+      } catch (error) {
+        if (!isActiveGeneration(generation)) {
+          return;
+        }
+
+        console.error('Failed to load startup bootstrap:', error);
+        setSettings(null);
+        setSubscriptionInfo(null);
+        setBootstrapState(createErrorLane(generation, error));
+        subscriptionService.refreshSubscriptionStatus().catch(() => {
+          /* already logged by the service */
+        });
+      }
+    },
+    [isActiveGeneration],
+  );
+
+  const connectRealtimeLane = useCallback(() => {
+    if (!dataSyncSSE.isConnected()) {
+      initializeSSESync();
+      dataSyncSSE.connect();
+    }
+  }, []);
+
+  const retryBudgetList = useCallback(async () => {
+    if (!user || !isPostgresUserReady) {
+      return;
+    }
+
+    await loadBudgetListLane(startupGenerationRef.current);
+  }, [isPostgresUserReady, loadBudgetListLane, user]);
+
+  const refreshStartupLanes = useCallback(async () => {
+    if (!user || !isPostgresUserReady) {
+      return;
+    }
+
+    if (startupRefreshInFlightRef.current) {
+      await startupRefreshInFlightRef.current;
+      return;
+    }
+
+    const generation = startupGenerationRef.current + 1;
+    startupGenerationRef.current = generation;
+
+    const refreshPromise = Promise.allSettled([
+      loadBudgetListLane(generation, true),
+      loadBootstrapLane(user.uid, generation, true, true),
+    ]).then(() => undefined);
+
+    startupRefreshInFlightRef.current = refreshPromise;
+
+    try {
+      await refreshPromise;
+    } finally {
+      if (startupRefreshInFlightRef.current === refreshPromise) {
+        startupRefreshInFlightRef.current = null;
+      }
+    }
+  }, [isPostgresUserReady, loadBootstrapLane, loadBudgetListLane, user]);
 
   // Subscribe to budgets and selectedBudget changes
   useEffect(() => {
@@ -229,78 +374,82 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
 
   // Handle user login/logout with complete state reset
   useEffect(() => {
-    const setUser = async () => {
-      if (user) {
-        try {
-          // Check if user is a new user
-          if (user.uid !== budgetTrackerService.getCurrentUserId()) {
-            // IMMEDIATELY reset all state to loading states when user changes
-            resetUserState();
+    if (!user) {
+      startupGenerationRef.current += 1;
+      // User logged out - clear user from service and reset all state
+      budgetTrackerService.clearUser();
+      resetUserState(startupGenerationRef.current);
+      return;
+    }
 
-            // console.log('Setting user in BudgetTrackerService:', user.uid);
-            await budgetTrackerService.setUser(user);
-            // console.log('User set successfully');
+    if (
+      user.uid === budgetTrackerService.getCurrentUserId() &&
+      isPostgresUserReady
+    ) {
+      return;
+    }
 
-            // Reuse the shared startup bootstrap so settings/subscription do not
-            // trigger their own parallel requests during first authenticated load.
-            try {
-              const bootstrap = await UserBootstrapService.load(user.uid);
-              setSettings(bootstrap.settings);
-              setSubscriptionInfo(bootstrap.subscriptionInfo);
-            } catch (error) {
-              console.error('Failed to load startup bootstrap:', error);
-              setSettings(null);
-              setSubscriptionInfo(null);
-            }
+    const generation = startupGenerationRef.current + 1;
+    startupGenerationRef.current = generation;
+    resetUserState(generation);
+    setBackendUserState(createLoadingLane(generation));
 
-            // Connect to SSE after user login completes
-            // This ensures the PostgreSQL user record exists before SSE connects
-            // Note: connect() is fire-and-forget — it wraps fetchEventSource which
-            // only resolves when the connection closes. Awaiting it would block forever.
-            if (!dataSyncSSE.isConnected()) {
-              initializeSSESync(); // Subscribe handlers BEFORE connecting
-              dataSyncSSE.connect();
-            }
+    const startUserSession = async () => {
+      try {
+        await budgetTrackerService.ensureUserReady(user);
+        if (!isActiveGeneration(generation)) {
+          return;
+        }
 
-            // Signal that PostgreSQL user is ready - other contexts can now make API calls
-            setIsUserSynced(true);
-          }
-        } catch (error) {
-          console.error('Error setting user:', JSON.stringify(error, null, 2));
+        setBackendUserState(createReadyLane(generation, undefined));
+        setIsPostgresUserReady(true);
+        connectRealtimeLane();
+        void loadBudgetListLane(generation);
+        void loadBootstrapLane(user.uid, generation);
+      } catch (error) {
+        if (!isActiveGeneration(generation)) {
+          return;
+        }
 
-          // Get sanitized error message
-          let errorMessage: string;
-          if (error instanceof SanitizedApiError) {
-            errorMessage = error.message;
-          } else {
-            const errorHandler = new ApiErrorHandler();
-            const sanitized = errorHandler.sanitize(error);
-            errorMessage = sanitized.message;
-          }
+        setBackendUserState(createErrorLane(generation, error));
+        console.error('Error setting user:', JSON.stringify(error, null, 2));
 
-          // Don't show toast for session expired errors - auth flow handles redirect
-          if (
-            !errorMessage.includes('Session expired') &&
-            !errorMessage.includes('AUTH_INVALID')
-          ) {
-            presentToast({
-              message: errorMessage,
-              duration: 5000,
-              color: 'danger',
-            });
-          }
+        // Get sanitized error message
+        let errorMessage: string;
+        if (error instanceof SanitizedApiError) {
+          errorMessage = error.message;
+        } else {
+          const errorHandler = new ApiErrorHandler();
+          const sanitized = errorHandler.sanitize(error);
+          errorMessage = sanitized.message;
+        }
+
+        // Don't show toast for session expired errors - auth flow handles redirect
+        if (
+          !errorMessage.includes('Session expired') &&
+          !errorMessage.includes('AUTH_INVALID')
+        ) {
+          presentToast({
+            message: errorMessage,
+            duration: 5000,
+            color: 'danger',
+          });
         }
       }
     };
 
-    if (user) {
-      setUser();
-    } else {
-      // User logged out - clear user from service and reset all state
-      budgetTrackerService.clearUser();
-      resetUserState();
-    }
-  }, [budgetTrackerService, presentToast, user, resetUserState]);
+    void startUserSession();
+  }, [
+    budgetTrackerService,
+    connectRealtimeLane,
+    isActiveGeneration,
+    isPostgresUserReady,
+    loadBootstrapLane,
+    loadBudgetListLane,
+    presentToast,
+    resetUserState,
+    user,
+  ]);
 
   // Keep subscriptionInfo in sync with the canonical subscription state.
   // The web `subscriptionService` is hydrated from `/api/users/bootstrap`
@@ -474,7 +623,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
       setBudgetCreationSuccess,
       settings,
       refreshSettings,
-      isUserSynced,
+      isPostgresUserReady,
+      isUserSynced: isPostgresUserReady,
+      budgetListState,
+      retryBudgetList,
+      refreshStartupLanes,
     }),
     [
       budgetTrackerService,
@@ -493,7 +646,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
       setBudgetCreationSuccess,
       settings,
       refreshSettings,
-      isUserSynced,
+      isPostgresUserReady,
+      budgetListState,
+      retryBudgetList,
+      refreshStartupLanes,
     ],
   );
 

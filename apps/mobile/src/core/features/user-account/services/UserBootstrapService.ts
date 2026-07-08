@@ -42,6 +42,15 @@ export interface UserBootstrapData {
   subscription: BootstrapSubscriptionResponse;
 }
 
+type UserBootstrapListener = (
+  userId: string | null,
+  data: UserBootstrapData | null,
+) => void;
+
+interface LoadOptions {
+  forceRefresh?: boolean;
+}
+
 function mapSubscriptionInfo(
   subscription: BootstrapSubscriptionResponse,
 ): SubscriptionInfo {
@@ -68,19 +77,35 @@ export class UserBootstrapService {
   private static cachedUserId: string | null = null;
   private static cachedData: UserBootstrapData | null = null;
   private static inFlight: Promise<UserBootstrapData> | null = null;
+  private static requestGeneration = 0;
+  private static listeners = new Set<UserBootstrapListener>();
 
-  static async load(userId: string): Promise<UserBootstrapData> {
-    if (this.cachedUserId === userId && this.cachedData) {
+  private static notify(): void {
+    for (const listener of this.listeners) {
+      listener(this.cachedUserId, this.cachedData);
+    }
+  }
+
+  static async load(
+    userId: string,
+    options: LoadOptions = {},
+  ): Promise<UserBootstrapData> {
+    const sameUser = this.cachedUserId === userId;
+
+    if (sameUser && this.cachedData && !options.forceRefresh) {
       return this.cachedData;
     }
 
-    if (this.cachedUserId === userId && this.inFlight) {
+    if (sameUser && this.inFlight && !options.forceRefresh) {
       return this.inFlight;
     }
 
-    this.cachedUserId = userId;
-    this.cachedData = null;
+    if (!sameUser) {
+      this.cachedUserId = userId;
+      this.cachedData = null;
+    }
 
+    const requestGeneration = ++this.requestGeneration;
     this.inFlight = (async () => {
       const apiClient = ApiClient.getInstance();
       const response = await apiClient.request<UserBootstrapResponse>(
@@ -96,15 +121,29 @@ export class UserBootstrapService {
         subscription: response.subscription,
       };
 
-      this.cachedData = data;
+      if (
+        this.requestGeneration === requestGeneration &&
+        this.cachedUserId === userId
+      ) {
+        this.cachedData = data;
+        this.notify();
+      }
       return data;
     })();
 
+    const request = this.inFlight;
+
     try {
-      return await this.inFlight;
+      return await request;
     } finally {
-      this.inFlight = null;
+      if (this.inFlight === request) {
+        this.inFlight = null;
+      }
     }
+  }
+
+  static async refresh(userId: string): Promise<UserBootstrapData> {
+    return this.load(userId, { forceRefresh: true });
   }
 
   static getCached(userId: string): UserBootstrapData | null {
@@ -124,11 +163,23 @@ export class UserBootstrapService {
     }
 
     this.cachedData = updater(this.cachedData);
+    this.notify();
+  }
+
+  static subscribe(listener: UserBootstrapListener): () => void {
+    this.listeners.add(listener);
+    listener(this.cachedUserId, this.cachedData);
+
+    return () => {
+      this.listeners.delete(listener);
+    };
   }
 
   static clear(): void {
+    this.requestGeneration += 1;
     this.cachedUserId = null;
     this.cachedData = null;
     this.inFlight = null;
+    this.notify();
   }
 }

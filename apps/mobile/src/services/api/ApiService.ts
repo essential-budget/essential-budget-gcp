@@ -132,6 +132,10 @@ export class ApiService {
     return this.budgetService.loadBudgets();
   }
 
+  async loadBudgetsOrThrow(): Promise<Budget[]> {
+    return this.budgetService.loadBudgetsOrThrow();
+  }
+
   async createBudget(budget: Budget, opts?: ApiCallOptions): Promise<Budget> {
     return this.budgetService.createBudget(budget, opts);
   }
