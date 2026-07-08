@@ -92,7 +92,7 @@ test.describe('Receipt line items - one unified card', () => {
     // line's amount on its subline. The stub's milk line canonicalizes to "milk"
     // while printing "Great Value 2% Milk" at $3.48, so its subline carries the
     // amount (it used to render blank).
-    const milkSubline = card.locator('.receipt-line-items__subline', {
+    const milkSubline = card.locator('.receipt-line-items__viewline', {
       hasText: 'Great Value 2% Milk',
     });
     await expect(milkSubline).toContainText('$3.48');

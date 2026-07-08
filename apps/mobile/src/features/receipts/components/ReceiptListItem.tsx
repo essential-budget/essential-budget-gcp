@@ -80,7 +80,11 @@ const ReceiptListItem: React.FC<ReceiptListItemProps> = ({
 
   const state = attachmentState(receipt);
   return (
-    <IonItem lines="none" data-testid="receipt-row">
+    <IonItem
+      lines="none"
+      data-testid="receipt-row"
+      data-receipt-id={receipt.id}
+    >
       {thumbnailUrl ? (
         <img
           slot="start"

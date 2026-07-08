@@ -112,7 +112,12 @@ test.describe('Receipt capture (stubbed parse)', () => {
     await (await secondChooserPromise).setFiles(FIXTURE_IMAGE);
     const secondUpload = await secondUploadPromise;
     expect(secondUpload.status()).toBe(201);
-    expect((await secondUpload.json()).duplicateWarning).toBe(true);
+    const secondUploadJson = (await secondUpload.json()) as {
+      receipt: { id: string };
+      duplicateWarning?: boolean;
+    };
+    const secondReceiptId = secondUploadJson.receipt.id;
+    expect(secondUploadJson.duplicateWarning).toBe(true);
 
     // The duplicate still parses ('C'), so the single-scan auto-open fires
     // again; return to the list for the duplicate-badge assertion.
@@ -136,12 +141,19 @@ test.describe('Receipt capture (stubbed parse)', () => {
       activePage.locator('[data-testid="badge-duplicate"]:visible').first(),
     ).toBeVisible({ timeout: 15000 });
 
-    // Both receipts visible chronologically (unattached is a first-class
-    // state, never an error). DB reset between runs keeps reruns clean;
-    // no other spec reads the receipts tab.
+    // Both receipts created by this spec are visible. Other receipt specs can
+    // share the same seeded budget under fullyParallel, so do not assert the
+    // global row count here.
     await expect(
-      activePage.locator('[data-testid="receipt-row"]:visible'),
-    ).toHaveCount(2);
+      activePage.locator(
+        `[data-testid="receipt-row"][data-receipt-id="${firstReceiptId}"]:visible`,
+      ),
+    ).toBeVisible();
+    await expect(
+      activePage.locator(
+        `[data-testid="receipt-row"][data-receipt-id="${secondReceiptId}"]:visible`,
+      ),
+    ).toBeVisible();
 
     // --- Tax report (D12 allocation) + CSV export download ---
     // Mark the first receipt's first line deductible via the line-items

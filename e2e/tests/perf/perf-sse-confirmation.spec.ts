@@ -12,13 +12,13 @@
  * is still in flight, and NO reconnect and NO bootstrap refetch may occur.
  *
  * Test 2 strips the X-Correlation-ID header from the save request, so the
- * SSE event can never match the pending mutation: exactly ONE reconnect
- * must fire, and only after the post-response window (~2s), followed by
- * the designed bootstrap refetch recovery.
+ * SSE event can never match the pending mutation. A missed confirmation echo
+ * is no longer treated as a dead stream: after the post-response window the
+ * tracker drops the pending entry without reconnecting or bootstrap refetching.
  */
 
 import { test, expect } from '../../fixtures/auth.fixture';
-import { TEST_BUDGET_ID } from '../../fixtures/test-users';
+import { SSE_BUDGET_ID } from '../../fixtures/test-users';
 import {
   createApiClient,
   createAccount,
@@ -45,14 +45,14 @@ async function setUpAccountFixture(
 ): Promise<{ account: CreatedEntity; accountName: string }> {
   const client = await createApiClient();
   const accountName = `${prefix} Acct`;
-  const account = await createAccount(client, TEST_BUDGET_ID, {
+  const account = await createAccount(client, SSE_BUDGET_ID, {
     nm: accountName,
     bal: 50000,
     sort: 300 + Math.floor(Math.random() * 10000),
   });
   await client.dispose();
 
-  await page.goto(`/tracker/budget/${TEST_BUDGET_ID}/setup/accounts`);
+  await page.goto(`/tracker/budget/${SSE_BUDGET_ID}/setup/accounts`);
   const accountsGrid = page.locator('[data-testid="accounts-data-grid"]');
   await expect(accountsGrid).toBeVisible({ timeout: 10000 });
   await waitForGridToLoad(accountsGrid);
@@ -135,7 +135,7 @@ test.describe('SSE confirmation timer (C-H1)', () => {
     monitor.dispose();
   });
 
-  test('a missed SSE confirmation triggers exactly one reconnect, only after the post-response window', async ({
+  test('a missed SSE confirmation expires without reconnecting after the post-response window', async ({
     authedPage,
   }) => {
     const prefix = `SseMiss${Date.now()}`;
@@ -152,11 +152,6 @@ test.describe('SSE confirmation timer (C-H1)', () => {
       await route.fulfill({ response });
     });
 
-    const streamRequestTimes: number[] = [];
-    authedPage.on('request', (r) => {
-      if (SSE_STREAM.test(r.url())) streamRequestTimes.push(Date.now());
-    });
-
     const newName = `${prefix} Renamed`;
     const putDone = authedPage.waitForResponse(
       (r) =>
@@ -168,25 +163,13 @@ test.describe('SSE confirmation timer (C-H1)', () => {
     const monitor = monitorRequests(authedPage);
     await renameAccountViaUi(authedPage, accountName, newName);
     await putDone;
-    const responseAt = Date.now();
 
-    // The 2s confirmation window arms at the response; wait past it plus
-    // slack for the reconnect + recovery refetch to happen
-    await authedPage.waitForTimeout(6000);
-
-    // Exactly one reconnect, and not before the window elapsed
-    expect(
-      streamRequestTimes.length,
-      `expected exactly 1 SSE reconnect, saw ${streamRequestTimes.length}`,
-    ).toBe(1);
-    const delta = streamRequestTimes[0] - responseAt;
-    expect(
-      delta,
-      `reconnect fired ${delta}ms after the response; the 2s window must arm at the response, not at request start`,
-    ).toBeGreaterThanOrEqual(1500);
-
-    // The designed recovery refetch followed
-    monitor.expectSome(
+    // The 2s confirmation window arms at the response. Once it expires, a
+    // missed echo only cleans up the pending entry; HeartbeatMonitor owns real
+    // dead-stream recovery.
+    await authedPage.waitForTimeout(4000);
+    monitor.expectNone(SSE_STREAM, 'SSE reconnect after missed confirmation');
+    monitor.expectNone(
       BOOTSTRAP,
       'bootstrap refetch after missed confirmation',
     );

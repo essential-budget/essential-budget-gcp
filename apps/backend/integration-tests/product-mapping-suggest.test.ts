@@ -16,6 +16,7 @@ import { describe, test, expect, beforeEach, afterEach, spyOn } from 'bun:test';
 import { sql } from '../src/db/config';
 import { randomUUID } from 'crypto';
 import { suggestProductMappings } from '../src/services/shopping/product-mapping-suggest.service';
+import { createItemRepository } from '../src/repositories/item.repository';
 import { aiProvider } from '../src/lib/ai-providers';
 import { redisService } from '../src/services/redis';
 import type { AIResponse } from '../src/lib/ai-providers';
@@ -26,7 +27,6 @@ const RUN_ID = randomUUID().slice(0, 8);
 let userId: string;
 let budgetId: string;
 let groceriesItem: string;
-let homeItem: string;
 const userIds: string[] = [];
 const budgetIds: string[] = [];
 let aiSpy: ReturnType<typeof spyOn>;
@@ -76,7 +76,7 @@ beforeEach(async () => {
     VALUES (${budgetId}, ${userId}, ${`suggest-${userId}@example.com`}, 'owner', NOW())
   `;
   groceriesItem = await makeItem('Groceries');
-  homeItem = await makeItem('Home supplies');
+  await makeItem('Home supplies');
 });
 
 afterEach(async () => {
@@ -94,10 +94,19 @@ afterEach(async () => {
 
 describe('suggestProductMappings (M4, Step 6)', () => {
   test('returns the model suggestion, keeping only real Item ids (hallucination guard)', async () => {
+    // The model references Items by their 1-based POSITION in the prompt, not by
+    // id (an LLM garbles UUIDs). Resolve groceries' position the same way the
+    // service builds the candidate list, so the mock is order-independent.
+    const candidates = (
+      await createItemRepository().findByBudgetId(userId, budgetId)
+    ).filter((i): i is NonNullable<typeof i> => i != null);
+    const groceriesPos =
+      candidates.findIndex((i) => i.id === groceriesItem) + 1;
+
     aiSpy.mockResolvedValueOnce(
       aiReply([
-        { prod: 'milk', itemId: groceriesItem, confidence: 0.9 }, // real -> kept
-        { prod: 'nails', itemId: 'not-a-real-item', confidence: 0.8 }, // ghost -> null
+        { product: 1, item: groceriesPos, confidence: 0.9 }, // milk -> groceries (real)
+        { product: 2, item: 99, confidence: 0.8 }, // nails -> out of range -> null (guard)
       ]),
     );
 
@@ -116,12 +125,13 @@ describe('suggestProductMappings (M4, Step 6)', () => {
       { prod: 'nails', itemId: null, confidence: 0.8 },
     ]);
 
-    // The model was given the real candidate Items (by id).
+    // The model is given the candidate Items by NAME + position, never their
+    // opaque ids (see product-mapping-suggest.core).
     expect(aiSpy).toHaveBeenCalledTimes(1);
     const messages = aiSpy.mock.calls[0]![0] as Array<{ content: string }>;
     const systemContent = messages[0]!.content;
-    expect(systemContent).toContain(groceriesItem);
-    expect(systemContent).toContain(homeItem);
+    expect(systemContent).toContain('Groceries');
+    expect(systemContent).toContain('Home supplies');
 
     // Usage was recorded against the unified budget under our endpoint label.
     const [usage] = await sql<Array<{ endpoint: string }>>`
