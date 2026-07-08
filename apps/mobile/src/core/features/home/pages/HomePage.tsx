@@ -29,16 +29,7 @@ import { getNotificationTitle } from '@/core/features/notifications/components/N
 import { ThemeApiService } from '@/services/api/entities/ThemeApiService';
 import { IconSetApiService } from '@/services/api/entities/IconSetApiService';
 import HomeCard, { HomeCardItem } from '../components/HomeCard';
-import { receiptApiService } from '@/features/receipts/services/ReceiptApiService';
-import { shoppingListApiService } from '@/features/shopping/services/ShoppingListApiService';
-import { recipeApiService } from '@/features/recipes/services/RecipeApiService';
-import {
-  flattenRecent,
-  splitRecentId,
-  recencyOf,
-  RECENT_LIMIT,
-} from '../utils/recentItems';
-import { SelectionModal } from '@/core/components/SelectionModal';
+import RecentHomeCard from '../components/RecentHomeCard';
 import BudgetClickSettingsModal from '../components/BudgetClickSettingsModal';
 import { StorageUtils } from '@/core/utils/StorageUtils';
 import './HomePage.scss';
@@ -50,19 +41,6 @@ const HomePage: React.FC = () => {
   const { notifications } = useNotifications();
   const [themes, setThemes] = useState<ThemeListItem[] | null>(null);
   const [iconSets, setIconSets] = useState<IconSetListItem[] | null>(null);
-  const [recentReceipts, setRecentReceipts] = useState<HomeCardItem[] | null>(
-    null,
-  );
-  const [recentLists, setRecentLists] = useState<HomeCardItem[] | null>(null);
-  const [recentRecipes, setRecentRecipes] = useState<HomeCardItem[] | null>(
-    null,
-  );
-  // The "open in a budget" menu for the recent grids: which feature's menu is
-  // showing. The user picks a budget (sorted A-Z) to open that feature for it.
-  const [budgetMenu, setBudgetMenu] = useState<{
-    route: string;
-    label: string;
-  } | null>(null);
   const [isBudgetSettingsOpen, setIsBudgetSettingsOpen] = useState(false);
   const [budgetClickDestination, setBudgetClickDestination] =
     useState('planner');
@@ -292,94 +270,6 @@ const HomePage: React.FC = () => {
     history.push(ROUTES.USER_NOTIFICATIONS);
   };
 
-  // Most-recent receipts / shopping lists / recipes flattened across all budgets
-  // (10 each). One fetch per budget per feature, run once budgets load; a failed
-  // budget degrades to an empty list rather than blocking the others.
-  const budgetIdsKey = (budgets ?? []).map((b) => b.id).join(',');
-  useEffect(() => {
-    if (!budgets) return;
-    if (budgets.length === 0) {
-      setRecentReceipts([]);
-      setRecentLists([]);
-      setRecentRecipes([]);
-      return;
-    }
-    let cancelled = false;
-    const byBudget = <T,>(fn: (budgetId: string) => Promise<T[]>) =>
-      Promise.all(
-        budgets.map((b) =>
-          fn(b.id)
-            .then((items) => ({ budgetId: b.id, items }))
-            .catch(() => ({ budgetId: b.id, items: [] as T[] })),
-        ),
-      );
-    void (async () => {
-      const [receipts, lists, recipes] = await Promise.all([
-        byBudget((id) =>
-          receiptApiService
-            .queryList(id, {}, RECENT_LIMIT, 0)
-            .then((r) => r.receipts),
-        ),
-        byBudget((id) => shoppingListApiService.getLists(id)),
-        byBudget((id) => recipeApiService.getRecipes(id)),
-      ]);
-      if (cancelled) return;
-      setRecentReceipts(
-        flattenRecent(receipts, (r) => ({
-          id: r.id,
-          label: r.mer ?? r.merN ?? 'Receipt',
-          recency: recencyOf(r.upd),
-        })),
-      );
-      setRecentLists(
-        flattenRecent(lists, (l) => ({
-          id: l.id,
-          label: l.nm,
-          recency: recencyOf(l.upd),
-        })),
-      );
-      setRecentRecipes(
-        flattenRecent(recipes, (r) => ({
-          id: r.id,
-          label: r.title,
-          recency: recencyOf(r.upd),
-        })),
-      );
-    })();
-    return () => {
-      cancelled = true;
-    };
-    // Re-fetches only when the set of budgets changes.
-  }, [budgetIdsKey]);
-
-  const handleReceiptItemClick = (item: HomeCardItem) => {
-    const { budgetId, itemId } = splitRecentId(item.id);
-    history.push(
-      ROUTES.BUDGET_TRACKER_RECEIPT_DETAIL.replace(
-        ':budgetId',
-        budgetId,
-      ).replace(':receiptId', itemId),
-    );
-  };
-  const handleListItemClick = (item: HomeCardItem) => {
-    const { budgetId, itemId } = splitRecentId(item.id);
-    history.push(
-      ROUTES.BUDGET_TRACKER_SHOPPING_LIST_DETAIL.replace(
-        ':budgetId',
-        budgetId,
-      ).replace(':listId', itemId),
-    );
-  };
-  const handleRecipeItemClick = (item: HomeCardItem) => {
-    const { budgetId, itemId } = splitRecentId(item.id);
-    history.push(
-      ROUTES.BUDGET_TRACKER_RECIPE_DETAIL.replace(
-        ':budgetId',
-        budgetId,
-      ).replace(':recipeId', itemId),
-    );
-  };
-
   if (!budgets) {
     return (
       <IonPage>
@@ -416,55 +306,55 @@ const HomePage: React.FC = () => {
               onEmptyAction={handleBudgetsHeaderClick}
             />
 
-            <HomeCard
+            <RecentHomeCard
+              kind="receipts"
               title="Recent Receipts"
               icon={receiptOutline}
-              count={recentReceipts?.length ?? 0}
-              items={recentReceipts}
+              ariaLabel="Open Receipts in a budget"
               emptyTitle="No receipts yet"
               emptyMessage="Scan a receipt and your most recent ones show here."
-              onItemClick={handleReceiptItemClick}
-              onHeaderClick={() =>
-                setBudgetMenu({
-                  route: ROUTES.BUDGET_TRACKER_RECEIPTS,
-                  label: 'Receipts',
-                })
+              headerRoute={ROUTES.BUDGET_TRACKER_RECEIPTS}
+              headerLabel="Receipts"
+              buildDetailRoute={(budgetId, itemId) =>
+                ROUTES.BUDGET_TRACKER_RECEIPT_DETAIL.replace(
+                  ':budgetId',
+                  budgetId,
+                ).replace(':receiptId', itemId)
               }
-              ariaLabel="Open Receipts in a budget"
             />
 
-            <HomeCard
+            <RecentHomeCard
+              kind="shopping-lists"
               title="Recent Shopping Lists"
               icon={cartOutline}
-              count={recentLists?.length ?? 0}
-              items={recentLists}
+              ariaLabel="Open Shopping Lists in a budget"
               emptyTitle="No shopping lists yet"
               emptyMessage="Create a list and your most recent ones show here."
-              onItemClick={handleListItemClick}
-              onHeaderClick={() =>
-                setBudgetMenu({
-                  route: ROUTES.BUDGET_TRACKER_SHOPPING_LISTS,
-                  label: 'Shopping Lists',
-                })
+              headerRoute={ROUTES.BUDGET_TRACKER_SHOPPING_LISTS}
+              headerLabel="Shopping Lists"
+              buildDetailRoute={(budgetId, itemId) =>
+                ROUTES.BUDGET_TRACKER_SHOPPING_LIST_DETAIL.replace(
+                  ':budgetId',
+                  budgetId,
+                ).replace(':listId', itemId)
               }
-              ariaLabel="Open Shopping Lists in a budget"
             />
 
-            <HomeCard
+            <RecentHomeCard
+              kind="recipes"
               title="Recent Recipes"
               icon={restaurantOutline}
-              count={recentRecipes?.length ?? 0}
-              items={recentRecipes}
+              ariaLabel="Open Recipes in a budget"
               emptyTitle="No recipes yet"
               emptyMessage="Add a recipe and your most recent ones show here."
-              onItemClick={handleRecipeItemClick}
-              onHeaderClick={() =>
-                setBudgetMenu({
-                  route: ROUTES.BUDGET_TRACKER_RECIPES,
-                  label: 'Recipes',
-                })
+              headerRoute={ROUTES.BUDGET_TRACKER_RECIPES}
+              headerLabel="Recipes"
+              buildDetailRoute={(budgetId, itemId) =>
+                ROUTES.BUDGET_TRACKER_RECIPE_DETAIL.replace(
+                  ':budgetId',
+                  budgetId,
+                ).replace(':recipeId', itemId)
               }
-              ariaLabel="Open Recipes in a budget"
             />
 
             <HomeCard
@@ -515,21 +405,6 @@ const HomePage: React.FC = () => {
         onClose={() => setIsBudgetSettingsOpen(false)}
         onDestinationChange={setBudgetClickDestination}
         currentDestination={budgetClickDestination}
-      />
-
-      <SelectionModal
-        isOpen={budgetMenu !== null}
-        onClose={() => setBudgetMenu(null)}
-        title={budgetMenu ? `Open ${budgetMenu.label}` : ''}
-        options={[...(budgets ?? [])]
-          .sort((a, b) => a.nm.localeCompare(b.nm))
-          .map((b) => ({ id: b.id, label: b.nm }))}
-        onSelect={(id) => {
-          if (budgetMenu) {
-            history.push(budgetMenu.route.replace(':budgetId', id));
-          }
-          setBudgetMenu(null);
-        }}
       />
     </IonPage>
   );

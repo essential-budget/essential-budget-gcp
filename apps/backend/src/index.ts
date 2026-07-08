@@ -48,6 +48,7 @@ import ssePingApp from './routes/sse-ping';
 import aiUsageApp from './routes/ai-usage';
 import cronJobsApp from './routes/cron-jobs';
 import usersApp from './routes/users';
+import homeApp from './routes/home';
 import legalApp from './routes/legal';
 import backupApp from './routes/backup';
 import bulkResolutionApp from './routes/bulk-resolution';
@@ -126,6 +127,10 @@ app.use('*', async (c, next) => {
       'Access-Control-Allow-Headers',
       'Content-Type, Authorization, Accept, Origin, User-Agent, X-Correlation-ID, X-Request-ID, X-Trace-ID, X-Timezone, X-Attestation-ID',
     );
+    // Cache the preflight result so a repeated cross-origin request skips the
+    // extra OPTIONS round-trip (browsers cap this: Chrome ~2h, Firefox ~24h).
+    // The allowed methods/headers above are static, so caching is safe.
+    c.header('Access-Control-Max-Age', '86400');
   }
 
   // Handle preflight requests
@@ -163,6 +168,7 @@ app.route('/api/admin/users', adminUsersApp); // Routes are /api/admin/users/*
 app.route('/api/subscription', subscriptionApp);
 app.route('/api/budgets', budgetsApp);
 app.route('/api/users', usersApp);
+app.route('/api/home', homeApp); // Routes are /api/home/recent-{receipts,shopping-lists,recipes} (cross-budget aggregate cards)
 app.route('/api/ai-usage', aiUsageApp);
 
 // Mount core budget tracker APIs

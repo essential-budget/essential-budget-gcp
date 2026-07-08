@@ -139,6 +139,47 @@ export class RecipeRepository extends BaseRepository<Recipe> {
     return rows.map(rowToRecipe);
   }
 
+  /**
+   * Most-recently-updated recipes across every budget the user can access, for
+   * the home "Recent Recipes" card. Cross-budget RLS: budget_access scoped to
+   * this user (accepted, unexpired) with NO single budget_id filter. Returns a
+   * lean projection (id, budgetId, label) - the card only needs a title and a
+   * deep-link target.
+   */
+  async listRecentAcrossBudgets(
+    pgUserId: string,
+    limit = 10,
+  ): Promise<
+    Array<{ id: string; budgetId: string; budgetName: string; label: string }>
+  > {
+    const clamped = Math.min(Math.max(Math.floor(limit), 1), 50);
+    const rows = await this.sqlClient<
+      Array<{
+        id: string;
+        budget_id: string;
+        budget_name: string;
+        label: string;
+      }>
+    >`
+      SELECT r.id, r.budget_id, b.name AS budget_name, r.title AS label
+      FROM recipes r
+      INNER JOIN budget_access ba ON ba.budget_id = r.budget_id
+      INNER JOIN budgets b ON b.id = r.budget_id
+      WHERE ba.shared_with_user_id = ${pgUserId}::uuid
+        AND ba.accepted_at IS NOT NULL
+        AND (ba.expires_at IS NULL OR ba.expires_at > NOW())
+        AND r.archived = false
+      ORDER BY r.updated_at DESC
+      LIMIT ${clamped}
+    `;
+    return rows.map((r) => ({
+      id: r.id,
+      budgetId: r.budget_id,
+      budgetName: r.budget_name,
+      label: r.label,
+    }));
+  }
+
   async getRecipeById(
     pgUserId: string,
     budgetId: string,

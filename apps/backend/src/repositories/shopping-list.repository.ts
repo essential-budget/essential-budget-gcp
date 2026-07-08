@@ -259,6 +259,46 @@ export class ShoppingListRepository extends BaseRepository<ShoppingList> {
     return rows.map(rowToList);
   }
 
+  /**
+   * Most-recently-updated shopping lists across every budget the user can
+   * access, for the home "Recent Shopping Lists" card. Cross-budget RLS via
+   * budget_access scoped to this user (accepted, unexpired), NO single budget_id
+   * filter. Lean projection (id, budgetId, label).
+   */
+  async listRecentAcrossBudgets(
+    pgUserId: string,
+    limit = 10,
+  ): Promise<
+    Array<{ id: string; budgetId: string; budgetName: string; label: string }>
+  > {
+    const clamped = Math.min(Math.max(Math.floor(limit), 1), 50);
+    const rows = await this.sqlClient<
+      Array<{
+        id: string;
+        budget_id: string;
+        budget_name: string;
+        label: string;
+      }>
+    >`
+      SELECT sl.id, sl.budget_id, b.name AS budget_name, sl.name AS label
+      FROM shopping_lists sl
+      INNER JOIN budget_access ba ON ba.budget_id = sl.budget_id
+      INNER JOIN budgets b ON b.id = sl.budget_id
+      WHERE ba.shared_with_user_id = ${pgUserId}::uuid
+        AND ba.accepted_at IS NOT NULL
+        AND (ba.expires_at IS NULL OR ba.expires_at > NOW())
+        AND sl.archived = false
+      ORDER BY sl.updated_at DESC
+      LIMIT ${clamped}
+    `;
+    return rows.map((l) => ({
+      id: l.id,
+      budgetId: l.budget_id,
+      budgetName: l.budget_name,
+      label: l.label,
+    }));
+  }
+
   async getListById(
     pgUserId: string,
     budgetId: string,

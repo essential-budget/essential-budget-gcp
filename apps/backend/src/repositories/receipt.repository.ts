@@ -559,6 +559,48 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
     return rows.map((r) => this.transformToFrontend(r));
   }
 
+  /**
+   * Most-recently-updated receipts across every budget the user can access, for
+   * the home "Recent Receipts" card. Cross-budget RLS via budget_access scoped
+   * to this user (accepted, unexpired), NO single budget_id filter. Held
+   * near-duplicates (parse_status 'H') are excluded, matching listByBudget. Lean
+   * projection (id, budgetId, label) where label is the merchant.
+   */
+  async listRecentAcrossBudgets(
+    pgUserId: string,
+    limit = 10,
+  ): Promise<
+    Array<{ id: string; budgetId: string; budgetName: string; label: string }>
+  > {
+    const clamped = Math.min(Math.max(Math.floor(limit), 1), 50);
+    const rows = await this.sqlClient<
+      Array<{
+        id: string;
+        budget_id: string;
+        budget_name: string;
+        label: string;
+      }>
+    >`
+      SELECT r.id, r.budget_id, b.name AS budget_name,
+             COALESCE(r.merchant_raw, r.merchant_normalized, 'Receipt') AS label
+      FROM receipts r
+      INNER JOIN budget_access ba ON ba.budget_id = r.budget_id
+      INNER JOIN budgets b ON b.id = r.budget_id
+      WHERE ba.shared_with_user_id = ${pgUserId}::uuid
+        AND ba.accepted_at IS NOT NULL
+        AND (ba.expires_at IS NULL OR ba.expires_at > NOW())
+        AND r.parse_status <> 'H'
+      ORDER BY r.updated_at DESC
+      LIMIT ${clamped}
+    `;
+    return rows.map((r) => ({
+      id: r.id,
+      budgetId: r.budget_id,
+      budgetName: r.budget_name,
+      label: r.label,
+    }));
+  }
+
   /** Count of receipts awaiting review (pinned chip, plan 7.4). */
   async countNeedsReview(pgUserId: string, budgetId: string): Promise<number> {
     const [row] = await this.sqlClient<Array<{ count: string }>>`

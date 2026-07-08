@@ -9,6 +9,7 @@ export * from './history.schema';
 export * from './change.schema';
 export * from './settings.schema';
 export * from './dashboard.schema';
+export * from './home.schema';
 export * from './item-event.schema';
 export * from './ai.schema';
 export * from './transaction.schema';

@@ -21,6 +21,8 @@ export interface HomeCardItem {
   label: string;
   /** Optional icon to display before the label */
   icon?: string;
+  /** Optional secondary line under the label (e.g. which budget an item is from) */
+  sublabel?: string;
 }
 
 interface HomeCardProps {
@@ -108,7 +110,10 @@ const HomeCard: React.FC<HomeCardProps> = ({
                       className="home-card-item-icon"
                     />
                   )}
-                  <IonLabel>{item.label}</IonLabel>
+                  <IonLabel>
+                    {item.label}
+                    {item.sublabel && <p>{item.sublabel}</p>}
+                  </IonLabel>
                 </IonItem>
               ))}
             </IonList>
