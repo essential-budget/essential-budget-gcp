@@ -17,6 +17,7 @@ export { EventPublisher, EventQueue } from './core/EventPublisher.js';
 export {
   livenessKey,
   livenessDigest,
+  isValidConnectionId,
   isValidConnectionIdForUser,
   LIVENESS_KEY_PREFIX,
   MAX_CONNECTION_ID_LENGTH,

@@ -5,7 +5,7 @@ import type { DecodedIdToken } from 'firebase-admin/auth';
 import { verifyAuth } from '../lib/firebase-admin';
 import { redisService } from '../services/redis';
 import { checkRateLimit } from '../utils/rate-limiter';
-import { livenessKey, isValidConnectionIdForUser } from '@eb-app/sse-server';
+import { livenessKey, isValidConnectionId } from '@eb-app/sse-server';
 
 /**
  * SSE liveness ping.
@@ -85,9 +85,9 @@ pingApp.post('/ping', firebaseOnlyAuth, pingBodyLimit, async (c) => {
 
   const connectionId = (body as { connectionId?: unknown } | null)
     ?.connectionId;
-  // One check covers wrong type, empty, over-length, and the ownership-prefix
-  // mismatch (`!connectionId.startsWith(firebaseUid + '_')`).
-  if (!isValidConnectionIdForUser(connectionId, firebaseUid)) {
+  // Validate shape only. Ownership is enforced by deriving the liveness key
+  // with the verified Firebase uid, so the client-supplied id can stay opaque.
+  if (!isValidConnectionId(connectionId)) {
     return c.json({ error: 'Invalid connectionId' }, 400);
   }
 

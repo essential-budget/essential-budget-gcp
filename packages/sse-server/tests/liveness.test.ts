@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   livenessDigest,
   livenessKey,
+  isValidConnectionId,
   isValidConnectionIdForUser,
   LIVENESS_KEY_PREFIX,
   MAX_CONNECTION_ID_LENGTH,
@@ -59,6 +60,46 @@ describe('liveness primitives', () => {
     });
   });
 
+  describe('isValidConnectionId', () => {
+    const uid = 'fbuid123';
+
+    it('accepts a server-shaped id', () => {
+      expect(isValidConnectionId(`${uid}_1700000000000_abc`)).toBe(true);
+    });
+
+    it('accepts an opaque id without a uid prefix', () => {
+      expect(isValidConnectionId('opaque-connection-id')).toBe(true);
+    });
+
+    it('does not perform ownership checks', () => {
+      expect(isValidConnectionId('otheruid_1700000000000_abc')).toBe(true);
+    });
+
+    it('rejects an empty string', () => {
+      expect(isValidConnectionId('')).toBe(false);
+    });
+
+    it('rejects a non-string', () => {
+      expect(isValidConnectionId(12345)).toBe(false);
+      expect(isValidConnectionId(null)).toBe(false);
+      expect(isValidConnectionId(undefined)).toBe(false);
+      expect(isValidConnectionId({})).toBe(false);
+    });
+
+    it('rejects an over-length id', () => {
+      const tooLong = `${uid}_` + 'x'.repeat(MAX_CONNECTION_ID_LENGTH);
+      expect(isValidConnectionId(tooLong)).toBe(false);
+    });
+
+    it('accepts an id exactly at the length bound', () => {
+      const prefix = `${uid}_`;
+      const atBound =
+        prefix + 'x'.repeat(MAX_CONNECTION_ID_LENGTH - prefix.length);
+      expect(atBound.length).toBe(MAX_CONNECTION_ID_LENGTH);
+      expect(isValidConnectionId(atBound)).toBe(true);
+    });
+  });
+
   describe('isValidConnectionIdForUser', () => {
     const uid = 'fbuid123';
 
@@ -78,30 +119,6 @@ describe('liveness primitives', () => {
       // "fbuid1234" starts with "fbuid123" but is a different uid; requiring
       // the trailing underscore prevents a prefix-substring false positive.
       expect(isValidConnectionIdForUser(`${uid}extra_1_a`, uid)).toBe(false);
-    });
-
-    it('rejects an empty string', () => {
-      expect(isValidConnectionIdForUser('', uid)).toBe(false);
-    });
-
-    it('rejects a non-string', () => {
-      expect(isValidConnectionIdForUser(12345, uid)).toBe(false);
-      expect(isValidConnectionIdForUser(null, uid)).toBe(false);
-      expect(isValidConnectionIdForUser(undefined, uid)).toBe(false);
-      expect(isValidConnectionIdForUser({}, uid)).toBe(false);
-    });
-
-    it('rejects an over-length id', () => {
-      const tooLong = `${uid}_` + 'x'.repeat(MAX_CONNECTION_ID_LENGTH);
-      expect(isValidConnectionIdForUser(tooLong, uid)).toBe(false);
-    });
-
-    it('accepts an id exactly at the length bound', () => {
-      const prefix = `${uid}_`;
-      const atBound =
-        prefix + 'x'.repeat(MAX_CONNECTION_ID_LENGTH - prefix.length);
-      expect(atBound.length).toBe(MAX_CONNECTION_ID_LENGTH);
-      expect(isValidConnectionIdForUser(atBound, uid)).toBe(true);
     });
   });
 });

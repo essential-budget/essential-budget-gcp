@@ -12,6 +12,7 @@
 
 import { describe, it, expect, beforeEach, mock } from 'bun:test';
 import { Hono } from 'hono';
+import { livenessKey } from '@eb-app/sse-server';
 
 process.env.DATABASE_URL ||= 'postgresql://localhost:5432/unused';
 process.env.FIREBASE_PROJECT_ID ||= 'test-project';
@@ -129,10 +130,15 @@ describe('POST /api/sse/ping', () => {
     expect(res.status).toBe(400);
   });
 
-  it('returns 400 when connectionId belongs to another user (prefix mismatch)', async () => {
-    const res = await ping({ connectionId: 'someoneelse_1_abc' });
-    expect(res.status).toBe(400);
-    expect(setLiveness).not.toHaveBeenCalled();
+  it('accepts an opaque connectionId and scopes the liveness key to the authenticated uid', async () => {
+    const opaqueConnectionId = 'someoneelse_1_abc';
+    const res = await ping({ connectionId: opaqueConnectionId });
+
+    expect(res.status).toBe(204);
+    expect(setLiveness).toHaveBeenCalledTimes(1);
+    const [key, ttl] = setLiveness.mock.calls[0] as unknown as [string, number];
+    expect(key).toBe(livenessKey(opaqueConnectionId, UID));
+    expect(ttl).toBe(90);
   });
 
   it('returns 400 for an over-length connectionId (validator, body under the size cap)', async () => {

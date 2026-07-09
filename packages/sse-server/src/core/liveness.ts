@@ -49,22 +49,34 @@ export function livenessKey(connectionId: string, firebaseUid: string): string {
 }
 
 /**
- * Ownership + shape validation for a connection id supplied by a client.
+ * Shape validation for a connection id supplied by a client.
  *
- * The server-generated id is `${firebaseUid}_${timestamp}_${random}`, so a
- * cheap prefix check rejects a mismatched id before any Redis work. This is a
- * defense-in-depth guard, not the security boundary: even a forged-but-well-
- * formed id only refreshes a digest that no owning instance is reading unless
- * a real stream with that id exists.
+ * Ownership is enforced by the liveness key derivation, not by the id string:
+ * `livenessKey(connectionId, verifiedFirebaseUid)` must match the key the
+ * owning instance precomputed for the live stream. That lets the connection id
+ * remain opaque while still rejecting empty, non-string, or absurdly large
+ * payloads before they reach Redis.
+ */
+export function isValidConnectionId(
+  connectionId: unknown,
+): connectionId is string {
+  return (
+    typeof connectionId === 'string' &&
+    connectionId.length > 0 &&
+    connectionId.length <= MAX_CONNECTION_ID_LENGTH
+  );
+}
+
+/**
+ * Strict legacy helper for callers that intentionally want to enforce the
+ * current server-generated `${firebaseUid}_...` id prefix.
  */
 export function isValidConnectionIdForUser(
   connectionId: unknown,
   firebaseUid: string,
 ): connectionId is string {
   return (
-    typeof connectionId === 'string' &&
-    connectionId.length > 0 &&
-    connectionId.length <= MAX_CONNECTION_ID_LENGTH &&
+    isValidConnectionId(connectionId) &&
     connectionId.startsWith(`${firebaseUid}_`)
   );
 }
