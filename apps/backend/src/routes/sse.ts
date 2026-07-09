@@ -6,7 +6,6 @@ import { getCorrelationId } from '../middleware/correlationId';
 import { TraceLogger } from '../utils/logger';
 import { areValidUuids } from '@my-eb-app/shared';
 import type { DecodedIdToken } from 'firebase-admin/auth';
-import { getCorsHeaders, parseAllowedOrigins } from '../middleware/cors';
 import { createSseResponseWriter } from './sse-writer';
 
 const sseApp = new Hono<{
@@ -31,16 +30,6 @@ sseApp.get('/stream', async (c) => {
   const correlationId = getCorrelationId(c);
   const logger = TraceLogger.create(correlationId, 'sse.events');
   const { response, writer } = createSseResponseWriter(c.req.raw.signal);
-  const corsHeaders = getCorsHeaders(
-    c.req.header('origin'),
-    parseAllowedOrigins(process.env.ALLOWED_ORIGINS),
-  );
-
-  if (corsHeaders) {
-    for (const [name, value] of Object.entries(corsHeaders)) {
-      response.headers.set(name, value);
-    }
-  }
 
   void (async () => {
     const connectionId = sseManager.addConnection(userId, writer);
