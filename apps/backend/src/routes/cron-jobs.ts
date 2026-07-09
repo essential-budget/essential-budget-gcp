@@ -702,8 +702,26 @@ app.post('/paddle-reconciliation', async (c) => {
  */
 app.post('/register-app-version', async (c) => {
   try {
-    const body = await c.req.json();
-    const parsed = RegisterAppVersionRequestSchema.safeParse(body);
+    const headerVersion = c.req.header('X-App-Version');
+    const headerReleaseNotes = c.req.header('X-App-Release-Notes');
+
+    let requestData: unknown;
+    if (headerVersion !== undefined) {
+      requestData = {
+        version: headerVersion,
+        ...(headerReleaseNotes !== undefined
+          ? { releaseNotes: headerReleaseNotes }
+          : {}),
+      };
+    } else {
+      try {
+        requestData = await c.req.json();
+      } catch {
+        return c.json({ error: 'Invalid JSON body' }, 400);
+      }
+    }
+
+    const parsed = RegisterAppVersionRequestSchema.safeParse(requestData);
 
     if (!parsed.success) {
       return c.json(

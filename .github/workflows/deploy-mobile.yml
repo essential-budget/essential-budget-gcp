@@ -64,14 +64,15 @@ jobs:
           echo "Comparing last deploy ($LAST_DEPLOY_SHA) to current ($HEAD_SHA)"
 
           # Check if any mobile-related files changed since last deploy
-          # Mobile depends on: apps/mobile/*, packages/shared/*, package.json
+          # Mobile depends on: apps/mobile/*, packages/shared/*, packages/sse-client/*,
+          # package.json, bun.lockb, and this workflow's deploy/register behavior.
           CHANGED_FILES=$(git diff --name-only "$LAST_DEPLOY_SHA" "$HEAD_SHA" || echo "")
 
           echo "Changed files since last deploy:"
           echo "$CHANGED_FILES"
 
           # Check for mobile-relevant changes
-          if echo "$CHANGED_FILES" | grep -qE '^(apps/mobile/|packages/shared/|packages/sse-client/|package\.json|bun\.lockb)'; then
+          if echo "$CHANGED_FILES" | grep -qE '^(apps/mobile/|packages/shared/|packages/sse-client/|package\.json|bun\.lockb|\.github/workflows/deploy-mobile\.yml)'; then
             echo "Mobile-related files changed - deploying"
             echo "should_deploy=true" >> $GITHUB_OUTPUT
           else
@@ -162,9 +163,8 @@ jobs:
           # This allows users running old versions to see an "Update Available" notification
           RESPONSE=$(curl -s -w "\n%{http_code}" -X POST \
             "https://api.eb.app/cron/register-app-version" \
-            -H "Content-Type: application/json" \
             -H "X-Cron-Auth: ${CRON_AUTH}" \
-            -d "{\"version\": \"${NEW_VERSION}\"}")
+            -H "X-App-Version: ${NEW_VERSION}")
 
           HTTP_CODE=$(echo "$RESPONSE" | tail -n1)
           BODY=$(echo "$RESPONSE" | head -n-1)
@@ -173,9 +173,9 @@ jobs:
             echo "✅ Version ${NEW_VERSION} registered successfully"
             echo "$BODY"
           else
-            echo "⚠️ Warning: Failed to register version (HTTP ${HTTP_CODE})"
+            echo "❌ Failed to register version (HTTP ${HTTP_CODE})"
             echo "$BODY"
-            # Don't fail the build - version registration is non-critical
+            exit 1
           fi
 
       - name: Update deploy tag

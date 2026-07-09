@@ -97,7 +97,8 @@ export class NotificationApiService {
     return this.client.request<MarkNotificationsReadResponse>(
       'PATCH',
       '/api/notifications/read',
-      { notificationIds },
+      undefined,
+      { headers: { 'X-Notification-Ids': notificationIds.join(',') } },
     );
   }
 

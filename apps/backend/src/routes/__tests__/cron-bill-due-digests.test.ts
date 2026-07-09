@@ -9,7 +9,24 @@ process.env.DATABASE_URL =
   process.env.DATABASE_URL ?? 'postgresql://localhost:5432/test';
 process.env.CRON_AUTH_TOKEN = 'test-cron-token';
 
-import { describe, expect, it, mock } from 'bun:test';
+import { beforeEach, describe, expect, it, mock } from 'bun:test';
+
+const registerVersion = mock(async () => 'app-update-1');
+
+mock.module('../../repositories', () => ({
+  createGoogleFontsRepository: mock(() => ({})),
+  createAppUpdateRepository: mock(() => ({
+    registerVersion,
+  })),
+}));
+
+const publish = mock(async () => undefined);
+
+mock.module('../../services/redis', () => ({
+  redisService: {
+    publish,
+  },
+}));
 
 mock.module('../../jobs/bill-due-digest.job', () => ({
   runBillDueDigestJob: mock(() =>
@@ -36,6 +53,11 @@ mock.module('../../utils/job-runner', () => ({
 }));
 
 const { default: cronApp } = await import('../cron-jobs');
+
+beforeEach(() => {
+  registerVersion.mockClear();
+  publish.mockClear();
+});
 
 describe('POST /cron/bill-due-digests auth', () => {
   it('rejects requests without the X-Cron-Auth header', async () => {
@@ -76,5 +98,62 @@ describe('POST /cron/bill-due-digests auth', () => {
       failed: 0,
       hasMore: false,
     });
+  });
+});
+
+describe('POST /cron/register-app-version', () => {
+  it('registers the version from X-App-Version without parsing the body', async () => {
+    const response = await cronApp.request('/register-app-version', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Cron-Auth': 'test-cron-token',
+        'X-App-Version': '1.9.5',
+      },
+      body: '{ not json',
+    });
+
+    expect(response.status).toBe(200);
+    expect(registerVersion).toHaveBeenCalledWith('1.9.5', undefined);
+    expect(publish).toHaveBeenCalledTimes(1);
+
+    const body = (await response.json()) as Record<string, unknown>;
+    expect(body).toMatchObject({
+      success: true,
+      version: '1.9.5',
+      updateId: 'app-update-1',
+    });
+  });
+
+  it('keeps the JSON body fallback for existing callers', async () => {
+    const response = await cronApp.request('/register-app-version', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Cron-Auth': 'test-cron-token',
+      },
+      body: JSON.stringify({
+        version: '1.9.6',
+        releaseNotes: 'Patch release',
+      }),
+    });
+
+    expect(response.status).toBe(200);
+    expect(registerVersion).toHaveBeenCalledWith('1.9.6', 'Patch release');
+  });
+
+  it('returns 400 for a malformed JSON body when no version header is present', async () => {
+    const response = await cronApp.request('/register-app-version', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Cron-Auth': 'test-cron-token',
+      },
+      body: '{ not json',
+    });
+
+    expect(response.status).toBe(400);
+    expect(registerVersion).not.toHaveBeenCalled();
+    expect(publish).not.toHaveBeenCalled();
   });
 });

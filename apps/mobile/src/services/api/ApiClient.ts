@@ -121,9 +121,11 @@ export class ApiClient {
       timeoutMs?: number;
       maxRetries?: number;
       correlationId?: string;
+      headers?: Record<string, string>;
     },
   ): Promise<T> {
     const correlationId = options?.correlationId;
+    const headers = options?.headers;
     // Mutations are not auto-retried (C-M5): a timed-out POST that actually
     // committed would be re-sent (duplicate-create risk), and each retry adds
     // ~1s+ that previously guaranteed a false SSE-confirmation timeout. The
@@ -135,7 +137,14 @@ export class ApiClient {
     const defaultRetries = isIdempotent ? ApiClient.DEFAULT_MAX_RETRIES : 1;
     return withFetchTimeoutAndRetry(
       (signal) =>
-        this.executeRequest<T>(method, path, body, signal, correlationId),
+        this.executeRequest<T>(
+          method,
+          path,
+          body,
+          signal,
+          correlationId,
+          headers,
+        ),
       {
         timeoutMs: options?.timeoutMs ?? ApiClient.DEFAULT_TIMEOUT_MS,
         maxRetries: options?.maxRetries ?? defaultRetries,
@@ -187,6 +196,7 @@ export class ApiClient {
     body: unknown,
     signal: AbortSignal,
     correlationId?: string,
+    customHeaders: Record<string, string> = {},
   ): Promise<T> {
     try {
       const token = await this.getAuthToken();
@@ -204,6 +214,7 @@ export class ApiClient {
           'Content-Type': 'application/json',
           'X-Correlation-ID': requestCorrelationId,
           'X-Timezone': DateUtils.getDeviceTimezone(),
+          ...customHeaders,
         },
         body: body ? JSON.stringify(body) : undefined,
         signal,

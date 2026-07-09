@@ -21,6 +21,15 @@ interface UserContext {
   startTime?: number;
 }
 
+const NOTIFICATION_IDS_HEADER = 'X-Notification-Ids';
+
+function notificationIdsFromHeader(value: string): string[] {
+  return value
+    .split(',')
+    .map((id) => id.trim())
+    .filter(Boolean);
+}
+
 /**
  * Notification Routes
  *
@@ -119,18 +128,44 @@ notificationRoutes.patch('/read', async (c) => {
   const options = getRepositoryOptions(c);
 
   try {
-    const body = await validateRequestBody(
-      c,
-      MarkNotificationsReadRequestSchema,
-    );
-    if (!body) return;
+    const headerNotificationIds = c.req.header(NOTIFICATION_IDS_HEADER);
+    let requestData: unknown;
+
+    if (headerNotificationIds !== undefined) {
+      requestData = {
+        notificationIds: notificationIdsFromHeader(headerNotificationIds),
+      };
+    } else {
+      try {
+        requestData = await c.req.json();
+      } catch {
+        return c.json(
+          {
+            error: 'Invalid JSON',
+            details: 'Request body must be valid JSON',
+          },
+          400,
+        );
+      }
+    }
+
+    const parsed = MarkNotificationsReadRequestSchema.safeParse(requestData);
+    if (!parsed.success) {
+      return c.json(
+        {
+          error: 'Invalid request data',
+          details: parsed.error.issues.map((issue) => issue.message).join(', '),
+        },
+        400,
+      );
+    }
 
     const pgUser = await getAuthenticatedPgUser(c, options);
     const notificationRepo = createNotificationRepository(options);
 
     const markedCount = await notificationRepo.markAsRead(
       pgUser.id,
-      body.notificationIds,
+      parsed.data.notificationIds,
     );
 
     return c.json({
