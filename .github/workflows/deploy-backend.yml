@@ -136,6 +136,22 @@ jobs:
       - name: Setup Cloud SDK
         uses: google-github-actions/setup-gcloud@v2
 
+      - name: Verify HTTP/2 Load Balancer IAM
+        run: |
+          set -euo pipefail
+
+          # Requires projects/${{ env.PROJECT_ID }}/roles/backendHttp2CutoverAdmin:
+          # compute.backendServices.get, compute.backendServices.update,
+          # and compute.globalOperations.get. The describe calls are
+          # non-mutating, but catch missing backend service access before
+          # image push, migrations, Cloud Run deploy, or protocol updates.
+          for backend_service in "${{ env.DEFAULT_BACKEND_SERVICE }}" "${{ env.SSE_BACKEND_SERVICE }}"; do
+            gcloud compute backend-services describe "$backend_service" \
+              --global \
+              --project "${{ env.PROJECT_ID }}" \
+              --format='value(protocol)' >/dev/null
+          done
+
       - name: Configure Docker for Artifact Registry
         run: |
           gcloud auth configure-docker ${{ env.REGION }}-docker.pkg.dev
