@@ -90,16 +90,24 @@ beforeEach(() => {
   HTMLMediaElement.prototype.play = vi.fn().mockResolvedValue(undefined);
 });
 
+async function findReadyShutter(): Promise<HTMLButtonElement> {
+  await waitFor(() => {
+    const shutter = screen.getByTestId('camera-shutter') as HTMLButtonElement;
+    expect(shutter.disabled).toBe(false);
+  });
+  return screen.getByTestId('camera-shutter') as HTMLButtonElement;
+}
+
 it('opens the stream and reaches the live preview with a shutter', async () => {
   render(<ReceiptCameraModal isOpen onResult={vi.fn()} />);
   await waitFor(() => expect(mockGetUserMedia).toHaveBeenCalled());
-  expect(await screen.findByTestId('camera-shutter')).toBeTruthy();
+  expect(await findReadyShutter()).toBeTruthy();
 });
 
 it('capture -> review (zoomable) -> Use returns the still', async () => {
   const onResult = vi.fn();
   render(<ReceiptCameraModal isOpen onResult={onResult} />);
-  const shutter = await screen.findByTestId('camera-shutter');
+  const shutter = await findReadyShutter();
   await act(async () => {
     fireEvent.click(shutter);
   });
@@ -129,7 +137,7 @@ it('capture -> review (zoomable) -> Use returns the still', async () => {
 
 it('Retake returns to the live preview', async () => {
   render(<ReceiptCameraModal isOpen onResult={vi.fn()} />);
-  const shutter = await screen.findByTestId('camera-shutter');
+  const shutter = await findReadyShutter();
   await act(async () => {
     fireEvent.click(shutter);
   });
@@ -147,7 +155,7 @@ it('Retake returns to the live preview', async () => {
 it('Crop -> Use crop crops the blob before returning the still', async () => {
   const onResult = vi.fn();
   render(<ReceiptCameraModal isOpen onResult={onResult} />);
-  const shutter = await screen.findByTestId('camera-shutter');
+  const shutter = await findReadyShutter();
   await act(async () => {
     fireEvent.click(shutter);
   });

@@ -293,7 +293,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
   );
 
   const connectRealtimeLane = useCallback(() => {
-    if (!dataSyncSSE.isConnected()) {
+    if (!dataSyncSSE.isOpenOrConnecting()) {
       initializeSSESync();
       dataSyncSSE.connect();
     }

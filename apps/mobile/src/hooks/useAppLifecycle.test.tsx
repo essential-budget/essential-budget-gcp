@@ -7,6 +7,7 @@ const {
   mockUseApp,
   mockIsNative,
   mockIsConnected,
+  mockIsOpenOrConnecting,
   mockHasPendingReconnect,
   mockConnect,
   mockDisconnect,
@@ -20,6 +21,7 @@ const {
   mockUseApp: vi.fn(),
   mockIsNative: vi.fn(),
   mockIsConnected: vi.fn(),
+  mockIsOpenOrConnecting: vi.fn(),
   mockHasPendingReconnect: vi.fn(),
   mockConnect: vi.fn(),
   mockDisconnect: vi.fn(),
@@ -48,6 +50,7 @@ vi.mock('@/core/features/platform/services/PlatformService', () => ({
 vi.mock('@/services/DataSyncSSEService', () => ({
   dataSyncSSE: {
     isConnected: mockIsConnected,
+    isOpenOrConnecting: mockIsOpenOrConnecting,
     hasPendingReconnect: mockHasPendingReconnect,
     connect: mockConnect,
     disconnect: mockDisconnect,
@@ -98,6 +101,7 @@ describe('useAppLifecycle', () => {
     vi.clearAllMocks();
     mockIsNative.mockReturnValue(false);
     mockIsConnected.mockReturnValue(true);
+    mockIsOpenOrConnecting.mockReturnValue(true);
     mockHasPendingReconnect.mockReturnValue(false);
     mockWaitForConnection.mockResolvedValue(true);
     mockCanAttemptConnection.mockReturnValue(true);
@@ -147,6 +151,40 @@ describe('useAppLifecycle', () => {
     expect(mockRefreshStartupLanes).not.toHaveBeenCalled();
     expect(mockRefreshCurrentBudget).not.toHaveBeenCalled();
     expect(mockConnect).not.toHaveBeenCalled();
+
+    unmount();
+  });
+
+  it('does not open another SSE stream while a connection is already opening', async () => {
+    mockIsConnected.mockReturnValue(false);
+    mockIsOpenOrConnecting.mockReturnValue(true);
+
+    const { unmount } = renderHook(() => useAppLifecycle());
+
+    await fireVisibilityChange(true);
+    await fireVisibilityChange(false);
+
+    expect(mockConnect).not.toHaveBeenCalled();
+    expect(mockWaitForConnection).not.toHaveBeenCalled();
+    expect(mockRefreshStartupLanes).toHaveBeenCalledTimes(1);
+    expect(mockRefreshCurrentBudget).toHaveBeenCalledTimes(1);
+
+    unmount();
+  });
+
+  it('opens SSE on resume when the stream is fully disconnected', async () => {
+    mockIsConnected.mockReturnValue(false);
+    mockIsOpenOrConnecting.mockReturnValue(false);
+
+    const { unmount } = renderHook(() => useAppLifecycle());
+
+    await fireVisibilityChange(true);
+    await fireVisibilityChange(false);
+
+    expect(mockConnect).toHaveBeenCalledTimes(1);
+    expect(mockWaitForConnection).toHaveBeenCalledTimes(1);
+    expect(mockRefreshStartupLanes).toHaveBeenCalledTimes(1);
+    expect(mockRefreshCurrentBudget).toHaveBeenCalledTimes(1);
 
     unmount();
   });

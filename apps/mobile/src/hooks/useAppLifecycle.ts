@@ -70,7 +70,7 @@ export const useAppLifecycle = () => {
       if (
         wasInactive &&
         isPostgresUserReady &&
-        !dataSyncSSE.isConnected() &&
+        !dataSyncSSE.isOpenOrConnecting() &&
         !document.hidden
       ) {
         // Check circuit breaker first - prevents hammering when SSE is down
@@ -161,7 +161,7 @@ export const useAppLifecycle = () => {
       // Reconnect SSE if it was disconnected (or a reconnect was deferred while hidden)
       if (
         isPostgresUserReady &&
-        (!dataSyncSSE.isConnected() || dataSyncSSE.hasPendingReconnect())
+        (!dataSyncSSE.isOpenOrConnecting() || dataSyncSSE.hasPendingReconnect())
       ) {
         // Check circuit breaker first
         if (!sseCircuitBreaker.canAttemptConnection()) {
@@ -237,7 +237,7 @@ export const useAppLifecycle = () => {
      * Handle browser online event
      */
     const handleOnline = () => {
-      if (isPostgresUserReady && !dataSyncSSE.isConnected()) {
+      if (isPostgresUserReady && !dataSyncSSE.isOpenOrConnecting()) {
         dataSyncSSE.connect();
       }
     };

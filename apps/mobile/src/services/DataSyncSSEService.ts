@@ -109,6 +109,17 @@ export class DataSyncSSEService {
     return this.client.isConnected;
   }
 
+  isOpenOrConnecting(): boolean {
+    const state = this.client.connectionState;
+    return (
+      state === 'connecting' ||
+      state === 'connected' ||
+      state === 'reconnecting-silent' ||
+      state === 'reconnecting-notify' ||
+      this.client.hasPendingReconnect
+    );
+  }
+
   hasPendingReconnect(): boolean {
     return this.client.hasPendingReconnect;
   }

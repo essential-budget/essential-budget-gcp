@@ -197,6 +197,8 @@ const ReceiptsPage: React.FC = () => {
   const [showSharePrompt, setShowSharePrompt] = useState(false);
   const [triageBatchId, setTriageBatchId] = useState<string | null>(null);
   const [quota, setQuota] = useState<ReceiptQuota | null>(null);
+  const quotaRequestSeq = useRef(0);
+  const lastQuotaPendingCount = useRef<number | null>(null);
   // Auto-link toast (7.3): a trigger the present effect below turns into a
   // central toast. Undo is a shortcut, not a deadline - unlink stays available
   // from receipt detail indefinitely.
@@ -344,15 +346,49 @@ const ReceiptsPage: React.FC = () => {
     [budgetId, request],
   );
 
-  // Keep the visible allowance fresh: refetch when the list grows
-  // (upload) or a parse settles (P -> C consumes, P -> F releases)
-  const pendingCount = receipts.filter((r) => r.pst === 'P').length;
-  useEffect(() => {
+  const refreshQuota = useCallback(() => {
+    const requestSeq = ++quotaRequestSeq.current;
     void receiptApiService
       .getQuota(budgetId)
-      .then(setQuota)
-      .catch(() => setQuota(null));
-  }, [budgetId, receipts.length, pendingCount]);
+      .then((nextQuota) => {
+        if (requestSeq === quotaRequestSeq.current) {
+          setQuota(nextQuota);
+        }
+      })
+      .catch(() => {
+        if (requestSeq === quotaRequestSeq.current) {
+          setQuota(null);
+        }
+      });
+  }, [budgetId]);
+
+  // Keep the visible allowance fresh without double-fetching on initial list
+  // hydration: one read per budget, then refresh only when pending parses enter
+  // or leave the list (P reserves, C consumes, F releases).
+  const pendingCount = receipts.filter((r) => r.pst === 'P').length;
+  useEffect(() => {
+    lastQuotaPendingCount.current = null;
+    refreshQuota();
+  }, [refreshQuota]);
+
+  useEffect(() => {
+    const previous = lastQuotaPendingCount.current;
+    lastQuotaPendingCount.current = pendingCount;
+
+    if (previous === null || previous === pendingCount) {
+      return;
+    }
+
+    if (previous > 0 || pendingCount > 0) {
+      refreshQuota();
+    }
+  }, [pendingCount, refreshQuota]);
+
+  useEffect(() => {
+    return () => {
+      quotaRequestSeq.current += 1;
+    };
+  }, []);
 
   // Scan-cap conversion toast (Plan 2 decision 10): a free user out of scans
   // sees this instead of the capture menu; Upgrade opens the paywall. The count

@@ -16,6 +16,7 @@ const {
   budgetCreationUsageSubject,
   mockUserBootstrapLoad,
   mockDataSyncIsConnected,
+  mockDataSyncIsOpenOrConnecting,
   mockDataSyncConnect,
   mockInitializeSSESync,
   mockPreferencesGet,
@@ -74,6 +75,7 @@ const {
     budgetCreationUsageSubject: budgetCreationUsage$,
     mockUserBootstrapLoad: vi.fn(),
     mockDataSyncIsConnected: vi.fn(),
+    mockDataSyncIsOpenOrConnecting: vi.fn(),
     mockDataSyncConnect: vi.fn(),
     mockInitializeSSESync: vi.fn(),
     mockPreferencesGet: vi.fn(),
@@ -179,6 +181,7 @@ vi.mock('@/core/features/subscription/services/SubscriptionService', () => ({
 vi.mock('@/services/DataSyncSSEService', () => ({
   dataSyncSSE: {
     isConnected: mockDataSyncIsConnected,
+    isOpenOrConnecting: mockDataSyncIsOpenOrConnecting,
     connect: mockDataSyncConnect,
   },
 }));
@@ -237,6 +240,7 @@ describe('AppProvider startup lanes', () => {
       currentUserId = user.uid;
     });
     mockDataSyncIsConnected.mockReturnValue(false);
+    mockDataSyncIsOpenOrConnecting.mockReturnValue(false);
     budgetsSubject.next(null);
     selectedBudgetSubject.next(null);
     budgetCreationUsageSubject.next(null);

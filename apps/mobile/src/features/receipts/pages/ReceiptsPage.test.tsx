@@ -180,12 +180,14 @@ vi.mock('@ionic/react', () => ({
 }));
 
 import ReceiptsPage from './ReceiptsPage';
+import { receiptApiService } from '../services/ReceiptApiService';
 
 const detailPath = (id: string) => `/tracker/budget/b1/receipts/${id}`;
 
 beforeEach(() => {
   mockNavigate.mockReset();
   mockReload.mockReset();
+  vi.mocked(receiptApiService.getQuota).mockClear();
   receiptsState.current = { receipts: [] };
   mockPrepareReceiptFiles.mockReset().mockResolvedValue([]);
   quotaState.current = {
@@ -238,6 +240,46 @@ it('navigates to the receipt detail page when a list row is tapped', () => {
   render(<ReceiptsPage />);
   fireEvent.click(screen.getByTestId('row-r1'));
   expect(mockNavigate).toHaveBeenCalledWith(detailPath('r1'));
+});
+
+it('does not refetch quota when the initial receipt list hydrates without pending parses', async () => {
+  const { rerender } = render(<ReceiptsPage />);
+
+  await waitFor(() =>
+    expect(receiptApiService.getQuota).toHaveBeenCalledTimes(1),
+  );
+
+  receiptsState.current = {
+    receipts: [{ id: 'r1', pst: 'C', review: false, ver: 1 }],
+  };
+  rerender(<ReceiptsPage />);
+
+  await act(async () => {});
+  expect(receiptApiService.getQuota).toHaveBeenCalledTimes(1);
+});
+
+it('refreshes quota when pending receipt parses enter or leave the list', async () => {
+  const { rerender } = render(<ReceiptsPage />);
+
+  await waitFor(() =>
+    expect(receiptApiService.getQuota).toHaveBeenCalledTimes(1),
+  );
+
+  receiptsState.current = {
+    receipts: [{ id: 'r1', pst: 'P', review: false, ver: 1 }],
+  };
+  rerender(<ReceiptsPage />);
+  await waitFor(() =>
+    expect(receiptApiService.getQuota).toHaveBeenCalledTimes(2),
+  );
+
+  receiptsState.current = {
+    receipts: [{ id: 'r1', pst: 'C', review: false, ver: 2 }],
+  };
+  rerender(<ReceiptsPage />);
+  await waitFor(() =>
+    expect(receiptApiService.getQuota).toHaveBeenCalledTimes(3),
+  );
 });
 
 it('prepares a file dropped onto the page for upload', async () => {
