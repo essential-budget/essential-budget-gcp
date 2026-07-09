@@ -17,7 +17,7 @@ import { lockClosedOutline, sparklesOutline } from 'ionicons/icons';
 import { User, Settings } from '@my-eb-app/shared/types/budget-tracker';
 import { ApiUserRepository } from '@/core/features/user-account/repositories/ApiUserRepository';
 import { paymentService } from '@/core/services/payment';
-import { subscriptionService } from '@/core/features/subscription/services/SubscriptionService';
+import { useSubscriptionInfo } from '@/core/features/subscription/hooks/useSubscriptionInfo';
 import { useAuth } from '@/core/features/user-account/contexts/AuthContext';
 import './AISettings.scss';
 
@@ -43,8 +43,9 @@ const AISettings: React.FC<AISettingsProps> = ({
   const [errorMessage, setErrorMessage] = useState('');
   const userRepository = new ApiUserRepository();
 
-  const subscriptionStatus = subscriptionService.getCurrentStatus();
-  const isPremium = subscriptionStatus?.tier === 'premium';
+  // Reactive premium gate from the canonical subscription hook: the section
+  // unlocks/locks live when subscription state changes mid-session.
+  const { isPremium } = useSubscriptionInfo();
 
   useEffect(() => {
     if (settings) {

@@ -12,13 +12,9 @@ import { auth } from '@/core/config/firebase-config';
 import { dataSyncSSE } from '@/services/DataSyncSSEService';
 import { ApiClient } from '@/services/api/ApiClient';
 import { EntityStateStore } from '@/services/api/EntityStateStore';
-import {
-  SubscriptionInfo,
-  SubscriptionStatus,
-  buildSubscriptionInfo,
-} from '@/core/features/user-account/types/subscription';
+import type { SubscriptionInfo } from '@/core/features/subscription/subscriptionState';
+import { useSubscriptionInfo } from '@/core/features/subscription/hooks/useSubscriptionInfo';
 import { UserBootstrapService } from '@/core/features/user-account/services/UserBootstrapService';
-import { subscriptionService } from '@/core/features/subscription/services/SubscriptionService';
 
 // Timeout before triggering IndexedDB recovery (Safari auth iframe caching issue)
 // 5 seconds is enough for slow connections; stuck state hangs indefinitely
@@ -96,13 +92,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
   const [loading, setLoading] = useState(true);
   const [username, setUsername] = useState<string | null>(null);
   const [aiQuota, setAiQuota] = useState<AiQuota | null>(null);
-  const [subscriptionInfo, setSubscriptionInfo] =
-    useState<SubscriptionInfo | null>(null);
   const authInitializedRef = useRef(false);
   const recoveryTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const hasActiveSubscription =
-    subscriptionInfo?.status === SubscriptionStatus.Active;
+  // Canonical subscription state (subscription-state ownership contract):
+  // AuthContext owns no subscription state of its own; it re-exposes the
+  // shared hook's values for public useAuth() compatibility.
+  const { subscriptionInfo, hasActiveSubscription } = useSubscriptionInfo();
 
   // Fetch username from API (called once on login, refreshed after profile edits)
   const refreshUsername = useCallback(async () => {
@@ -167,9 +163,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     };
   }, [refreshAiQuota]);
 
-  // AuthContext observes bootstrap data, but AppContext owns bootstrap loading
-  // and subscriptionService hydration so neither can race ahead of
-  // backend-user readiness.
+  // AuthContext observes bootstrap data for username and AI quota only.
+  // AppContext owns bootstrap loading and subscriptionService hydration, and
+  // subscription values flow exclusively through useSubscriptionInfo():
+  // bootstrap notifications (including updateCached refreshes) must never
+  // write subscription state, or a stale login-time snapshot could clobber
+  // an SSE-fresh value.
   useEffect(() => {
     if (!user?.uid) return;
 
@@ -180,31 +179,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
 
       setUsername(data.username);
       setAiQuota(data.aiQuota);
-      setSubscriptionInfo(data.subscriptionInfo);
     });
-  }, [user?.uid]);
-
-  // Mirror the canonical subscription state into the AuthContext handle.
-  // The web `subscriptionService` is hydrated from `/api/users/bootstrap` on
-  // sign-in and updated by SSE events thereafter, so subscribing to its
-  // BehaviorSubject keeps `subscriptionInfo` and `hasActiveSubscription`
-  // current within the session (no reload, no redundant
-  // `/api/subscription/status` round-trips).
-  useEffect(() => {
-    if (!user?.uid) return;
-
-    const subscription = subscriptionService
-      .getSubscriptionStatus()
-      .subscribe((status) => {
-        const next = buildSubscriptionInfo(status);
-        if (next) {
-          setSubscriptionInfo(next);
-        }
-      });
-
-    return () => {
-      subscription.unsubscribe();
-    };
   }, [user?.uid]);
 
   useEffect(() => {
@@ -244,10 +219,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       setLoading(false);
 
       if (!user) {
-        // Clear cached data when user logs out
+        // Clear cached data when user logs out. Subscription state clears
+        // itself: SubscriptionService's own auth listener emits null.
         setUsername(null);
         setAiQuota(null);
-        setSubscriptionInfo(null);
         UserBootstrapService.clear();
       }
 

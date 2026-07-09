@@ -1,6 +1,8 @@
 /**
  * Subscription Service
- * Manages subscription state and feature access via backend API
+ * Canonical mutable subscription store: manages subscription state and
+ * feature access via backend API. All state construction delegates to the
+ * pure mapping module (../subscriptionState).
  */
 
 import { auth } from '@/core/config/firebase-config';
@@ -13,88 +15,21 @@ import {
   isSubscriptionChangeEvent,
 } from '@/services/DataSyncSSEService';
 import { eventAckService } from '@/services/EventAckService';
-import type { SubscriptionTier } from '../types';
-
-interface SubscriptionStatus {
-  tier: SubscriptionTier;
-  status: string;
-  subscriptionId?: string;
-  currentPeriodEnd?: Date;
-  cancelAtPeriodEnd?: boolean;
-  features: {
-    aiAssistant: boolean;
-    advancedCharts: boolean;
-    priceIntelligence: boolean;
-    unlimitedBudgets: boolean;
-  };
-  billing?: {
-    nextBillingDate?: Date;
-    priceId?: string;
-  };
-  manualPremiumOverride?: boolean;
-  manualPremiumReason?: string;
-}
-
-/**
- * Raw shape of the subscription subtree returned by `/api/users/bootstrap`.
- * Kept local to this module so consumers don't need to import from
- * UserBootstrapService just to call hydrateFromBootstrap.
- */
-export interface BootstrapSubscriptionData {
-  subscriptionStatus?: string;
-  subscriptionTier?: string;
-  isPremium: boolean;
-  subscriptionId?: string | null;
-  subscriptionPeriodEnd?: string | null;
-  cancelAtPeriodEnd?: boolean;
-  manualPremiumOverride?: boolean;
-  manualPremiumReason?: string | null;
-}
-
-function getOptionalDateTime(value?: Date): number | undefined {
-  return value?.getTime();
-}
-
-function areSubscriptionStatusesEqual(
-  first: SubscriptionStatus | null,
-  second: SubscriptionStatus | null,
-): boolean {
-  if (first === second) return true;
-  if (!first || !second) return false;
-
-  return (
-    first.tier === second.tier &&
-    first.status === second.status &&
-    first.subscriptionId === second.subscriptionId &&
-    getOptionalDateTime(first.currentPeriodEnd) ===
-      getOptionalDateTime(second.currentPeriodEnd) &&
-    first.cancelAtPeriodEnd === second.cancelAtPeriodEnd &&
-    first.features.aiAssistant === second.features.aiAssistant &&
-    first.features.advancedCharts === second.features.advancedCharts &&
-    first.features.priceIntelligence === second.features.priceIntelligence &&
-    first.features.unlimitedBudgets === second.features.unlimitedBudgets &&
-    getOptionalDateTime(first.billing?.nextBillingDate) ===
-      getOptionalDateTime(second.billing?.nextBillingDate) &&
-    first.billing?.priceId === second.billing?.priceId &&
-    first.manualPremiumOverride === second.manualPremiumOverride &&
-    first.manualPremiumReason === second.manualPremiumReason
-  );
-}
+import {
+  areSubscriptionStatesEqual,
+  isDevSubscriptionBypassEnabled,
+  mapSubscriptionPayloadToState,
+  type SubscriptionApiPayload,
+  type SubscriptionState,
+} from '../subscriptionState';
 
 export class SubscriptionService {
-  private subscriptionStatus$ = new BehaviorSubject<SubscriptionStatus | null>(
+  private subscriptionStatus$ = new BehaviorSubject<SubscriptionState | null>(
     null,
   );
   private loading$ = new BehaviorSubject<boolean>(false);
   private error$ = new BehaviorSubject<string | null>(null);
   private sseUnsubscribe: (() => void) | null = null;
-  /**
-   * Set when `hydrateFromBootstrap` has populated state for the current
-   * sign-in. Suppresses the redundant `/api/subscription/status` fetch that
-   * the auth-state listener would otherwise fire immediately after bootstrap.
-   * Cleared on sign-out so the next sign-in re-hydrates cleanly.
-   */
-  private bootstrapHydrated = false;
 
   constructor() {
     // Listen for auth state changes.
@@ -109,10 +44,22 @@ export class SubscriptionService {
         this.subscribeToSSE();
       } else {
         this.unsubscribeFromSSE();
-        this.subscriptionStatus$.next(null);
-        this.bootstrapHydrated = false;
+        this.emitIfChanged(null);
       }
     });
+  }
+
+  /**
+   * Single write path for canonical state (plan D6): every producer
+   * (bootstrap hydration, API refresh, dev bypass, error fallback, sign-out
+   * clear) lands here, and identical states never re-emit. `loading$` and
+   * `error$` are side-channel states, not part of this idempotency
+   * contract: producers update them even when the emission is suppressed.
+   */
+  private emitIfChanged(status: SubscriptionState | null): void {
+    if (!areSubscriptionStatesEqual(this.subscriptionStatus$.value, status)) {
+      this.subscriptionStatus$.next(status);
+    }
   }
 
   /**
@@ -121,52 +68,23 @@ export class SubscriptionService {
    * SSE subscription + `refreshSubscriptionStatus` still handle later
    * changes (cancellation, upgrade, period roll, manual override tweaks).
    */
-  hydrateFromBootstrap(data: BootstrapSubscriptionData): void {
-    const isPremium = data.isPremium;
-    const tier = (data.subscriptionTier ||
-      (isPremium ? 'premium' : 'free')) as SubscriptionTier;
-
-    const status: SubscriptionStatus = {
-      tier,
-      status: data.subscriptionStatus || 'none',
-      subscriptionId: data.subscriptionId ?? undefined,
-      currentPeriodEnd: data.subscriptionPeriodEnd
-        ? new Date(data.subscriptionPeriodEnd)
-        : undefined,
-      cancelAtPeriodEnd: data.cancelAtPeriodEnd || false,
-      features: {
-        aiAssistant: isPremium,
-        advancedCharts: isPremium,
-        priceIntelligence: isPremium,
-        unlimitedBudgets: isPremium,
-      },
-      billing:
-        isPremium && data.subscriptionPeriodEnd
-          ? { nextBillingDate: new Date(data.subscriptionPeriodEnd) }
-          : undefined,
-      manualPremiumOverride: data.manualPremiumOverride || false,
-      manualPremiumReason: data.manualPremiumReason || undefined,
-    };
-
-    if (!areSubscriptionStatusesEqual(this.subscriptionStatus$.value, status)) {
-      this.subscriptionStatus$.next(status);
-    }
+  hydrateFromBootstrap(data: SubscriptionApiPayload): void {
+    this.emitIfChanged(mapSubscriptionPayloadToState(data));
     this.loading$.next(false);
     this.error$.next(null);
-    this.bootstrapHydrated = true;
   }
 
   /**
    * Get observable subscription status
    */
-  getSubscriptionStatus(): Observable<SubscriptionStatus | null> {
+  getSubscriptionStatus(): Observable<SubscriptionState | null> {
     return this.subscriptionStatus$.asObservable();
   }
 
   /**
    * Get current subscription status value
    */
-  getCurrentStatus(): SubscriptionStatus | null {
+  getCurrentStatus(): SubscriptionState | null {
     return this.subscriptionStatus$.value;
   }
 
@@ -175,10 +93,7 @@ export class SubscriptionService {
    */
   isPremium(): boolean {
     // Development bypass for testing premium features
-    if (
-      import.meta.env.VITE_DEV_BYPASS_SUBSCRIPTION === 'true' &&
-      window.location.hostname === 'localhost'
-    ) {
+    if (isDevSubscriptionBypassEnabled()) {
       return true;
     }
 
@@ -189,12 +104,9 @@ export class SubscriptionService {
   /**
    * Check if a specific feature is available
    */
-  hasFeature(featureKey: keyof SubscriptionStatus['features']): boolean {
+  hasFeature(featureKey: keyof SubscriptionState['features']): boolean {
     // Development bypass for testing premium features
-    if (
-      import.meta.env.VITE_DEV_BYPASS_SUBSCRIPTION === 'true' &&
-      window.location.hostname === 'localhost'
-    ) {
+    if (isDevSubscriptionBypassEnabled()) {
       return true;
     }
 
@@ -221,21 +133,14 @@ export class SubscriptionService {
    */
   private async fetchSubscriptionStatus(): Promise<void> {
     // Development bypass for testing premium features
-    if (
-      import.meta.env.VITE_DEV_BYPASS_SUBSCRIPTION === 'true' &&
-      window.location.hostname === 'localhost'
-    ) {
-      // console.log('[DEV] Subscription bypass enabled - setting premium status');
-      this.subscriptionStatus$.next({
-        tier: 'premium',
-        status: 'active',
-        features: {
-          aiAssistant: true,
-          advancedCharts: true,
-          priceIntelligence: true,
-          unlimitedBudgets: true,
-        },
-      });
+    if (isDevSubscriptionBypassEnabled()) {
+      this.emitIfChanged(
+        mapSubscriptionPayloadToState({
+          isPremium: true,
+          subscriptionTier: 'premium',
+          subscriptionStatus: 'active',
+        }),
+      );
       return;
     }
 
@@ -245,7 +150,7 @@ export class SubscriptionService {
     try {
       const user = auth.currentUser;
       if (!user) {
-        this.subscriptionStatus$.next(null);
+        this.emitIfChanged(null);
         this.loading$.next(false);
         return;
       }
@@ -261,37 +166,9 @@ export class SubscriptionService {
         );
       }
 
-      const data = await response.json();
+      const data = (await response.json()) as SubscriptionApiPayload;
 
-      const isPremium = data.isPremium || false;
-      const tier = (data.subscriptionTier || 'free') as SubscriptionTier;
-
-      const status: SubscriptionStatus = {
-        tier,
-        status: data.subscriptionStatus || 'none',
-        subscriptionId: data.subscriptionId,
-        currentPeriodEnd: data.subscriptionPeriodEnd
-          ? new Date(data.subscriptionPeriodEnd)
-          : undefined,
-        cancelAtPeriodEnd: data.cancelAtPeriodEnd || false,
-        features: {
-          aiAssistant: isPremium,
-          advancedCharts: isPremium,
-          priceIntelligence: isPremium,
-          unlimitedBudgets: isPremium,
-        },
-        billing:
-          isPremium && data.subscriptionPeriodEnd
-            ? {
-                nextBillingDate: new Date(data.subscriptionPeriodEnd),
-                priceId: data.priceId,
-              }
-            : undefined,
-        manualPremiumOverride: data.manualPremiumOverride || false,
-        manualPremiumReason: data.manualPremiumReason || undefined,
-      };
-
-      this.subscriptionStatus$.next(status);
+      this.emitIfChanged(mapSubscriptionPayloadToState(data));
       this.loading$.next(false);
     } catch (error) {
       this.error$.next(
@@ -301,16 +178,7 @@ export class SubscriptionService {
       );
 
       // Set default free tier on error
-      this.subscriptionStatus$.next({
-        tier: 'free',
-        status: 'none',
-        features: {
-          aiAssistant: false,
-          advancedCharts: false,
-          priceIntelligence: false,
-          unlimitedBudgets: false,
-        },
-      });
+      this.emitIfChanged(mapSubscriptionPayloadToState({ isPremium: false }));
       this.loading$.next(false);
     }
   }
@@ -324,7 +192,7 @@ export class SubscriptionService {
     // Subscribe to subscription events
     this.sseUnsubscribe = dataSyncSSE.subscribe('subscription', (event) => {
       if (isSubscriptionChangeEvent(event)) {
-        this.handleSubscriptionChange(event.data);
+        this.handleSubscriptionChange();
 
         // ACK the event to prevent replay on reconnect
         const eventId = (event as { metadata?: { eventId?: string } })?.metadata
@@ -351,7 +219,7 @@ export class SubscriptionService {
    * SSE events don't include manualPremiumOverride (it's in users table, not subscriptions),
    * so we refetch from the API to get complete data
    */
-  private handleSubscriptionChange(_data: any): void {
+  private handleSubscriptionChange(): void {
     // Refetch from API to get complete data including manualPremiumOverride
     this.fetchSubscriptionStatus();
   }

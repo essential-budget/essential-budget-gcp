@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { render, waitFor } from '@testing-library/react';
+import { act, render, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Budget } from '@my-eb-app/shared/types/budget-tracker';
 import { ACCESS_TYPE } from '@my-eb-app/shared/schemas';
@@ -15,11 +15,15 @@ const {
   selectedBudgetSubject,
   budgetCreationUsageSubject,
   mockUserBootstrapLoad,
+  mockUpdateCached,
   mockDataSyncIsConnected,
   mockDataSyncIsOpenOrConnecting,
   mockDataSyncConnect,
   mockInitializeSSESync,
   mockPreferencesGet,
+  subscriptionStateSubject,
+  mockHydrateFromBootstrap,
+  mockRefreshSubscriptionStatus,
 } = vi.hoisted(() => {
   function createSubject<T>(initialValue: T) {
     let value = initialValue;
@@ -28,11 +32,19 @@ const {
     return {
       asObservable() {
         return {
-          subscribe(observer: { next: (nextValue: T) => void }) {
-            observer.next(value);
-            subscribers.add(observer.next);
+          subscribe(
+            observerOrNext:
+              | { next: (nextValue: T) => void }
+              | ((nextValue: T) => void),
+          ) {
+            const next =
+              typeof observerOrNext === 'function'
+                ? observerOrNext
+                : observerOrNext.next;
+            next(value);
+            subscribers.add(next);
             return {
-              unsubscribe: () => subscribers.delete(observer.next),
+              unsubscribe: () => subscribers.delete(next),
             };
           },
         };
@@ -42,6 +54,9 @@ const {
         for (const subscriber of subscribers) {
           subscriber(nextValue);
         }
+      },
+      getValue() {
+        return value;
       },
     };
   }
@@ -63,6 +78,11 @@ const {
     dispose: vi.fn(),
   };
 
+  // Fake canonical subscription store: the useSubscriptionInfo hook reads
+  // getSubscriptionStatus()/getCurrentStatus() from it, and tests emit
+  // states through subscriptionStateSubject.
+  const subscriptionState$ = createSubject<unknown>(null);
+
   return {
     mockUseAuth: vi.fn(),
     mockPresent: vi.fn(),
@@ -74,11 +94,15 @@ const {
     selectedBudgetSubject: selectedBudget$,
     budgetCreationUsageSubject: budgetCreationUsage$,
     mockUserBootstrapLoad: vi.fn(),
+    mockUpdateCached: vi.fn(),
     mockDataSyncIsConnected: vi.fn(),
     mockDataSyncIsOpenOrConnecting: vi.fn(),
     mockDataSyncConnect: vi.fn(),
     mockInitializeSSESync: vi.fn(),
     mockPreferencesGet: vi.fn(),
+    subscriptionStateSubject: subscriptionState$,
+    mockHydrateFromBootstrap: vi.fn(),
+    mockRefreshSubscriptionStatus: vi.fn(async () => undefined),
   };
 });
 
@@ -164,17 +188,16 @@ vi.mock('@/services/api/ApiService', () => ({
 vi.mock('@/core/features/user-account/services/UserBootstrapService', () => ({
   UserBootstrapService: {
     load: mockUserBootstrapLoad,
-    updateCached: vi.fn(),
+    updateCached: mockUpdateCached,
   },
 }));
 
 vi.mock('@/core/features/subscription/services/SubscriptionService', () => ({
   subscriptionService: {
-    hydrateFromBootstrap: vi.fn(),
-    refreshSubscriptionStatus: vi.fn(async () => undefined),
-    getSubscriptionStatus: vi.fn(() => ({
-      subscribe: vi.fn(() => ({ unsubscribe: vi.fn() })),
-    })),
+    hydrateFromBootstrap: mockHydrateFromBootstrap,
+    refreshSubscriptionStatus: mockRefreshSubscriptionStatus,
+    getSubscriptionStatus: () => subscriptionStateSubject.asObservable(),
+    getCurrentStatus: () => subscriptionStateSubject.getValue(),
   },
 }));
 
@@ -201,6 +224,53 @@ function makeBudget(): Budget {
     acc: ACCESS_TYPE.PRIVATE,
     sort: 1,
   } as Budget;
+}
+
+function makeBootstrapData() {
+  return {
+    username: 'boot-user',
+    settings: {},
+    aiQuota: {
+      percentUsed: 0,
+      usedCents: 0,
+      limitCents: 300,
+      remainingCents: 300,
+    },
+    subscription: {
+      isPremium: false,
+      subscriptionTier: 'free',
+      subscriptionStatus: 'none',
+      subscriptionPeriodEnd: null,
+    },
+  };
+}
+
+function SubscriptionProbe({
+  onState,
+}: {
+  onState: (state: {
+    hasActive: boolean;
+    canAccess: boolean;
+    status?: string;
+  }) => void;
+}) {
+  const { hasActiveSubscription, canAccessPremiumFeatures, subscriptionInfo } =
+    useApp();
+
+  useEffect(() => {
+    onState({
+      hasActive: hasActiveSubscription,
+      canAccess: canAccessPremiumFeatures,
+      status: subscriptionInfo?.status,
+    });
+  }, [
+    hasActiveSubscription,
+    canAccessPremiumFeatures,
+    subscriptionInfo,
+    onState,
+  ]);
+
+  return null;
 }
 
 function Probe({
@@ -244,6 +314,70 @@ describe('AppProvider startup lanes', () => {
     budgetsSubject.next(null);
     selectedBudgetSubject.next(null);
     budgetCreationUsageSubject.next(null);
+    subscriptionStateSubject.next(null);
+  });
+
+  it('seeds the subscription service once from bootstrap and exposes canonical values', async () => {
+    const onState = vi.fn();
+    mockUserBootstrapLoad.mockResolvedValue(makeBootstrapData());
+    mockLoadBudgetsOrThrow.mockResolvedValue([]);
+
+    render(
+      <AppProvider>
+        <SubscriptionProbe onState={onState} />
+      </AppProvider>,
+    );
+
+    await waitFor(() => {
+      expect(mockHydrateFromBootstrap).toHaveBeenCalledTimes(1);
+    });
+    expect(mockHydrateFromBootstrap).toHaveBeenCalledWith(
+      expect.objectContaining({ isPremium: false, subscriptionTier: 'free' }),
+    );
+    expect(mockRefreshSubscriptionStatus).not.toHaveBeenCalled();
+    expect(onState).toHaveBeenLastCalledWith({
+      hasActive: false,
+      canAccess: false,
+      status: undefined,
+    });
+
+    // A canonical emission (e.g. SSE-triggered refresh landing) reaches
+    // useApp() through the hook, with no local subscription state involved.
+    act(() => {
+      subscriptionStateSubject.next({ tier: 'premium', status: 'active' });
+    });
+
+    await waitFor(() => {
+      expect(onState).toHaveBeenLastCalledWith({
+        hasActive: true,
+        canAccess: true,
+        status: 'active',
+      });
+    });
+    // Ownership contract: subscription emissions never write back into the
+    // bootstrap cache.
+    expect(mockUpdateCached).not.toHaveBeenCalled();
+  });
+
+  it('falls back to a bounded subscription refresh when bootstrap fails', async () => {
+    const consoleError = vi
+      .spyOn(console, 'error')
+      .mockImplementation(() => {});
+    const onState = vi.fn();
+    mockUserBootstrapLoad.mockRejectedValue(new Error('bootstrap down'));
+    mockLoadBudgetsOrThrow.mockResolvedValue([]);
+
+    render(
+      <AppProvider>
+        <SubscriptionProbe onState={onState} />
+      </AppProvider>,
+    );
+
+    await waitFor(() => {
+      expect(mockRefreshSubscriptionStatus).toHaveBeenCalledTimes(1);
+    });
+    expect(mockHydrateFromBootstrap).not.toHaveBeenCalled();
+    consoleError.mockRestore();
   });
 
   it('does not let a hanging bootstrap lane block backend readiness, SSE, or budget loading', async () => {

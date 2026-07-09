@@ -102,8 +102,13 @@ vi.mock('@/core/components/StandardModalLayout', () => ({
       </div>
     ) : null,
 }));
-vi.mock('@/core/features/subscription/services/SubscriptionService', () => ({
-  subscriptionService: { isPremium: h.isPremium },
+vi.mock('@/core/features/subscription/hooks/useSubscriptionInfo', () => ({
+  useSubscriptionInfo: () => ({
+    subscriptionInfo: null,
+    isPremium: h.isPremium(),
+    hasActiveSubscription: h.isPremium(),
+    canAccessPremiumFeatures: h.isPremium(),
+  }),
 }));
 vi.mock(
   '@/core/features/subscription/components/SubscribeToPremiumModal',

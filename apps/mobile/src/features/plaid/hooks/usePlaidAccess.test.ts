@@ -2,14 +2,21 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import type { Budget } from '@my-eb-app/shared';
 
-// Tiny shim — vi.hoisted() factories can't reference imports
-const { state, statusBus, isPremiumMock } = vi.hoisted(() => {
+// Tiny shim — vi.hoisted() factories can't reference imports. The fake
+// subscription store feeds the real useSubscriptionInfo hook, which is how
+// usePlaidAccess reads premium state since the ownership cleanup.
+const { state, statusBus } = vi.hoisted(() => {
   type Listener = (value: unknown) => void;
   const listeners = new Set<Listener>();
+  let value: unknown = null;
   return {
     state: { selectedBudget: undefined as unknown },
     statusBus: {
-      next: (value: unknown) => listeners.forEach((fn) => fn(value)),
+      next: (nextValue: unknown) => {
+        value = nextValue;
+        listeners.forEach((fn) => fn(nextValue));
+      },
+      getValue: () => value,
       asObservable: () => ({
         subscribe: (fn: Listener) => {
           listeners.add(fn);
@@ -17,7 +24,6 @@ const { state, statusBus, isPremiumMock } = vi.hoisted(() => {
         },
       }),
     },
-    isPremiumMock: vi.fn<() => boolean>(),
   };
 });
 
@@ -27,8 +33,8 @@ vi.mock('@/core/features/app/contexts/AppContext', () => ({
 
 vi.mock('@/core/features/subscription/services/SubscriptionService', () => ({
   subscriptionService: {
-    isPremium: () => isPremiumMock(),
     getSubscriptionStatus: () => statusBus.asObservable(),
+    getCurrentStatus: () => statusBus.getValue(),
   },
 }));
 
@@ -37,36 +43,39 @@ import { usePlaidAccess } from './usePlaidAccess';
 const budget = (plaid: boolean): Budget =>
   ({ id: 'b1', nm: 'B', cur: 'USD', plaid }) as unknown as Budget;
 
+const premiumState = { tier: 'premium', status: 'active' };
+const freeState = { tier: 'free', status: 'none' };
+
 describe('usePlaidAccess', () => {
   beforeEach(() => {
     state.selectedBudget = undefined;
-    isPremiumMock.mockReset();
+    statusBus.next(null);
   });
 
   describe('default (requireBudgetPlaid: true)', () => {
     it('returns canUsePlaid=true when premium AND budget has plaid', () => {
-      isPremiumMock.mockReturnValue(true);
+      statusBus.next(premiumState);
       state.selectedBudget = budget(true);
       const { result } = renderHook(() => usePlaidAccess());
       expect(result.current.canUsePlaid).toBe(true);
     });
 
     it('returns canUsePlaid=false when premium but budget lacks plaid', () => {
-      isPremiumMock.mockReturnValue(true);
+      statusBus.next(premiumState);
       state.selectedBudget = budget(false);
       const { result } = renderHook(() => usePlaidAccess());
       expect(result.current.canUsePlaid).toBe(false);
     });
 
     it('returns canUsePlaid=false when no budget is selected', () => {
-      isPremiumMock.mockReturnValue(true);
+      statusBus.next(premiumState);
       state.selectedBudget = undefined;
       const { result } = renderHook(() => usePlaidAccess());
       expect(result.current.canUsePlaid).toBe(false);
     });
 
     it('returns canUsePlaid=false when not premium, even with plaid budget', () => {
-      isPremiumMock.mockReturnValue(false);
+      statusBus.next(freeState);
       state.selectedBudget = budget(true);
       const { result } = renderHook(() => usePlaidAccess());
       expect(result.current.canUsePlaid).toBe(false);
@@ -75,7 +84,7 @@ describe('usePlaidAccess', () => {
 
   describe('requireBudgetPlaid: false', () => {
     it('returns canUsePlaid=true when premium, regardless of budget', () => {
-      isPremiumMock.mockReturnValue(true);
+      statusBus.next(premiumState);
       state.selectedBudget = undefined;
       const { result } = renderHook(() =>
         usePlaidAccess({ requireBudgetPlaid: false }),
@@ -84,7 +93,7 @@ describe('usePlaidAccess', () => {
     });
 
     it('still returns canUsePlaid=false when not premium', () => {
-      isPremiumMock.mockReturnValue(false);
+      statusBus.next(freeState);
       state.selectedBudget = budget(true);
       const { result } = renderHook(() =>
         usePlaidAccess({ requireBudgetPlaid: false }),
@@ -94,20 +103,18 @@ describe('usePlaidAccess', () => {
   });
 
   it('reacts to mid-session subscription changes', () => {
-    isPremiumMock.mockReturnValue(false);
+    statusBus.next(freeState);
     state.selectedBudget = budget(true);
     const { result } = renderHook(() => usePlaidAccess());
     expect(result.current.canUsePlaid).toBe(false);
 
     act(() => {
-      isPremiumMock.mockReturnValue(true);
-      statusBus.next({ tier: 'premium' });
+      statusBus.next(premiumState);
     });
     expect(result.current.canUsePlaid).toBe(true);
 
     act(() => {
-      isPremiumMock.mockReturnValue(false);
-      statusBus.next({ tier: 'free' });
+      statusBus.next(freeState);
     });
     expect(result.current.canUsePlaid).toBe(false);
   });

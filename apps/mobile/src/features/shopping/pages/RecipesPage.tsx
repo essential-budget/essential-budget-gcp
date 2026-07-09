@@ -49,7 +49,7 @@ import { useNavigation } from '@/core/hooks/useNavigation';
 import { ROUTES } from '@/core/features/app/Routes';
 import DelayedSpinner from '@/core/components/DelayedSpinner';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
-import { subscriptionService } from '@/core/features/subscription/services/SubscriptionService';
+import { useSubscriptionInfo } from '@/core/features/subscription/hooks/useSubscriptionInfo';
 import { SubscribeToPremiumModal } from '@/core/features/subscription/components/SubscribeToPremiumModal';
 import {
   useReceiptCapture,
@@ -102,8 +102,9 @@ const RecipesPage: React.FC = () => {
     scanRecipe,
   } = useRecipes(budgetId);
   const { captureFromCamera, pickFromLibrary, pickFiles } = useReceiptCapture();
-  // Premium status is session-stable (mirrors ShoppingListDetailPage's AI gate).
-  const isPremium = subscriptionService.isPremium();
+  // Reactive premium gate from the canonical subscription hook (mirrors
+  // ShoppingListDetailPage's AI gate).
+  const { isPremium } = useSubscriptionInfo();
 
   const [segment, setSegment] = useState<'active' | 'archived'>('active');
   const [query, setQuery] = useState('');

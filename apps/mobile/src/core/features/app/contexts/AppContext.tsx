@@ -23,11 +23,8 @@ import { ApiService, SanitizedApiError } from '@/services/api/ApiService';
 import { ApiErrorHandler } from '@eb-app/sse-client';
 import { useAppToast } from '@/core/hooks/useAppToast';
 import { Budget, Settings } from '@my-eb-app/shared/types/budget-tracker';
-import {
-  SubscriptionInfo,
-  SubscriptionStatus,
-  buildSubscriptionInfo,
-} from '@/core/features/user-account/types/subscription';
+import type { SubscriptionInfo } from '@/core/features/subscription/subscriptionState';
+import { useSubscriptionInfo } from '@/core/features/subscription/hooks/useSubscriptionInfo';
 import { UserBootstrapService } from '@/core/features/user-account/services/UserBootstrapService';
 import { subscriptionService } from '@/core/features/subscription/services/SubscriptionService';
 import { dataSyncSSE } from '@/services/DataSyncSSEService';
@@ -135,8 +132,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
     used: number;
     limit: number;
   } | null>(null);
-  const [subscriptionInfo, setSubscriptionInfo] =
-    useState<SubscriptionInfo | null>(null);
   const [budgetCreationSuccess, setBudgetCreationSuccess] =
     useState<BudgetCreationSuccess | null>(null);
   const [settings, setSettings] = useState<Settings | null>(null);
@@ -176,10 +171,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
     [userRepository],
   );
 
-  // Computed subscription values
-  const hasActiveSubscription =
-    subscriptionInfo?.status === SubscriptionStatus.Active;
-  const canAccessPremiumFeatures = hasActiveSubscription;
+  // Canonical subscription state (subscription-state ownership contract):
+  // AppContext owns no subscription state of its own; it seeds the service
+  // from the startup bootstrap lane below and re-exposes the shared hook's
+  // values for public useApp() compatibility.
+  const { subscriptionInfo, hasActiveSubscription, canAccessPremiumFeatures } =
+    useSubscriptionInfo();
 
   // Function to load user settings
   const refreshSettings = useCallback(async () => {
@@ -212,7 +209,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
     (generation = startupGenerationRef.current) => {
       setBudgets(null);
       setSelectedBudget(undefined);
-      setSubscriptionInfo(null);
       setSettings(null);
       setIsPostgresUserReady(false);
       setBackendUserState(createIdleLane(generation));
@@ -272,7 +268,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
         }
 
         setSettings(bootstrap.settings);
-        setSubscriptionInfo(bootstrap.subscriptionInfo);
+        // Seed the canonical store from the bootstrap lane; subscription
+        // values reach this context back through useSubscriptionInfo().
         subscriptionService.hydrateFromBootstrap(bootstrap.subscription);
         setBootstrapState(createReadyLane(generation, undefined));
       } catch (error) {
@@ -282,7 +279,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
 
         console.error('Failed to load startup bootstrap:', error);
         setSettings(null);
-        setSubscriptionInfo(null);
         setBootstrapState(createErrorLane(generation, error));
         subscriptionService.refreshSubscriptionStatus().catch(() => {
           /* already logged by the service */
@@ -450,28 +446,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
     resetUserState,
     user,
   ]);
-
-  // Keep subscriptionInfo in sync with the canonical subscription state.
-  // The web `subscriptionService` is hydrated from `/api/users/bootstrap`
-  // on sign-in and updated by SSE events thereafter, so subscribing to its
-  // BehaviorSubject means `canAccessPremiumFeatures` reflects cancellation,
-  // expiry, and resubscription within the same session without a reload.
-  useEffect(() => {
-    if (!user) return;
-
-    const subscription = subscriptionService
-      .getSubscriptionStatus()
-      .subscribe((status) => {
-        const next = buildSubscriptionInfo(status);
-        if (next) {
-          setSubscriptionInfo(next);
-        }
-      });
-
-    return () => {
-      subscription.unsubscribe();
-    };
-  }, [user]);
 
   // Platform detection
   useEffect(() => {

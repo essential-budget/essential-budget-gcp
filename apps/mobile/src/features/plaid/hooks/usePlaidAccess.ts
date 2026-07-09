@@ -1,6 +1,5 @@
-import { useState, useEffect } from 'react';
 import { useApp } from '@/core/features/app/contexts/AppContext';
-import { subscriptionService } from '@/core/features/subscription/services/SubscriptionService';
+import { useSubscriptionInfo } from '@/core/features/subscription/hooks/useSubscriptionInfo';
 
 /**
  * Hook to check if Plaid features are available for the current context.
@@ -23,15 +22,9 @@ export function usePlaidAccess(options?: { requireBudgetPlaid?: boolean }): {
   const { selectedBudget } = useApp();
   const budgetHasPlaid = selectedBudget?.plaid === true;
 
-  // Subscribe to subscription status changes so the gate reacts to
-  // mid-session changes (e.g., cancellation in another tab)
-  const [isPremium, setIsPremium] = useState(subscriptionService.isPremium());
-  useEffect(() => {
-    const sub = subscriptionService.getSubscriptionStatus().subscribe(() => {
-      setIsPremium(subscriptionService.isPremium());
-    });
-    return () => sub.unsubscribe();
-  }, []);
+  // The canonical subscription hook already reacts to mid-session changes
+  // (e.g., cancellation in another tab), so no hand-rolled subscription here.
+  const { isPremium } = useSubscriptionInfo();
 
   const canUsePlaid = isPremium && (requireBudgetPlaid ? budgetHasPlaid : true);
 

@@ -1,4 +1,3 @@
-import { SubscriptionInfo, SubscriptionStatus } from '../types/subscription';
 import { ApiClient } from '@/services/api/ApiClient';
 import type { Settings } from '@my-eb-app/shared/types/budget-tracker';
 
@@ -32,12 +31,14 @@ export interface UserBootstrapData {
   username: string | null;
   settings: Settings;
   aiQuota: BootstrapAiQuota;
-  subscriptionInfo: SubscriptionInfo;
   /**
-   * Raw backend subscription payload. Exposed so the module-level
-   * subscriptionService singleton (subscription/services/SubscriptionService)
-   * can hydrate from the bootstrap instead of firing its own
-   * `/api/subscription/status` request on login.
+   * Raw backend subscription payload. Exposed so AppContext's startup
+   * bootstrap lane can seed the subscriptionService singleton
+   * (subscription/services/SubscriptionService) instead of firing a
+   * separate `/api/subscription/status` request on login. This service
+   * never derives subscription state itself: mapping lives in
+   * subscription/subscriptionState.ts and consumers read it through
+   * useSubscriptionInfo().
    */
   subscription: BootstrapSubscriptionResponse;
 }
@@ -49,28 +50,6 @@ type UserBootstrapListener = (
 
 interface LoadOptions {
   forceRefresh?: boolean;
-}
-
-function mapSubscriptionInfo(
-  subscription: BootstrapSubscriptionResponse,
-): SubscriptionInfo {
-  const info: SubscriptionInfo = {
-    status: subscription.isPremium
-      ? SubscriptionStatus.Active
-      : SubscriptionStatus.None,
-    productId: subscription.subscriptionId ?? undefined,
-    lastVerified: new Date(),
-  };
-
-  if (subscription.subscriptionPeriodEnd) {
-    info.expiryDate = new Date(subscription.subscriptionPeriodEnd);
-
-    if (info.expiryDate < new Date() && !subscription.manualPremiumOverride) {
-      info.status = SubscriptionStatus.Expired;
-    }
-  }
-
-  return info;
 }
 
 export class UserBootstrapService {
@@ -117,7 +96,6 @@ export class UserBootstrapService {
         username: response.username,
         settings: response.settings ?? {},
         aiQuota: response.aiQuota,
-        subscriptionInfo: mapSubscriptionInfo(response.subscription),
         subscription: response.subscription,
       };
 

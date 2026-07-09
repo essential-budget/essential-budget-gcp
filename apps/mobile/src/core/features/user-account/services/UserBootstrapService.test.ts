@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { SubscriptionStatus } from '../types/subscription';
 
 const { mockRequest } = vi.hoisted(() => ({
   mockRequest: vi.fn(),
@@ -48,7 +47,7 @@ describe('UserBootstrapService', () => {
     vi.clearAllMocks();
   });
 
-  it('loads bootstrap data and maps subscription info', async () => {
+  it('loads bootstrap data and exposes the raw subscription payload', async () => {
     mockRequest.mockResolvedValue({
       username: 'bootstrap-user',
       settings: { aiEnabled: false, maxEvtDay: 3 },
@@ -74,14 +73,18 @@ describe('UserBootstrapService', () => {
     expect(result.username).toBe('bootstrap-user');
     expect(result.settings.aiEnabled).toBe(false);
     expect(result.aiQuota.remainingCents).toBe(225);
-    expect(result.subscriptionInfo.status).toBe(SubscriptionStatus.Active);
-    expect(result.subscriptionInfo.productId).toBe('sub_123');
-    // Raw subscription payload is exposed verbatim so subscriptionService
-    // can hydrate from it without a separate /api/subscription/status call.
-    expect(result.subscription.isPremium).toBe(true);
-    expect(result.subscription.subscriptionTier).toBe('premium');
-    expect(result.subscription.subscriptionStatus).toBe('active');
-    expect(result.subscription.cancelAtPeriodEnd).toBe(false);
+    // Raw subscription payload is exposed verbatim so AppContext can seed
+    // subscriptionService without a separate /api/subscription/status call.
+    // No derived SubscriptionInfo lives here: mapping is owned by
+    // subscription/subscriptionState.ts (covered by its own tests).
+    expect(result.subscription).toEqual({
+      isPremium: true,
+      subscriptionTier: 'premium',
+      subscriptionStatus: 'active',
+      subscriptionId: 'sub_123',
+      subscriptionPeriodEnd: '2099-01-01T00:00:00.000Z',
+      cancelAtPeriodEnd: false,
+    });
   });
 
   it('dedupes concurrent loads and caches later reads for the same user', async () => {
@@ -141,29 +144,6 @@ describe('UserBootstrapService', () => {
       expect.objectContaining({ username: 'notified-user' }),
     );
     expect(listener).toHaveBeenNthCalledWith(3, null, null);
-  });
-
-  it('marks past subscriptions as expired when there is no manual override', async () => {
-    mockRequest.mockResolvedValue({
-      username: 'expired-user',
-      settings: {},
-      aiQuota: {
-        percentUsed: 100,
-        usedCents: 300,
-        limitCents: 300,
-        remainingCents: 0,
-      },
-      subscription: {
-        isPremium: false,
-        subscriptionId: 'sub_old',
-        subscriptionPeriodEnd: '2000-01-01T00:00:00.000Z',
-        manualPremiumOverride: false,
-      },
-    });
-
-    const result = await UserBootstrapService.load('user-1');
-
-    expect(result.subscriptionInfo.status).toBe(SubscriptionStatus.Expired);
   });
 
   it('force-refreshes without letting stale in-flight bootstrap rewrite cache', async () => {
