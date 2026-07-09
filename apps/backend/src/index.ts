@@ -362,8 +362,8 @@ process.on('SIGINT', () => gracefulShutdown('SIGINT'));
 //     test harness now exports USE_HTTP2=1 instead)
 //   - Staging Cloud Run when var.use_http2 = true (Terraform sets USE_HTTP2=1
 //     in the service env vars, paired with --use-http2 on the service)
-// Production stays on Bun.serve via the default export below until the
-// dual-listener code has been deployed and verified over HTTP/1.1 first.
+//   - Production Cloud Run when deploy-backend.yml sets USE_HTTP2=1 and
+//     deploys the service with --use-http2.
 const isHttp2Mode = process.env.USE_HTTP2 === '1';
 
 if (isHttp2Mode) {

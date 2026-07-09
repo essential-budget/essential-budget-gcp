@@ -9,9 +9,10 @@
 #      packages/shared/, Dockerfile, backend.env.yaml, bun.lock, this workflow). Skips deploy
 #      if nothing relevant changed. Manual triggers always deploy.
 #   2. deploy — Builds a Docker image (apps/backend/Dockerfile from repo root), scans it with
-#      Trivy for CRITICAL vulnerabilities and leaked secrets, pushes to Artifact Registry,
-#      deploys to Cloud Run with env vars from backend.env.yaml and secrets from Secret Manager,
-#      then runs database migrations via a Cloud Run Job.
+#      Trivy for CRITICAL vulnerabilities and leaked secrets, pushes to Artifact Registry, runs
+#      database migrations via a Cloud Run Job, deploys to Cloud Run with backend.env.yaml and
+#      Secret Manager, enables the backend HTTP/2 cutover path, and verifies the final protocol
+#      settings.
 #
 # Auth: Workload Identity Federation (keyless) — no long-lived service account keys.
 # Concurrency: Only one deploy runs at a time; new pushes cancel in-progress deploys.
@@ -37,6 +38,8 @@ env:
   PROJECT_ID: your-firebase-app
   SERVICE: backend
   REGION: us-central1
+  DEFAULT_BACKEND_SERVICE: backend-service
+  SSE_BACKEND_SERVICE: backend-service-sse
 
 jobs:
   # Check if backend-related files changed
@@ -246,6 +249,8 @@ jobs:
           # Deploy with environment variables from backend.env.yaml
           # Secrets are loaded from Secret Manager (PADDLE_API_KEY, PADDLE_WEBHOOK_SECRET, GEMINI_API_KEY)
           # Database authentication via Cloud SQL IAM (passwordless)
+          # HTTP/2 is enabled only after the backend's dual HTTP/1.1 + h2c listener is deployed.
+          # Cloud Run probes still use HTTP/1.1; USE_HTTP2=1 keeps the container dual-protocol.
           # To update Cloud Run settings without code changes, run: ./scripts/security/secrets/set-prod-vars.sh
           gcloud run deploy ${{ env.SERVICE }} \
             --image ${{ env.REGION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/cloud-run-source-deploy/${{ env.SERVICE }}:${{ github.sha }} \
@@ -253,6 +258,7 @@ jobs:
             --platform managed \
             --allow-unauthenticated \
             --port 8080 \
+            --use-http2 \
             --cpu 1 \
             --memory 512Mi \
             --min-instances 1 \
@@ -273,6 +279,46 @@ jobs:
             --project ${{ env.PROJECT_ID }} \
             --quiet
 
+      - name: Enable HTTP/2 on Load Balancer Backends
+        run: |
+          set -euo pipefail
+
+          rollback_http2_cutover() {
+            echo "::warning title=HTTP/2 cutover rollback::LB protocol flip failed. Reverting Cloud Run and backend services."
+            gcloud compute backend-services update "${{ env.DEFAULT_BACKEND_SERVICE }}" \
+              --global \
+              --project "${{ env.PROJECT_ID }}" \
+              --protocol=HTTP \
+              --quiet || true
+            gcloud compute backend-services update "${{ env.SSE_BACKEND_SERVICE }}" \
+              --global \
+              --project "${{ env.PROJECT_ID }}" \
+              --protocol=HTTP \
+              --quiet || true
+            gcloud run services update "${{ env.SERVICE }}" \
+              --region "${{ env.REGION }}" \
+              --project "${{ env.PROJECT_ID }}" \
+              --no-use-http2 \
+              --update-env-vars USE_HTTP2=0 \
+              --quiet || true
+          }
+
+          trap rollback_http2_cutover ERR
+
+          gcloud compute backend-services update "${{ env.DEFAULT_BACKEND_SERVICE }}" \
+            --global \
+            --project "${{ env.PROJECT_ID }}" \
+            --protocol=HTTP2 \
+            --quiet
+
+          gcloud compute backend-services update "${{ env.SSE_BACKEND_SERVICE }}" \
+            --global \
+            --project "${{ env.PROJECT_ID }}" \
+            --protocol=HTTP2 \
+            --quiet
+
+          trap - ERR
+
       - name: Get Service URL
         run: |
           SERVICE_URL=$(gcloud run services describe ${{ env.SERVICE }} \
@@ -282,10 +328,87 @@ jobs:
           echo "Backend deployed to: $SERVICE_URL"
           echo "SERVICE_URL=$SERVICE_URL" >> $GITHUB_ENV
 
+      - name: Verify HTTP/2 Production Configuration
+        run: |
+          set -euo pipefail
+
+          ROLLBACK_DONE=0
+          rollback_http2_cutover() {
+            if [ "$ROLLBACK_DONE" = "1" ]; then
+              return
+            fi
+            ROLLBACK_DONE=1
+            echo "::warning title=HTTP/2 cutover rollback::Verification failed. Reverting Cloud Run and LB protocol settings."
+            gcloud compute backend-services update "${{ env.DEFAULT_BACKEND_SERVICE }}" \
+              --global \
+              --project "${{ env.PROJECT_ID }}" \
+              --protocol=HTTP \
+              --quiet || true
+            gcloud compute backend-services update "${{ env.SSE_BACKEND_SERVICE }}" \
+              --global \
+              --project "${{ env.PROJECT_ID }}" \
+              --protocol=HTTP \
+              --quiet || true
+            gcloud run services update "${{ env.SERVICE }}" \
+              --region "${{ env.REGION }}" \
+              --project "${{ env.PROJECT_ID }}" \
+              --no-use-http2 \
+              --update-env-vars USE_HTTP2=0 \
+              --quiet || true
+          }
+
+          fail_and_rollback() {
+            echo "::error::$1"
+            rollback_http2_cutover
+            exit 1
+          }
+
+          trap rollback_http2_cutover ERR
+
+          SERVICE_JSON="$(gcloud run services describe "${{ env.SERVICE }}" \
+            --region "${{ env.REGION }}" \
+            --project "${{ env.PROJECT_ID }}" \
+            --format=json)"
+          PORT_NAME="$(jq -r '.spec.template.spec.containers[0].ports[0].name // ""' <<< "$SERVICE_JSON")"
+          USE_HTTP2_VALUE="$(jq -r '.spec.template.spec.containers[0].env[]? | select(.name == "USE_HTTP2") | .value' <<< "$SERVICE_JSON")"
+          DEFAULT_PROTOCOL="$(gcloud compute backend-services describe "${{ env.DEFAULT_BACKEND_SERVICE }}" \
+            --global \
+            --project "${{ env.PROJECT_ID }}" \
+            --format='value(protocol)')"
+          SSE_PROTOCOL="$(gcloud compute backend-services describe "${{ env.SSE_BACKEND_SERVICE }}" \
+            --global \
+            --project "${{ env.PROJECT_ID }}" \
+            --format='value(protocol)')"
+
+          echo "Cloud Run port: ${PORT_NAME}"
+          echo "USE_HTTP2: ${USE_HTTP2_VALUE}"
+          echo "${{ env.DEFAULT_BACKEND_SERVICE }} protocol: ${DEFAULT_PROTOCOL}"
+          echo "${{ env.SSE_BACKEND_SERVICE }} protocol: ${SSE_PROTOCOL}"
+
+          [ "$PORT_NAME" = "h2c" ] || fail_and_rollback "Cloud Run port is ${PORT_NAME}, expected h2c."
+          [ "$USE_HTTP2_VALUE" = "1" ] || fail_and_rollback "USE_HTTP2 is ${USE_HTTP2_VALUE}, expected 1."
+          [ "$DEFAULT_PROTOCOL" = "HTTP2" ] || fail_and_rollback "${{ env.DEFAULT_BACKEND_SERVICE }} is ${DEFAULT_PROTOCOL}, expected HTTP2."
+          [ "$SSE_PROTOCOL" = "HTTP2" ] || fail_and_rollback "${{ env.SSE_BACKEND_SERVICE }} is ${SSE_PROTOCOL}, expected HTTP2."
+
+          for attempt in {1..12}; do
+            if curl -fsS --max-time 10 https://api.eb.app/api/health; then
+              echo ""
+              echo "Health check passed."
+              trap - ERR
+              exit 0
+            fi
+            echo "Health check attempt ${attempt}/12 failed; retrying in 5 seconds."
+            sleep 5
+          done
+
+          fail_and_rollback "https://api.eb.app/api/health did not pass after HTTP/2 cutover."
+
       - name: Deployment Summary
         run: |
           echo "✅ Backend successfully deployed!"
           echo "Service URL: ${{ env.SERVICE_URL }}"
+          echo "Cloud Run HTTP/2: enabled"
+          echo "Load balancer backend protocols: HTTP2"
           echo ""
           echo "To view logs:"
           echo "gcloud run logs read --service=${{ env.SERVICE }} --region=${{ env.REGION }} --project=${{ env.PROJECT_ID }}"
