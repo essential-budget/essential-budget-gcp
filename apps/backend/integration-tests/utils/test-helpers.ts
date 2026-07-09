@@ -1115,6 +1115,40 @@ export const db = {
   },
 
   /**
+   * Register an app version through the same database function used by the
+   * CI/CD hook. Used to exercise notification merge behavior without needing
+   * CRON_AUTH_TOKEN in integration tests.
+   */
+  async registerAppVersion(
+    version: string,
+    releaseNotes?: string,
+  ): Promise<string> {
+    const sql = getTestDatabaseConnection();
+    const rows = await sql<Array<{ id: string }>>`
+      SELECT fn_register_app_version(${version}, ${releaseNotes ?? null}) AS id
+    `;
+    return rows[0].id;
+  },
+
+  /**
+   * Delete app update rows by version prefix and their dismissal rows.
+   */
+  async deleteAppVersionsByPrefix(versionPrefix: string): Promise<void> {
+    const sql = getTestDatabaseConnection();
+    const pattern = `${versionPrefix}%`;
+    await sql`
+      DELETE FROM user_app_update_dismissals
+      WHERE app_update_id IN (
+        SELECT id FROM app_updates WHERE version LIKE ${pattern}
+      )
+    `;
+    await sql`
+      DELETE FROM app_updates
+      WHERE version LIKE ${pattern}
+    `;
+  },
+
+  /**
    * Remove all non-owner shares for a budget (for test cleanup).
    * This removes editors and viewers but preserves owners.
    */

@@ -21,6 +21,7 @@ describe('Notification Management (/api/notifications)', () => {
 
   beforeAll(async () => {
     await db.cleanupTestUsers();
+    await db.deleteAppVersionsByPrefix('999.');
 
     user1 = await createTestUser({ displayName: 'Notification User 1' });
     user2 = await createTestUser({ displayName: 'Notification User 2' });
@@ -33,6 +34,7 @@ describe('Notification Management (/api/notifications)', () => {
   });
 
   afterAll(async () => {
+    await db.deleteAppVersionsByPrefix('999.');
     await cleanupTestUsers([user1, user2]);
     await db.close();
   });
@@ -119,6 +121,65 @@ describe('Notification Management (/api/notifications)', () => {
 
       expect(response.status).toBe(200);
       expect(response.data).toHaveProperty('notifications');
+    });
+
+    it('should not offer an app update when the latest registered version is lower than current', async () => {
+      await db.deleteAppVersionsByPrefix('999.');
+      await db.registerAppVersion(
+        '999.1.0',
+        'Lower test version registered after the client version',
+      );
+
+      const response = await apiRequest<{
+        notifications: Array<{
+          type: string;
+          data: { newVersion?: string; currentVersion?: string };
+        }>;
+        unreadCount: number;
+      }>({
+        method: 'GET',
+        path: '/api/notifications?currentVersion=999.1.1',
+        user: user1,
+        testName: 'notifications-lower-app-version-ignored',
+      });
+
+      expect(response.status).toBe(200);
+      expect(
+        response.data.notifications.find((n) => n.type === 'app_update'),
+      ).toBeUndefined();
+    });
+
+    it('should offer the highest semantic app update, not the most recently registered lower version', async () => {
+      await db.deleteAppVersionsByPrefix('999.');
+      await db.registerAppVersion('999.2.0', 'Higher semantic version');
+      await db.registerAppVersion(
+        '999.1.9',
+        'Lower semantic version registered later',
+      );
+
+      const response = await apiRequest<{
+        notifications: Array<{
+          type: string;
+          data: { newVersion?: string; currentVersion?: string };
+        }>;
+        unreadCount: number;
+      }>({
+        method: 'GET',
+        path: '/api/notifications?currentVersion=999.1.0',
+        user: user1,
+        testName: 'notifications-highest-semver-app-update',
+      });
+
+      expect(response.status).toBe(200);
+      const appUpdateNotification = response.data.notifications.find(
+        (n) => n.type === 'app_update',
+      );
+
+      expect(appUpdateNotification).toBeDefined();
+      expect(appUpdateNotification?.data).toMatchObject({
+        currentVersion: '999.1.0',
+        newVersion: '999.2.0',
+      });
     });
   });
 

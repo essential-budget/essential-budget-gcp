@@ -38,7 +38,7 @@ export class AppUpdateRepository extends BaseRepository<AppUpdate> {
    * Returns the latest undismissed app update if:
    * - User hasn't dismissed it
    * - It was released after user signed up
-   * - It's a different version than current
+   * - It's semantically newer than current
    *
    * @param userId - PostgreSQL user ID
    * @param currentVersion - User's current app version
