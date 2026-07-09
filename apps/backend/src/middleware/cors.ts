@@ -1,6 +1,6 @@
 const CORS_ALLOW_METHODS = 'GET, POST, PUT, DELETE, OPTIONS, PATCH, HEAD';
 const CORS_ALLOW_HEADERS =
-  'Content-Type, Authorization, Accept, Origin, User-Agent, X-Correlation-ID, X-Request-ID, X-Trace-ID, X-Timezone, X-Attestation-ID';
+  'Content-Type, Authorization, Accept, Origin, User-Agent, X-Correlation-ID, X-Request-ID, X-Trace-ID, X-Timezone, X-Attestation-ID, X-SSE-Connection-ID';
 
 export function parseAllowedOrigins(value: string | undefined): string[] {
   if (!value) {

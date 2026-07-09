@@ -33,6 +33,8 @@ const LIVENESS_TTL_SECONDS = 90;
 // which surfaces as a 429 the client treats as inert.
 const PING_RATE_LIMIT = { maxRequests: 30, windowSeconds: 60 } as const;
 
+const CONNECTION_ID_HEADER = 'X-SSE-Connection-ID';
+
 // A well-formed ping body is a few hundred bytes at most (a ~256-char
 // connectionId). bodyLimit enforces this cap by counting bytes off the request
 // stream, so it holds for chunked/headerless requests too, not just when a
@@ -76,15 +78,22 @@ const pingApp = new Hono<{ Variables: { user: DecodedIdToken } }>();
 pingApp.post('/ping', firebaseOnlyAuth, pingBodyLimit, async (c) => {
   const firebaseUid = c.get('user').uid;
 
-  let body: unknown;
-  try {
-    body = await c.req.json();
-  } catch {
-    return c.json({ error: 'Invalid JSON body' }, 400);
+  let connectionId: unknown = c.req.header(CONNECTION_ID_HEADER);
+
+  // Current clients send the connection id in a header so liveness pings do
+  // not depend on JSON body parsing through the browser/load-balancer/runtime
+  // stack. Keep the JSON fallback for already-open clients on older app builds.
+  if (connectionId === undefined) {
+    let body: unknown;
+    try {
+      body = await c.req.json();
+    } catch {
+      return c.json({ error: 'Invalid JSON body' }, 400);
+    }
+
+    connectionId = (body as { connectionId?: unknown } | null)?.connectionId;
   }
 
-  const connectionId = (body as { connectionId?: unknown } | null)
-    ?.connectionId;
   // Validate shape only. Ownership is enforced by deriving the liveness key
   // with the verified Firebase uid, so the client-supplied id can stay opaque.
   if (!isValidConnectionId(connectionId)) {

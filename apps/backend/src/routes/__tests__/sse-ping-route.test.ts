@@ -63,7 +63,11 @@ app.route('/api/sse', pingApp);
 
 function ping(
   body: unknown,
-  opts: { token?: string | null; contentLength?: string } = {},
+  opts: {
+    token?: string | null;
+    contentLength?: string;
+    connectionIdHeader?: string;
+  } = {},
 ) {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
@@ -73,6 +77,9 @@ function ping(
   }
   if (opts.contentLength !== undefined) {
     headers['Content-Length'] = opts.contentLength;
+  }
+  if (opts.connectionIdHeader !== undefined) {
+    headers['X-SSE-Connection-ID'] = opts.connectionIdHeader;
   }
   return app.request('/api/sse/ping', {
     method: 'POST',
@@ -123,6 +130,18 @@ describe('POST /api/sse/ping', () => {
     const res = await ping('{ not json', {});
     expect(res.status).toBe(400);
     expect(setLiveness).not.toHaveBeenCalled();
+  });
+
+  it('accepts the connectionId header without parsing the JSON body', async () => {
+    const res = await ping('{ not json', {
+      connectionIdHeader: VALID_CONN,
+    });
+
+    expect(res.status).toBe(204);
+    expect(setLiveness).toHaveBeenCalledTimes(1);
+    const [key, ttl] = setLiveness.mock.calls[0] as unknown as [string, number];
+    expect(key).toBe(livenessKey(VALID_CONN, UID));
+    expect(ttl).toBe(90);
   });
 
   it('returns 400 when connectionId is missing', async () => {

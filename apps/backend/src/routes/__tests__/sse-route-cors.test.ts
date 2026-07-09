@@ -91,6 +91,9 @@ describe('GET /api/sse/stream CORS', () => {
       'true',
     );
     expect(response.headers.get('vary')).toBe('Origin');
+    expect(response.headers.get('access-control-allow-headers')).toContain(
+      'X-SSE-Connection-ID',
+    );
 
     await response.body?.cancel();
   });
@@ -107,5 +110,24 @@ describe('GET /api/sse/stream CORS', () => {
     expect(response.headers.get('access-control-allow-origin')).toBeNull();
 
     await response.body?.cancel();
+  });
+
+  it('allows the liveness ping connection-id header on preflight', async () => {
+    const response = await app.request('/api/sse/ping', {
+      method: 'OPTIONS',
+      headers: {
+        Origin: 'https://my.eb.app',
+        'Access-Control-Request-Method': 'POST',
+        'Access-Control-Request-Headers': 'X-SSE-Connection-ID',
+      },
+    });
+
+    expect(response.status).toBe(204);
+    expect(response.headers.get('access-control-allow-origin')).toBe(
+      'https://my.eb.app',
+    );
+    expect(response.headers.get('access-control-allow-headers')).toContain(
+      'X-SSE-Connection-ID',
+    );
   });
 });

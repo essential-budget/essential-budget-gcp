@@ -840,7 +840,7 @@ describe('DataSyncSSEService - Characterization Tests', () => {
     // never fires. This one drives fake timers to prove DataSyncSSEService
     // actually supplies onLivenessPing and forwards the current connectionId
     // to POST /api/sse/ping via fetchWithAuth.
-    it('POSTs the connection id to /api/sse/ping once the connected event arrives', async () => {
+    it('POSTs the connection id header to /api/sse/ping once the connected event arrives', async () => {
       vi.useFakeTimers();
       try {
         mockFetchEventSource.mockImplementation(
@@ -873,9 +873,10 @@ describe('DataSyncSSEService - Characterization Tests', () => {
           '/api/sse/ping',
           expect.objectContaining({
             method: 'POST',
-            body: JSON.stringify({ connectionId: 'test-uid_1_abc' }),
+            headers: { 'X-SSE-Connection-ID': 'test-uid_1_abc' },
           }),
         );
+        expect(mockFetchWithAuth.mock.calls[0]?.[1]).not.toHaveProperty('body');
 
         svc.disconnect();
       } finally {

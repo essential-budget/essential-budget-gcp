@@ -91,7 +91,7 @@ export class DataSyncSSEService {
       onLivenessPing: async (connectionId: string) => {
         await fetchWithAuth('/api/sse/ping', {
           method: 'POST',
-          body: JSON.stringify({ connectionId }),
+          headers: { 'X-SSE-Connection-ID': connectionId },
         });
       },
     });
