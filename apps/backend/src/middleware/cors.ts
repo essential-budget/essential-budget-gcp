@@ -1,4 +1,6 @@
 const CORS_ALLOW_METHODS = 'GET, POST, PUT, DELETE, OPTIONS, PATCH, HEAD';
+// X-Notification-Ids is a temporary fallback for already-deployed 1.9.6 clients.
+// Remove it with the matching fallback in notifications.routes.ts.
 const CORS_ALLOW_HEADERS =
   'Content-Type, Authorization, Accept, Origin, User-Agent, X-Correlation-ID, X-Request-ID, X-Trace-ID, X-Timezone, X-Attestation-ID, X-SSE-Connection-ID, X-Notification-Ids';
 

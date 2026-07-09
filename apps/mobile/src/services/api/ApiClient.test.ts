@@ -193,22 +193,6 @@ describe('ApiClient', () => {
       >;
       expect(headers['X-Correlation-ID']).toBeTruthy();
     });
-
-    it('merges custom request headers', async () => {
-      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue({
-        ok: true,
-        json: async () => ({ data: 'ok' }),
-      } as Response);
-
-      await client.request('PATCH', '/api/notifications/read', undefined, {
-        headers: { 'X-Notification-Ids': 'notification-1' },
-      });
-
-      const headers = (fetchSpy.mock.calls[0][1] as RequestInit)
-        .headers as Record<string, string>;
-      expect(headers['X-Notification-Ids']).toBe('notification-1');
-      expect(headers['Content-Type']).toBe('application/json');
-    });
   });
 
   describe('shouldRetry logic', () => {
@@ -289,6 +273,18 @@ describe('ApiClient', () => {
 
       const body = (fetchSpy.mock.calls[0][1] as RequestInit).body;
       expect(body).toBe(JSON.stringify({ nm: 'Test' }));
+    });
+
+    it('serializes falsy JSON bodies except undefined', async () => {
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+        ok: true,
+        json: async () => ({}),
+      } as Response);
+
+      await client.request('POST', '/api/test', false);
+
+      const body = (fetchSpy.mock.calls[0][1] as RequestInit).body;
+      expect(body).toBe('false');
     });
   });
 

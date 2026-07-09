@@ -23,7 +23,7 @@ interface UserContext {
 
 const NOTIFICATION_IDS_HEADER = 'X-Notification-Ids';
 
-function notificationIdsFromHeader(value: string): string[] {
+function notificationIdsFromCsv(value: string): string[] {
   return value
     .split(',')
     .map((id) => id.trim())
@@ -128,12 +128,15 @@ notificationRoutes.patch('/read', async (c) => {
   const options = getRepositoryOptions(c);
 
   try {
-    const headerNotificationIds = c.req.header(NOTIFICATION_IDS_HEADER);
+    const headerNotificationIds = c.req.header(NOTIFICATION_IDS_HEADER)?.trim();
     let requestData: unknown;
 
-    if (headerNotificationIds !== undefined) {
+    if (headerNotificationIds) {
+      // Temporary fallback for already-deployed 1.9.6 clients. New clients use
+      // the JSON body path to avoid introducing another custom CORS header.
+      // Keep apps/backend/src/middleware/cors.ts in sync while this fallback exists.
       requestData = {
-        notificationIds: notificationIdsFromHeader(headerNotificationIds),
+        notificationIds: notificationIdsFromCsv(headerNotificationIds),
       };
     } else {
       try {

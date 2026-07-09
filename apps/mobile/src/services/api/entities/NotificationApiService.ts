@@ -25,6 +25,8 @@ import type {
 } from '@my-eb-app/shared/schemas';
 import type { ApiCallOptions } from '@/core/hooks/useApiRequest';
 
+const MAX_MARK_READ_IDS_PER_REQUEST = 100;
+
 /**
  * Response from block user endpoint
  */
@@ -94,12 +96,31 @@ export class NotificationApiService {
   async markAsRead(
     notificationIds: string[],
   ): Promise<MarkNotificationsReadResponse> {
-    return this.client.request<MarkNotificationsReadResponse>(
-      'PATCH',
-      '/api/notifications/read',
-      undefined,
-      { headers: { 'X-Notification-Ids': notificationIds.join(',') } },
-    );
+    if (notificationIds.length === 0) {
+      return { success: true, markedCount: 0 };
+    }
+
+    let markedCount = 0;
+
+    for (
+      let index = 0;
+      index < notificationIds.length;
+      index += MAX_MARK_READ_IDS_PER_REQUEST
+    ) {
+      const batch = notificationIds.slice(
+        index,
+        index + MAX_MARK_READ_IDS_PER_REQUEST,
+      );
+
+      const response = await this.client.request<MarkNotificationsReadResponse>(
+        'PATCH',
+        '/api/notifications/read',
+        { notificationIds: batch },
+      );
+      markedCount += response.markedCount;
+    }
+
+    return { success: true, markedCount };
   }
 
   // ============================================================================

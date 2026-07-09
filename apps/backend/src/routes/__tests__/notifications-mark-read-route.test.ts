@@ -60,7 +60,7 @@ describe('PATCH /api/notifications/read', () => {
     markAsRead.mockClear();
   });
 
-  it('marks ids from X-Notification-Ids without parsing the JSON body', async () => {
+  it('keeps the X-Notification-Ids fallback for already-deployed clients', async () => {
     const res = await app.request('/api/notifications/read', {
       method: 'PATCH',
       headers: {
@@ -75,6 +75,20 @@ describe('PATCH /api/notifications/read', () => {
       NOTIFICATION_ID_1,
       NOTIFICATION_ID_2,
     ]);
+  });
+
+  it('ignores an empty ids header and falls back to the JSON body', async () => {
+    const res = await app.request('/api/notifications/read', {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Notification-Ids': '',
+      },
+      body: JSON.stringify({ notificationIds: [NOTIFICATION_ID_1] }),
+    });
+
+    expect(res.status).toBe(200);
+    expect(markAsRead).toHaveBeenCalledWith(PG_USER_ID, [NOTIFICATION_ID_1]);
   });
 
   it('keeps the JSON body fallback for older clients', async () => {
