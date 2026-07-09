@@ -140,16 +140,37 @@ jobs:
         run: |
           set -euo pipefail
 
+          gcloud_with_retry() {
+            local attempt
+            local max_attempts=6
+            local delay_seconds=10
+
+            for attempt in $(seq 1 "$max_attempts"); do
+              if "$@"; then
+                return 0
+              fi
+
+              if [ "$attempt" -eq "$max_attempts" ]; then
+                echo "::error::gcloud command failed after ${max_attempts} attempts: $*"
+                return 1
+              fi
+
+              echo "::warning title=Transient gcloud auth/API failure::Attempt ${attempt}/${max_attempts} failed: $*. Retrying in ${delay_seconds}s."
+              sleep "$delay_seconds"
+              delay_seconds=$((delay_seconds * 2))
+            done
+          }
+
           # Requires projects/${{ env.PROJECT_ID }}/roles/backendHttp2CutoverAdmin:
           # compute.backendServices.get, compute.backendServices.update,
           # and compute.globalOperations.get. The describe calls are
           # non-mutating, but catch missing backend service access before
           # image push, migrations, Cloud Run deploy, or protocol updates.
           for backend_service in "${{ env.DEFAULT_BACKEND_SERVICE }}" "${{ env.SSE_BACKEND_SERVICE }}"; do
-            gcloud compute backend-services describe "$backend_service" \
+            gcloud_with_retry gcloud compute backend-services describe "$backend_service" \
               --global \
               --project "${{ env.PROJECT_ID }}" \
-              --format='value(protocol)' >/dev/null
+              --format='value(protocol)'
           done
 
       - name: Configure Docker for Artifact Registry
