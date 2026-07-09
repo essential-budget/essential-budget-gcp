@@ -80,6 +80,7 @@ import {
 
 import { securityMiddleware } from './middleware/security';
 import { correlationIdMiddleware } from './middleware/correlationId';
+import { getCorsHeaders, parseAllowedOrigins } from './middleware/cors';
 import {
   processTelemetryMiddleware,
   startProcessTelemetry,
@@ -99,38 +100,26 @@ type Variables = {
 
 const app = new Hono<{ Variables: Variables }>();
 
-// CORS configuration (Hono pattern) - MUST BE FIRST for preflight requests
-// ALLOWED_ORIGINS must be explicitly set in environment variables (no fallback for security)
-if (!process.env.ALLOWED_ORIGINS) {
-  throw new Error('ALLOWED_ORIGINS environment variable is required');
-}
-
-const allowedOrigins = process.env.ALLOWED_ORIGINS.split(',').map((o) =>
-  o.trim(),
-);
+// CORS configuration (Hono pattern) - MUST BE FIRST for preflight requests.
+// ALLOWED_ORIGINS must be explicitly set in environment variables (no fallback for security).
+const allowedOrigins = parseAllowedOrigins(process.env.ALLOWED_ORIGINS);
 
 // Global middleware (Hono convention: apply in order)
 
 // Manual CORS middleware (Hono's cors() middleware seems to have issues with Bun)
 // MUST BE FIRST to handle preflight requests immediately
 app.use('*', async (c, next) => {
-  const origin = c.req.header('origin');
+  // Cache the preflight result so a repeated cross-origin request skips the
+  // extra OPTIONS round-trip (browsers cap this: Chrome ~2h, Firefox ~24h).
+  // The allowed methods/headers are static, so caching is safe.
+  const corsHeaders = getCorsHeaders(c.req.header('origin'), allowedOrigins, {
+    includeMaxAge: true,
+  });
 
-  if (origin && allowedOrigins.includes(origin)) {
-    c.header('Access-Control-Allow-Origin', origin);
-    c.header('Access-Control-Allow-Credentials', 'true');
-    c.header(
-      'Access-Control-Allow-Methods',
-      'GET, POST, PUT, DELETE, OPTIONS, PATCH, HEAD',
-    );
-    c.header(
-      'Access-Control-Allow-Headers',
-      'Content-Type, Authorization, Accept, Origin, User-Agent, X-Correlation-ID, X-Request-ID, X-Trace-ID, X-Timezone, X-Attestation-ID',
-    );
-    // Cache the preflight result so a repeated cross-origin request skips the
-    // extra OPTIONS round-trip (browsers cap this: Chrome ~2h, Firefox ~24h).
-    // The allowed methods/headers above are static, so caching is safe.
-    c.header('Access-Control-Max-Age', '86400');
+  if (corsHeaders) {
+    for (const [name, value] of Object.entries(corsHeaders)) {
+      c.header(name, value);
+    }
   }
 
   // Handle preflight requests
@@ -222,18 +211,11 @@ app.route('/api/plaid', plaidApp); // Routes are /api/plaid/* (Premium required)
 // 404 handler (Hono convention)
 app.notFound((c) => {
   // Set CORS headers on 404 responses
-  const origin = c.req.header('origin');
-  if (origin && allowedOrigins.includes(origin)) {
-    c.header('Access-Control-Allow-Origin', origin);
-    c.header('Access-Control-Allow-Credentials', 'true');
-    c.header(
-      'Access-Control-Allow-Methods',
-      'GET, POST, PUT, DELETE, OPTIONS, PATCH, HEAD',
-    );
-    c.header(
-      'Access-Control-Allow-Headers',
-      'Content-Type, Authorization, Accept, Origin, User-Agent, X-Correlation-ID, X-Request-ID, X-Trace-ID, X-Timezone, X-Attestation-ID',
-    );
+  const corsHeaders = getCorsHeaders(c.req.header('origin'), allowedOrigins);
+  if (corsHeaders) {
+    for (const [name, value] of Object.entries(corsHeaders)) {
+      c.header(name, value);
+    }
   }
 
   return c.json(
@@ -248,18 +230,11 @@ app.notFound((c) => {
 // Global error handler (Hono convention: handle HTTPException)
 app.onError((err, c) => {
   // Set CORS headers on error responses
-  const origin = c.req.header('origin');
-  if (origin && allowedOrigins.includes(origin)) {
-    c.header('Access-Control-Allow-Origin', origin);
-    c.header('Access-Control-Allow-Credentials', 'true');
-    c.header(
-      'Access-Control-Allow-Methods',
-      'GET, POST, PUT, DELETE, OPTIONS, PATCH, HEAD',
-    );
-    c.header(
-      'Access-Control-Allow-Headers',
-      'Content-Type, Authorization, Accept, Origin, User-Agent, X-Correlation-ID, X-Request-ID, X-Trace-ID, X-Timezone, X-Attestation-ID',
-    );
+  const corsHeaders = getCorsHeaders(c.req.header('origin'), allowedOrigins);
+  if (corsHeaders) {
+    for (const [name, value] of Object.entries(corsHeaders)) {
+      c.header(name, value);
+    }
   }
 
   // Handle version conflict errors (optimistic locking)
