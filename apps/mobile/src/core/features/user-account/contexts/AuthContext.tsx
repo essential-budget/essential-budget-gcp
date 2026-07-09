@@ -167,8 +167,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     };
   }, [refreshAiQuota]);
 
-  // AuthContext observes bootstrap data, but AppContext owns when bootstrap
-  // loads so it cannot race ahead of backend-user readiness.
+  // AuthContext observes bootstrap data, but AppContext owns bootstrap loading
+  // and subscriptionService hydration so neither can race ahead of
+  // backend-user readiness.
   useEffect(() => {
     if (!user?.uid) return;
 
@@ -180,7 +181,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       setUsername(data.username);
       setAiQuota(data.aiQuota);
       setSubscriptionInfo(data.subscriptionInfo);
-      subscriptionService.hydrateFromBootstrap(data.subscription);
     });
   }, [user?.uid]);
 
@@ -199,14 +199,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
         const next = buildSubscriptionInfo(status);
         if (next) {
           setSubscriptionInfo(next);
-          UserBootstrapService.updateCached(user.uid, (current) =>
-            current
-              ? {
-                  ...current,
-                  subscriptionInfo: next,
-                }
-              : current,
-          );
         }
       });
 

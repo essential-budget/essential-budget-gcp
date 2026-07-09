@@ -51,6 +51,36 @@ export interface BootstrapSubscriptionData {
   manualPremiumReason?: string | null;
 }
 
+function getOptionalDateTime(value?: Date): number | undefined {
+  return value?.getTime();
+}
+
+function areSubscriptionStatusesEqual(
+  first: SubscriptionStatus | null,
+  second: SubscriptionStatus | null,
+): boolean {
+  if (first === second) return true;
+  if (!first || !second) return false;
+
+  return (
+    first.tier === second.tier &&
+    first.status === second.status &&
+    first.subscriptionId === second.subscriptionId &&
+    getOptionalDateTime(first.currentPeriodEnd) ===
+      getOptionalDateTime(second.currentPeriodEnd) &&
+    first.cancelAtPeriodEnd === second.cancelAtPeriodEnd &&
+    first.features.aiAssistant === second.features.aiAssistant &&
+    first.features.advancedCharts === second.features.advancedCharts &&
+    first.features.priceIntelligence === second.features.priceIntelligence &&
+    first.features.unlimitedBudgets === second.features.unlimitedBudgets &&
+    getOptionalDateTime(first.billing?.nextBillingDate) ===
+      getOptionalDateTime(second.billing?.nextBillingDate) &&
+    first.billing?.priceId === second.billing?.priceId &&
+    first.manualPremiumOverride === second.manualPremiumOverride &&
+    first.manualPremiumReason === second.manualPremiumReason
+  );
+}
+
 export class SubscriptionService {
   private subscriptionStatus$ = new BehaviorSubject<SubscriptionStatus | null>(
     null,
@@ -71,8 +101,8 @@ export class SubscriptionService {
     //
     // Intentionally does NOT fire `/api/subscription/status` here. The auth
     // bootstrap (`/api/users/bootstrap`) already returns the same fields,
-    // and AuthContext calls `hydrateFromBootstrap` right after the bootstrap
-    // resolves. If bootstrap fails, AuthContext falls back to
+    // and AppContext calls `hydrateFromBootstrap` right after the bootstrap
+    // resolves. If bootstrap fails, AppContext falls back to
     // `refreshSubscriptionStatus()`. SSE still pushes later changes.
     auth.onAuthStateChanged((user: User | null) => {
       if (user) {
@@ -118,7 +148,9 @@ export class SubscriptionService {
       manualPremiumReason: data.manualPremiumReason || undefined,
     };
 
-    this.subscriptionStatus$.next(status);
+    if (!areSubscriptionStatusesEqual(this.subscriptionStatus$.value, status)) {
+      this.subscriptionStatus$.next(status);
+    }
     this.loading$.next(false);
     this.error$.next(null);
     this.bootstrapHydrated = true;

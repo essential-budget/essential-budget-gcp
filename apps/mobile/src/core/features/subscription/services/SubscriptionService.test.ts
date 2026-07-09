@@ -90,4 +90,34 @@ describe('subscriptionService', () => {
     expect(status!.features.aiAssistant).toBe(false);
     expect(status!.billing).toBeUndefined();
   });
+
+  it('does not re-emit when the same bootstrap payload hydrates repeatedly', () => {
+    const payload = {
+      isPremium: true,
+      subscriptionTier: 'premium',
+      subscriptionStatus: 'active',
+      subscriptionId: 'sub_dedup',
+      subscriptionPeriodEnd: '2099-02-01T00:00:00.000Z',
+      cancelAtPeriodEnd: false,
+      manualPremiumOverride: false,
+    };
+    subscriptionService.hydrateFromBootstrap(payload);
+
+    const emissions: unknown[] = [];
+    const subscription = subscriptionService
+      .getSubscriptionStatus()
+      .subscribe((status) => emissions.push(status));
+
+    subscriptionService.hydrateFromBootstrap(payload);
+
+    expect(emissions).toHaveLength(1);
+
+    subscriptionService.hydrateFromBootstrap({
+      ...payload,
+      cancelAtPeriodEnd: true,
+    });
+
+    expect(emissions).toHaveLength(2);
+    subscription.unsubscribe();
+  });
 });
