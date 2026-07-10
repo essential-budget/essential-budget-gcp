@@ -111,10 +111,11 @@
     }
   }
 
-  // Kill the item ripple / activated highlight on the page. On a wide desktop
-  // row the sweep spanned the whole viewport; selection and hover states below
-  // provide the feedback instead.
-  .notification-item,
+  // Kill the item ripple / activated highlight on the two-pane list rows.
+  // On a wide desktop row the sweep spanned the whole viewport; selection
+  // and hover states below provide the feedback instead.
+  // (.notification-item gets the same treatment in its base rule in
+  // NotificationPanel.scss, which covers the bell dialog too.)
   .notification-list-item {
     --ripple-color: transparent;
     --background-activated: transparent;

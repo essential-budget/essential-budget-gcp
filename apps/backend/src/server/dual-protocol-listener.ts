@@ -1,16 +1,138 @@
 import { getRequestListener } from '@hono/node-server';
 import { createServer as createHttp1Server } from 'node:http';
-import { createServer as createHttp2Server } from 'node:http2';
+import {
+  createServer as createHttp2Server,
+  type Http2ServerRequest,
+  type Http2ServerResponse,
+} from 'node:http2';
 import {
   createConnection,
   createServer as createTcpServer,
   type AddressInfo,
   type Socket,
 } from 'node:net';
+import { Readable } from 'node:stream';
 
 const HTTP2_PREFACE = Buffer.from('PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n');
 
 type FetchCallback = Parameters<typeof getRequestListener>[0];
+
+/**
+ * Convert incoming HTTP/2 headers to fetch Headers, dropping the ':' pseudo
+ * headers (:method, :path, ...) that the Request constructor rejects.
+ */
+function toRequestHeaders(incoming: Http2ServerRequest['headers']): Headers {
+  const headers = new Headers();
+  for (const [name, value] of Object.entries(incoming)) {
+    if (name.startsWith(':') || value === undefined) {
+      continue;
+    }
+    // node folds duplicate request headers into one string; the array shape
+    // exists in the type (set-cookie style headers) so honor it anyway.
+    for (const item of Array.isArray(value) ? value : [value]) {
+      headers.append(name, item);
+    }
+  }
+  return headers;
+}
+
+function writeFetchResponse(
+  res: Http2ServerResponse,
+  response: Response,
+): void {
+  const headers: Record<string, string | string[]> = {};
+  response.headers.forEach((value, name) => {
+    if (name !== 'set-cookie') {
+      headers[name] = value;
+    }
+  });
+  const setCookie = response.headers.getSetCookie();
+  if (setCookie.length > 0) {
+    headers['set-cookie'] = setCookie;
+  }
+
+  res.writeHead(response.status, headers);
+
+  if (!response.body) {
+    res.end();
+    return;
+  }
+
+  // Pipe so streaming responses (SSE) flush chunk by chunk; destroying the
+  // reader on close cancels the upstream web stream when the client drops.
+  const body = Readable.fromWeb(
+    response.body as Parameters<typeof Readable.fromWeb>[0],
+  );
+  res.once('close', () => body.destroy());
+  body.pipe(res);
+}
+
+async function dispatchHttp2Request(
+  req: Http2ServerRequest,
+  res: Http2ServerResponse,
+  bodyChunks: Buffer[],
+  fetchCallback: FetchCallback,
+): Promise<void> {
+  try {
+    const authority = req.authority || req.headers.host || 'localhost';
+    const url = `${req.scheme || 'http'}://${authority}${req.url}`;
+    const method = req.method.toUpperCase();
+    const body =
+      bodyChunks.length > 0 && method !== 'GET' && method !== 'HEAD'
+        ? Buffer.concat(bodyChunks)
+        : undefined;
+
+    const response = (await fetchCallback(
+      new Request(url, {
+        method,
+        headers: toRequestHeaders(req.headers),
+        body,
+      }),
+      { incoming: req, outgoing: res },
+    )) as Response;
+
+    writeFetchResponse(res, response);
+  } catch (error) {
+    console.error('[HTTP/2] request bridge failed:', error);
+    if (!res.headersSent) {
+      res.writeHead(500, { 'content-type': 'text/plain' });
+    }
+    res.end('Internal Server Error');
+  }
+}
+
+/**
+ * h2c requests get a hand-rolled bridge to the fetch handler instead of
+ * @hono/node-server's getRequestListener.
+ *
+ * Why: Bun's node:http2 compat DISCARDS request DATA frames that are emitted
+ * while the request stream has no 'data' consumer, and pausing the stream
+ * hangs it instead of buffering. getRequestListener attaches its consumer
+ * lazily (when the route first reads the body), so any async middleware
+ * before the body read (auth, logger) yields the event loop and a body that
+ * arrived coalesced with HEADERS is silently lost. In production every
+ * request is h2c (Cloud Run --use-http2), which surfaced as 400 "Invalid
+ * JSON" from empty bodies on small-payload endpoints. This bridge attaches
+ * its collector SYNCHRONOUSLY in the request event, buffers the full body,
+ * and only then dispatches, so downstream awaits can never lose data.
+ * Regression-tested in __tests__/dual-protocol-listener.test.ts.
+ */
+function createHttp2RequestListener(fetchCallback: FetchCallback) {
+  return (req: Http2ServerRequest, res: Http2ServerResponse): void => {
+    const bodyChunks: Buffer[] = [];
+    const abort = () => {
+      res.destroy();
+    };
+    req.on('data', (chunk: Buffer) => {
+      bodyChunks.push(chunk);
+    });
+    req.once('error', abort);
+    req.once('aborted', abort);
+    req.once('end', () => {
+      void dispatchHttp2Request(req, res, bodyChunks, fetchCallback);
+    });
+  };
+}
 
 export interface DualProtocolServerInfo {
   port: number;
@@ -60,7 +182,7 @@ export function serveDualProtocol(
   listeningListener?: (info: DualProtocolServerInfo) => void,
 ) {
   const http1RequestListener = getRequestListener(options.fetch);
-  const http2RequestListener = getRequestListener(options.fetch);
+  const http2RequestListener = createHttp2RequestListener(options.fetch);
   const http1Server = createHttp1Server(http1RequestListener);
   const http2Server = createHttp2Server({}, http2RequestListener);
   let http1Port = 0;

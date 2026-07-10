@@ -712,7 +712,13 @@ it('reports needs-review to the host, and saving an untouched flagged receipt ma
     />,
   );
   await screen.findByTestId('merchant-value');
-  expect(onNeedsReviewChange).toHaveBeenLastCalledWith(true);
+  // waitFor, not a bare expect: the flag is reported from a passive effect,
+  // which React flushes after the commit that findByTestId observes. On a
+  // slow runner the assertion can otherwise run before the effect and still
+  // see the mount-time false (flaked in CI).
+  await waitFor(() =>
+    expect(onNeedsReviewChange).toHaveBeenLastCalledWith(true),
+  );
 
   // Nothing is dirty: the save IS the review ("everything is right").
   await act(async () => {

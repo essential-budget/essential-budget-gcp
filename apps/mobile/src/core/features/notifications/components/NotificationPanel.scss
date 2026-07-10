@@ -95,6 +95,17 @@
   --padding-bottom: 12px;
   --min-height: auto;
 
+  // Kill the item ripple / activated highlight everywhere the row renders
+  // (bell dialog and NotificationsPage). The row is a `button` item for
+  // mark-as-read, so Ionic would otherwise sweep a ripple across the whole
+  // row on every click, including clicks on the inline "Show N bills"
+  // toggle (stopPropagation stops the click, not the pointerdown that
+  // starts the ripple). The unread/read tint is the visual feedback.
+  --ripple-color: transparent;
+  --background-activated: transparent;
+  --background-activated-opacity: 0;
+  --background-focused: transparent;
+
   &.unread {
     --background: var(--ion-color-primary-tint);
     --background: rgba(var(--ion-color-primary-rgb), 0.08);
