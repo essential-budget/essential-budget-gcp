@@ -415,17 +415,24 @@ export class ReceiptApiService {
    * Unlike loadList, this does NOT write the shared SSE cache: the list is
    * served page-by-page from here (useReceipts accumulates the pages), so the
    * cache stays a separate concern owned by RefundLinkSection and the bulk
-   * backfill flow. The caller pages via limit/offset and treats a full page
-   * (returned count === limit) as "there may be more" and a short page as the
-   * end. `reviewCount` is the budget-wide needs-review count (unaffected by the
-   * filter), so the review chip can read it from any page response.
+   * backfill flow. Paging is keyset-based: omit `cursor` for the first page,
+   * then echo the `next` token from the previous response verbatim (opaque to
+   * the client; stable under concurrent inserts, unlike the old offset). A
+   * full page (returned count === limit) means "there may be more"; a short
+   * page is the end. `reviewCount` is the budget-wide needs-review count
+   * (unaffected by the filter), so the review chip can read it from any page
+   * response.
    */
   async queryList(
     budgetId: string,
     query: ReceiptListQuery,
     limit = 50,
-    offset = 0,
-  ): Promise<{ receipts: Receipt[]; reviewCount: number }> {
+    cursor?: string,
+  ): Promise<{
+    receipts: Receipt[];
+    reviewCount: number;
+    next: string | null;
+  }> {
     const params = new URLSearchParams();
     if (query.sort) params.set('sort', query.sort);
     if (query.dir) params.set('dir', query.dir);
@@ -434,14 +441,16 @@ export class ReceiptApiService {
     if (query.notItemized) params.set('notItemized', 'true');
     if (query.review) params.set('review', 'true');
     params.set('limit', String(limit));
-    params.set('offset', String(offset));
+    if (cursor) params.set('cursor', cursor);
     const response = await this.apiClient.request<{
       receipts: Receipt[];
       reviewCount?: number;
+      next?: string | null;
     }>('GET', `/api/budgets/${budgetId}/receipts?${params.toString()}`);
     return {
       receipts: response.receipts,
       reviewCount: response.reviewCount ?? 0,
+      next: response.next ?? null,
     };
   }
 

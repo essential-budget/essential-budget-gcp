@@ -21,6 +21,10 @@ import {
 import { sql } from '../src/db/config';
 import { randomUUID } from 'crypto';
 import { createReceiptRepository } from '../src/repositories/receipt.repository';
+import {
+  decodeReceiptListCursor,
+  type ReceiptListCursor,
+} from '../src/utils/receipt-list-cursor';
 import { redisService } from '../src/services/redis';
 
 const FIREBASE_UID = (id: string) => `firebase_${id}`;
@@ -115,12 +119,31 @@ afterEach(() => {
   publishSpy.mockRestore();
 });
 
-const merchantsFrom = async (
-  opts?: Parameters<
-    ReturnType<typeof createReceiptRepository>['listByBudget']
-  >[2],
-) =>
-  (await repo(userId).listByBudget(userId, budgetId, opts)).map((r) => r.mer);
+type ListOpts = Parameters<
+  ReturnType<typeof createReceiptRepository>['listByBudget']
+>[2];
+
+const merchantsFrom = async (opts?: ListOpts) =>
+  (await repo(userId).listByBudget(userId, budgetId, opts)).receipts.map(
+    (r) => r.mer,
+  );
+
+/** Walks the whole list page by page via the keyset cursor. */
+const pagedMerchants = async (opts: ListOpts & { limit: number }) => {
+  const merchants: Array<string | undefined> = [];
+  let cursor: ReceiptListCursor | undefined;
+  for (;;) {
+    const page = await repo(userId).listByBudget(userId, budgetId, {
+      ...opts,
+      ...(cursor && { cursor }),
+    });
+    merchants.push(...page.receipts.map((r) => r.mer));
+    if (page.receipts.length < opts.limit || !page.next) break;
+    cursor = decodeReceiptListCursor(page.next) ?? undefined;
+    expect(cursor).toBeDefined(); // a token we minted must round-trip
+  }
+  return merchants;
+};
 
 describe('receipts list sort', () => {
   test('defaults to receipt date, newest first', async () => {
@@ -189,14 +212,16 @@ describe('receipts list filters', () => {
 
 describe('receipts list RLS', () => {
   test('a non-member sees nothing, with or without filters', async () => {
-    expect(await repo(outsiderId).listByBudget(outsiderId, budgetId)).toEqual(
-      [],
-    );
     expect(
-      await repo(outsiderId).listByBudget(outsiderId, budgetId, {
-        sort: 'amount',
-        merchant: 'brav',
-      }),
+      (await repo(outsiderId).listByBudget(outsiderId, budgetId)).receipts,
+    ).toEqual([]);
+    expect(
+      (
+        await repo(outsiderId).listByBudget(outsiderId, budgetId, {
+          sort: 'amount',
+          merchant: 'brav',
+        })
+      ).receipts,
     ).toEqual([]);
   });
 });
@@ -205,15 +230,11 @@ describe('receipts list RLS', () => {
 // (count === limit) as "there may be more" and a short/empty page as the end,
 // so these assert clean page partitions, the short last page, the empty page
 // past the end, RLS on every page, and paging composed with a sort and a filter.
-describe('receipts list paging (offset/limit)', () => {
-  const pageLen = (
-    opts: Parameters<
-      ReturnType<typeof createReceiptRepository>['listByBudget']
-    >[2],
-  ) =>
+describe('receipts list paging (offset/limit, legacy pre-cursor bundles)', () => {
+  const pageLen = (opts: ListOpts) =>
     repo(userId)
       .listByBudget(userId, budgetId, opts)
-      .then((rows) => rows.length);
+      .then((res) => res.receipts.length);
 
   // 4 seeded receipts, default order (date desc): Delta, Bravo, Charlie, Alpha.
   test('successive pages partition the list with no overlap or gap', async () => {
@@ -255,16 +276,20 @@ describe('receipts list paging (offset/limit)', () => {
 
   test('RLS holds on every page: a non-member sees nothing at any offset', async () => {
     expect(
-      await repo(outsiderId).listByBudget(outsiderId, budgetId, {
-        limit: 2,
-        offset: 0,
-      }),
+      (
+        await repo(outsiderId).listByBudget(outsiderId, budgetId, {
+          limit: 2,
+          offset: 0,
+        })
+      ).receipts,
     ).toEqual([]);
     expect(
-      await repo(outsiderId).listByBudget(outsiderId, budgetId, {
-        limit: 2,
-        offset: 2,
-      }),
+      (
+        await repo(outsiderId).listByBudget(outsiderId, budgetId, {
+          limit: 2,
+          offset: 2,
+        })
+      ).receipts,
     ).toEqual([]);
   });
 
@@ -277,5 +302,127 @@ describe('receipts list paging (offset/limit)', () => {
       'Delta Inc',
       'Bravo Mart',
     ]);
+  });
+});
+
+// Keyset (cursor) paging: the `next` token resumes strictly after the page's
+// last row, so walking the list page by page must partition it exactly (the
+// gold property: paged === unpaged), stay stable when a row is inserted
+// between pages (the offset failure mode), and cross the NULLS LAST tail of a
+// nullable sort key without skipping or repeating it.
+describe('receipts list paging (keyset cursor)', () => {
+  const cleanup: string[] = [];
+  afterEach(async () => {
+    for (const id of cleanup.splice(0)) {
+      await sql`DELETE FROM receipts WHERE id = ${id}::uuid`;
+    }
+  });
+
+  const seedExtra = async (
+    key: string,
+    mer: string,
+    fields: { dt?: string; tot?: number; pst?: 'C' | 'P' },
+  ) => {
+    const r = await repo(userId).create(userId, budgetId, {
+      pst: fields.pst ?? 'C',
+      mer,
+      merN: mer.toUpperCase(),
+      ...(fields.dt && { dt: fields.dt }),
+      ...(fields.tot !== undefined && { sub: fields.tot, tot: fields.tot }),
+      fp: `fp-${key}-${RUN_ID}`,
+      createdBy: userId,
+    });
+    cleanup.push(r!.id);
+    return r!.id;
+  };
+
+  test('cursor pages partition the list exactly like one unpaged fetch', async () => {
+    const unpaged = await merchantsFrom();
+    expect(await pagedMerchants({ limit: 1 })).toEqual(unpaged);
+    expect(await pagedMerchants({ limit: 3 })).toEqual(unpaged);
+  });
+
+  test('cursor paging composes with sort direction and filters', async () => {
+    expect(
+      await pagedMerchants({ sort: 'amount', dir: 'asc', limit: 2 }),
+    ).toEqual(['Bravo Mart', 'Delta Inc', 'Alpha Store', 'Charlie Co']);
+    expect(
+      await pagedMerchants({ attachment: 'unattached', limit: 1 }),
+    ).toEqual(['Bravo Mart', 'Alpha Store']);
+  });
+
+  test('a row inserted between pages shifts nothing (the offset failure mode)', async () => {
+    // Page 1 (date desc): Delta, Bravo.
+    const page1 = await repo(userId).listByBudget(userId, budgetId, {
+      limit: 2,
+    });
+    expect(page1.receipts.map((r) => r.mer)).toEqual([
+      'Delta Inc',
+      'Bravo Mart',
+    ]);
+
+    // A brand-new newest receipt lands on page 1 territory mid-scroll. With
+    // offset paging the next page would re-serve Bravo (duplicate) because
+    // everything shifted by one.
+    await seedExtra('echo', 'Echo Bazaar', { dt: '2026-06-01', tot: 700 });
+
+    const cursor = decodeReceiptListCursor(page1.next!);
+    expect(cursor).not.toBeNull();
+    const page2 = await repo(userId).listByBudget(userId, budgetId, {
+      limit: 2,
+      cursor: cursor!,
+    });
+    expect(page2.receipts.map((r) => r.mer)).toEqual([
+      'Charlie Co',
+      'Alpha Store',
+    ]);
+  });
+
+  test('ties on the sort key page through without skips or duplicates', async () => {
+    // Two receipts sharing one receipt_date force the created_at/id
+    // tiebreakers to carry the boundary.
+    await seedExtra('tie1', 'Tie One', { dt: '2026-05-05', tot: 100 });
+    await seedExtra('tie2', 'Tie Two', { dt: '2026-05-05', tot: 200 });
+    const all = await merchantsFrom();
+    expect(await pagedMerchants({ limit: 1 })).toEqual(all);
+  });
+
+  test('crosses into and pages within the NULLS LAST tail of a nullable key', async () => {
+    // A still-parsing receipt has no total: amount sort puts it in the null
+    // tail after every priced row, in both directions.
+    await seedExtra('pending1', 'Null Alpha', { pst: 'P' });
+    await seedExtra('pending2', 'Null Bravo', { pst: 'P' });
+    const asc = await merchantsFrom({ sort: 'amount', dir: 'asc' });
+    expect(asc.slice(0, 4)).toEqual([
+      'Bravo Mart',
+      'Delta Inc',
+      'Alpha Store',
+      'Charlie Co',
+    ]);
+    expect(new Set(asc.slice(4))).toEqual(
+      new Set(['Null Alpha', 'Null Bravo']),
+    );
+    // limit 1 forces one boundary at the null frontier (v becomes null) and
+    // one inside the tail; both must neither skip nor repeat.
+    expect(
+      await pagedMerchants({ sort: 'amount', dir: 'asc', limit: 1 }),
+    ).toEqual(asc);
+    const desc = await merchantsFrom({ sort: 'amount', dir: 'desc' });
+    expect(
+      await pagedMerchants({ sort: 'amount', dir: 'desc', limit: 1 }),
+    ).toEqual(desc);
+  });
+
+  test('RLS holds with a cursor: a non-member sees nothing mid-page', async () => {
+    const page1 = await repo(userId).listByBudget(userId, budgetId, {
+      limit: 2,
+    });
+    const cursor = decodeReceiptListCursor(page1.next!);
+    const res = await repo(outsiderId).listByBudget(outsiderId, budgetId, {
+      limit: 2,
+      cursor: cursor!,
+    });
+    expect(res.receipts).toEqual([]);
+    expect(res.next).toBeNull();
   });
 });

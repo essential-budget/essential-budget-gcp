@@ -78,9 +78,15 @@ function page(
   );
 }
 
-const result = (receipts: Receipt[], reviewCount = 0) => ({
+/** A page response; `next` is the keyset token (null = nothing to resume). */
+const result = (
+  receipts: Receipt[],
+  reviewCount = 0,
+  next: string | null = receipts.length > 0 ? 'cur-next' : null,
+) => ({
   receipts,
   reviewCount,
+  next,
 });
 
 /** Flush pending microtasks (a resolved queryList) under fake timers. */
@@ -90,7 +96,11 @@ async function flush() {
   });
 }
 
-type PageResult = { receipts: Receipt[]; reviewCount: number };
+type PageResult = {
+  receipts: Receipt[];
+  reviewCount: number;
+  next: string | null;
+};
 
 /** A queryList promise whose resolution we control, to hold a fetch in flight. */
 function deferred(): {
@@ -124,7 +134,6 @@ describe('useReceipts page-0 load', () => {
       'b-1',
       {},
       RECEIPT_LIST_PAGE_SIZE,
-      0,
     );
     expect(hook.current.receipts).toHaveLength(50);
     expect(hook.current.hasMore).toBe(true); // a full page may have more
@@ -151,9 +160,9 @@ describe('useReceipts page-0 load', () => {
 });
 
 describe('useReceipts loadMore', () => {
-  it('appends the next page at the running offset and flips hasMore on a short page', async () => {
+  it('appends the next page via the previous `next` token and flips hasMore on a short page', async () => {
     mockService.queryList
-      .mockResolvedValueOnce(result(page(50, 'a'))) // page 0 (full)
+      .mockResolvedValueOnce(result(page(50, 'a'), 0, 'cur-p1')) // page 0 (full)
       .mockResolvedValueOnce(result(page(10, 'b'))); // loadMore (short)
     const { result: hook } = renderHook(() => useReceipts('b-1'));
     await flush();
@@ -168,7 +177,7 @@ describe('useReceipts loadMore', () => {
       'b-1',
       {},
       RECEIPT_LIST_PAGE_SIZE,
-      50, // offset = accumulated length
+      'cur-p1', // the token page 0 returned
     );
     expect(hook.current.receipts).toHaveLength(60);
     expect(hook.current.hasMore).toBe(false);
@@ -184,6 +193,40 @@ describe('useReceipts loadMore', () => {
       await hook.current.loadMore();
     });
     expect(mockService.queryList).toHaveBeenCalledTimes(1); // loadMore was a no-op
+  });
+
+  it('a full page with a null token still ends the list', async () => {
+    // Defensive: without a boundary there is nothing to resume from, so a
+    // cursorless loadMore (which would re-append page 1) must be unreachable.
+    mockService.queryList.mockResolvedValueOnce(result(page(50, 'a'), 0, null));
+    const { result: hook } = renderHook(() => useReceipts('b-1'));
+    await flush();
+    expect(hook.current.hasMore).toBe(false);
+  });
+
+  it('continues from the refetched range boundary, not the pre-refetch one', async () => {
+    mockService.queryList
+      .mockResolvedValueOnce(result(page(50, 'a'), 0, 'cur-old')) // page 0
+      .mockResolvedValueOnce(result(page(50, 'c'), 0, 'cur-fresh')) // SSE refetch
+      .mockResolvedValueOnce(result(page(10, 'd'))); // loadMore
+    const { result: hook } = renderHook(() => useReceipts('b-1'));
+    await flush();
+
+    act(() => changedSubject.next('b-1'));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(RECEIPT_LIST_REFETCH_DEBOUNCE_MS + 5);
+    });
+
+    await act(async () => {
+      await hook.current.loadMore();
+    });
+    expect(mockService.queryList).toHaveBeenNthCalledWith(
+      3,
+      'b-1',
+      {},
+      RECEIPT_LIST_PAGE_SIZE,
+      'cur-fresh', // the refreshed range's boundary
+    );
   });
 });
 
@@ -209,7 +252,6 @@ describe('useReceipts reset on query / budget change', () => {
       'b-1',
       { sort: 'amount' },
       RECEIPT_LIST_PAGE_SIZE,
-      0,
     );
   });
 
@@ -232,7 +274,6 @@ describe('useReceipts reset on query / budget change', () => {
       'b-2',
       {},
       RECEIPT_LIST_PAGE_SIZE,
-      0,
     );
     expect(hook.current.receipts).toHaveLength(3);
   });
@@ -261,8 +302,9 @@ describe('useReceipts SSE-driven refetch', () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(2);
     });
-    // Refetched the whole loaded range, page-aligned (ceil(80/50)*50 = 100).
-    expect(mockService.queryList).toHaveBeenNthCalledWith(3, 'b-1', {}, 100, 0);
+    // Refetched the whole loaded range, page-aligned (ceil(80/50)*50 = 100),
+    // from the top (no cursor).
+    expect(mockService.queryList).toHaveBeenNthCalledWith(3, 'b-1', {}, 100);
     expect(hook.current.receipts).toHaveLength(79); // a delete reflected
   });
 
@@ -381,7 +423,6 @@ describe('useReceipts race safety + concurrency (rule 8)', () => {
       'b-1',
       {},
       RECEIPT_LIST_PAGE_SIZE,
-      0,
     );
   });
 });

@@ -4,7 +4,9 @@
  * Server-driven, paged model for BOTH the default and any sorted/filtered view
  * (mirrors the History tab): the list fetches one page at a time via
  * ReceiptApiService.queryList and accumulates pages as the user scrolls, so a
- * budget with thousands of receipts after a backfill is fully reachable. A
+ * budget with thousands of receipts after a backfill is fully reachable.
+ * Pages resume via the backend's keyset `next` token (value-based, so
+ * concurrent inserts cannot shift page boundaries the way an offset does). A
  * monotonic token drops a stale page whenever a filter change, budget change,
  * or SSE-driven refetch overlaps an in-flight fetch (UI race guard, CLAUDE.md
  * rule 8). "There may be more" is a full page (count === page size); a short
@@ -66,6 +68,11 @@ export function useReceipts(budgetId: string) {
   // In-flight guard for loadMore (a ref, not state, so a fast second scroll
   // cannot slip past a stale closure).
   const loadingMoreRef = useRef(false);
+  // Keyset paging: the `next` token from the latest page/refetch response.
+  // loadMore echoes it verbatim; the boundary is value-based (last row's sort
+  // key + id), so a prepended insertReceipt row or an SSE-driven refetch can
+  // never shift it the way an offset shifts.
+  const nextCursorRef = useRef<string | null>(null);
 
   const active = isActiveReceiptQuery(query);
 
@@ -77,15 +84,15 @@ export function useReceipts(budgetId: string) {
     setIsLoading(true);
     setError(null);
     try {
-      const { receipts: rows } = await receiptApiService.queryList(
+      const { receipts: rows, next } = await receiptApiService.queryList(
         budgetId,
         query,
         RECEIPT_LIST_PAGE_SIZE,
-        0,
       );
       if (token !== fetchToken.current) return;
       setReceipts(rows);
-      setHasMore(rows.length === RECEIPT_LIST_PAGE_SIZE);
+      nextCursorRef.current = next;
+      setHasMore(rows.length === RECEIPT_LIST_PAGE_SIZE && next !== null);
     } catch (loadError) {
       if (token !== fetchToken.current) return;
       setError(
@@ -120,26 +127,32 @@ export function useReceipts(budgetId: string) {
     void loadPage0();
   }, [loadPage0]);
 
-  // Append the next page (infinite scroll). Reads the live length from the ref
-  // for the offset; the token check drops the append if a reset/refetch landed
-  // first.
+  // Append the next page (infinite scroll). Echoes the latest `next` token;
+  // the token check drops the append if a reset/refetch landed first.
   const loadMore = useCallback(async () => {
     if (loadingMoreRef.current || isLoading || !hasMore) return;
+    // No boundary token means there is nothing to resume from (hasMore should
+    // already be false); never fall through to a cursorless fetch, which would
+    // re-append page 1.
+    const cursor = nextCursorRef.current;
+    if (!cursor) return;
     loadingMoreRef.current = true;
     const token = fetchToken.current;
     setIsLoadingMore(true);
     try {
-      const { receipts: page } = await receiptApiService.queryList(
+      const { receipts: page, next } = await receiptApiService.queryList(
         budgetId,
         query,
         RECEIPT_LIST_PAGE_SIZE,
-        receiptsRef.current.length,
+        cursor,
       );
       if (token !== fetchToken.current) return;
       setReceipts((prev) => [...prev, ...page]);
-      setHasMore(page.length === RECEIPT_LIST_PAGE_SIZE);
+      nextCursorRef.current = next;
+      setHasMore(page.length === RECEIPT_LIST_PAGE_SIZE && next !== null);
     } catch {
-      // Keep what we have; the next scroll retries this offset.
+      // Keep what we have; the cursor is untouched, so the next scroll
+      // retries the same boundary.
     } finally {
       loadingMoreRef.current = false;
       if (token === fetchToken.current) setIsLoadingMore(false);
@@ -162,15 +175,17 @@ export function useReceipts(budgetId: string) {
       Math.ceil(currentLen / RECEIPT_LIST_PAGE_SIZE) * RECEIPT_LIST_PAGE_SIZE,
     );
     try {
-      const { receipts: rows } = await receiptApiService.queryList(
+      const { receipts: rows, next } = await receiptApiService.queryList(
         budgetId,
         query,
         limit,
-        0,
       );
       if (token !== fetchToken.current) return;
       setReceipts(rows);
-      setHasMore(rows.length === limit);
+      // The refetched range ends at a new last row; its token replaces the
+      // old boundary so the next scroll continues from the refreshed state.
+      nextCursorRef.current = next;
+      setHasMore(rows.length === limit && next !== null);
     } catch (refetchError) {
       if (token !== fetchToken.current) return;
       // With rows on screen, stay silent (reconnect/focus healing is the

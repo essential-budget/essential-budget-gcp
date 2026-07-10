@@ -41,6 +41,10 @@ import { enqueueReceiptParse } from '../services/receipt-parse-queue';
 import { buildReceiptParseJobSource } from './receipt-upload.helpers';
 import { getQuotaContext } from '../services/receipt-quota-context';
 import {
+  decodeReceiptListCursor,
+  type ReceiptListCursor,
+} from '../utils/receipt-list-cursor';
+import {
   buildReceiptInsights,
   buildReceiptProductDetail,
   buildReceiptRecap,
@@ -553,21 +557,46 @@ receiptsApp.get(
     const dir =
       dirParam === 'asc' || dirParam === 'desc' ? dirParam : undefined;
 
-    const receipts = await receiptRepository.listByBudget(pgUserId, budgetId, {
-      limit: Number.isFinite(limit) ? limit : 50,
-      offset: Number.isFinite(offset) ? offset : 0,
-      ...(reviewParam !== undefined && { review: reviewParam === 'true' }),
-      ...(notItemizedParam === 'true' && { notItemized: true }),
-      ...(merchant && { merchant }),
-      ...(attachment && { attachment }),
-      ...(sort && { sort }),
-      ...(dir && { dir }),
-    });
+    // Keyset paging: the client echoes the `next` token from the previous
+    // page verbatim. A token is bound to its ordering (sort + dir embedded),
+    // so a decode failure or an ordering mismatch is a client bug or a
+    // crafted value, never a state the list can page from: reject it rather
+    // than silently serving page 1 again. Deployed pre-cursor bundles keep
+    // using offset and never send the param.
+    const cursorParam = c.req.query('cursor');
+    let cursor: ReceiptListCursor | undefined;
+    if (cursorParam) {
+      const decoded = decodeReceiptListCursor(cursorParam);
+      if (
+        !decoded ||
+        decoded.s !== (sort ?? 'date') ||
+        decoded.d !== (dir ?? 'desc')
+      ) {
+        return c.json({ error: 'Invalid cursor' }, 400);
+      }
+      cursor = decoded;
+    }
+
+    const { receipts, next } = await receiptRepository.listByBudget(
+      pgUserId,
+      budgetId,
+      {
+        limit: Number.isFinite(limit) ? limit : 50,
+        offset: Number.isFinite(offset) ? offset : 0,
+        ...(cursor && { cursor }),
+        ...(reviewParam !== undefined && { review: reviewParam === 'true' }),
+        ...(notItemizedParam === 'true' && { notItemized: true }),
+        ...(merchant && { merchant }),
+        ...(attachment && { attachment }),
+        ...(sort && { sort }),
+        ...(dir && { dir }),
+      },
+    );
     const reviewCount = await receiptRepository.countNeedsReview(
       pgUserId,
       budgetId,
     );
-    return c.json({ receipts, reviewCount });
+    return c.json({ receipts, reviewCount, next });
   },
 );
 

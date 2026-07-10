@@ -221,7 +221,10 @@ describe('receipt repository CRUD + RLS', () => {
     expect(fetched).not.toBeNull();
     expect(fetched!.id).toBe(receipt.id);
 
-    const list = await receiptRepo.listByBudget(seed.userId, seed.budgetId);
+    const { receipts: list } = await receiptRepo.listByBudget(
+      seed.userId,
+      seed.budgetId,
+    );
     expect(list.some((r) => r.id === receipt.id)).toBe(true);
 
     // create published a receipt.created event
@@ -714,7 +717,7 @@ describe('backup: receipts, line items, and aliases roundtrip', () => {
     );
     restoredBudgetId = result.budgetId;
 
-    const restoredReceipts = await receiptRepo.listByBudget(
+    const { receipts: restoredReceipts } = await receiptRepo.listByBudget(
       seed.userId,
       result.budgetId,
     );

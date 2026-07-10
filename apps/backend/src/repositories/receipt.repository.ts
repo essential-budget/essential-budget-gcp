@@ -26,6 +26,10 @@ import {
   queueVacatedEventsComposite,
 } from '../services/receipt-posting-reversal';
 import { reconcileReceiptTotals } from '../services/receipt-parse.schema';
+import {
+  encodeReceiptListCursor,
+  type ReceiptListCursor,
+} from '../utils/receipt-list-cursor';
 
 /**
  * ReceiptRepository - receipt plan 1 sections 5 and 6.
@@ -493,6 +497,13 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
    * Chronological list for the Receipts tab: receipt date desc, falling
    * back to capture time for still-parsing rows (plan 7.4). Zero joins;
    * line_item_count is denormalized for exactly this query.
+   *
+   * Paging is keyset-based (`cursor`, receipt plan scale work): the returned
+   * `next` token resumes strictly after the page's last row, so it is O(page)
+   * at any depth and stable under concurrent inserts/deletes. `offset` remains
+   * only for deployed pre-cursor bundles and is ignored when a cursor is
+   * given. Tiebreakers (created_at, id) follow the sort direction so one
+   * row-value comparison expresses "strictly after the cursor row".
    */
   async listByBudget(
     pgUserId: string,
@@ -500,6 +511,7 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
     opts?: {
       limit?: number;
       offset?: number;
+      cursor?: ReceiptListCursor;
       review?: boolean;
       notItemized?: boolean;
       merchant?: string;
@@ -507,7 +519,7 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
       sort?: 'date' | 'amount' | 'merchant';
       dir?: 'asc' | 'desc';
     },
-  ): Promise<Receipt[]> {
+  ): Promise<{ receipts: Receipt[]; next: string | null }> {
     // Clamp to non-negative before the values reach SQL: a crafted ?limit=-5
     // or ?offset=-1 (both finite, so the route forwards them) would otherwise
     // become LIMIT/OFFSET -n, which Postgres rejects. limit is also capped.
@@ -518,13 +530,63 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
     // Sort field ALLOWLIST (plan 7.4): map to a fixed column expression, never
     // the raw query string, so ORDER BY can never carry injected SQL. Direction
     // is likewise an allowlisted fragment. Default: receipt date, newest first.
+    //
+    // The date key pins created_at::date to UTC to match
+    // idx_receipts_budget_sort_date exactly (the bare cast is
+    // session-timezone-dependent and unindexable); COALESCE makes it non-null,
+    // so it takes no NULLS qualifier and the one index serves both directions
+    // by backward scan. amount/merchant are null until parse completes, so
+    // NULLS LAST keeps unparsed rows at the tail (top-N sort, budget-bounded).
+    const sort = opts?.sort ?? 'date';
+    const desc = opts?.dir !== 'asc';
     const sortColumn =
-      opts?.sort === 'amount'
+      sort === 'amount'
         ? sql`r.total_amount`
-        : opts?.sort === 'merchant'
+        : sort === 'merchant'
           ? sql`r.merchant_normalized`
-          : sql`COALESCE(r.receipt_date, r.created_at::date)`;
-    const dir = opts?.dir === 'asc' ? sql`ASC` : sql`DESC`;
+          : sql`COALESCE(r.receipt_date, (r.created_at AT TIME ZONE 'UTC')::date)`;
+    const nullableKey = sort !== 'date';
+    const dir = desc ? sql`DESC` : sql`ASC`;
+    const nulls = nullableKey ? sql`NULLS LAST` : sql``;
+
+    // Keyset boundary: rows strictly after the cursor row in ORDER BY order.
+    // With a non-null boundary value, the row-value comparison covers the
+    // non-null keys (a NULL key makes the comparison NULL, filtering the row)
+    // and the `OR key IS NULL` disjunct re-admits the NULLS LAST tail, which
+    // always follows every non-null value. A null boundary means paging is
+    // already inside that tail. The date sort is never null, so it uses the
+    // bare row-value form, which the planner walks directly on the index.
+    // The created_at boundary is bound ::text::timestamptz, NOT ::timestamptz:
+    // under prepare:true the server describes a bare $n::timestamptz parameter
+    // as oid 1184, and postgres.js then serializes the value through new
+    // Date().toISOString(), truncating Postgres's microseconds to JS
+    // milliseconds. The truncated boundary sorts before the real row, which
+    // re-admits the boundary row on ascending pages (duplicates). Describing
+    // the parameter as text makes the driver pass the string through verbatim;
+    // the server folds the text -> timestamptz cast at full precision.
+    const cursor = opts?.cursor;
+    let cursorClause = sql``;
+    if (cursor) {
+      const bound = sql`(${cursor.c}::text::timestamptz, ${cursor.i}::uuid)`;
+      if (cursor.v === null) {
+        cursorClause = desc
+          ? sql`AND ${sortColumn} IS NULL AND (r.created_at, r.id) < ${bound}`
+          : sql`AND ${sortColumn} IS NULL AND (r.created_at, r.id) > ${bound}`;
+      } else {
+        const v =
+          cursor.s === 'amount'
+            ? sql`${cursor.v}::integer`
+            : cursor.s === 'date'
+              ? sql`${cursor.v}::text::date`
+              : sql`${cursor.v}::text`;
+        const rowCmp = desc
+          ? sql`(${sortColumn}, r.created_at, r.id) < (${v}, ${cursor.c}::text::timestamptz, ${cursor.i}::uuid)`
+          : sql`(${sortColumn}, r.created_at, r.id) > (${v}, ${cursor.c}::text::timestamptz, ${cursor.i}::uuid)`;
+        cursorClause = nullableKey
+          ? sql`AND (${rowCmp} OR ${sortColumn} IS NULL)`
+          : sql`AND ${rowCmp}`;
+      }
+    }
 
     // Attachment state: resolved = filed to History; attached = linked to an
     // open event; unattached = neither.
@@ -538,10 +600,20 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
             : sql``;
 
     // Defense-in-depth: RLS via INNER JOIN budget_access. All filter values are
-    // parameterized; only the allowlisted sort/dir/attachment fragments above
-    // are composed as SQL.
-    const rows = await sql<ReceiptRow[]>`
-      SELECT r.* FROM receipts r
+    // parameterized; only the allowlisted sort/dir/attachment/cursor fragments
+    // above are composed as SQL.
+    //
+    // cursor_ts/cursor_date carry the last row's boundary values back out in a
+    // lossless text form: created_at keeps its microseconds (a JS Date would
+    // truncate to ms and the next page would skip rows tying within the lost
+    // precision), and the date key is the exact COALESCE the ORDER BY used.
+    const rows = await sql<
+      Array<ReceiptRow & { cursor_ts: string; cursor_date: string }>
+    >`
+      SELECT r.*,
+        to_char(r.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_ts,
+        to_char(COALESCE(r.receipt_date, (r.created_at AT TIME ZONE 'UTC')::date), 'YYYY-MM-DD') AS cursor_date
+      FROM receipts r
       INNER JOIN budget_access ba ON ba.budget_id = r.budget_id
       WHERE r.budget_id = ${budgetId}::uuid
         AND ba.shared_with_user_id = ${pgUserId}::uuid
@@ -553,10 +625,27 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
         ${opts?.notItemized === true ? sql`AND r.line_item_count = 0` : sql``}
         ${opts?.merchant ? sql`AND r.merchant_raw ILIKE ${'%' + opts.merchant + '%'}` : sql``}
         ${attachmentClause}
-      ORDER BY ${sortColumn} ${dir} NULLS LAST, r.created_at DESC
-      LIMIT ${limit} OFFSET ${offset}
+        ${cursorClause}
+      ORDER BY ${sortColumn} ${dir} ${nulls}, r.created_at ${dir}, r.id ${dir}
+      LIMIT ${limit} ${cursor ? sql`` : sql`OFFSET ${offset}`}
     `;
-    return rows.map((r) => this.transformToFrontend(r));
+
+    const last = rows[rows.length - 1];
+    const tail = last
+      ? ({ d: desc ? 'desc' : 'asc', c: last.cursor_ts, i: last.id } as const)
+      : null;
+    const next =
+      last && tail
+        ? encodeReceiptListCursor(
+            sort === 'amount'
+              ? { s: 'amount', v: last.total_amount, ...tail }
+              : sort === 'merchant'
+                ? { s: 'merchant', v: last.merchant_normalized, ...tail }
+                : { s: 'date', v: last.cursor_date, ...tail },
+          )
+        : null;
+
+    return { receipts: rows.map((r) => this.transformToFrontend(r)), next };
   }
 
   /**

@@ -358,9 +358,11 @@ describe('stubbed parse worker end-to-end', () => {
 
     const reviewCount = await repo().countNeedsReview(userId, budgetId);
     expect(reviewCount).toBeGreaterThanOrEqual(1);
-    const reviewList = await repo().listByBudget(userId, budgetId, {
-      review: true,
-    });
+    const { receipts: reviewList } = await repo().listByBudget(
+      userId,
+      budgetId,
+      { review: true },
+    );
     expect(reviewList.some((r) => r.id === receipt.id)).toBe(true);
   });
 

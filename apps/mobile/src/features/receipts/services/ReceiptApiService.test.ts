@@ -621,7 +621,7 @@ describe('community read endpoints (URL construction)', () => {
         review: true,
       },
       200,
-      0,
+      'tok-abc',
     );
     const url = mockApiClient.request.mock.calls.at(-1)?.[1] as string;
     expect(url.startsWith('/api/budgets/b1/receipts?')).toBe(true);
@@ -633,7 +633,7 @@ describe('community read endpoints (URL construction)', () => {
       'notItemized=true',
       'review=true',
       'limit=200',
-      'offset=0',
+      'cursor=tok-abc',
     ]) {
       expect(url).toContain(part);
     }
@@ -646,24 +646,34 @@ describe('community read endpoints (URL construction)', () => {
     expect(url).not.toContain('sort=');
     expect(url).not.toContain('merchant=');
     expect(url).not.toContain('attachment=');
+    // First page: no cursor, and the legacy offset param is never sent.
+    expect(url).not.toContain('cursor=');
+    expect(url).not.toContain('offset=');
     expect(url).toContain('limit=50');
   });
 
-  it('queryList returns { receipts, reviewCount }, defaulting reviewCount to 0', async () => {
-    // The paging hook reads reviewCount for the review chip off every page, so
-    // the shape is a contract: passthrough when present, 0 when the backend
-    // omits it (e.g. an older response).
+  it('queryList returns { receipts, reviewCount, next }, defaulting the extras', async () => {
+    // The paging hook reads reviewCount for the review chip and `next` as the
+    // keyset boundary off every page, so the shape is a contract: passthrough
+    // when present, safe defaults when the backend omits them (e.g. an older
+    // response).
     const receipts = [makeReceipt({ id: 'r1' })];
-    mockApiClient.request.mockResolvedValueOnce({ receipts, reviewCount: 4 });
+    mockApiClient.request.mockResolvedValueOnce({
+      receipts,
+      reviewCount: 4,
+      next: 'tok-next',
+    });
     expect(await service.queryList('b1', {})).toEqual({
       receipts,
       reviewCount: 4,
+      next: 'tok-next',
     });
 
     mockApiClient.request.mockResolvedValueOnce({ receipts: [] });
     expect(await service.queryList('b1', {})).toEqual({
       receipts: [],
       reviewCount: 0,
+      next: null,
     });
   });
 });

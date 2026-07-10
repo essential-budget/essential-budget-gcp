@@ -355,7 +355,25 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
+  // Cancel the stacked FieldLabel's 4px form-flow top padding (an inline
+  // style) so the title sits at the card's shared 16px inset, level with the
+  // event cards' headers.
+  margin-top: -4px;
   margin-bottom: $r-space-2;
+
+  // The title's InfoPopover trigger is a 41px-tall button (25px glyph + tap
+  // padding) whose in-flow height pushed the title ~12px below the 16px inset
+  // the event card headers sit at. Collapse the button's LAYOUT footprint to
+  // the title's own line height: display block drops the wrapper's inline
+  // baseline gap (the button still centers its glyph; buttons center content
+  // when given a fixed height), and the negative margins swallow the tap
+  // padding, scaled like InfoPopover scales the button itself. The full 41px
+  // circle stays painted and tappable. !important because InfoPopover sets
+  // margin inline on the button.
+  .info-popover-button {
+    display: block;
+    margin: calc(-12px * var(--user-font-scale-factor, 1)) 0 !important;
+  }
 }
 
 // The header count line ("6 items · 2 of 3 mapped · 1 needs a clearer name",
@@ -405,6 +423,9 @@
   // mapping badge wraps onto a second line under it.
   align-items: start;
   column-gap: $r-space-2;
+  // A touch more leading than the browser default (~1.2): the read-only list
+  // stacks names over member lines, so give the text room to breathe.
+  line-height: 1.4;
 }
 
 // Member rows read as quiet detail under the canonical head.
@@ -665,6 +686,10 @@
   display: grid;
   grid-template-columns: $r-line-items-grid;
   column-gap: $r-space-2;
+  // A full spacing step above the column names so the header block (title +
+  // counts) reads as separate from the table. Collapses with the head's (or
+  // edit toolbar's) 8px bottom margin, so the rendered gap IS 16px, not 24px.
+  margin-top: $r-space-4;
   margin-bottom: $r-space-1;
   font-size: $r-text-eyebrow;
   font-weight: $r-weight-medium;

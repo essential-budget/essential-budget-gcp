@@ -428,8 +428,13 @@ const ReceiptLineItemsCard: React.FC<ReceiptLineItemsCardProps> = ({
   return (
     <div className="receipt-line-items" data-testid="receipt-line-items-card">
       <div className="receipt-line-items__head">
+        {/* stacked: the full-width label variant. The default (horizontal)
+            variant is a label-beside-input treatment whose 130px min-width,
+            12px right margin, and 8px top padding threw this card's header
+            out of line with the receipt and event cards. */}
         <FieldLabel
           label="Receipt Line Items"
+          stacked
           info="Every product the scan read off this receipt, with its mapping status. Start editing to map products to budget items or mark lines tax-deductible."
         />
         <div className="receipt-line-items__status-row">
